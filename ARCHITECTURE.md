@@ -75,3 +75,39 @@ This section records a future architectural boundary only. Nothing here is imple
 - **World data:** World JSON may gain an optional `geo` block (anchor, projection, provider hints, attribution) with safe defaults so existing worlds remain valid. Portals may later carry real-world destination anchors alongside their in-world planes.
 - **Consent & privacy:** Anchoring a storefront, street, or gathering space to a real location requires explicit owner consent, transparent coordinates, and the same confirmation/audit rules as other real-world actions in the Companion Proposals & Canonical Ledger pipeline.
 - **Rendering fallback:** Geographic tiles feed the existing mesh/buffer pipeline where practical, or a sibling renderer path, while the procedural neighborhood renderer stays available as a fallback for unsupported devices, offline play, and fictional/period worlds.
+
+## 6. Realm Typing, Governance & Infrastructure Boundaries
+
+These are architectural contracts for future data and services. None of the moderation, combat-zone, or distributed-compute services exist yet.
+
+- **Strict realm typing:** World definitions carry an explicit `realmType` (`real-world`, `era`, `fiction`). Only `real-world` worlds may reference live geographic anchors, real addresses, merchant locations, and physical delivery. `era`/`fiction` worlds reject real-world tile providers and real merchant anchors, and the UI labels every realm. Portals are explicit, typed transitions, never implicit blends of reality and imagination.
+- **Zone rules:** World JSON may declare `zones` with `type: "combat" | "safe"`, bounds, and consent text. Safe zones (public squares, homes, storefronts, schools, theaters, transit stops, companion spaces) forbid player-vs-player combat and hostile-NPC targeting. Combat zones require opt-in, show clear signage, and define elimination plus respawn outside the zone. Client presentation may predict, but shared combat outcomes and zone enforcement are server-authoritative.
+- **Identity & moderation:** `public/src/iris-verifier.js` is planned to prove one-human-one-account uniqueness without exposing biometrics. Enforcement records are append-only audit entries (reason, evidence summary, duration, expiry, appeal) supporting proportional timed suspensions measured in days, weeks, or months, never opaque shadowbans. No raw biometric images, secrets, or personal data enter world state.
+- **Distributed compute & energy:** Local devices own rendering and nearby simulation; community nodes may host regional simulation, media caches, and coordination; a compact hub validates identity uniqueness, rights/authorization, and shared economy state. No design may require hyperscale central rendering. Contributions are consent-based, bounded, measurable, and revocable.
+- **Per-viewer cultural media:** Rights manifests and cue-point tracks resolve per viewer locale and adaptation approval. Regional variants preserve protected facts and names and never replace the original silently; the player can inspect changed references, rationale, and attribution.
+
+## 7. Heavy / Architect Special Tasks
+
+Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them. They supplement the Rolling 10-Phase Backlog in `README.md` and run one at a time.
+
+### Wave 1 (Active Top 7)
+
+| # | Task | Primary layers / files | Depends on |
+| --- | --- | --- | --- |
+| 1 | Playable 1980s Arcade Room (Snake + original rights-cleared Maze-Chase) | Arcade data in `public/worlds/*.json`, cabinets/screens in `public/src/world-renderer.js`, input handoff in `public/src/app.js`, crowd avoidance in `public/src/patrol.js` | Arcade roadmap phases 100–149 |
+| 2 | Continuous town squares & curved streets | Geometry/labels in `public/src/world-renderer.js`, collision in `public/src/app.js`, routing in `public/src/patrol.js` | Portal/world registry phases 21–50 |
+| 3 | Physical object interaction | Prop metadata in world JSON, picking/highlight in `public/src/world-renderer.js`, input/collision in `public/src/app.js` | Interior and furniture data |
+| 4 | 3D facial mesh & expressive avatars | Planned `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, planned `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 |
+| 5 | Live synchronized theater screen | `public/src/media-session.js`, screening-room world data, venue wiring in `public/src/app.js`, later server playback sync | Phases 629–630 and 660 |
+| 6 | Phygital storefront checkout bridge | Planned `public/src/storefront.js` (633) and `public/src/storefront-shipping.js` (637), `public/src/companion-proposals.js`, review UI in `public/src/companion-ui.js` | Phases 633, 637, and the proposals pipeline |
+| 7 | WebXR ready shell | Session entry in `public/src/app.js`, stereo camera/rendering in `public/src/world-renderer.js`, semantic input adapter | Renderer and input phases 5–13 |
+
+### Wave 2 (Queued Next)
+
+- **Visual Merchant Storefront Editor** — Visual shelf, lighting, signage, and product-placement authoring with preview-before-publish.
+- **Real-Time Store Opening Hours** — Live schedules, staffing, and lighting driven by time zone and storefront availability.
+- **Zero-Knowledge Browser Iris Pipeline** — Browser-side privacy-preserving uniqueness proof replacing the mock verifier, with no raw biometric storage.
+- **Real-Time Multiplayer Presence** — Interest-managed nearby-player synchronization with bounded update rates and reconciliation.
+- **Proximity Voice & Text Chat** — Opt-in spatial voice/text with captions, moderation, and privacy boundaries.
+- **Private Home Access Control** — Owner permissions, guest lists, and revocable access for player homes.
+- **Encrypted Local-First Vault** — Player-owned encrypted storage with export, recovery, and no plaintext secrets on servers.

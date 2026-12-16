@@ -26,6 +26,32 @@ The project is deliberately built in small, working increments. Its long-term vi
 
 **Real-world storefronts and delivery.** Merchants and creators can open walkable 3D storefronts that look and feel like stepping into a real physical shop, where users browse spatial shelves and purchase real physical goods delivered to their door. This real-world purchasing flow is explicitly linked to the Companion Proposals & Canonical Ledger safety architecture: every real-world order requires explicit user confirmation, transparent pricing, and an immutable audit entry.
 
+### Strict separation of realms: real world vs. imagined and era worlds
+
+Mul-Yon never mixes contemporary (2000 and later) real-world geography with fantasy or historical settings inside one realm. Every world is modular and strictly typed by a `realmType`:
+
+- **`real-world`** realms are contemporary, geography-anchored exploration spaces tied to real coordinates, addresses, and merchant locations. Real-world map tiles, satellite context, and physical delivery belong only here.
+- **`era`** realms recreate a specific period (for example 1980s Brooklyn) with period architecture, technology, language, and rules. They are clearly labeled as imagined recreations, not current geography.
+- **`fiction`** realms are openly fantastical places with their own physics, cultures, and visual language.
+
+Travel between realms is always explicit and labeled. No real-world geometry, address, or merchant anchor may leak into an era/fiction world, and no historical or fictional geometry may be presented as the current real world. This keeps reality and imagination distinct while still letting someone explore the real world from home.
+
+### Decentralized power and compute ideal
+
+The long-term infrastructure vision is distributed compute and energy across community nodes, supported by only a compact central coordination hub, rather than massive centralized hyperscale data centers. Players' devices render and simulate what they see; community-operated nodes absorb regional simulation, media caching, and ambient world work; the hub coordinates identity uniqueness, rights authorization, and shared-state validation. Contributions stay consent-based, measurable, resource-bounded, and safe to decline. Central services must never become the rendering or simulation bottleneck.
+
+### Cultural preservation and anti-monoculture media
+
+In-world virtual media, including short-form video feeds, theater tracks, captions, and dubbing, adapts dynamically to each viewer's specific cultural context and diversity. The goal is to preserve local languages, humor, holidays, idioms, and traditions instead of flattening everyone into one global monoculture. Adaptation remains rights-first and creator-opt-in: protected story facts and names are preserved, every changed reference carries a rationale, and viewers can see what was adapted and why. There is no single global default; regional variants coexist and stay attributable.
+
+### Combat zones vs. protected non-combat safe zones
+
+The world follows an explicit spatial ruleset. Designated **combat districts** permit player-vs-player combat and elimination from that zone, while public squares, homes, storefronts, schools, theaters, transit stops, companion spaces, and other civil locations are enforced as strict **Non-Combat Safe Zones**. Zone type is declarative world data, never a client toggle. Entering a combat zone shows clear signage and requires opt-in; elimination removes the player from the zone and respawns them outside it. Hostile NPC encounters stay bounded to their own challenge spaces and may not target players inside safe zones. Once shared multiplayer exists, zone enforcement and combat outcomes are server-authoritative.
+
+### Proportional timed moderation
+
+Community enforcement works together with one-human-one-account identity. Moderation uses transparent, proportional **timed suspensions** (for example one week or one month) with a stated reason, an evidence summary, an appeal path, and automatic expiry, rather than arbitrary opaque shadowbans. Urgent temporary holds for imminent harm are short, reviewed, and clearly disclosed. Every action is auditable without exposing private account or biometric data, and the identity layer proves uniqueness without publishing who a person is.
+
 ## Vision and core pillars
 
 ### A living multiverse across eras
@@ -969,6 +995,32 @@ The following media-localization follow-ups were deferred from the original 630�
 660. Add end-to-end headless browser tests covering cue timing, locale variant switching, RTL captions, rights gating, revocation fallback, theater switcher focus/mobile layout, and cleanup of media resources when leaving a venue or portal.
 
 After phase 660, keep adding numbered, focused increments: improve client budgets and synchronization, expand eras and institutions, support community-authored worlds, extend companion capabilities safely, and revisit hosting only when measurements justify it. Add new sub-phases rather than hiding major work inside vague “polish” tasks.
+
+## Heavy / Architect Special Tasks
+
+These are large, cross-module efforts reserved for Heavy/Architect-tier sessions. They are prioritized above ordinary queue phases when such a session is available, but they supplement rather than replace the Rolling 10-Phase Backlog. Fast/Free tiers must not start them. Work Wave 1 in order, one active task at a time, and keep the queue below intact so nothing is lost.
+
+### Wave 1 (Active Top 7 Heavy Tasks)
+
+1. **Playable 1980s Arcade Room** — Build an interactive retro arcade inside an arcade storefront with genuinely playable browser mini-games: **Snake** and an original 1980s-inspired, rights-cleared **Maze-Chase** cabinet. Use zero trademarked names, original cabinet art and audio, data-driven cabinet/game definitions, semantic input handoff, local high scores, token/prize hooks, pause/exit, and keyboard plus touch accessibility. *Done when:* a player can walk in, play both cabinets, keep scores locally, and no third-party trademark or copyrighted asset is used.
+2. **Continuous Town Squares & Curved Streets** — Replace local street portals with continuous plazas and angled/curved streets, updating `public/src/world-renderer.js` geometry, labels, and collision presentation, the collision logic in `public/src/app.js`, and sidewalk routing in `public/src/patrol.js`. Keep portals strictly for distant city districts. *Done when:* adjacent streets and squares are walkable without a portal, patrol NPCs follow curves without jitter, and doorway/prop avoidance still passes.
+3. **Physical Object Interaction** — Let players pick up, rotate, inspect, and toggle props and products inside storefronts and homes. Interaction metadata is declarative world data; movement stays collision-aware; labels and inspectors are accessible; no arbitrary executable content is loaded. *Done when:* a player can handle a prop from the shelf, floor, and counter, return it safely, and leave every interior without a stuck state.
+4. **3D Facial Mesh & Expressive Avatars** — Render distinct 3D facial geometry (face shape, eyes, brows, nose, mouth, hair) plus custom traits such as horns, tail, and fangs in `public/src/world-renderer.js`, driven by the planned `public/src/avatar-builder.js` schema (Phase 632). Include distance LOD and text alternatives from the planned `public/src/spatial-descriptions.js` (Phase 635). *Done when:* varied avatars render distinctly, traits compose safely, and no geometry rebuild stalls the frame loop.
+5. **Live Synchronized Theater Screen** — Wire `public/src/media-session.js` into the in-world screening room with real-time RTL/LTR captions and per-viewer cultural adaptation. Keep rights gating, fallback disclosure, and speech consent local; shared playback synchronization is a later server-authoritative step. *Done when:* two viewers can watch the same rights-cleared clip with different caption directions and regional tracks while the screen stays in sync.
+6. **Phygital Storefront Checkout Bridge** — Connect in-world shelves to physical product selection, shipping calculation, and `public/src/companion-proposals.js` confirmation. The bridge uses the planned storefront catalog (Phase 633) and shipping calculator (Phase 637), shows exact item/price/delivery consequences before confirmation, and records an audit note. *Done when:* a shelf item becomes a reviewed physical-delivery proposal that cannot be confirmed without explicit consent.
+7. **WebXR Ready Shell** — Add optional browser WebXR entry for VR/AR headsets as an adapter over the existing renderer and semantic input, with capability detection, comfort options, and a complete non-XR fallback. *Done when:* a headset can enter and leave the world safely, desktop behavior is unchanged, and unsupported browsers degrade without errors.
+
+### Wave 2 (Queued Next Heavy Tasks)
+
+Recorded now so they are not lost; start them only after Wave 1 or an explicit reprioritization.
+
+- **Visual Merchant Storefront Editor** — Author shelves, lighting, signage, and product placement visually with validated preview before publishing.
+- **Real-Time Store Opening Hours** — Drive storefront availability, staffing, and lighting from live schedules and time zones.
+- **Zero-Knowledge Browser Iris Pipeline** — Move from the mock verifier to a privacy-preserving browser proof flow without raw biometric storage.
+- **Real-Time Multiplayer Presence** — Synchronize nearby players with interest management, bounded update rates, and safe reconciliation.
+- **Proximity Voice & Text Chat** — Opt-in spatial voice and text with captions, moderation, and clear privacy boundaries.
+- **Private Home Access Control** — Explicit owner permissions, guest lists, and revocable access for player homes.
+- **Encrypted Local-First Vault** — Player-owned encrypted storage with export, recovery, and no plaintext secrets on servers.
 
 ## Safety, licensing, and quality bar
 
