@@ -24,6 +24,7 @@
 | `public/src/media-speech.js` | Pure Logic | Opt-in local speech preview for dubbing cues: explicit consent only (default deny), per-cue voice metadata restricted to a known-voice allowlist (no voice cloning), and graceful subtitle fallback when consent or voice is unavailable. |
 | `public/src/media-session.js` | Pure Logic | Playback/caption/speech session orchestrator: locale resolution, cue timeline, RTL caption plan, opt-in speech preview, pure play/pause/seek/advance/rate/consent/variant/locale controls, and per-cue presentation snapshots. |
 | `public/src/iris-verifier.js` | Pure Logic | Mock one-human-one-account IrisHash verifier: derived 64-hex hash normalization, raw-biometric rejection, bounded/versioned duplicate-guard registry, active/suspended/closed verification states, safe parse/serialize recovery. |
+| `public/src/avatar-builder.js` | Pure Logic | Unrestricted expressive avatar schema: realistic presets, declarative trait (horns/tail/fangs/etc.) and accessory catalogs, bounded body/face/palette validation, strict unknown-field rejection, detached parse/serialize. |
 | `public/worlds/mulyon.json` | World Data | Fictional Brooklyn / Atlantic Avenue (Oct 1984): 8 buildings, 8 walk-in interiors, 4 patrolling NPCs, 2 benches, dog Benny, newspaper, portal to Greenpoint. |
 | `public/worlds/greenpoint-1984.json` | World Data | Secondary Greenpoint (Oct 1984) neighborhood: 8 buildings, 1 brownstone interior, 1 patrolling NPC, bench, return portal to Atlantic Avenue. |
 | `public/companions/personas.json` | Companion Data | Schema v1 starter catalog with 3 original personas (`miri`, `toby`, `odette`), orientation templates, and `timeSmallTalk`. |
@@ -33,6 +34,7 @@
 | `tests/companion.test.mjs` | Tests | Node tests for `companion.js`, `companion-context.js`, `companion-accessibility.js`, and `companion-proposals.js`. |
 | `tests/media-localization.test.mjs` | Tests | Node tests for `media-rights.js`, `media-tracks.js`, `media-adaptation-policy.js`, `media-captions.js`, `media-speech.js`, `media-session.js`, and `public/media/` demo fixtures. |
 | `tests/iris-verifier.test.mjs` | Tests | Node tests for `iris-verifier.js`: IrisHash format, duplicate guard, raw-biometric rejection, capacity bounds, account states, and registry parse/serialize recovery. |
+| `tests/avatar-builder.test.mjs` | Tests | Node tests for `avatar-builder.js`: preset validity, unrestricted build × trait × accessory composition, strict schema/bounds rejection, immutability, and parse/serialize detachment. |
 | `AGENTS.md` / `ARCHITECTURE.md` / `.agent/rules/project-rules.md` | Docs / Rules | Persistent agent architecture rules, repo map, and session continuity instructions. |
 | `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–660), and authoritative JSON status/history. |
 
@@ -56,6 +58,9 @@
 - **Iris identity mock (`public/src/iris-verifier.js`):**
   - Registry shape: `{ version: 1, nextAccountNumber, accounts: [{ accountId, irisHash, displayName, status, createdAtMs }] }`. Only derived 64-hex IrisHashes are stored; raw biometric fields are rejected.
   - `registerIrisIdentity` enforces one hash per account (duplicate guard) and bounded capacity; `verifyIrisIdentity` reports active, suspended, or closed states. The real zero-knowledge proof adapter remains future work.
+- **Expressive avatar schema (`public/src/avatar-builder.js`):**
+  - Schema shape: `{ version: 1, avatarId, displayName, body: { heightMeters, build, skinTone, eyeColor, hair }, face: { faceShape, eyeShape, browShape, noseShape, mouthShape }, traits: [{ traitId, variantId, color, scale }], accessories: [{ accessoryId, slot, color }] }`.
+  - Traits and accessories come from fixed declarative catalogs (horns, tail, fangs, ears, wings, claws, scales, antlers, fins, whiskers; glasses, earrings, necklace, beanie, scarf, bag). Validation enforces structure, ranges, and uniqueness but never restricts identity combinations. Presets remain plain data; no executable content is loaded.
 
 ## 3. Recent Completed Milestones
 - **Phases 1–6 (World & Patrols):** WebGL 1 Brooklyn 1984 & Greenpoint neighborhoods, walk-in brownstones/storefronts, day/night cycle, procedural brick facades, GPU-uniform multi-sidewalk patrol NPCs, data-driven street benches, and schedule-based midday bench rest stops.
@@ -68,9 +73,10 @@
 - **Rolling Backlog Phase 630 (Media session):** pure `public/src/media-session.js` orchestrates locale resolution, cue-timeline playback, RTL/BiDi captions, and opt-in speech preview into one deterministic session state, with pure controls for play/pause/seek/advance/rate/consent, cue-boundary variant switching, position-preserving locale switching, and per-cue presentation snapshots, tested against the Phase 629 theater fixture in `tests/media-localization.test.mjs`.
 
 - **Rolling Backlog Phase 631 (Iris verifier mock):** pure `public/src/iris-verifier.js` validates derived 64-hex IrisHashes, rejects raw biometric input, and keeps a bounded versioned one-human-one-account registry with duplicate guards, active/suspended/closed states, and safe parse/serialize recovery, tested in `tests/iris-verifier.test.mjs`.
+- **Rolling Backlog Phase 632 (Expressive avatars):** pure `public/src/avatar-builder.js` defines the unrestricted avatar schema with four declarative presets, trait/accessory catalogs (including horns, tail, and fangs), bounded body/face/palette validation, strict unknown-field rejection, and detached parse/serialize, tested in `tests/avatar-builder.test.mjs`.
 
 ## 4. Immediate Next Tasks
-1. **Rolling Backlog Phase 632 (`README.md`):** Add the pure unrestricted expressive avatar schema and validator (`public/src/avatar-builder.js`) supporting realistic presets and custom traits such as horns, tail, and fangs, with unit tests.
+1. **Rolling Backlog Phase 633 (`README.md`):** Add the pure phygital 3D storefront catalog and physical-delivery order-proposal bridge (`public/src/storefront.js` wired to `companion-proposals.js`) with unit tests.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
@@ -104,7 +110,7 @@ Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them.
 | 1 | Playable 1980s Arcade Room (Snake + original rights-cleared Maze-Chase) | Arcade data in `public/worlds/*.json`, cabinets/screens in `public/src/world-renderer.js`, input handoff in `public/src/app.js`, crowd avoidance in `public/src/patrol.js` | Arcade roadmap phases 100–149 |
 | 2 | Continuous town squares & curved streets | Geometry/labels in `public/src/world-renderer.js`, collision in `public/src/app.js`, routing in `public/src/patrol.js` | Portal/world registry phases 21–50 |
 | 3 | Physical object interaction | Prop metadata in world JSON, picking/highlight in `public/src/world-renderer.js`, input/collision in `public/src/app.js` | Interior and furniture data |
-| 4 | 3D facial mesh & expressive avatars | Planned `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, planned `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 |
+| 4 | 3D facial mesh & expressive avatars | Planned `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, planned `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 — avatar schema logic ready `[Logic ready — 3D/shell wiring remaining (Phase 632)]` |
 | 5 | Live synchronized theater screen | `public/src/media-session.js`, screening-room world data, venue wiring in `public/src/app.js`, later server playback sync | Phases 629–630 and 660 |
 | 6 | Phygital storefront checkout bridge | Planned `public/src/storefront.js` (633) and `public/src/storefront-shipping.js` (637), `public/src/companion-proposals.js`, review UI in `public/src/companion-ui.js` | Phases 633, 637, and the proposals pipeline |
 | 7 | WebXR ready shell | Session entry in `public/src/app.js`, stereo camera/rendering in `public/src/world-renderer.js`, semantic input adapter | Renderer and input phases 5–13 |
