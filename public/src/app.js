@@ -32,6 +32,8 @@ const camera = {
 };
 const keys = new Set();
 let world;
+const WORLD_ROOT = "worlds/";
+let worldRegistry = null;
 let previousFrame = 0;
 let dragging = false;
 let hadPointerLock = false;
@@ -45,6 +47,49 @@ function showError(message) {
   connection.classList.add("is-error");
   connectionLabel.textContent = "OFFLINE";
   console.error(message);
+}
+
+function worldRootUrl() {
+  // Relative to the document so GitHub Pages subpath deployments keep working.
+  return new URL(WORLD_ROOT, window.location.href);
+}
+
+function worldUrl(relativePath) {
+  const normalized = String(relativePath).replace(/^\/+/, "").replace(/^worlds\//, "");
+  return new URL(normalized, worldRootUrl());
+}
+
+async function loadWorldRegistry() {
+  if (worldRegistry) return worldRegistry;
+  const response = await fetch(worldUrl("registry.json"));
+  if (!response.ok) throw new Error(`Could not load world registry (${response.status}).`);
+  const data = await response.json();
+  if (!data || data.version !== 1 || typeof data.aliases !== "object" || data.aliases === null) {
+    throw new Error("World registry is invalid.");
+  }
+  worldRegistry = data;
+  return data;
+}
+
+function resolveWorldReference(reference) {
+  if (!worldRegistry) throw new Error("World registry is not loaded.");
+  if (typeof reference !== "string" || reference.trim() === "") throw new Error("World reference is missing.");
+  const ref = reference.trim();
+  const alias = Object.prototype.hasOwnProperty.call(worldRegistry.aliases, ref) ? worldRegistry.aliases[ref] : null;
+  const relativePath = typeof alias === "string" ? alias : ref;
+  const normalized = relativePath.replace(/^\/+/, "").replace(/^worlds\//, "");
+  if (!normalized.endsWith(".json")) {
+    throw new Error(`World reference "${ref}" must resolve to a JSON world file.`);
+  }
+  return normalized;
+}
+
+function resolveWorldUrl(reference) {
+  const target = worldUrl(resolveWorldReference(reference));
+  if (!target.href.startsWith(worldRootUrl().href)) {
+    throw new Error("World references must stay inside the worlds directory.");
+  }
+  return target;
 }
 
 function isTypingTarget(target) {
@@ -202,7 +247,8 @@ async function transitionThroughPortal(portal) {
   showInteractionMessage(`Walking to ${portal.label}...`);
   const previousWorld = world;
   try {
-    const target = new URL(portal.targetWorld, window.location.href);
+    await loadWorldRegistry();
+    const target = resolveWorldUrl(portal.targetWorld);
     if (target.origin !== window.location.origin) throw new Error("World portals must load from this server.");
     const response = await fetch(target.href);
     if (!response.ok) throw new Error(`Could not load ${portal.label} (${response.status}).`);
@@ -448,7 +494,8 @@ async function start() {
   }
 
   try {
-    const response = await fetch("/worlds/mulyon.json");
+    await loadWorldRegistry();
+    const response = await fetch(resolveWorldUrl("mulyon"));
     if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
     const data = await response.json();
     world = renderer.createWorldPrograms(data.name);

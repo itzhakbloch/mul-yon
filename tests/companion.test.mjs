@@ -606,10 +606,37 @@ assert.equal(dirtyContext.gateway.distance, 0);
 assert.equal(dirtyContext.time.period, "morning");
 assert.equal(dirtyContext.time.label, "9:00 AM");
 
+const worldRoot = new URL("../public/worlds/", import.meta.url);
+const readWorld = relativePath => JSON.parse(fs.readFileSync(new URL(relativePath, worldRoot), "utf8"));
+const worldRegistry = JSON.parse(fs.readFileSync(new URL("registry.json", worldRoot), "utf8"));
+assert.equal(worldRegistry.version, 1);
+assert.equal(worldRegistry.aliases.mulyon, "era/1980s/nyc/brooklyn/atlantic-ave.json");
+assert.equal(worldRegistry.aliases["greenpoint-1984"], "era/1980s/nyc/brooklyn/greenpoint.json");
+const eraManifest = readWorld(worldRegistry.manifests[0].path);
+const eraBase = new URL(worldRegistry.manifests[0].path.replace(/[^/]+$/, ""), worldRoot);
+const readEra = relativePath => JSON.parse(fs.readFileSync(new URL(relativePath, eraBase), "utf8"));
+assert.equal(eraManifest.version, 1);
+assert.equal(eraManifest.realmType, "era");
+assert.equal(eraManifest.realmId, "era:1980s");
+assert.deepEqual(eraManifest.bundles, { venues: "nyc/brooklyn/venues", entities: "nyc/brooklyn/entities" });
+assert.ok(fs.existsSync(new URL(`${eraManifest.bundles.venues}/.gitkeep`, eraBase)));
+assert.ok(fs.existsSync(new URL(`${eraManifest.bundles.entities}/.gitkeep`, eraBase)));
+const eraWorldIds = eraManifest.worlds.map(entry => entry.worldId);
+assert.ok(eraWorldIds.includes("era:1980s:nyc:brooklyn:atlantic-ave"));
+assert.ok(eraWorldIds.includes("era:1980s:nyc:brooklyn:greenpoint"));
+for (const entry of eraManifest.worlds) {
+  assert.equal(entry.realmType, "era");
+  assert.equal(entry.parentId, "era:1980s:nyc:brooklyn");
+  assert.ok(Array.isArray(entry.venues));
+  assert.equal(readEra(entry.path).id.length > 0, true);
+}
 const worldFiles = {
-  mulyon: JSON.parse(fs.readFileSync(new URL("../public/worlds/mulyon.json", import.meta.url), "utf8")),
-  greenpoint: JSON.parse(fs.readFileSync(new URL("../public/worlds/greenpoint-1984.json", import.meta.url), "utf8"))
+  mulyon: readWorld(worldRegistry.aliases.mulyon),
+  greenpoint: readWorld(worldRegistry.aliases["greenpoint-1984"])
 };
+for (const data of Object.values(worldFiles)) {
+  for (const portal of data.portals) readWorld(portal.targetWorld);
+}
 const mulyon = worldFiles.mulyon;
 const greenpoint = worldFiles.greenpoint;
 const marinaHome = mulyon.homes.find(home => home.id === "marina-diner-interior");
@@ -681,7 +708,7 @@ assert.equal(gatewayContext.nearby.kind, "gateway");
 assert.equal(gatewayContext.nearby.name, "Greenpoint Avenue");
 assert.equal(gatewayContext.nearby.distance, 1);
 assert.equal(gatewayContext.gateway.label, "Greenpoint Avenue");
-assert.equal(gatewayContext.gateway.targetWorld, "/worlds/greenpoint-1984.json");
+assert.equal(gatewayContext.gateway.targetWorld, "era/1980s/nyc/brooklyn/greenpoint.json");
 
 const farContext = adaptCompanionContext(snapshotForWorld(mulyon, {
   position: { x: 11, z: 15 },

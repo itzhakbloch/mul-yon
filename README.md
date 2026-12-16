@@ -92,6 +92,16 @@ In line with the core philosophy above: identity follows the One-Human-One-Accou
 
 Allow players to customize their avatar, appearance, home, and inventory. A transparent in-world currency and token system can support functional high-value items such as specialized vehicles and aircraft. Purchases, rewards, and progression must be server-authoritative before multiplayer or shared economies are introduced. Combat items, if added, will be fictional game mechanics with clear balancing and safety boundaries, not real-world weapon simulations.
 
+### Education & Living Campuses
+
+Mul-Yon is also a place to learn: a living campus layer where schools, universities, libraries, laboratories, workshops, and study halls are walkable places rather than menus. Educational access is open and non-commercial by default.
+
+- **Lifelong, multi-disciplinary learning:** walkable schools, universities, science laboratories, libraries, vocational and maker workshops, and quiet study halls serve learners of all ages across arts, sciences, trades, languages, and civic life.
+- **Experiential and realm-aware learning:** interactive 3D simulations, hands-on science and engineering experiments, language-immersion neighborhoods, historical field trips inside `era` realms (strictly labeled as reconstructions), and real-world museum or cultural excursions inside `real-world` realms. Reality and fiction are never blurred; each lesson states which realm it is in.
+- **Socratic AI companion tutoring:** personal companions act as patient, age-appropriate study guides: explaining concepts, running interactive drills, asking guiding questions, and adapting to the learner's pace. They do not do homework for the learner, and they never access private student records without explicit consent.
+- **Culturally and linguistically localized curricula:** lessons, lectures, captions, and interactive materials adapt to each learner's language and cultural context through Mul-Yon's rights-first media and caption localization layer, while preserving factual and scientific accuracy. Protected facts and names stay intact.
+- **Safe, private, accessible campuses:** every campus, classroom, library, and study hall is a protected Non-Combat Safe Zone with full screen-reader and caption accessibility, visible educator attribution, and privacy-preserving progress tracking. The system is planned as an isolated pillar under `public/src/pillars/education/` with its own manifest, isolated state, tests, and lifecycle adapter.
+
 ### Private player-created spaces
 
 Provide modular tools for players to assemble rooms and worlds from safe, validated definitions. Private creations must be isolated from shared worlds, permissions must be explicit, and loading or editing a user space must not mutate global world state or destabilize another player's experience.
@@ -192,19 +202,36 @@ This is an architectural direction, not a claim that the prototype currently sha
     │   ├── media-locale.js       # DOM-free rights-gated locale resolution and fallback disclosures
     │   ├── media-timeline.js     # DOM-free deterministic cue-timeline player and boundary switching
     │   ├── media-captions.js     # DOM-free RTL/BiDi-safe caption rendering adapter
-    │   ├── media-speech.js       # Opt-in local speech preview for dubbing cues (explicit consent, known voice metadata, subtitle fallback)
-    │   └── patrol.js             # Platform-agnostic patrol NPC simulation and obstacle steering
+    │   ├── media-speech.js       # Opt-in local speech preview for dubbing cues
+    │   ├── media-session.js      # DOM-free playback/caption/speech session orchestrator
+    │   ├── iris-verifier.js      # DOM-free mock IrisHash verifier and duplicate-guard registry
+    │   ├── avatar-builder.js     # DOM-free expressive avatar schema and validator
+    │   ├── patrol.js             # Platform-agnostic patrol NPC simulation and obstacle steering
+    │   ├── core/                 # Shared engine primitives (scaffold)
+    │   └── pillars/              # Self-contained plugin pillars (scaffold)
     └── worlds/
-        ├── mulyon.json            # Brooklyn / Atlantic Avenue, 1984
-        └── greenpoint-1984.json   # Greenpoint destination world
+        ├── registry.json         # Sharded root index + backward-compatible aliases
+        ├── real-world/           # <country>/<city>/<district>/<street>.json (scaffold)
+        ├── fiction/              # <universe>/<region>/<zone>/<area>.json (scaffold)
+        └── era/
+            └── 1980s/
+                ├── manifest.json
+                └── nyc/
+                    └── brooklyn/
+                        ├── atlantic-ave.json   # Brooklyn / Atlantic Avenue, 1984
+                        ├── greenpoint.json     # Greenpoint destination world
+                        ├── venues/             # Standalone playable buildings/halls (scaffold)
+                        └── entities/           # Local NPC rosters/schedules (scaffold)
 ```
+
+World definitions are sharded by realm so concurrent contributors rarely touch the same file: `public/worlds/registry.json` indexes realm manifests such as `public/worlds/era/1980s/manifest.json`, and each manifest registers world ids like `era:1980s:nyc:brooklyn:atlantic-ave`. Backward-compatible aliases (`mulyon`, `greenpoint-1984`) keep older links working. Real-world geography belongs only under `real-world/<country>/<city>/<district>/<street>.json`; imagined places live under `fiction/<universe>/<region>/<zone>/<area>.json` or a typed `era` realm.
 
 ### Formats and conventions
 
 - **Worlds, entities, arcades, and other content definitions:** UTF-8 JSON with stable IDs, explicit units, and validated references.
 - **Client:** small, modular ES6 JavaScript files, semantic HTML, and CSS. Avoid adding a framework or build chain unless a focused need justifies it.
 - **Rendering:** current custom WebGL 1 pipeline; preserve browser mode while progressively separating renderer capabilities and platform input for WebXR and mobile targets.
-- **Server:** `server.js` uses Node.js built-ins. It serves static files from `public/`, so new world JSON files belong under `public/worlds/`.
+- **Server:** `server.js` uses Node.js built-ins. It serves static files from `public/`, so new world JSON files belong in the sharded tree under `public/worlds/` (registered through a realm manifest, never dumped at the root).
 - **Assets:** prefer original procedural assets or files with documented licenses. Do not copy the supplied reference image into the scene as a flat background; preserve a navigable 3D viewpoint.
 - **Companion state:** public companion persona cards live in `public/companions/`; per-player selection and memory are local, versioned, inspectable, and resettable. Never store credentials or provider secrets in companion state or client code.
 - **Fiction:** period newspapers, names, and neighborhood events are invented and should remain clearly identified as such.
@@ -252,7 +279,7 @@ node --check public\src\world-renderer.js
 node --check public\src\companion-ui.js
 node --check public\src\app.js
 node --test tests/*.test.mjs
-node -e "for (const p of ['STATUS.json','public/companions/personas.json','public/worlds/mulyon.json','public/worlds/greenpoint-1984.json','public/media/rights/brooklyn-corner-rights.json','public/media/rights/theater-corner-rights.json','public/media/tracks/corner-lights-original-en-us.json','public/media/tracks/corner-lights-regional-he-il.json','public/media/tracks/corner-lights-regional-es-mx.json','public/media/tracks/theater-original-en-us.json','public/media/tracks/theater-regional-he-il.json']) JSON.parse(require('fs').readFileSync(p,'utf8')); console.log('JSON OK')"
+node -e "for (const p of ['STATUS.json','public/companions/personas.json','public/worlds/registry.json','public/worlds/era/1980s/manifest.json','public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json','public/worlds/era/1980s/nyc/brooklyn/greenpoint.json','public/media/rights/brooklyn-corner-rights.json','public/media/rights/theater-corner-rights.json','public/media/tracks/corner-lights-original-en-us.json','public/media/tracks/corner-lights-regional-he-il.json','public/media/tracks/corner-lights-regional-es-mx.json','public/media/tracks/theater-original-en-us.json','public/media/tracks/theater-regional-he-il.json']) JSON.parse(require('fs').readFileSync(p,'utf8')); console.log('JSON OK')"
 git diff --check
 curl.exe -fsS http://127.0.0.1:3456/health
 ```

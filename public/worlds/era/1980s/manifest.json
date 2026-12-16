@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "realmType": "era",
+  "realmId": "era:1980s",
+  "label": "1980s",
+  "bundles": {
+    "venues": "nyc/brooklyn/venues",
+    "entities": "nyc/brooklyn/entities"
+  },
+  "worlds": [
+    {
+      "worldId": "era:1980s:nyc:brooklyn:atlantic-ave",
+      "parentId": "era:1980s:nyc:brooklyn",
+      "realmType": "era",
+      "path": "nyc/brooklyn/atlantic-ave.json",
+      "venues": []
+    },
+    {
+      "worldId": "era:1980s:nyc:brooklyn:greenpoint",
+      "parentId": "era:1980s:nyc:brooklyn",
+      "realmType": "era",
+      "path": "nyc/brooklyn/greenpoint.json",
+      "venues": []
+    }
+  ]
+}

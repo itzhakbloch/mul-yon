@@ -358,7 +358,7 @@
       "direction": -1,
       "width": 2.8,
       "height": 3.1,
-      "targetWorld": "/worlds/greenpoint-1984.json",
+      "targetWorld": "era/1980s/nyc/brooklyn/greenpoint.json",
       "targetSpawn": [0, 1.65, 18],
       "targetYaw": 0,
       "pillarColor": [111, 101, 82],

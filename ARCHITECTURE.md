@@ -25,8 +25,11 @@
 | `public/src/media-session.js` | Pure Logic | Playback/caption/speech session orchestrator: locale resolution, cue timeline, RTL caption plan, opt-in speech preview, pure play/pause/seek/advance/rate/consent/variant/locale controls, and per-cue presentation snapshots. |
 | `public/src/iris-verifier.js` | Pure Logic | Mock one-human-one-account IrisHash verifier: derived 64-hex hash normalization, raw-biometric rejection, bounded/versioned duplicate-guard registry, active/suspended/closed verification states, safe parse/serialize recovery. |
 | `public/src/avatar-builder.js` | Pure Logic | Unrestricted expressive avatar schema: realistic presets, declarative trait (horns/tail/fangs/etc.) and accessory catalogs, bounded body/face/palette validation, strict unknown-field rejection, detached parse/serialize. |
-| `public/worlds/mulyon.json` | World Data | Fictional Brooklyn / Atlantic Avenue (Oct 1984): 8 buildings, 8 walk-in interiors, 4 patrolling NPCs, 2 benches, dog Benny, newspaper, portal to Greenpoint. |
-| `public/worlds/greenpoint-1984.json` | World Data | Secondary Greenpoint (Oct 1984) neighborhood: 8 buildings, 1 brownstone interior, 1 patrolling NPC, bench, return portal to Atlantic Avenue. |
+| `public/worlds/registry.json` | World Data | Sharded root index (`version: 1`) of realm manifests plus backward-compatible aliases (`mulyon`, `greenpoint-1984`). |
+| `public/worlds/era/1980s/manifest.json` | World Data | Era realm manifest (`era:1980s`) registering Brooklyn world ids, relative paths, `realmType`, `parentId`, venue slots, and venue/entity bundles. |
+| `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` | World Data | Fictional Brooklyn / Atlantic Avenue (Oct 1984): 8 buildings, 8 walk-in interiors, 4 patrolling NPCs, 2 benches, dog Benny, newspaper, portal to Greenpoint. |
+| `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json` | World Data | Secondary Greenpoint (Oct 1984) neighborhood: 8 buildings, 1 brownstone interior, 1 patrolling NPC, bench, return portal to Atlantic Avenue. |
+| `public/worlds/{real-world,fiction}/`, `.../brooklyn/{venues,entities}/` | World Data | Scaffolded fractal realms and neighborhood sub-bundles (`.gitkeep`): real geography, imagined worlds, standalone venues, and local NPC/entity rosters. |
 | `public/companions/personas.json` | Companion Data | Schema v1 starter catalog with 3 original personas (`miri`, `toby`, `odette`), orientation templates, and `timeSmallTalk`. |
 | `public/media/rights/brooklyn-corner-rights.json` | Media Data | Approved creator-opt-in demo rights manifest (`en-US`, `he-IL`, `es-MX`; `subtitle`, `dubbing`, `cultural-reference`). |
 | `public/media/rights/theater-corner-rights.json` | Media Data | Approved creator-opt-in original-in-world theater clip rights manifest (`en-US`, `he-IL`; `subtitle`, `dubbing`, `cultural-reference`). |
@@ -35,6 +38,7 @@
 | `tests/media-localization.test.mjs` | Tests | Node tests for `media-rights.js`, `media-tracks.js`, `media-adaptation-policy.js`, `media-captions.js`, `media-speech.js`, `media-session.js`, and `public/media/` demo fixtures. |
 | `tests/iris-verifier.test.mjs` | Tests | Node tests for `iris-verifier.js`: IrisHash format, duplicate guard, raw-biometric rejection, capacity bounds, account states, and registry parse/serialize recovery. |
 | `tests/avatar-builder.test.mjs` | Tests | Node tests for `avatar-builder.js`: preset validity, unrestricted build × trait × accessory composition, strict schema/bounds rejection, immutability, and parse/serialize detachment. |
+| `public/src/core/`, `public/src/pillars/` | Architecture | Scaffolded shared-primitive core and self-contained pillar roots; each pillar owns `pillar.json`, isolated state, unit tests, and an `init`/`update`/`dispose` lifecycle adapter. |
 | `AGENTS.md` / `ARCHITECTURE.md` / `.agent/rules/project-rules.md` | Docs / Rules | Persistent agent architecture rules, repo map, and session continuity instructions. |
 | `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–660), and authoritative JSON status/history. |
 
@@ -61,6 +65,9 @@
 - **Expressive avatar schema (`public/src/avatar-builder.js`):**
   - Schema shape: `{ version: 1, avatarId, displayName, body: { heightMeters, build, skinTone, eyeColor, hair }, face: { faceShape, eyeShape, browShape, noseShape, mouthShape }, traits: [{ traitId, variantId, color, scale }], accessories: [{ accessoryId, slot, color }] }`.
   - Traits and accessories come from fixed declarative catalogs (horns, tail, fangs, ears, wings, claws, scales, antlers, fins, whiskers; glasses, earrings, necklace, beanie, scarf, bag). Validation enforces structure, ranges, and uniqueness but never restricts identity combinations. Presets remain plain data; no executable content is loaded.
+- **Pillar plugin contract (`public/src/pillars/<domain>/`):**
+  - Every new functional pillar or product vision (arcade, education, multiplayer, home editor, spatial audio, and future domains) is a self-contained plugin folder with a declarative `pillar.json` manifest, isolated state, unit tests, and a uniform lifecycle adapter exporting `init`, `update`, and `dispose`.
+  - `app.js` only mounts, updates, and disposes pillars through that lifecycle contract. A pillar never imports a sibling pillar; shared engine primitives live in `public/src/core/`. Existing top-level modules (`patrol.js`, `companion*.js`, `media-*.js`, `iris-verifier.js`, `avatar-builder.js`, `world-renderer.js`, `app.js`) stay in place while the pillar tree grows.
 
 ## 3. Recent Completed Milestones
 - **Phases 1–6 (World & Patrols):** WebGL 1 Brooklyn 1984 & Greenpoint neighborhoods, walk-in brownstones/storefronts, day/night cycle, procedural brick facades, GPU-uniform multi-sidewalk patrol NPCs, data-driven street benches, and schedule-based midday bench rest stops.
@@ -82,7 +89,7 @@
 
 This section records a future architectural boundary only. Nothing here is implemented yet.
 
-- **Zero-dependency default:** The self-contained procedural WebGL neighborhoods (`public/worlds/mulyon.json`, `public/worlds/greenpoint-1984.json`) remain the default and must keep working with no network service, API key, or external tile provider.
+- **Zero-dependency default:** The self-contained procedural WebGL neighborhoods (`public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`) remain the default and must keep working with no network service, API key, or external tile provider.
 - **Provider-neutral adapter contract:** A future map-provider adapter resolves a world's real-world anchor (latitude, longitude, altitude, heading), streams optional geographic tile geometry/textures, and reports capabilities (tile formats, attribution, rate limits, availability). Providers are pluggable and optional: Google Maps Photorealistic 3D Tiles (subject to API licensing, terms, and permissions), OpenStreetMap-derived data, Overture Maps, or a local/offline tile cache.
 - **Layer separation:** Pure coordinate/projection math and world-to-geo anchoring belong in DOM-free modules (like `patrol.js` and the media modules); network I/O, credentials, and rendering belong in the browser shell (`app.js`), renderer (`world-renderer.js`), or server. Provider API keys are never committed to client code.
 - **World data:** World JSON may gain an optional `geo` block (anchor, projection, provider hints, attribution) with safe defaults so existing worlds remain valid. Portals may later carry real-world destination anchors alongside their in-world planes.
@@ -98,6 +105,7 @@ These are architectural contracts for future data and services. None of the mode
 - **Identity & moderation:** `public/src/iris-verifier.js` currently provides the pure mock one-human-one-account verifier and duplicate-guard registry; a zero-knowledge proof adapter is future work. It proves uniqueness without exposing biometrics. Enforcement records are append-only audit entries (reason, evidence summary, duration, expiry, appeal) supporting proportional timed suspensions measured in days, weeks, or months, never opaque shadowbans. No raw biometric images, secrets, or personal data enter world state.
 - **Distributed compute & energy:** Local devices own rendering and nearby simulation; community nodes may host regional simulation, media caches, and coordination; a compact hub validates identity uniqueness, rights/authorization, and shared economy state. No design may require hyperscale central rendering. Contributions are consent-based, bounded, measurable, and revocable.
 - **Per-viewer cultural media:** Rights manifests and cue-point tracks resolve per viewer locale and adaptation approval. Regional variants preserve protected facts and names and never replace the original silently; the player can inspect changed references, rationale, and attribution.
+- **Education & living campuses (future):** Walkable schools, universities, laboratories, libraries, maker workshops, and study halls serve learners of all ages with open, non-commercial access. Learning is experiential and realm-aware: era field trips are labeled reconstructions, real-world museum excursions happen only inside `real-world` realms, and reality and fiction are never blurred. Companion tutors are Socratic and age-appropriate, never do homework, and never read private student records without explicit consent. Curricula reuse the rights-first caption/media localization layer for language and culture while preserving scientific accuracy. Every campus, classroom, and library is a Non-Combat Safe Zone with captions, screen-reader access, educator attribution, and privacy-preserving progress. The system will be built as an isolated `public/src/pillars/education/` pillar with `pillar.json`, isolated state, unit tests, and `init`/`update`/`dispose`.
 
 ## 7. Heavy / Architect Special Tasks
 
@@ -107,7 +115,7 @@ Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them.
 
 | # | Task | Primary layers / files | Depends on |
 | --- | --- | --- | --- |
-| 1 | Playable 1980s Arcade Room (Snake + original rights-cleared Maze-Chase) | Arcade data in `public/worlds/*.json`, cabinets/screens in `public/src/world-renderer.js`, input handoff in `public/src/app.js`, crowd avoidance in `public/src/patrol.js` | Arcade roadmap phases 100–149 |
+| 1 | Playable 1980s Arcade Room (Snake + original rights-cleared Maze-Chase) | Arcade data in `public/worlds/**/*.json`, cabinets/screens in `public/src/world-renderer.js`, input handoff in `public/src/app.js`, crowd avoidance in `public/src/patrol.js` | Arcade roadmap phases 100–149 |
 | 2 | Continuous town squares & curved streets | Geometry/labels in `public/src/world-renderer.js`, collision in `public/src/app.js`, routing in `public/src/patrol.js` | Portal/world registry phases 21–50 |
 | 3 | Physical object interaction | Prop metadata in world JSON, picking/highlight in `public/src/world-renderer.js`, input/collision in `public/src/app.js` | Interior and furniture data |
 | 4 | 3D facial mesh & expressive avatars | Planned `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, planned `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 — avatar schema logic ready `[Logic ready — 3D/shell wiring remaining (Phase 632)]` |
