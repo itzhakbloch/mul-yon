@@ -23,6 +23,7 @@
 | `public/src/media-captions.js` | Pure Logic | RTL/BiDi-safe subtitle/caption rendering adapter: RTL locale/script detection, reading-speed limits, speaker labels, transcript export, and original-text fallback when a regional cue or font is unavailable. |
 | `public/src/media-speech.js` | Pure Logic | Opt-in local speech preview for dubbing cues: explicit consent only (default deny), per-cue voice metadata restricted to a known-voice allowlist (no voice cloning), and graceful subtitle fallback when consent or voice is unavailable. |
 | `public/src/media-session.js` | Pure Logic | Playback/caption/speech session orchestrator: locale resolution, cue timeline, RTL caption plan, opt-in speech preview, pure play/pause/seek/advance/rate/consent/variant/locale controls, and per-cue presentation snapshots. |
+| `public/src/iris-verifier.js` | Pure Logic | Mock one-human-one-account IrisHash verifier: derived 64-hex hash normalization, raw-biometric rejection, bounded/versioned duplicate-guard registry, active/suspended/closed verification states, safe parse/serialize recovery. |
 | `public/worlds/mulyon.json` | World Data | Fictional Brooklyn / Atlantic Avenue (Oct 1984): 8 buildings, 8 walk-in interiors, 4 patrolling NPCs, 2 benches, dog Benny, newspaper, portal to Greenpoint. |
 | `public/worlds/greenpoint-1984.json` | World Data | Secondary Greenpoint (Oct 1984) neighborhood: 8 buildings, 1 brownstone interior, 1 patrolling NPC, bench, return portal to Atlantic Avenue. |
 | `public/companions/personas.json` | Companion Data | Schema v1 starter catalog with 3 original personas (`miri`, `toby`, `odette`), orientation templates, and `timeSmallTalk`. |
@@ -31,6 +32,7 @@
 | `public/media/tracks/*.json` | Media Data | Synchronized demo tracks: 3-cue original (`en-US`) with regional (`he-IL` Christmas→Hanukkah, `es-MX` Posadas/fonda/fútbol), plus the 2-cue original-in-world theater clip (`en-US`) with regional (`he-IL`). |
 | `tests/companion.test.mjs` | Tests | Node tests for `companion.js`, `companion-context.js`, `companion-accessibility.js`, and `companion-proposals.js`. |
 | `tests/media-localization.test.mjs` | Tests | Node tests for `media-rights.js`, `media-tracks.js`, `media-adaptation-policy.js`, `media-captions.js`, `media-speech.js`, `media-session.js`, and `public/media/` demo fixtures. |
+| `tests/iris-verifier.test.mjs` | Tests | Node tests for `iris-verifier.js`: IrisHash format, duplicate guard, raw-biometric rejection, capacity bounds, account states, and registry parse/serialize recovery. |
 | `AGENTS.md` / `ARCHITECTURE.md` / `.agent/rules/project-rules.md` | Docs / Rules | Persistent agent architecture rules, repo map, and session continuity instructions. |
 | `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–660), and authoritative JSON status/history. |
 
@@ -51,6 +53,9 @@
   - `companionStore` (`mulyon.companion.store.v1`): selected persona + per-persona memory array (capped at 40 entries, cross-tab `StorageEvent` sync, in-memory fallback on quota/storage errors).
   - `companionAccessibility` (`mulyon.companion.accessibility.v1`): `{ version: 1, reducedMotion, textSize, captionSpeed }`.
   - `companionLedger` (`mulyon.companion.ledger.v1`): `{ version: 1, tokens, inventory, schedule }` local practice ledger mutated exclusively via `confirmCompanionProposal` + `canonicalLedger` check, with `role: "note"` audit logs appended to `companionStore`.
+- **Iris identity mock (`public/src/iris-verifier.js`):**
+  - Registry shape: `{ version: 1, nextAccountNumber, accounts: [{ accountId, irisHash, displayName, status, createdAtMs }] }`. Only derived 64-hex IrisHashes are stored; raw biometric fields are rejected.
+  - `registerIrisIdentity` enforces one hash per account (duplicate guard) and bounded capacity; `verifyIrisIdentity` reports active, suspended, or closed states. The real zero-knowledge proof adapter remains future work.
 
 ## 3. Recent Completed Milestones
 - **Phases 1–6 (World & Patrols):** WebGL 1 Brooklyn 1984 & Greenpoint neighborhoods, walk-in brownstones/storefronts, day/night cycle, procedural brick facades, GPU-uniform multi-sidewalk patrol NPCs, data-driven street benches, and schedule-based midday bench rest stops.
@@ -62,8 +67,10 @@
 - **Media Localization Phase 629 (Theater):** original in-world theater screen fixture with one short rights-cleared clip (2 cues, 6 seconds) as `public/media/rights/theater-corner-rights.json` plus `public/media/tracks/theater-original-en-us.json` and `theater-regional-he-il.json`, preserving cue ids/timings with Hebrew adaptation text, with focused Node tests in `tests/media-localization.test.mjs`.
 - **Rolling Backlog Phase 630 (Media session):** pure `public/src/media-session.js` orchestrates locale resolution, cue-timeline playback, RTL/BiDi captions, and opt-in speech preview into one deterministic session state, with pure controls for play/pause/seek/advance/rate/consent, cue-boundary variant switching, position-preserving locale switching, and per-cue presentation snapshots, tested against the Phase 629 theater fixture in `tests/media-localization.test.mjs`.
 
+- **Rolling Backlog Phase 631 (Iris verifier mock):** pure `public/src/iris-verifier.js` validates derived 64-hex IrisHashes, rejects raw biometric input, and keeps a bounded versioned one-human-one-account registry with duplicate guards, active/suspended/closed states, and safe parse/serialize recovery, tested in `tests/iris-verifier.test.mjs`.
+
 ## 4. Immediate Next Tasks
-1. **Rolling Backlog Phase 631 (`README.md`):** Add the pure IrisHash one-human-one-account mock verifier and duplicate-guard registry (`public/src/iris-verifier.js`) with unit tests.
+1. **Rolling Backlog Phase 632 (`README.md`):** Add the pure unrestricted expressive avatar schema and validator (`public/src/avatar-builder.js`) supporting realistic presets and custom traits such as horns, tail, and fangs, with unit tests.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
@@ -82,7 +89,7 @@ These are architectural contracts for future data and services. None of the mode
 
 - **Strict realm typing:** World definitions carry an explicit `realmType` (`real-world`, `era`, `fiction`). Only `real-world` worlds may reference live geographic anchors, real addresses, merchant locations, and physical delivery. `era`/`fiction` worlds reject real-world tile providers and real merchant anchors, and the UI labels every realm. Portals are explicit, typed transitions, never implicit blends of reality and imagination.
 - **Zone rules:** World JSON may declare `zones` with `type: "combat" | "safe"`, bounds, and consent text. Safe zones (public squares, homes, storefronts, schools, theaters, transit stops, companion spaces) forbid player-vs-player combat and hostile-NPC targeting. Combat zones require opt-in, show clear signage, and define elimination plus respawn outside the zone. Client presentation may predict, but shared combat outcomes and zone enforcement are server-authoritative.
-- **Identity & moderation:** `public/src/iris-verifier.js` is planned to prove one-human-one-account uniqueness without exposing biometrics. Enforcement records are append-only audit entries (reason, evidence summary, duration, expiry, appeal) supporting proportional timed suspensions measured in days, weeks, or months, never opaque shadowbans. No raw biometric images, secrets, or personal data enter world state.
+- **Identity & moderation:** `public/src/iris-verifier.js` currently provides the pure mock one-human-one-account verifier and duplicate-guard registry; a zero-knowledge proof adapter is future work. It proves uniqueness without exposing biometrics. Enforcement records are append-only audit entries (reason, evidence summary, duration, expiry, appeal) supporting proportional timed suspensions measured in days, weeks, or months, never opaque shadowbans. No raw biometric images, secrets, or personal data enter world state.
 - **Distributed compute & energy:** Local devices own rendering and nearby simulation; community nodes may host regional simulation, media caches, and coordination; a compact hub validates identity uniqueness, rights/authorization, and shared economy state. No design may require hyperscale central rendering. Contributions are consent-based, bounded, measurable, and revocable.
 - **Per-viewer cultural media:** Rights manifests and cue-point tracks resolve per viewer locale and adaptation approval. Regional variants preserve protected facts and names and never replace the original silently; the player can inspect changed references, rationale, and attribution.
 
