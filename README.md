@@ -1054,3 +1054,12 @@ Fast/Free tiers execute these in order and never invent new phases; Heavy/Archit
 8. **Phase 637** — Pure storefront merchant inventory & shipping-quote calculator (`public/src/storefront-shipping.js`, pure validation + delivery windows) + unit tests.
 9. **Phase 638** — Sample phygital storefront & avatar preset fixtures (`public/worlds/storefronts.json` or fixture module) + schema validation tests.
 10. **Phase 639** — Pure world-to-storefront & theater interaction router (`public/src/world-interactions.js`) preparing thin UI wiring + unit tests.
+
+
+## License
+
+Mul-Yon is licensed under the **PolyForm Noncommercial License 1.0.0** (`LICENSE` / https://polyformproject.org/licenses/noncommercial/1.0.0).
+
+`Required Notice: Copyright Itzhak Bloch (2026)`
+
+Use is permitted for noncommercial, personal, educational, and public research purposes in accordance with the license terms. Commercial use requires a separate written license from the Licensor (**Itzhak Bloch**).
