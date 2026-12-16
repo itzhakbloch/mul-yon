@@ -25,6 +25,7 @@
 | `public/src/media-session.js` | Pure Logic | Playback/caption/speech session orchestrator: locale resolution, cue timeline, RTL caption plan, opt-in speech preview, pure play/pause/seek/advance/rate/consent/variant/locale controls, and per-cue presentation snapshots. |
 | `public/src/iris-verifier.js` | Pure Logic | Mock one-human-one-account IrisHash verifier: derived 64-hex hash normalization, raw-biometric rejection, bounded/versioned duplicate-guard registry, active/suspended/closed verification states, safe parse/serialize recovery. |
 | `public/src/avatar-builder.js` | Pure Logic | Unrestricted expressive avatar schema: realistic presets, declarative trait (horns/tail/fangs/etc.) and accessory catalogs, bounded body/face/palette validation, strict unknown-field rejection, detached parse/serialize. |
+| `public/src/storefront.js` | Pure Logic | Phygital storefront catalog (merchant, product, stock, weight, delivery class) and physical-delivery order bridge that creates inert `purchase` proposals via `companion-proposals.js`, with address validation and preview support. |
 | `public/worlds/registry.json` | World Data | Sharded root index (`version: 1`) of realm manifests plus backward-compatible aliases (`mulyon`, `greenpoint-1984`). |
 | `public/worlds/era/1980s/manifest.json` | World Data | Era realm manifest (`era:1980s`) registering Brooklyn world ids, relative paths, `realmType`, `parentId`, venue slots, and venue/entity bundles. |
 | `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` | World Data | Fictional Brooklyn / Atlantic Avenue (Oct 1984): 8 buildings, 8 walk-in interiors, 4 patrolling NPCs, 2 benches, dog Benny, newspaper, portal to Greenpoint. |
@@ -38,6 +39,7 @@
 | `tests/media-localization.test.mjs` | Tests | Node tests for `media-rights.js`, `media-tracks.js`, `media-adaptation-policy.js`, `media-captions.js`, `media-speech.js`, `media-session.js`, and `public/media/` demo fixtures. |
 | `tests/iris-verifier.test.mjs` | Tests | Node tests for `iris-verifier.js`: IrisHash format, duplicate guard, raw-biometric rejection, capacity bounds, account states, and registry parse/serialize recovery. |
 | `tests/avatar-builder.test.mjs` | Tests | Node tests for `avatar-builder.js`: preset validity, unrestricted build × trait × accessory composition, strict schema/bounds rejection, immutability, and parse/serialize detachment. |
+| `tests/storefront.test.mjs` | Tests | Node tests for `storefront.js`: catalog schema/lookup/serialization, delivery-address validation, stock limits, order-proposal creation, and canonical ledger confirmation. |
 | `public/src/core/`, `public/src/pillars/` | Architecture | Scaffolded shared-primitive core and self-contained pillar roots; each pillar owns `pillar.json`, isolated state, unit tests, and an `init`/`update`/`dispose` lifecycle adapter. |
 | `AGENTS.md` / `ARCHITECTURE.md` / `.agent/rules/project-rules.md` | Docs / Rules | Persistent agent architecture rules, repo map, and session continuity instructions. |
 | `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–660), and authoritative JSON status/history. |
@@ -68,6 +70,9 @@
 - **Pillar plugin contract (`public/src/pillars/<domain>/`):**
   - Every new functional pillar or product vision (arcade, education, multiplayer, home editor, spatial audio, and future domains) is a self-contained plugin folder with a declarative `pillar.json` manifest, isolated state, unit tests, and a uniform lifecycle adapter exporting `init`, `update`, and `dispose`.
   - `app.js` only mounts, updates, and disposes pillars through that lifecycle contract. A pillar never imports a sibling pillar; shared engine primitives live in `public/src/core/`. Existing top-level modules (`patrol.js`, `companion*.js`, `media-*.js`, `iris-verifier.js`, `avatar-builder.js`, `world-renderer.js`, `app.js`) stay in place while the pillar tree grows.
+- **Phygital storefront catalog (`public/src/storefront.js`):**
+  - Catalog shape: `{ version: 1, storefronts: [{ storefrontId, merchantId, name, description, worldRef, products: [{ productId, name, description, tokenPrice, currency: "tokens", physical: { weightGrams, deliveryClass, inStock, shipsFrom } }] }] }` with globally unique product ids.
+  - `createStorefrontOrderProposal` validates stock, quantity, token total, and a delivery address, then creates an inert `purchase` proposal through `createCompanionProposalForPersona`. Nothing is charged or shipped until the player explicitly confirms through `confirmCompanionProposal` with the canonical ledger validator.
 
 ## 3. Recent Completed Milestones
 - **Phases 1–6 (World & Patrols):** WebGL 1 Brooklyn 1984 & Greenpoint neighborhoods, walk-in brownstones/storefronts, day/night cycle, procedural brick facades, GPU-uniform multi-sidewalk patrol NPCs, data-driven street benches, and schedule-based midday bench rest stops.
@@ -81,9 +86,10 @@
 
 - **Rolling Backlog Phase 631 (Iris verifier mock):** pure `public/src/iris-verifier.js` validates derived 64-hex IrisHashes, rejects raw biometric input, and keeps a bounded versioned one-human-one-account registry with duplicate guards, active/suspended/closed states, and safe parse/serialize recovery, tested in `tests/iris-verifier.test.mjs`.
 - **Rolling Backlog Phase 632 (Expressive avatars):** pure `public/src/avatar-builder.js` defines the unrestricted avatar schema with four declarative presets, trait/accessory catalogs (including horns, tail, and fangs), bounded body/face/palette validation, strict unknown-field rejection, and detached parse/serialize, tested in `tests/avatar-builder.test.mjs`.
+- **Rolling Backlog Phase 633 (Phygital storefront bridge):** pure `public/src/storefront.js` validates merchant storefronts, products, stock, physical delivery metadata, and delivery addresses, then creates inert purchase proposals through `companion-proposals.js`; `tests/storefront.test.mjs` covers catalog bounds, lookup, parse/serialize, stock limits, explicit confirmation, and canonical ledger application.
 
 ## 4. Immediate Next Tasks
-1. **Rolling Backlog Phase 633 (`README.md`):** Add the pure phygital 3D storefront catalog and physical-delivery order-proposal bridge (`public/src/storefront.js` wired to `companion-proposals.js`) with unit tests.
+1. **Rolling Backlog Phase 634 (`README.md`):** Add the pure pluggable real-world 3D map-provider adapter contract (`public/src/map-provider.js`) supporting an offline procedural default and geo-tile coordinate mapping, with unit tests.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
@@ -120,7 +126,7 @@ Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them.
 | 3 | Physical object interaction | Prop metadata in world JSON, picking/highlight in `public/src/world-renderer.js`, input/collision in `public/src/app.js` | Interior and furniture data |
 | 4 | 3D facial mesh & expressive avatars | Planned `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, planned `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 — avatar schema logic ready `[Logic ready — 3D/shell wiring remaining (Phase 632)]` |
 | 5 | Live synchronized theater screen | `public/src/media-session.js`, screening-room world data, venue wiring in `public/src/app.js`, later server playback sync | Phases 629–630 and 660 |
-| 6 | Phygital storefront checkout bridge | Planned `public/src/storefront.js` (633) and `public/src/storefront-shipping.js` (637), `public/src/companion-proposals.js`, review UI in `public/src/companion-ui.js` | Phases 633, 637, and the proposals pipeline |
+| 6 | Phygital storefront checkout bridge | Planned `public/src/storefront.js` (633) and `public/src/storefront-shipping.js` (637), `public/src/companion-proposals.js`, review UI in `public/src/companion-ui.js` | Phases 633, 637, and the proposals pipeline — catalog/proposal logic ready `[Logic ready — 3D/shell wiring remaining (Phase 633)]` |
 | 7 | WebXR ready shell | Session entry in `public/src/app.js`, stereo camera/rendering in `public/src/world-renderer.js`, semantic input adapter | Renderer and input phases 5–13 |
 
 ### Wave 2 (Queued Next)
