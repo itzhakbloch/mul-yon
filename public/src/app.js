@@ -1,0 +1,468 @@
+import { stepPatrolStates } from "./patrol.js";
+import { adaptCompanionContext } from "./companion-context.js";
+import { createWorldRenderer } from "./world-renderer.js";
+import { createCompanionUI } from "./companion-ui.js";
+
+const canvas = document.querySelector("#world");
+const shell = document.querySelector(".world-shell");
+const welcomeCard = document.querySelector("#welcome-card");
+const enterButton = document.querySelector("#enter-button");
+const lookHint = document.querySelector("#look-hint");
+const interactionHint = document.querySelector("#interaction-hint");
+const newspaperButton = document.querySelector("#newspaper-button");
+const newspaperHint = document.querySelector("#newspaper-hint");
+const newspaperPanel = document.querySelector("#newspaper-panel");
+const newspaperClose = document.querySelector("#newspaper-close");
+const interactionMessage = document.querySelector("#interaction-message");
+const worldLabels = document.querySelector("#world-labels");
+const connection = document.querySelector(".connection");
+const connectionLabel = document.querySelector("#connection-label");
+const timeOfDayLabel = document.querySelector("#time-of-day");
+const errorMessage = document.querySelector("#error-message");
+const worldName = document.querySelector("#world-name");
+const coordinates = document.querySelector("#world-coordinates");
+
+const renderer = createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel });
+
+const camera = {
+  position: [0, 1.65, 8],
+  yaw: 0,
+  pitch: 0,
+  velocity: [0, 0, 0]
+};
+const keys = new Set();
+let world;
+let previousFrame = 0;
+let dragging = false;
+let hadPointerLock = false;
+let previousPointer = [0, 0];
+let interactionTimeout;
+let returnFocus;
+
+function showError(message) {
+  errorMessage.textContent = message;
+  errorMessage.hidden = false;
+  connection.classList.add("is-error");
+  connectionLabel.textContent = "OFFLINE";
+  console.error(message);
+}
+
+function isTypingTarget(target) {
+  const tag = target?.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target?.isContentEditable);
+}
+
+function buildCompanionWorldContext() {
+  if (!world || !world.data) return adaptCompanionContext({});
+  return adaptCompanionContext({
+    world: { id: world.data.id, name: world.data.name },
+    buildings: world.data.buildings || [],
+    homes: world.data.homes || [],
+    portals: world.data.portals || [],
+    activeHome: world.mode === "interior" ? world.activeHome : null,
+    mode: world.mode,
+    position: { x: camera.position[0], z: camera.position[2] },
+    clockHour: world.clockHour,
+    phase: world.clockPhase,
+    daylight: world.currentDaylight
+  });
+}
+
+function showInteractionMessage(message) {
+  interactionMessage.textContent = message;
+  interactionMessage.classList.add("is-visible");
+  clearTimeout(interactionTimeout);
+  interactionTimeout = setTimeout(() => interactionMessage.classList.remove("is-visible"), 2400);
+}
+
+function setActiveScene(scene, mode) {
+  if (mode === "interior" && world.exterior) {
+    for (const label of world.exterior.labels) label.element.hidden = true;
+  }
+  world.activeScene = scene;
+  world.mode = mode;
+  newspaperButton.hidden = mode === "interior";
+  newspaperHint.hidden = mode === "interior";
+  world.colliders = scene.colliders;
+  world.labels = scene.labels;
+  world.movementBounds = scene.movementBounds;
+}
+
+function updateHomeGuidance() {
+  if (world.mode !== "exterior") return;
+  const nearbyHome = world.homes.find(home =>
+    Math.hypot(camera.position[0] - home.entryPlaneX, camera.position[2] - home.doorCenterZ) < 4.5
+  );
+  interactionHint.textContent = nearbyHome
+    ? `Walk through the marked doorway to enter ${nearbyHome.name}`
+    : "Look for a WALK IN sign at an entrance";
+}
+
+function isBlocked(x, z) {
+  const bounds = world.activeScene.movementBounds;
+  if (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ) return true;
+  const radius = .34;
+  if (world.activeScene.colliders.some(collider =>
+    x > collider.minX - radius && x < collider.maxX + radius &&
+    z > collider.minZ - radius && z < collider.maxZ + radius
+  )) {
+    return true;
+  }
+  if (world.mode === "exterior" && world.patrolPeople) {
+    for (const person of world.patrolPeople) {
+      const nextDist = Math.hypot(x - person.currentX, z - person.currentZ);
+      const currDist = Math.hypot(camera.position[0] - person.currentX, camera.position[2] - person.currentZ);
+      if (nextDist < 0.46 && nextDist < currDist) return true;
+    }
+  }
+  return false;
+}
+
+function crossedHomeDoor(fromX, fromZ, toX, toZ) {
+  const deltaX = toX - fromX;
+  if (!deltaX) return null;
+  for (const home of world.homes) {
+    const movingInside = home.entryDirection < 0 ? deltaX < 0 : deltaX > 0;
+    if (!movingInside) continue;
+    const progress = (home.entryPlaneX - fromX) / deltaX;
+    if (progress < 0 || progress > 1) continue;
+    const zAtDoor = fromZ + (toZ - fromZ) * progress;
+    if (Math.abs(zAtDoor - home.doorCenterZ) <= home.doorwayWidth / 2 - .34) return home;
+  }
+  return null;
+}
+
+function crossedHomeExit(fromX, fromZ, toX, toZ) {
+  const home = world.activeHome;
+  if (!home || toZ <= fromZ) return false;
+  const plane = home.interior.exitPlaneZ;
+  if (fromZ >= plane || toZ < plane) return false;
+  const progress = (plane - fromZ) / (toZ - fromZ);
+  const xAtDoor = fromX + (toX - fromX) * progress;
+  return Math.abs(xAtDoor) <= home.doorwayWidth / 2 - .34;
+}
+
+function crossedWorldPortal(fromX, fromZ, toX, toZ) {
+  const deltaZ = toZ - fromZ;
+  if (!deltaZ) return null;
+  for (const portal of world.portals) {
+    const movingThrough = portal.direction < 0 ? deltaZ < 0 : deltaZ > 0;
+    if (!movingThrough) continue;
+    const progress = (portal.position[1] - fromZ) / deltaZ;
+    if (progress < 0 || progress > 1) continue;
+    const xAtPortal = fromX + (toX - fromX) * progress;
+    if (Math.abs(xAtPortal - portal.position[0]) <= portal.width / 2 - .34) return portal;
+  }
+  return null;
+}
+
+function enterHome(home) {
+  world.exteriorPosition = {
+    position: [
+      home.entryPlaneX - home.entryDirection * .85,
+      camera.position[1],
+      camera.position[2]
+    ],
+    yaw: camera.yaw,
+    pitch: camera.pitch
+  };
+  keys.clear();
+  world.activeHome = home;
+  setActiveScene(home.scene, "interior");
+  camera.position = [...home.scene.spawn];
+  camera.yaw = 0;
+  camera.pitch = 0;
+  camera.velocity = [0, 0, 0];
+  interactionHint.textContent = "walk through the front door to leave";
+  worldName.textContent = home.name;
+  showInteractionMessage(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
+}
+
+function exitHome(showMessage = true) {
+  const savedPosition = world.exteriorPosition;
+  if (!savedPosition) return;
+  keys.clear();
+  world.activeHome = null;
+  world.exteriorPosition = null;
+  setActiveScene(world.exterior, "exterior");
+  camera.position = savedPosition.position;
+  camera.yaw = savedPosition.yaw;
+  camera.pitch = savedPosition.pitch;
+  camera.velocity = [0, 0, 0];
+  interactionHint.textContent = "walk through a brownstone doorway to enter";
+  worldName.textContent = world.name;
+  if (showMessage) showInteractionMessage("You are back on the street.");
+}
+
+async function transitionThroughPortal(portal) {
+  if (world.transitioning) return;
+  world.transitioning = true;
+  keys.clear();
+  camera.velocity = [0, 0, 0];
+  showInteractionMessage(`Walking to ${portal.label}...`);
+  const previousWorld = world;
+  try {
+    const target = new URL(portal.targetWorld, window.location.href);
+    if (target.origin !== window.location.origin) throw new Error("World portals must load from this server.");
+    const response = await fetch(target.href);
+    if (!response.ok) throw new Error(`Could not load ${portal.label} (${response.status}).`);
+    const data = await response.json();
+    world = { ...previousWorld, transitioning: true };
+    renderer.buildWorldGeometry(world, data);
+    setActiveScene(world.exterior, "exterior");
+    renderer.disposeWorldResources(previousWorld, world);
+    const spawn = portal.targetSpawn || data.spawn.position;
+    camera.position = [...spawn];
+    camera.yaw = portal.targetYaw === undefined ? data.spawn.yaw : portal.targetYaw;
+    camera.pitch = 0;
+    camera.velocity = [0, 0, 0];
+    world.name = data.name;
+    world.lastSkyUpdate = -Infinity;
+    worldName.textContent = data.name;
+    interactionHint.textContent = "Find the marked gateway to return to the previous neighborhood";
+    showInteractionMessage(`Welcome to ${data.name}.`);
+  } catch (error) {
+    world = previousWorld;
+    setActiveScene(world.activeScene, world.mode);
+    renderer.rebuildLabels(world);
+    camera.velocity = [0, 0, 0];
+    console.error("World portal transition failed.", error);
+    showInteractionMessage(`Could not enter ${portal.label}: ${error.message}`);
+  } finally {
+    world.transitioning = false;
+  }
+}
+
+function updateMovement(delta) {
+  if (world.transitioning) return;
+  const forward = Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown"));
+  const strafe = Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
+  const magnitude = Math.hypot(forward, strafe) || 1;
+  const speed = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 8 : 4;
+  const targetX = (Math.sin(camera.yaw) * forward + Math.cos(camera.yaw) * strafe) / magnitude * speed;
+  const targetZ = (-Math.cos(camera.yaw) * forward + Math.sin(camera.yaw) * strafe) / magnitude * speed;
+  const smoothing = 1 - Math.exp(-12 * delta);
+  camera.velocity[0] += (targetX - camera.velocity[0]) * smoothing;
+  camera.velocity[2] += (targetZ - camera.velocity[2]) * smoothing;
+  const nextX = camera.position[0] + camera.velocity[0] * delta;
+  const nextZ = camera.position[2] + camera.velocity[2] * delta;
+  if (world.mode === "exterior") {
+    const home = crossedHomeDoor(camera.position[0], camera.position[2], nextX, nextZ);
+    if (home) {
+      const progress = (home.entryPlaneX - camera.position[0]) / (nextX - camera.position[0]);
+      camera.position[0] = home.entryPlaneX;
+      camera.position[2] += (nextZ - camera.position[2]) * progress;
+      enterHome(home);
+      return;
+    }
+    const portal = crossedWorldPortal(camera.position[0], camera.position[2], nextX, nextZ);
+    if (portal) {
+      const progress = (portal.position[1] - camera.position[2]) / (nextZ - camera.position[2]);
+      camera.position[2] = portal.position[1];
+      camera.position[0] += (nextX - camera.position[0]) * progress;
+      transitionThroughPortal(portal);
+      return;
+    }
+  } else if (crossedHomeExit(camera.position[0], camera.position[2], nextX, nextZ)) {
+    const plane = world.activeHome.interior.exitPlaneZ;
+    const progress = (plane - camera.position[2]) / (nextZ - camera.position[2]);
+    camera.position[2] = plane;
+    camera.position[0] += (nextX - camera.position[0]) * progress;
+    exitHome();
+    return;
+  }
+  if (!isBlocked(nextX, camera.position[2])) camera.position[0] = nextX;
+  else camera.velocity[0] = 0;
+  if (!isBlocked(camera.position[0], nextZ)) camera.position[2] = nextZ;
+  else camera.velocity[2] = 0;
+}
+
+function updatePatrol(delta) {
+  stepPatrolStates(
+    world.patrolPeople,
+    world.patrolObstacles,
+    world.mode === "exterior" ? camera.position : null,
+    delta,
+    world.clockHour ?? 12
+  );
+}
+
+function render(time) {
+  if (!world) return;
+  const delta = Math.min((time - previousFrame) / 1000 || 0, .05);
+  previousFrame = time;
+  updateMovement(delta);
+  updatePatrol(delta);
+  renderer.renderFrame(world, camera, time);
+  updateHomeGuidance();
+  coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
+  requestAnimationFrame(render);
+}
+
+function closeNewspaper(restoreFocus = true) {
+  newspaperPanel.hidden = true;
+  if (restoreFocus !== false && returnFocus instanceof HTMLElement) returnFocus.focus();
+}
+
+const companionUI = createCompanionUI({
+  shell,
+  canvas,
+  lookHint,
+  getWorldContext: buildCompanionWorldContext,
+  onBeforeOpen() {
+    if (!newspaperPanel.hidden) closeNewspaper(false);
+    keys.clear();
+    dragging = false;
+  }
+});
+
+function openNewspaper() {
+  if (companionUI.isOpen()) companionUI.close();
+  const paper = world.newspaper;
+  document.querySelector("#paper-date").textContent = paper.date;
+  document.querySelector("#paper-masthead").textContent = paper.masthead;
+  document.querySelector("#paper-kicker").textContent = paper.kicker;
+  document.querySelector("#paper-headline").textContent = paper.headline;
+  document.querySelector("#paper-deck").textContent = paper.deck;
+  document.querySelector("#paper-fiction-note").textContent = paper.fictionNote;
+  const columns = document.querySelector("#paper-columns");
+  columns.replaceChildren();
+  for (const story of paper.stories) {
+    const article = document.createElement("article");
+    article.className = "paper-story";
+    const headline = document.createElement("strong");
+    headline.textContent = story.title;
+    const copy = document.createElement("span");
+    copy.textContent = story.text;
+    article.append(headline, copy);
+    columns.append(article);
+  }
+  returnFocus = document.activeElement;
+  newspaperPanel.hidden = false;
+  newspaperClose.focus();
+}
+
+function leaveWorld() {
+  if (companionUI.isOpen()) companionUI.close(false);
+  if (world && world.activeHome) exitHome(false);
+  keys.clear();
+  dragging = false;
+  shell.classList.remove("is-playing");
+  welcomeCard.classList.remove("is-hidden");
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+}
+
+function changeLook(deltaX, deltaY) {
+  camera.yaw -= deltaX * .0025;
+  camera.pitch = Math.max(-1.35, Math.min(1.35, camera.pitch - deltaY * .0025));
+}
+
+canvas.addEventListener("pointerdown", event => {
+  if (companionUI.isOpen() || !newspaperPanel.hidden) return;
+  dragging = true;
+  previousPointer = [event.clientX, event.clientY];
+});
+window.addEventListener("pointermove", event => {
+  if (!dragging || document.pointerLockElement === canvas) return;
+  changeLook(event.clientX - previousPointer[0], event.clientY - previousPointer[1]);
+  previousPointer = [event.clientX, event.clientY];
+});
+window.addEventListener("pointerup", () => { dragging = false; });
+window.addEventListener("pointercancel", () => { dragging = false; });
+document.addEventListener("pointerlockchange", () => {
+  dragging = false;
+  if (document.pointerLockElement === canvas) {
+    hadPointerLock = true;
+    lookHint.textContent = "look around";
+  } else if (hadPointerLock) {
+    hadPointerLock = false;
+    if (shell.classList.contains("is-playing") && !companionUI.isOpen()) leaveWorld();
+    else if (companionUI.isOpen() && (document.activeElement === canvas || document.activeElement === document.body)) {
+      companionUI.focusRoster();
+    }
+  }
+});
+document.addEventListener("mousemove", event => {
+  if (document.pointerLockElement === canvas) changeLook(event.movementX, event.movementY);
+});
+
+window.addEventListener("keydown", event => {
+  if (event.code === "Escape") {
+    if (!newspaperPanel.hidden) closeNewspaper();
+    else if (companionUI.isOpen()) companionUI.close();
+    else if (shell.classList.contains("is-playing")) leaveWorld();
+    return;
+  }
+  if (isTypingTarget(event.target)) return;
+  if (!newspaperPanel.hidden) return;
+  if (event.code === "KeyC") {
+    if (!event.repeat) {
+      event.preventDefault();
+      companionUI.toggle();
+    }
+    return;
+  }
+  if (companionUI.isOpen()) return;
+  if (event.code === "KeyE" && !event.repeat && world) {
+    event.preventDefault();
+    if (world.mode !== "exterior") return;
+    const [standX, , standZ] = world.newspaper.position;
+    const distance = Math.hypot(camera.position[0] - standX, camera.position[2] - standZ);
+    if (distance <= 3.2) openNewspaper();
+    else showInteractionMessage("Move closer to the newspaper stand to read its copy.");
+    return;
+  }
+  if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(event.code)) {
+    event.preventDefault();
+    keys.add(event.code);
+  }
+});
+window.addEventListener("keyup", event => keys.delete(event.code));
+window.addEventListener("blur", () => keys.clear());
+document.addEventListener("visibilitychange", () => { if (document.hidden) keys.clear(); });
+window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
+newspaperButton.addEventListener("click", () => world && openNewspaper());
+newspaperClose.addEventListener("click", () => closeNewspaper());
+
+enterButton.addEventListener("click", async () => {
+  if (companionUI.isOpen()) companionUI.close(false);
+  shell.classList.add("is-playing");
+  welcomeCard.classList.add("is-hidden");
+  canvas.focus();
+  if (!document.pointerLockElement && canvas.requestPointerLock) {
+    try {
+      await canvas.requestPointerLock();
+    } catch (error) {
+      lookHint.textContent = "drag to look around";
+      console.warn("Pointer lock is unavailable; drag the canvas to look around.", error);
+    }
+  } else if (!canvas.requestPointerLock) {
+    lookHint.textContent = "drag to look around";
+  }
+});
+
+async function start() {
+  if (!renderer.isSupported()) {
+    showError("This browser does not support WebGL. Try a current version of Chrome, Edge, or Firefox.");
+    return;
+  }
+
+  try {
+    const response = await fetch("/worlds/mulyon.json");
+    if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
+    const data = await response.json();
+    world = renderer.createWorldPrograms(data.name);
+    renderer.buildWorldGeometry(world, data);
+    setActiveScene(world.exterior, "exterior");
+    camera.position = [...data.spawn.position];
+    camera.yaw = data.spawn.yaw;
+    worldName.textContent = data.name;
+    connectionLabel.textContent = "WORLD ONLINE";
+    requestAnimationFrame(render);
+  } catch (error) {
+    showError(`Unable to start the world: ${error.message}`);
+  }
+}
+
+companionUI.initialize();
+start();

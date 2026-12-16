@@ -1,0 +1,167 @@
+{
+  "id": "greenpoint-1984",
+  "name": "Greenpoint Avenue, Brooklyn · October 1984",
+  "description": "A fictional, period-inspired Greenpoint neighborhood a few stops from Atlantic Avenue.",
+  "spawn": {
+    "position": [0, 1.65, 18],
+    "yaw": 0
+  },
+  "movementBounds": {
+    "minX": -12.8,
+    "maxX": 12.8,
+    "minZ": -44,
+    "maxZ": 26
+  },
+  "floor": {
+    "size": 80,
+    "height": 0,
+    "color": [16, 20, 23]
+  },
+  "starField": {
+    "count": 1100,
+    "seed": 198410,
+    "radius": 112,
+    "baseHeight": 3,
+    "minElevation": 0.18,
+    "maxElevation": 1.42,
+    "minSize": 2.6,
+    "maxSize": 4.8,
+    "color": [255, 235, 206]
+  },
+  "dayNight": {
+    "durationSeconds": 90,
+    "startPhase": 0.12
+  },
+  "street": {
+    "width": 11,
+    "length": 76,
+    "centerZ": -9,
+    "sidewalkWidth": 1,
+    "asphalt": [40, 40, 39],
+    "sidewalk": [112, 103, 91],
+    "curb": [177, 166, 145],
+    "laneMarking": [198, 169, 91],
+    "crosswalkAt": 13
+  },
+  "buildings": [
+    { "id": "greenpoint-bakery", "name": "Kowalski Bakery", "type": "store", "side": "left", "position": [-9.5, 5], "size": [6, 12, 10], "brick": [144, 82, 61], "trim": [205, 174, 133], "window": [229, 188, 120], "signColor": [94, 58, 42], "floors": 3 },
+    { "id": "greenpoint-diner", "name": "Harbor Lunch Counter", "type": "diner", "side": "right", "position": [9.5, 5], "size": [6, 11, 10], "brick": [128, 79, 65], "trim": [213, 192, 154], "window": [244, 194, 118], "signColor": [151, 59, 43], "floors": 3 },
+    { "id": "greenpoint-hardware", "name": "Northside Hardware", "type": "store", "side": "left", "position": [-9.5, -7], "size": [6, 12, 10], "brick": [117, 73, 58], "trim": [194, 163, 126], "window": [218, 178, 113], "signColor": [52, 83, 66], "floors": 3 },
+    { "id": "greenpoint-records", "name": "Needle Drop Records", "type": "store", "side": "right", "position": [9.5, -7], "size": [6, 12, 10], "brick": [144, 81, 58], "trim": [204, 174, 135], "window": [228, 181, 108], "signColor": [75, 58, 93], "floors": 3 },
+    { "id": "greenpoint-florist", "name": "June's Flower Shop", "type": "store", "side": "left", "position": [-9.5, -19], "size": [6, 12, 10], "brick": [136, 81, 63], "trim": [198, 173, 146], "window": [233, 197, 138], "signColor": [76, 93, 59], "floors": 3 },
+    { "id": "greenpoint-pharmacy", "name": "McGuire Pharmacy", "type": "store", "side": "right", "position": [9.5, -19], "size": [6, 12, 10], "brick": [119, 76, 64], "trim": [197, 171, 135], "window": [236, 193, 124], "signColor": [79, 93, 76], "floors": 3 },
+    { "id": "greenpoint-brownstone-west", "name": "Java Street Brownstones", "type": "brownstone", "side": "left", "position": [-9.5, -31], "size": [6, 14, 10], "brick": [112, 63, 53], "trim": [183, 145, 111], "window": [220, 174, 111], "floors": 4 },
+    { "id": "greenpoint-brownstone-east", "name": "Java Street Brownstones", "type": "brownstone", "side": "right", "position": [9.5, -31], "size": [6, 14, 10], "brick": [126, 70, 56], "trim": [192, 151, 117], "window": [226, 179, 113], "floors": 4 }
+  ],
+  "homes": [
+    {
+      "id": "greenpoint-west-home",
+      "name": "The Kowalski Family Brownstone",
+      "buildingId": "greenpoint-brownstone-west",
+      "entryPlaneX": -6.5,
+      "entryDirection": -1,
+      "doorCenterZ": -34.1,
+      "doorwayWidth": 1.45,
+      "interior": {
+        "size": [8, 3.2, 11],
+        "spawn": [0, 1.65, 3.75],
+        "exitPlaneZ": 4.85,
+        "partitionZ": -0.05,
+        "partitionOpeningWidth": 1.9,
+        "floorColor": [92, 63, 47],
+        "plankColor": [128, 90, 62],
+        "wallColor": [188, 168, 141],
+        "trimColor": [103, 73, 54],
+        "ceilingColor": [210, 199, 177],
+        "woodColor": [104, 70, 49],
+        "accentColor": [74, 101, 81],
+        "lampColor": [239, 211, 148],
+        "rug": { "position": [-1, 0.1], "size": [3.2, 2.2], "color": [80, 65, 48] },
+        "furnishings": [
+          { "type": "sofa", "position": [-1.25, 0, -2.65], "color": [84, 91, 82], "cushionColor": [112, 121, 104] },
+          { "type": "coffee-table", "position": [-1.1, 0, -0.95], "color": [107, 73, 50] },
+          { "type": "television", "position": [2.65, 0, -1.7], "color": [91, 63, 46], "screenColor": [52, 72, 76] },
+          { "type": "plant", "position": [-3.1, 0, -3.9], "color": [122, 78, 50], "leafColor": [66, 104, 61] },
+          { "type": "kitchen", "position": [-2.7, 0, 1.2], "color": [103, 72, 51], "upperColor": [129, 94, 66] },
+          { "type": "dining-set", "position": [2.35, 0, 1.15], "color": [116, 77, 51], "chairColor": [137, 92, 61] }
+        ]
+      }
+    }
+  ],
+  "portals": [
+    {
+      "id": "greenpoint-to-atlantic",
+      "label": "Atlantic Avenue · Return",
+      "position": [0, 22.5],
+      "direction": 1,
+      "width": 2.8,
+      "height": 3.1,
+      "targetWorld": "/worlds/mulyon.json",
+      "targetSpawn": [0, 1.65, -39],
+      "targetYaw": 0,
+      "pillarColor": [105, 99, 85],
+      "trimColor": [173, 151, 118],
+      "signColor": [47, 77, 74]
+    }
+  ],
+  "streetFurniture": [
+    { "type": "lamp", "position": [-5.9, 0, 8] },
+    { "type": "lamp", "position": [5.9, 0, -4] },
+    { "type": "lamp", "position": [-5.9, 0, -17] },
+    { "type": "lamp", "position": [5.9, 0, -29] },
+    { "type": "tree", "position": [5.9, 0, 12], "height": 6.1, "foliage": [62, 92, 56] },
+    { "type": "tree", "position": [-5.9, 0, -0.5], "height": 5.7, "foliage": [69, 98, 57] },
+    { "type": "hydrant", "position": [-5.8, 0, 2] },
+    { "type": "mailbox", "position": [5.8, 0, -14] },
+    { "type": "trash", "position": [-5.8, 0, -10] },
+    { "type": "newsstand", "position": [4.4, 0, 16] },
+    { "type": "bench", "id": "bench-east-north", "position": [6.22, 0, 8.5], "facing": -1, "slots": 2, "color": [116, 78, 51], "ironColor": [47, 51, 50] },
+    { "type": "bench", "id": "bench-west-north", "position": [-6.22, 0, 9.6], "facing": 1, "slots": 2, "color": [119, 80, 53], "ironColor": [48, 52, 50] }
+  ],
+  "cars": [
+    { "position": [-4.25, 0, 8], "color": [132, 57, 43] },
+    { "position": [4.25, 0, -12], "color": [57, 80, 83] },
+    { "position": [-4.25, 0, -26], "color": [169, 146, 86] }
+  ],
+  "people": [
+    { "position": [-6.25, 0, 8], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
+    { "position": [5.45, 0, 1], "height": 1.78, "skin": [173, 123, 92], "hair": [55, 44, 39], "shirt": [115, 77, 60], "pants": [52, 59, 65], "smoker": true },
+    { "position": [-6.15, 0, -5], "height": 1.66, "skin": [211, 166, 133], "hair": [106, 70, 46], "shirt": [133, 72, 68], "pants": [69, 73, 82] },
+    { "position": [6.15, 0, -15.6], "height": 1.65, "skin": [216, 173, 139], "hair": [118, 79, 49], "shirt": [145, 78, 70], "pants": [65, 68, 75], "apron": true },
+    {
+      "id": "greenpoint-patrol-1",
+      "position": [5.98, 0, 10],
+      "height": 1.75,
+      "skin": [194, 148, 115],
+      "hair": [72, 50, 39],
+      "shirt": [84, 106, 94],
+      "pants": [50, 56, 64],
+      "bag": true,
+      "patrol": {
+        "startZ": 10,
+        "endZ": -12,
+        "speed": 0.78,
+        "pauseAtEnds": 1.6,
+        "schedule": { "active": [6, 23], "rest": [12, 15], "benchId": "bench-east-north" }
+      }
+    }
+  ],
+  "smokeEmitters": [
+    { "origin": [5.15, 1.18, 1], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] }
+  ],
+  "newspaper": {
+    "position": [4.4, 0, 16],
+    "date": "Thursday, October 18, 1984",
+    "masthead": "The Greenpoint Gazette",
+    "kicker": "Manhattan Avenue · Neighborhood Edition",
+    "headline": "FALL STREET FAIR RETURNS TO THE BLOCK",
+    "deck": "Local merchants are planning music, hot coffee and a coat drive for the coming weekend.",
+    "stories": [
+      { "title": "Baker starts early for cooler mornings", "text": "The ovens at Kowalski Bakery are lit before dawn as the first cold mornings of October settle over the avenue." },
+      { "title": "Hardware store lends a hand", "text": "Northside Hardware is offering borrowed rakes and brooms for residents preparing their stoops for the season." },
+      { "title": "Flower shop gathers autumn colors", "text": "Buckets of mums and dried branches have filled the front window at June's Flower Shop." },
+      { "title": "Clouds moving in from the harbor", "text": "A brief shower is possible after sundown. Shopkeepers say the awnings are ready." }
+    ],
+    "fictionNote": "An invented newspaper and fictional local stories created for this 1984-inspired scene."
+  }
+}

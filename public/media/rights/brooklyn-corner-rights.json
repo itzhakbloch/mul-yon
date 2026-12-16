@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "manifestId": "rights-corner-lights",
+  "mediaId": "corner-lights",
+  "title": "Lights on the Corner (original short)",
+  "creator": {
+    "name": "Mul-Yon Originals",
+    "rightsHolder": "Mul-Yon Originals"
+  },
+  "license": "creator-opt-in",
+  "consentStatus": "approved",
+  "allowedLocales": ["en-US", "he-IL", "es-MX"],
+  "allowedAdaptationKinds": ["subtitle", "dubbing", "cultural-reference"],
+  "optIn": {
+    "enabled": true,
+    "approvedBy": "Mul-Yon Editorial Review",
+    "approvedAt": "2026-12-16T12:00:00Z"
+  },
+  "revocation": {
+    "revoked": false,
+    "revokedAt": null,
+    "reason": ""
+  },
+  "attributionText": "Original short written and produced for Mul-Yon; no third-party footage, music, or likenesses."
+}

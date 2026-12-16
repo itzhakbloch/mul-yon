@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "trackId": "theater-corner-regional-he-il",
+  "mediaId": "theater-corner",
+  "locale": "he-IL",
+  "language": "he",
+  "kind": "regional",
+  "sourceTrackId": "theater-corner-original-en-us",
+  "rightsManifestId": "rights-theater-corner",
+  "cues": [
+    {
+      "cueId": "t1",
+      "startMs": 0,
+      "endMs": 3000,
+      "speaker": "קריין",
+      "subtitle": "באולם הקולנוע השכונתי האורות מעומעמים והמסך עולה.",
+      "dubbingText": "באולם הקולנוע השכונתי האורות מעומעמים והמסך עולה.",
+      "culturalReferenceTags": ["local-institution:neighborhood-cinema"],
+      "adaptationPolicy": {
+        "adaptableReferences": [
+          {
+            "referenceId": "local-institution:neighborhood-cinema",
+            "kind": "local-institution",
+            "rationale": "Adapts the neighborhood Bijou Room venue name into natural Hebrew cinema phrasing."
+          }
+        ],
+        "protectedStoryFacts": [
+          "House lights dim before the curtain rises"
+        ],
+        "protectedNames": []
+      }
+    },
+    {
+      "cueId": "t2",
+      "startMs": 3000,
+      "endMs": 6000,
+      "speaker": "מירה",
+      "subtitle": "מירה מתיישבת בשורה הראשונה כשהמסך מואר.",
+      "dubbingText": "מירה מתיישבת בשורה הראשונה כשהמסך מואר.",
+      "culturalReferenceTags": [],
+      "adaptationPolicy": {
+        "adaptableReferences": [],
+        "protectedStoryFacts": [
+          "The viewer sits in the front row as the screen lights up"
+        ],
+        "protectedNames": ["Mira"]
+      }
+    }
+  ]
+}

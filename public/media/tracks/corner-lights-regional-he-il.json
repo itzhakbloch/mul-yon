@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "trackId": "corner-lights-regional-he-il",
+  "mediaId": "corner-lights",
+  "locale": "he-IL",
+  "language": "he",
+  "kind": "regional",
+  "sourceTrackId": "corner-lights-original-en-us",
+  "rightsManifestId": "rights-corner-lights",
+  "cues": [
+    {
+      "cueId": "c1",
+      "startMs": 0,
+      "endMs": 3500,
+      "speaker": "מקריא",
+      "subtitle": "בכל דצמבר השכונה תולה אורות חנוכה מעל השדרה.",
+      "dubbingText": "בכל דצמבר השכונה תולה אורות חנוכה מעל השדרה.",
+      "culturalReferenceTags": ["holiday:hanukkah"],
+      "adaptationPolicy": {
+        "adaptableReferences": [
+          {
+            "referenceId": "holiday:hanukkah",
+            "kind": "holiday",
+            "rationale": "Hebrew/Israel regional variant: adapts the original Christmas reference to Hanukkah while preserving the December street-lights scene."
+          }
+        ],
+        "protectedStoryFacts": ["Every December the block hangs winter lights over the avenue."],
+        "protectedNames": []
+      }
+    },
+    {
+      "cueId": "c2",
+      "startMs": 3500,
+      "endMs": 7000,
+      "speaker": "נורה",
+      "subtitle": "ניפגש בדיינר אחרי משחק הבייסבול, ונלך יחד מתחת לאורות.",
+      "dubbingText": "ניפגש בדיינר אחרי משחק הבייסבול, ונלך יחד מתחת לאורות.",
+      "culturalReferenceTags": ["food:diner", "sports:baseball"],
+      "adaptationPolicy": {
+        "adaptableReferences": [
+          {
+            "referenceId": "food:diner",
+            "kind": "food",
+            "rationale": "Hebrew/Israel regional variant: retains the diner reference while preserving the after-game meetup."
+          },
+          {
+            "referenceId": "sports:baseball",
+            "kind": "sports",
+            "rationale": "Hebrew/Israel regional variant: retains the baseball reference while preserving the after-game meetup."
+          }
+        ],
+        "protectedStoryFacts": ["Nora asks to meet after the game to walk under the lights together."],
+        "protectedNames": ["Nora"]
+      }
+    },
+    {
+      "cueId": "c3",
+      "startMs": 7000,
+      "endMs": 10500,
+      "speaker": "סאם",
+      "subtitle": "אני אביא את הטוקנים — הארקייד בפינה פתוח עד מאוחר בימי שישי.",
+      "dubbingText": "אני אביא את הטוקנים — הארקייד בפינה פתוח עד מאוחר בימי שישי.",
+      "culturalReferenceTags": ["local-institution:arcade"],
+      "adaptationPolicy": {
+        "adaptableReferences": [],
+        "protectedStoryFacts": ["The corner arcade stays open late on Fridays."],
+        "protectedNames": ["Sam"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "trackId": "corner-lights-regional-es-mx",
+  "mediaId": "corner-lights",
+  "locale": "es-MX",
+  "language": "es",
+  "kind": "regional",
+  "sourceTrackId": "corner-lights-original-en-us",
+  "rightsManifestId": "rights-corner-lights",
+  "cues": [
+    {
+      "cueId": "c1",
+      "startMs": 0,
+      "endMs": 3500,
+      "speaker": "Narrador",
+      "subtitle": "Cada diciembre, la cuadra cuelga luces de las posadas sobre la avenida.",
+      "dubbingText": "Cada diciembre, la cuadra cuelga luces de las posadas sobre la avenida.",
+      "culturalReferenceTags": ["holiday:posadas"],
+      "adaptationPolicy": {
+        "adaptableReferences": [
+          {
+            "referenceId": "holiday:posadas",
+            "kind": "holiday",
+            "rationale": "Mexican Spanish regional variant: adapts the original Christmas reference to Las Posadas while preserving the December street-lights scene."
+          }
+        ],
+        "protectedStoryFacts": ["Every December the block hangs winter lights over the avenue."],
+        "protectedNames": []
+      }
+    },
+    {
+      "cueId": "c2",
+      "startMs": 3500,
+      "endMs": 7000,
+      "speaker": "Nora",
+      "subtitle": "Espérame en la fonda después del partido de fútbol y caminamos bajo las luces.",
+      "dubbingText": "Espérame en la fonda después del partido de fútbol y caminamos bajo las luces.",
+      "culturalReferenceTags": ["food:fonda", "sports:futbol"],
+      "adaptationPolicy": {
+        "adaptableReferences": [
+          {
+            "referenceId": "food:fonda",
+            "kind": "food",
+            "rationale": "Mexican Spanish regional variant: localizes the diner reference to a fonda while preserving the after-game meetup."
+          },
+          {
+            "referenceId": "sports:futbol",
+            "kind": "sports",
+            "rationale": "Mexican Spanish regional variant: localizes baseball to fútbol while preserving the after-game meetup."
+          }
+        ],
+        "protectedStoryFacts": ["Nora asks to meet after the game to walk under the lights together."],
+        "protectedNames": ["Nora"]
+      }
+    },
+    {
+      "cueId": "c3",
+      "startMs": 7000,
+      "endMs": 10500,
+      "speaker": "Sam",
+      "subtitle": "Yo llevo las fichas; el arcade de la esquina se queda abierto hasta tarde los viernes.",
+      "dubbingText": "Yo llevo las fichas; el arcade de la esquina se queda abierto hasta tarde los viernes.",
+      "culturalReferenceTags": ["local-institution:arcade"],
+      "adaptationPolicy": {
+        "adaptableReferences": [],
+        "protectedStoryFacts": ["The corner arcade stays open late on Fridays."],
+        "protectedNames": ["Sam"]
+      }
+    }
+  ]
+}

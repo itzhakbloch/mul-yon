@@ -1,0 +1,778 @@
+# Mul-Yon — Multi-Universe
+
+Mul-Yon (מול-יון, “Multi-Universe”) is an open, modular, browser-based and progressively installable 3D virtual multiverse. The project is intended to grow incrementally into a persistent-feeling collection of navigable places, connected across neighborhoods, eras, and user-created worlds. Desktop browsers are the first target, with an architectural path to WebXR/VR headsets, Android, and Apple iOS. Installation and those platform targets are roadmap goals, not features currently claimed as complete.
+
+The project is deliberately built in small, working increments. Its long-term vision spans hundreds of phases: realistic streets and interiors, distinct historical eras, lively citizens and animals, interactive arcades, customizable players and homes, a balanced virtual economy, isolated user-created worlds, and a cost-efficient distributed architecture that uses client devices for local rendering and simulation.
+
+## Current status
+
+- The client uses vanilla ES modules, HTML, CSS, and a custom WebGL 1 renderer.
+- The local Node.js server serves the browser client, JSON world definitions, and an MCP-compatible HTTP endpoint.
+- The first playable place is a fictional Brooklyn neighborhood in October 1984, with a day/night cycle, procedural brick facades, street furniture, vehicles, people with subtle idle breathing/head motion, wind-swayed tree crowns, a neighborhood dog with a gently wagging tail, and multiple patrolling sidewalk residents along both the west and east sidewalks who walk with alternating limb animation, turn cleanly, pause at endpoints, yield to the player, and steer around doorways and street obstacles. Data-driven street benches provide resting slots, and patrolling residents follow day/night schedule windows with a midday rest period at an assigned bench. Contextual storefront labels are distance-limited and deconflicted on screen. Walk-through destinations include brownstone interiors, a Marina Diner, Empire Barber Shop, record store, laundromat, Corner Pharmacy, and Rosa's Family Grocer.
+- World configuration is data-driven JSON. A second Greenpoint neighborhood (also with a patrolling sidewalk resident) is connected to Atlantic Avenue by walk-through portals in both directions; both transitions have been exercised in the browser.
+- Rendering, movement, NPC idle motion, patrolling NPC simulation, and nearby world presentation run locally in the browser. Shared multiplayer, distributed peer synchronization, native installation, and server-authoritative economy services are not implemented yet.
+- The companion foundation exists as a platform-neutral module (`public/src/companion.js`), a validated original starter catalog (`public/companions/personas.json`), and focused Node tests. It provides persona JSON validation, an adapter contract, and a deterministic offline scripted adapter; companion selection UI, in-world presence, memory persistence, and remote LLM providers are not implemented yet.
+- Desktop browser play is the only implemented target. Installable/PWA delivery, WebXR/VR, Android, iOS, multiplayer, arcade gameplay, user accounts, and production-grade photorealistic assets are roadmap goals, not existing capabilities.
+- Read [`STATUS.json`](./STATUS.json) for the authoritative state, completed work, design decisions, resolved issues, and immediate next task.
+
+## Vision and core pillars
+
+### A living multiverse across eras
+
+Create linked streets, neighborhoods, buildings, museums, schools, restaurants, shops, vehicles, people, and animals such as dogs. Worlds will span the 1970s, 1980s, 1990s, 2000s, and later eras, with distinct architecture, sound, lighting, local stories, and daily rhythms. Cross-era travel should feel like visiting places in one coherent multiverse rather than loading unrelated demos.
+
+### Playable arcades
+
+Build 1980s-style arcades in which players can approach and directly control cabinets and consoles. A reusable arcade subsystem will support screen rendering, input handoff, several original mini-games, local high scores, tokens, and redeemable prizes. Games and cabinets should be defined as modular data rather than embedded in the world renderer.
+
+### Live music, concerts, and cinema premieres
+
+Create venues, stages, and theaters where players can attend historically themed performances and screenings with spatial audio, stage lighting, crowds, and a shared sense of occasion. A licensed Elvis concert or a premiere screening of *Fiddler on the Roof* are aspirational examples only: use those works, recordings, performances, names, and likenesses only after the required rights are documented. Begin with public-domain or otherwise rights-cleared material and original productions. Design explicit attribution, creator and rights-holder participation, licensing review, and auditable revenue/token-sharing or payment pathways before commercial media is offered.
+
+### Player identity, ownership, and economy
+
+Allow players to customize their avatar, appearance, home, and inventory. A transparent in-world currency and token system can support functional high-value items such as specialized vehicles and aircraft. Purchases, rewards, and progression must be server-authoritative before multiplayer or shared economies are introduced. Combat items, if added, will be fictional game mechanics with clear balancing and safety boundaries, not real-world weapon simulations.
+
+### Private player-created spaces
+
+Provide modular tools for players to assemble rooms and worlds from safe, validated definitions. Private creations must be isolated from shared worlds, permissions must be explicit, and loading or editing a user space must not mutate global world state or destabilize another player's experience.
+
+### Dynamic characters and animals
+
+Populate streets with citizens who walk, work, rest, converse, and follow believable schedules. Add animals such as dogs with natural movement and non-disruptive interactions. Add patrolling sidewalk residents who walk back and forth along defined routes with leg-cycle animation, pause at endpoints, and avoid blocking building entrances. Later, optional hostile NPCs can create game challenges using readable, bounded threat and aggro behavior; the shared world must remain safe and predictable for players who do not opt into combat.
+
+### Personal AI agents and selectable Mul-Yon-style companions
+
+Every player will eventually have a personal AI assistant and companion that travels with them across worlds. Players should be able to choose from a roster of original companion personas inspired by the Mul-Yon-style companion concept: distinct characters with their own personality, voice, dialogue style, memories, roles, and visual presence. Companions can help navigate worlds, explain landmarks and quests, manage inventory and daily schedules, give hints in arcades, and keep the player company across universes.
+
+Companion behavior must remain modular and privacy-conscious:
+
+- **Data-driven personas:** persona cards live in versioned JSON with stable IDs, appearance references, personality traits, speech style, voice settings, greeting/quest/arcade vocabulary, permission defaults, and content-safety boundaries. Persona definitions contain declarative data, never executable scripts.
+- **Pluggable AI adapters:** a narrow, platform-neutral adapter interface defines chat, memory, and tool/permission requests. Local on-device models and remote providers such as Gemini or other LLM backends can be added behind it without changing world, NPC, or UI code. Providers are optional, user-selectable, and degrade gracefully to scripted offline responses when unavailable.
+- **Local-first companion state:** the companion's presentation, animation, nearby hints, and draft conversation state run on the player's device. Shared or valuable effects—purchases, inventory mutations, quest rewards, token transfers—must be proposed through explicit permissioned tools and validated by the authoritative service before commit.
+- **Memory and consent:** memories are stored in explicit, inspectable, per-companion records with retention controls and clear user reset/export options. Companions never receive secrets or credentials, and remote providers only receive the minimum context the player consents to share.
+- **In-world presence:** companions have a visible avatar, follow or lead behavior, spatial voice/caption presentation, non-blocking pathing, and accessible text alternatives so they do not impede movement or exclude players without audio.
+- **Safety and provenance:** all companion names, personas, voices, and likenesses must be original or properly licensed. Companion advice is clearly fictional guidance, content is age-appropriate by default, and moderation, reporting, and abuse limits apply before shared or public interactions.
+
+## Cross-platform architecture without premature packaging
+
+Plan for desktop, 3D headsets, Android, and Apple iOS from the start, but do not add native wrappers or platform packaging until a tested capability requires them. Keep these shared systems independent of platform-specific screens and native APIs:
+
+- **World definitions and simulation:** stable JSON schemas, world state, movement, collision, NPC behavior, portals, and world transitions.
+- **Companion personas and AI adapters:** JSON persona definitions, versioned adapter contracts for local/pluggable LLM backends, memory records, and permission/tool interfaces independent of DOM, platform, or provider.
+- **Player and economy state:** identity, inventory, currency, ownership, and persistence interfaces.
+- **Input:** semantic actions such as `moveForward`, `interact`, and `turn`; translate keyboard, mouse, touch, gamepad, and XR controllers through platform adapters.
+- **Presentation:** desktop HUD, mobile touch UI, and headset spatial UI are adapters over shared state, not places to duplicate game rules.
+- **Capabilities:** detect rendering, storage, audio, input, and XR support at runtime and provide safe fallbacks.
+
+The current implementation is a browser-only prototype. Keep future platform-specific modules behind narrow interfaces so native packaging can be evaluated later without coupling world JSON or NPC logic to a particular operating system.
+
+## Distributed client compute and trust boundaries
+
+The long-term cost model is client-first: each player's device should render its view, simulate nearby ambient NPCs and objects, handle the local inventory view, run personal rooms, and process local presentation. Central services should coordinate only the shared data that requires coordination, rather than rendering scenes or continuously simulating every player's surroundings.
+
+Distributing work across clients must not turn a player's device into a trusted authority. Treat local results as provisional when they affect other players or valuable state:
+
+- Keep movement, animation, distant ambience, personal-room previews, and other low-risk presentation work local.
+- Keep personal inventory presentation and private-room editing responsive on-device; validate ownership and any shared save on the appropriate service.
+- Use interest management, bounded update rates, and level-of-detail simulation so each client processes only the nearby world at the fidelity its device can sustain.
+- Keep account identity, ownership, currency, token payouts, purchases, and contested shared outcomes behind server validation. Clients may predict presentation but cannot mint value or unilaterally commit shared state.
+- Version simulation inputs and world data; define reconciliation, conflict handling, and safe fallbacks before introducing peer-to-peer or edge synchronization.
+- Validate all client and peer messages as untrusted input. Apply rate limits, payload limits, replay protection, and privacy-conscious retention at synchronization boundaries.
+- Prefer declarative JSON content over executable user-world code. Any future optional compute-sharing must be consent-based, resource-bounded, isolated, auditable, and safe to decline.
+
+This is an architectural direction, not a claim that the prototype currently shares compute or synchronizes clients. Measure server bandwidth, device load, battery, thermal behavior, and fairness before choosing a distributed protocol.
+
+## Architecture
+
+### Runtime flow
+
+1. `server.js` serves `public/index.html`, styles, client modules, and JSON world files; it also exposes `/health` and the local MCP endpoint.
+2. `public/src/app.js` loads a world definition, builds its geometry and colliders, creates WebGL buffers and shaders, and runs the animation loop.
+3. World definitions describe the spawn, movement bounds, street, buildings, walk-in interiors, people, vehicles, furniture, lighting cycle, and portals. Interior definitions can customize doorway width, floor pattern, partitions, wall art, and furnishings.
+4. The client owns movement, collision checks, scene transitions, labels, and rendering. Per-vertex animation metadata and a time uniform drive subtle NPC, foliage, and dog motion in the world shader without rebuilding static meshes. Storefront labels are filtered by distance and view, then prioritized by proximity to avoid screen overlap. Future clients should own local presentation and nearby simulation; central services must validate shared economy and ownership changes. Exterior labels and unrelated interaction hints are hidden while inside. World content belongs in data wherever practical; reusable rendering and interaction behavior belongs in JavaScript modules.
+5. Browser controls currently use WASD, mouse/drag look, and Shift for faster movement. Future platform adapters will map desktop, touch, gamepad, and XR inputs to the same semantic actions.
+
+### Project layout
+
+```text
+.
+├── README.md                     # Vision, architecture, onboarding, living roadmap
+├── STATUS.json                   # Machine-readable project state and next task
+├── server.js                     # Node.js static HTTP and MCP-compatible server
+├── tests/
+│   └── companion.test.mjs        # Persona validation and offline adapter tests
+└── public/
+    ├── index.html                # Browser shell, HUD, controls, dialogs
+    ├── styles.css                # Interface and overlays
+    ├── companions/
+    │   └── personas.json         # Versioned original companion persona catalog
+    ├── src/
+    │   ├── app.js                # WebGL renderer, movement, collisions, interactions
+    │   ├── companion.js          # Platform-neutral persona validation and adapter contract
+    │   └── patrol.js             # Platform-agnostic patrol NPC simulation and obstacle steering
+    └── worlds/
+        ├── mulyon.json            # Brooklyn / Atlantic Avenue, 1984
+        └── greenpoint-1984.json   # Greenpoint destination world
+```
+
+### Formats and conventions
+
+- **Worlds, entities, arcades, and other content definitions:** UTF-8 JSON with stable IDs, explicit units, and validated references.
+- **Client:** small, modular ES6 JavaScript files, semantic HTML, and CSS. Avoid adding a framework or build chain unless a focused need justifies it.
+- **Rendering:** current custom WebGL 1 pipeline; preserve browser mode while progressively separating renderer capabilities and platform input for WebXR and mobile targets.
+- **Server:** `server.js` uses Node.js built-ins. It serves static files from `public/`, so new world JSON files belong under `public/worlds/`.
+- **Assets:** prefer original procedural assets or files with documented licenses. Do not copy the supplied reference image into the scene as a flat background; preserve a navigable 3D viewpoint.
+- **Fiction:** period newspapers, names, and neighborhood events are invented and should remain clearly identified as such.
+- **Media rights:** use original or rights-cleared performances and films first. Keep provenance, permitted use, territory, and time limits with every media asset. Do not copy or stream copyrighted recordings, film footage, scripts, music, or likenesses without authorization.
+- **Compatibility:** keep existing worlds and interactions working when adding schema fields; provide sensible, explicit defaults for optional data.
+- **External portals:** load only same-origin world definitions unless a future, reviewed trust model explicitly allows otherwise.
+
+## Developer and AI-agent onboarding
+
+### Start locally
+
+Prerequisite: a current Node.js runtime. There is no package installation step or build system at present.
+
+```powershell
+node server.js
+```
+
+The server listens on `http://127.0.0.1:3456` by default. If that port is occupied, set a port in the same PowerShell session before starting it:
+
+```powershell
+$env:PORT = 3457
+node server.js
+```
+
+Open the printed local URL in a browser. Check server readiness at `/health`. To stop the server, use `Ctrl+C` in the terminal running it.
+
+### Validate changes
+
+```powershell
+node --check public\src\patrol.js
+node --check public\src\companion.js
+node --check public\src\app.js
+node tests\companion.test.mjs
+node -e "for (const p of ['STATUS.json','public/companions/personas.json','public/worlds/mulyon.json','public/worlds/greenpoint-1984.json']) JSON.parse(require('fs').readFileSync(p,'utf8')); console.log('JSON OK')"
+git diff --check
+curl.exe -fsS http://127.0.0.1:3456/health
+```
+
+The JSON command should be adjusted when world files are added or removed. Also open the world in a browser and test the behavior itself: start the experience, observe NPC idle motion, tree sway, and the dog's tail, confirm nearby storefront labels appear without overlap while distant signs stay hidden, confirm street benches render with solid colliders and patrolling residents approach their assigned bench slot during the midday rest window, rest facing the street, then resume their route, enter a brownstone, Marina Diner, Empire Barber Shop, Needle & Groove Records, Bright Day Laundromat, Corner Pharmacy, and Rosa's Family Grocer by walking, move around their interiors, walk back out, and cross both directions through every portal. Confirm the animal collision boundary, interior/exterior labels and hints, day/night, stars, collisions, and WebGL errors after transitions. There is currently no automated test suite; do not report a browser behavior as verified from syntax checks alone.
+
+### Mandatory endless contribution loop
+
+Every contributor, including autonomous agents, follows this loop:
+
+1. Read `README.md` and `STATUS.json` before changing anything.
+2. Select one focused increment from `nextTask` or an explicitly requested task.
+3. Inspect the existing implementation and reuse its patterns. Keep the change backward-compatible and leave the project runnable.
+4. Add or update focused validation for the behavior. Run the smallest relevant checks and manually exercise browser behavior when applicable.
+5. Refine the change for edge cases, clear errors, accessibility, and performance without expanding unrelated scope.
+6. Update `STATUS.json` and `README.md`: record only verified completions, decisions, resolved issues, and the next actionable task. Add newly conceived roadmap sub-phases so the plan continues to evolve.
+7. Commit each working milestone to local Git. Initialize Git and add a suitable `.gitignore` only when needed. Never commit credentials or generated secrets.
+8. Leave a concise handoff describing what changed, what was tested, the commit, and what remains.
+
+The roadmap below is intentionally long-range and living. A numbered phase is a small, independently verifiable increment—not a promise that the feature already exists or should be delivered in one large change. Reorder, split, or add sub-phases as discovery and testing require.
+
+## Living roadmap: phases 1–560+
+
+### Phases 1–20 — Core 3D engine, physics, and world foundation
+
+1. Establish repository conventions, baseline status tracking, and a clean local run.
+2. Define stable world IDs, names, spawn positions, and schema versioning.
+3. Document coordinate axes, units, camera height, and world bounds; classify state as local, shared, or server-authoritative.
+4. Separate the browser shell from world rendering and simulation code; define platform-neutral state and semantic input boundaries.
+5. Add explicit WebGL capability checks and actionable startup errors.
+6. Centralize shader compilation, linking, and diagnostic reporting.
+7. Define reusable static vertex-buffer and draw-call helpers.
+8. Add indexed or batched geometry where profiling shows a benefit.
+9. Standardize normals, winding, color spaces, and material inputs.
+10. Add camera resize handling and bounded device-pixel-ratio scaling.
+11. Implement smooth first-person movement with acceleration and braking.
+12. Add consistent mouse, pointer-lock, drag-look, and keyboard fallbacks.
+13. Define player collision radius and axis-separated collision resolution.
+14. Add configurable collision layers for world, props, and characters.
+15. Support slopes, curbs, stairs, and gradual terrain elevation.
+16. Add reusable portals between compact test scenes.
+17. Implement a sky dome or equivalent gradient and time-of-day lighting.
+18. Add clouds, rain, wind, and weather transitions as optional world data.
+19. Add spatial ambience, footsteps, and distance-aware sound attenuation.
+20. Profile frame time, draw calls, memory, local CPU budgets, and movement edge cases across device tiers.
+
+### Phases 21–50 — Multi-era worlds and portals
+
+21. Formalize JSON schemas for world metadata and references.
+22. Validate required world fields and report the exact invalid path.
+23. Add a world registry mapping stable IDs to same-origin JSON files.
+24. Define portal planes, apertures, directions, and destination spawn data.
+25. Load a destination world without blocking the render loop.
+26. Preserve camera intent and provide a safe arrival position.
+27. Add loading, failure, retry, and return feedback for portal travel.
+28. Release old world buffers, textures, and labels after a successful swap.
+29. Prevent duplicate portal activation while a transition is pending.
+30. Test doorway, portal, and collision boundaries at low frame rates.
+31. Expand the Atlantic Avenue block with more storefront variety.
+32. Add stoops, cornices, fire escapes, awnings, and period street details.
+33. Add sidewalk wear, road patches, markings, and curb-height variation.
+34. Add licensed or original facade textures with consistent UV scale.
+35. Add a second walkable block with a distinct street identity.
+36. Build a 1970s district with era-appropriate architecture and signage.
+37. Add a 1970s transit stop and connect it through a navigable portal.
+38. Build a 1990s urban hub with distinct materials and ambient audio.
+39. Add era-specific vehicles, storefronts, and local fictional publications.
+40. Build a 2000s zone with a different density and street layout.
+41. Add a world map that shows visited places and reachable portals.
+42. Allow portal destinations to use named spawn points.
+43. Add consistent time-of-day and weather configuration per world.
+44. Add museum building primitives and a reusable exhibit definition.
+45. Make museum exhibits inspectable through physical proximity.
+46. Add a school campus with classrooms and a navigable interior.
+47. Add a restaurant interior, seating, counters, and service interactions.
+48. Add neighborhood sound beds that transition across portal boundaries.
+49. Validate all portal targets and detect missing or cyclic bad references.
+50. Run a world-to-world compatibility and memory-release regression pass.
+
+### Phases 51–90 — Living NPCs, animals, and AI behaviors
+
+51. Define NPC identity, appearance, schedule, and behavior as data.
+52. Separate NPC simulation state from static render geometry.
+53. Add an update budget so distant NPCs tick less frequently.
+54. Create sidewalk navigation nodes and crosswalk connection points.
+55. Add pathfinding around buildings, vehicles, and other people.
+56. Make NPCs face their travel direction and smoothly turn.
+57. Add idle, walk, sit, work, and conversation animation states.
+58. Add pedestrian collision avoidance without jitter or oscillation.
+59. Add randomized but deterministic crowd placement per world seed.
+60. Build daily schedules with home, work, shops, and rest destinations.
+61. Add time-window rules for opening hours and nighttime routines.
+62. Create worker roles for shops, diners, transit, and public spaces.
+63. Add simple interactions that do not stop navigation or animation.
+64. Create dialogue data with short, contextual, fictional lines.
+65. Add conversation prompts that work with keyboard and future controllers.
+66. Add NPC memory for a small number of local interactions.
+67. Add accessibility options for captions and dialogue speed.
+68. Define animal appearance, size, movement, and interaction data.
+69. Add dog walk cycles, turns, pauses, and sniffing behavior.
+70. Add leash-follow behavior for an optional companion dog.
+71. Add dog-to-NPC and dog-to-prop interactions with safe distance checks.
+72. Add other neighborhood animals through the same reusable system.
+73. Add ambient crowd density controls for performance and comfort.
+74. Add deterministic schedule tests across day/night boundaries.
+75. Add navigation debug overlays for routes and blocked nodes.
+76. Add NPC despawn and respawn rules at world boundaries.
+77. Prevent crowd spawns inside buildings, roads, or collision geometry.
+78. Add low-detail NPC rendering at longer distances.
+79. Add inclusive appearance presets and mix-and-match clothing.
+80. Add facial animation cues for speech and attention.
+81. Add optional challenge NPC definitions isolated from everyday citizens.
+82. Define readable threat, alert, and disengagement states.
+83. Add opt-in hostile NPC encounters in designated challenge spaces.
+84. Keep hostile behavior bounded to its configured encounter area.
+85. Add non-graphic hit, evade, and retreat responses as fictional gameplay.
+86. Add aggro, cooldown, and safe-zone rules with explicit defaults.
+87. Prevent hostile NPCs from targeting players in protected public spaces.
+88. Add difficulty controls and accessibility bypasses for encounters.
+89. Test schedule, pathfinding, crowd load, and encounter state transitions.
+90. Profile NPC simulation and cap CPU/GPU work on modest devices.
+91. Add patrolling sidewalk NPCs with configurable routes, speeds, and pause durations at endpoints (DONE).
+92. Implement walking leg-cycle and alternating limb animation in the vertex shader via per-NPC uniforms without per-frame buffer rebuilds (DONE).
+93. Add accurate 2D doorway, prop, dog, citizen, and player-yielding avoidance for sidewalk patrol NPCs (DONE).
+94. Add multiple patrol NPCs with varied routes on both sides of the street and in Greenpoint (DONE).
+95. Implement schedule-driven patrol routes (e.g., morning commute, evening stroll, nighttime quiet hours) (DONE: day/night active windows and midday bench rest windows).
+96. Add street benches as data-driven furniture with sitting/resting slots for patrol NPCs and citizens (DONE: bench furniture, colliders, exclusive rest slots, and approach/rest/resume behavior).
+97. Add patrol NPC reactions to player proximity (subtle head glance, brief greeting caption, step-aside).
+98. Add responsive HUD top-bar clamping/ellipsis so long world titles never overlap the day/night indicator (DONE: `.world-label` max-width and single-line ellipsis, including narrow viewports).
+99. Profile patrol NPC simulation cost and add distance-based simulation throttling for large crowds.
+
+### Phases 100–149 — Playable 1980s arcades and mini-game engine
+
+100. Define arcade cabinet, screen surface, controls, and game ID data.
+101. Add a reusable arcade room shell with authentic proportions.
+102. Create original, licensed-safe cabinet art and fictional marquees.
+103. Render a cabinet screen to a texture using an isolated render target.
+104. Add keyboard input handoff while a player uses a cabinet.
+105. Add a clear exit path back to normal world controls.
+106. Prevent world movement keys from leaking into an active mini-game.
+107. Add controller-ready input actions independent of physical key names.
+108. Implement a minimal original paddle-and-ball mini-game.
+109. Add arcade pause, resume, quit, and restart states.
+110. Add cabinet-specific control instructions and accessibility hints.
+111. Add a local high-score model keyed by game and cabinet.
+112. Persist local scores with versioned browser storage.
+113. Add safe parsing and recovery for malformed local score data.
+114. Implement an original maze-chase mini-game with distinct assets.
+115. Implement an original fixed-screen space game with abstract visuals.
+116. Implement an original puzzle game suitable for short sessions.
+117. Add game difficulty settings without unfair score inflation.
+118. Add audio toggles and reduced-flash options for arcade screens.
+119. Add pixel-art filtering controls and crisp display scaling.
+120. Add cabinet wear, screen glow, and room lighting that remain performant.
+121. Place cabinets in a new 1980s arcade hall world.
+122. Add door, foyer, and interior navigation for the arcade building.
+123. Add token pickup items defined as world entities.
+124. Add a token balance with clear earning and spending history.
+125. Pay tokens only after verified game completion and score validation.
+126. Set per-game reward caps and prevent repeated reward exploits.
+127. Add a prize counter with a small initial set of fictional rewards.
+128. Add redeemable prizes with inventory capacity checks.
+129. Add an arcade leaderboard view with local and future shared modes.
+130. Add a cabinet queue or reservation signal for multiplayer readiness.
+131. Add spectator mode that does not take control from the player.
+132. Add automatic screen cleanup when leaving a cabinet interaction.
+133. Test all input transitions, pause states, and browser focus changes.
+134. Add tests for score limits, token grants, and duplicate submissions.
+135. Document how to contribute an original mini-game module.
+136. Add a small game interface contract and reusable lifecycle hooks.
+137. Add deterministic game seeds for reproducible scoring tests.
+138. Add cabinet placement validation and safe interaction radii.
+139. Add a world editor preview for cabinet placement.
+140. Add arcade ambience with per-cabinet sound attenuation.
+141. Add subtitles and separate master/music/effects volume controls.
+142. Measure render-target cost across integrated graphics devices.
+143. Add a fallback cabinet screen for unsupported render-target paths.
+144. Add save migration for high scores and token balances.
+145. Add anti-cheat checks before any future networked rewards.
+146. Add prize inventory UI that works at desktop and headset scale.
+147. Test arcade operation in a world with NPC crowd activity.
+148. Add a compact accessibility and comfort review for each mini-game.
+149. Ship the arcade as an optional, self-contained world module.
+
+### Phases 141–200 — Player identity, economy, vehicles, and game items
+
+141. Define a versioned player profile without requiring an account initially.
+142. Separate player identity from per-world appearance and state.
+143. Add avatar body proportions and a compact preset system.
+144. Add modular hair, skin, clothing, and accessory choices.
+145. Add a preview stage with orbit, lighting, and reset controls.
+146. Add saved avatar profiles with safe local migration.
+147. Add expressive idle, walk, and interaction animation sets.
+148. Add camera framing options for different avatar heights.
+149. Add inventory item IDs, stack rules, and capacity definitions.
+150. Add an inventory panel and clear item acquisition feedback.
+151. Define currency and token balances as separate, auditable values.
+152. Add transaction records for earnings, spending, and refunds.
+153. Add a fictional local shop with data-driven product listings.
+154. Add price validation and insufficient-funds feedback.
+155. Add purchasable clothing and cosmetic avatar items.
+156. Add a small set of useful, non-combat exploration items.
+157. Add item ownership checks before equipping or using an item.
+158. Add item persistence tests and corruption recovery.
+159. Define vehicle metadata, seats, movement limits, and ownership rules.
+160. Add a parked-car interaction with visible entry and exit points.
+161. Implement low-speed drivable cars in a designated driving area.
+162. Add steering, braking, reverse, and camera follow behavior.
+163. Add vehicle collision response and pedestrian safety boundaries.
+164. Add a driving tutorial and clear controls in the HUD.
+165. Add vehicle damage as cosmetic-only state in the first iteration.
+166. Add vehicle parking zones and safe exit positioning.
+167. Add traffic rules and non-player vehicle path constraints.
+168. Add a transit or taxi ride as a lower-risk alternative to driving.
+169. Define aircraft as a late-stage, restricted world item.
+170. Build a closed flight-test area before allowing aircraft elsewhere.
+171. Implement simplified arcade-style aircraft controls and safe landing.
+172. Add altitude, boundary, and no-fly zone constraints.
+173. Add accessible flight controls and motion-comfort settings.
+174. Add vehicle ownership, purchase, and storage flows.
+175. Add balance and progression tests for prices and rewards.
+176. Add item preview cards with function, cost, and restrictions.
+177. Add an optional player marketplace only after server authority exists.
+178. Define fictional game-only combat item categories and safeguards.
+179. Add harmless training targets in a private challenge arena.
+180. Add abstract, non-realistic action feedback for challenge items.
+181. Add cooldown, range, and encounter-area balancing rules.
+182. Keep combat items disabled in homes, schools, and public safe zones.
+183. Add clear opt-in signals before entering any combat challenge.
+184. Add a non-combat route through every required shared-world objective.
+185. Add player block, mute, and report controls before public interactions.
+186. Add moderation and abuse-response requirements before open economies.
+187. Add server-authoritative profile and transaction service design.
+188. Add authentication only with a documented privacy and recovery model.
+189. Add inventory and balance APIs with strict input validation.
+190. Add transaction idempotency and replay protection.
+191. Add purchase confirmation and refund support.
+192. Add parental and age-appropriate experience settings.
+193. Add privacy controls for profile, presence, and public inventory.
+194. Add multiplayer-safe avatar animation state replication design.
+195. Add vehicle replication tests under latency and packet loss.
+196. Add economy dashboards and anomaly detection for operators.
+197. Add balance simulations before introducing new reward sources.
+198. Add save export and account deletion requirements.
+199. Audit security, accessibility, and economy abuse cases.
+200. Release identity and economy features only after recovery tests pass.
+
+### Phases 201–260 — Player-owned homes and sandboxed user worlds
+
+201. Define private-room IDs and per-owner permissions.
+202. Add a personal home template separate from shared-world JSON.
+203. Add safe home entry, exit, and return-spawn handling.
+204. Add room dimensions and validated placement bounds.
+205. Define furniture as reusable, data-driven placeable items.
+206. Add a placement preview with rotation and collision feedback.
+207. Add snap-to-grid and free-placement accessibility modes.
+208. Add undo and redo for room layout changes.
+209. Add a small set of original furniture and decorative assets.
+210. Add owned-item checks before placing furniture.
+211. Add furniture removal, storage, and replacement rules.
+212. Persist room definitions with schema versions.
+213. Add safe backup and restore for player-owned room data.
+214. Create a JSON schema for player-authored worlds.
+215. Validate IDs, references, ranges, and entity counts on import.
+216. Set resource limits for geometry, textures, entities, and scripts.
+217. Reject executable code in world data and uploaded definitions.
+218. Load user worlds in isolated scene state and resource scopes.
+219. Prove editing one private world cannot mutate another world.
+220. Add a preview mode before publishing or sharing a creation.
+221. Add owner, invite-only, and public sharing levels.
+222. Add explicit visitor permissions for movement and object use.
+223. Add safe return routes when a private world is unavailable.
+224. Add version history for room and world edits.
+225. Add collaborative editing conflict rules before multiplayer editing.
+226. Add content reporting and moderation tools for shared creations.
+227. Add locally stored drafts that remain private by default.
+228. Add an asset catalog with license and provenance metadata.
+229. Add world templates for streets, museums, schools, and arcades.
+230. Add a no-code world layout tool for modular environment pieces.
+231. Add undoable portal placement and destination selection.
+232. Add validation that portal loops cannot trap visitors.
+233. Add safe publishing with review, rollback, and takedown support.
+234. Add per-world performance budgets and estimated device cost.
+235. Add object count and texture memory visualization in the editor.
+236. Add accessible editing controls for keyboard and controllers.
+237. Add autosave with explicit recovery after a browser crash.
+238. Add conflict-safe migrations for old world schemas.
+239. Add import/export with clear warnings and size limits.
+240. Add anti-malware scanning requirements before accepting user assets.
+241. Keep remote media disabled unless it passes origin and license review.
+242. Add moderation-safe defaults for names, signs, and user text.
+243. Add private-world visitor logs with privacy-conscious retention.
+244. Add access revocation and immediate kick controls for owners.
+245. Add rate limits for saves, imports, and portal creation.
+246. Add sandbox boundary and resource exhaustion tests.
+247. Add recovery tests for corrupted or partially uploaded worlds.
+248. Add save migrations across at least two schema versions.
+249. Add a private-world discovery page that respects sharing settings.
+250. Add optional world snapshots that can be reverted atomically.
+251. Add reliable disposal of buffers, textures, and audio per world.
+252. Add memory and performance tests for repeated world switching.
+253. Add player-home templates for different historical eras.
+254. Add visitor-friendly instructions and comfort options per world.
+255. Add accessibility audits for every editor interaction.
+256. Add content provenance to shared community creations.
+257. Add a moderation and appeal workflow before open discovery.
+258. Test that private content is absent from public listings.
+259. Run a threat model for untrusted world definitions and assets.
+260. Release user-created worlds only after isolation and rollback pass.
+
+### Phases 261–320 — Live music, cinema premieres, and rights/licensing
+
+261. Define a versioned venue and scheduled-event JSON schema.
+262. Add event records for concerts, screenings, and original performances.
+263. Add reusable venue, stage, audience, and theater layouts.
+264. Define media-asset provenance and rights-holder metadata.
+265. Record permitted uses, territories, attribution, and expiration dates.
+266. Add explicit approval states before media can be scheduled.
+267. Build a public-domain and rights-cleared starter catalog.
+268. Verify asset provenance before importing audio or video.
+269. Keep unapproved recordings and films out of public worlds.
+270. Add an auditable event calendar with local-time display.
+271. Build an intimate concert hall with safe exits and accessible seating.
+272. Add stage geometry, curtains, rigging, and lighting points.
+273. Add audience zones and non-blocking crowd navigation.
+274. Add spatial audio zones for stage, room, and lobby.
+275. Add original instrumental ambience and licensed audio adapters.
+276. Add stage-light cues driven by versioned event data.
+277. Add accessible captions and visual cues for audio events.
+278. Add quiet areas and reduced-flash audience settings.
+279. Add event capacity and crowd-density performance limits.
+280. Test venue entry, seating, stage sightlines, and exit flows.
+281. Build an original short performance using project-owned content.
+282. Add event start, pause, resume, and end lifecycle states.
+283. Synchronize light and sound cues against a shared event clock.
+284. Add audience applause and ambient reactions without copying recordings.
+285. Add performer attribution and clear affiliation disclaimers.
+286. Add an event preview showing duration, content rating, and accessibility.
+287. Add optional tickets using existing token and economy interfaces.
+288. Keep event attendance possible without purchasing optional items.
+289. Add event cancellation, refund, and rescheduling flows.
+290. Test events with low-end graphics settings and reduced audio volume.
+291. Build a small neighborhood cinema with lobby and screening room.
+292. Add a screen material and isolated media playback surface.
+293. Add subtitle, caption, and audio-description tracks.
+294. Add audience seating, aisle widths, and clear exit routes.
+295. Screen only public-domain, creator-owned, or properly licensed works.
+296. Add playback controls that respect the event's authorized time window.
+297. Add a screening listing with source, rights, and attribution details.
+298. Add synchronized playback state for a hosted screening.
+299. Add a legal and rights review gate before paid screenings.
+300. Test playback denial when rights metadata is missing or expired.
+301. Add a rights-holder and creator profile with verified contact details.
+302. Record license scope, term, territory, and permitted platforms.
+303. Add configurable revenue or token-sharing terms per event.
+304. Create an auditable ledger for ticket income and creator shares.
+305. Add payout, refund, and reconciliation reports for operators.
+306. Document platform fees and creator compensation before purchase.
+307. Add consent-based creator attribution and promotion settings.
+308. Require human review for commercial media and identity/likeness rights.
+309. Add dispute, takedown, and license-revocation workflows.
+310. Stop future playback immediately when an authorization is withdrawn.
+311. Treat an Elvis concert experience as a licensed-content aspiration, not an assumed right.
+312. Treat a *Fiddler on the Roof* premiere as a licensed screening aspiration, not public-domain content.
+313. Start release testing with original or verified public-domain programs.
+314. Prevent unauthorized user uploads from becoming public event media.
+315. Keep source files private and use approved streaming/transcoding paths.
+316. Add access controls for event operators and media reviewers.
+317. Add privacy and data-retention rules for event attendance and purchases.
+318. Test expiry, territory, attribution, and revocation enforcement.
+319. Review creator incentives, token sharing, and payments with qualified counsel.
+320. Release paid or licensed media only after rights, payment, and playback audits pass.
+
+### Phases 321–380 — Desktop, WebXR/VR, Android, and Apple iOS
+
+321. Extract semantic player actions from browser-specific keyboard events.
+322. Define a platform-neutral input-action map and lifecycle.
+323. Separate shared world simulation state from HUD and DOM state.
+324. Define renderer, storage, audio, and input capability interfaces.
+325. Add capability reporting without changing current desktop behavior.
+326. Test identical movement and interaction rules across input adapters.
+327. Define touch targets, safe areas, and mobile viewport behavior.
+328. Add responsive HUD layouts for narrow screens and orientation changes.
+329. Add touch joystick and look controls behind an input adapter.
+330. Add touch alternatives for every keyboard-only interaction.
+331. Measure CPU, GPU, memory, and startup budgets on mid-range phones.
+332. Add adaptive quality levels for resolution, shadows, and draw distance.
+333. Add level-of-detail selection for buildings, people, and street props.
+334. Add mobile-friendly texture sizes and memory-aware cache disposal.
+335. Test pointer, keyboard, touch, and gamepad input parity.
+336. Define platform-independent save and migration interfaces.
+337. Keep world, NPC, and inventory schemas independent of native wrappers.
+338. Add automated browser-device viewport and touch regression checks.
+339. Document supported desktop browser capabilities and graceful fallbacks.
+340. Establish a cross-platform architecture review before adding packaging.
+341. Detect WebXR support without affecting desktop startup.
+342. Add immersive-VR permission, entry, and exit flows.
+343. Build an XR-compatible render loop using headset frame timing.
+344. Add per-eye view and projection handling.
+345. Discover WebXR controllers and map their actions to semantic input.
+346. Add teleport locomotion with configurable, validated destinations.
+347. Add smooth locomotion, snap turn, and comfort settings.
+348. Add seated and standing calibration.
+349. Scale HUD, prompts, and labels for headset readability.
+350. Add controller-based home, portal, arcade, and interaction actions.
+351. Add spatial audio attenuation and headset-specific audio controls.
+352. Add reduced-motion, reduced-flash, and comfort presets for XR.
+353. Test headset frame stability, thermal load, and motion comfort.
+354. Add graceful fallback when XR is unavailable or permission is denied.
+355. Define Android browser support and capability-based UI behavior.
+356. Test Android touch input, browser lifecycle, and orientation changes.
+357. Add Android-specific performance tiers using measured device budgets.
+358. Test Android audio focus and suspend/resume behavior.
+359. Design an Android packaging proof only after web limitations are measured.
+360. Compare PWA and native-wrapper requirements before selecting either path.
+361. Define Apple iOS browser support and capability-based UI behavior.
+362. Test iOS touch gestures, safe areas, and orientation changes.
+363. Measure iOS memory, GPU, and thermal limits on representative devices.
+364. Test iOS audio activation and app background/foreground transitions.
+365. Verify storage persistence and recovery behavior on iOS browsers.
+366. Document iOS WebXR availability and fallback behavior by browser/device.
+367. Design an iOS packaging proof only after web limitations are measured.
+368. Compare PWA and native-wrapper requirements before selecting either path.
+369. Reuse shared account, inventory, and world-state APIs across mobile targets.
+370. Keep platform-specific UI state out of world and NPC definitions.
+371. Add cross-device save migration and conflict tests.
+372. Add controller, touch, keyboard, and mouse accessibility mappings.
+373. Test font scale, contrast, and interaction reach across form factors.
+374. Add network interruption and offline-read behavior where feasible.
+375. Add platform-specific telemetry only with privacy-conscious consent.
+376. Create a compatibility matrix for desktop, XR, Android, and iOS.
+377. Add performance smoke tests to supported-device release checks.
+378. Document build, signing, privacy, and store-review requirements before packaging.
+379. Prototype native packaging only when a validated feature requires native APIs.
+380. Release each platform independently after parity, safety, and recovery tests pass.
+
+### Phases 381–440 — Distributed client compute, P2P/edge sync, and server cost optimization
+
+381. Measure current browser CPU, GPU, memory, network, and server costs as a baseline.
+382. Classify state as presentation-only, locally simulated, synchronized, or server-authoritative.
+383. Define a fixed-step simulation contract with bounded catch-up after slow frames.
+384. Separate rendering cadence from simulation cadence.
+385. Define worker interfaces for expensive local tasks such as pathfinding and world preparation.
+386. Keep worker messages versioned, size-limited, and serializable.
+387. Add cancellation and cleanup for work that becomes irrelevant after leaving a region.
+388. Assign local ownership only to the client simulation of its own view and nearby ambience.
+389. Keep personal room editing and previews isolated in local state until explicitly saved or shared.
+390. Profile the cost of each local simulation subsystem independently.
+391. Simulate nearby ambient NPC routines on the client at a bounded update rate.
+392. Reduce distant NPCs to lightweight schedule or visibility updates.
+393. Add deterministic seeds for repeatable low-risk ambient behavior.
+394. Keep local NPC animation and idle behavior independent of network connectivity.
+395. Add proximity-based detail tiers for NPCs and street objects.
+396. Pause or reduce work for off-screen, occluded, or inactive regions.
+397. Cap local AI steps, active agents, and queued tasks per frame.
+398. Prioritize player movement, collision, and interaction over decorative simulation.
+399. Adapt local workload to measured frame time and device capability.
+400. Preserve a safe low-detail mode when workers or advanced browser APIs are unavailable.
+401. Define versioned local cache entries for world data and derived assets.
+402. Cache public world definitions with explicit revision and expiry metadata.
+403. Use bounded storage quotas and predictable eviction for device caches.
+404. Allow previously visited public areas to open in a clearly marked offline mode.
+405. Keep offline changes provisional until a compatible synchronization service accepts them.
+406. Track dirty local state without sending full world snapshots on every change.
+407. Define conflict rules for personal edits, shared edits, and stale world revisions.
+408. Migrate local saves through explicit schema versions.
+409. Recover from corrupt or partially written local records without overwriting valid saves.
+410. Provide a clear user action to clear cached world and account data.
+411. Define minimal presence messages for players who choose to join shared sessions.
+412. Use spatial interest regions so clients receive only relevant nearby shared updates.
+413. Publish compact event deltas instead of repeatedly transmitting unchanged state.
+414. Add periodic checkpoints to recover from missed or reordered deltas.
+415. Interpolate remote presentation without granting clients authority over remote state.
+416. Reconcile locally predicted movement against validated shared state.
+417. Bound extrapolation and smoothly recover when a remote update is late.
+418. Keep private room content out of public synchronization by default.
+419. Apply server-side message rate and payload limits at every sync boundary.
+420. Collect opt-in, privacy-minimized performance metrics before changing network cadence.
+421. Mark balances, purchases, ownership, rewards, and scarce assets as server-authoritative.
+422. Require validated server receipts before displaying a committed economy transaction.
+423. Reject client claims that create currency, tokens, inventory, or ownership.
+424. Add replay protection and idempotency keys to future transaction APIs.
+425. Keep local previews separate from committed shared inventory.
+426. Treat peer-to-peer messages and client simulation reports as untrusted input.
+427. Detect impossible state transitions with server-side validation and bounded anomaly review.
+428. Keep declarative world data isolated from executable code and privileged APIs.
+429. Validate content size, entity counts, asset dimensions, and processing budgets before loading.
+430. Document privacy, consent, abuse reporting, and retention for every shared-data path.
+431. Compare bandwidth and CPU use for full snapshots, deltas, and region-based updates.
+432. Compress public world assets using formats supported by target browsers.
+433. Deduplicate shared static assets while preserving license and provenance metadata.
+434. Prototype peer-to-peer transport only for low-risk state with a clear fallback.
+435. Require explicit consent before a device participates in any optional compute-sharing task.
+436. Isolate optional tasks, enforce time and memory limits, and allow immediate cancellation.
+437. Never execute arbitrary peer-supplied code or trust remote client results for valuable state.
+438. Measure battery, temperature, data usage, and accessibility impact on mobile devices.
+439. Load-test costs across low-, mid-, and high-capability devices and network conditions.
+440. Adopt distributed compute or edge services only when measured cost, fairness, and safety improve.
+
+### Phases 441–480 — Multiplayer sync, modding, and infinite expansion
+
+441. Define multiplayer sessions, rooms, and world authority boundaries.
+442. Synchronize player presence only after explicit session participation.
+443. Synchronize player movement with bounded interpolation and recovery.
+444. Keep shared NPC and object state under a clearly documented authority model.
+445. Add late-join snapshots and deterministic recovery for missed updates.
+446. Add reconnect and temporary network-loss handling without duplicating transactions.
+447. Test shared-state behavior under latency, packet loss, and reordered messages.
+448. Add session visibility, invitations, and privacy-preserving presence controls.
+449. Add block, mute, report, and leave-session controls before public voice or text.
+450. Add voice chat only with consent, mute, and moderation controls.
+451. Define retention and abuse-response rules for shared sessions.
+452. Add economy and ownership integrity checks under concurrent actions.
+453. Add cross-platform multiplayer compatibility and input parity checks.
+454. Build operator tools for performance, moderation, and world health.
+455. Define mod and plugin hooks with explicit permissions and resource limits.
+456. Version extension APIs and prevent extensions from bypassing world validation.
+457. Sandbox extensions and test their CPU, memory, storage, and network limits.
+458. Add compatibility checks and safe disable/rollback for broken extensions.
+459. Review community worlds and assets for safety, rights, and provenance.
+460. Add takedown, appeal, and rollback workflows for shared community content.
+461. Expand synchronization through measured interest and proximity regions.
+462. Test high populations, slow networks, server failover, and partial service outages.
+463. Keep public-world discovery separate from private player-owned spaces.
+464. Add scheduled events with server-validated start and end state.
+465. Add multiplayer arcade scores and rewards only after anti-cheat validation.
+466. Add shared vehicle and interaction rules with clear ownership and collision behavior.
+467. Add presence and social features with privacy controls and opt-out defaults.
+468. Add an auditable contribution process for original and licensed assets.
+469. Revisit protocol and hosting choices only when production measurements justify change.
+470. Publish supported scale and reliability limits instead of implying unlimited capacity.
+471. Add cross-region and cross-era travel while preserving session and permission boundaries.
+472. Add world version negotiation and controlled migrations for shared sessions.
+473. Test recovery from incompatible client, world, and extension versions.
+474. Provide moderation, incident review, and operator audit trails.
+475. Expand new eras, institutions, and player-authored places through small reviewed increments.
+476. Keep accessibility, safety, and performance checks in every multiplayer release.
+477. Make community contributions reversible and preserve creator attribution.
+478. Add new focused roadmap milestones as evidence and community needs evolve.
+479. Split any oversized feature into independently testable sub-phases.
+480. Continue agent- and community-driven multiverse expansion with reviewable milestones.
+
+### Phases 481–540 — Personal AI agents and selectable Mul-Yon-style companions
+
+481. Define a versioned companion persona JSON schema with personality traits, speech style, appearance reference, voice metadata, and safety boundaries (DONE: schemaVersion 1 and validation).
+482. Create an original starter roster of selectable companions with distinct, non-infringing names, roles, and personalities (DONE: Miri, Toby, and Odette in `public/companions/personas.json`).
+483. Validate persona cards at load time and reject executable or unknown fields with exact error paths (DONE: strict whitelist validation and duplicate-id rejection).
+484. Add a companion selection screen with preview, description, role summary, and accessible keyboard/touch controls.
+485. Separate companion definitions from the player profile and from per-world companion placement state.
+486. Define a platform-neutral companion adapter contract for chat, memory read/write, and permissioned tool requests (DONE: `validateCompanionAdapter` and `askCompanion` in `public/src/companion.js`).
+487. Implement a deterministic offline scripted adapter so companions work without network or API keys (DONE: `createOfflineAdapter` with persona-specific greetings, navigation, arcade, and small-talk responses).
+488. Add a local on-device model adapter behind the same contract with explicit opt-in and capability detection.
+489. Add a pluggable remote LLM adapter interface designed for Gemini and other providers without embedding credentials in client code.
+490. Add provider configuration with clear privacy disclosure, user consent, and graceful fallback to the offline adapter.
+491. Keep API keys and secrets out of browser bundles; route remote provider calls through a documented, rate-limited boundary.
+492. Add a versioned companion memory schema with per-companion records, timestamps, provenance, and retention limits.
+493. Add memory controls to inspect, edit, export, reset, and delete a companion's memories.
+494. Limit what context is sent to remote providers to the minimum player-consented summary.
+495. Add a permission model for companion tools: read-only hints, UI navigation, inventory proposals, purchase proposals, and schedule changes.
+496. Require explicit confirmation and server validation before any companion tool changes inventory, currency, or ownership.
+497. Prevent companions from granting rewards, minting tokens, or bypassing arcade/quest validation.
+498. Add an in-world companion presence renderer using lightweight geometry and the existing entity shader.
+499. Add follow, wait, lead, and recall behaviors with non-blocking sidewalk pathing and safe arrival positions.
+500. Prevent companions from blocking doorways, portals, vehicles, or the player's collision path.
+501. Add companion interaction UI with captions, text input, suggested prompts, and accessible controls for all platforms.
+502. Add optional spatial voice and lip/head cue metadata while keeping full text/caption parity.
+503. Add persona-specific response templates for landmarks, navigation, storefronts, and time-of-day small talk.
+504. Add a world-aware hint system where companions can reference nearby places and current objectives without spoiling challenges.
+505. Add arcade companion mode with persona-flavored hints, spectator reactions, and no input stealing from active cabinets.
+506. Add quest/arcade advice boundaries and per-game hint budgets to avoid trivializing scoring.
+507. Add companion-led onboarding tours for first-time players with skippable steps.
+508. Add companion inventory and schedule proposals with preview, confirmation, and audit trail.
+509. Add companion persona voices through locally synthesized or licensed voice assets only.
+510. Add lip-sync timing metadata in persona/voice definitions without requiring provider-specific code in worlds.
+511. Add companion idle animation, attention turns, greeting gestures, and walking animation using existing shader uniforms.
+512. Add companion state persistence with schema versions and corruption recovery.
+513. Add cross-world companion handoff so the same selected companion and memories follow portal transitions.
+514. Add privacy-preserving companion telemetry that is opt-in and off by default.
+515. Add content-safety filters and age-appropriate persona presets with operator review.
+516. Add reporting and reset paths for abusive or unsafe companion output.
+517. Add companion persona localization hooks for UI captions, greetings, and scripted hints.
+518. Add accessibility options for companion text size, caption speed, reduced motion, and mute.
+519. Add performance budgets so companion rendering and AI turns never stall the render loop.
+520. Queue and cancel AI requests when the player moves worlds, enters interiors, or quits a conversation.
+521. Add deterministic offline response tests for persona selection, nav hints, arcade hints, and permission denial.
+522. Add adapter contract tests proving offline, local, and remote adapters share one behavior surface.
+523. Add server-side request validation, rate limits, payload limits, and replay protection for any companion proxy.
+524. Add cost controls and per-user budgets for optional remote model usage.
+525. Add model-dependent persona consistency checks so switching providers preserves character voice and boundaries.
+526. Add companion-to-companion or party scenarios only after single-companion permissions are stable.
+527. Add companion creator guidelines and licensing rules for user-supplied persona definitions.
+528. Add a persona editor with validation, preview, and safe export/import.
+529. Reject persona definitions that impersonate real people or contain unauthorized likeness/voice references.
+530. Add moderation review before community personas become discoverable.
+531. Add companion memory portability across devices with conflict-safe merge rules.
+532. Add companion-assisted museum exhibit explanations sourced only from approved content metadata.
+533. Add companion-assisted cinema/concert etiquette prompts and accessibility cue descriptions.
+534. Add companion schedule awareness for shop hours, events, and transit-like routes.
+535. Add companion emergency stop/disable control available from every screen and platform.
+536. Add red-team tests for prompt injection through world text, signs, and user content.
+537. Treat all world text, labels, and user-generated content as untrusted input to companion prompts.
+538. Add human review and rollback for companion behavior changes affecting minors or paid features.
+539. Add companion usage documentation and privacy notice before enabling remote providers.
+540. Release companion personas broadly only after offline, permission, privacy, and safety audits pass.
+
+After phase 540, keep adding numbered, focused increments: improve client budgets and synchronization, expand eras and institutions, support community-authored worlds, extend companion capabilities safely, and revisit hosting only when measurements justify it. Add new sub-phases rather than hiding major work inside vague “polish” tasks.
+
+## Safety, licensing, and quality bar
+
+- Treat all imported world files and future user-created content as untrusted data; validate them before use.
+- Keep user-world rendering isolated and bounded. Do not execute code supplied by world definitions.
+- Obtain appropriate rights for any non-original model, texture, sound, photo, game, or writing.
+- Begin concerts and screenings with original or verified public-domain material. Require documented authorization for copyrighted performances, films, music, recordings, and likenesses; build creator attribution, revocation, and auditable revenue/token-sharing before paid media.
+- Keep historical content fictional unless it is carefully sourced and appropriate to reproduce.
+- Make public interaction, multiplayer, hostile encounters, and user sharing opt-in and governable.
+- Prefer measurable performance checks and focused browser tests over claims of realism or readiness.
+- Preserve the ability to explore, exit, and recover from every interior, arcade, vehicle, and portal.
+
+## Immediate next task
+
+Continue the Personal AI Agents & Selectable Companions pillar with phases 484–493: add an accessible companion selection and chat panel using the validated catalog and offline adapter, plus a versioned per-companion memory store with inspect/reset controls. Keep all companion behavior declarative and local-first.

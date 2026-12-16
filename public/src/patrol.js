@@ -1,0 +1,501 @@
+const DEFAULT_SIDEWALK_MARGIN = 0.24;
+const DEFAULT_PATROL_RADIUS = 0.2;
+const DEFAULT_DOORWAY_CLEARANCE = 0.42;
+const DEFAULT_LOOKAHEAD = 0.72;
+const DEFAULT_PLAYER_YIELD_DISTANCE = 1.15;
+
+const PROP_FOOTPRINTS = {
+  newsstand: [0.6, 0.6],
+  mailbox: [0.32, 0.32],
+  trash: [0.36, 0.36],
+  hydrant: [0.24, 0.24],
+  tree: [0.24, 0.24],
+  lamp: [0.1, 0.1],
+  bench: [0.2, 0.72]
+};
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function deterministicPhase(x, z) {
+  return Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % (Math.PI * 2);
+}
+
+function normalizeWindowHour(hour) {
+  return ((hour % 24) + 24) % 24;
+}
+
+export function clockHourFromPhase(phase) {
+  const normalized = ((phase % 1) + 1) % 1;
+  return (normalized * 24 + 12) % 24;
+}
+
+export function isHourInWindow(hour, window) {
+  if (!Array.isArray(window) || window.length < 2) return false;
+  const start = normalizeWindowHour(window[0]);
+  const end = normalizeWindowHour(window[1]);
+  if (start === end) return true;
+  if (start < end) return hour >= start && hour < end;
+  return hour >= start || hour < end;
+}
+
+function collectBenches(worldData) {
+  const benches = [];
+  for (const item of worldData.streetFurniture || []) {
+    if (item.type !== "bench") continue;
+    const [x, , z] = item.position;
+    const facing = item.facing || (x < 0 ? 1 : -1);
+    const id = item.id || `bench-${Math.round(x * 10)}-${Math.round(z * 10)}`;
+    const slotCount = Math.max(1, Math.min(3, item.slots || 2));
+    const spacing = item.slotSpacing ?? 0.42;
+    const slots = [];
+    for (let index = 0; index < slotCount; index++) {
+      const offset = slotCount === 1 ? 0 : (index - (slotCount - 1) / 2) * spacing;
+      slots.push({
+        id: `${id}:${index}`,
+        benchId: id,
+        x: x + facing * 0.18,
+        z: z + offset,
+        yaw: facing >= 0 ? Math.PI / 2 : -Math.PI / 2,
+        exitX: x + facing * 0.48
+      });
+    }
+    benches.push({ id, x, z, facing, slots });
+  }
+  return benches;
+}
+
+function chooseRestSlot(person, laneX, benches, usedSlots) {
+  const schedule = person.patrol.schedule;
+  if (!schedule) return null;
+  let bench = null;
+  if (schedule.benchId) {
+    bench = benches.find(candidate => candidate.id === schedule.benchId) || null;
+  }
+  if (!bench) {
+    const minRouteZ = Math.min(person.patrol.startZ, person.patrol.endZ) - 2;
+    const maxRouteZ = Math.max(person.patrol.startZ, person.patrol.endZ) + 2;
+    bench = benches.find(candidate =>
+      (candidate.x < 0) === (laneX < 0) &&
+      candidate.z >= minRouteZ &&
+      candidate.z <= maxRouteZ
+    ) || null;
+  }
+  if (!bench) return null;
+  const slot = bench.slots.find(candidate => !usedSlots.has(candidate.id));
+  if (!slot) return null;
+  usedSlots.add(slot.id);
+  return slot;
+}
+
+function getSidewalkLaneBounds(x, street) {
+  const roadHalf = (street?.width ?? 11) / 2;
+  const sidewalkWidth = street?.sidewalkWidth ?? 1;
+  const innerEdge = roadHalf + 0.04;
+  const outerEdge = roadHalf + sidewalkWidth - DEFAULT_SIDEWALK_MARGIN;
+  const curbEdge = roadHalf - 0.04;
+  if (x < 0) {
+    return { side: -1, minX: -outerEdge, maxX: -innerEdge, curbX: -curbEdge };
+  }
+  return { side: 1, minX: innerEdge, maxX: outerEdge, curbX: curbEdge };
+}
+
+function expandBox(box, padX, padZ = padX) {
+  return {
+    minX: box.minX - padX,
+    maxX: box.maxX + padX,
+    minZ: box.minZ - padZ,
+    maxZ: box.maxZ + padZ
+  };
+}
+
+function boxesOverlapZ(box, zMin, zMax) {
+  return box.maxZ >= zMin && box.minZ <= zMax;
+}
+
+export function buildPatrolObstacles(worldData) {
+  const doorways = [];
+  const props = [];
+  const buildingsById = new Map((worldData.buildings || []).map(b => [b.id, b]));
+
+  for (const home of worldData.homes || []) {
+    const doorX = home.entryPlaneX;
+    const doorZ = home.doorCenterZ;
+    const doorwayWidth = home.doorwayWidth || 1.45;
+    const outsideDir = -(home.entryDirection || (doorX < 0 ? -1 : 1));
+    const building = buildingsById.get(home.buildingId);
+    const isBrownstone = building?.type === "brownstone";
+    const depth = isBrownstone ? 1.05 : DEFAULT_DOORWAY_CLEARANCE;
+    const xA = doorX;
+    const xB = doorX + outsideDir * depth;
+    doorways.push({
+      id: home.id,
+      minX: Math.min(xA, xB),
+      maxX: Math.max(xA, xB),
+      minZ: doorZ - doorwayWidth / 2 - 0.04,
+      maxZ: doorZ + doorwayWidth / 2 + 0.04
+    });
+  }
+
+  for (const item of worldData.streetFurniture || []) {
+    const footprint = PROP_FOOTPRINTS[item.type];
+    if (!footprint) continue;
+    const [x, , z] = item.position;
+    props.push({
+      kind: item.type,
+      minX: x - footprint[0],
+      maxX: x + footprint[0],
+      minZ: z - footprint[1],
+      maxZ: z + footprint[1]
+    });
+  }
+
+  for (const animal of worldData.animals || []) {
+    if (animal.type !== "dog") continue;
+    const [x, , z] = animal.position;
+    props.push({
+      kind: "dog",
+      minX: x - 0.35,
+      maxX: x + 0.35,
+      minZ: z - 0.72,
+      maxZ: z + 0.72
+    });
+  }
+
+  for (const person of worldData.people || []) {
+    if (person.patrol) continue;
+    const [x, , z] = person.position;
+    props.push({
+      kind: "citizen",
+      minX: x - 0.2,
+      maxX: x + 0.2,
+      minZ: z - 0.2,
+      maxZ: z + 0.2
+    });
+  }
+
+  for (const car of worldData.cars || []) {
+    const [x, , z] = car.position;
+    props.push({
+      kind: "car",
+      minX: x - 1.05,
+      maxX: x + 1.05,
+      minZ: z - 2.1,
+      maxZ: z + 2.1
+    });
+  }
+
+  return { doorways, props, street: worldData.street };
+}
+
+export function createPatrolStates(patrolPeople, worldData) {
+  const benches = collectBenches(worldData);
+  const usedSlots = new Set();
+  return patrolPeople.map((person, index) => {
+    const bounds = getSidewalkLaneBounds(person.position[0], worldData.street);
+    const laneX = clamp(person.position[0], bounds.minX, bounds.maxX);
+    const startZ = person.patrol.startZ;
+    const endZ = person.patrol.endZ;
+    const initialZ = clamp(person.position[2], Math.min(startZ, endZ), Math.max(startZ, endZ));
+    const goingToEnd = Math.abs(initialZ - endZ) > 0.05;
+    const targetZ = goingToEnd ? endZ : startZ;
+    const direction = targetZ >= initialZ ? 1 : -1;
+    const restSlot = chooseRestSlot(person, laneX, benches, usedSlots);
+
+    return {
+      ...person,
+      id: person.id || `patrol-${index + 1}`,
+      laneX,
+      laneBounds: bounds,
+      currentX: laneX,
+      currentZ: initialZ,
+      startZ,
+      endZ,
+      targetZ,
+      direction,
+      pauseTimer: 0,
+      yaw: direction >= 0 ? 0 : Math.PI,
+      walkIntensity: 1,
+      radius: DEFAULT_PATROL_RADIUS,
+      phase: deterministicPhase(laneX, initialZ),
+      schedule: person.patrol.schedule || null,
+      restSlot,
+      resting: false,
+      restingApproach: false,
+      offDuty: false
+    };
+  });
+}
+
+function isLaneClearAtX(candidateX, zMin, zMax, radius, obstacles, otherPatrols, selfId) {
+  for (const doorway of obstacles.doorways) {
+    const box = expandBox(doorway, radius, 0.04);
+    if (boxesOverlapZ(box, zMin, zMax) && candidateX > box.minX && candidateX < box.maxX) {
+      return false;
+    }
+  }
+  for (const prop of obstacles.props) {
+    const box = expandBox(prop, radius, 0.06);
+    if (boxesOverlapZ(box, zMin, zMax) && candidateX > box.minX && candidateX < box.maxX) {
+      return false;
+    }
+  }
+  for (const other of otherPatrols) {
+    if (other.id === selfId) continue;
+    const minZ = other.currentZ - (radius + other.radius + 0.12);
+    const maxZ = other.currentZ + (radius + other.radius + 0.12);
+    if (zMax >= minZ && zMin <= maxZ && Math.abs(candidateX - other.currentX) < radius + other.radius + 0.1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isLateralPathClear(fromX, toX, currentZ, radius, obstacles, otherPatrols, selfId) {
+  const minSampleX = Math.min(fromX, toX);
+  const maxSampleX = Math.max(fromX, toX);
+  const zMin = currentZ - radius * 0.5;
+  const zMax = currentZ + radius * 0.5;
+  for (const prop of obstacles.props) {
+    const box = expandBox(prop, radius, 0.04);
+    if (boxesOverlapZ(box, zMin, zMax) && maxSampleX > box.minX && minSampleX < box.maxX) {
+      return false;
+    }
+  }
+  for (const doorway of obstacles.doorways) {
+    const box = expandBox(doorway, radius, 0.04);
+    if (boxesOverlapZ(box, zMin, zMax) && maxSampleX > box.minX && minSampleX < box.maxX) {
+      return false;
+    }
+  }
+  for (const other of otherPatrols) {
+    if (other.id === selfId) continue;
+    const minZ = other.currentZ - (radius + other.radius + 0.1);
+    const maxZ = other.currentZ + (radius + other.radius + 0.1);
+    const oxMin = other.currentX - (radius + other.radius + 0.08);
+    const oxMax = other.currentX + (radius + other.radius + 0.08);
+    if (zMax >= minZ && zMin <= maxZ && maxSampleX > oxMin && minSampleX < oxMax) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function chooseTargetLaneX(person, obstacles, otherPatrols) {
+  const lookAheadZ = person.currentZ + person.direction * DEFAULT_LOOKAHEAD;
+  const zMin = Math.min(person.currentZ - person.radius * 0.6, lookAheadZ);
+  const zMax = Math.max(person.currentZ + person.radius * 0.6, lookAheadZ);
+  const { minX, maxX, curbX } = person.laneBounds;
+
+  if (
+    isLaneClearAtX(person.laneX, zMin, zMax, person.radius, obstacles, otherPatrols, person.id) &&
+    isLateralPathClear(person.currentX, person.laneX, person.currentZ, person.radius, obstacles, otherPatrols, person.id)
+  ) {
+    return { x: person.laneX, clear: true };
+  }
+  if (isLaneClearAtX(person.currentX, zMin, zMax, person.radius, obstacles, otherPatrols, person.id)) {
+    return { x: person.currentX, clear: true };
+  }
+
+  const candidates = [];
+  const steps = 24;
+  for (let i = 0; i <= steps; i++) {
+    candidates.push(minX + ((maxX - minX) * i) / steps);
+  }
+  candidates.push(curbX);
+  candidates.sort((a, b) => Math.abs(a - person.currentX) - Math.abs(b - person.currentX));
+
+  for (const candidate of candidates) {
+    if (
+      isLaneClearAtX(candidate, zMin, zMax, person.radius, obstacles, otherPatrols, person.id) &&
+      isLateralPathClear(person.currentX, candidate, person.currentZ, person.radius, obstacles, otherPatrols, person.id)
+    ) {
+      return { x: candidate, clear: true };
+    }
+  }
+  for (const candidate of candidates) {
+    if (isLaneClearAtX(candidate, zMin, zMax, person.radius, obstacles, otherPatrols, person.id)) {
+      return { x: candidate, clear: true };
+    }
+  }
+  return { x: curbX, clear: false };
+}
+
+function isPlayerBlockingAhead(person, playerPos) {
+  if (!playerPos) return false;
+  const dz = playerPos[2] - person.currentZ;
+  const dx = Math.abs(playerPos[0] - person.currentX);
+  const aheadDist = dz * person.direction;
+  return aheadDist > -0.25 && aheadDist < DEFAULT_PLAYER_YIELD_DISTANCE && dx < 0.72;
+}
+
+function normalizeAngle(angle) {
+  while (angle > Math.PI) angle -= Math.PI * 2;
+  while (angle < -Math.PI) angle += Math.PI * 2;
+  return angle;
+}
+
+function updateYawToward(person, targetYaw, delta, rate = 6) {
+  const diff = normalizeAngle(targetYaw - person.yaw);
+  person.yaw += diff * Math.min(1, delta * rate);
+}
+
+export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, clockHour = 12) {
+  if (!patrolStates || patrolStates.length === 0) return;
+
+  for (const person of patrolStates) {
+    const schedule = person.schedule;
+    const active = !schedule || !Array.isArray(schedule.active) || isHourInWindow(clockHour, schedule.active);
+    const restDue = Boolean(schedule && Array.isArray(schedule.rest) && person.restSlot && isHourInWindow(clockHour, schedule.rest));
+
+    if (!active) {
+      person.offDuty = true;
+      person.resting = false;
+      person.restingApproach = false;
+      person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
+      continue;
+    }
+    person.offDuty = false;
+
+    if (person.resting) {
+      if (restDue) {
+        const slot = person.restSlot;
+        const settle = Math.min(1, delta * 10);
+        person.currentX += (slot.x - person.currentX) * settle;
+        person.currentZ += (slot.z - person.currentZ) * settle;
+        person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
+        updateYawToward(person, slot.yaw, delta, 5);
+        continue;
+      }
+      // Rest window ended: step out toward the street side of the bench and resume the route.
+      person.resting = false;
+      person.currentX = person.restSlot.exitX;
+      person.currentZ = person.restSlot.z;
+      person.walkIntensity = 0;
+      const { startZ, endZ } = person;
+      if (Math.abs(person.currentZ - startZ) <= Math.abs(person.currentZ - endZ)) {
+        person.direction = endZ >= startZ ? 1 : -1;
+        person.targetZ = endZ;
+      } else {
+        person.direction = startZ >= endZ ? 1 : -1;
+        person.targetZ = startZ;
+      }
+      person.pauseTimer = 0;
+    }
+
+    if (person.restingApproach && !restDue) {
+      person.restingApproach = false;
+      person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
+    }
+
+    if (restDue && !person.restingApproach) {
+      const slot = person.restSlot;
+      const sameSide = (slot.x < 0) === (person.currentX < 0);
+      const nearSlot = sameSide &&
+        Math.abs(person.currentZ - slot.z) <= 2.4 &&
+        Math.abs(person.currentX - slot.x) <= 2.2;
+      if (nearSlot) {
+        person.restingApproach = true;
+        const dz = slot.z - person.currentZ;
+        if (Math.abs(dz) > 0.04) person.direction = dz >= 0 ? 1 : -1;
+        person.targetZ = slot.z;
+        person.pauseTimer = 0;
+      }
+    }
+
+    if (person.restingApproach) {
+      const slot = person.restSlot;
+      const dz = slot.z - person.currentZ;
+      if (Math.abs(dz) <= 0.07) {
+        person.currentZ = slot.z;
+        const dx = slot.x - person.currentX;
+        const maxStep = 0.75 * delta;
+        if (Math.abs(dx) <= Math.max(0.02, maxStep)) {
+          person.currentX = slot.x;
+          person.resting = true;
+          person.restingApproach = false;
+          person.walkIntensity = 0;
+        } else {
+          person.currentX += Math.sign(dx) * maxStep;
+          person.walkIntensity += (0.45 - person.walkIntensity) * Math.min(1, delta * 10);
+        }
+        updateYawToward(person, slot.yaw, delta, 6);
+        continue;
+      }
+    }
+
+    const targetYaw = person.direction >= 0 ? 0 : Math.PI;
+    updateYawToward(person, targetYaw, delta, 9);
+
+    if (person.pauseTimer > 0) {
+      person.pauseTimer = Math.max(0, person.pauseTimer - delta);
+      person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
+      continue;
+    }
+
+    if (isPlayerBlockingAhead(person, playerPos)) {
+      person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 12);
+      continue;
+    }
+
+    const { x: desiredX } = chooseTargetLaneX(person, obstacles, patrolStates);
+    const dx = desiredX - person.currentX;
+    const maxLateralStep = (person.patrol.speed || 0.8) * 2.2 * delta;
+    const nextX = Math.abs(dx) <= maxLateralStep
+      ? desiredX
+      : person.currentX + Math.sign(dx) * maxLateralStep;
+    if (isLaneClearAtX(
+      nextX,
+      person.currentZ - person.radius * 0.5,
+      person.currentZ + person.radius * 0.5,
+      person.radius,
+      obstacles,
+      patrolStates,
+      person.id
+    )) {
+      person.currentX = nextX;
+    }
+
+    // Never step forward in Z into an obstacle; sidestep first until the immediate lane is clear
+    const step = (person.patrol.speed || 0.8) * delta * person.direction;
+    const nextZ = person.currentZ + step;
+    const immediateClear = isLaneClearAtX(
+      person.currentX,
+      Math.min(person.currentZ, nextZ) - person.radius * 0.6,
+      Math.max(person.currentZ, nextZ) + person.radius * 0.6,
+      person.radius,
+      obstacles,
+      patrolStates,
+      person.id
+    );
+    if (!immediateClear && Math.abs(dx) > 0.01) {
+      person.walkIntensity += (0.4 - person.walkIntensity) * Math.min(1, delta * 10);
+      continue;
+    }
+
+    if (person.restingApproach) {
+      const reachedRestZ = person.direction > 0 ? nextZ >= person.targetZ : nextZ <= person.targetZ;
+      person.currentZ = reachedRestZ ? person.targetZ : nextZ;
+      person.walkIntensity += (0.75 - person.walkIntensity) * Math.min(1, delta * 10);
+      continue;
+    }
+
+    const reachedEnd = person.direction > 0 ? nextZ >= person.targetZ : nextZ <= person.targetZ;
+
+    if (reachedEnd) {
+      person.currentZ = person.targetZ;
+      person.direction *= -1;
+      person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
+      person.pauseTimer = person.patrol.pauseAtEnds ?? 1.5;
+      person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
+    } else {
+      person.currentZ = nextZ;
+      person.walkIntensity += (1 - person.walkIntensity) * Math.min(1, delta * 10);
+    }
+
+    const moveYaw = Math.atan2(dx * 0.45, person.direction);
+    const activeDiff = normalizeAngle(moveYaw - person.yaw);
+    person.yaw += activeDiff * Math.min(1, delta * 6);
+  }
+}

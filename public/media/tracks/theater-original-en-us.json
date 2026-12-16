@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "trackId": "theater-corner-original-en-us",
+  "mediaId": "theater-corner",
+  "locale": "en-US",
+  "language": "en",
+  "kind": "original",
+  "sourceTrackId": null,
+  "rightsManifestId": "rights-theater-corner",
+  "cues": [
+    {
+      "cueId": "t1",
+      "startMs": 0,
+      "endMs": 3000,
+      "speaker": "Narrator",
+      "subtitle": "At the Bijou Room, house lights dim and curtains rise.",
+      "dubbingText": "At the Bijou Room, house lights dim and curtains rise.",
+      "culturalReferenceTags": ["local-institution:bijou-room"],
+      "adaptationPolicy": {
+        "adaptableReferences": [
+          {
+            "referenceId": "local-institution:bijou-room",
+            "kind": "local-institution",
+            "rationale": "The neighborhood screening hall name can localize for Hebrew audiences."
+          }
+        ],
+        "protectedStoryFacts": [
+          "House lights dim before the curtain rises"
+        ],
+        "protectedNames": []
+      }
+    },
+    {
+      "cueId": "t2",
+      "startMs": 3000,
+      "endMs": 6000,
+      "speaker": "Mira",
+      "subtitle": "Mira takes her front-row seat as the screen glows.",
+      "dubbingText": "Mira takes her front-row seat as the screen glows.",
+      "culturalReferenceTags": [],
+      "adaptationPolicy": {
+        "adaptableReferences": [],
+        "protectedStoryFacts": [
+          "The viewer sits in the front row as the screen lights up"
+        ],
+        "protectedNames": ["Mira"]
+      }
+    }
+  ]
+}

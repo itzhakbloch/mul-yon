@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#07111b">
+    <title>מול-יון — Brooklyn, 1984</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="world-shell">
+      <canvas id="world" aria-label="Three-dimensional virtual world"></canvas>
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Mul-Yon home">
+          <span class="brand-mark" aria-hidden="true">M</span>
+          <span>MUL-YON<span class="brand-dot">.</span></span>
+        </a>
+        <div class="world-label">
+          <span class="eyebrow">CURRENT WORLD</span>
+          <strong id="world-name">Loading Brooklyn…</strong>
+        </div>
+        <div class="time-display"><span class="time-dot" aria-hidden="true"></span><span id="time-of-day">DAY</span></div>
+        <div class="connection"><span class="connection-dot"></span><span id="connection-label">STARTING</span></div>
+      </header>
+      <div class="center-reticle" aria-hidden="true"><span></span></div>
+      <section class="welcome-card" id="welcome-card" aria-live="polite">
+        <span class="eyebrow">MUL-YON · A MULTIVERSE PROJECT</span>
+        <h1>Brooklyn,<br><span>October 1984.</span></h1>
+        <p>A fictional walk down an ordinary neighborhood block — storefronts, stoops, traffic and a local paper from another time.</p>
+        <button id="enter-button" type="button">Walk the block <span aria-hidden="true">↗</span></button>
+      </section>
+      <aside class="control-hint" id="control-hint" aria-live="polite">
+        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>move</span></span>
+        <span><kbd>MOUSE</kbd> <span id="look-hint">look around</span></span>
+        <span><kbd>SHIFT</kbd> <span>move faster</span></span>
+        <span><kbd>C</kbd> <span>open your companion</span></span>
+        <span><span id="interaction-hint">look for a BROWNSTONE · WALK IN sign and enter through its doorway</span></span>
+        <span id="newspaper-hint"><kbd>E</kbd> <span>read the paper near the stand</span></span>
+      </aside>
+      <button class="newspaper-button" id="newspaper-button" type="button">READ THE DAILY BULLETIN <kbd>E</kbd></button>
+      <button class="companion-button" id="companion-button" type="button" aria-controls="companion-panel" aria-expanded="false">COMPANION <kbd>C</kbd></button>
+      <aside class="companion-panel" id="companion-panel" role="dialog" aria-modal="false" aria-labelledby="companion-heading" hidden>
+        <header class="companion-header">
+          <div>
+            <span class="eyebrow">PERSONAL COMPANION · OFFLINE SCRIPTED</span>
+            <h2 id="companion-heading">Choose a companion</h2>
+            <p class="companion-subtitle" id="companion-subtitle">Local-first personas with inspectable memory.</p>
+          </div>
+          <button class="companion-close" id="companion-close" type="button" aria-label="Close companion panel">×</button>
+        </header>
+        <div class="companion-roster" id="companion-roster" role="group" aria-label="Select a companion persona"></div>
+        <section class="companion-detail" aria-label="Selected companion">
+          <p class="companion-summary" id="companion-summary"></p>
+          <div class="companion-meta">
+            <span class="companion-traits" id="companion-traits"></span>
+            <span class="companion-roles" id="companion-roles"></span>
+          </div>
+          <p class="companion-greeting" id="companion-greeting"></p>
+        </section>
+        <fieldset class="companion-accessibility" id="companion-accessibility">
+          <legend>Display &amp; pacing</legend>
+          <div class="companion-accessibility-row">
+            <label class="companion-accessibility-toggle" for="companion-reduced-motion">
+              <input id="companion-reduced-motion" type="checkbox">
+              <span>Reduced motion</span>
+            </label>
+            <label class="companion-accessibility-field" for="companion-text-size">
+              <span>Text size</span>
+              <select id="companion-text-size">
+                <option value="compact">Compact</option>
+                <option value="standard" selected>Standard</option>
+                <option value="large">Large</option>
+              </select>
+            </label>
+            <label class="companion-accessibility-field" for="companion-caption-speed">
+              <span>Caption speed</span>
+              <select id="companion-caption-speed">
+                <option value="instant" selected>Instant</option>
+                <option value="fast">Fast</option>
+                <option value="normal">Normal</option>
+                <option value="slow">Slow</option>
+              </select>
+            </label>
+          </div>
+          <p class="companion-accessibility-note" id="companion-accessibility-note">Saved on this device. Reduced motion also turns off reply reveal.</p>
+        </fieldset>
+        <section class="companion-chat-wrap" aria-label="Companion conversation">
+          <div class="companion-transcript-bar" id="companion-transcript-bar" hidden>
+            <button class="companion-show-earlier" id="companion-show-earlier" type="button">Show earlier</button>
+            <span class="companion-transcript-count" id="companion-transcript-count"></span>
+          </div>
+          <div class="companion-chat" id="companion-chat" role="log" aria-live="polite" aria-relevant="additions"></div>
+          <div class="companion-suggestions" id="companion-suggestions" aria-label="Suggested messages"></div>
+          <form class="companion-form" id="companion-form">
+            <label class="sr-only" for="companion-input" id="companion-input-label">Message your companion</label>
+            <input id="companion-input" name="companion-message" type="text" maxlength="500" autocomplete="off" placeholder="Ask your companion…" disabled>
+            <button id="companion-send" type="submit" disabled>Send</button>
+          </form>
+          <p class="companion-status" id="companion-status" role="status" aria-live="polite"></p>
+        </section>
+        <section class="companion-proposals" aria-labelledby="companion-proposals-heading">
+          <div class="companion-proposals-header">
+            <h3 id="companion-proposals-heading">Practice ledger &amp; proposals</h3>
+          </div>
+          <p class="companion-ledger-summary" id="companion-ledger-summary">Local practice ledger: 20 tokens · inventory: empty · schedule: none.</p>
+          <p class="companion-proposals-note">Companion actions are inert proposals. Nothing changes until you confirm a preview and validation approves the exact ledger change. This local practice ledger is separate from world progress.</p>
+          <form class="companion-proposal-form" id="companion-proposal-form" novalidate>
+            <div class="companion-proposal-grid">
+              <label class="companion-proposal-field" for="companion-proposal-kind">
+                <span>Proposal kind</span>
+                <select id="companion-proposal-kind">
+                  <option value="inventory">Inventory change</option>
+                  <option value="purchase">Purchase with tokens</option>
+                  <option value="schedule">Schedule slot</option>
+                </select>
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-action" data-proposal-show="inventory">
+                <span>Action</span>
+                <select id="companion-proposal-action">
+                  <option value="add">Add to inventory</option>
+                  <option value="remove">Remove from inventory</option>
+                </select>
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-item-id" data-proposal-show="inventory purchase">
+                <span>Item ID</span>
+                <input id="companion-proposal-item-id" type="text" value="arcade-token-cup" maxlength="48" autocomplete="off">
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-item-name" data-proposal-show="inventory purchase">
+                <span>Item name</span>
+                <input id="companion-proposal-item-name" type="text" value="Arcade Token Cup" maxlength="60" autocomplete="off">
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-quantity" data-proposal-show="inventory purchase">
+                <span>Quantity</span>
+                <input id="companion-proposal-quantity" type="number" min="1" max="99" step="1" value="1">
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-unit-price" data-proposal-show="purchase">
+                <span>Unit price (tokens)</span>
+                <input id="companion-proposal-unit-price" type="number" min="1" max="100000" step="1" value="4">
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-slot-id" data-proposal-show="schedule">
+                <span>Slot ID</span>
+                <input id="companion-proposal-slot-id" type="text" value="arcade-hour" maxlength="48" autocomplete="off">
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-title" data-proposal-show="schedule">
+                <span>Title</span>
+                <input id="companion-proposal-title" type="text" value="Arcade hour" maxlength="60" autocomplete="off">
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-hour" data-proposal-show="schedule">
+                <span>Start hour (0-23)</span>
+                <input id="companion-proposal-hour" type="number" min="0" max="23" step="1" value="18">
+              </label>
+              <label class="companion-proposal-field" for="companion-proposal-duration" data-proposal-show="schedule">
+                <span>Duration (minutes)</span>
+                <select id="companion-proposal-duration">
+                  <option value="15">15</option>
+                  <option value="30">30</option>
+                  <option value="60" selected>60</option>
+                  <option value="120">120</option>
+                  <option value="240">240</option>
+                </select>
+              </label>
+            </div>
+            <div class="companion-proposal-actions">
+              <button class="companion-proposal-create" id="companion-proposal-create" type="submit" disabled>Preview proposal</button>
+              <span class="companion-proposal-form-error" id="companion-proposal-form-error" role="alert"></span>
+            </div>
+          </form>
+          <div class="companion-proposal-preview" id="companion-proposal-preview" role="region" aria-label="Proposal preview" hidden>
+            <p class="companion-proposal-preview-title" id="companion-proposal-preview-title"></p>
+            <p class="companion-proposal-summary" id="companion-proposal-summary"></p>
+            <p class="companion-proposal-detail" id="companion-proposal-detail"></p>
+            <p class="companion-proposal-consequences" id="companion-proposal-consequences"></p>
+            <p class="companion-proposal-status" id="companion-proposal-status"></p>
+            <div class="companion-proposal-actions">
+              <button class="companion-proposal-confirm" id="companion-proposal-confirm" type="button" disabled>Confirm</button>
+              <button class="companion-proposal-cancel" id="companion-proposal-cancel" type="button" disabled>Cancel</button>
+            </div>
+            <p class="companion-proposal-error" id="companion-proposal-error" role="alert"></p>
+          </div>
+        </section>
+        <section class="companion-memory" aria-labelledby="companion-memory-heading">
+          <div class="companion-memory-header">
+            <h3 id="companion-memory-heading">Companion memory <span class="companion-memory-count" id="companion-memory-count">0</span></h3>
+            <div class="companion-memory-actions">
+              <button class="companion-memory-action" id="companion-memory-export" type="button" disabled>Export</button>
+              <button class="companion-memory-action" id="companion-memory-import" type="button" disabled>Import</button>
+              <button class="companion-memory-reset" id="companion-memory-reset" type="button" disabled>Reset memory</button>
+            </div>
+          </div>
+          <input id="companion-memory-file" type="file" accept=".json,application/json" hidden>
+          <p class="companion-storage-notice" id="companion-storage-notice" role="alert" hidden></p>
+          <p class="companion-memory-note">Saved only on this device. Edit or delete entries, export a companion's memory as JSON, or import a validated export with a preview before applying it.</p>
+          <div class="companion-import-preview" id="companion-import-preview" hidden>
+            <p class="companion-import-summary" id="companion-import-summary"></p>
+            <ul class="companion-import-list" id="companion-import-list" aria-label="Entries in import preview"></ul>
+            <fieldset class="companion-import-modes">
+              <legend>Import mode</legend>
+              <label><input type="radio" name="companion-import-mode" value="merge" checked> Merge new entries</label>
+              <label><input type="radio" name="companion-import-mode" value="replace"> Replace local memory</label>
+            </fieldset>
+            <div class="companion-import-actions">
+              <button class="companion-import-confirm" id="companion-import-confirm" type="button">Apply import</button>
+              <button class="companion-import-cancel" id="companion-import-cancel" type="button">Cancel</button>
+            </div>
+            <p class="companion-import-error" id="companion-import-error" role="alert"></p>
+          </div>
+          <ul class="companion-memory-list" id="companion-memory-list"></ul>
+        </section>
+      </aside>
+      <p class="sr-only" id="companion-announcer" role="status" aria-live="polite" aria-atomic="true"></p>
+      <section class="newspaper-panel" id="newspaper-panel" role="dialog" aria-modal="true" aria-labelledby="paper-masthead" hidden>
+        <button class="newspaper-close" id="newspaper-close" type="button" aria-label="Close newspaper">×</button>
+        <div class="paper-date" id="paper-date"></div>
+        <h2 id="paper-masthead"></h2>
+        <div class="paper-rule"></div>
+        <p class="paper-kicker" id="paper-kicker"></p>
+        <h3 id="paper-headline"></h3>
+        <p class="paper-deck" id="paper-deck"></p>
+        <div class="paper-columns" id="paper-columns"></div>
+        <p class="paper-fiction-note" id="paper-fiction-note"></p>
+      </section>
+      <div class="world-labels" id="world-labels" aria-hidden="true"></div>
+      <div class="interaction-message" id="interaction-message" role="status" aria-live="polite"></div>
+      <div class="crosshair" aria-hidden="true"></div>
+      <div class="error-message" id="error-message" role="alert" hidden></div>
+      <footer class="bottombar">
+        <span>MUL-YON <span class="footer-divider">/</span> BROOKLYN 1984</span>
+        <span id="world-coordinates">X 0.0 <span class="footer-divider">·</span> Z 0.0</span>
+        <span>WEBGL <span class="footer-divider">·</span> BROWSER MODE</span>
+      </footer>
+    </main>
+    <script type="module" src="/src/app.js"></script>
+  </body>
+</html>

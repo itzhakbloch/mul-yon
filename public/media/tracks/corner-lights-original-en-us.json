@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "trackId": "corner-lights-original-en-us",
+  "mediaId": "corner-lights",
+  "locale": "en-US",
+  "language": "en",
+  "kind": "original",
+  "sourceTrackId": null,
+  "rightsManifestId": "rights-corner-lights",
+  "cues": [
+    {
+      "cueId": "c1",
+      "startMs": 0,
+      "endMs": 3500,
+      "speaker": "Narrator",
+      "subtitle": "Every December, the block hangs its Christmas lights over the avenue.",
+      "dubbingText": "Every December, the block hangs its Christmas lights over the avenue.",
+      "culturalReferenceTags": ["holiday:christmas"],
+      "adaptationPolicy": {
+        "adaptableReferences": [
+          {
+            "referenceId": "holiday:christmas",
+            "kind": "holiday",
+            "rationale": "Allows regional variants to localize the winter holiday reference while preserving the December street-lights scene."
+          }
+        ],
+        "protectedStoryFacts": ["Every December the block hangs winter lights over the avenue."],
+        "protectedNames": []
+      }
+    },
+    {
+      "cueId": "c2",
+      "startMs": 3500,
+      "endMs": 7000,
+      "speaker": "Nora",
+      "subtitle": "Meet me at the diner after the baseball game, and we'll walk under the lights together.",
+      "dubbingText": "Meet me at the diner after the baseball game, and we'll walk under the lights together.",
+      "culturalReferenceTags": ["food:diner", "sports:baseball"],
+      "adaptationPolicy": {
+        "adaptableReferences": [
+          {
+            "referenceId": "food:diner",
+            "kind": "food",
+            "rationale": "Allows regional variants to localize the neighborhood eatery reference while preserving the after-game meetup."
+          },
+          {
+            "referenceId": "sports:baseball",
+            "kind": "sports",
+            "rationale": "Allows regional variants to localize the sport reference while preserving the after-game meetup."
+          }
+        ],
+        "protectedStoryFacts": ["Nora asks to meet after the game to walk under the lights together."],
+        "protectedNames": ["Nora"]
+      }
+    },
+    {
+      "cueId": "c3",
+      "startMs": 7000,
+      "endMs": 10500,
+      "speaker": "Sam",
+      "subtitle": "I'll bring the tokens — the corner arcade stays open late on Fridays.",
+      "dubbingText": "I'll bring the tokens — the corner arcade stays open late on Fridays.",
+      "culturalReferenceTags": ["local-institution:arcade"],
+      "adaptationPolicy": {
+        "adaptableReferences": [],
+        "protectedStoryFacts": ["The corner arcade stays open late on Fridays."],
+        "protectedNames": ["Sam"]
+      }
+    }
+  ]
+}

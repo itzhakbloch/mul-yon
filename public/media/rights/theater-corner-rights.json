@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "manifestId": "rights-theater-corner",
+  "mediaId": "theater-corner",
+  "title": "Curtain Rise at the Bijou (original short)",
+  "creator": {
+    "name": "Mul-Yon Originals",
+    "rightsHolder": "Mul-Yon Originals"
+  },
+  "license": "creator-opt-in",
+  "consentStatus": "approved",
+  "allowedLocales": ["en-US", "he-IL"],
+  "allowedAdaptationKinds": ["subtitle", "dubbing", "cultural-reference"],
+  "optIn": {
+    "enabled": true,
+    "approvedBy": "Mul-Yon Editorial Review",
+    "approvedAt": "2026-12-16T12:30:00Z"
+  },
+  "revocation": {
+    "revoked": false,
+    "revokedAt": null,
+    "reason": ""
+  },
+  "attributionText": "Original short written and produced for Mul-Yon; no third-party footage, music, or likenesses."
+}

@@ -1,0 +1,1584 @@
+import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates } from "./patrol.js";
+
+const vertexShaderSource = `
+  attribute vec3 a_position;
+  attribute vec3 a_normal;
+  attribute vec4 a_color;
+  attribute vec2 a_animation;
+  uniform mat4 u_viewProjection;
+  uniform vec3 u_cameraPosition;
+  uniform vec3 u_lightDirection;
+  uniform float u_daylight;
+  uniform float u_time;
+  uniform vec3 u_entityOffset;
+  uniform float u_entityYaw;
+  uniform float u_walkAmount;
+  varying vec4 v_color;
+  varying float v_light;
+  varying float v_fog;
+  void main() {
+    vec3 position = a_position;
+    float person = step(0.5, a_animation.x) * (1.0 - step(1.5, a_animation.x));
+    float foliage = step(1.5, a_animation.x) * (1.0 - step(2.5, a_animation.x));
+    float dogBody = step(2.5, a_animation.x) * (1.0 - step(3.5, a_animation.x));
+    float dogTail = step(3.5, a_animation.x) * (1.0 - step(4.5, a_animation.x));
+    float walkLeftLeg = step(4.5, a_animation.x) * (1.0 - step(5.5, a_animation.x));
+    float walkRightLeg = step(5.5, a_animation.x) * (1.0 - step(6.5, a_animation.x));
+    float walkBody = step(6.5, a_animation.x) * (1.0 - step(7.5, a_animation.x));
+    float walkLeftArm = step(7.5, a_animation.x) * (1.0 - step(8.5, a_animation.x));
+    float walkRightArm = step(8.5, a_animation.x) * (1.0 - step(9.5, a_animation.x));
+    float upperBody = person * smoothstep(0.35, 1.3, a_position.y);
+    position.x += upperBody * sin(u_time * 0.72 + a_animation.y) * 0.018;
+    position.y += upperBody * sin(u_time * 1.35 + a_animation.y) * 0.009;
+    float headMotion = person * smoothstep(1.35, 1.75, a_position.y);
+    position.x += headMotion * sin(u_time * 0.43 + a_animation.y) * 0.012;
+    float windWeight = foliage * smoothstep(3.0, 4.7, a_position.y);
+    position.x += windWeight * sin(u_time * 1.2 + a_animation.y + a_position.z * 0.28) * 0.04;
+    position.z += windWeight * cos(u_time * 0.9 + a_animation.y + a_position.x * 0.22) * 0.024;
+    position.y += windWeight * sin(u_time * 0.8 + a_animation.y) * 0.012;
+    position.y += dogBody * smoothstep(0.2, 0.8, a_position.y) * sin(u_time * 1.1 + a_animation.y) * 0.006;
+    position.x += dogTail * sin(u_time * 3.2 + a_animation.y) * 0.085;
+    position.y += dogTail * cos(u_time * 2.6 + a_animation.y) * 0.018;
+    float stride = sin(u_time * 6.5 + a_animation.y) * u_walkAmount;
+    float legSwing = clamp((0.75 - a_position.y) / 0.65, 0.0, 1.0);
+    float armSwing = clamp((1.24 - a_position.y) / 0.45, 0.0, 1.0);
+    position.z += (walkLeftLeg - walkRightLeg) * legSwing * stride * 0.16;
+    position.z += (walkRightArm - walkLeftArm) * armSwing * stride * 0.11;
+    float isWalker = step(4.5, a_animation.x) * (1.0 - step(9.5, a_animation.x));
+    position.y += isWalker * abs(stride) * 0.015;
+    float walkerIdle = walkBody * (1.0 - u_walkAmount);
+    position.x += walkerIdle * smoothstep(0.35, 1.3, a_position.y) * sin(u_time * 0.72 + a_animation.y) * 0.015;
+    position.y += walkerIdle * smoothstep(0.35, 1.3, a_position.y) * sin(u_time * 1.35 + a_animation.y) * 0.008;
+    float cy = cos(u_entityYaw);
+    float sy = sin(u_entityYaw);
+    position = vec3(position.x * cy + position.z * sy, position.y, -position.x * sy + position.z * cy) + u_entityOffset;
+    gl_Position = u_viewProjection * vec4(position, 1.0);
+    v_color = a_color;
+    vec3 rotatedNormal = vec3(a_normal.x * cy + a_normal.z * sy, a_normal.y, -a_normal.x * sy + a_normal.z * cy);
+    vec3 normal = normalize(rotatedNormal);
+    float diffuse = max(dot(normal, normalize(u_lightDirection)), 0.0);
+    v_light = mix(0.20, 0.62, u_daylight) + diffuse * mix(0.24, 0.52, u_daylight);
+    v_fog = smoothstep(42.0, 105.0, distance(position, u_cameraPosition));
+  }
+`;
+
+const fragmentShaderSource = `
+  precision mediump float;
+  varying vec4 v_color;
+  varying float v_light;
+  varying float v_fog;
+  uniform vec3 u_fogColor;
+  uniform float u_night;
+  void main() {
+    vec3 litColor = v_color.rgb * v_light;
+    float warmSurface = smoothstep(0.58, 0.92, v_color.r) *
+      smoothstep(0.38, 0.78, v_color.g) * (1.0 - smoothstep(0.62, 0.92, v_color.b));
+    litColor += v_color.rgb * warmSurface * u_night * 0.7;
+    gl_FragColor = vec4(mix(litColor, u_fogColor, v_fog), v_color.a);
+  }
+`;
+
+const facadeVertexShaderSource = `
+  attribute vec3 a_position;
+  attribute vec3 a_normal;
+  attribute vec2 a_uv;
+  attribute vec3 a_tint;
+  uniform mat4 u_viewProjection;
+  uniform vec3 u_cameraPosition;
+  uniform vec3 u_lightDirection;
+  uniform float u_daylight;
+  varying vec2 v_uv;
+  varying vec3 v_tint;
+  varying float v_light;
+  varying float v_fog;
+  void main() {
+    gl_Position = u_viewProjection * vec4(a_position, 1.0);
+    vec3 normal = normalize(a_normal);
+    float diffuse = max(dot(normal, normalize(u_lightDirection)), 0.0);
+    v_light = mix(0.20, 0.62, u_daylight) + diffuse * mix(0.24, 0.52, u_daylight);
+    v_fog = smoothstep(42.0, 105.0, distance(a_position, u_cameraPosition));
+    v_uv = a_uv;
+    v_tint = a_tint;
+  }
+`;
+
+const facadeFragmentShaderSource = `
+  precision mediump float;
+  uniform sampler2D u_brickTexture;
+  uniform vec3 u_fogColor;
+  varying vec2 v_uv;
+  varying vec3 v_tint;
+  varying float v_light;
+  varying float v_fog;
+  void main() {
+    vec4 brickPattern = texture2D(u_brickTexture, v_uv);
+    vec3 mortar = vec3(0.58, 0.52, 0.43);
+    vec3 brick = v_tint * mix(0.72, 1.08, brickPattern.r);
+    vec3 color = mix(mortar, brick, brickPattern.a) * v_light;
+    gl_FragColor = vec4(mix(color, u_fogColor, v_fog), 1.0);
+  }
+`;
+
+const starVertexShaderSource = `
+  attribute vec3 a_position;
+  attribute vec3 a_starColor;
+  attribute float a_starSize;
+  attribute float a_starPhase;
+  uniform mat4 u_viewProjection;
+  uniform float u_time;
+  varying vec3 v_color;
+  varying float v_alpha;
+  void main() {
+    gl_Position = u_viewProjection * vec4(a_position, 1.0);
+    float twinkle = 0.82 + 0.18 * sin(u_time * 1.7 + a_starPhase);
+    gl_PointSize = a_starSize * twinkle;
+    v_color = a_starColor;
+    v_alpha = twinkle;
+  }
+`;
+
+const starFragmentShaderSource = `
+  precision mediump float;
+  varying vec3 v_color;
+  varying float v_alpha;
+  void main() {
+    float distanceFromCenter = distance(gl_PointCoord, vec2(0.5));
+    if (distanceFromCenter > 0.5) discard;
+    float glow = 1.0 - smoothstep(0.12, 0.5, distanceFromCenter);
+    gl_FragColor = vec4(v_color, v_alpha * glow);
+  }
+`;
+
+function normalizeVector(vector) {
+  const length = Math.hypot(vector[0], vector[1], vector[2]) || 1;
+  return [vector[0] / length, vector[1] / length, vector[2] / length];
+}
+
+function perspective(fieldOfView, aspect, near, far) {
+  const f = 1 / Math.tan(fieldOfView / 2);
+  const range = 1 / (near - far);
+  return new Float32Array([
+    f / aspect, 0, 0, 0,
+    0, f, 0, 0,
+    0, 0, (near + far) * range, -1,
+    0, 0, near * far * 2 * range, 0
+  ]);
+}
+
+function lookAt(eye, target, up) {
+  let zx = eye[0] - target[0], zy = eye[1] - target[1], zz = eye[2] - target[2];
+  let length = Math.hypot(zx, zy, zz) || 1;
+  zx /= length; zy /= length; zz /= length;
+  let xx = up[1] * zz - up[2] * zy;
+  let xy = up[2] * zx - up[0] * zz;
+  let xz = up[0] * zy - up[1] * zx;
+  length = Math.hypot(xx, xy, xz) || 1;
+  xx /= length; xy /= length; xz /= length;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return new Float32Array([
+    xx, yx, zx, 0,
+    xy, yy, zy, 0,
+    xz, yz, zz, 0,
+    -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+    -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+    -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1
+  ]);
+}
+
+function multiplyMatrices(a, b) {
+  const result = new Float32Array(16);
+  for (let column = 0; column < 4; column++) {
+    for (let row = 0; row < 4; row++) {
+      result[column * 4 + row] =
+        a[row] * b[column * 4] +
+        a[4 + row] * b[column * 4 + 1] +
+        a[8 + row] * b[column * 4 + 2] +
+        a[12 + row] * b[column * 4 + 3];
+    }
+  }
+  return result;
+}
+
+function packGeometry(vertices, colors, normals, animationData = []) {
+  const vertexCount = vertices.length / 3;
+  const packed = new Float32Array(vertexCount * 12);
+  for (let index = 0; index < vertexCount; index++) {
+    const offset = index * 12;
+    packed.set(vertices.slice(index * 3, index * 3 + 3), offset);
+    packed.set(normals.slice(index * 3, index * 3 + 3), offset + 3);
+    packed.set(colors.slice(index * 4, index * 4 + 4), offset + 6);
+    packed[offset + 10] = animationData[index * 2] || 0;
+    packed[offset + 11] = animationData[index * 2 + 1] || 0;
+  }
+  return packed;
+}
+
+function addBuildingLabel(building, homes) {
+  const direction = building.side === "left" ? 1 : -1;
+  const facadeX = building.position[0] + direction * building.size[0] / 2;
+  const home = homes.find(candidate => candidate.buildingId === building.id);
+  if (home) {
+    const text = building.type === "brownstone" ? "BROWNSTONE · WALK IN" : `${building.name} · WALK IN`;
+    return { text, position: [facadeX + direction * .8, 2.9, home.doorCenterZ] };
+  }
+  if (building.type === "brownstone") return null;
+  return { text: building.name, position: [facadeX + direction * .64, 3.48, building.position[1]] };
+}
+
+export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel }) {
+  const gl = canvas.getContext("webgl", { antialias: true, alpha: true });
+  let smokeBuffer = null;
+  let activeNormals = [];
+  let activeAnimationData = [];
+  let activeMotion = [0, 0];
+
+  function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const message = gl.getShaderInfoLog(shader) || "Unknown shader compilation error.";
+      gl.deleteShader(shader);
+      throw new Error(message);
+    }
+    return shader;
+  }
+
+  function createProgram(vertexSource = vertexShaderSource, fragmentSource = fragmentShaderSource) {
+    const program = gl.createProgram();
+    gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vertexSource));
+    gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fragmentSource));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(program) || "Unable to link the WebGL program.");
+    }
+    return program;
+  }
+
+  function addTriangle(vertices, colors, points, color, smoothNormals) {
+    const [a, b, c] = points;
+    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    const faceNormal = normalizeVector([
+      ab[1] * ac[2] - ab[2] * ac[1],
+      ab[2] * ac[0] - ab[0] * ac[2],
+      ab[0] * ac[1] - ab[1] * ac[0]
+    ]);
+    for (let index = 0; index < points.length; index++) {
+      const point = points[index];
+      vertices.push(...point);
+      activeNormals.push(...(smoothNormals ? smoothNormals[index] : faceNormal));
+      colors.push(color[0], color[1], color[2], color.length > 3 ? color[3] : 1);
+      activeAnimationData.push(activeMotion[0], activeMotion[1]);
+    }
+  }
+
+  function addQuad(vertices, colors, a, b, c, d, color) {
+    addTriangle(vertices, colors, [a, b, c], color);
+    addTriangle(vertices, colors, [a, c, d], color);
+  }
+
+  function addBox(vertices, colors, box) {
+    const [x, y, z] = box.position;
+    const [width, height, depth] = box.size;
+    const x0 = x - width / 2, x1 = x + width / 2;
+    const y0 = y, y1 = y + height;
+    const z0 = z - depth / 2, z1 = z + depth / 2;
+    const base = box.color.map(channel => channel / 255);
+    const shade = factor => base.map(channel => channel * factor);
+    addQuad(vertices, colors, [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], shade(1));
+    addQuad(vertices, colors, [x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], shade(.72));
+    addQuad(vertices, colors, [x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], shade(.82));
+    addQuad(vertices, colors, [x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], shade(.9));
+    addQuad(vertices, colors, [x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], shade(1.22));
+    addQuad(vertices, colors, [x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], shade(.55));
+  }
+
+  function addPart(vertices, colors, position, size, color) {
+    addBox(vertices, colors, { position, size, color });
+  }
+
+  function addSphere(vertices, colors, center, radii, color, latitudeSteps = 10, longitudeSteps = 14) {
+    const meshColor = color.map(channel => channel / 255);
+    const point = (latitude, longitude) => [
+      center[0] + radii[0] * Math.sin(latitude) * Math.cos(longitude),
+      center[1] + radii[1] * Math.cos(latitude),
+      center[2] + radii[2] * Math.sin(latitude) * Math.sin(longitude)
+    ];
+    const normal = (latitude, longitude) => normalizeVector([
+      Math.sin(latitude) * Math.cos(longitude) / radii[0],
+      Math.cos(latitude) / radii[1],
+      Math.sin(latitude) * Math.sin(longitude) / radii[2]
+    ]);
+    for (let row = 0; row < latitudeSteps; row++) {
+      const top = Math.PI * row / latitudeSteps;
+      const bottom = Math.PI * (row + 1) / latitudeSteps;
+      for (let column = 0; column < longitudeSteps; column++) {
+        const left = Math.PI * 2 * column / longitudeSteps;
+        const right = Math.PI * 2 * (column + 1) / longitudeSteps;
+        const p1 = point(top, left), p2 = point(bottom, left);
+        const p3 = point(bottom, right), p4 = point(top, right);
+        const n1 = normal(top, left), n2 = normal(bottom, left);
+        const n3 = normal(bottom, right), n4 = normal(top, right);
+        addTriangle(vertices, colors, [p1, p2, p3], meshColor, [n1, n2, n3]);
+        addTriangle(vertices, colors, [p1, p3, p4], meshColor, [n1, n3, n4]);
+      }
+    }
+  }
+
+  function addCylinder(vertices, colors, start, end, radius, color, segments = 12) {
+    const meshColor = color.map(channel => channel / 255);
+    const axis = normalizeVector([end[0] - start[0], end[1] - start[1], end[2] - start[2]]);
+    const reference = Math.abs(axis[1]) > .9 ? [1, 0, 0] : [0, 1, 0];
+    const tangent = normalizeVector([
+      axis[1] * reference[2] - axis[2] * reference[1],
+      axis[2] * reference[0] - axis[0] * reference[2],
+      axis[0] * reference[1] - axis[1] * reference[0]
+    ]);
+    const bitangent = [
+      axis[1] * tangent[2] - axis[2] * tangent[1],
+      axis[2] * tangent[0] - axis[0] * tangent[2],
+      axis[0] * tangent[1] - axis[1] * tangent[0]
+    ];
+    const ringPoint = (origin, angle) => [
+      origin[0] + radius * (tangent[0] * Math.cos(angle) + bitangent[0] * Math.sin(angle)),
+      origin[1] + radius * (tangent[1] * Math.cos(angle) + bitangent[1] * Math.sin(angle)),
+      origin[2] + radius * (tangent[2] * Math.cos(angle) + bitangent[2] * Math.sin(angle))
+    ];
+    for (let index = 0; index < segments; index++) {
+      const angleA = Math.PI * 2 * index / segments;
+      const angleB = Math.PI * 2 * (index + 1) / segments;
+      const normalA = normalizeVector([
+        tangent[0] * Math.cos(angleA) + bitangent[0] * Math.sin(angleA),
+        tangent[1] * Math.cos(angleA) + bitangent[1] * Math.sin(angleA),
+        tangent[2] * Math.cos(angleA) + bitangent[2] * Math.sin(angleA)
+      ]);
+      const normalB = normalizeVector([
+        tangent[0] * Math.cos(angleB) + bitangent[0] * Math.sin(angleB),
+        tangent[1] * Math.cos(angleB) + bitangent[1] * Math.sin(angleB),
+        tangent[2] * Math.cos(angleB) + bitangent[2] * Math.sin(angleB)
+      ]);
+      const bottomA = ringPoint(start, angleA), bottomB = ringPoint(start, angleB);
+      const topA = ringPoint(end, angleA), topB = ringPoint(end, angleB);
+      addTriangle(vertices, colors, [bottomA, bottomB, topB], meshColor, [normalA, normalB, normalB]);
+      addTriangle(vertices, colors, [bottomA, topB, topA], meshColor, [normalA, normalB, normalA]);
+      addTriangle(vertices, colors, [start, bottomB, bottomA], meshColor, [axis.map(value => -value), axis.map(value => -value), axis.map(value => -value)]);
+      addTriangle(vertices, colors, [end, topA, topB], meshColor, [axis, axis, axis]);
+    }
+  }
+
+  function addWindow(vertices, colors, x, direction, y, z, trim, glass) {
+    const face = x + direction * .09;
+    const width = 1.05, height = 1.25, frame = .12;
+    addPart(vertices, colors, [face, y, z], [.09, height, width], glass);
+    for (const side of [-1, 1]) {
+      addPart(vertices, colors, [face + direction * .06, y, z + side * (width / 2 + frame / 2)], [.16, height + frame * 2, frame], trim);
+      addPart(vertices, colors, [face + direction * .06, y + side * (height / 2 + frame / 2), z], [.16, frame, width + frame * 2], trim);
+    }
+    addPart(vertices, colors, [face + direction * .1, y, z], [.17, height, .055], trim);
+  }
+
+  function addBuilding(vertices, colors, building) {
+    const [centerX, centerZ] = building.position;
+    const [width, height, depth] = building.size;
+    const direction = building.side === "left" ? 1 : -1;
+    const facadeX = centerX + direction * width / 2;
+    addPart(vertices, colors, [centerX, 0, centerZ], [width, height, depth], building.brick);
+    addPart(vertices, colors, [centerX, height - .2, centerZ], [width + .25, .35, depth + .25], building.trim);
+
+    for (let floor = 0; floor < building.floors; floor++) {
+      const windowY = 4.25 + floor * 2.35;
+      if (windowY > height - 1) continue;
+      for (const offset of [-1, 0, 1]) {
+        addWindow(vertices, colors, facadeX, direction, windowY, centerZ + offset * 2.25, building.trim, building.window);
+      }
+      addPart(vertices, colors, [facadeX + direction * .08, 3.55 + floor * 2.35, centerZ], [.15, .12, depth - .3], building.trim);
+    }
+
+    const doorZ = centerZ - depth * .31;
+    const doorWidth = building.type === "brownstone" ? 1.45 : 1.05;
+    addPart(vertices, colors, [facadeX + direction * .12, 1.25, doorZ], [.16, 2.5, doorWidth], [38, 34, 30]);
+    if (building.type === "brownstone") {
+      addPart(vertices, colors, [facadeX + direction * .48, 1.22, doorZ + .38], [.82, 2.42, .12], [89, 49, 37]);
+      addPart(vertices, colors, [facadeX + direction * .67, 1.35, doorZ + .38], [.09, .12, .09], [211, 170, 94]);
+    } else {
+      addPart(vertices, colors, [facadeX + direction * .2, 1.25, doorZ + .38], [.05, .13, .045], [211, 170, 94]);
+    }
+
+    if (building.type === "brownstone") {
+      for (let step = 0; step < 4; step++) {
+        addPart(vertices, colors,
+          [facadeX + direction * (.18 + step * .27), .11 + step * .16, doorZ],
+          [.48, .22, 1.45], building.trim);
+      }
+      for (const level of [5.2, 8.1, 11]) {
+        addPart(vertices, colors, [facadeX + direction * .72, level, centerZ], [.72, .12, depth * .72], [47, 49, 48]);
+        addPart(vertices, colors, [facadeX + direction * 1.05, level + .48, centerZ], [.1, .84, depth * .72], [55, 58, 56]);
+      }
+    } else {
+      addPart(vertices, colors, [facadeX + direction * .1, 1.65, centerZ + .75], [.12, 1.9, 2.0], building.window);
+      addPart(vertices, colors, [facadeX + direction * .1, 1.65, centerZ - 1.05], [.12, 1.9, 1.0], [183, 142, 93]);
+      addPart(vertices, colors, [facadeX + direction * .18, 3.12, centerZ], [.28, .72, depth * .76], building.signColor);
+      addPart(vertices, colors, [facadeX + direction * .48, 2.82, centerZ + .65], [.85, .2, depth * .82], building.trim);
+      for (let stripe = 0; stripe < 10; stripe++) {
+        const z = centerZ - depth * .39 + stripe * depth * .087;
+        addPart(vertices, colors, [facadeX + direction * .49, 2.83, z], [.87, .21, .22],
+          stripe % 2 === 0 ? building.signColor : [226, 208, 168]);
+      }
+      if (building.type === "diner") {
+        addPart(vertices, colors, [facadeX + direction * .52, 2.12, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
+      }
+      if (building.type === "store") {
+        addPart(vertices, colors, [facadeX + direction * .23, .95, centerZ + 1.65], [.18, .18, .45], [184, 69, 43]);
+      }
+    }
+  }
+
+  function addPersonMesh(vertices, colors, person, options = {}) {
+    const isPatrol = Boolean(options.patrol);
+    const origin = isPatrol ? [0, 0, 0] : person.position;
+    const [ox, oy, oz] = origin;
+    const phase = person.phase ?? Math.abs(Math.sin(person.position[0] * 12.9898 + person.position[2] * 78.233) * 43758.5453) % (Math.PI * 2);
+    const height = person.height;
+    const legHeight = height * .43;
+    const forward = isPatrol ? [0, 1] : [ox < 0 ? 1 : -1, 0];
+    const right = isPatrol ? [1, 0] : [0, 1];
+    const pt = (rx, yOffset, fz) => [
+      ox + right[0] * rx + forward[0] * fz,
+      oy + yOffset,
+      oz + right[1] * rx + forward[1] * fz
+    ];
+    const orientSize = (rx, ry, fz) => (Math.abs(forward[0]) > .5 ? [fz, ry, rx] : [rx, ry, fz]);
+    const headY = height - .22;
+    const eyeY = headY + .015;
+    const eyeWhite = [232, 224, 207];
+    const iris = person.iris || [72, 76, 67];
+
+    for (const side of [-1, 1]) {
+      activeMotion = [isPatrol ? (side < 0 ? 5 : 6) : 1, phase];
+      addCylinder(vertices, colors, pt(side * .14, .1, 0), pt(side * .14, legHeight, 0), .105, person.pants, 10);
+      addSphere(vertices, colors, pt(side * .14, .08, .06), orientSize(.1, .075, .15), [46, 42, 39], 5, 8);
+
+      if (isPatrol) activeMotion = [side < 0 ? 8 : 9, phase];
+      const shoulder = pt(side * .2, legHeight + .49, 0);
+      const elbow = pt(side * .39, legHeight + .25, .025);
+      const hand = pt(side * .42, legHeight + .06, .07);
+      addCylinder(vertices, colors, shoulder, elbow, .085, person.shirt, 10);
+      addCylinder(vertices, colors, elbow, hand, .068, person.shirt, 10);
+      addSphere(vertices, colors, hand, [.07, .075, .07], person.skin, 6, 8);
+    }
+
+    activeMotion = [isPatrol ? 7 : 1, phase];
+    addSphere(vertices, colors, pt(0, legHeight + .37, 0), orientSize(.29, .35, .22), person.shirt, 9, 12);
+    addCylinder(vertices, colors, pt(0, legHeight + .61, 0), pt(0, headY - .15, 0), .075, person.skin, 10);
+    addSphere(vertices, colors, pt(0, headY, 0), [.18, .22, .18], person.skin, 12, 16);
+
+    for (const side of [-1, 1]) {
+      addSphere(vertices, colors, pt(side * .065, eyeY, .15), orientSize(.035, .047, .043), eyeWhite, 7, 10);
+      addSphere(vertices, colors, pt(side * .065, eyeY, .183), orientSize(.021, .029, .023), iris, 6, 8);
+      addSphere(vertices, colors, pt(side * .065, eyeY, .199), orientSize(.011, .016, .011), [32, 33, 31], 5, 7);
+      addSphere(vertices, colors, pt(side * .065, eyeY + .067, .145), orientSize(.049, .019, .03), person.hair, 5, 8);
+      addSphere(vertices, colors, pt(side * .17, headY, .025), [.04, .068, .04], person.skin, 7, 9);
+    }
+    addSphere(vertices, colors, pt(0, headY - .015, .2), orientSize(.055, .073, .061), person.skin, 8, 10);
+    addSphere(vertices, colors, pt(0, headY - .1, .183), orientSize(.05, .022, .024), [113, 63, 56], 6, 9);
+
+    if (person.hat) {
+      addCylinder(vertices, colors, pt(0, headY + .15, 0), pt(0, headY + .25, 0), .17, person.hair, 10);
+      addCylinder(vertices, colors, pt(0, headY + .16, 0), pt(0, headY + .18, 0), .22, person.hair, 12);
+    } else {
+      addSphere(vertices, colors, pt(0, headY + .115, 0), orientSize(.18, .115, .185), person.hair, 9, 14);
+      addSphere(vertices, colors, pt(-.145, headY + .04, .02), orientSize(.035, .1, .07), person.hair, 6, 8);
+      addSphere(vertices, colors, pt(.145, headY + .04, .02), orientSize(.035, .1, .07), person.hair, 6, 8);
+    }
+
+    if (person.bag) {
+      const bagPos = pt(.25, .53, -.25);
+      addSphere(vertices, colors, bagPos, orientSize(.14, .23, .17), [109, 84, 58], 8, 11);
+      addCylinder(vertices, colors, pt(.18, legHeight + .67, 0), pt(.25, .73, -.25), .025, [73, 58, 43], 6);
+    }
+    if (person.smoker) {
+      const hand = pt(.42, height * .68, .25);
+      const tip = pt(.42, height * .68 + .025, .38);
+      addCylinder(vertices, colors, hand, tip, .014, [226, 215, 187], 6);
+      addSphere(vertices, colors, tip, [.022, .018, .018], [204, 91, 48], 5, 7);
+    }
+    if (person.apron) {
+      addPart(vertices, colors, pt(0, legHeight + .24, .19), orientSize(.32, .43, .05), [196, 184, 155]);
+    }
+    activeMotion = [0, 0];
+  }
+
+  function addDog(vertices, colors, dog) {
+    const [x, y, z] = dog.position;
+    const phase = Math.abs(Math.sin(x * 19.19 + z * 7.73) * 24634.6345) % (Math.PI * 2);
+    const coat = dog.coat || [133, 91, 61];
+    const muzzle = dog.muzzle || [190, 157, 121];
+    const paws = dog.paws || [83, 62, 48];
+
+    activeMotion = [3, phase];
+    addSphere(vertices, colors, [x, y + .48, z], [.27, .27, .46], coat, 10, 14);
+    addSphere(vertices, colors, [x, y + .72, z + .37], [.22, .22, .23], coat, 10, 14);
+    addSphere(vertices, colors, [x, y + .63, z + .55], [.14, .11, .16], muzzle, 8, 11);
+    addSphere(vertices, colors, [x, y + .65, z + .69], [.055, .045, .045], [38, 35, 32], 6, 8);
+    for (const side of [-1, 1]) {
+      addSphere(vertices, colors, [x + side * .15, y + .87, z + .35], [.075, .14, .07], coat, 7, 9);
+      addSphere(vertices, colors, [x + side * .15, y + .75, z + .55], [.025, .03, .025], [36, 34, 31], 6, 8);
+    }
+    activeMotion = [0, 0];
+
+    for (const side of [-1, 1]) {
+      for (const fore of [-1, 1]) {
+        const legZ = z + (fore > 0 ? .27 : -.28);
+        const legX = x + side * .17;
+        addCylinder(vertices, colors, [legX, y + .08, legZ], [legX, y + .39, legZ], .075, coat, 8);
+        addSphere(vertices, colors, [legX, y + .075, legZ + fore * .025], [.09, .065, .12], paws, 7, 9);
+      }
+    }
+    addCylinder(vertices, colors, [x, y + .59, z + .18], [x, y + .62, z + .3], .19, dog.collar || [157, 52, 43], 10);
+    activeMotion = [4, phase];
+    addCylinder(vertices, colors, [x, y + .58, z - .36], [x, y + .79, z - .72], .065, coat, 8);
+    activeMotion = [0, 0];
+  }
+
+  function addStreetFurniture(vertices, colors, item) {
+    const [x, y, z] = item.position;
+    if (item.type === "lamp") {
+      addCylinder(vertices, colors, [x, y, z], [x, y + 5.5, z], .075, [48, 49, 47]);
+      addCylinder(vertices, colors, [x, 5.35, z], [x, 5.35, z - .9], .065, [48, 49, 47]);
+      addSphere(vertices, colors, [x, 5.05, z - .9], [.23, .2, .28], [255, 224, 157], 8, 12);
+    } else if (item.type === "hydrant") {
+      addCylinder(vertices, colors, [x, y, z], [x, y + .78, z], .19, [173, 47, 38]);
+      addCylinder(vertices, colors, [x, y + .12, z], [x, y + .25, z], .3, [191, 55, 42]);
+      addCylinder(vertices, colors, [x, y + .56, z], [x, y + .7, z], .24, [191, 55, 42]);
+      addCylinder(vertices, colors, [x, y + .4, z], [x + .42, y + .4, z], .11, [173, 47, 38]);
+      addCylinder(vertices, colors, [x, y + .4, z], [x - .42, y + .4, z], .11, [173, 47, 38]);
+      addSphere(vertices, colors, [x, y + .82, z], [.2, .12, .2], [191, 55, 42], 8, 12);
+    } else if (item.type === "mailbox") {
+      addCylinder(vertices, colors, [x, y, z], [x, y + 1.05, z], .12, [48, 57, 57]);
+      addPart(vertices, colors, [x, 1.15, z], [.62, .68, .68], [59, 91, 83]);
+      addSphere(vertices, colors, [x, 1.82, z], [.31, .12, .34], [59, 91, 83], 8, 12);
+    } else if (item.type === "trash") {
+      addPart(vertices, colors, [x, y, z], [.72, .95, .72], [76, 80, 77]);
+      addPart(vertices, colors, [x, .97, z], [.82, .12, .82], [52, 56, 54]);
+    } else if (item.type === "newsstand") {
+      addPart(vertices, colors, [x, y, z], [1.15, 1.5, 1.15], [65, 74, 71]);
+      addPart(vertices, colors, [x, 1.58, z], [1.32, .22, 1.32], [142, 60, 44]);
+      addPart(vertices, colors, [x, 1.1, z - .61], [.85, .86, .08], [221, 209, 176]);
+    } else if (item.type === "tree") {
+      const height = item.height || 6;
+      const foliage = item.foliage || [61, 93, 56];
+      addCylinder(vertices, colors, [x, y, z], [x, y + height * .58, z], .24, [91, 67, 48], 12);
+      addCylinder(vertices, colors, [x, y + height * .34, z], [x - .62, y + height * .77, z + .18], .11, [91, 67, 48], 9);
+      addCylinder(vertices, colors, [x, y + height * .42, z], [x + .58, y + height * .8, z - .16], .1, [91, 67, 48], 9);
+      activeMotion = [2, Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % (Math.PI * 2)];
+      addSphere(vertices, colors, [x, y + height * .8, z], [1.15, 1.2, 1.08], foliage, 10, 14);
+      addSphere(vertices, colors, [x - .72, y + height * .72, z + .12], [.82, .9, .88], foliage.map(channel => Math.min(255, channel + 10)), 9, 12);
+      addSphere(vertices, colors, [x + .7, y + height * .75, z - .12], [.86, .95, .9], foliage.map(channel => Math.max(0, channel - 8)), 9, 12);
+      activeMotion = [0, 0];
+    } else if (item.type === "bench") {
+      const facing = item.facing || (x < 0 ? 1 : -1);
+      const wood = item.color || [116, 78, 51];
+      const woodLight = wood.map(channel => Math.min(255, channel + 18));
+      const iron = item.ironColor || [47, 51, 50];
+      addPart(vertices, colors, [x, y + .46, z], [.4, .075, 1.36], wood);
+      addPart(vertices, colors, [x + facing * .17, y + .5, z], [.06, .02, 1.3], woodLight);
+      addPart(vertices, colors, [x - facing * .19, y + .76, z], [.075, .48, 1.36], wood);
+      addPart(vertices, colors, [x - facing * .155, y + .76, z], [.02, .4, 1.26], woodLight);
+      for (const side of [-1, 1]) {
+        const legZ = z + side * .55;
+        addPart(vertices, colors, [x - facing * .17, y + .22, legZ], [.065, .44, .075], iron);
+        addPart(vertices, colors, [x + facing * .17, y + .22, legZ], [.065, .44, .075], iron);
+        addPart(vertices, colors, [x - facing * .17, y + .99, legZ], [.065, .52, .07], iron);
+        addPart(vertices, colors, [x, y + .7, z + side * .63], [.48, .055, .065], iron);
+        addPart(vertices, colors, [x + facing * .21, y + .62, z + side * .63], [.06, .18, .06], iron);
+      }
+    }
+  }
+
+  function addCar(vertices, colors, car) {
+    const [x, y, z] = car.position;
+    addPart(vertices, colors, [x, y + .25, z], [1.85, .75, 4.1], car.color);
+    addPart(vertices, colors, [x, y + 1, z - .15], [1.38, .38, 1.95], [95, 133, 142]);
+    addPart(vertices, colors, [x, y + 1.38, z - .15], [1.58, .12, 2.15], car.color);
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) {
+        const wheelCenter = [x + side * .9, y + .33, z + end * 1.28];
+        addCylinder(vertices, colors,
+          [wheelCenter[0], wheelCenter[1], wheelCenter[2]],
+          [wheelCenter[0] + side * .22, wheelCenter[1], wheelCenter[2]],
+          .34, [31, 32, 33], 14);
+        addCylinder(vertices, colors,
+          [wheelCenter[0], wheelCenter[1], wheelCenter[2]],
+          [wheelCenter[0] + side * .23, wheelCenter[1], wheelCenter[2]],
+          .13, [119, 119, 111], 12);
+      }
+    }
+    for (const side of [-1, 1]) {
+      addSphere(vertices, colors, [x + side * .62, y + .58, z - 2.03], [.13, .11, .07], [250, 225, 160], 7, 10);
+      addSphere(vertices, colors, [x + side * .62, y + .58, z + 2.03], [.13, .11, .07], [177, 64, 46], 7, 10);
+    }
+    addCylinder(vertices, colors, [x, y + .27, z - 2.08], [x, y + .27, z - 2.2], .09, [79, 82, 82]);
+    addCylinder(vertices, colors, [x, y + .27, z + 2.08], [x, y + .27, z + 2.2], .09, [79, 82, 82]);
+    addPart(vertices, colors, [x, y + .36, z - 2.08], [1.2, .2, .06], [232, 209, 138]);
+  }
+
+  function addPortalFrame(vertices, colors, portal) {
+    const [x, z] = portal.position;
+    const width = portal.width;
+    const height = portal.height;
+    const pillarColor = portal.pillarColor || [117, 104, 83];
+    const signColor = portal.signColor || [49, 77, 78];
+    const pillarWidth = .32;
+    const depth = .5;
+    for (const side of [-1, 1]) {
+      addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), height / 2, z],
+        [pillarWidth, height, depth], pillarColor);
+      addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), .18, z],
+        [pillarWidth + .18, .36, depth + .12], portal.trimColor || [170, 147, 108]);
+    }
+    addPart(vertices, colors, [x, height - .14, z], [width, .28, depth], pillarColor);
+    addPart(vertices, colors, [x, height - .5, z + depth / 2 + .04], [width - .12, .38, .12], signColor);
+  }
+
+  function createBrickTexture() {
+    const size = 512;
+    const textureCanvas = document.createElement("canvas");
+    textureCanvas.width = size;
+    textureCanvas.height = size;
+    const context = textureCanvas.getContext("2d");
+    if (!context) throw new Error("Unable to create the procedural brick texture.");
+    context.clearRect(0, 0, size, size);
+    let seed = 1984;
+    const random = () => {
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const brickWidth = 128;
+    const brickHeight = 64;
+
+    for (let row = 0; row < size / brickHeight; row++) {
+      const offset = row % 2 ? -brickWidth / 2 : 0;
+      for (let column = -1; column < size / brickWidth + 1; column++) {
+        const x = column * brickWidth + offset;
+        const y = row * brickHeight;
+        const shade = Math.round(177 + random() * 62);
+        context.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 1)`;
+        context.fillRect(x + 4, y + 4, brickWidth - 8, brickHeight - 8);
+        context.fillStyle = "rgba(255, 255, 255, 0.2)";
+        context.fillRect(x + 7, y + 6, brickWidth - 14, 3);
+        context.fillStyle = "rgba(0, 0, 0, 0.12)";
+        context.fillRect(x + 7, y + brickHeight - 10, brickWidth - 14, 3);
+        for (let speck = 0; speck < 7; speck++) {
+          const speckX = x + 12 + random() * (brickWidth - 24);
+          const speckY = y + 12 + random() * (brickHeight - 24);
+          context.fillStyle = random() > .5 ? "rgba(0, 0, 0, 0.08)" : "rgba(255, 255, 255, 0.08)";
+          context.fillRect(speckX, speckY, 2 + random() * 3, 2);
+        }
+      }
+    }
+
+    const texture = gl.createTexture();
+    if (!texture) throw new Error("Unable to allocate the procedural brick texture.");
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, textureCanvas);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    return texture;
+  }
+
+  function createFacadeGeometry(buildings) {
+    const vertices = [];
+    for (const building of buildings) {
+      const [centerX, centerZ] = building.position;
+      const [, height, depth] = building.size;
+      const direction = building.side === "left" ? 1 : -1;
+      const facadeX = centerX + direction * building.size[0] / 2 + direction * .015;
+      const startZ = centerZ - depth / 2;
+      const endZ = centerZ + depth / 2;
+      const normal = [direction, 0, 0];
+      const tint = building.brick.map(channel => channel / 255);
+      const corners = [
+        [facadeX, 0, startZ, 0, 0],
+        [facadeX, 0, endZ, depth / 2, 0],
+        [facadeX, height, endZ, depth / 2, height / 2],
+        [facadeX, height, startZ, 0, height / 2]
+      ];
+      for (const index of [0, 1, 2, 0, 2, 3]) {
+        const corner = corners[index];
+        vertices.push(...corner.slice(0, 3), ...normal, ...corner.slice(3), ...tint);
+      }
+    }
+    const buffer = gl.createBuffer();
+    if (!buffer) throw new Error("Unable to allocate the building facade buffer.");
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+    return { buffer, vertexCount: vertices.length / 11, texture: createBrickTexture() };
+  }
+
+  function createStarField(config) {
+    let seed = config.seed >>> 0;
+    const random = () => {
+      seed = (1664525 * seed + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const data = new Float32Array(config.count * 8);
+    for (let index = 0; index < config.count; index++) {
+      const azimuth = random() * Math.PI * 2;
+      const elevation = config.minElevation + random() * (config.maxElevation - config.minElevation);
+      const radius = config.radius + random() * 12;
+      const horizontal = Math.cos(elevation) * radius;
+      const brightness = .72 + random() * .28;
+      const size = config.minSize + random() * (config.maxSize - config.minSize);
+      const phase = random() * Math.PI * 2;
+      data.set([
+        Math.sin(azimuth) * horizontal,
+        Math.sin(elevation) * radius + config.baseHeight,
+        -Math.cos(azimuth) * horizontal,
+        config.color[0] / 255 * brightness,
+        config.color[1] / 255 * brightness,
+        config.color[2] / 255 * brightness,
+        size,
+        phase
+      ], index * 8);
+    }
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    return { buffer, count: config.count };
+  }
+
+  function createWorldLabels(buildings, homes = [], portals = []) {
+    worldLabels.replaceChildren();
+    const labelData = [
+      ...buildings.map(building => addBuildingLabel(building, homes)),
+      ...portals.map(portal => ({
+        text: `${portal.label} · WALK THROUGH`,
+        position: [portal.position[0], portal.height - .25, portal.position[1]]
+      }))
+    ].filter(Boolean);
+    return labelData.map(data => {
+      const label = document.createElement("span");
+      label.className = "street-sign";
+      label.textContent = data.text;
+      worldLabels.append(label);
+      return { element: label, position: data.position };
+    });
+  }
+
+  function buildPatrolBuffer(patrolPeople) {
+    const vertices = [];
+    const colors = [];
+    const normals = [];
+    const animationData = [];
+    activeAnimationData = animationData;
+    activeMotion = [0, 0];
+    activeNormals = normals;
+    for (const person of patrolPeople) {
+      const startVertex = vertices.length / 3;
+      addPersonMesh(vertices, colors, person, { patrol: true });
+      person.vertexOffset = startVertex;
+      person.vertexCount = vertices.length / 3 - startVertex;
+    }
+    activeMotion = [0, 0];
+    const vertexCount = vertices.length / 3;
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals, animationData), gl.STATIC_DRAW);
+    return { buffer, vertexCount };
+  }
+
+  function buildInteriorGeometry(interior, doorwayWidth = 1.45) {
+    const vertices = [];
+    const colors = [];
+    const normals = [];
+    activeAnimationData = [];
+    activeMotion = [0, 0];
+    activeNormals = normals;
+    const [width, height, depth] = interior.size;
+    const halfWidth = width / 2;
+    const halfDepth = depth / 2;
+    const wallThickness = .22;
+    const doorwayHeight = 2.28;
+    const colliders = [];
+
+    addPart(vertices, colors, [0, -.12, 0], [width, .12, depth], interior.floorColor);
+    if (interior.floorStyle === "tile") {
+      for (let x = -halfWidth + .4; x < halfWidth; x += .8) {
+        addPart(vertices, colors, [x, .005, 0], [.018, .012, depth - .2], interior.plankColor);
+      }
+      for (let z = -halfDepth + .4; z < halfDepth; z += .8) {
+        addPart(vertices, colors, [0, .005, z], [width - .2, .012, .018], interior.plankColor);
+      }
+    } else {
+      for (let x = -halfWidth + .4; x < halfWidth; x += .8) {
+        addPart(vertices, colors, [x, .005, 0], [.025, .012, depth - .2], interior.plankColor);
+      }
+    }
+    addPart(vertices, colors, [0, height, 0], [width, .16, depth], interior.ceilingColor);
+    addPart(vertices, colors, [0, .08, -halfDepth + .14], [width - .1, .16, .08], interior.trimColor);
+    addPart(vertices, colors, [0, .08, halfDepth - .14], [width - .1, .16, .08], interior.trimColor);
+
+    for (const side of [-1, 1]) {
+      const wallX = side * (halfWidth - wallThickness / 2);
+      addPart(vertices, colors, [wallX, 0, 0], [wallThickness, height, depth], interior.wallColor);
+      colliders.push({ minX: wallX - wallThickness / 2, maxX: wallX + wallThickness / 2, minZ: -halfDepth, maxZ: halfDepth });
+    }
+    addPart(vertices, colors, [0, 0, -halfDepth + wallThickness / 2], [width, height, wallThickness], interior.wallColor);
+    colliders.push({ minX: -halfWidth, maxX: halfWidth, minZ: -halfDepth, maxZ: -halfDepth + wallThickness });
+    const rearWallFace = -halfDepth + wallThickness + .03;
+    if (interior.wallArt !== false) {
+      addPart(vertices, colors, [-1.25, 1.65, rearWallFace], [1.35, 1.05, .08], interior.trimColor);
+      addPart(vertices, colors, [-1.25, 1.72, rearWallFace + .05], [1.12, .78, .035], interior.accentColor);
+      for (const side of [-1, 1]) {
+        addSphere(vertices, colors, [-1.25 + side * .25, 1.78, rearWallFace + .08], [.13, .2, .035], [186, 139, 105], 7, 9);
+        addPart(vertices, colors, [-1.25 + side * .25, 1.52, rearWallFace + .08], [.24, .24, .025], [63, 83, 73]);
+      }
+    }
+
+    const frontZ = halfDepth - wallThickness / 2;
+    const sideWidth = (width - doorwayWidth) / 2;
+    for (const side of [-1, 1]) {
+      const wallX = side * (doorwayWidth / 2 + sideWidth / 2);
+      addPart(vertices, colors, [wallX, 0, frontZ], [sideWidth, height, wallThickness], interior.wallColor);
+      colliders.push({ minX: wallX - sideWidth / 2, maxX: wallX + sideWidth / 2, minZ: frontZ - wallThickness / 2, maxZ: frontZ + wallThickness / 2 });
+    }
+    addPart(vertices, colors, [0, doorwayHeight, frontZ], [doorwayWidth, height - doorwayHeight, wallThickness], interior.wallColor);
+    addPart(vertices, colors, [-doorwayWidth / 2 - .07, 0, frontZ - .08], [.14, doorwayHeight, .12], interior.trimColor);
+    addPart(vertices, colors, [doorwayWidth / 2 + .07, 0, frontZ - .08], [.14, doorwayHeight, .12], interior.trimColor);
+    addPart(vertices, colors, [0, doorwayHeight, frontZ - .08], [doorwayWidth + .28, .14, .12], interior.trimColor);
+
+    if (interior.partitionZ !== null) {
+      const partitionZ = interior.partitionZ || 0;
+      const partitionThickness = .16;
+      const openingWidth = interior.partitionOpeningWidth || 1.9;
+      const partitionSideWidth = (width - openingWidth) / 2;
+      for (const side of [-1, 1]) {
+        const partitionX = side * (openingWidth / 2 + partitionSideWidth / 2);
+        addPart(vertices, colors, [partitionX, 0, partitionZ], [partitionSideWidth, height, partitionThickness], interior.wallColor);
+        colliders.push({
+          minX: partitionX - partitionSideWidth / 2,
+          maxX: partitionX + partitionSideWidth / 2,
+          minZ: partitionZ - partitionThickness / 2,
+          maxZ: partitionZ + partitionThickness / 2
+        });
+      }
+      for (const side of [-1, 1]) {
+        addPart(vertices, colors, [side * (openingWidth / 2 + .06), 0, partitionZ - .1], [.12, 2.2, .14], interior.trimColor);
+      }
+      addPart(vertices, colors, [0, 2.2, partitionZ - .1], [openingWidth + .24, .14, .14], interior.trimColor);
+    }
+
+    if (interior.rug) {
+      const rug = interior.rug;
+      addPart(vertices, colors, [rug.position[0], .015, rug.position[1]], [rug.size[0], .025, rug.size[1]], rug.color);
+    }
+    addPart(vertices, colors, [0, height - .35, 0], [.06, .55, .06], interior.lampColor);
+    addSphere(vertices, colors, [0, height - .62, 0], [.22, .2, .22], interior.lampColor, 8, 12);
+
+    for (const furnishing of interior.furnishings) {
+      const [x, , z] = furnishing.position;
+      const color = furnishing.color || interior.woodColor;
+      if (furnishing.type === "sofa") {
+        addPart(vertices, colors, [x, .16, z], [2.65, .42, .9], color);
+        addPart(vertices, colors, [x, .55, z - .34], [2.55, .72, .2], color);
+        for (const side of [-1, 1]) {
+          addSphere(vertices, colors, [x + side * 1.2, .53, z], [.22, .36, .48], color, 8, 12);
+          addSphere(vertices, colors, [x + side * .53, .58, z + .04], [.54, .24, .36], furnishing.cushionColor || interior.accentColor, 8, 12);
+        }
+        colliders.push({ minX: x - 1.42, maxX: x + 1.42, minZ: z - .5, maxZ: z + .5 });
+      } else if (furnishing.type === "coffee-table") {
+        for (const side of [-1, 1]) {
+          for (const end of [-1, 1]) {
+            addCylinder(vertices, colors, [x + side * .62, .05, z + end * .32], [x + side * .62, .52, z + end * .32], .045, color, 7);
+          }
+        }
+        addPart(vertices, colors, [x, .52, z], [1.55, .12, .82], color);
+        addPart(vertices, colors, [x - .35, .65, z], [.44, .025, .3], [211, 199, 171]);
+        colliders.push({ minX: x - .82, maxX: x + .82, minZ: z - .44, maxZ: z + .44 });
+      } else if (furnishing.type === "television") {
+        addPart(vertices, colors, [x, .12, z], [1.55, .55, .55], color);
+        addPart(vertices, colors, [x, .68, z + .13], [1.18, .88, .22], [46, 46, 43]);
+        addPart(vertices, colors, [x, .79, z + .255], [.91, .61, .025], furnishing.screenColor || [63, 82, 91]);
+        for (const side of [-1, 1]) {
+          addCylinder(vertices, colors, [x + side * .23, 1.15, z + .13], [x + side * .38, 1.42, z + .13], .018, [45, 45, 43], 6);
+        }
+        colliders.push({ minX: x - .82, maxX: x + .82, minZ: z - .31, maxZ: z + .31 });
+      } else if (furnishing.type === "plant") {
+        addCylinder(vertices, colors, [x, .03, z], [x, .43, z], .2, color, 10);
+        addCylinder(vertices, colors, [x, .43, z], [x, 1.18, z], .035, [74, 91, 53], 7);
+        for (const side of [-1, 1]) {
+          addSphere(vertices, colors, [x + side * .18, .91, z], [.3, .11, .14], furnishing.leafColor || [58, 105, 65], 7, 10);
+          addSphere(vertices, colors, [x, 1.1, z + side * .18], [.14, .3, .12], furnishing.leafColor || [58, 105, 65], 7, 10);
+        }
+        colliders.push({ minX: x - .28, maxX: x + .28, minZ: z - .28, maxZ: z + .28 });
+      } else if (furnishing.type === "dining-set") {
+        addPart(vertices, colors, [x, .72, z], [1.4, .14, .95], color);
+        for (const side of [-1, 1]) {
+          for (const end of [-1, 1]) {
+            addCylinder(vertices, colors, [x + side * .53, .08, z + end * .33], [x + side * .53, .7, z + end * .33], .045, color, 7);
+          }
+          addPart(vertices, colors, [x + side * .96, .48, z], [.4, .12, .48], furnishing.chairColor || color);
+          addPart(vertices, colors, [x + side * .96, .55, z - .19], [.38, .52, .08], furnishing.chairColor || color);
+        }
+        colliders.push({ minX: x - 1.2, maxX: x + 1.2, minZ: z - .62, maxZ: z + .62 });
+      } else if (furnishing.type === "kitchen") {
+        addPart(vertices, colors, [x, .12, z], [1.55, .82, .58], color);
+        addPart(vertices, colors, [x, .94, z], [1.7, .12, .68], [193, 184, 165]);
+        addPart(vertices, colors, [x, 1.1, z - .25], [1.52, .75, .24], furnishing.upperColor || interior.trimColor);
+        addPart(vertices, colors, [x + .28, .98, z + .08], [.48, .035, .42], [126, 145, 147]);
+        colliders.push({ minX: x - .88, maxX: x + .88, minZ: z - .4, maxZ: z + .4 });
+      } else if (furnishing.type === "barber-chair") {
+        addCylinder(vertices, colors, [x, .04, z], [x, .3, z], .24, furnishing.baseColor || color, 10);
+        addCylinder(vertices, colors, [x, .3, z], [x, .58, z], .075, furnishing.baseColor || color, 8);
+        addPart(vertices, colors, [x, .64, z], [.72, .18, .72], color);
+        addPart(vertices, colors, [x, 1.12, z - .25], [.72, .94, .18], furnishing.backColor || color);
+        addPart(vertices, colors, [x, 1.65, z - .25], [.4, .2, .15], furnishing.backColor || color);
+        addPart(vertices, colors, [x, .3, z + .54], [.62, .1, .38], furnishing.baseColor || color);
+        colliders.push({ minX: x - .48, maxX: x + .48, minZ: z - .62, maxZ: z + .82 });
+      } else if (furnishing.type === "record-bin") {
+        addPart(vertices, colors, [x, .27, z], [1.62, .5, .82], color);
+        addPart(vertices, colors, [x, .54, z], [1.68, .08, .88], furnishing.rimColor || color);
+        const sleeves = furnishing.recordColors || [
+          [143, 57, 48], [52, 83, 91], [180, 145, 78], [91, 73, 105], [59, 91, 66]
+        ];
+        for (let index = 0; index < 9; index++) {
+          addPart(vertices, colors, [x - .56 + index * .14, .82, z],
+            [.055, .5, .56], sleeves[index % sleeves.length]);
+        }
+        colliders.push({ minX: x - .88, maxX: x + .88, minZ: z - .5, maxZ: z + .5 });
+      } else if (furnishing.type === "listening-station") {
+        addPart(vertices, colors, [x, .38, z], [1.3, .72, .9], color);
+        addPart(vertices, colors, [x, .78, z], [1.42, .1, 1.02], furnishing.topColor || [184, 174, 151]);
+        addCylinder(vertices, colors, [x, .84, z], [x, .91, z], .31, furnishing.recordColor || [35, 38, 39], 20);
+        addCylinder(vertices, colors, [x, .91, z], [x, .95, z], .045, [198, 185, 143], 10);
+        addPart(vertices, colors, [x + .35, .97, z - .26], [.24, .12, .18], furnishing.deckColor || [66, 72, 69]);
+        addCylinder(vertices, colors, [x + .33, .99, z - .22], [x + .06, .99, z + .04],
+          .018, furnishing.armColor || [193, 184, 160], 6);
+        colliders.push({ minX: x - .76, maxX: x + .76, minZ: z - .56, maxZ: z + .56 });
+      } else if (furnishing.type === "pharmacy-shelf" || furnishing.type === "grocery-shelf") {
+        addPart(vertices, colors, [x, .08, z], [1.55, .16, .58], furnishing.baseColor || color);
+        addPart(vertices, colors, [x, .95, z - .24], [1.48, 1.82, .08], furnishing.backColor || color);
+        for (const side of [-1, 1]) {
+          addPart(vertices, colors, [x + side * .7, .12, z], [.1, 1.86, .58], furnishing.trimColor || color);
+        }
+        const levels = [.48, 1.02, 1.56];
+        const products = furnishing.productColors || [
+          [186, 178, 150], [106, 136, 125], [172, 100, 79], [122, 132, 157], [204, 194, 168]
+        ];
+        for (let level = 0; level < levels.length; level++) {
+          addPart(vertices, colors, [x, levels[level], z], [1.45, .07, .54], furnishing.shelfColor || [131, 118, 94]);
+          for (let item = 0; item < 5; item++) {
+            addPart(vertices, colors, [x - .52 + item * .26, levels[level] + .16, z + .015],
+              [.19, .27, .3], products[(item + level) % products.length]);
+          }
+        }
+        colliders.push({ minX: x - .82, maxX: x + .82, minZ: z - .34, maxZ: z + .34 });
+      } else if (furnishing.type === "pharmacy-counter" || furnishing.type === "grocery-counter") {
+        addPart(vertices, colors, [x, .4, z], [2.4, .8, .86], color);
+        addPart(vertices, colors, [x, .86, z], [2.52, .12, .94], furnishing.topColor || [191, 181, 159]);
+        addPart(vertices, colors, [x + .66, 1.02, z - .14], [.42, .22, .3], furnishing.registerColor || [66, 72, 69]);
+        addPart(vertices, colors, [x + .66, 1.15, z - .14], [.28, .04, .2], furnishing.displayColor || [100, 139, 128]);
+        colliders.push({ minX: x - 1.32, maxX: x + 1.32, minZ: z - .54, maxZ: z + .54 });
+      } else if (furnishing.type === "produce-crate") {
+        addPart(vertices, colors, [x, .12, z], [1.3, .18, .92], furnishing.baseColor || color);
+        for (const side of [-1, 1]) {
+          addPart(vertices, colors, [x, .32, z + side * .43], [1.3, .2, .08], color);
+          addPart(vertices, colors, [x + side * .61, .32, z], [.08, .2, .86], color);
+        }
+        const fruitColors = furnishing.fruitColors || [[166, 56, 44], [195, 115, 44], [98, 137, 64]];
+        for (let row = 0; row < 2; row++) {
+          for (let column = 0; column < 4; column++) {
+            addSphere(vertices, colors,
+              [x - .42 + column * .28, .48 + row * .16, z - .2 + row * .4],
+              [.14, .15, .14], fruitColors[(column + row) % fruitColors.length], 7, 9);
+          }
+        }
+        colliders.push({ minX: x - .72, maxX: x + .72, minZ: z - .53, maxZ: z + .53 });
+      } else if (furnishing.type === "laundry-machine") {
+        addPart(vertices, colors, [x, .04, z], [.94, 1.08, .82], color);
+        addPart(vertices, colors, [x, 1.1, z], [.98, .08, .86], furnishing.topColor || [211, 207, 190]);
+        addPart(vertices, colors, [x, .95, z + .425], [.78, .24, .035], furnishing.panelColor || [107, 111, 104]);
+        addPart(vertices, colors, [x - .19, .96, z + .45], [.22, .1, .025], furnishing.displayColor || [95, 137, 125]);
+        addSphere(vertices, colors, [x + .27, .96, z + .46], [.07, .07, .045], furnishing.knobColor || [184, 174, 150], 7, 9);
+        addCylinder(vertices, colors, [x, .54, z + .42], [x, .54, z + .49], .34, furnishing.rimColor || [92, 101, 100], 18);
+        addCylinder(vertices, colors, [x, .54, z + .49], [x, .54, z + .53], .26, furnishing.glassColor || [48, 65, 69], 18);
+        addSphere(vertices, colors, [x - .035, .54, z + .54], [.14, .16, .025], furnishing.loadColor || [142, 131, 109], 8, 10);
+        colliders.push({ minX: x - .54, maxX: x + .54, minZ: z - .48, maxZ: z + .55 });
+      } else if (furnishing.type === "folding-table") {
+        addPart(vertices, colors, [x, .78, z], [2.2, .12, .92], furnishing.topColor || [194, 187, 169]);
+        for (const side of [-1, 1]) {
+          for (const end of [-1, 1]) {
+            addCylinder(vertices, colors, [x + side * .9, .06, z + end * .32],
+              [x + side * .9, .72, z + end * .32], .045, furnishing.legColor || color, 7);
+          }
+        }
+        const foldedColors = furnishing.foldedColors || [[221, 216, 198], [173, 190, 185], [183, 151, 129]];
+        for (let layer = 0; layer < foldedColors.length; layer++) {
+          addPart(vertices, colors, [x - .34, .9 + layer * .13, z - .12],
+            [.78, .12, .58], foldedColors[layer]);
+        }
+        colliders.push({ minX: x - 1.16, maxX: x + 1.16, minZ: z - .52, maxZ: z + .52 });
+      } else if (furnishing.type === "mirror-station") {
+        addPart(vertices, colors, [x, .4, z + .22], [1.55, .72, .48], color);
+        addPart(vertices, colors, [x, .84, z + .22], [1.68, .1, .56], furnishing.shelfColor || interior.trimColor);
+        addPart(vertices, colors, [x, 1.72, z], [1.48, 1.42, .12], furnishing.frameColor || interior.trimColor);
+        addPart(vertices, colors, [x, 1.72, z + .075], [1.22, 1.16, .035], furnishing.mirrorColor || [117, 145, 148]);
+        colliders.push({ minX: x - .86, maxX: x + .86, minZ: z - .28, maxZ: z + .5 });
+      } else if (furnishing.type === "booth") {
+        addPart(vertices, colors, [x, .28, z], [2.4, .52, .58], color);
+        addPart(vertices, colors, [x, .82, z - .22], [2.4, .92, .18], furnishing.backColor || color);
+        addPart(vertices, colors, [x, .7, z + .62], [1.55, .12, .72], furnishing.tableColor || [184, 176, 157]);
+        colliders.push({ minX: x - 1.3, maxX: x + 1.3, minZ: z - .55, maxZ: z + .98 });
+      } else if (furnishing.type === "counter") {
+        addPart(vertices, colors, [x, .46, z], [3.4, .9, .72], color);
+        addPart(vertices, colors, [x, .96, z], [3.58, .12, .84], furnishing.topColor || [191, 184, 164]);
+        addPart(vertices, colors, [x, .72, z + .37], [3.2, .08, .045], furnishing.accentColor || [151, 59, 43]);
+        colliders.push({ minX: x - 1.82, maxX: x + 1.82, minZ: z - .46, maxZ: z + .46 });
+        for (const offset of [-1.2, 0, 1.2]) {
+          addCylinder(vertices, colors, [x + offset, .04, z + .78], [x + offset, .58, z + .78], .075, furnishing.stoolColor || color, 8);
+          addSphere(vertices, colors, [x + offset, .62, z + .78], [.25, .08, .25], furnishing.stoolColor || color, 7, 10);
+          colliders.push({ minX: x + offset - .28, maxX: x + offset + .28, minZ: z + .48, maxZ: z + 1.08 });
+        }
+      } else if (furnishing.type === "jukebox") {
+        addPart(vertices, colors, [x, .82, z], [.72, 1.55, .52], color);
+        addSphere(vertices, colors, [x, 1.55, z], [.36, .34, .27], furnishing.lightColor || [227, 173, 81], 8, 12);
+        addPart(vertices, colors, [x, .98, z + .28], [.48, .68, .035], furnishing.screenColor || [71, 106, 113]);
+        colliders.push({ minX: x - .42, maxX: x + .42, minZ: z - .34, maxZ: z + .34 });
+      } else if (furnishing.type === "menu-board") {
+        addPart(vertices, colors, [x, 2.15, z], [1.65, 1.1, .1], color);
+        for (let row = 0; row < 4; row++) {
+          addPart(vertices, colors, [x, 2.48 - row * .22, z + .06], [.95, .035, .025], furnishing.textColor || [220, 207, 165]);
+        }
+      } else if (furnishing.type === "theater-screen") {
+        const frameColor = furnishing.frameColor || [124, 92, 54];
+        const curtainColor = furnishing.curtainColor || [122, 40, 42];
+        const screenColor = furnishing.screenColor || [235, 214, 152];
+        const stageColor = furnishing.stageColor || color;
+        addPart(vertices, colors, [x, .16, z + .2], [5.8, .32, 1.1], stageColor);
+        addPart(vertices, colors, [x, 1.65, z - .15], [4.9, 2.55, .14], frameColor);
+        addPart(vertices, colors, [x, 1.68, z - .06], [4.4, 2.15, .04], screenColor);
+        for (const side of [-1, 1]) {
+          addPart(vertices, colors, [x + side * 2.55, 1.65, z + .06], [.45, 2.65, .28], curtainColor);
+        }
+        addPart(vertices, colors, [x, 2.95, z + .08], [5.5, .28, .32], curtainColor);
+        colliders.push({ minX: x - 2.95, maxX: x + 2.95, minZ: z - .45, maxZ: z + .8 });
+      } else if (furnishing.type === "theater-seat") {
+        const seatColor = furnishing.seatColor || [134, 48, 46];
+        const frameColor = furnishing.frameColor || color;
+        addPart(vertices, colors, [x, .24, z], [1.75, .42, .56], frameColor);
+        addPart(vertices, colors, [x, .46, z], [1.68, .12, .52], seatColor);
+        addPart(vertices, colors, [x, .78, z + .22], [1.68, .58, .14], seatColor);
+        for (const offset of [-.84, 0, .84]) {
+          addPart(vertices, colors, [x + offset, .56, z], [.08, .22, .48], frameColor);
+        }
+        colliders.push({ minX: x - .94, maxX: x + .94, minZ: z - .36, maxZ: z + .36 });
+      }
+    }
+
+    const packed = packGeometry(vertices, colors, normals);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
+    return {
+      buffer,
+      vertexCount: vertices.length / 3,
+      colliders,
+      labels: [],
+      movementBounds: {
+        minX: -halfWidth + wallThickness,
+        maxX: halfWidth - wallThickness,
+        minZ: -halfDepth + wallThickness,
+        maxZ: halfDepth - wallThickness
+      },
+      spawn: interior.spawn,
+      exitPlaneZ: interior.exitPlaneZ
+    };
+  }
+
+  function addSmokeSphere(vertices, colors, center, radius, color, alpha) {
+    const latitudeSteps = 5, longitudeSteps = 7;
+    const point = (latitude, longitude) => [
+      center[0] + radius * Math.sin(latitude) * Math.cos(longitude),
+      center[1] + radius * Math.cos(latitude),
+      center[2] + radius * Math.sin(latitude) * Math.sin(longitude)
+    ];
+    for (let row = 0; row < latitudeSteps; row++) {
+      const top = Math.PI * row / latitudeSteps;
+      const bottom = Math.PI * (row + 1) / latitudeSteps;
+      for (let column = 0; column < longitudeSteps; column++) {
+        const left = Math.PI * 2 * column / longitudeSteps;
+        const right = Math.PI * 2 * (column + 1) / longitudeSteps;
+        const shade = .74 + .26 * Math.cos((top + bottom) / 2);
+        const tint = [color[0] * shade / 255, color[1] * shade / 255, color[2] * shade / 255, alpha];
+        const p1 = point(top, left), p2 = point(bottom, left);
+        const p3 = point(bottom, right), p4 = point(top, right);
+        const normal = p => normalizeVector([p[0] - center[0], p[1] - center[1], p[2] - center[2]]);
+        addTriangle(vertices, colors, [p1, p2, p3], tint, [normal(p1), normal(p2), normal(p3)]);
+        addTriangle(vertices, colors, [p1, p3, p4], tint, [normal(p1), normal(p3), normal(p4)]);
+      }
+    }
+  }
+
+  function resizeCanvas() {
+    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.floor(canvas.clientWidth * ratio);
+    const height = Math.floor(canvas.clientHeight * ratio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      gl.viewport(0, 0, width, height);
+    }
+  }
+
+  function updateLighting(world, time) {
+    const cycle = world.dayNight;
+    const phase = (time / 1000 / cycle.durationSeconds + cycle.startPhase) % 1;
+    const daylight = .5 + .5 * Math.cos(phase * Math.PI * 2);
+    world.nightAmount = 1 - daylight;
+    world.clockPhase = phase;
+    world.clockHour = clockHourFromPhase(phase);
+    const sunAngle = phase * Math.PI * 2;
+    const lightDirection = normalizeVector([
+      Math.sin(sunAngle) * .65,
+      .18 + daylight * .82,
+      Math.cos(sunAngle) * .65
+    ]);
+    const nightFog = [.08, .09, .15];
+    const dayFog = [.62, .72, .82];
+    const fogColor = nightFog.map((channel, index) => channel * (1 - daylight) + dayFog[index] * daylight);
+    gl.uniform3fv(world.lightDirection, lightDirection);
+    gl.uniform3fv(world.fogColor, fogColor);
+    gl.uniform1f(world.daylight, daylight);
+    gl.uniform1f(world.night, world.nightAmount);
+    world.currentLightDirection = lightDirection;
+    world.currentFogColor = fogColor;
+    world.currentDaylight = daylight;
+    timeOfDayLabel.textContent = daylight > .62 ? "DAY" : daylight < .23 ? "NIGHT" : "DUSK";
+
+    if (time - world.lastSkyUpdate >= 250) {
+      const nightTop = [11, 16, 34], dayTop = [112, 172, 219];
+      const nightHorizon = [39, 43, 58], dayHorizon = [197, 216, 229];
+      const blend = (night, day) => night.map((channel, index) => Math.round(channel * (1 - daylight) + day[index] * daylight));
+      const cssColor = color => `rgb(${color.join(", ")})`;
+      shell.style.background = `linear-gradient(180deg, ${cssColor(blend(nightTop, dayTop))} 0%, ${cssColor(blend(nightHorizon, dayHorizon))} 100%)`;
+      world.lastSkyUpdate = time;
+    }
+  }
+
+  function renderFacades(world, viewProjection, camera) {
+    gl.useProgram(world.facadeProgram);
+    gl.uniformMatrix4fv(world.facadeViewProjection, false, viewProjection);
+    gl.uniform3fv(world.facadeCameraPosition, camera.position);
+    gl.uniform3fv(world.facadeLightDirection, world.currentLightDirection);
+    gl.uniform3fv(world.facadeFogColor, world.currentFogColor);
+    gl.uniform1f(world.facadeDaylight, world.currentDaylight);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, world.facades.texture);
+    gl.uniform1i(world.facadeBrickTexture, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.facades.buffer);
+    gl.enableVertexAttribArray(world.facadePosition);
+    gl.vertexAttribPointer(world.facadePosition, 3, gl.FLOAT, false, 44, 0);
+    gl.enableVertexAttribArray(world.facadeNormal);
+    gl.vertexAttribPointer(world.facadeNormal, 3, gl.FLOAT, false, 44, 12);
+    gl.enableVertexAttribArray(world.facadeUv);
+    gl.vertexAttribPointer(world.facadeUv, 2, gl.FLOAT, false, 44, 24);
+    gl.enableVertexAttribArray(world.facadeTint);
+    gl.vertexAttribPointer(world.facadeTint, 3, gl.FLOAT, false, 44, 32);
+    gl.drawArrays(gl.TRIANGLES, 0, world.facades.vertexCount);
+  }
+
+  function renderStars(world, timeSeconds, viewProjection) {
+    gl.useProgram(world.starProgram);
+    gl.uniformMatrix4fv(world.starViewProjection, false, viewProjection);
+    gl.uniform1f(world.starTime, timeSeconds);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.stars.buffer);
+    gl.enableVertexAttribArray(world.starPosition);
+    gl.vertexAttribPointer(world.starPosition, 3, gl.FLOAT, false, 32, 0);
+    gl.enableVertexAttribArray(world.starColor);
+    gl.vertexAttribPointer(world.starColor, 3, gl.FLOAT, false, 32, 12);
+    gl.enableVertexAttribArray(world.starSize);
+    gl.vertexAttribPointer(world.starSize, 1, gl.FLOAT, false, 32, 24);
+    gl.enableVertexAttribArray(world.starPhase);
+    gl.vertexAttribPointer(world.starPhase, 1, gl.FLOAT, false, 32, 28);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.drawArrays(gl.POINTS, 0, world.stars.count);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  function renderSmoke(world, timeSeconds) {
+    const vertices = [];
+    const colors = [];
+    const normals = [];
+    activeAnimationData = [];
+    activeMotion = [0, 0];
+    activeNormals = normals;
+    for (const emitter of world.smokeEmitters) {
+      for (let index = 0; index < emitter.count; index++) {
+        const phase = (timeSeconds * emitter.speed + index / emitter.count) % 1;
+        const angle = timeSeconds * .65 + index * 2.4;
+        const radius = emitter.radius * (.2 + phase);
+        const center = [
+          emitter.origin[0] + Math.sin(angle) * radius,
+          emitter.origin[1] + phase * emitter.height,
+          emitter.origin[2] + Math.cos(angle * .8) * radius * .55
+        ];
+        const puffRadius = .045 + phase * emitter.radius * .72;
+        const alpha = .28 * (1 - phase);
+        addSmokeSphere(vertices, colors, center, puffRadius, emitter.color, alpha);
+      }
+    }
+    const smokeVertexCount = vertices.length / 3;
+    if (!smokeVertexCount) return;
+    gl.useProgram(world.program);
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+    gl.uniform1f(world.walkAmount, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, smokeBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals), gl.DYNAMIC_DRAW);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+    gl.drawArrays(gl.TRIANGLES, 0, smokeVertexCount);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  }
+
+  function renderPatrol(world, viewProjection, camera, timeSeconds) {
+    if (!world.patrolBuffer || !world.patrolVertexCount || !world.patrolPeople?.length) return;
+    gl.useProgram(world.program);
+    gl.uniformMatrix4fv(world.viewProjection, false, viewProjection);
+    gl.uniform3fv(world.cameraPosition, camera.position);
+    gl.uniform3fv(world.lightDirection, world.currentLightDirection);
+    gl.uniform3fv(world.fogColor, world.currentFogColor);
+    gl.uniform1f(world.daylight, world.currentDaylight);
+    gl.uniform1f(world.night, world.nightAmount);
+    gl.uniform1f(world.time, timeSeconds);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.patrolBuffer);
+    gl.enableVertexAttribArray(world.position);
+    gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.normal);
+    gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
+    gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
+    gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+    for (const person of world.patrolPeople) {
+      gl.uniform3f(world.entityOffset, person.currentX, person.position[1], person.currentZ);
+      gl.uniform1f(world.entityYaw, person.yaw);
+      gl.uniform1f(world.walkAmount, person.walkIntensity);
+      gl.drawArrays(gl.TRIANGLES, person.vertexOffset, person.vertexCount);
+    }
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+    gl.uniform1f(world.walkAmount, 0);
+  }
+
+  function updateWorldLabels(world, camera, matrix) {
+    const candidates = [];
+    for (const label of world.labels) {
+      const [x, y, z] = label.position;
+      const clipX = matrix[0] * x + matrix[4] * y + matrix[8] * z + matrix[12];
+      const clipY = matrix[1] * x + matrix[5] * y + matrix[9] * z + matrix[13];
+      const clipZ = matrix[2] * x + matrix[6] * y + matrix[10] * z + matrix[14];
+      const clipW = matrix[3] * x + matrix[7] * y + matrix[11] * z + matrix[15];
+      const distance = Math.hypot(camera.position[0] - x, camera.position[2] - z);
+      label.element.hidden = true;
+      if (clipW <= 0 || distance > 30 ||
+        Math.abs(clipX / clipW) >= 1 || Math.abs(clipY / clipW) >= 1 || Math.abs(clipZ / clipW) >= 1) continue;
+
+      const screenX = (clipX / clipW * .5 + .5) * canvas.clientWidth;
+      const screenY = (1 - (clipY / clipW * .5 + .5)) * canvas.clientHeight;
+      const fontSize = Math.max(8, Math.min(13, 135 / clipW));
+      const width = Math.max(80, Math.min(145, label.element.textContent.length * fontSize * .58 + 14));
+      const charsPerLine = Math.max(1, (width - 14) / (fontSize * .58));
+      const height = Math.max(24, Math.ceil(label.element.textContent.length / charsPerLine) * fontSize * 1.25 + 8);
+      candidates.push({
+        label,
+        distance,
+        screenX,
+        screenY,
+        fontSize,
+        bounds: { left: screenX - width / 2, right: screenX + width / 2, top: screenY - height / 2, bottom: screenY + height / 2 }
+      });
+    }
+
+    candidates.sort((a, b) => a.distance - b.distance);
+    const visible = [];
+    for (const candidate of candidates) {
+      if (visible.length >= 5) break;
+      const overlaps = visible.some(other =>
+        candidate.bounds.left < other.bounds.right + 8 &&
+        candidate.bounds.right + 8 > other.bounds.left &&
+        candidate.bounds.top < other.bounds.bottom + 8 &&
+        candidate.bounds.bottom + 8 > other.bounds.top
+      );
+      if (overlaps) continue;
+      const { label, screenX, screenY, fontSize } = candidate;
+      label.element.hidden = false;
+      label.element.style.left = `${screenX}px`;
+      label.element.style.top = `${screenY}px`;
+      label.element.style.fontSize = `${fontSize}px`;
+      visible.push(candidate);
+    }
+  }
+
+  return {
+    isSupported() {
+      return Boolean(gl);
+    },
+
+    resizeCanvas,
+
+    createWorldPrograms(name) {
+      const program = createProgram();
+      const facadeProgram = createProgram(facadeVertexShaderSource, facadeFragmentShaderSource);
+      const starProgram = createProgram(starVertexShaderSource, starFragmentShaderSource);
+      return {
+        program,
+        facadeProgram,
+        starProgram,
+        name,
+        lastSkyUpdate: -Infinity,
+        position: gl.getAttribLocation(program, "a_position"),
+        normal: gl.getAttribLocation(program, "a_normal"),
+        color: gl.getAttribLocation(program, "a_color"),
+        animation: gl.getAttribLocation(program, "a_animation"),
+        viewProjection: gl.getUniformLocation(program, "u_viewProjection"),
+        cameraPosition: gl.getUniformLocation(program, "u_cameraPosition"),
+        lightDirection: gl.getUniformLocation(program, "u_lightDirection"),
+        fogColor: gl.getUniformLocation(program, "u_fogColor"),
+        daylight: gl.getUniformLocation(program, "u_daylight"),
+        night: gl.getUniformLocation(program, "u_night"),
+        time: gl.getUniformLocation(program, "u_time"),
+        entityOffset: gl.getUniformLocation(program, "u_entityOffset"),
+        entityYaw: gl.getUniformLocation(program, "u_entityYaw"),
+        walkAmount: gl.getUniformLocation(program, "u_walkAmount"),
+        facadePosition: gl.getAttribLocation(facadeProgram, "a_position"),
+        facadeNormal: gl.getAttribLocation(facadeProgram, "a_normal"),
+        facadeUv: gl.getAttribLocation(facadeProgram, "a_uv"),
+        facadeTint: gl.getAttribLocation(facadeProgram, "a_tint"),
+        facadeViewProjection: gl.getUniformLocation(facadeProgram, "u_viewProjection"),
+        facadeCameraPosition: gl.getUniformLocation(facadeProgram, "u_cameraPosition"),
+        facadeLightDirection: gl.getUniformLocation(facadeProgram, "u_lightDirection"),
+        facadeDaylight: gl.getUniformLocation(facadeProgram, "u_daylight"),
+        facadeFogColor: gl.getUniformLocation(facadeProgram, "u_fogColor"),
+        facadeBrickTexture: gl.getUniformLocation(facadeProgram, "u_brickTexture"),
+        starPosition: gl.getAttribLocation(starProgram, "a_position"),
+        starColor: gl.getAttribLocation(starProgram, "a_starColor"),
+        starSize: gl.getAttribLocation(starProgram, "a_starSize"),
+        starPhase: gl.getAttribLocation(starProgram, "a_starPhase"),
+        starViewProjection: gl.getUniformLocation(starProgram, "u_viewProjection"),
+        starTime: gl.getUniformLocation(starProgram, "u_time")
+      };
+    },
+
+    buildWorldGeometry(world, data) {
+      world.data = data;
+      const vertices = [];
+      const colors = [];
+      const normals = [];
+      activeAnimationData = [];
+      activeMotion = [0, 0];
+      activeNormals = normals;
+      const floor = data.floor.size;
+      addQuad(
+        vertices, colors,
+        [-floor, data.floor.height, -floor],
+        [-floor, data.floor.height, floor],
+        [floor, data.floor.height, floor],
+        [floor, data.floor.height, -floor],
+        data.floor.color.map(channel => channel / 255)
+      );
+
+      const street = data.street;
+      const streetStart = street.centerZ - street.length / 2;
+      const streetEnd = street.centerZ + street.length / 2;
+      const roadHalf = street.width / 2;
+      addQuad(vertices, colors,
+        [-roadHalf, .02, streetStart], [-roadHalf, .02, streetEnd],
+        [roadHalf, .02, streetEnd], [roadHalf, .02, streetStart],
+        street.asphalt.map(channel => channel / 255));
+      for (const side of [-1, 1]) {
+        const sidewalkX = side * (roadHalf + street.sidewalkWidth / 2);
+        addPart(vertices, colors, [sidewalkX, 0, street.centerZ], [street.sidewalkWidth, .18, street.length], street.sidewalk);
+        addPart(vertices, colors, [side * (roadHalf - .08), .08, street.centerZ], [.16, .2, street.length], street.curb);
+      }
+      for (let z = streetStart + 2; z < streetEnd; z += 7) {
+        addPart(vertices, colors, [0, .04, z], [.13, .015, 3.1], street.laneMarking);
+      }
+      for (let x = -roadHalf + .7; x <= roadHalf - .7; x += 1.05) {
+        addPart(vertices, colors, [x, .045, street.crosswalkAt], [.64, .018, .38], [218, 210, 190]);
+      }
+
+      const colliders = [];
+      for (const building of data.buildings) {
+        addBuilding(vertices, colors, building);
+        const [centerX, centerZ] = building.position;
+        const [width, , depth] = building.size;
+        const minX = centerX - width / 2, maxX = centerX + width / 2;
+        const minZ = centerZ - depth / 2, maxZ = centerZ + depth / 2;
+        const home = (data.homes || []).find(candidate => candidate.buildingId === building.id);
+        if (!home) {
+          colliders.push({ minX, maxX, minZ, maxZ });
+        } else {
+          const gapStart = home.doorCenterZ - home.doorwayWidth / 2;
+          const gapEnd = home.doorCenterZ + home.doorwayWidth / 2;
+          if (minZ < gapStart) colliders.push({ minX, maxX, minZ, maxZ: gapStart });
+          if (gapEnd < maxZ) colliders.push({ minX, maxX, minZ: gapEnd, maxZ });
+        }
+      }
+      const portals = data.portals || [];
+      for (const portal of portals) addPortalFrame(vertices, colors, portal);
+
+      const staticPeople = (data.people || []).filter(p => !p.patrol);
+      const patrolPeople = (data.people || []).filter(p => p.patrol);
+      for (const person of staticPeople) addPersonMesh(vertices, colors, person, { patrol: false });
+
+      for (const animal of data.animals || []) {
+        if (animal.type !== "dog") continue;
+        addDog(vertices, colors, animal);
+        const [x, , z] = animal.position;
+        colliders.push({ minX: x - .42, maxX: x + .42, minZ: z - .78, maxZ: z + .78 });
+      }
+      const furnitureFootprints = {
+        newsstand: [.72, .72],
+        mailbox: [.42, .42],
+        trash: [.48, .48],
+        hydrant: [.42, .42],
+        tree: [.36, .36],
+        bench: [.3, .74]
+      };
+      for (const item of data.streetFurniture) {
+        addStreetFurniture(vertices, colors, item);
+        const footprint = furnitureFootprints[item.type];
+        if (footprint) {
+          const [x, , z] = item.position;
+          colliders.push({ minX: x - footprint[0], maxX: x + footprint[0], minZ: z - footprint[1], maxZ: z + footprint[1] });
+        }
+      }
+      for (const car of data.cars) {
+        addCar(vertices, colors, car);
+        const [x, , z] = car.position;
+        colliders.push({ minX: x - 1.15, maxX: x + 1.15, minZ: z - 2.2, maxZ: z + 2.2 });
+      }
+
+      const worldVertexCount = vertices.length / 3;
+      world.colliders = colliders;
+      world.movementBounds = data.movementBounds;
+      world.newspaper = data.newspaper;
+      world.dayNight = data.dayNight;
+      world.clockPhase = ((data.dayNight?.startPhase ?? 0) % 1 + 1) % 1;
+      world.clockHour = clockHourFromPhase(world.clockPhase);
+      world.smokeEmitters = data.smokeEmitters || [];
+      world.stars = createStarField(data.starField);
+      world.facades = createFacadeGeometry(data.buildings);
+      const packed = packGeometry(vertices, colors, normals, activeAnimationData);
+      const worldBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, worldBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
+      if (!smokeBuffer) smokeBuffer = gl.createBuffer();
+
+      world.patrolObstacles = buildPatrolObstacles(data);
+      world.patrolPeople = createPatrolStates(patrolPeople, data);
+      const patrol = buildPatrolBuffer(world.patrolPeople);
+      world.patrolBuffer = patrol.buffer;
+      world.patrolVertexCount = patrol.vertexCount;
+
+      world.labels = createWorldLabels(data.buildings, data.homes || [], portals);
+      world.exterior = {
+        buffer: worldBuffer,
+        vertexCount: worldVertexCount,
+        colliders,
+        labels: world.labels,
+        movementBounds: world.movementBounds
+      };
+      world.portals = portals;
+      world.transitioning = false;
+      world.homes = (data.homes || []).map(home => ({
+        ...home,
+        scene: buildInteriorGeometry(home.interior, home.doorwayWidth)
+      }));
+    },
+
+    rebuildLabels(world) {
+      world.labels = createWorldLabels(world.data.buildings, world.data.homes || [], world.data.portals || []);
+      world.exterior.labels = world.labels;
+    },
+
+    disposeWorldResources(previousWorld, currentWorld) {
+      const oldBuffers = [
+        previousWorld.exterior.buffer,
+        previousWorld.facades.buffer,
+        previousWorld.stars.buffer,
+        ...previousWorld.homes.map(home => home.scene.buffer)
+      ];
+      if (previousWorld.patrolBuffer) oldBuffers.push(previousWorld.patrolBuffer);
+      const oldAttributes = new Set([
+        currentWorld.position, currentWorld.normal, currentWorld.color, currentWorld.animation,
+        currentWorld.facadePosition, currentWorld.facadeNormal, currentWorld.facadeUv, currentWorld.facadeTint,
+        currentWorld.starPosition, currentWorld.starColor, currentWorld.starSize, currentWorld.starPhase
+      ]);
+      for (const attribute of oldAttributes) gl.disableVertexAttribArray(attribute);
+      for (const buffer of oldBuffers) gl.deleteBuffer(buffer);
+      gl.deleteTexture(previousWorld.facades.texture);
+    },
+
+    renderFrame(world, camera, time) {
+      resizeCanvas();
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(world.program);
+      updateLighting(world, time);
+
+      const direction = [
+        Math.sin(camera.yaw) * Math.cos(camera.pitch),
+        Math.sin(camera.pitch),
+        -Math.cos(camera.yaw) * Math.cos(camera.pitch)
+      ];
+      const view = lookAt(camera.position, [
+        camera.position[0] + direction[0],
+        camera.position[1] + direction[1],
+        camera.position[2] + direction[2]
+      ], [0, 1, 0]);
+      const projection = perspective(Math.PI / 3, canvas.width / canvas.height, .1, 180);
+      const viewProjection = multiplyMatrices(projection, view);
+      gl.uniformMatrix4fv(world.viewProjection, false, viewProjection);
+      gl.uniform3fv(world.cameraPosition, camera.position);
+      gl.bindBuffer(gl.ARRAY_BUFFER, world.activeScene.buffer);
+      gl.enableVertexAttribArray(world.position);
+      gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+      gl.enableVertexAttribArray(world.normal);
+      gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+      gl.enableVertexAttribArray(world.color);
+      gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+      gl.enableVertexAttribArray(world.animation);
+      gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+      gl.uniform1f(world.time, time / 1000);
+      gl.uniform3f(world.entityOffset, 0, 0, 0);
+      gl.uniform1f(world.entityYaw, 0);
+      gl.uniform1f(world.walkAmount, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, world.activeScene.vertexCount);
+
+      if (world.mode === "exterior") {
+        renderFacades(world, viewProjection, camera);
+        if (world.nightAmount > .7) renderStars(world, time / 1000, viewProjection);
+        renderSmoke(world, time / 1000);
+        renderPatrol(world, viewProjection, camera, time / 1000);
+      }
+      updateWorldLabels(world, camera, viewProjection);
+    }
+  };
+}
