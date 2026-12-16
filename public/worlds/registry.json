@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "manifests": [
+    { "realmType": "era", "path": "era/1980s/manifest.json" }
+  ],
+  "aliases": {
+    "mulyon": "era/1980s/nyc/brooklyn/atlantic-ave.json",
+    "greenpoint-1984": "era/1980s/nyc/brooklyn/greenpoint.json"
+  }
+}
