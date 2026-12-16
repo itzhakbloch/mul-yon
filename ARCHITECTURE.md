@@ -31,7 +31,7 @@
 | `tests/companion.test.mjs` | Tests | Node tests for `companion.js`, `companion-context.js`, `companion-accessibility.js`, and `companion-proposals.js`. |
 | `tests/media-localization.test.mjs` | Tests | Node tests for `media-rights.js`, `media-tracks.js`, `media-adaptation-policy.js`, `media-captions.js`, `media-speech.js`, and `public/media/` demo fixtures. |
 | `AGENTS.md` / `ARCHITECTURE.md` / `.agent/rules/project-rules.md` | Docs / Rules | Persistent agent architecture rules, repo map, and session continuity instructions. |
-| `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–650), and authoritative JSON status/history. |
+| `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–660), and authoritative JSON status/history. |
 
 ## 2. Core Runtime State & Subsystems
 

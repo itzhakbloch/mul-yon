@@ -922,7 +922,7 @@ The roadmap below is intentionally long-range and living. A numbered phase is a 
 619. Add a documented proposal lifecycle state machine with reset and cancellation behavior.
 620. Audit proposal, memory, and accessibility modules together before any local-model or remote-provider integration.
 
-### Phases 621–650 — Cultural and humor-adaptive media localization
+### Phases 621–660 — Cultural and humor-adaptive media localization
 
 621. Add a versioned, declarative cue-point media track JSON schema with timed cues (start/end milliseconds, cue id, speaker, subtitle text, dubbing text, cultural-reference tags) plus validation tests that reject malformed timing, unknown fields, and oversized tracks (DONE: pure `public/src/media-tracks.js` with strict unknown/missing-field checks, ordered non-overlapping cue timing, cue/timeline/byte bounds, cultural-reference tag validation, original/regional source rules, detached parse, safe serialize, duration formatting, and tests).
 622. Add a media rights manifest schema with creator/rights-holder attribution, license or consent status, allowed locales and adaptation kinds, opt-in flags, revocation timestamp, and default-deny validation tests (DONE: pure `public/src/media-rights.js` with consistent consent/opt-in/revocation rules, locale/adaptation scoping, bounded size, default-deny `evaluateMediaRights`, summary helper, and validation tests for approved/pending/denied/revoked and malformed manifests).
@@ -933,16 +933,16 @@ The roadmap below is intentionally long-range and living. A numbered phase is a 
 627. Add a subtitle and caption rendering adapter with RTL/BiDi-safe layout, reading-speed limits, speaker labels, transcript export, and original-text fallback when a regional cue or font is unavailable.
 628. Add an opt-in local speech preview adapter for dubbing cues using browser speech synthesis with per-cue voice metadata, explicit consent, graceful subtitle fallback, and no voice cloning or unlicensed likenesses.
 629. Add an original in-world theater screen fixture showing one short rights-cleared clip with original and regional tracks; do not use copyrighted films, recordings, or real performers.
-630. Add an in-theater/screen variant switcher UI for original versus regional tracks, subtitle/dub preference, and an adaptation disclosure panel listing changed references, rationale, and credits, with keyboard navigation, live announcements, and mobile layout checks.
-631. Add a server-validated creator/studio opt-in contract for approving, rejecting, or revoking locale variants in declarative manifests, and hide unapproved variants from the player picker with tests.
-632. Add rights revocation and takedown propagation so a revoked adaptation stops resolving and playing on the next manifest sync, with audit entries and playback fallback to the original or an unavailable state.
-633. Add per-adaptation pricing metadata (free preview, fixed micro-payment, revenue share) and a server-validated purchase/licensing preview flow requiring explicit confirmation; client code cannot mint tokens or currency.
-634. Add a creator/studio token-sharing and micro-payment ledger with idempotency keys, replay rejection, payout audit entries, and tests proving forged client events cannot credit value or alter shares.
-635. Add creator/studio funding hooks for commissioning a locale adaptation, with funding status visible to players and no payment secrets exposed in browser code.
-636. Add creator-facing localization track export/import (versioned bounded JSON, preview before apply, schema and rights validation, provenance checksum) with no executable scripts.
-637. Add safety fixtures for humor and holiday adaptation that reject stereotypes, protected-fact erasure, and unapproved brand insertions, and require rationale and reviewer approval before a variant becomes playable.
-638. Add client-side media track caching with per-locale on-demand loading, bounded cache eviction, offline fallback, and reduced-bandwidth defaults that keep central server load low.
-639. Add end-to-end headless browser tests covering cue timing, locale variant switching, RTL captions, rights gating, revocation fallback, theater switcher focus/mobile layout, and cleanup of media resources when leaving a venue or portal.
+630. Add a pure playback/caption/speech session orchestrator (`public/src/media-session.js`) that wires the phase 629 theater fixture into one deterministic session state, with unit tests.
+631. Add a pure IrisHash one-human-one-account mock verifier and duplicate-guard registry (`public/src/iris-verifier.js`) with unit tests.
+632. Add a pure unrestricted expressive avatar schema and validator (`public/src/avatar-builder.js`) supporting realistic presets and custom traits such as horns, tail, and fangs, with unit tests.
+633. Add a pure phygital 3D storefront catalog and physical-delivery order-proposal bridge (`public/src/storefront.js` wired to `companion-proposals.js`) with unit tests.
+634. Add a pure pluggable real-world 3D map-provider adapter contract (`public/src/map-provider.js`) supporting an offline procedural default and geo-tile coordinate mapping, with unit tests.
+635. Add pure bilingual (HE/EN) RTL/LTR spatial screen-reader descriptions for storefronts and avatars (`public/src/spatial-descriptions.js`) with unit tests.
+636. Add a pure user profile and account session state store (`public/src/account-store.js`) linking `iris-verifier.js` and `avatar-builder.js`, with zero DOM or network access, plus unit tests.
+637. Add a pure storefront merchant inventory and shipping-quote calculator (`public/src/storefront-shipping.js`) with pure validation and delivery windows, plus unit tests.
+638. Add sample phygital storefront and avatar preset fixtures (`public/worlds/storefronts.json` or a fixture module) with schema validation tests.
+639. Add a pure world-to-storefront and theater interaction router (`public/src/world-interactions.js`) preparing thin UI wiring, with unit tests.
 640. Audit localization privacy and accessibility: transcript/caption export, per-locale preference reset, consent for local speech synthesis, clean fallback when audio or fonts are missing, and no secret leakage in manifests or payment flows.
 641. Add detached content checksums/provenance envelopes for rights manifests and media tracks, verified by tooling/tests so altered manifests or tracks are rejected without embedding secrets in browser data.
 642. Add subtitle readability linting for adaptation tracks (minimum/maximum cue duration, characters per second, speaker and RTL direction metadata) as advisory checks with fixture tests.
@@ -955,7 +955,20 @@ The roadmap below is intentionally long-range and living. A numbered phase is a 
 649. Add a DOM-free demo media fixture loader that resolves manifests and tracks by id only after schema and rights validation and never fetches in the module itself.
 650. Add an adaptation disclosure summary formatter (changed references, rationales, preserved protected facts/names, attribution) for reuse by future theater UI.
 
-After phase 650, keep adding numbered, focused increments: improve client budgets and synchronization, expand eras and institutions, support community-authored worlds, extend companion capabilities safely, and revisit hosting only when measurements justify it. Add new sub-phases rather than hiding major work inside vague “polish” tasks.
+The following media-localization follow-ups were deferred from the original 630–639 range when the rolling backlog took over those phase numbers:
+
+651. Add an in-theater/screen variant switcher UI for original versus regional tracks, subtitle/dub preference, and an adaptation disclosure panel listing changed references, rationale, and credits, with keyboard navigation, live announcements, and mobile layout checks.
+652. Add a server-validated creator/studio opt-in contract for approving, rejecting, or revoking locale variants in declarative manifests, and hide unapproved variants from the player picker with tests.
+653. Add rights revocation and takedown propagation so a revoked adaptation stops resolving and playing on the next manifest sync, with audit entries and playback fallback to the original or an unavailable state.
+654. Add per-adaptation pricing metadata (free preview, fixed micro-payment, revenue share) and a server-validated purchase/licensing preview flow requiring explicit confirmation; client code cannot mint tokens or currency.
+655. Add a creator/studio token-sharing and micro-payment ledger with idempotency keys, replay rejection, payout audit entries, and tests proving forged client events cannot credit value or alter shares.
+656. Add creator/studio funding hooks for commissioning a locale adaptation, with funding status visible to players and no payment secrets exposed in browser code.
+657. Add creator-facing localization track export/import (versioned bounded JSON, preview before apply, schema and rights validation, provenance checksum) with no executable scripts.
+658. Add safety fixtures for humor and holiday adaptation that reject stereotypes, protected-fact erasure, and unapproved brand insertions, and require rationale and reviewer approval before a variant becomes playable.
+659. Add client-side media track caching with per-locale on-demand loading, bounded cache eviction, offline fallback, and reduced-bandwidth defaults that keep central server load low.
+660. Add end-to-end headless browser tests covering cue timing, locale variant switching, RTL captions, rights gating, revocation fallback, theater switcher focus/mobile layout, and cleanup of media resources when leaving a venue or portal.
+
+After phase 660, keep adding numbered, focused increments: improve client budgets and synchronization, expand eras and institutions, support community-authored worlds, extend companion capabilities safely, and revisit hosting only when measurements justify it. Add new sub-phases rather than hiding major work inside vague “polish” tasks.
 
 ## Safety, licensing, and quality bar
 
@@ -971,4 +984,19 @@ After phase 650, keep adding numbered, focused increments: improve client budget
 
 ## Immediate next task
 
-Continue Media Localization phase 630 (`README.md`): add an in-theater/screen variant switcher UI for original versus regional tracks, subtitle/dub preference, and an adaptation disclosure panel listing changed references, rationale, and credits, with keyboard navigation, live announcements, and mobile layout checks.
+Execute **Phase 630** (`README.md`): build the pure playback/caption/speech session orchestrator (`public/src/media-session.js`) that wires the Phase 629 theater fixture (`public/media/rights/theater-corner-rights.json`, `public/media/tracks/theater-original-en-us.json`, `public/media/tracks/theater-regional-he-il.json`) into one deterministic session state, with unit tests.
+
+### Rolling 10-Phase Backlog
+
+Fast/Free tiers execute these in order and never invent new phases; Heavy/Architect tiers replenish back to 10 when fewer than 5 remain (see `AGENTS.md` §5).
+
+1. **Phase 630** — Pure playback/caption/speech session orchestrator (`public/src/media-session.js`) wiring the Phase 629 theater fixture + unit tests.
+2. **Phase 631** — Pure IrisHash one-human-one-account mock verifier & duplicate-guard registry (`public/src/iris-verifier.js`) + unit tests.
+3. **Phase 632** — Pure unrestricted expressive avatar schema & validator (`public/src/avatar-builder.js`, realistic presets and custom traits like horns, tail, fangs) + unit tests.
+4. **Phase 633** — Pure phygital 3D storefront catalog & physical-delivery order-proposal bridge (`public/src/storefront.js` wired to `companion-proposals.js`) + unit tests.
+5. **Phase 634** — Pure pluggable real-world 3D map-provider adapter contract (`public/src/map-provider.js`, offline procedural default + geo-tile coordinate mapping) + unit tests.
+6. **Phase 635** — Pure bilingual (HE/EN) RTL/LTR spatial screen-reader descriptions for storefronts and avatars (`public/src/spatial-descriptions.js`) + unit tests.
+7. **Phase 636** — Pure user profile & account session state store (`public/src/account-store.js` linking `iris-verifier.js` and `avatar-builder.js`, zero DOM/network) + unit tests.
+8. **Phase 637** — Pure storefront merchant inventory & shipping-quote calculator (`public/src/storefront-shipping.js`, pure validation + delivery windows) + unit tests.
+9. **Phase 638** — Sample phygital storefront & avatar preset fixtures (`public/worlds/storefronts.json` or fixture module) + schema validation tests.
+10. **Phase 639** — Pure world-to-storefront & theater interaction router (`public/src/world-interactions.js`) preparing thin UI wiring + unit tests.

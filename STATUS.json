@@ -255,5 +255,5 @@
     "public/src/media-tracks.js",
     "tests/media-localization.test.mjs"
   ],
-  "nextTask": "המשם שלב 630 בעמודת Cultural & Humor-Adaptive Media Localization: ממשק switcher UI לאזור ה-theater (מקורי או אזורי he-IL) עם העדפת subtitle/dubbing ולוח פרסום שינויים, רצון ותיאור, עם ניווט מקשים, live announcements ובדיקות מובייל"
+  "nextTask": "שלב 630 מתוך ה-Rolling 10-Phase Backlog (README.md): אורקסטרטור טהור לסשן פלייבייק/כתוביות/דיבור (public/src/media-session.js) המחבר את ה-theater fixture משלב 629 עם בדיקות יחידה. דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
 }

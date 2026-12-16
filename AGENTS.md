@@ -50,6 +50,13 @@ At the start of every session, read in order before making edits:
 | **Heavy / Reasoning / Paid** (e.g., Gemini Pro/Ultra/Hydrogen, Claude Opus/Sonnet, DeepSeek R1/V3+) | Multi-file refactors, WebGL shaders & 3D geometry/matrices (`public/src/world-renderer.js`), complex state machines & security-critical logic (`public/src/companion-proposals.js`, `public/src/patrol.js`, `public/src/media-rights.js`), and cross-module debugging. |
 | **Fast / Free / Lightweight** (e.g., Flash, Lite, Mini, or rate-limited free sessions) | **Single-file, well-scoped tasks ONLY:** focused unit tests (`tests/*.test.mjs`), world/neighborhood JSON data (`public/worlds/*.json`), isolated DOM/CSS tweaks (`public/src/companion-ui.js`, `public/styles.css`), localization strings/tracks (`public/src/media-locale.js`, `public/media/**`), and doc updates (`README.md`, `STATUS.json`, `ARCHITECTURE.md`). **Do NOT** attempt large multi-file architectural rewrites or complex WebGL shader math; finish one small task, test, and commit before context fills up. |
 
+### Rolling 10-Phase Backlog (Queue Rule)
+The execution queue is the ordered phase list under `README.md` → `## Immediate next task` (the Rolling 10-Phase Backlog). It is the only source of planned work for tier-limited sessions.
+
+- **Fast / Free Tier:** Execute **only** the existing queued phases, one at a time, in queue order. Never invent, reorder, or add future phases on your own. Finish the head phase, run its tests, commit, and update `STATUS.json` (`nextTask`) and `README.md` (`## Immediate next task`) to the next queued phase.
+- **Heavy / Architect Tier** (e.g., daily Antigravity runs): Whenever the queue drops **below 5 remaining phases**, replenish it back up to **10 sequential, scoped phases** aligned with the Mul-Yon vision in `README.md` and `ARCHITECTURE.md`, using the next unused phase numbers at the end of the roadmap. Then sync `STATUS.json` (`nextTask`) to the head of the queue.
+- **Scope discipline:** Every queued phase stays small, independently verifiable, and backward-compatible. If a phase proves too large, split it into sub-phases inside the queue rather than expanding it silently.
+
 ### Token & Context Efficiency Rules
 - **Targeted Reads Only:** Never scan the whole repository blindly. Read `AGENTS.md`, `ARCHITECTURE.md`, and `STATUS.json` (plus `README.md` `"Immediate next task"`) first, then open **only** the files needed for the active task.
 - **Fast Iteration, Full Gate:** Run targeted test files (`node --test tests/<file>.test.mjs` or `node --check <file>`) during iteration, and always run `node --test tests/*.test.mjs` before committing.
