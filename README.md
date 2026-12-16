@@ -32,6 +32,12 @@ The project is deliberately built in small, working increments. Its long-term vi
 
 Create linked streets, neighborhoods, buildings, museums, schools, restaurants, shops, vehicles, people, and animals such as dogs. Worlds will span the 1970s, 1980s, 1990s, 2000s, and later eras, with distinct architecture, sound, lighting, local stories, and daily rhythms. Cross-era travel should feel like visiting places in one coherent multiverse rather than loading unrelated demos.
 
+### Real-world geography and virtual presence
+
+Beyond fully procedural neighborhoods, Mul-Yon is designed to bridge real-world geography with virtual presence. Users and local merchants should be able to anchor storefronts, streets, and gathering spaces to real-world locations, so that a shop, venue, or meeting place exists both somewhere on Earth and somewhere in the multiverse. This is a long-term direction, not a current capability.
+
+The world layer is intended to stay provider-neutral: it can consume real-world 3D map tile standards such as Google Maps Photorealistic 3D Tiles (subject to API licensing, terms, and permissions) as well as open geographic datasets like OpenStreetMap and Overture Maps. Procedural 1980s-style neighborhoods remain the self-contained default that works with no external service; real-world tiles are an optional geographic backdrop, and anchoring a place to a real location always requires explicit owner consent, transparent coordinates, and the same confirmation and audit rules as other real-world actions.
+
 ### Playable arcades
 
 Build 1980s-style arcades in which players can approach and directly control cabinets and consoles. A reusable arcade subsystem will support screen rendering, input handoff, several original mini-games, local high scores, tokens, and redeemable prizes. Games and cabinets should be defined as modular data rather than embedded in the world renderer.

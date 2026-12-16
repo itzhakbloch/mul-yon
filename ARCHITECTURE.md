@@ -62,3 +62,14 @@
 
 ## 4. Immediate Next Tasks
 1. **Media Localization Phase 630 (`README.md`):** Add an in-theater/screen variant switcher UI for original versus regional tracks, subtitle/dub preference, and an adaptation disclosure panel listing changed references, rationale, and credits, with keyboard navigation, live announcements, and mobile layout checks.
+
+## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
+
+This section records a future architectural boundary only. Nothing here is implemented yet.
+
+- **Zero-dependency default:** The self-contained procedural WebGL neighborhoods (`public/worlds/mulyon.json`, `public/worlds/greenpoint-1984.json`) remain the default and must keep working with no network service, API key, or external tile provider.
+- **Provider-neutral adapter contract:** A future map-provider adapter resolves a world's real-world anchor (latitude, longitude, altitude, heading), streams optional geographic tile geometry/textures, and reports capabilities (tile formats, attribution, rate limits, availability). Providers are pluggable and optional: Google Maps Photorealistic 3D Tiles (subject to API licensing, terms, and permissions), OpenStreetMap-derived data, Overture Maps, or a local/offline tile cache.
+- **Layer separation:** Pure coordinate/projection math and world-to-geo anchoring belong in DOM-free modules (like `patrol.js` and the media modules); network I/O, credentials, and rendering belong in the browser shell (`app.js`), renderer (`world-renderer.js`), or server. Provider API keys are never committed to client code.
+- **World data:** World JSON may gain an optional `geo` block (anchor, projection, provider hints, attribution) with safe defaults so existing worlds remain valid. Portals may later carry real-world destination anchors alongside their in-world planes.
+- **Consent & privacy:** Anchoring a storefront, street, or gathering space to a real location requires explicit owner consent, transparent coordinates, and the same confirmation/audit rules as other real-world actions in the Companion Proposals & Canonical Ledger pipeline.
+- **Rendering fallback:** Geographic tiles feed the existing mesh/buffer pipeline where practical, or a sibling renderer path, while the procedural neighborhood renderer stays available as a fallback for unsupported devices, offline play, and fictional/period worlds.
