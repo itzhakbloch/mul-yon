@@ -799,7 +799,7 @@ for (const data of Object.values(worldFiles)) {
     else checkedWalkInHomes += 1;
   }
 }
-assert.equal(checkedWalkInHomes, 6, "all six Mulyon walk-in storefronts are covered");
+assert.equal(checkedWalkInHomes, 7, "all seven Mulyon walk-in storefronts are covered");
 assert.equal(checkedBrownstones, 3, "all three brownstone interiors are covered");
 
 // Offline adapter uses adapted world context for time, landmarks, interiors, and exits.
