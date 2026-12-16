@@ -87,7 +87,8 @@
     "פיצול public/src/app.js למודולים world-renderer.js (שיידרים, טקסטורות, בניית גאומטריה, מאגרי WebGL, תאורה ותוויות) ו-companion-ui.js (ממשק הדמות, זיכרון, ייבוא/ייצוא, נגישות והצעות), תוך שמירה על app.js כמתאם רזה ללא תלויות מעגליות",
     "מימוש שלב 627 — מודול טהור public/src/media-captions.js לכתוביות וכיתוב בטוח RTL/BiDi:זיהוי RTL לפי locale/טקסט, מגבלות מהירות קריאה (MAX_READING_CHARS_PER_SECOND), תוויות דובר, חלוקת קטעים לפי maxChars, ייצוא תמליל (buildCaptionTranscript), ו-fallback לטקסט מקורי כשקווה regional חסר או גוף כתוב RTL לא זמין; בדיקות Node ממוקדות ב-tests/media-localization.test.mjs",
     "מימוש שלב 628 — מודול טהור public/src/media-speech.js להשלמת דיבוג מקומי (speech preview): consent מפורש בלבד (default deny), voice metadata לכל cue מאושרים (validated against the known-voice allowlist, no voice cloning), ו-fallback ניראי לטקסט הסורמי (subtitle) כש consent חסר או קול לא ידוע; בדיקות Node ממוקדות ב-tests/media-localization.test.mjs",
-    "מימוש שלב 629 — fixture theater מקורי עם קליטה קצרה rights-cleared (2 cues, 6 שניות) עם מסלול מקורי en-US ואזורי he-IL (התאריך הביתיים/הדלת על הבמה, כיסה בשורה הראשונה ואורות הבית) תוצרו שלוש קבצות חדשות: public/media/rights/theater-corner-rights.json, public/media/tracks/theater-original-en-us.json, public/media/tracks/theater-regional-he-il.json; כל המסלולים שומרים על אותו cueIds/timings וטקסטים מקוריים או תורגם עבור he-IL; בדיקות Node ממוקדות ב-tests/media-localization.test.mjs"
+    "מימוש שלב 629 — fixture theater מקורי עם קליטה קצרה rights-cleared (2 cues, 6 שניות) עם מסלול מקורי en-US ואזורי he-IL (התאריך הביתיים/הדלת על הבמה, כיסה בשורה הראשונה ואורות הבית) תוצרו שלוש קבצות חדשות: public/media/rights/theater-corner-rights.json, public/media/tracks/theater-original-en-us.json, public/media/tracks/theater-regional-he-il.json; כל המסלולים שומרים על אותו cueIds/timings וטקסטים מקוריים או תורגם עבור he-IL; בדיקות Node ממוקדות ב-tests/media-localization.test.mjs",
+    "מימוש שלב 630 מתוך ה-Rolling 10-Phase Backlog — אורקסטרטור טהור לסשן מדיה (public/src/media-session.js): יצירת סשן מתוך manifest ומסלולים עם רזולוציית locale, נגן cue-timeline, כתוביות RTL/BiDi ותצוגת דיבור אופציונלית (consent); פקדים טהורים play/pause/seek/advance/rate/consent/החלפת מסלול והחלפת locale השומרים על מיקום ההפעלה; תצוגת presentation לכל cue ותיאור סשן; בדיקות Node ממוקדות ב-tests/media-localization.test.mjs המחווטות את ה-theater fixture משלב 629 (en-US/he-IL, fallback לאזור לא נתמך, מסלול לא זמין, RTL וללא גופן RTL)"
   ],
   "decisions": [
     "ES modules ו-WebGL 1 במקום מסגרת כבדה או שרשרת בנייה",
@@ -237,7 +238,8 @@
     "public/src/media-captions.js",
     "public/src/media-speech.js",
     "public/src/world-renderer.js",
-    "public/src/companion-ui.js"
+    "public/src/companion-ui.js",
+    "public/src/media-session.js"
   ],
   "modifiedFiles": [
     "public/src/patrol.js",
@@ -255,5 +257,5 @@
     "public/src/media-tracks.js",
     "tests/media-localization.test.mjs"
   ],
-  "nextTask": "שלב 630 מתוך ה-Rolling 10-Phase Backlog (README.md): אורקסטרטור טהור לסשן פלייבייק/כתוביות/דיבור (public/src/media-session.js) המחבר את ה-theater fixture משלב 629 עם בדיקות יחידה. דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
+  "nextTask": "שלב 631 מתוך ה-Rolling 10-Phase Backlog (README.md): מאמת IrisHash מדומה ל-One-Human-One-Account ורג'יסטרי מונע כפילויות (public/src/iris-verifier.js) עם בדיקות יחידה. דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
 }

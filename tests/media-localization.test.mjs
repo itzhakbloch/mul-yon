@@ -78,6 +78,21 @@ import {
   describeSpeechPreview
 } from "../public/src/media-speech.js";
 import {
+  MEDIA_SESSION_STATUSES,
+  MEDIA_SESSION_VERSION,
+  advanceMediaSession,
+  createMediaSession,
+  describeMediaSession,
+  getMediaSessionPresentation,
+  pauseMediaSession,
+  playMediaSession,
+  seekMediaSession,
+  setMediaSessionConsent,
+  setMediaSessionRate,
+  switchMediaSessionLocale,
+  switchMediaSessionTrack
+} from "../public/src/media-session.js";
+import {
   MAX_MEDIA_TRACK_BYTES,
   MAX_MEDIA_TRACK_CUES,
   MAX_MEDIA_TRACK_DURATION_MS,
@@ -1166,3 +1181,143 @@ assert.equal(mixedPlan.fallbacks.length, 2);
 // Description helper.
 const speechDescription = describeSpeechPreview(plan);
 assert.ok(speechDescription.includes("1 dubbing cues with speech"));
+
+// ---- Media session orchestrator (phase 630) ----
+assert.equal(MEDIA_SESSION_VERSION, 1);
+assert.deepEqual([...MEDIA_SESSION_STATUSES], ["unavailable", "paused", "playing", "ended"]);
+
+const theaterSessionEn = createMediaSession({
+  manifest: theaterManifestRaw,
+  tracks: theaterTracks,
+  requestedLocale: "en-US"
+});
+assert.equal(theaterSessionEn.track.trackId, "theater-corner-original-en-us");
+assert.equal(theaterSessionEn.timeline.durationMs, 6000);
+assert.equal(theaterSessionEn.status, "paused");
+assert.equal(theaterSessionEn.captions.segments.length, 2);
+assert.equal(theaterSessionEn.captions.transcript.length, 2);
+assert.equal(theaterSessionEn.speech.entries.length, 0);
+assert.equal(theaterSessionEn.speech.fallbacks.length, 2);
+assert.equal(theaterSessionEn.speech.fallbacks[0].reason, "consent-not-granted");
+
+// Controls return new state and never mutate the input session.
+const theaterSessionSnapshot = clone(theaterSessionEn);
+let theaterPresentation = getMediaSessionPresentation(theaterSessionEn);
+assert.equal(theaterPresentation.cueId, "t1");
+assert.equal(theaterPresentation.caption.text, "At the Bijou Room, house lights dim and curtains rise.");
+assert.equal(theaterPresentation.caption.direction, "ltr");
+assert.equal(theaterPresentation.speech, null);
+assert.equal(theaterPresentation.disclosure, "");
+
+const playingSession = playMediaSession(theaterSessionEn);
+assert.equal(playingSession.status, "playing");
+assert.equal(theaterSessionEn.status, "paused");
+assert.deepEqual(theaterSessionEn, theaterSessionSnapshot);
+
+let advancedSession = advanceMediaSession(playingSession, 1500);
+assert.equal(getMediaSessionPresentation(advancedSession).cueId, "t1");
+advancedSession = advanceMediaSession(advancedSession, 2000);
+assert.equal(getMediaSessionPresentation(advancedSession).cueId, "t2");
+assert.equal(getMediaSessionPresentation(advancedSession).caption.text, "Mira takes her front-row seat as the screen glows.");
+advancedSession = advanceMediaSession(advancedSession, 5000);
+assert.equal(advancedSession.status, "ended");
+assert.equal(getMediaSessionPresentation(advancedSession).cueId, null);
+assert.equal(playMediaSession(advancedSession).status, "ended");
+
+let seekedSession = seekMediaSession(theaterSessionEn, 3200);
+assert.equal(getMediaSessionPresentation(seekedSession).cueId, "t2");
+assert.equal(seekedSession.status, "paused");
+seekedSession = setMediaSessionRate(seekedSession, 2);
+assert.equal(seekedSession.timeline.rate, 2);
+assert.throws(() => setMediaSessionRate(seekedSession, 0), /Invalid media timeline rate/);
+
+// Hebrew regional session: RTL captions, source track, and speech fallback.
+const theaterSessionHe = createMediaSession({
+  manifest: theaterManifestRaw,
+  tracks: theaterTracks,
+  requestedLocale: "he-IL",
+  font: "hebrew",
+  consent: true
+});
+assert.equal(theaterSessionHe.track.trackId, "theater-corner-regional-he-il");
+assert.equal(theaterSessionHe.track.kind, "regional");
+assert.equal(theaterSessionHe.sourceTrack.trackId, "theater-corner-original-en-us");
+assert.equal(theaterSessionHe.captions.segments.length, 2);
+assert.equal(theaterSessionHe.captions.segments[0].direction, "rtl");
+assert.equal(theaterSessionHe.captions.segments[0].source, "regional");
+assert.equal(theaterSessionHe.speech.entries.length, 0);
+assert.equal(theaterSessionHe.speech.fallbacks[0].reason, "missing-voice-id");
+assert.equal(getMediaSessionPresentation(theaterSessionHe).caption.direction, "rtl");
+
+// RTL font unavailable: captions fall back to the original English text.
+const theaterSessionHeNoFont = createMediaSession({
+  manifest: theaterManifestRaw,
+  tracks: theaterTracks,
+  requestedLocale: "he-IL",
+  font: "latin"
+});
+assert.equal(theaterSessionHeNoFont.captions.segments[0].source, "original-fallback");
+assert.equal(theaterSessionHeNoFont.captions.segments[0].text, "At the Bijou Room, house lights dim and curtains rise.");
+assert.equal(theaterSessionHeNoFont.captions.segments[0].direction, "rtl");
+
+// Unsupported locale keeps the original playable with an explicit disclosure.
+const theaterSessionEs = createMediaSession({
+  manifest: theaterManifestRaw,
+  tracks: theaterTracks,
+  requestedLocale: "es-MX"
+});
+assert.equal(theaterSessionEs.track.trackId, "theater-corner-original-en-us");
+assert.equal(theaterSessionEs.resolution.fallbackOriginal, true);
+assert.ok(theaterSessionEs.resolution.disclosure.includes("Not adapted for your region"));
+assert.ok(getMediaSessionPresentation(theaterSessionEs).disclosure.includes("Not adapted"));
+assert.equal(theaterSessionEs.status, "paused");
+
+// Invalid locale or missing rights leave the session unavailable without throwing.
+const invalidLocaleSession = createMediaSession({ manifest: theaterManifestRaw, tracks: theaterTracks, requestedLocale: "" });
+assert.equal(invalidLocaleSession.status, "unavailable");
+assert.equal(invalidLocaleSession.timeline, null);
+assert.equal(playMediaSession(invalidLocaleSession).status, "unavailable");
+assert.equal(getMediaSessionPresentation(invalidLocaleSession).caption, null);
+const noRightsSession = createMediaSession({ tracks: theaterTracks, requestedLocale: "en-US" });
+assert.equal(noRightsSession.status, "unavailable");
+assert.ok(describeMediaSession(noRightsSession).includes("unavailable"));
+assert.throws(() => createMediaSession({ manifest: theaterManifestRaw, tracks: theaterTracks, requestedLocale: "en-US", rate: 0 }), /Invalid media session rate/);
+
+// Variant switching waits for a cue boundary, then rebuilds captions for the new track.
+let variantSession = createMediaSession({ manifest: theaterManifestRaw, tracks: theaterTracks, requestedLocale: "en-US" });
+variantSession = seekMediaSession(variantSession, 3200);
+variantSession = switchMediaSessionTrack(variantSession, theaterHebrewRaw);
+assert.equal(variantSession.timeline.pendingTrackId, "theater-corner-regional-he-il");
+assert.equal(variantSession.track.trackId, "theater-corner-original-en-us");
+assert.ok(variantSession.announcement.includes("queued"));
+variantSession = advanceMediaSession(playMediaSession(variantSession), 4000);
+assert.equal(variantSession.track.trackId, "theater-corner-regional-he-il");
+assert.equal(variantSession.resolution.adapted, true);
+assert.equal(variantSession.captions.segments[0].direction, "rtl");
+
+let immediateVariant = createMediaSession({ manifest: theaterManifestRaw, tracks: theaterTracks, requestedLocale: "en-US" });
+immediateVariant = switchMediaSessionTrack(immediateVariant, theaterHebrewRaw);
+assert.equal(immediateVariant.track.trackId, "theater-corner-regional-he-il");
+assert.equal(immediateVariant.timeline.pendingTrackId, null);
+assert.equal(immediateVariant.captions.segments[0].direction, "rtl");
+assert.ok(immediateVariant.announcement.includes("switched"));
+
+// Locale switching preserves playback position and follows rights resolution.
+let localeSession = seekMediaSession(theaterSessionEn, 3500);
+localeSession = switchMediaSessionLocale(localeSession, "he-IL");
+assert.equal(localeSession.track.trackId, "theater-corner-regional-he-il");
+assert.equal(localeSession.timeline.positionMs, 3500);
+assert.equal(localeSession.resolution.adapted, true);
+assert.equal(getMediaSessionPresentation(localeSession).cueId, "t2");
+
+// Consent toggles rebuild only the speech preview plan.
+const consentSession = setMediaSessionConsent(theaterSessionEn, true);
+assert.equal(consentSession.speech.entries.length, 0);
+assert.equal(consentSession.speech.fallbacks[0].reason, "missing-voice-id");
+assert.equal(theaterSessionEn.speech.fallbacks[0].reason, "consent-not-granted");
+assert.equal(setMediaSessionConsent(consentSession, false).speech.fallbacks[0].reason, "consent-not-granted");
+
+// Description helper.
+const sessionDescription = describeMediaSession(theaterSessionEn);
+assert.ok(sessionDescription.includes("Original en-US track selected"));
+assert.ok(sessionDescription.includes("Captions: 2 segments"));
