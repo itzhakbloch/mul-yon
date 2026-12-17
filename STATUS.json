@@ -322,5 +322,5 @@
     "tests/media-localization.test.mjs",
     "public/worlds/era/1980s/nyc/brooklyn/greenpoint.json"
   ],
-  "nextTask": "שלב 649 מתוך ה-Rolling 10-Phase Backlog (Track A, README.md): חוזה מעטפת כספת מוצפנת מקומית עם התאוששות (public/src/local-vault.js + tests/local-vault.test.mjs, מטאדאטה של עטיפת מפתח, בדיקות הוכחת התאוששות ודחייה קפדנית של סודות בטקסט גלוי; מזין את Wave 2 Encrypted Local-First Vault). זהו השלב האחרון בתור הנוכחי (640–649); דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים, ודרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים."
+  "nextTask": "Phase 650 — Mobile Touch Controls & Virtual Joystick (תור מתוקן 650–659 ב-README.md; שימו לב: שלב 649 public/src/local-vault.js הועבר ל-DEFERRED/Future Security ואינו הושלם): להוסיף זיהוי touch / pointer: coarse כך שהדסקטופ יישאר נקי חזותית, ג'ויסטיק תנועה צף בצד שמאל (עם sprint בגרירה לקצה), גרירת מבט בצד ימין, כפתור פעולה הקשרי יחיד וכפתור תפריט קומפקטי, מחווטים ישירות ל-public/src/semantic-input.js (644) מתוך public/src/app.js, public/index.html ו-public/styles.css תוך שמירה על menu drawer, mouse-first, #resume-look-button ואפס עומס HUD קבוע בדסקטופ."
 }
