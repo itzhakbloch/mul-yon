@@ -10,6 +10,8 @@ import {
   MAX_APPEAL_RECORDS,
   MAX_ENFORCEMENT_RECORDS,
   MAX_EVIDENCE_REFERENCES,
+  MAX_APPEAL_ID_SERIAL,
+  MAX_ENFORCEMENT_ID_SERIAL,
   MAX_SUSPENSION_MS,
   MAX_TEMPORARY_HOLD_MS,
   MIN_APPEAL_WINDOW_MS,
@@ -25,6 +27,9 @@ import {
   createDefaultModerationPolicy,
   createModerationState,
   findRawPiiFields,
+  isValidAccountId,
+  parseModerationState,
+  serializeModerationState,
   validateAppeal,
   validateEnforcementRecord,
   validateEvidenceSummary,
@@ -42,8 +47,15 @@ import {
   getPendingAppeals,
   issueEnforcement,
   issueIncident,
+  processExpiry,
   revokeEnforcement
 } from "../public/src/pillars/moderation/engine.js";
+import {
+  MODERATION_LOCALES,
+  createModerationLocaleAdapter,
+  resolveModerationReasonCode,
+  resolveZoneTag
+} from "../public/src/pillars/moderation/locale.js";
 
 const clone = value => structuredClone(value);
 
@@ -71,6 +83,8 @@ assert.equal(manifest.status, "in-progress");
 assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
 assert.equal(manifest.milestones.find(milestone => milestone.id === "M1").status, "completed");
 assert.equal(manifest.milestones.find(milestone => milestone.id === "M2").status, "completed");
+assert.equal(manifest.milestones.find(milestone => milestone.id === "M3").status, "completed");
+assert.equal(manifest.milestones.find(milestone => milestone.id === "M4").status, "planned");
 
 const progress = readFileSync(
   new URL("../public/src/pillars/moderation/PROGRESS.md", import.meta.url),
@@ -78,6 +92,7 @@ const progress = readFileSync(
 );
 assert.ok(progress.includes("M1"));
 assert.ok(progress.includes("M2"));
+assert.ok(progress.includes("M3"));
 
 // ---- Constants ----
 assert.equal(MODERATION_SCHEMA_VERSION, 1);
@@ -923,4 +938,267 @@ const piiDecision = decideAppeal(holdAppeal.state, "app-0001", { outcome: "uphel
 assert.ok(!piiDecision.ok);
 assert.equal(piiDecision.code, "raw-pii-rejected");
 
-console.log("Moderation pillar M1+M2 tests OK: manifest, progress, policy tiers, evidence summaries, enforcement records, appeals, moderation state validation, M2 engine issuance, expiry, appeal decisions, revocation, queries, zone context tags, and raw PII rejection.");
+// ---- M3: versioned state persistence (serialize/parse recovery) ----
+const persistenceSeed = createModerationState();
+const pEnf = issueEnforcement(persistenceSeed, issueRequest, baseTime);
+const pAppeal = fileAppeal(pEnf.state, appealRequest, baseTime + MS_PER_HOUR);
+assert.ok(pAppeal.ok, pAppeal.error);
+const persistedState = pAppeal.state;
+const persistedSnapshot = clone(persistedState);
+const serializedState = serializeModerationState(persistedState);
+assert.equal(typeof serializedState, "string");
+assert.deepEqual(persistedState, persistedSnapshot, "serialization must not mutate the state");
+const parsedState = parseModerationState(serializedState);
+assert.deepEqual(parsedState, persistedState);
+assert.deepEqual(validateModerationState(parsedState), []);
+assert.notEqual(parsedState, persistedState, "parse must return a detached copy");
+assert.notEqual(parsedState.policy, persistedState.policy);
+assert.notEqual(parsedState.enforcements, persistedState.enforcements);
+assert.notEqual(parsedState.enforcements[0], persistedState.enforcements[0]);
+assert.notEqual(parsedState.appeals[0], persistedState.appeals[0]);
+parsedState.enforcements[0].publicReason = "Mutated after parsing.";
+parsedState.policy.appealWindowMs = MIN_APPEAL_WINDOW_MS;
+assert.notEqual(persistedState.enforcements[0].publicReason, "Mutated after parsing.");
+assert.equal(persistedState.policy.appealWindowMs, DEFAULT_APPEAL_WINDOW_MS);
+assert.deepEqual(parseModerationState(serializeModerationState(createModerationState())), createModerationState());
+
+const defaultRecovered = () => createModerationState();
+const wrongPolicyVersionPayload = JSON.stringify({
+  ...createModerationState(),
+  policy: { ...createDefaultModerationPolicy(), version: 9 }
+});
+const orphanAppealPayload = JSON.stringify({
+  ...createModerationState(),
+  nextAppealNumber: 2,
+  appeals: [makeAppeal()]
+});
+for (const badPayload of [
+  "",
+  "   ",
+  "{not json",
+  "null",
+  "42",
+  "[]",
+  JSON.stringify({ version: 2 }),
+  JSON.stringify({ ...createModerationState(), version: 99 }),
+  JSON.stringify({ version: MODERATION_SCHEMA_VERSION }),
+  JSON.stringify({ ...createModerationState(), extra: true }),
+  JSON.stringify({ ...createModerationState(), nextEnforcementNumber: 0 }),
+  wrongPolicyVersionPayload,
+  orphanAppealPayload
+]) {
+  assert.deepEqual(parseModerationState(badPayload), defaultRecovered(), `payload should recover to defaults: ${badPayload}`);
+}
+assert.deepEqual(parseModerationState(null), defaultRecovered());
+assert.deepEqual(parseModerationState(42), defaultRecovered());
+assert.deepEqual(parseModerationState({}), defaultRecovered());
+
+const piiPayload = clone(persistedState);
+piiPayload.enforcements[0].biometricData = "raw-iris";
+piiPayload.appeals[0].biometricSample = "raw-iris";
+const recoveredPii = parseModerationState(JSON.stringify(piiPayload));
+assert.deepEqual(recoveredPii, defaultRecovered(), "raw PII/biometric payloads must never be recovered");
+assert.equal(JSON.stringify(recoveredPii).includes("biometric"), false);
+const nestedPiiPayload = clone(persistedState);
+nestedPiiPayload.enforcements[0].evidence.email = "a@b.example";
+assert.deepEqual(parseModerationState(JSON.stringify(nestedPiiPayload)), defaultRecovered());
+
+const customFallbackPolicy = createDefaultModerationPolicy();
+customFallbackPolicy.appealWindowMs = MIN_APPEAL_WINDOW_MS;
+const customFallbackState = parseModerationState("corrupt", customFallbackPolicy);
+assert.equal(customFallbackState.policy.appealWindowMs, MIN_APPEAL_WINDOW_MS);
+customFallbackPolicy.appealWindowMs = DEFAULT_APPEAL_WINDOW_MS;
+assert.equal(customFallbackState.policy.appealWindowMs, MIN_APPEAL_WINDOW_MS, "fallback policy must be detached");
+
+assert.throws(() => serializeModerationState(null), /Invalid moderation state/);
+assert.throws(() => serializeModerationState({ ...clone(persistedState), extra: true }), /Invalid moderation state/);
+assert.throws(() => serializeModerationState({ ...clone(persistedState), version: 2 }), /Invalid moderation state/);
+
+// ---- M3: explicit edge cases and limits ----
+// Zero is a valid timestamp everywhere.
+const zeroEvidence = { ...clone(baseEvidence), observedAtMs: 0 };
+assert.deepEqual(
+  validateEnforcementRecord(makeEnforcement({ issuedAtMs: 0, expiresAtMs: 2 * MS_PER_DAY, evidence: zeroEvidence })),
+  []
+);
+const zeroState = createModerationState();
+const zeroIssued = issueEnforcement(zeroState, { ...issueRequest, issuedAtMs: 0, evidence: zeroEvidence }, 0);
+assert.ok(zeroIssued.ok, zeroIssued.error);
+assert.equal(zeroIssued.enforcement.issuedAtMs, 0);
+assert.equal(zeroIssued.enforcement.expiresAtMs, 2 * MS_PER_DAY);
+assert.equal(expireDue(zeroIssued.state, 0).code, "no-expiry");
+const zeroAppealed = fileAppeal(zeroIssued.state, appealRequest, 0);
+assert.ok(zeroAppealed.ok, zeroAppealed.error);
+assert.equal(zeroAppealed.appeal.submittedAtMs, 0);
+const zeroDecided = decideAppeal(
+  zeroAppealed.state,
+  "app-0001",
+  { outcome: "upheld", summary: "Reviewed the zero-timestamp appeal.", decidedAtMs: 0 },
+  0
+);
+assert.ok(zeroDecided.ok, zeroDecided.error);
+assert.equal(zeroDecided.appeal.decision.decidedAtMs, 0);
+assert.deepEqual(parseModerationState(serializeModerationState(zeroDecided.state)), zeroDecided.state);
+const zeroWarning = issueEnforcement(zeroState, { ...warningRequest, issuedAtMs: 0, evidence: zeroEvidence }, 0);
+assert.ok(zeroWarning.ok, zeroWarning.error);
+assert.equal(getActiveEnforcements(zeroWarning.state, "acct-0003", 0).enforcements.length, 1);
+
+// Maximum id serials: the last serial is issuable, then the id space is exhausted.
+const maxIdState = createModerationState();
+maxIdState.nextEnforcementNumber = MAX_ENFORCEMENT_ID_SERIAL;
+const maxIdIssued = issueEnforcement(maxIdState, issueRequest, baseTime);
+assert.ok(maxIdIssued.ok, maxIdIssued.error);
+assert.equal(maxIdIssued.enforcement.enforcementId, `enf-${MAX_ENFORCEMENT_ID_SERIAL}`);
+assert.equal(maxIdIssued.state.nextEnforcementNumber, MAX_ENFORCEMENT_ID_SERIAL + 1);
+assert.deepEqual(validateModerationState(maxIdIssued.state), []);
+const exhaustedIdSpace = issueEnforcement(maxIdIssued.state, { ...issueRequest, targetAccountId: "acct-0002" }, baseTime);
+assert.ok(!exhaustedIdSpace.ok);
+assert.equal(exhaustedIdSpace.code, "enforcement-limit");
+assertError(
+  validateModerationState({ ...clone(maxIdIssued.state), nextEnforcementNumber: MAX_ENFORCEMENT_ID_SERIAL + 2 }),
+  "state.nextEnforcementNumber"
+);
+
+const maxAppealSeed = issueEnforcement(createModerationState(), issueRequest, baseTime);
+const maxAppealState = { ...maxAppealSeed.state, nextAppealNumber: MAX_APPEAL_ID_SERIAL };
+const maxAppealFiled = fileAppeal(maxAppealState, appealRequest, baseTime + MS_PER_HOUR);
+assert.ok(maxAppealFiled.ok, maxAppealFiled.error);
+assert.equal(maxAppealFiled.appeal.appealId, `app-${MAX_APPEAL_ID_SERIAL}`);
+assert.equal(maxAppealFiled.state.nextAppealNumber, MAX_APPEAL_ID_SERIAL + 1);
+assert.deepEqual(validateModerationState(maxAppealFiled.state), []);
+assertError(
+  validateModerationState({ ...clone(maxAppealFiled.state), nextAppealNumber: MAX_APPEAL_ID_SERIAL + 2 }),
+  "state.nextAppealNumber"
+);
+
+// Record-count caps: exactly at the cap is valid, but no further issuance.
+const cappedEnforcements = [];
+for (let index = 1; index <= MAX_ENFORCEMENT_RECORDS; index += 1) {
+  cappedEnforcements.push(makeEnforcement({ enforcementId: `enf-${String(index).padStart(4, "0")}` }));
+}
+const cappedState = makeState({
+  nextEnforcementNumber: MAX_ENFORCEMENT_RECORDS + 1,
+  enforcements: cappedEnforcements
+});
+assert.deepEqual(validateModerationState(cappedState), []);
+const cappedIssue = issueEnforcement(cappedState, issueRequest, baseTime);
+assert.ok(!cappedIssue.ok);
+assert.equal(cappedIssue.code, "enforcement-limit");
+
+const cappedAppealEnforcements = [];
+const cappedAppeals = [];
+for (let index = 1; index <= MAX_APPEAL_RECORDS; index += 1) {
+  const suffix = String(index).padStart(4, "0");
+  cappedAppealEnforcements.push(makeEnforcement({ enforcementId: `enf-${suffix}` }));
+  cappedAppeals.push(makeAppeal({
+    appealId: `app-${suffix}`,
+    enforcementId: `enf-${suffix}`,
+    submittedAtMs: baseTime + MS_PER_HOUR
+  }));
+}
+const cappedAppealState = makeState({
+  nextEnforcementNumber: MAX_APPEAL_RECORDS + 1,
+  nextAppealNumber: MAX_APPEAL_RECORDS + 1,
+  enforcements: cappedAppealEnforcements,
+  appeals: cappedAppeals
+});
+assert.deepEqual(validateModerationState(cappedAppealState), []);
+
+// Revoked or overturned enforcements cannot receive new appeals.
+const revokedSeed = issueEnforcement(createModerationState(), issueRequest, baseTime);
+const revokedTarget = revokeEnforcement(revokedSeed.state, "enf-0001", baseTime + MS_PER_HOUR);
+assert.ok(revokedTarget.ok, revokedTarget.error);
+const revokedTargetAppeal = fileAppeal(revokedTarget.state, appealRequest, baseTime + 2 * MS_PER_HOUR);
+assert.ok(!revokedTargetAppeal.ok);
+assert.equal(revokedTargetAppeal.code, "enforcement-not-appealable");
+assert.deepEqual(revokedTargetAppeal.state, revokedTarget.state, "rejection must not mutate the state");
+
+const overturnedSeed = issueEnforcement(createModerationState(), issueRequest, baseTime);
+const overturnedSeedAppeal = fileAppeal(overturnedSeed.state, appealRequest, baseTime + MS_PER_HOUR);
+const overturnedDecided = decideAppeal(
+  overturnedSeedAppeal.state,
+  "app-0001",
+  { outcome: "overturned", summary: "The evidence did not support the action.", decidedAtMs: baseTime + MS_PER_HOUR },
+  baseTime + MS_PER_HOUR
+);
+assert.ok(overturnedDecided.ok, overturnedDecided.error);
+const overturnedTargetAppeal = fileAppeal(overturnedDecided.state, appealRequest, baseTime + 2 * MS_PER_HOUR);
+assert.ok(!overturnedTargetAppeal.ok);
+assert.equal(overturnedTargetAppeal.code, "enforcement-not-appealable");
+
+// Expired enforcements remain appealable while the appeal window is open.
+const expiredSeed = issueEnforcement(createModerationState(), issueRequest, baseTime);
+const expiredForAppeal = expireDue(expiredSeed.state, baseTime + 2 * MS_PER_DAY);
+const expiredTargetAppeal = fileAppeal(expiredForAppeal.state, appealRequest, baseTime + 2 * MS_PER_DAY + MS_PER_HOUR);
+assert.ok(expiredTargetAppeal.ok, expiredTargetAppeal.error);
+
+// Query helper bounds and detached results.
+assert.equal(isValidAccountId("acct-0001"), true);
+assert.equal(isValidAccountId("acct-1"), false);
+assert.equal(isValidAccountId(42), false);
+assert.equal(getEnforcementsForAccount(qEnf2.state, "not-an-account").code, "invalid-query");
+assert.equal(getEnforcementsForAccount(qEnf2.state, 42).code, "invalid-query");
+assert.equal(getActiveEnforcements(qEnf2.state, "acct-0001", -1).code, "invalid-query");
+assert.equal(getActiveEnforcements(qEnf2.state, "acct-0001", "now").code, "invalid-query");
+assert.equal(getActiveEnforcements(qEnf2.state, "nope", baseTime).code, "invalid-query");
+assert.equal(getAccountStatus(qEnf2.state, "acct-0001", -1).code, "invalid-query");
+assert.equal(getAccountStatus(qEnf2.state, "nope").code, "invalid-query");
+assert.equal(getAppealById(qEnf2.state, 42).code, "invalid-query");
+assert.equal(getAppealById(qEnf2.state, "").code, "invalid-query");
+assert.equal(getActiveEnforcements(qEnf2.state, "acct-0001", baseTime + 2 * MS_PER_DAY - 1).enforcements.length, 1);
+assert.equal(getActiveEnforcements(qEnf2.state, "acct-0001", baseTime + 2 * MS_PER_DAY).enforcements.length, 0);
+const detachedQuery = getEnforcementsForAccount(qEnf2.state, "acct-0001");
+detachedQuery.enforcements[0].publicReason = "Mutated query result.";
+assert.notEqual(
+  getEnforcementsForAccount(qEnf2.state, "acct-0001").enforcements[0].publicReason,
+  "Mutated query result."
+);
+
+// M2 aliases stay intact until the M4/pre-merge canonical-name review.
+assert.equal(processExpiry, expireDue);
+assert.equal(typeof issueIncident, "function");
+
+// ---- M3: localization hooks ----
+assert.deepEqual([...MODERATION_LOCALES], ["en", "he"]);
+const enLocale = createModerationLocaleAdapter("en");
+const heLocale = createModerationLocaleAdapter("he");
+assert.equal(enLocale.locale, "en");
+assert.equal(enLocale.direction, "ltr");
+assert.equal(heLocale.locale, "he");
+assert.equal(heLocale.direction, "rtl");
+assert.equal(createModerationLocaleAdapter("fr"), null);
+assert.equal(createModerationLocaleAdapter(null), null);
+const HEBREW_TEXT = /[\u0590-\u05ff]/;
+for (const reasonCode of REASON_CODES) {
+  const enLabel = enLocale.resolveReasonCode(reasonCode);
+  const heLabel = heLocale.resolveReasonCode(reasonCode);
+  assert.equal(typeof enLabel, "string");
+  assert.equal(typeof heLabel, "string");
+  assert.ok(enLabel.length > 0 && heLabel.length > 0);
+  assert.notEqual(enLabel, heLabel, `reason code ${reasonCode} should be localized`);
+  assert.ok(HEBREW_TEXT.test(heLabel), `reason code ${reasonCode} should have a Hebrew label`);
+}
+for (const zoneTag of CONTEXT_ZONE_TYPES) {
+  assert.equal(typeof enLocale.resolveZoneTag(zoneTag), "string");
+  assert.ok(HEBREW_TEXT.test(heLocale.resolveZoneTag(zoneTag)), `zone tag ${zoneTag} should have a Hebrew label`);
+}
+assert.equal(enLocale.resolveReasonCode("vibes"), null);
+assert.equal(enLocale.resolveReasonCode(42), null);
+assert.equal(enLocale.resolveZoneTag("space"), null);
+assert.equal(enLocale.resolveZoneTag(null), null);
+assert.equal(resolveModerationReasonCode("harassment"), "Harassment");
+assert.equal(resolveModerationReasonCode("harassment", "he"), "הטרדה");
+assert.equal(resolveModerationReasonCode("harassment", "fr"), null);
+assert.equal(resolveZoneTag("pvp-zone"), "PvP Zone");
+assert.equal(resolveZoneTag("non-combat-safe-zone", "he"), "אזור בטוח ללא לחימה");
+assert.equal(resolveZoneTag("pvp-zone", "fr"), null);
+enLocale.reasonCodeLabels.harassment = "Mutated";
+enLocale.zoneTagLabels["pvp-zone"] = "Mutated";
+assert.equal(createModerationLocaleAdapter("en").reasonCodeLabels.harassment, "Harassment");
+assert.equal(createModerationLocaleAdapter("en").zoneTagLabels["pvp-zone"], "PvP Zone");
+// Localization never changes the canonical schema vocabulary.
+assert.ok(REASON_CODES.includes("harassment"));
+assert.ok(CONTEXT_ZONE_TYPES.includes("non-combat-safe-zone"));
+assert.ok(CONTEXT_ZONE_TYPES.includes("pvp-zone"));
+
+console.log("Moderation pillar M1+M2+M3 tests OK: manifest, progress, policy tiers, evidence summaries, enforcement records, appeals, moderation state validation, engine issuance, expiry, appeal decisions, revocation, queries, zone context tags, raw PII rejection, versioned state recovery, id/count limits, query bounds, and en/he localization hooks.");

@@ -36,6 +36,9 @@ export const DEFAULT_APPEAL_WINDOW_MS = 14 * MS_PER_DAY;
 
 export const MAX_ENFORCEMENT_RECORDS = 500;
 export const MAX_APPEAL_RECORDS = 500;
+// Largest id serial allowed by the id patterns (4-12 digits).
+export const MAX_ENFORCEMENT_ID_SERIAL = 999999999999;
+export const MAX_APPEAL_ID_SERIAL = 999999999999;
 
 export const MIN_PUBLIC_REASON_CHARS = 10;
 export const MAX_PUBLIC_REASON_CHARS = 500;
@@ -140,6 +143,12 @@ function isKebabId(value, maxLength = 48) {
 
 function isMember(list, value) {
   return typeof value === "string" && list.includes(value);
+}
+
+// Account ids are queried by engine helpers too, so expose the check instead
+// of duplicating the pattern outside this module.
+export function isValidAccountId(value) {
+  return typeof value === "string" && ACCOUNT_ID_PATTERN.test(value);
 }
 
 function checkKeys(value, allowed, label, errors, optionalKeys = new Set()) {
@@ -331,7 +340,7 @@ function appendEnforcementErrors(record, policy, label, errors) {
   if (typeof record.enforcementId !== "string" || !ENFORCEMENT_ID_PATTERN.test(record.enforcementId)) {
     errors.push(`${label}.enforcementId: expected an id such as enf-0001`);
   }
-  if (typeof record.targetAccountId !== "string" || !ACCOUNT_ID_PATTERN.test(record.targetAccountId)) {
+  if (!isValidAccountId(record.targetAccountId)) {
     errors.push(`${label}.targetAccountId: expected an id such as acct-0001`);
   }
   if (!isMember(MODERATION_ACTIONS, record.action)) {
@@ -453,7 +462,7 @@ function appendAppealErrors(appeal, label, errors) {
   if (typeof appeal.enforcementId !== "string" || !ENFORCEMENT_ID_PATTERN.test(appeal.enforcementId)) {
     errors.push(`${label}.enforcementId: expected an id such as enf-0001`);
   }
-  if (typeof appeal.targetAccountId !== "string" || !ACCOUNT_ID_PATTERN.test(appeal.targetAccountId)) {
+  if (!isValidAccountId(appeal.targetAccountId)) {
     errors.push(`${label}.targetAccountId: expected an id such as acct-0001`);
   }
   if (!isPrintableText(appeal.statement, MIN_APPEAL_STATEMENT_CHARS, MAX_APPEAL_STATEMENT_CHARS)) {
@@ -541,10 +550,20 @@ export function validateModerationState(state) {
   const policyErrors = validateModerationPolicy(state.policy);
   errors.push(...policyErrors);
   const policyValid = policyErrors.length === 0;
-  const nextEnforcementValid = Number.isInteger(state.nextEnforcementNumber) && state.nextEnforcementNumber >= 1;
-  if (!nextEnforcementValid) errors.push("state.nextEnforcementNumber: expected a positive integer");
-  const nextAppealValid = Number.isInteger(state.nextAppealNumber) && state.nextAppealNumber >= 1;
-  if (!nextAppealValid) errors.push("state.nextAppealNumber: expected a positive integer");
+  const nextEnforcementValid =
+    Number.isInteger(state.nextEnforcementNumber) &&
+    state.nextEnforcementNumber >= 1 &&
+    state.nextEnforcementNumber <= MAX_ENFORCEMENT_ID_SERIAL + 1;
+  if (!nextEnforcementValid) {
+    errors.push(`state.nextEnforcementNumber: expected an integer from 1 to ${MAX_ENFORCEMENT_ID_SERIAL + 1}`);
+  }
+  const nextAppealValid =
+    Number.isInteger(state.nextAppealNumber) &&
+    state.nextAppealNumber >= 1 &&
+    state.nextAppealNumber <= MAX_APPEAL_ID_SERIAL + 1;
+  if (!nextAppealValid) {
+    errors.push(`state.nextAppealNumber: expected an integer from 1 to ${MAX_APPEAL_ID_SERIAL + 1}`);
+  }
 
   const enforcementMap = new Map();
   if (!Array.isArray(state.enforcements)) {
@@ -676,4 +695,35 @@ export function validateModerationState(state) {
   }
 
   return errors;
+}
+
+// ---- Versioned state persistence (M3) ----
+// JSON round-tripping follows the repository account-store pattern: parse
+// always returns a valid, detached state (falling back to a fresh state on
+// corrupt, wrong-version, incomplete, or unsafe payloads) and serialize
+// refuses to write an invalid state.
+
+export function serializeModerationState(state) {
+  const errors = validateModerationState(state);
+  if (errors.length) throw new Error(`Invalid moderation state: ${errors.join("; ")}`);
+  return JSON.stringify(state);
+}
+
+export function parseModerationState(raw, fallbackPolicy = createDefaultModerationPolicy()) {
+  // Throws only when fallbackPolicy itself is invalid (a caller bug); every
+  // payload problem falls back safely.
+  const empty = createModerationState(fallbackPolicy);
+  if (typeof raw !== "string" || raw.trim() === "") return empty;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return empty;
+  }
+  if (!isPlainObject(data) || data.version !== MODERATION_SCHEMA_VERSION) return empty;
+  // Never resurrect raw PII/biometric payloads from storage, even if the
+  // remaining record shape would validate.
+  if (findRawPiiFields(data).length) return empty;
+  if (validateModerationState(data).length) return empty;
+  return structuredClone(data);
 }
