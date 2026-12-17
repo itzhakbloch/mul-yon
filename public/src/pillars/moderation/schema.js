@@ -76,7 +76,8 @@ const RECORD_KEYS = new Set([
   "durationMs",
   "expiresAtMs",
   "status",
-  "resolvedAtMs"
+  "resolvedAtMs",
+  "contextTags"
 ]);
 const APPEAL_KEYS = new Set([
   "version",
@@ -86,10 +87,38 @@ const APPEAL_KEYS = new Set([
   "statement",
   "submittedAtMs",
   "status",
-  "decision"
+  "decision",
+  "contextTags"
 ]);
 const DECISION_KEYS = new Set(["outcome", "decidedBy", "decidedAtMs", "summary", "adjustedDurationMs"]);
 const STATE_KEYS = new Set(["version", "policy", "nextEnforcementNumber", "nextAppealNumber", "enforcements", "appeals"]);
+// Optional fields (explicit defaults are applied by engines; absence is allowed).
+const OPTIONAL_RECORD_KEYS = new Set(["contextTags"]);
+
+// Zone context tags: Non-Combat Safe Zones vs PvP zones.
+export const CONTEXT_ZONE_TYPES = Object.freeze(["non-combat-safe-zone", "pvp-zone"]);
+
+// Raw PII / biometric field names are never accepted on records, requests,
+// evidence, or decisions.
+export const RAW_PII_FIELD_NAMES = new Set([
+  "biometricData",
+  "biometric",
+  "rawPii",
+  "pii",
+  "email",
+  "phone",
+  "fullName",
+  "realName",
+  "identityCard",
+  "governmentId",
+  "irisImage",
+  "rawIris",
+  "irisCode",
+  "biometricSample",
+  "template",
+  "dateOfBirth",
+  "socialId"
+]);
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -113,12 +142,60 @@ function isMember(list, value) {
   return typeof value === "string" && list.includes(value);
 }
 
-function checkKeys(value, allowed, label, errors) {
+function checkKeys(value, allowed, label, errors, optionalKeys = new Set()) {
   for (const key of Object.keys(value)) {
     if (!allowed.has(key)) errors.push(`${label}.${key}: unknown field`);
   }
   for (const key of allowed) {
-    if (!(key in value)) errors.push(`${label}.${key}: missing field`);
+    if (!(key in value) && !optionalKeys.has(key)) errors.push(`${label}.${key}: missing field`);
+  }
+}
+
+// Collects paths (e.g. "biometricData", "evidence.email") of raw PII /
+// biometric field names anywhere inside a value.
+export function findRawPiiFields(value) {
+  const found = [];
+  const visit = (node, path) => {
+    if (Array.isArray(node)) {
+      for (let index = 0; index < node.length; index += 1) visit(node[index], `${path}[${index}]`);
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    for (const key of Object.keys(node)) {
+      if (RAW_PII_FIELD_NAMES.has(key)) {
+        found.push(path ? `${path}.${key}` : key);
+      } else {
+        visit(node[key], path ? `${path}.${key}` : key);
+      }
+    }
+  };
+  visit(value, "");
+  return found;
+}
+
+function appendRawPiiErrors(value, label, errors) {
+  if (!isPlainObject(value)) return;
+  for (const field of findRawPiiFields(value)) {
+    errors.push(`${label}.${field}: raw PII/biometric fields are not allowed`);
+  }
+}
+
+function appendContextTagsErrors(value, label, errors) {
+  if (!isPlainObject(value) || !("contextTags" in value)) return;
+  if (!Array.isArray(value.contextTags)) {
+    errors.push(`${label}.contextTags: expected an array`);
+    return;
+  }
+  const seen = new Set();
+  for (let index = 0; index < value.contextTags.length; index += 1) {
+    const tag = value.contextTags[index];
+    if (!isMember(CONTEXT_ZONE_TYPES, tag)) {
+      errors.push(`${label}.contextTags[${index}]: expected one of ${CONTEXT_ZONE_TYPES.join(", ")}`);
+    } else if (seen.has(tag)) {
+      errors.push(`${label}.contextTags[${index}]: duplicate zone tag "${tag}"`);
+    } else {
+      seen.add(tag);
+    }
   }
 }
 
@@ -245,7 +322,9 @@ function appendEnforcementErrors(record, policy, label, errors) {
     errors.push(`${label}: expected a plain object`);
     return;
   }
-  checkKeys(record, RECORD_KEYS, label, errors);
+  checkKeys(record, RECORD_KEYS, label, errors, OPTIONAL_RECORD_KEYS);
+  appendRawPiiErrors(record, label, errors);
+  appendContextTagsErrors(record, label, errors);
   if (record.version !== MODERATION_SCHEMA_VERSION) {
     errors.push(`${label}.version: expected ${MODERATION_SCHEMA_VERSION}`);
   }
@@ -362,7 +441,9 @@ function appendAppealErrors(appeal, label, errors) {
     errors.push(`${label}: expected a plain object`);
     return;
   }
-  checkKeys(appeal, APPEAL_KEYS, label, errors);
+  checkKeys(appeal, APPEAL_KEYS, label, errors, OPTIONAL_RECORD_KEYS);
+  appendRawPiiErrors(appeal, label, errors);
+  appendContextTagsErrors(appeal, label, errors);
   if (appeal.version !== MODERATION_SCHEMA_VERSION) {
     errors.push(`${label}.version: expected ${MODERATION_SCHEMA_VERSION}`);
   }

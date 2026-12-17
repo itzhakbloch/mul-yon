@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import {
   APPEAL_OUTCOMES,
   APPEAL_STATUSES,
+  CONTEXT_ZONE_TYPES,
   DEFAULT_APPEAL_WINDOW_MS,
   EVIDENCE_SOURCES,
   ENFORCEMENT_STATUSES,
@@ -23,12 +24,26 @@ import {
   SEVERITY_LEVELS,
   createDefaultModerationPolicy,
   createModerationState,
+  findRawPiiFields,
   validateAppeal,
   validateEnforcementRecord,
   validateEvidenceSummary,
   validateModerationPolicy,
   validateModerationState
 } from "../public/src/pillars/moderation/schema.js";
+import {
+  decideAppeal,
+  expireDue,
+  fileAppeal,
+  getAccountStatus,
+  getActiveEnforcements,
+  getAppealById,
+  getEnforcementsForAccount,
+  getPendingAppeals,
+  issueEnforcement,
+  issueIncident,
+  revokeEnforcement
+} from "../public/src/pillars/moderation/engine.js";
 
 const clone = value => structuredClone(value);
 
@@ -55,6 +70,7 @@ assert.equal(manifest.state.schemaVersion, MODERATION_SCHEMA_VERSION);
 assert.equal(manifest.status, "in-progress");
 assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
 assert.equal(manifest.milestones.find(milestone => milestone.id === "M1").status, "completed");
+assert.equal(manifest.milestones.find(milestone => milestone.id === "M2").status, "completed");
 
 const progress = readFileSync(
   new URL("../public/src/pillars/moderation/PROGRESS.md", import.meta.url),
@@ -616,4 +632,295 @@ assert.equal(oversizedErrors.length, 2, `expected only the two array-limit error
 assertError(oversizedErrors, `at most ${MAX_ENFORCEMENT_RECORDS} records are allowed`);
 assertError(oversizedErrors, `at most ${MAX_APPEAL_RECORDS} records are allowed`);
 
-console.log("Moderation pillar M1 tests OK: manifest, progress, policy tiers, evidence summaries, enforcement records, appeals, and moderation state validation.");
+// ---- M2 schema extensions: zone context tags and raw PII rejection ----
+assert.deepEqual(validateEnforcementRecord(makeEnforcement({ contextTags: ["non-combat-safe-zone"] })), []);
+assert.deepEqual(validateEnforcementRecord(makeEnforcement({ contextTags: ["non-combat-safe-zone", "pvp-zone"] })), []);
+assertError(validateEnforcementRecord(makeEnforcement({ contextTags: ["space"] })), "contextTags[0]: expected one of");
+assertError(validateEnforcementRecord(makeEnforcement({ contextTags: ["pvp-zone", "pvp-zone"] })), "duplicate zone tag");
+assertError(validateEnforcementRecord(makeEnforcement({ contextTags: "non-combat-safe-zone" })), "contextTags: expected an array");
+assertError(validateEnforcementRecord(makeEnforcement({ biometricData: "raw" })), "raw PII/biometric fields are not allowed");
+assertError(validateEnforcementRecord(makeEnforcement({ evidence: { ...clone(baseEvidence), biometricData: "raw" } })), "raw PII/biometric fields are not allowed");
+assertError(validateEnforcementRecord(makeEnforcement({ evidence: { ...clone(baseEvidence), email: "a@b" } })), "raw PII/biometric fields are not allowed");
+assert.deepEqual(findRawPiiFields({ biometricData: "raw" }), ["biometricData"]);
+assert.deepEqual(findRawPiiFields({ evidence: { email: "a@b" } }), ["evidence.email"]);
+assert.deepEqual(validateAppeal(makeAppeal({ contextTags: ["non-combat-safe-zone"] })), []);
+assertError(validateAppeal(makeAppeal({ biometricSample: "raw" })), "raw PII/biometric fields are not allowed");
+assert.ok(CONTEXT_ZONE_TYPES.includes("non-combat-safe-zone"));
+assert.ok(CONTEXT_ZONE_TYPES.includes("pvp-zone"));
+
+// ---- M2 engine: issuance ----
+const engineState = createModerationState();
+const issueRequest = {
+  targetAccountId: "acct-0001",
+  action: "suspension",
+  severity: "minor",
+  reasonCode: "harassment",
+  publicReason: "Repeated targeted harassment in public chat channels.",
+  evidence: clone(baseEvidence),
+  issuedBy: "moderator-0001",
+  durationMs: 2 * MS_PER_DAY,
+  issuedAtMs: baseTime
+};
+const issueResult = issueEnforcement(engineState, issueRequest, baseTime);
+assert.ok(issueResult.ok, `issueEnforcement should succeed: ${issueResult.error}`);
+assert.equal(issueResult.ok, true);
+assert.equal(issueResult.code, "enforcement-issued");
+assert.equal(issueResult.enforcement.enforcementId, "enf-0001");
+assert.equal(issueResult.enforcement.status, "active");
+assert.equal(issueResult.enforcement.durationMs, 2 * MS_PER_DAY);
+assert.equal(issueResult.enforcement.expiresAtMs, baseTime + 2 * MS_PER_DAY);
+assert.equal(issueResult.enforcement.resolvedAtMs, null);
+assert.equal(issueResult.enforcement.contextTags.length, 0);
+assert.equal(issueResult.state.nextEnforcementNumber, 2);
+assert.equal(issueResult.state.enforcements.length, 1);
+assert.deepEqual(engineState.enforcements, [], "issuance must not mutate the input state");
+const secondResult = issueEnforcement(issueResult.state, { ...issueRequest, targetAccountId: "acct-0002" }, baseTime);
+assert.equal(secondResult.enforcement.enforcementId, "enf-0002");
+assert.equal(secondResult.state.nextEnforcementNumber, 3);
+const badProportionality = issueEnforcement(engineState, { ...issueRequest, durationMs: MS_PER_HOUR }, baseTime);
+assert.ok(!badProportionality.ok);
+assert.equal(badProportionality.code, "invalid-request");
+const piiRequest = issueEnforcement(engineState, { ...issueRequest, biometricData: "raw" }, baseTime);
+assert.ok(!piiRequest.ok);
+assert.equal(piiRequest.code, "raw-pii-rejected");
+const unknownField = issueEnforcement(engineState, { ...issueRequest, extra: 1 }, baseTime);
+assert.ok(!unknownField.ok);
+assert.equal(unknownField.code, "invalid-request");
+const missingField = issueEnforcement(engineState, { targetAccountId: "acct-0001" }, baseTime);
+assert.ok(!missingField.ok);
+assert.equal(missingField.code, "invalid-request");
+const badContext = issueEnforcement(engineState, { ...issueRequest, contextTags: ["space"] }, baseTime);
+assert.ok(!badContext.ok);
+assert.equal(badContext.code, "invalid-request");
+const ctxResult = issueEnforcement(engineState, { ...issueRequest, contextTags: ["non-combat-safe-zone", "pvp-zone"] }, baseTime);
+assert.ok(ctxResult.ok);
+assert.deepEqual(ctxResult.enforcement.contextTags, ["non-combat-safe-zone", "pvp-zone"]);
+
+const warningRequest = {
+  targetAccountId: "acct-0003",
+  action: "warning",
+  severity: "minor",
+  reasonCode: "spam",
+  publicReason: "Player spammed the shared channel repeatedly.",
+  evidence: clone(baseEvidence),
+  issuedBy: "moderator-0001",
+  issuedAtMs: baseTime
+};
+const warningResult = issueEnforcement(engineState, warningRequest, baseTime);
+assert.ok(warningResult.ok, warningResult.error);
+assert.equal(warningResult.enforcement.action, "warning");
+assert.equal(warningResult.enforcement.durationMs, 0);
+assert.equal(warningResult.enforcement.expiresAtMs, null);
+const warningWithDuration = issueEnforcement(engineState, { ...warningRequest, durationMs: MS_PER_HOUR }, baseTime);
+assert.ok(!warningWithDuration.ok);
+const holdRequest = {
+  targetAccountId: "acct-0001",
+  action: "temporary-hold",
+  severity: "moderate",
+  reasonCode: "safety",
+  publicReason: "Account left a safe zone repeatedly without consent.",
+  evidence: clone(baseEvidence),
+  issuedBy: "moderator-0001",
+  durationMs: 6 * MS_PER_HOUR,
+  issuedAtMs: baseTime
+};
+const holdResult = issueEnforcement(engineState, holdRequest, baseTime);
+assert.ok(holdResult.ok, holdResult.error);
+assert.equal(holdResult.enforcement.expiresAtMs, baseTime + 6 * MS_PER_HOUR);
+const shortHold = issueEnforcement(engineState, { ...holdRequest, durationMs: MS_PER_MINUTE }, baseTime);
+assert.ok(!shortHold.ok);
+const incidentResult = issueIncident(engineState, { ...issueRequest, targetAccountId: "acct-0009" }, baseTime);
+assert.ok(incidentResult.ok);
+assert.equal(incidentResult.code, "enforcement-issued");
+assert.equal(incidentResult.enforcement.enforcementId, "enf-0001");
+
+// ---- M2 engine: appeals ----
+const appealState = createModerationState();
+const appealEnf = issueEnforcement(appealState, issueRequest, baseTime);
+const appealRequest = {
+  enforcementId: "enf-0001",
+  statement: "I believe this was a misunderstanding; here is the context."
+};
+const appealResult = fileAppeal(appealEnf.state, appealRequest, baseTime + MS_PER_HOUR);
+assert.ok(appealResult.ok, appealResult.error);
+assert.equal(appealResult.code, "appeal-filed");
+assert.equal(appealResult.appeal.appealId, "app-0001");
+assert.equal(appealResult.appeal.status, "pending");
+assert.equal(appealResult.appeal.decision, null);
+assert.equal(appealResult.state.nextAppealNumber, 2);
+const dupAppeal = fileAppeal(appealResult.state, appealRequest, baseTime + MS_PER_HOUR);
+assert.ok(!dupAppeal.ok);
+assert.equal(dupAppeal.code, "duplicate-appeal");
+const m2LateAppeal = fileAppeal(appealResult.state, { ...appealRequest, submittedAtMs: baseTime + DEFAULT_APPEAL_WINDOW_MS + 1 }, baseTime + MS_PER_DAY);
+assert.ok(!m2LateAppeal.ok);
+assert.equal(m2LateAppeal.code, "appeal-window-elapsed");
+const m2EarlyAppeal = fileAppeal(appealResult.state, { ...appealRequest, submittedAtMs: baseTime - 1 }, baseTime);
+assert.ok(!m2EarlyAppeal.ok);
+assert.equal(m2EarlyAppeal.code, "appeal-too-early");
+const unknownEnfAppeal = fileAppeal(appealResult.state, { enforcementId: "enf-9999", statement: "I have a complaint about something else entirely." }, baseTime);
+assert.ok(!unknownEnfAppeal.ok);
+assert.equal(unknownEnfAppeal.code, "unknown-enforcement");
+const piiAppeal = fileAppeal(appealResult.state, { ...appealRequest, biometricData: "raw" }, baseTime + MS_PER_HOUR);
+assert.ok(!piiAppeal.ok);
+assert.equal(piiAppeal.code, "raw-pii-rejected");
+
+// ---- M2 engine: appeal decisions ----
+const decideBase = { outcome: "upheld", summary: "Reviewed the evidence and the account history." };
+const upheldResult = decideAppeal(appealResult.state, "app-0001", { ...decideBase, decidedBy: "moderator-0002", decidedAtMs: baseTime + MS_PER_DAY + MS_PER_HOUR }, baseTime + MS_PER_DAY + MS_PER_HOUR);
+assert.ok(upheldResult.ok, upheldResult.error);
+assert.equal(upheldResult.code, "appeal-decided");
+assert.equal(upheldResult.appeal.status, "upheld");
+assert.equal(upheldResult.appeal.decision.outcome, "upheld");
+assert.equal(upheldResult.appeal.decision.adjustedDurationMs, null);
+const replayResult = decideAppeal(upheldResult.state, "app-0001", decideBase, baseTime);
+assert.ok(!replayResult.ok);
+assert.equal(replayResult.code, "appeal-not-pending");
+assert.equal(decideAppeal(appealResult.state, "app-9999", decideBase, baseTime).code, "unknown-appeal");
+const badOutcomeDecision = decideAppeal(appealResult.state, "app-0001", { outcome: "ignored", summary: "Reviewed the evidence and the account history." }, baseTime);
+assert.ok(!badOutcomeDecision.ok);
+assert.equal(badOutcomeDecision.code, "invalid-decision");
+
+const reducedState = createModerationState();
+const reducedEnf = issueEnforcement(reducedState, issueRequest, baseTime);
+const m2ReducedAppeal = fileAppeal(reducedEnf.state, appealRequest, baseTime + MS_PER_HOUR);
+const badReducedDuration = decideAppeal(m2ReducedAppeal.state, "app-0001", {
+  outcome: "reduced",
+  adjustedDurationMs: MS_PER_HOUR,
+  summary: "The suspension was longer than needed for the violation."
+}, baseTime + MS_PER_DAY + MS_PER_HOUR);
+assert.ok(!badReducedDuration.ok);
+assert.equal(badReducedDuration.code, "invalid-decision");
+const reducedResult = decideAppeal(m2ReducedAppeal.state, "app-0001", {
+  outcome: "reduced",
+  adjustedDurationMs: MS_PER_DAY,
+  summary: "The suspension was longer than needed for the violation.",
+  decidedBy: "moderator-0002",
+  decidedAtMs: baseTime + MS_PER_DAY + MS_PER_HOUR
+}, baseTime + MS_PER_DAY + MS_PER_HOUR);
+assert.ok(reducedResult.ok, reducedResult.error);
+assert.equal(reducedResult.appeal.status, "reduced");
+assert.equal(reducedResult.appeal.decision.outcome, "reduced");
+assert.equal(reducedResult.appeal.decision.adjustedDurationMs, MS_PER_DAY);
+assert.equal(reducedResult.state.enforcements[0].durationMs, MS_PER_DAY);
+assert.equal(reducedResult.state.enforcements[0].expiresAtMs, baseTime + MS_PER_DAY);
+
+const overturnedState = createModerationState();
+const oEnf = issueEnforcement(overturnedState, issueRequest, baseTime);
+const oAppeal = fileAppeal(oEnf.state, appealRequest, baseTime + MS_PER_HOUR);
+const oResult = decideAppeal(oAppeal.state, "app-0001", {
+  outcome: "overturned",
+  summary: "The account was not harassing anyone.",
+  decidedBy: "moderator-0002",
+  decidedAtMs: baseTime + MS_PER_DAY + MS_PER_HOUR
+}, baseTime + MS_PER_DAY + MS_PER_HOUR);
+assert.ok(oResult.ok, oResult.error);
+assert.equal(oResult.appeal.status, "overturned");
+assert.equal(oResult.state.enforcements[0].status, "overturned");
+assert.equal(oResult.state.enforcements[0].resolvedAtMs, baseTime + MS_PER_DAY + MS_PER_HOUR);
+
+const warningAppealState = createModerationState();
+const wEnf = issueEnforcement(warningAppealState, warningRequest, baseTime);
+const wAppeal = fileAppeal(wEnf.state, { enforcementId: "enf-0001", statement: "I think the warning was unfair." }, baseTime + MS_PER_HOUR);
+const wReduced = decideAppeal(wAppeal.state, "app-0001", {
+  outcome: "reduced",
+  adjustedDurationMs: MS_PER_DAY,
+  summary: "The warning should be removed."
+}, baseTime + MS_PER_DAY + MS_PER_HOUR);
+assert.ok(!wReduced.ok);
+assert.equal(wReduced.code, "invalid-decision");
+
+// upheld may be decided after the enforcement already expired; reduced/overturned may not.
+const upheldExpiredState = createModerationState();
+const heEnf = issueEnforcement(upheldExpiredState, issueRequest, baseTime);
+const heAppeal = fileAppeal(heEnf.state, appealRequest, baseTime + MS_PER_HOUR);
+const heExpired = expireDue(heAppeal.state, baseTime + 2 * MS_PER_DAY);
+const heUpheld = decideAppeal(heExpired.state, "app-0001", {
+  outcome: "upheld",
+  summary: "Reviewed the evidence and the account history."
+}, baseTime + 2 * MS_PER_DAY + MS_PER_HOUR);
+assert.ok(heUpheld.ok, heUpheld.error);
+assert.equal(heUpheld.appeal.status, "upheld");
+const heReduced = decideAppeal(heExpired.state, "app-0001", {
+  outcome: "reduced",
+  adjustedDurationMs: MS_PER_DAY,
+  summary: "The suspension was longer than needed for the violation."
+}, baseTime + 2 * MS_PER_DAY + MS_PER_HOUR);
+assert.ok(!heReduced.ok);
+assert.equal(heReduced.code, "enforcement-not-active");
+
+// ---- M2 engine: expiry ----
+const expState = createModerationState();
+const expEnf = issueEnforcement(expState, issueRequest, baseTime);
+const beforeExpiry = expireDue(expEnf.state, baseTime + 2 * MS_PER_DAY - 1);
+assert.ok(beforeExpiry.ok);
+assert.equal(beforeExpiry.code, "no-expiry");
+assert.equal(beforeExpiry.state.enforcements[0].status, "active");
+const afterExpiry = expireDue(expEnf.state, baseTime + 2 * MS_PER_DAY);
+assert.ok(afterExpiry.ok);
+assert.equal(afterExpiry.code, "expired");
+assert.deepEqual(afterExpiry.expired, ["enf-0001"]);
+assert.equal(afterExpiry.state.enforcements[0].status, "expired");
+assert.equal(afterExpiry.state.enforcements[0].resolvedAtMs, baseTime + 2 * MS_PER_DAY);
+const idempotentExpiry = expireDue(afterExpiry.state, baseTime + 2 * MS_PER_DAY + MS_PER_HOUR);
+assert.equal(idempotentExpiry.code, "no-expiry");
+const expWarningState = createModerationState();
+const expWarningEnf = issueEnforcement(expWarningState, warningRequest, baseTime);
+const expWarningResult = expireDue(expWarningEnf.state, baseTime + 90 * MS_PER_DAY);
+assert.equal(expWarningResult.code, "no-expiry");
+assert.equal(expWarningResult.state.enforcements[0].status, "active");
+
+// ---- M2 engine: queries and revocation ----
+const queryState = createModerationState();
+const qEnf1 = issueEnforcement(queryState, issueRequest, baseTime);
+const qEnf2 = issueEnforcement(qEnf1.state, warningRequest, baseTime);
+const enforcements = getEnforcementsForAccount(qEnf2.state, "acct-0001");
+assert.ok(enforcements.ok);
+assert.equal(enforcements.code, "enforcements");
+assert.equal(enforcements.enforcements.length, 1);
+const active = getActiveEnforcements(qEnf2.state, "acct-0001", baseTime + MS_PER_HOUR);
+assert.ok(active.ok);
+assert.equal(active.code, "active-enforcements");
+assert.equal(active.enforcements.length, 1);
+const status = getAccountStatus(qEnf2.state, "acct-0001", baseTime + MS_PER_HOUR);
+assert.equal(status.status, "suspended");
+const qExpired = expireDue(qEnf2.state, baseTime + 2 * MS_PER_DAY);
+const qActiveAfter = getActiveEnforcements(qExpired.state, "acct-0001", baseTime + 2 * MS_PER_DAY + MS_PER_HOUR);
+assert.equal(qActiveAfter.enforcements.length, 0);
+const qStatusAfter = getAccountStatus(qExpired.state, "acct-0001", baseTime + 2 * MS_PER_DAY + MS_PER_HOUR);
+assert.equal(qStatusAfter.status, "none");
+const qWarningAfter = getActiveEnforcements(qExpired.state, "acct-0003", baseTime + 2 * MS_PER_DAY + MS_PER_HOUR);
+assert.equal(qWarningAfter.enforcements.length, 1);
+const pending = getPendingAppeals(appealResult.state);
+assert.ok(pending.ok);
+assert.equal(pending.code, "pending-appeals");
+assert.equal(pending.appeals.length, 1);
+const appealById = getAppealById(appealResult.state, "app-0001");
+assert.ok(appealById.ok);
+assert.equal(appealById.appeal.appealId, "app-0001");
+const revokeState = createModerationState();
+const r1 = issueEnforcement(revokeState, issueRequest, baseTime);
+const revokedResult = revokeEnforcement(r1.state, "enf-0001", baseTime + MS_PER_HOUR);
+assert.ok(revokedResult.ok, revokedResult.error);
+assert.equal(revokedResult.code, "enforcement-revoked");
+assert.equal(revokedResult.state.enforcements[0].status, "revoked");
+assert.equal(revokedResult.state.enforcements[0].resolvedAtMs, baseTime + MS_PER_HOUR);
+const revokedAgain = revokeEnforcement(revokedResult.state, "enf-0001", baseTime + 2 * MS_PER_HOUR);
+assert.ok(!revokedAgain.ok);
+assert.equal(revokedAgain.code, "enforcement-not-active");
+const unknownRevoke = revokeEnforcement(revokeState, "enf-9999", baseTime);
+assert.ok(!unknownRevoke.ok);
+assert.equal(unknownRevoke.code, "unknown-enforcement");
+
+// ---- M2 engine: additional rejections and zone-tag storage on appeals ----
+assert.equal(issueEnforcement(engineState, { ...issueRequest, action: "shadowban" }, baseTime).code, "invalid-request");
+const holdStatusResult = getAccountStatus(holdResult.state, "acct-0001", baseTime + MS_PER_HOUR);
+assert.ok(holdStatusResult.ok);
+assert.equal(holdStatusResult.status, "held");
+const holdAppeal = fileAppeal(holdResult.state, { enforcementId: "enf-0001", statement: "I think the hold was too long.", contextTags: ["non-combat-safe-zone"] }, baseTime + MS_PER_HOUR);
+assert.ok(holdAppeal.ok, holdAppeal.error);
+assert.deepEqual(holdAppeal.appeal.contextTags, ["non-combat-safe-zone"]);
+const piiDecision = decideAppeal(holdAppeal.state, "app-0001", { outcome: "upheld", summary: "Reviewed the evidence and the account history.", biometricData: "raw" }, baseTime + MS_PER_HOUR);
+assert.ok(!piiDecision.ok);
+assert.equal(piiDecision.code, "raw-pii-rejected");
+
+console.log("Moderation pillar M1+M2 tests OK: manifest, progress, policy tiers, evidence summaries, enforcement records, appeals, moderation state validation, M2 engine issuance, expiry, appeal decisions, revocation, queries, zone context tags, and raw PII rejection.");
