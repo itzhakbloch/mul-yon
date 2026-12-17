@@ -56,6 +56,15 @@ import {
   resolveModerationReasonCode,
   resolveZoneTag
 } from "../public/src/pillars/moderation/locale.js";
+import {
+  MODERATION_PILLAR_ID,
+  MODERATION_PILLAR_STATUSES,
+  MODERATION_PILLAR_VERSION,
+  dispose,
+  getModerationPillarLocale,
+  init,
+  update
+} from "../public/src/pillars/moderation/index.js";
 
 const clone = value => structuredClone(value);
 
@@ -74,17 +83,18 @@ const manifest = JSON.parse(
 assert.equal(manifest.id, "moderation");
 assert.equal(manifest.version, 1);
 assert.equal(manifest.folder, "public/src/pillars/moderation");
+assert.equal(manifest.entry, "index.js");
 assert.equal(manifest.schemaModule, "schema.js");
 assert.equal(manifest.tests, "tests/pillar-moderation.test.mjs");
 assert.deepEqual(manifest.lifecycle.exports, ["init", "update", "dispose"]);
 assert.equal(manifest.state.isolated, true);
 assert.equal(manifest.state.schemaVersion, MODERATION_SCHEMA_VERSION);
-assert.equal(manifest.status, "in-progress");
+assert.equal(manifest.status, "complete");
 assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
 assert.equal(manifest.milestones.find(milestone => milestone.id === "M1").status, "completed");
 assert.equal(manifest.milestones.find(milestone => milestone.id === "M2").status, "completed");
 assert.equal(manifest.milestones.find(milestone => milestone.id === "M3").status, "completed");
-assert.equal(manifest.milestones.find(milestone => milestone.id === "M4").status, "planned");
+assert.equal(manifest.milestones.find(milestone => milestone.id === "M4").status, "completed");
 
 const progress = readFileSync(
   new URL("../public/src/pillars/moderation/PROGRESS.md", import.meta.url),
@@ -93,6 +103,7 @@ const progress = readFileSync(
 assert.ok(progress.includes("M1"));
 assert.ok(progress.includes("M2"));
 assert.ok(progress.includes("M3"));
+assert.ok(progress.includes("M4"));
 
 // ---- Constants ----
 assert.equal(MODERATION_SCHEMA_VERSION, 1);
@@ -1201,4 +1212,136 @@ assert.ok(REASON_CODES.includes("harassment"));
 assert.ok(CONTEXT_ZONE_TYPES.includes("non-combat-safe-zone"));
 assert.ok(CONTEXT_ZONE_TYPES.includes("pvp-zone"));
 
-console.log("Moderation pillar M1+M2+M3 tests OK: manifest, progress, policy tiers, evidence summaries, enforcement records, appeals, moderation state validation, engine issuance, expiry, appeal decisions, revocation, queries, zone context tags, raw PII rejection, versioned state recovery, id/count limits, query bounds, and en/he localization hooks.");
+// ---- M4: lifecycle adapter (init/update/dispose) ----
+assert.equal(MODERATION_PILLAR_ID, "moderation");
+assert.equal(MODERATION_PILLAR_VERSION, manifest.version);
+assert.deepEqual([...MODERATION_PILLAR_STATUSES], ["ready", "disposed"]);
+assert.equal(typeof init, "function");
+assert.equal(typeof update, "function");
+assert.equal(typeof dispose, "function");
+
+const defaultPillar = init();
+assert.equal(defaultPillar.id, "moderation");
+assert.equal(defaultPillar.version, 1);
+assert.equal(defaultPillar.status, "ready");
+assert.equal(defaultPillar.locale, "en");
+assert.deepEqual(defaultPillar.state, createModerationState());
+assert.deepEqual(validateModerationState(defaultPillar.state), []);
+assert.deepEqual(init(), defaultPillar, "init must be deterministic");
+assert.notEqual(init().state, init().state, "instances must not share state");
+assert.notEqual(init().state.policy, init().state.policy);
+assert.notEqual(init().state.policy.tiers, init().state.policy.tiers);
+
+const hePillar = init({ locale: "he" });
+assert.equal(hePillar.locale, "he");
+assert.equal(getModerationPillarLocale(hePillar).direction, "rtl");
+assert.equal(getModerationPillarLocale(hePillar).resolveReasonCode("harassment"), "הטרדה");
+assert.equal(getModerationPillarLocale(defaultPillar).direction, "ltr");
+assert.equal(getModerationPillarLocale({ ...hePillar, locale: "fr" }), null);
+assert.equal(getModerationPillarLocale(null), null);
+
+const customLifecyclePillar = init({ policy: customPolicy });
+assert.deepEqual(customLifecyclePillar.state.policy, customPolicy);
+assert.notEqual(customLifecyclePillar.state.policy, customPolicy);
+assert.notEqual(customLifecyclePillar.state.policy.tiers, customPolicy.tiers);
+
+const seededPillar = init({ state: persistedState });
+assert.deepEqual(seededPillar.state, persistedState);
+assert.notEqual(seededPillar.state, persistedState);
+assert.notEqual(seededPillar.state.policy, persistedState.policy);
+seededPillar.state.enforcements[0].publicReason = "Mutated pillar state.";
+assert.notEqual(persistedState.enforcements[0].publicReason, "Mutated pillar state.");
+
+assert.throws(() => init(null), /options: expected a plain object/);
+assert.throws(() => init([]), /options: expected a plain object/);
+assert.throws(() => init({ extra: true }), /options.extra: unknown field/);
+assert.throws(() => init({ locale: "fr" }), /options.locale/);
+assert.throws(() => init({ policy: { version: 9 } }), /Invalid moderation policy/);
+assert.throws(() => init({ state: { version: 1 } }), /Invalid moderation state/);
+assert.throws(() => init({ policy: customPolicy, state: persistedState }), /either policy or state/);
+assert.throws(() => init({ state: null }), /options.state: expected a plain object/);
+
+const lifecycleSeed = init();
+const issuedUpdate = update(lifecycleSeed, { type: "issue", request: issueRequest, now: baseTime });
+assert.ok(issuedUpdate.ok, issuedUpdate.error);
+assert.equal(issuedUpdate.code, "enforcement-issued");
+assert.equal(issuedUpdate.enforcement.enforcementId, "enf-0001");
+assert.equal(issuedUpdate.pillar.state.enforcements.length, 1);
+assert.deepEqual(lifecycleSeed.state.enforcements, [], "update must not mutate the input pillar");
+assert.notEqual(issuedUpdate.pillar, lifecycleSeed);
+assert.notEqual(issuedUpdate.pillar.state, lifecycleSeed.state);
+assert.deepEqual(validateModerationState(issuedUpdate.pillar.state), []);
+
+const filedUpdate = update(issuedUpdate.pillar, { type: "file-appeal", request: appealRequest, now: baseTime + MS_PER_HOUR });
+assert.ok(filedUpdate.ok, filedUpdate.error);
+assert.equal(filedUpdate.code, "appeal-filed");
+assert.equal(filedUpdate.appeal.appealId, "app-0001");
+const decidedUpdate = update(filedUpdate.pillar, {
+  type: "decide-appeal",
+  appealId: "app-0001",
+  decision: { outcome: "upheld", summary: "Reviewed the lifecycle appeal.", decidedBy: "moderator-0002", decidedAtMs: baseTime + MS_PER_DAY },
+  now: baseTime + MS_PER_DAY
+});
+assert.ok(decidedUpdate.ok, decidedUpdate.error);
+assert.equal(decidedUpdate.code, "appeal-decided");
+assert.equal(decidedUpdate.appeal.status, "upheld");
+
+const expiredUpdate = update(issuedUpdate.pillar, { type: "expire", now: baseTime + 2 * MS_PER_DAY });
+assert.ok(expiredUpdate.ok);
+assert.equal(expiredUpdate.code, "expired");
+assert.deepEqual(expiredUpdate.expired, ["enf-0001"]);
+assert.equal(expiredUpdate.pillar.state.enforcements[0].status, "expired");
+const revokedUpdate = update(issuedUpdate.pillar, { type: "revoke", enforcementId: "enf-0001", now: baseTime + MS_PER_HOUR });
+assert.ok(revokedUpdate.ok);
+assert.equal(revokedUpdate.code, "enforcement-revoked");
+assert.equal(revokedUpdate.pillar.state.enforcements[0].status, "revoked");
+
+const localeUpdate = update(defaultPillar, { type: "set-locale", locale: "he" });
+assert.ok(localeUpdate.ok);
+assert.equal(localeUpdate.code, "locale-updated");
+assert.equal(localeUpdate.pillar.locale, "he");
+assert.equal(defaultPillar.locale, "en", "set-locale must not mutate the input pillar");
+assert.equal(update(defaultPillar, { type: "set-locale", locale: "fr" }).code, "invalid-update");
+
+assert.equal(update(defaultPillar, null).code, "invalid-update");
+assert.equal(update(defaultPillar, {}).code, "invalid-update");
+assert.equal(update(defaultPillar, { type: "unknown" }).code, "invalid-update");
+assert.equal(update(defaultPillar, { type: "issue", request: issueRequest, now: baseTime, extra: 1 }).code, "invalid-update");
+assert.equal(update(defaultPillar, { type: "expire", now: -1 }).code, "invalid-update");
+assert.equal(update(null, { type: "expire" }).code, "invalid-pillar");
+assert.equal(update({ ...defaultPillar, version: 2 }, { type: "expire" }).code, "invalid-pillar");
+assert.equal(update({ ...defaultPillar, locale: "fr" }, { type: "expire" }).code, "invalid-pillar");
+assert.equal(update({ ...defaultPillar, state: { version: 1 } }, { type: "expire" }).code, "invalid-pillar");
+assert.equal(update({ ...defaultPillar, status: "disposed", state: null }, { type: "expire" }).code, "pillar-disposed");
+
+const badIssueUpdate = update(defaultPillar, { type: "issue", request: { ...issueRequest, durationMs: MS_PER_HOUR }, now: baseTime });
+assert.ok(!badIssueUpdate.ok);
+assert.equal(badIssueUpdate.code, "invalid-request");
+assert.deepEqual(badIssueUpdate.pillar, defaultPillar);
+const piiUpdate = update(defaultPillar, { type: "issue", request: { ...issueRequest, biometricData: "raw" }, now: baseTime });
+assert.equal(piiUpdate.code, "raw-pii-rejected");
+assert.deepEqual(piiUpdate.pillar, defaultPillar);
+
+const isolatedA = init();
+const isolatedB = init();
+const isolatedAUpdated = update(isolatedA, { type: "issue", request: issueRequest, now: baseTime });
+assert.equal(isolatedAUpdated.pillar.state.enforcements.length, 1);
+assert.equal(isolatedB.state.enforcements.length, 0, "instances must stay isolated");
+
+const disposal = dispose(defaultPillar);
+assert.ok(disposal.ok);
+assert.equal(disposal.code, "disposed");
+assert.equal(disposal.pillar.status, "disposed");
+assert.equal(disposal.pillar.state, null);
+assert.equal(defaultPillar.status, "ready", "dispose must not mutate the input pillar");
+assert.equal(defaultPillar.state.enforcements.length, 0);
+const secondDisposal = dispose(disposal.pillar);
+assert.ok(secondDisposal.ok);
+assert.equal(secondDisposal.code, "already-disposed");
+assert.equal(dispose(null).code, "invalid-pillar");
+assert.equal(dispose({ ...defaultPillar, version: 9 }).code, "invalid-pillar");
+const updateAfterDispose = update(disposal.pillar, { type: "expire", now: baseTime });
+assert.equal(updateAfterDispose.code, "pillar-disposed");
+assert.deepEqual(updateAfterDispose.pillar, disposal.pillar);
+
+console.log("Moderation pillar M1+M2+M3+M4 tests OK: manifest, progress, policy tiers, evidence summaries, enforcement records, appeals, moderation state validation, engine issuance, expiry, appeal decisions, revocation, queries, zone context tags, raw PII rejection, versioned state recovery, id/count limits, query bounds, en/he localization hooks, and the isolated init/update/dispose lifecycle adapter.");
