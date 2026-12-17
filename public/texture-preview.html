@@ -1,0 +1,212 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mul-Yon Procedural Texture Preview</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #171513;
+      --panel: #221f1c;
+      --ink: #f3ede3;
+      --muted: #c7b9a6;
+      --line: #4a4238;
+      --accent: #e2b56a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      background: linear-gradient(180deg, #1b1815, var(--bg));
+      color: var(--ink);
+      padding: 16px;
+    }
+    header {
+      max-width: 1100px;
+      margin: 0 auto 16px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: clamp(1.4rem, 4vw, 2rem);
+      line-height: 1.1;
+    }
+    p { margin: 0.25rem 0; color: var(--muted); line-height: 1.4; }
+    .note {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.03);
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    .grid {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 12px;
+      min-width: 0;
+    }
+    .card h2 {
+      margin: 0 0 4px;
+      font-size: 1.05rem;
+      color: var(--accent);
+    }
+    .meta {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 10px;
+      word-break: break-word;
+    }
+    .previews {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+    figure { margin: 0; min-width: 0; }
+    figcaption {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    canvas, .tile {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 1px solid #5a5044;
+      background: #111;
+      image-rendering: auto;
+      border-radius: 2px;
+    }
+    .tile {
+      aspect-ratio: 1 / 1;
+      background-repeat: repeat;
+      background-size: 50% 50%; /* 2x2 */
+      background-position: 0 0;
+    }
+    .error {
+      color: #ffb0a8;
+      font-size: 0.9rem;
+      padding: 8px;
+      border: 1px solid #7a3a33;
+      background: #2a1715;
+      border-radius: 6px;
+    }
+    footer {
+      max-width: 1100px;
+      margin: 18px auto 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+    @media (max-width: 560px) {
+      body { padding: 10px; }
+      .previews { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Procedural Texture Preview</h1>
+    <p>Standalone first-party Canvas textures for Mul-Yon (Brooklyn stylized realism). No external assets.</p>
+    <p class="note">Each card shows the generated texture (POT size) and a <strong>2×2 tiled preview</strong> to spot seams. This page is intentionally not linked from <code>index.html</code>.</p>
+  </header>
+
+  <main id="gallery" class="grid" aria-label="Procedural texture gallery"></main>
+
+  <footer id="status">Loading textures…</footer>
+
+  <script type="module">
+    import {
+      PROCEDURAL_TEXTURE_RECIPES,
+      createCanvasTexture,
+      getTextureCacheKey,
+      validateAllProceduralTextureRecipes
+    } from "./src/procedural-textures.js";
+
+    const gallery = document.getElementById("gallery");
+    const status = document.getElementById("status");
+
+    function makeCard(recipe, variant) {
+      const card = document.createElement("article");
+      card.className = "card";
+
+      const title = document.createElement("h2");
+      title.textContent = recipe.label + (recipe.variants.length > 1 ? ` — ${variant}` : "");
+      card.appendChild(title);
+
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      card.appendChild(meta);
+
+      const previews = document.createElement("div");
+      previews.className = "previews";
+      card.appendChild(previews);
+
+      const fig1 = document.createElement("figure");
+      const cap1 = document.createElement("figcaption");
+      cap1.textContent = "Source texture";
+      fig1.appendChild(cap1);
+
+      const fig2 = document.createElement("figure");
+      const cap2 = document.createElement("figcaption");
+      cap2.textContent = "2×2 tiled preview (seam check)";
+      fig2.appendChild(cap2);
+
+      try {
+        const result = createCanvasTexture(recipe.key, { variant });
+        const canvas = result.canvas;
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", `${recipe.label} ${variant} texture ${result.width} by ${result.height}`);
+        fig1.appendChild(canvas);
+
+        const tile = document.createElement("div");
+        tile.className = "tile";
+        tile.style.backgroundImage = `url(${canvas.toDataURL("image/png")})`;
+        tile.setAttribute("role", "img");
+        tile.setAttribute("aria-label", `${recipe.label} ${variant} 2 by 2 tiled seam preview`);
+        fig2.appendChild(tile);
+
+        meta.textContent = `key=${result.key} variant=${result.variant} size=${result.width}×${result.height} seed=${result.seed} tileable=${result.tileable} cacheKey=${result.cacheKey}`;
+      } catch (err) {
+        const errBox = document.createElement("div");
+        errBox.className = "error";
+        errBox.textContent = `Render error: ${err && err.message ? err.message : String(err)}`;
+        fig1.appendChild(errBox);
+        meta.textContent = `key=${recipe.key} variant=${variant} (failed)`;
+      }
+
+      previews.appendChild(fig1);
+      previews.appendChild(fig2);
+      return card;
+    }
+
+    function render() {
+      const validation = validateAllProceduralTextureRecipes(PROCEDURAL_TEXTURE_RECIPES);
+      if (!validation.ok) {
+        status.textContent = "Recipe validation errors: " + validation.errors.join("; ");
+        status.className = "error";
+        return;
+      }
+
+      const entries = [];
+      for (const recipe of PROCEDURAL_TEXTURE_RECIPES) {
+        for (const variant of recipe.variants) {
+          gallery.appendChild(makeCard(recipe, variant));
+          entries.push(`${recipe.key}:${variant}`);
+        }
+      }
+      status.textContent = `Rendered ${entries.length} texture variants (${PROCEDURAL_TEXTURE_RECIPES.length} recipes). Keys: ${PROCEDURAL_TEXTURE_RECIPES.map(r => r.key).join(", ")}.`;
+    }
+
+    render();
+  </script>
+</body>
+</html>
