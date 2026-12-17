@@ -27,6 +27,7 @@
 | `public/src/avatar-builder.js` | Pure Logic | Unrestricted expressive avatar schema: realistic presets, declarative trait (horns/tail/fangs/etc.) and accessory catalogs, bounded body/face/palette validation, strict unknown-field rejection, detached parse/serialize. |
 | `public/src/storefront.js` | Pure Logic | Phygital storefront catalog (merchant, product, stock, weight, delivery class) and physical-delivery order bridge that creates inert `purchase` proposals via `companion-proposals.js`, with address validation and preview support. |
 | `public/src/map-provider.js` | Pure Logic | Pluggable real-world map-provider contract: descriptor/capability validation, subpath-safe tile URL rules, offline procedural fallback, geo-anchor tangent-plane meters, and XYZ slippy tile math. No network or rendering. |
+| `public/src/spatial-descriptions.js` | Pure Logic | Bilingual (English/Hebrew) LTR/RTL spatial screen-reader text for storefronts and avatars, with bidi isolation, Hebrew trait/accessory labels, direction metadata, and bounded validation. |
 | `public/worlds/registry.json` | World Data | Sharded root index (`version: 1`) of realm manifests plus backward-compatible aliases (`mulyon`, `greenpoint-1984`). |
 | `public/worlds/era/1980s/manifest.json` | World Data | Era realm manifest (`era:1980s`) registering Brooklyn world ids, relative paths, `realmType`, `parentId`, venue slots, and venue/entity bundles. |
 | `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` | World Data | Fictional Brooklyn / Atlantic Avenue (Oct 1984): 8 buildings, 8 walk-in interiors, 4 patrolling NPCs, 2 benches, dog Benny, newspaper, portal to Greenpoint. |
@@ -42,6 +43,7 @@
 | `tests/avatar-builder.test.mjs` | Tests | Node tests for `avatar-builder.js`: preset validity, unrestricted build × trait × accessory composition, strict schema/bounds rejection, immutability, and parse/serialize detachment. |
 | `tests/storefront.test.mjs` | Tests | Node tests for `storefront.js`: catalog schema/lookup/serialization, delivery-address validation, stock limits, order-proposal creation, and canonical ledger confirmation. |
 | `tests/map-provider.test.mjs` | Tests | Node tests for `map-provider.js`: geo anchors, local meter conversion, XYZ tile math, provider validation, offline fallback, and detached adapters. |
+| `tests/spatial-descriptions.test.mjs` | Tests | Node tests for `spatial-descriptions.js`: bilingual storefront/avatar text, RTL/LTR metadata, bidi isolation, Hebrew trait/accessory labels, and input validation. |
 | `public/src/core/`, `public/src/pillars/` | Architecture | Scaffolded shared-primitive core and self-contained pillar roots; each pillar owns `pillar.json`, isolated state, unit tests, and an `init`/`update`/`dispose` lifecycle adapter. |
 | `AGENTS.md` / `ARCHITECTURE.md` / `.agent/rules/project-rules.md` | Docs / Rules | Persistent agent architecture rules, repo map, and session continuity instructions. |
 | `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–660), and authoritative JSON status/history. |
@@ -69,6 +71,9 @@
 - **Expressive avatar schema (`public/src/avatar-builder.js`):**
   - Schema shape: `{ version: 1, avatarId, displayName, body: { heightMeters, build, skinTone, eyeColor, hair }, face: { faceShape, eyeShape, browShape, noseShape, mouthShape }, traits: [{ traitId, variantId, color, scale }], accessories: [{ accessoryId, slot, color }] }`.
   - Traits and accessories come from fixed declarative catalogs (horns, tail, fangs, ears, wings, claws, scales, antlers, fins, whiskers; glasses, earrings, necklace, beanie, scarf, bag). Validation enforces structure, ranges, and uniqueness but never restricts identity combinations. Presets remain plain data; no executable content is loaded.
+- **Spatial descriptions (`public/src/spatial-descriptions.js`):**
+  - Builds bounded English/Hebrew text for storefronts and avatars and returns `{ ok, kind, language, direction, text, errors }`, with `direction` explicitly `ltr` or `rtl`.
+  - Embedded display names are wrapped in Unicode bidi isolates. Avatar descriptions reuse the validated avatar schema and render every trait/accessory with a slot phrase ("horns on the head", "קרניים על הראש"). DOM live-region wiring stays in the browser shell.
 - **Pillar plugin contract (`public/src/pillars/<domain>/`):**
   - Every new functional pillar or product vision (arcade, education, multiplayer, home editor, spatial audio, and future domains) is a self-contained plugin folder with a declarative `pillar.json` manifest, isolated state, unit tests, and a uniform lifecycle adapter exporting `init`, `update`, and `dispose`.
   - `app.js` only mounts, updates, and disposes pillars through that lifecycle contract. A pillar never imports a sibling pillar; shared engine primitives live in `public/src/core/`. Existing top-level modules (`patrol.js`, `companion*.js`, `media-*.js`, `iris-verifier.js`, `avatar-builder.js`, `world-renderer.js`, `app.js`) stay in place while the pillar tree grows.
@@ -90,9 +95,10 @@
 - **Rolling Backlog Phase 632 (Expressive avatars):** pure `public/src/avatar-builder.js` defines the unrestricted avatar schema with four declarative presets, trait/accessory catalogs (including horns, tail, and fangs), bounded body/face/palette validation, strict unknown-field rejection, and detached parse/serialize, tested in `tests/avatar-builder.test.mjs`.
 - **Rolling Backlog Phase 633 (Phygital storefront bridge):** pure `public/src/storefront.js` validates merchant storefronts, products, stock, physical delivery metadata, and delivery addresses, then creates inert purchase proposals through `companion-proposals.js`; `tests/storefront.test.mjs` covers catalog bounds, lookup, parse/serialize, stock limits, explicit confirmation, and canonical ledger application.
 - **Rolling Backlog Phase 634 (Map provider contract):** pure `public/src/map-provider.js` validates pluggable map-provider descriptors and capabilities, enforces subpath-safe tile URLs without secrets, resolves an always-available offline procedural default, converts geo anchors to local tangent-plane meters and back, and maps latitude/longitude to bounded XYZ slippy tiles, tested in `tests/map-provider.test.mjs`.
+- **Rolling Backlog Phase 635 (Spatial descriptions):** pure `public/src/spatial-descriptions.js` builds bilingual English/Hebrew LTR/RTL screen-reader text for storefronts and validated avatars, isolates embedded names for bidi safety, and maps every avatar trait/accessory to a Hebrew label and slot phrase, tested in `tests/spatial-descriptions.test.mjs`.
 
 ## 4. Immediate Next Tasks
-1. **Rolling Backlog Phase 635 (`README.md`):** Add pure bilingual (HE/EN) RTL/LTR spatial screen-reader descriptions for storefronts and avatars (`public/src/spatial-descriptions.js`) with unit tests.
+1. **Rolling Backlog Phase 636 (`README.md`):** Add the pure user profile and account session state store (`public/src/account-store.js`) linking `iris-verifier.js` and `avatar-builder.js`, with zero DOM or network access, plus unit tests.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
@@ -127,7 +133,7 @@ Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them.
 | 1 | Playable 1980s Arcade Room (Snake + original rights-cleared Maze-Chase) | Arcade data in `public/worlds/**/*.json`, cabinets/screens in `public/src/world-renderer.js`, input handoff in `public/src/app.js`, crowd avoidance in `public/src/patrol.js` | Arcade roadmap phases 100–149 |
 | 2 | Continuous town squares & curved streets | Geometry/labels in `public/src/world-renderer.js`, collision in `public/src/app.js`, routing in `public/src/patrol.js` | Portal/world registry phases 21–50 |
 | 3 | Physical object interaction | Prop metadata in world JSON, picking/highlight in `public/src/world-renderer.js`, input/collision in `public/src/app.js` | Interior and furniture data |
-| 4 | 3D facial mesh & expressive avatars | Planned `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, planned `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 — avatar schema logic ready `[Logic ready — 3D/shell wiring remaining (Phase 632)]` |
+| 4 | 3D facial mesh & expressive avatars | Planned `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, planned `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 — avatar schema and bilingual spatial text logic ready; 3D rendering remains |
 | 5 | Live synchronized theater screen | `public/src/media-session.js`, screening-room world data, venue wiring in `public/src/app.js`, later server playback sync | Phases 629–630 and 660 |
 | 6 | Phygital storefront checkout bridge | Planned `public/src/storefront.js` (633) and `public/src/storefront-shipping.js` (637), `public/src/companion-proposals.js`, review UI in `public/src/companion-ui.js` | Phases 633, 637, and the proposals pipeline — catalog/proposal logic ready `[Logic ready — 3D/shell wiring remaining (Phase 633)]` |
 | 7 | WebXR ready shell | Session entry in `public/src/app.js`, stereo camera/rendering in `public/src/world-renderer.js`, semantic input adapter | Renderer and input phases 5–13 |
