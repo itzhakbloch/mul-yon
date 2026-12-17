@@ -25,8 +25,9 @@ body { min-width: 320px; }
 .topbar, .bottombar { position: absolute; z-index: 2; left: 0; width: 100%; display: flex; align-items: center; }
 .topbar { top: 0; height: 78px; padding: 0 5.2vw; border-bottom: 1px solid #ffffff12; background: linear-gradient(#111219e8, #11121900); }
 .brand { display: flex; align-items: center; gap: 10px; color: #e8f0f3; font-size: 13px; font-weight: 700; letter-spacing: .18em; text-decoration: none; }
-.brand-mark { display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid #83d8c0aa; border-radius: 50%; color: #91e2c7; font-size: 14px; letter-spacing: 0; }
-.brand-dot { color: #91e2c7; }
+.brand-mark { display: block; width: 32px; height: 32px; flex: 0 0 auto; transition: filter .25s ease, transform .25s ease; }
+.brand:hover .brand-mark, .brand:focus-visible .brand-mark { filter: drop-shadow(0 0 7px #7ee0c666) brightness(1.08); transform: scale(1.03); }
+.brand-dot { color: #7ee0c6; }
 .world-label { position: absolute; left: 50%; display: grid; gap: 4px; max-width: clamp(180px, 34vw, 400px); transform: translateX(-50%); text-align: center; }
 .eyebrow { color: #83a3ad; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .19em; }
 .world-label strong { color: #edf5f4; font-size: 12px; font-weight: 500; letter-spacing: .025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -45,7 +46,7 @@ body { min-width: 320px; }
 .welcome-card button { pointer-events: auto; border: 1px solid #9de3d0; border-radius: 3px; padding: 12px 16px; background: #9de3d0; color: #0c201e; font: 600 11px "DM Sans", sans-serif; cursor: pointer; transition: background .2s, color .2s; }
 .welcome-card button:hover { background: transparent; color: #b7eee0; }
 .welcome-card button span { margin-left: 17px; font-size: 14px; }
-.control-hint { position: absolute; right: 5.2vw; bottom: 82px; display: grid; gap: 10px; color: #91a6ac; font-size: 10px; }
+.control-hint { position: absolute; right: 5.2vw; bottom: 82px; display: grid; gap: 10px; padding: 12px 14px; border: 1px solid #ffffff1c; border-radius: 8px; color: #b6c8cc; font-size: 10px; background: rgba(10, 16, 21, .6); box-shadow: 0 8px 24px #0000002e; backdrop-filter: blur(7px); -webkit-backdrop-filter: blur(7px); }
 .control-hint > span { display: flex; align-items: center; gap: 8px; }
 .control-hint > span[hidden] { display: none; }
 kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; border: 1px solid #ffffff26; border-radius: 3px; padding: 0 5px; color: #d3e2e1; font: 9px "DM Mono", Consolas, monospace; }
@@ -67,7 +68,7 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .paper-story strong { display: block; margin-bottom: 5px; font-size: 15px; }
 .paper-fiction-note { margin: 20px 0 0; border-top: 1px solid #9a8d75; padding-top: 9px; color: #675e4d; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
 .world-labels { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
-.street-sign { position: absolute; min-width: 80px; max-width: 145px; border: 1px solid #ffffff55; padding: 4px 7px; transform: translate(-50%, -50%); color: #fff3d4; background: #231d19d9; box-shadow: 0 2px 8px #0008; text-align: center; font: 700 9px "DM Mono", Consolas, monospace; letter-spacing: .05em; text-transform: uppercase; white-space: normal; }
+.street-sign { position: absolute; min-width: 80px; max-width: 145px; border: 1px solid #ffffff55; padding: 4px 7px; transform: translate(-50%, -50%); color: #fff3d4; background: #231d19d9; box-shadow: 0 2px 8px #0008; text-align: center; font: 700 9px "DM Mono", Consolas, monospace; letter-spacing: .05em; text-transform: uppercase; white-space: pre-line; }
 .interaction-message { position: absolute; z-index: 3; left: 50%; bottom: 132px; padding: 8px 12px; transform: translateX(-50%); background: #151519e8; color: #f0dfb8; font: 10px "DM Mono", Consolas, monospace; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .interaction-message.is-visible { opacity: 1; }
 .crosshair { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #a8e7d5; opacity: 0; transition: opacity .2s; pointer-events: none; }
@@ -80,6 +81,7 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
 .companion-button { position: absolute; z-index: 2; bottom: 124px; left: 5.2vw; border: 1px solid #83d8c0aa; border-radius: 3px; padding: 10px 12px; background: #152521dc; color: #b7eee0; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .08em; cursor: pointer; transition: background .2s, color .2s; }
+.world-shell:not(.is-playing) .companion-button { display: none; }
 .companion-button:hover, .companion-button[aria-expanded="true"] { background: #83d8c0; color: #0c201e; }
 .companion-button kbd { margin-left: 9px; color: inherit; }
 
