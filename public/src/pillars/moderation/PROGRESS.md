@@ -55,6 +55,16 @@ Transparent, proportional timed moderation with stated reasons, evidence summari
 - Kept M2 aliases (`issueIncident`, `processExpiry`) intact. **Canonical name recommendation for M4/pre-merge review:** keep `issueEnforcement` and `expireDue` as the canonical API and treat `issueIncident` / `processExpiry` as documented domain aliases to deprecate once callers migrate.
 - Extended `tests/pillar-moderation.test.mjs` with M3 coverage: round-trip and detached parse/serialize, recovery from corrupt/wrong-version/incomplete/PII payloads, custom fallback policy, serialize rejection, zero timestamps, maximum id serials and exhaustion, exact record-count caps, revoked/overturned appeal targets, query bounds/detachment, alias stability, and en/he localization labels.
 
+### M4 — `index.js` init/update/dispose lifecycle adapter + comprehensive tests
+
+- Added `public/src/pillars/moderation/index.js` (pure, DOM-free, no sibling-pillar imports):
+  - Instance shape `{ id: "moderation", version: 1, status: "ready" | "disposed", locale: "en" | "he", state }` with `MODERATION_PILLAR_ID`, `MODERATION_PILLAR_VERSION`, and `MODERATION_PILLAR_STATUSES` exports.
+  - `init(options)` accepts `{ policy?, state?, locale? }` (unknown keys rejected), clones policy/state inputs, validates a supplied state, defaults to `createDefaultModerationPolicy()` + a fresh state, and throws on invalid options (same factory convention as `createModerationState`). `policy` and `state` are mutually exclusive because the state carries its own policy.
+  - `update(pillar, event)` supports `issue`, `file-appeal`, `decide-appeal`, `revoke`, `expire`, and `set-locale` events with per-event allowed-key checks, `now` bounds, and engine-style results. It never mutates the input pillar: success returns a new pillar with the next state, failure returns the unchanged pillar.
+  - `dispose(pillar)` clears the isolated state (`state: null`), marks the instance `disposed`, is idempotent (`already-disposed`), and never mutates the input pillar.
+  - `getModerationPillarLocale(pillar)` exposes the presentation-only locale adapter (including RTL direction) for UI layers.
+- Extended `tests/pillar-moderation.test.mjs` with M4 coverage: manifest entry/lifecycle/status, deterministic and isolated `init`, policy/state seeding and detachment, locale adapters, invalid `init` options, every `update` event, immutability and isolation, invalid/unknown events, engine-error propagation, raw-PII rejection through the adapter, disposal teardown/idempotency, and post-dispose updates.
+
 ## Key Decisions
 
 - **No opaque shadowbans:** every enforcement requires a `publicReason` (minimum 10 printable characters), a structured evidence summary, and a machine-readable `reasonCode` that later localization hooks can map.
@@ -67,7 +77,9 @@ Transparent, proportional timed moderation with stated reasons, evidence summari
 - **Recovery is fail-closed:** `parseModerationState` returns a fresh, detached default state instead of partially trusting corrupt, wrong-version, incomplete, or PII-bearing payloads; `serializeModerationState` refuses to write invalid state.
 - **Localization is presentation-only:** canonical reason codes and zone tags stay in records/state; `locale.js` maps them to display labels with an RTL/LTR direction hint and no external dependencies.
 - **The id space is bounded:** `next*Number` may reach the maximum serial + 1 (exhausted) but never beyond; the engine refuses issuance once the 12-digit id space is exhausted.
-- **M2 aliases are provisional:** `issueIncident` and `processExpiry` remain intact. Canonical-name recommendation for the M4/pre-merge review: keep `issueEnforcement` and `expireDue` as the canonical API and deprecate the aliases once callers migrate.
+- **Lifecycle state is isolated and immutable:** the adapter keeps only in-memory pillar state, clones everything crossing its boundary, and `update`/`dispose` return new instances instead of mutating their input.
+- **Disposal is explicit teardown:** `dispose` clears the moderation state, keeps the locale for diagnostics, and is idempotent so repeated harness teardown is safe.
+- **M2 aliases are retained after review:** canonical API stays `issueEnforcement` / `expireDue`; `issueIncident` / `processExpiry` are kept as documented domain synonyms because removing them would break the already-committed M2 surface without any functional benefit.
 
 ## Test Result
 
@@ -75,12 +87,10 @@ Transparent, proportional timed moderation with stated reasons, evidence summari
 - `node --check public/src/pillars/moderation/schema.js` — passing.
 - `node --check public/src/pillars/moderation/engine.js` — passing.
 - `node --check public/src/pillars/moderation/locale.js` — passing.
+- `node --check public/src/pillars/moderation/index.js` — passing.
 - `node --test tests/*.test.mjs` — passing (10/10 test files).
 - `git diff --check` — clean.
 
-## Exact Next Step (M4 — Full init/update/dispose lifecycle adapter + comprehensive unit tests)
+## Pillar Status
 
-1. Add `index.js` implementing the uniform pillar lifecycle (`init`, `update`, `dispose`) declared in `pillar.json`, with isolated in-memory state only (no DOM or storage coupling).
-2. Keep `schema.js` / `engine.js` / `locale.js` pure and call them from the adapter; no pillar internals in `app.js`.
-3. Extend `tests/pillar-moderation.test.mjs` with lifecycle tests (init defaults, update transitions, dispose teardown, idempotency, invalid inputs).
-4. Do the pre-merge canonical-name review of the M2 aliases (`issueIncident`, `processExpiry`).
+All four milestones (M1–M4) are complete: schemas/validators, pure state machine, recovery/limits/localization, and the isolated lifecycle adapter. The pillar is ready for pre-merge review on `pillar/moderation`; no further milestone is queued. Track B items in `README.md` / `STATUS.json` are intentionally untouched from this lane.
