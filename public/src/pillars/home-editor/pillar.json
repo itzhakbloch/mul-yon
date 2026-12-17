@@ -1,0 +1,41 @@
+{
+  "id": "home-editor",
+  "name": "Personal Spaces, Placement Collision & Undo/Redo Engine",
+  "version": 1,
+  "description": "Modular personal-space editing from safe validated definitions, with placement collision checks and undo/redo history.",
+  "folder": "public/src/pillars/home-editor",
+  "entry": "index.js",
+  "schemaModule": "schema.js",
+  "tests": "tests/pillar-home-editor.test.mjs",
+  "lifecycle": {
+    "adapter": "index.js",
+    "exports": ["init", "update", "dispose"]
+  },
+  "state": {
+    "isolated": true,
+    "schemaVersion": 1
+  },
+  "status": "in-progress",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "pillar.json + PROGRESS.md + core schemas/validators",
+      "status": "completed"
+    },
+    {
+      "id": "M2",
+      "title": "Primary pure logic/state machines",
+      "status": "pending"
+    },
+    {
+      "id": "M3",
+      "title": "Edge cases, recovery, limits, localization hooks",
+      "status": "pending"
+    },
+    {
+      "id": "M4",
+      "title": "Full init/update/dispose lifecycle adapter + comprehensive unit tests",
+      "status": "pending"
+    }
+  ]
+}
