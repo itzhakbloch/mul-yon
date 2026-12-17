@@ -1,0 +1,619 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  APPEAL_OUTCOMES,
+  APPEAL_STATUSES,
+  DEFAULT_APPEAL_WINDOW_MS,
+  EVIDENCE_SOURCES,
+  ENFORCEMENT_STATUSES,
+  MAX_APPEAL_RECORDS,
+  MAX_ENFORCEMENT_RECORDS,
+  MAX_EVIDENCE_REFERENCES,
+  MAX_SUSPENSION_MS,
+  MAX_TEMPORARY_HOLD_MS,
+  MIN_APPEAL_WINDOW_MS,
+  MIN_SUSPENSION_MS,
+  MIN_TEMPORARY_HOLD_MS,
+  MODERATION_ACTIONS,
+  MODERATION_SCHEMA_VERSION,
+  MS_PER_DAY,
+  MS_PER_HOUR,
+  MS_PER_MINUTE,
+  REASON_CODES,
+  SEVERITY_LEVELS,
+  createDefaultModerationPolicy,
+  createModerationState,
+  validateAppeal,
+  validateEnforcementRecord,
+  validateEvidenceSummary,
+  validateModerationPolicy,
+  validateModerationState
+} from "../public/src/pillars/moderation/schema.js";
+
+const clone = value => structuredClone(value);
+
+function assertError(errors, fragment, label = "validation") {
+  assert.ok(Array.isArray(errors), `${label}: expected an error array`);
+  assert.ok(
+    errors.some(error => error.includes(fragment)),
+    `${label}: expected an error containing "${fragment}", got: ${errors.join(" | ") || "(none)"}`
+  );
+}
+
+// ---- Manifest & progress docs ----
+const manifest = JSON.parse(
+  readFileSync(new URL("../public/src/pillars/moderation/pillar.json", import.meta.url), "utf8")
+);
+assert.equal(manifest.id, "moderation");
+assert.equal(manifest.version, 1);
+assert.equal(manifest.folder, "public/src/pillars/moderation");
+assert.equal(manifest.schemaModule, "schema.js");
+assert.equal(manifest.tests, "tests/pillar-moderation.test.mjs");
+assert.deepEqual(manifest.lifecycle.exports, ["init", "update", "dispose"]);
+assert.equal(manifest.state.isolated, true);
+assert.equal(manifest.state.schemaVersion, MODERATION_SCHEMA_VERSION);
+assert.equal(manifest.status, "in-progress");
+assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
+assert.equal(manifest.milestones.find(milestone => milestone.id === "M1").status, "completed");
+
+const progress = readFileSync(
+  new URL("../public/src/pillars/moderation/PROGRESS.md", import.meta.url),
+  "utf8"
+);
+assert.ok(progress.includes("M1"));
+assert.ok(progress.includes("M2"));
+
+// ---- Constants ----
+assert.equal(MODERATION_SCHEMA_VERSION, 1);
+assert.equal(DEFAULT_APPEAL_WINDOW_MS, 14 * MS_PER_DAY);
+assert.ok(MIN_TEMPORARY_HOLD_MS < MAX_TEMPORARY_HOLD_MS);
+assert.ok(MIN_SUSPENSION_MS < MAX_SUSPENSION_MS);
+assert.ok(MIN_APPEAL_WINDOW_MS < DEFAULT_APPEAL_WINDOW_MS);
+assert.deepEqual([...MODERATION_ACTIONS], ["warning", "temporary-hold", "suspension"]);
+assert.deepEqual([...SEVERITY_LEVELS], ["minor", "moderate", "severe"]);
+assert.deepEqual([...APPEAL_OUTCOMES], ["upheld", "reduced", "overturned"]);
+assert.ok(REASON_CODES.includes("harassment"));
+assert.ok(EVIDENCE_SOURCES.includes("player-report"));
+assert.ok(ENFORCEMENT_STATUSES.includes("expired"));
+assert.ok(APPEAL_STATUSES.includes("pending"));
+assert.ok(Object.isFrozen(MODERATION_ACTIONS));
+assert.ok(Object.isFrozen(REASON_CODES));
+
+// ---- Default policy ----
+const defaultPolicy = createDefaultModerationPolicy();
+assert.deepEqual(validateModerationPolicy(defaultPolicy), []);
+assert.equal(defaultPolicy.tiers.length, 3);
+assert.deepEqual(defaultPolicy.tiers.map(tier => tier.severity), ["minor", "moderate", "severe"]);
+assert.equal(defaultPolicy.temporaryHoldMaxDurationMs, MAX_TEMPORARY_HOLD_MS);
+assert.equal(defaultPolicy.appealWindowMs, DEFAULT_APPEAL_WINDOW_MS);
+
+const mutatedDefault = createDefaultModerationPolicy();
+mutatedDefault.tiers[0].maxDurationMs = 2 * MS_PER_DAY;
+assert.equal(createDefaultModerationPolicy().tiers[0].maxDurationMs, 3 * MS_PER_DAY, "default policy factory must return fresh objects");
+
+// ---- Policy validation ----
+assertError(validateModerationPolicy(null), "expected a plain object");
+assertError(validateModerationPolicy([]), "expected a plain object");
+
+const badPolicyVersion = createDefaultModerationPolicy();
+badPolicyVersion.version = 2;
+assertError(validateModerationPolicy(badPolicyVersion), "policy.version");
+
+const unknownPolicyField = createDefaultModerationPolicy();
+unknownPolicyField.extra = true;
+assertError(validateModerationPolicy(unknownPolicyField), "policy.extra: unknown field");
+
+const missingPolicyField = createDefaultModerationPolicy();
+delete missingPolicyField.appealWindowMs;
+assertError(validateModerationPolicy(missingPolicyField), "policy.appealWindowMs: missing field");
+
+const shortTiers = createDefaultModerationPolicy();
+shortTiers.tiers.pop();
+assertError(validateModerationPolicy(shortTiers), "expected exactly 3 tiers");
+
+const nonArrayTiers = createDefaultModerationPolicy();
+nonArrayTiers.tiers = "minor";
+assertError(validateModerationPolicy(nonArrayTiers), "policy.tiers: expected an array");
+
+const wrongTierOrder = createDefaultModerationPolicy();
+wrongTierOrder.tiers.reverse();
+assertError(validateModerationPolicy(wrongTierOrder), "ascending severity order");
+
+const nonObjectTier = createDefaultModerationPolicy();
+nonObjectTier.tiers[1] = null;
+assertError(validateModerationPolicy(nonObjectTier), "policy.tiers[1]: expected a plain object");
+
+const unknownTierField = createDefaultModerationPolicy();
+unknownTierField.tiers[0].extra = true;
+assertError(validateModerationPolicy(unknownTierField), "policy.tiers[0].extra: unknown field");
+
+const tierTooShort = createDefaultModerationPolicy();
+tierTooShort.tiers[0].minDurationMs = MIN_SUSPENSION_MS - 1;
+assertError(validateModerationPolicy(tierTooShort), "policy.tiers[0].minDurationMs");
+
+const tierTooLong = createDefaultModerationPolicy();
+tierTooLong.tiers[2].maxDurationMs = MAX_SUSPENSION_MS + MS_PER_DAY;
+assertError(validateModerationPolicy(tierTooLong), "policy.tiers[2].maxDurationMs");
+
+const invertedTier = createDefaultModerationPolicy();
+invertedTier.tiers[0].minDurationMs = 2 * MS_PER_DAY;
+invertedTier.tiers[0].maxDurationMs = MS_PER_DAY;
+assertError(validateModerationPolicy(invertedTier), "must not be less than minDurationMs");
+
+const overlappingTiers = createDefaultModerationPolicy();
+overlappingTiers.tiers[0].maxDurationMs = 5 * MS_PER_DAY;
+assertError(validateModerationPolicy(overlappingTiers), "ordered and non-overlapping");
+
+const holdPolicyTooLong = createDefaultModerationPolicy();
+holdPolicyTooLong.temporaryHoldMaxDurationMs = MAX_TEMPORARY_HOLD_MS + MS_PER_HOUR;
+assertError(validateModerationPolicy(holdPolicyTooLong), "policy.temporaryHoldMaxDurationMs");
+
+const holdPolicyTooShort = createDefaultModerationPolicy();
+holdPolicyTooShort.temporaryHoldMaxDurationMs = MIN_TEMPORARY_HOLD_MS - 1;
+assertError(validateModerationPolicy(holdPolicyTooShort), "policy.temporaryHoldMaxDurationMs");
+
+const narrowAppealWindow = createDefaultModerationPolicy();
+narrowAppealWindow.appealWindowMs = MIN_APPEAL_WINDOW_MS - 1;
+assertError(validateModerationPolicy(narrowAppealWindow), "policy.appealWindowMs");
+
+const longAppealWindow = createDefaultModerationPolicy();
+longAppealWindow.appealWindowMs = 91 * MS_PER_DAY;
+assertError(validateModerationPolicy(longAppealWindow), "policy.appealWindowMs");
+
+const customPolicy = createDefaultModerationPolicy();
+customPolicy.tiers = [
+  { severity: "minor", minDurationMs: MS_PER_HOUR, maxDurationMs: 2 * MS_PER_HOUR },
+  { severity: "moderate", minDurationMs: 2 * MS_PER_HOUR, maxDurationMs: 4 * MS_PER_HOUR },
+  { severity: "severe", minDurationMs: 4 * MS_PER_HOUR, maxDurationMs: 6 * MS_PER_HOUR }
+];
+assert.deepEqual(validateModerationPolicy(customPolicy), []);
+
+const narrowHoldPolicy = createDefaultModerationPolicy();
+narrowHoldPolicy.temporaryHoldMaxDurationMs = 2 * MS_PER_HOUR;
+assert.deepEqual(validateModerationPolicy(narrowHoldPolicy), []);
+
+// ---- Fixtures ----
+const baseTime = 100 * MS_PER_DAY;
+const baseEvidence = {
+  summary: "Chat transcript shows repeated targeted insults over three minutes.",
+  observedAtMs: baseTime - 5 * MS_PER_MINUTE,
+  source: "player-report",
+  referenceIds: ["report-0007", "chat-log-12"]
+};
+
+function makeEnforcement(overrides = {}) {
+  const durationMs = "durationMs" in overrides ? overrides.durationMs : 2 * MS_PER_DAY;
+  return {
+    version: MODERATION_SCHEMA_VERSION,
+    enforcementId: "enf-0001",
+    targetAccountId: "acct-0001",
+    action: "suspension",
+    severity: "minor",
+    reasonCode: "harassment",
+    publicReason: "Targeted harassment of another player in public chat.",
+    evidence: clone(baseEvidence),
+    issuedBy: "moderator-0001",
+    issuedAtMs: baseTime,
+    durationMs,
+    expiresAtMs: "expiresAtMs" in overrides ? overrides.expiresAtMs : baseTime + durationMs,
+    status: "active",
+    resolvedAtMs: null,
+    ...overrides
+  };
+}
+
+function makeAppeal(overrides = {}) {
+  return {
+    version: MODERATION_SCHEMA_VERSION,
+    appealId: "app-0001",
+    enforcementId: "enf-0001",
+    targetAccountId: "acct-0001",
+    statement: "I believe this was a misunderstanding; here is the surrounding context.",
+    submittedAtMs: baseTime + MS_PER_DAY,
+    status: "pending",
+    decision: null,
+    ...overrides
+  };
+}
+
+function makeDecision(overrides = {}) {
+  return {
+    outcome: "upheld",
+    decidedBy: "moderator-0002",
+    decidedAtMs: baseTime + MS_PER_DAY + MS_PER_HOUR,
+    summary: "Reviewed the chat logs and evidence summary carefully.",
+    adjustedDurationMs: null,
+    ...overrides
+  };
+}
+
+// ---- Evidence summaries ----
+assert.deepEqual(validateEvidenceSummary(baseEvidence), []);
+assertError(validateEvidenceSummary(null), "expected a plain object");
+assertError(validateEvidenceSummary({ ...clone(baseEvidence), summary: "too short" }), "evidence.summary");
+assertError(validateEvidenceSummary({ ...clone(baseEvidence), summary: "bad\u0007text with control character" }), "evidence.summary");
+assertError(validateEvidenceSummary({ ...clone(baseEvidence), source: "rumor" }), "evidence.source");
+assertError(validateEvidenceSummary({ ...clone(baseEvidence), observedAtMs: -1 }), "evidence.observedAtMs");
+assertError(validateEvidenceSummary({ ...clone(baseEvidence), referenceIds: "report-0007" }), "expected an array");
+
+const tooManyReferences = Array.from({ length: MAX_EVIDENCE_REFERENCES + 1 }, (_, index) => `ref-${index}`);
+assertError(
+  validateEvidenceSummary({ ...clone(baseEvidence), referenceIds: tooManyReferences }),
+  `at most ${MAX_EVIDENCE_REFERENCES} references`
+);
+assertError(
+  validateEvidenceSummary({ ...clone(baseEvidence), referenceIds: ["report-0007", "report-0007"] }),
+  "duplicate reference"
+);
+assertError(
+  validateEvidenceSummary({ ...clone(baseEvidence), referenceIds: ["https://example.com/log"] }),
+  "kebab-case identifier"
+);
+const unknownEvidenceField = clone(baseEvidence);
+unknownEvidenceField.extra = true;
+assertError(validateEvidenceSummary(unknownEvidenceField), "evidence.extra: unknown field");
+const missingEvidenceField = clone(baseEvidence);
+delete missingEvidenceField.source;
+assertError(validateEvidenceSummary(missingEvidenceField), "evidence.source: missing field");
+
+// ---- Enforcement records ----
+const validSuspension = makeEnforcement();
+const validSuspensionSnapshot = clone(validSuspension);
+assert.deepEqual(validateEnforcementRecord(validSuspension, defaultPolicy), []);
+assert.deepEqual(validSuspension, validSuspensionSnapshot, "validation must not mutate the record");
+
+const validWarning = makeEnforcement({ action: "warning", durationMs: 0, expiresAtMs: null });
+assert.deepEqual(validateEnforcementRecord(validWarning), []);
+
+const validHold = makeEnforcement({
+  action: "temporary-hold",
+  severity: "moderate",
+  durationMs: 6 * MS_PER_HOUR,
+  expiresAtMs: baseTime + 6 * MS_PER_HOUR
+});
+assert.deepEqual(validateEnforcementRecord(validHold), []);
+
+const expiredSuspension = makeEnforcement({ status: "expired", resolvedAtMs: baseTime + 2 * MS_PER_DAY });
+assert.deepEqual(validateEnforcementRecord(expiredSuspension), []);
+
+const revokedSuspension = makeEnforcement({ status: "revoked", resolvedAtMs: baseTime + MS_PER_HOUR });
+assert.deepEqual(validateEnforcementRecord(revokedSuspension), []);
+
+const overturnedSuspension = makeEnforcement({ status: "overturned", resolvedAtMs: baseTime + MS_PER_HOUR });
+assert.deepEqual(validateEnforcementRecord(overturnedSuspension), [], "standalone record validation leaves appeal checks to state validation");
+
+// Custom policy proportionality
+const shortSuspension = makeEnforcement({ durationMs: 2 * MS_PER_HOUR });
+assert.deepEqual(validateEnforcementRecord(shortSuspension, customPolicy), []);
+assertError(validateEnforcementRecord(shortSuspension), "minor suspensions must last");
+
+const threeHourHold = makeEnforcement({
+  action: "temporary-hold",
+  durationMs: 3 * MS_PER_HOUR,
+  expiresAtMs: baseTime + 3 * MS_PER_HOUR
+});
+assert.deepEqual(validateEnforcementRecord(threeHourHold, defaultPolicy), []);
+assertError(validateEnforcementRecord(threeHourHold, narrowHoldPolicy), "temporary holds must last");
+
+const invalidPolicyForRecord = { ...createDefaultModerationPolicy(), version: 9 };
+assertError(validateEnforcementRecord(validSuspension, invalidPolicyForRecord), "policy.version");
+
+// Enforcement rejections
+assertError(validateEnforcementRecord(null), "enforcement: expected a plain object");
+assertError(validateEnforcementRecord(makeEnforcement({ version: 2 })), "enforcement.version");
+assertError(validateEnforcementRecord(makeEnforcement({ enforcementId: "enf-1" })), "enforcement.enforcementId");
+assertError(validateEnforcementRecord(makeEnforcement({ targetAccountId: "acct-1" })), "enforcement.targetAccountId");
+assertError(validateEnforcementRecord(makeEnforcement({ action: "shadowban" })), "enforcement.action");
+assertError(validateEnforcementRecord(makeEnforcement({ severity: "extreme" })), "enforcement.severity");
+assertError(validateEnforcementRecord(makeEnforcement({ reasonCode: "vibes" })), "enforcement.reasonCode");
+assertError(validateEnforcementRecord(makeEnforcement({ issuedBy: "Moderator One" })), "enforcement.issuedBy");
+assertError(validateEnforcementRecord(makeEnforcement({ publicReason: "too short" })), "enforcement.publicReason");
+assertError(validateEnforcementRecord(makeEnforcement({ publicReason: "bad\u0000reason that breaks text" })), "enforcement.publicReason");
+assertError(validateEnforcementRecord(makeEnforcement({ issuedAtMs: -5 })), "enforcement.issuedAtMs");
+assertError(validateEnforcementRecord(makeEnforcement({ durationMs: -1, expiresAtMs: baseTime - 1 })), "enforcement.durationMs");
+assertError(validateEnforcementRecord(makeEnforcement({ expiresAtMs: baseTime + MS_PER_DAY })), "must equal issuedAtMs + durationMs");
+assertError(validateEnforcementRecord(makeEnforcement({ status: "hidden" })), "enforcement.status");
+assertError(validateEnforcementRecord(makeEnforcement({ resolvedAtMs: "later", status: "revoked" })), "enforcement.resolvedAtMs");
+assertError(validateEnforcementRecord(makeEnforcement({ status: "active", resolvedAtMs: baseTime })), "active enforcements must use null");
+assertError(validateEnforcementRecord(makeEnforcement({ status: "expired", resolvedAtMs: baseTime + MS_PER_DAY })), "expired enforcements resolve at expiresAtMs");
+assertError(validateEnforcementRecord(makeEnforcement({ status: "revoked", resolvedAtMs: baseTime - 1 })), "must not be before issuedAtMs");
+assertError(validateEnforcementRecord(makeEnforcement({ status: "revoked", resolvedAtMs: null })), "resolved enforcements must record a timestamp");
+
+// Proportionality bounds by tier
+assertError(validateEnforcementRecord(makeEnforcement({ durationMs: MS_PER_HOUR })), "minor suspensions must last");
+assertError(validateEnforcementRecord(makeEnforcement({ durationMs: 4 * MS_PER_DAY })), "minor suspensions must last");
+assertError(validateEnforcementRecord(makeEnforcement({ severity: "moderate", durationMs: 2 * MS_PER_DAY })), "moderate suspensions must last");
+assertError(validateEnforcementRecord(makeEnforcement({ severity: "severe", durationMs: 13 * MS_PER_DAY })), "severe suspensions must last");
+assertError(validateEnforcementRecord(makeEnforcement({ severity: "severe", durationMs: 91 * MS_PER_DAY })), "severe suspensions must last");
+const severeMax = makeEnforcement({ severity: "severe", durationMs: MAX_SUSPENSION_MS });
+assert.deepEqual(validateEnforcementRecord(severeMax), []);
+
+// Action-specific rules
+assertError(validateEnforcementRecord(makeEnforcement({ action: "warning", durationMs: MS_PER_HOUR, expiresAtMs: baseTime + MS_PER_HOUR })), "warnings must have zero duration");
+assertError(validateEnforcementRecord(makeEnforcement({ action: "warning", durationMs: 0, expiresAtMs: baseTime })), "warnings have no expiry");
+assertError(
+  validateEnforcementRecord(makeEnforcement({ action: "temporary-hold", durationMs: MAX_TEMPORARY_HOLD_MS + MS_PER_HOUR })),
+  "temporary holds must last"
+);
+assertError(
+  validateEnforcementRecord(makeEnforcement({ action: "temporary-hold", durationMs: MIN_TEMPORARY_HOLD_MS - 1 })),
+  "temporary holds must last"
+);
+const expiredWarning = makeEnforcement({
+  action: "warning",
+  durationMs: 0,
+  expiresAtMs: null,
+  status: "expired",
+  resolvedAtMs: baseTime + MS_PER_HOUR
+});
+assertError(validateEnforcementRecord(expiredWarning), "only timed enforcements can expire");
+
+// Evidence timing, unknown fields, missing fields
+const afterIssueEvidence = makeEnforcement();
+afterIssueEvidence.evidence.observedAtMs = baseTime + 1;
+assertError(validateEnforcementRecord(afterIssueEvidence), "evidence.observedAtMs: must not be after issuedAtMs");
+
+const unknownRecordField = makeEnforcement();
+unknownRecordField.extra = true;
+assertError(validateEnforcementRecord(unknownRecordField), "enforcement.extra: unknown field");
+const missingRecordField = makeEnforcement();
+delete missingRecordField.publicReason;
+assertError(validateEnforcementRecord(missingRecordField), "enforcement.publicReason: missing field");
+
+// ---- Appeals ----
+const pendingAppeal = makeAppeal();
+const pendingAppealSnapshot = clone(pendingAppeal);
+assert.deepEqual(validateAppeal(pendingAppeal), []);
+assert.deepEqual(pendingAppeal, pendingAppealSnapshot, "validation must not mutate the appeal");
+
+const upheldAppeal = makeAppeal({ status: "upheld", decision: makeDecision() });
+assert.deepEqual(validateAppeal(upheldAppeal), []);
+const overturnedAppeal = makeAppeal({ status: "overturned", decision: makeDecision({ outcome: "overturned" }) });
+assert.deepEqual(validateAppeal(overturnedAppeal), []);
+const reducedAppeal = makeAppeal({
+  status: "reduced",
+  decision: makeDecision({ outcome: "reduced", adjustedDurationMs: MS_PER_DAY })
+});
+assert.deepEqual(validateAppeal(reducedAppeal), []);
+
+assertError(validateAppeal(null), "appeal: expected a plain object");
+assertError(validateAppeal(makeAppeal({ version: 2 })), "appeal.version");
+assertError(validateAppeal(makeAppeal({ appealId: "app-1" })), "appeal.appealId");
+assertError(validateAppeal(makeAppeal({ enforcementId: "ebf-0001" })), "appeal.enforcementId");
+assertError(validateAppeal(makeAppeal({ targetAccountId: "acct-1" })), "appeal.targetAccountId");
+assertError(validateAppeal(makeAppeal({ statement: "too short" })), "appeal.statement");
+assertError(validateAppeal(makeAppeal({ submittedAtMs: -1 })), "appeal.submittedAtMs");
+assertError(validateAppeal(makeAppeal({ status: "ignored" })), "appeal.status");
+assertError(validateAppeal(makeAppeal({ decision: makeDecision() })), "pending appeals must use null");
+assertError(validateAppeal(makeAppeal({ status: "upheld", decision: null })), "decided appeals require a decision object");
+assertError(validateAppeal(makeAppeal({ status: "upheld", decision: null, extra: true })), "appeal.extra: unknown field");
+
+const mismatchedOutcome = makeAppeal({
+  status: "upheld",
+  decision: makeDecision({ outcome: "reduced", adjustedDurationMs: MS_PER_DAY })
+});
+assertError(validateAppeal(mismatchedOutcome), 'must match appeal status "upheld"');
+
+const badOutcome = makeAppeal({ status: "upheld", decision: makeDecision({ outcome: "pending" }) });
+assertError(validateAppeal(badOutcome), "appeal.decision.outcome");
+
+const earlyDecision = makeAppeal({ status: "upheld", decision: makeDecision({ decidedAtMs: baseTime }) });
+assertError(validateAppeal(earlyDecision), "must not be before submittedAtMs");
+
+assertError(
+  validateAppeal(makeAppeal({ status: "upheld", decision: makeDecision({ decidedBy: "Mod Two" }) })),
+  "appeal.decision.decidedBy"
+);
+assertError(
+  validateAppeal(makeAppeal({ status: "upheld", decision: makeDecision({ summary: "short" }) })),
+  "appeal.decision.summary"
+);
+assertError(
+  validateAppeal(makeAppeal({ status: "reduced", decision: makeDecision({ outcome: "reduced", adjustedDurationMs: null }) })),
+  "adjustedDurationMs: reduced appeals require"
+);
+assertError(
+  validateAppeal(makeAppeal({ status: "reduced", decision: makeDecision({ outcome: "reduced", adjustedDurationMs: 0 }) })),
+  "adjustedDurationMs: reduced appeals require"
+);
+assertError(
+  validateAppeal(makeAppeal({ status: "reduced", decision: makeDecision({ outcome: "reduced", adjustedDurationMs: MAX_SUSPENSION_MS + 1 }) })),
+  "adjustedDurationMs: reduced appeals require"
+);
+assertError(
+  validateAppeal(makeAppeal({ status: "upheld", decision: makeDecision({ adjustedDurationMs: MS_PER_DAY }) })),
+  "only reduced appeals may set a duration"
+);
+const unknownDecisionField = makeDecision();
+unknownDecisionField.extra = true;
+assertError(validateAppeal(makeAppeal({ status: "upheld", decision: unknownDecisionField })), "appeal.decision.extra: unknown field");
+const missingDecisionField = makeDecision();
+delete missingDecisionField.summary;
+assertError(validateAppeal(makeAppeal({ status: "upheld", decision: missingDecisionField })), "appeal.decision.summary: missing field");
+
+// ---- State container ----
+const emptyState = createModerationState();
+assert.deepEqual(emptyState, {
+  version: MODERATION_SCHEMA_VERSION,
+  policy: createDefaultModerationPolicy(),
+  nextEnforcementNumber: 1,
+  nextAppealNumber: 1,
+  enforcements: [],
+  appeals: []
+});
+assert.deepEqual(validateModerationState(emptyState), []);
+assert.throws(() => createModerationState({ version: 1 }), /Invalid moderation policy/);
+
+const mutableCustomPolicy = createDefaultModerationPolicy();
+const clonedPolicyState = createModerationState(mutableCustomPolicy);
+mutableCustomPolicy.appealWindowMs = MIN_APPEAL_WINDOW_MS;
+assert.equal(clonedPolicyState.policy.appealWindowMs, DEFAULT_APPEAL_WINDOW_MS, "state policy must be detached from caller input");
+
+function makeState(overrides = {}) {
+  return {
+    version: MODERATION_SCHEMA_VERSION,
+    policy: createDefaultModerationPolicy(),
+    nextEnforcementNumber: 2,
+    nextAppealNumber: 2,
+    enforcements: [makeEnforcement()],
+    appeals: [],
+    ...overrides
+  };
+}
+
+const statePending = makeState({ appeals: [makeAppeal()] });
+const statePendingSnapshot = clone(statePending);
+assert.deepEqual(validateModerationState(statePending), []);
+assert.deepEqual(statePending, statePendingSnapshot, "state validation must not mutate state");
+
+const decidedAtMs = baseTime + MS_PER_DAY + MS_PER_HOUR;
+const stateOverturned = makeState({
+  enforcements: [makeEnforcement({ status: "overturned", resolvedAtMs: decidedAtMs })],
+  appeals: [makeAppeal({
+    status: "overturned",
+    decision: makeDecision({ outcome: "overturned", decidedAtMs })
+  })]
+});
+assert.deepEqual(validateModerationState(stateOverturned), []);
+
+const reducedDurationMs = 2 * MS_PER_DAY;
+const stateReduced = makeState({
+  enforcements: [makeEnforcement({ durationMs: reducedDurationMs })],
+  appeals: [makeAppeal({
+    status: "reduced",
+    decision: makeDecision({ outcome: "reduced", adjustedDurationMs: reducedDurationMs })
+  })]
+});
+assert.deepEqual(validateModerationState(stateReduced), []);
+
+assertError(validateModerationState(null), "state: expected a plain object");
+assertError(validateModerationState({ ...makeState(), version: 2 }), "state.version");
+assertError(validateModerationState({ ...makeState(), extra: true }), "state.extra: unknown field");
+assertError(validateModerationState({ ...makeState(), policy: { version: 2 } }), "policy.");
+assertError(validateModerationState(makeState({ nextEnforcementNumber: 0 })), "state.nextEnforcementNumber");
+assertError(validateModerationState(makeState({ nextAppealNumber: 0 })), "state.nextAppealNumber");
+assertError(validateModerationState(makeState({ enforcements: null })), "state.enforcements: expected an array");
+assertError(validateModerationState(makeState({ appeals: null })), "state.appeals: expected an array");
+assertError(validateModerationState(makeState({ nextEnforcementNumber: 1 })), "serial must be below nextEnforcementNumber");
+assertError(validateModerationState(makeState({ appeals: [makeAppeal()], nextAppealNumber: 1 })), "serial must be below nextAppealNumber");
+assertError(validateModerationState(makeState({ enforcements: [null] })), "state.enforcements[0]: expected a plain object");
+assertError(validateModerationState(makeState({ appeals: [null] })), "state.appeals[0]: expected a plain object");
+
+const duplicateEnforcements = makeState({
+  nextEnforcementNumber: 3,
+  enforcements: [makeEnforcement(), makeEnforcement()]
+});
+assertError(validateModerationState(duplicateEnforcements), 'duplicate enforcement "enf-0001"');
+
+const duplicateAppeals = makeState({
+  nextEnforcementNumber: 3,
+  nextAppealNumber: 3,
+  enforcements: [
+    makeEnforcement(),
+    makeEnforcement({ enforcementId: "enf-0002" })
+  ],
+  appeals: [
+    makeAppeal(),
+    makeAppeal({ appealId: "app-0001", enforcementId: "enf-0002" })
+  ]
+});
+assertError(validateModerationState(duplicateAppeals), 'duplicate appeal "app-0001"');
+
+const orphanAppeal = makeState({ appeals: [makeAppeal({ enforcementId: "enf-0002" })] });
+assertError(validateModerationState(orphanAppeal), "no matching enforcement");
+
+const wrongTargetAppeal = makeState({ appeals: [makeAppeal({ targetAccountId: "acct-0002" })] });
+assertError(validateModerationState(wrongTargetAppeal), "must match the enforcement targetAccountId");
+
+const earlyAppeal = makeState({ appeals: [makeAppeal({ submittedAtMs: baseTime - 1 })] });
+assertError(validateModerationState(earlyAppeal), "must not be before the enforcement was issued");
+
+const lateAppeal = makeState({
+  appeals: [makeAppeal({ submittedAtMs: baseTime + DEFAULT_APPEAL_WINDOW_MS + 1 })]
+});
+assertError(validateModerationState(lateAppeal), "appeal window");
+
+const duplicatePerEnforcement = makeState({
+  nextAppealNumber: 3,
+  appeals: [makeAppeal(), makeAppeal({ appealId: "app-0002" })]
+});
+assertError(validateModerationState(duplicatePerEnforcement), "only one appeal is allowed per enforcement");
+
+const overturnedWithoutOverturnedAppealStatus = makeState({
+  enforcements: [makeEnforcement()],
+  appeals: [makeAppeal({ status: "overturned", decision: makeDecision({ outcome: "overturned", decidedAtMs }) })]
+});
+assertError(validateModerationState(overturnedWithoutOverturnedAppealStatus), 'overturned appeals require the enforcement status to be "overturned"');
+assertError(validateModerationState(overturnedWithoutOverturnedAppealStatus), "overturned enforcements must resolve at decidedAtMs");
+
+const overturnedResolvedMismatch = makeState({
+  enforcements: [makeEnforcement({ status: "overturned", resolvedAtMs: decidedAtMs + 1 })],
+  appeals: [makeAppeal({ status: "overturned", decision: makeDecision({ outcome: "overturned", decidedAtMs }) })]
+});
+assertError(validateModerationState(overturnedResolvedMismatch), "overturned enforcements must resolve at decidedAtMs");
+
+const overturnedWithoutAppeal = makeState({
+  enforcements: [makeEnforcement({ status: "overturned", resolvedAtMs: decidedAtMs })],
+  appeals: []
+});
+assertError(validateModerationState(overturnedWithoutAppeal), "overturned enforcements require an overturned appeal");
+
+const pendingOnOverturned = makeState({
+  enforcements: [makeEnforcement({ status: "overturned", resolvedAtMs: decidedAtMs })],
+  appeals: [makeAppeal()]
+});
+assertError(validateModerationState(pendingOnOverturned), "overturned enforcements require an overturned appeal");
+
+const reducedNotApplied = makeState({
+  enforcements: [makeEnforcement({ durationMs: 3 * MS_PER_DAY })],
+  appeals: [makeAppeal({
+    status: "reduced",
+    decision: makeDecision({ outcome: "reduced", adjustedDurationMs: 2 * MS_PER_DAY })
+  })]
+});
+assertError(validateModerationState(reducedNotApplied), "enforcement durationMs must match the reduced duration");
+assertError(validateModerationState(reducedNotApplied), "enforcement expiresAtMs must equal issuedAtMs + adjustedDurationMs");
+
+const reducedWarning = makeState({
+  enforcements: [makeEnforcement({ action: "warning", durationMs: 0, expiresAtMs: null })],
+  appeals: [makeAppeal({
+    status: "reduced",
+    decision: makeDecision({ outcome: "reduced", adjustedDurationMs: MS_PER_DAY })
+  })]
+});
+assertError(validateModerationState(reducedWarning), "warnings have no duration to reduce");
+
+const reducedOverturned = makeState({
+  enforcements: [makeEnforcement({ status: "overturned", resolvedAtMs: decidedAtMs })],
+  appeals: [makeAppeal({
+    status: "reduced",
+    decision: makeDecision({ outcome: "reduced", adjustedDurationMs: 2 * MS_PER_DAY })
+  })]
+});
+assertError(validateModerationState(reducedOverturned), "reduced appeals cannot target an overturned enforcement");
+
+// Bounds on state arrays
+const bigEnforcements = [];
+const bigAppeals = [];
+const bigCount = Math.max(MAX_ENFORCEMENT_RECORDS, MAX_APPEAL_RECORDS) + 1;
+for (let index = 1; index <= bigCount; index += 1) {
+  const suffix = String(index).padStart(4, "0");
+  bigEnforcements.push(makeEnforcement({ enforcementId: `enf-${suffix}` }));
+  bigAppeals.push(makeAppeal({
+    appealId: `app-${suffix}`,
+    enforcementId: `enf-${suffix}`,
+    submittedAtMs: baseTime + MS_PER_HOUR
+  }));
+}
+const oversizedState = makeState({
+  nextEnforcementNumber: bigCount + 1,
+  nextAppealNumber: bigCount + 1,
+  enforcements: bigEnforcements,
+  appeals: bigAppeals
+});
+const oversizedErrors = validateModerationState(oversizedState);
+assert.equal(oversizedErrors.length, 2, `expected only the two array-limit errors, got: ${oversizedErrors.join(" | ")}`);
+assertError(oversizedErrors, `at most ${MAX_ENFORCEMENT_RECORDS} records are allowed`);
+assertError(oversizedErrors, `at most ${MAX_APPEAL_RECORDS} records are allowed`);
+
+console.log("Moderation pillar M1 tests OK: manifest, progress, policy tiers, evidence summaries, enforcement records, appeals, and moderation state validation.");
