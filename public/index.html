@@ -12,10 +12,12 @@
     <main class="world-shell">
       <canvas id="world" aria-label="Three-dimensional virtual world"></canvas>
       <div class="touch-controls" id="touch-controls" hidden aria-hidden="true">
-        <div class="touch-stick" id="touch-stick">
+        <div class="touch-stick touch-stick--move" id="touch-stick">
           <div class="touch-stick-thumb" id="touch-stick-thumb"></div>
         </div>
-        <div class="touch-look-pad" id="touch-look-pad"></div>
+        <div class="touch-stick touch-stick--look" id="touch-look-stick">
+          <div class="touch-stick-thumb" id="touch-look-thumb"></div>
+        </div>
       </div>
       <header class="topbar">
         <a class="brand" href="./" aria-label="Mul-Yon home">
