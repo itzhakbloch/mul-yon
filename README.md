@@ -1110,3 +1110,5 @@ Mul-Yon is licensed under the **PolyForm Noncommercial License 1.0.0** (`LICENSE
 `Required Notice: Copyright Itzhak Bloch (2026)`
 
 Use is permitted for noncommercial, personal, educational, and public research purposes in accordance with the license terms. Commercial use requires a separate written license from the Licensor (**Itzhak Bloch**).
+
+For contributor workflow, legal terms, and third-party dependency tracking, see [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CLA.md`](./CLA.md) *(draft template)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).

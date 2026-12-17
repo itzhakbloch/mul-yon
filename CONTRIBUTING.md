@@ -15,9 +15,9 @@ Welcome! Thanks for your interest in contributing to Mul-Yon. This guide explain
 
 ```powershell
 # Fork the repository on GitHub, then:
-git clone https://github.com/<your-account>/my-oasis.git
-cd my-oasis
-git remote add upstream https://github.com/<maintainer>/my-oasis.git
+git clone https://github.com/<your-account>/mul-yon.git
+cd mul-yon
+git remote add upstream https://github.com/<maintainer>/mul-yon.git
 ```
 
 There is no package installation step or build system at present. A current Node.js runtime is the only prerequisite.
@@ -54,15 +54,17 @@ Please describe in your pull request what you changed, what you tested (includin
 
 ## 6. Pull request checklist
 
-- [ ] One focused change per pull request.
-- [ ] `node --test tests/*.test.mjs` passes.
-- [ ] `git diff --check` reports no whitespace errors.
+- [ ] One focused change per pull request matching an open issue.
+- [ ] `node --test tests/*.test.mjs` passes and `git diff --check` reports no whitespace errors.
 - [ ] Documentation (`README.md`, `STATUS.json`, `ARCHITECTURE.md`) is updated only for verified milestones.
-- [ ] No secrets, credentials, or generated build artifacts are included.
-- [ ] The Contributor License Agreement below is acknowledged.
+- [ ] Any added permissive/public-domain third-party code or asset is logged in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
+- [ ] No unlicensed code, `GPL`/`AGPL` copyleft, `CC-BY-NC` assets, copyrighted IP/brands/likenesses, secrets, or PII are included.
+- [ ] [`CLA.md`](./CLA.md) is reviewed and explicitly accepted before merge (see PR checklist in [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md)).
 
-## 7. Contributor License Agreement (CLA)
+## 7. Legal Terms & Prohibited Material (Summary of `CLA.md`)
 
-By submitting a Pull Request, you acknowledge and agree that you are the author of the contribution (or have the right to submit it), and you grant the project maintainer, **Itzhak Bloch**, a **perpetual, worldwide, irrevocable, royalty-free license** to use, modify, sublicense, and commercially exploit your contribution under any license the maintainer chooses, without further compensation or approval.
+Please review [`CLA.md`](./CLA.md) (draft pending formal legal review) and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) together with [`AGENTS.md`](./AGENTS.md) before submitting:
 
-You retain copyright in your contribution; this grant is a license, not an assignment. If you do not agree to these terms, please do not submit a Pull Request.
+- **Unpaid contribution & zero profit share:** All contributions are voluntary and unpaid. Contributing grants **no ownership, equity, partnership, revenue share, or royalties** even if Mul-Yon or a derived version becomes commercial/profitable in the future.
+- **Commercial relicensing license:** By submitting a Pull Request and accepting [`CLA.md`](./CLA.md), you grant the repository owner (**Itzhak Bloch**) a **perpetual, worldwide, non-exclusive, royalty-free, irrevocable license** to use, modify, distribute, sublicense, and relicense your contribution — including under commercial or proprietary terms — without further compensation or approval. You retain copyright in your own original contribution.
+- **Strictly prohibited:** Unlicensed ("anonymous") third-party code, `GPL`/`AGPL` copyleft code, `CC-BY-NC` or noncommercial-only assets, copyrighted brands/IP/likenesses, and committed API keys, secrets, `.env` files, or real-user personal data (PII).
