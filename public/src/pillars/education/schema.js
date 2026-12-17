@@ -233,10 +233,34 @@ function isMember(list, value) {
   return typeof value === "string" && list.includes(value);
 }
 
-// Learner ids are queried by engines and UI helpers too, so expose the check
-// instead of duplicating the pattern outside this module.
+// Ids are queried by engines and UI helpers too, so expose the checks
+// instead of duplicating the patterns outside this module.
+function matchesIdPattern(value, pattern) {
+  return typeof value === "string" && pattern.test(value);
+}
+
 export function isValidLearnerId(value) {
-  return typeof value === "string" && LEARNER_ID_PATTERN.test(value);
+  return matchesIdPattern(value, LEARNER_ID_PATTERN);
+}
+
+export function isValidCampusId(value) {
+  return matchesIdPattern(value, CAMPUS_ID_PATTERN);
+}
+
+export function isValidCourseId(value) {
+  return matchesIdPattern(value, COURSE_ID_PATTERN);
+}
+
+export function isValidLessonId(value) {
+  return matchesIdPattern(value, LESSON_ID_PATTERN);
+}
+
+export function isValidTutorTurnId(value) {
+  return matchesIdPattern(value, TUTOR_TURN_ID_PATTERN);
+}
+
+export function isValidFieldTripId(value) {
+  return matchesIdPattern(value, FIELD_TRIP_ID_PATTERN);
 }
 
 function checkKeys(value, allowed, label, errors, optionalKeys = new Set()) {
@@ -1065,4 +1089,35 @@ export function validateEducationState(state) {
   }
 
   return errors;
+}
+
+// ---- Versioned state persistence (M3) ----
+// JSON round-tripping follows the repository account-store pattern: parse
+// always returns a valid, detached state (falling back to a fresh state on
+// corrupt, wrong-version, incomplete, or PII-bearing payloads) and serialize
+// refuses to write an invalid state.
+
+export function serializeEducationState(state) {
+  const errors = validateEducationState(state);
+  if (errors.length) throw new Error(`Invalid education state: ${errors.join("; ")}`);
+  return JSON.stringify(state);
+}
+
+export function parseEducationState(raw, fallbackPolicy = createDefaultEducationPolicy()) {
+  // Throws only when fallbackPolicy itself is invalid (a caller bug); every
+  // payload problem falls back safely.
+  const empty = createEducationState(fallbackPolicy);
+  if (typeof raw !== "string" || raw.trim() === "") return empty;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return empty;
+  }
+  if (!isPlainObject(data) || data.version !== EDUCATION_SCHEMA_VERSION) return empty;
+  // Never resurrect raw PII/biometric/private-record payloads from storage,
+  // even if the remaining record shape would validate.
+  if (findRawPiiFields(data).length) return empty;
+  if (validateEducationState(data).length) return empty;
+  return structuredClone(data);
 }

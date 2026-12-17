@@ -14,12 +14,16 @@ import {
   MAX_CAMPUS_ID_SERIAL,
   MAX_CAMPUS_RECORDS,
   MAX_COURSE_ID_SERIAL,
+  MAX_COURSE_RECORDS,
   MAX_HINT_LEVEL,
   MAX_LESSON_MINUTES,
   MAX_LESSONS_PER_COURSE,
   MAX_MEDIA_REFERENCES_PER_LESSON,
+  MAX_LEARNER_ID_SERIAL,
+  MAX_LEARNER_RECORDS,
   MAX_PROGRESS_RETENTION_DAYS,
   MAX_TUTOR_TURN_ID_SERIAL,
+  MAX_TUTOR_TURN_RECORDS,
   MEDIA_RIGHTS_STATUSES,
   MIN_CAMPUS_CAPACITY,
   MIN_HINT_LEVEL,
@@ -36,7 +40,14 @@ import {
   createDefaultEducationPolicy,
   createEducationState,
   findRawPiiFields,
+  isValidCampusId,
+  isValidCourseId,
   isValidLearnerId,
+  isValidLessonId,
+  isValidTutorTurnId,
+  isValidFieldTripId,
+  parseEducationState,
+  serializeEducationState,
   validateCampus,
   validateCourse,
   validateEducationPolicy,
@@ -72,6 +83,15 @@ import {
   offerSocraticHint,
   validateSocraticSession
 } from "../public/src/pillars/education/socratic.js";
+import {
+  EDUCATION_LOCALES,
+  createEducationLocaleAdapter,
+  resolveEducationAccessibilityFeature,
+  resolveEducationAgeBand,
+  resolveEducationCampusType,
+  resolveEducationDirection,
+  resolveEducationMasteryLevel
+} from "../public/src/pillars/education/locale.js";
 
 const clone = value => structuredClone(value);
 
@@ -96,18 +116,20 @@ assert.equal(manifest.version, 1);
 assert.equal(manifest.folder, "public/src/pillars/education");
 assert.equal(manifest.entry, "index.js");
 assert.equal(manifest.schemaModule, "schema.js");
+assert.equal(manifest.sharedModule, "shared.js");
+assert.equal(manifest.engineModule, "engine.js");
+assert.equal(manifest.socraticModule, "socratic.js");
+assert.equal(manifest.localeModule, "locale.js");
 assert.equal(manifest.tests, "tests/pillar-education.test.mjs");
 assert.deepEqual(manifest.lifecycle.exports, ["init", "update", "dispose"]);
 assert.equal(manifest.state.isolated, true);
 assert.equal(manifest.state.schemaVersion, EDUCATION_SCHEMA_VERSION);
 assert.equal(manifest.status, "in-progress");
 assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
-for (const milestoneId of ["M1", "M2"]) {
+for (const milestoneId of ["M1", "M2", "M3"]) {
   assert.equal(manifest.milestones.find(milestone => milestone.id === milestoneId).status, "completed");
 }
-for (const milestoneId of ["M3", "M4"]) {
-  assert.equal(manifest.milestones.find(milestone => milestone.id === milestoneId).status, "pending");
-}
+assert.equal(manifest.milestones.find(milestone => milestone.id === "M4").status, "pending");
 
 const progress = readFileSync(
   new URL("../public/src/pillars/education/PROGRESS.md", import.meta.url),
@@ -1523,3 +1545,331 @@ assertFail(
   ),
   "tutor-turn-limit"
 );
+
+// ---- M3: versioned persistence recovery ----
+const persistedState = serializeEducationState(validState);
+const recoveredState = parseEducationState(persistedState);
+assert.deepEqual(recoveredState, validState);
+assert.notEqual(recoveredState, validState);
+assert.notEqual(recoveredState.policy, validState.policy);
+assert.notEqual(recoveredState.campuses, validState.campuses);
+recoveredState.campuses[0].name = "Mutated";
+assert.equal(validState.campuses[0].name, "Riverside Community School");
+assert.throws(() => serializeEducationState({ ...validState, version: 2 }), /Invalid education state/);
+assert.throws(() => serializeEducationState(null), /Invalid education state/);
+
+const freshEducationState = createEducationState();
+assert.deepEqual(parseEducationState("not json"), freshEducationState);
+assert.deepEqual(parseEducationState(""), freshEducationState);
+assert.deepEqual(parseEducationState("   "), freshEducationState);
+assert.deepEqual(parseEducationState(null), freshEducationState);
+assert.deepEqual(parseEducationState(42), freshEducationState);
+assert.deepEqual(
+  parseEducationState(JSON.stringify({ ...validState, version: 2 })),
+  freshEducationState
+);
+assert.deepEqual(
+  parseEducationState(JSON.stringify({ version: EDUCATION_SCHEMA_VERSION })),
+  freshEducationState
+);
+assert.deepEqual(
+  parseEducationState(JSON.stringify({ ...validState, learners: "nope" })),
+  freshEducationState
+);
+assert.deepEqual(
+  parseEducationState(
+    JSON.stringify({ ...validState, campuses: [{ ...validCampus, email: "x@y.z" }] })
+  ),
+  freshEducationState
+);
+
+const fallbackPolicy = {
+  ...createDefaultEducationPolicy(),
+  tutorMaxHintLevel: 1,
+  progressRetentionDays: MIN_PROGRESS_RETENTION_DAYS
+};
+const customRecovery = parseEducationState("corrupt", fallbackPolicy);
+assert.deepEqual(customRecovery.policy, fallbackPolicy);
+assert.notEqual(customRecovery.policy, fallbackPolicy);
+customRecovery.policy.tutorMaxHintLevel = MAX_HINT_LEVEL;
+assert.equal(fallbackPolicy.tutorMaxHintLevel, 1);
+assert.throws(
+  () => parseEducationState("corrupt", { ...fallbackPolicy, tutorMaxHintLevel: 0 }),
+  /Invalid education policy/
+);
+
+// ---- M3: strict now handling ----
+assertFail(registerCampus(engineEmptyState, campusRequest, -1), "invalid-request", "negative campus now");
+assertFail(registerCampus(engineEmptyState, campusRequest, null), "invalid-request", "null campus now");
+assertFail(registerCampus(engineEmptyState, campusRequest, 1.5), "invalid-request", "fractional campus now");
+assertOk(registerCampus(engineEmptyState, campusRequest, 0), "zero campus now");
+assertOk(registerCampus(engineEmptyState, campusRequest), "undefined campus now");
+assertFail(
+  registerLearner(coursePublished.state, { ageBand: "primary" }, -1),
+  "invalid-request",
+  "negative learner now"
+);
+assertOk(registerLearner(coursePublished.state, { ageBand: "primary" }, 0), "zero learner now");
+assertFail(
+  enrollLearner(twoCourseState, { learnerId: "learner-0001", courseId: "course-0002" }, -1),
+  "invalid-request",
+  "negative enrollment now"
+);
+assertFail(
+  recordLessonCompletion(
+    enrolled.state,
+    { learnerId: "learner-0001", courseId: "course-0001", lessonId: "lesson-0001-01" },
+    -1
+  ),
+  "invalid-request",
+  "negative completion now"
+);
+assertFail(
+  setPrivateRecordsConsent(learnerRegistered.state, { learnerId: "learner-0001", consent: true }, -1),
+  "invalid-request",
+  "negative consent now"
+);
+assertFail(askSocraticQuestion(enrolled.state, socraticSession, -1), "invalid-request", "negative ask now");
+assertFail(
+  offerSocraticHint(
+    questionAsked.state,
+    questionAsked.session,
+    { hintPrompt: "A hint with an invalid timestamp." },
+    -1
+  ),
+  "invalid-request",
+  "negative hint now"
+);
+assertOk(askSocraticQuestion(enrolled.state, socraticSession, 0), "zero ask now");
+
+// ---- M3: strict query ids ----
+assertFail(findCampus(campusRegistered.state, "campus-1"), "invalid-query");
+assertFail(findCourse(coursePublished.state, "course-1"), "invalid-query");
+assertFail(findLesson(coursePublished.state, "lesson-1-01"), "invalid-query");
+assertFail(getLearnerProfile(enrolled.state, "learner-1"), "invalid-query");
+assertFail(getEnrollment(enrolled.state, "learner-1", "course-0001"), "invalid-query");
+assertFail(getEnrollment(enrolled.state, "learner-0001", "course-1"), "invalid-query");
+assert.equal(isValidCampusId("campus-0001"), true);
+assert.equal(isValidCampusId("campus-1"), false);
+assert.equal(isValidCourseId("course-0001"), true);
+assert.equal(isValidCourseId("course-1"), false);
+assert.equal(isValidLessonId("lesson-0001-01"), true);
+assert.equal(isValidLessonId("lesson-0001-1"), false);
+assert.equal(isValidTutorTurnId("turn-0001"), true);
+assert.equal(isValidTutorTurnId("turn-1"), false);
+assert.equal(isValidFieldTripId("trip-0001"), true);
+assert.equal(isValidFieldTripId("trip-1"), false);
+
+// ---- M3: consent contract ----
+assertFail(
+  registerLearner(
+    coursePublished.state,
+    { ageBand: "primary", privateRecordsConsent: false, consentGrantedAtMs: 1_700_000_000_000 },
+    1000
+  ),
+  "invalid-request",
+  "contradictory consent timestamp"
+);
+assertFail(
+  registerLearner(
+    coursePublished.state,
+    { ageBand: "primary", consentGrantedAtMs: 1_700_000_000_000 },
+    1000
+  ),
+  "invalid-request",
+  "consent timestamp without consent"
+);
+const explicitConsent = assertOk(
+  registerLearner(
+    coursePublished.state,
+    { ageBand: "primary", privateRecordsConsent: true, consentGrantedAtMs: 1_600_000_000_000 },
+    1_700_000_400_000
+  ),
+  "explicit consent timestamp"
+);
+assert.equal(explicitConsent.learner.consentGrantedAtMs, 1_600_000_000_000);
+const reGranted = assertOk(
+  setPrivateRecordsConsent(
+    consentGranted.state,
+    { learnerId: "learner-0001", consent: true },
+    1_700_000_900_000
+  ),
+  "re-grant consent"
+);
+assert.equal(reGranted.learner.privateRecordsConsent, true);
+assert.equal(reGranted.learner.consentGrantedAtMs, 1_700_000_700_000);
+assert.equal(reGranted.learner.lastActiveAtMs, 1_700_000_900_000);
+const reGrantedAfterRevoke = assertOk(
+  setPrivateRecordsConsent(
+    consentRevoked.state,
+    { learnerId: "learner-0001", consent: true },
+    1_700_001_000_000
+  ),
+  "grant after revoke"
+);
+assert.equal(reGrantedAfterRevoke.learner.consentGrantedAtMs, 1_700_001_000_000);
+
+// ---- M3: boundary limits ----
+const maxLessonsRequest = {
+  ...courseRequest,
+  lessons: Array.from({ length: MAX_LESSONS_PER_COURSE }, (_, index) => ({
+    ...courseRequest.lessons[0],
+    title: `Lesson ${index + 1}`
+  }))
+};
+const maxLessonsCourse = assertOk(
+  publishCourse(createEducationState(), maxLessonsRequest),
+  "publish max lessons"
+);
+assert.equal(maxLessonsCourse.course.lessons.length, MAX_LESSONS_PER_COURSE);
+assertFail(
+  publishCourse(createEducationState(), {
+    ...maxLessonsRequest,
+    lessons: [...maxLessonsRequest.lessons, courseRequest.lessons[0]]
+  }),
+  "invalid-request",
+  "too many lessons"
+);
+
+const fullCourseState = {
+  ...createEducationState(),
+  nextCourseNumber: MAX_COURSE_RECORDS + 1,
+  courses: Array.from({ length: MAX_COURSE_RECORDS }, (_, index) => {
+    const serial = String(index + 1).padStart(4, "0");
+    return {
+      ...validCourse,
+      courseId: `course-${serial}`,
+      lessons: [{ ...validLesson, lessonId: `lesson-${serial}-01` }]
+    };
+  })
+};
+assertFail(publishCourse(fullCourseState, courseRequest), "course-limit", "course record limit");
+
+const fullLearnerState = {
+  ...createEducationState(),
+  nextLearnerNumber: MAX_LEARNER_RECORDS + 1,
+  courses: [validCourse],
+  nextCourseNumber: 2,
+  learners: Array.from({ length: MAX_LEARNER_RECORDS }, (_, index) => ({
+    ...validLearner,
+    learnerId: `learner-${String(index + 1).padStart(4, "0")}`
+  }))
+};
+assertFail(
+  registerLearner(fullLearnerState, { ageBand: "primary" }, 1000),
+  "learner-limit",
+  "learner record limit"
+);
+assertFail(
+  registerLearner(
+    { ...coursePublished.state, nextLearnerNumber: MAX_LEARNER_ID_SERIAL + 1 },
+    { ageBand: "primary" },
+    1000
+  ),
+  "learner-limit",
+  "learner id space"
+);
+
+const fullTurnState = {
+  ...enrolled.state,
+  nextTutorTurnNumber: MAX_TUTOR_TURN_RECORDS + 1,
+  tutorTurns: Array.from({ length: MAX_TUTOR_TURN_RECORDS }, (_, index) => ({
+    ...validTutorTurn,
+    turnId: `turn-${String(index + 1).padStart(4, "0")}`
+  }))
+};
+assertFail(
+  askSocraticQuestion(fullTurnState, socraticSession, 1000),
+  "tutor-turn-limit",
+  "tutor turn record limit"
+);
+
+let capState = createEducationState();
+for (let index = 1; index <= 3; index += 1) {
+  capState = assertOk(
+    publishCourse(capState, { ...courseRequest, title: `Course ${index}` }),
+    `publish cap course ${index}`
+  ).state;
+}
+capState = assertOk(registerLearner(capState, { ageBand: "primary" }, 1000), "register cap learner").state;
+capState = { ...capState, policy: { ...capState.policy, maxEnrollmentsPerLearner: 2 } };
+capState = assertOk(
+  enrollLearner(capState, { learnerId: "learner-0001", courseId: "course-0001" }, 2000),
+  "cap enroll 1"
+).state;
+capState = assertOk(
+  enrollLearner(capState, { learnerId: "learner-0001", courseId: "course-0002" }, 3000),
+  "cap enroll 2"
+).state;
+assertFail(
+  enrollLearner(capState, { learnerId: "learner-0001", courseId: "course-0003" }, 4000),
+  "enrollment-limit",
+  "enrollment cap boundary"
+);
+
+const zeroLearner = assertOk(
+  registerLearner(coursePublished.state, { ageBand: "primary" }, 0),
+  "zero timestamp learner"
+).state;
+const zeroEnrolled = assertOk(
+  enrollLearner(zeroLearner, { learnerId: "learner-0001", courseId: "course-0001" }, 0),
+  "zero timestamp enrollment"
+);
+assert.equal(zeroEnrolled.enrollment.enrolledAtMs, 0);
+assert.equal(zeroEnrolled.state.learners[0].lastActiveAtMs, 0);
+assert.equal(hintSession.turnCount, 4);
+assert.equal(hintSession.hintLevel, hintSession.maxHintLevel);
+
+// ---- M3: localization hooks ----
+assert.deepEqual([...EDUCATION_LOCALES], ["en", "he"]);
+const englishEducation = createEducationLocaleAdapter("en");
+const hebrewEducation = createEducationLocaleAdapter("he");
+assert.ok(englishEducation);
+assert.ok(hebrewEducation);
+assert.equal(englishEducation.direction, "ltr");
+assert.equal(hebrewEducation.direction, "rtl");
+assert.equal(englishEducation.resolveCampusType("library"), "Library");
+assert.equal(hebrewEducation.resolveCampusType("library"), "ספרייה");
+assert.notEqual(
+  hebrewEducation.resolveCampusType("library"),
+  englishEducation.resolveCampusType("library")
+);
+for (const campusType of CAMPUS_TYPES) {
+  assert.ok(englishEducation.resolveCampusType(campusType), `en campus type ${campusType}`);
+  assert.ok(hebrewEducation.resolveCampusType(campusType), `he campus type ${campusType}`);
+}
+for (const masteryLevel of MASTERY_LEVELS) {
+  assert.ok(englishEducation.resolveMasteryLevel(masteryLevel), `en mastery ${masteryLevel}`);
+  assert.ok(hebrewEducation.resolveMasteryLevel(masteryLevel), `he mastery ${masteryLevel}`);
+}
+for (const ageBand of AGE_BANDS) {
+  assert.ok(englishEducation.resolveAgeBand(ageBand), `en age band ${ageBand}`);
+  assert.ok(hebrewEducation.resolveAgeBand(ageBand), `he age band ${ageBand}`);
+}
+for (const feature of ACCESSIBILITY_FEATURES) {
+  assert.ok(
+    englishEducation.resolveAccessibilityFeature(feature),
+    `en accessibility feature ${feature}`
+  );
+  assert.ok(
+    hebrewEducation.resolveAccessibilityFeature(feature),
+    `he accessibility feature ${feature}`
+  );
+}
+assert.equal(englishEducation.resolveCampusType("arena"), null);
+assert.equal(englishEducation.resolveCampusType(42), null);
+assert.equal(createEducationLocaleAdapter("fr"), null);
+assert.equal(resolveEducationDirection("he"), "rtl");
+assert.equal(resolveEducationDirection("en"), "ltr");
+assert.equal(resolveEducationDirection("fr"), null);
+assert.equal(resolveEducationCampusType("school"), "School");
+assert.equal(resolveEducationCampusType("school", "he"), "בית ספר");
+assert.equal(resolveEducationMasteryLevel("mastered", "he"), "שולט");
+assert.equal(resolveEducationAgeBand("primary", "he"), "יסודי");
+assert.equal(resolveEducationAccessibilityFeature("captions", "he"), "כתוביות");
+englishEducation.campusTypeLabels.school = "Mutated";
+assert.equal(createEducationLocaleAdapter("en").campusTypeLabels.school, "School");
+assert.ok(CAMPUS_TYPES.includes("school"));
+assert.ok(AGE_BANDS.includes("primary"));
+assert.ok(MASTERY_LEVELS.includes("mastered"));
+assert.ok(ACCESSIBILITY_FEATURES.includes("captions"));

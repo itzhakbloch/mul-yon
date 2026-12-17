@@ -9,6 +9,10 @@ import {
   AGE_BANDS,
   CAMPUS_TYPES,
   EDUCATION_SCHEMA_VERSION,
+  isValidCampusId,
+  isValidCourseId,
+  isValidLearnerId,
+  isValidLessonId,
   MAX_CAMPUS_ID_SERIAL,
   MAX_CAMPUS_RECORDS,
   MAX_COURSE_ID_SERIAL,
@@ -36,6 +40,7 @@ import {
   padSerial,
   rejectRawPii,
   requireFields,
+  resolveNow,
   success
 } from "./shared.js";
 
@@ -127,7 +132,9 @@ export function registerCampus(state, request, now) {
   if (request.createdAtMs !== undefined && !isTimestamp(request.createdAtMs)) {
     return failure("invalid-request", "createdAtMs: expected a non-negative integer", state);
   }
-  const nowMs = isTimestamp(now) ? now : 0;
+  const nowCheck = resolveNow(now);
+  if (!nowCheck.ok) return failure(nowCheck.code, nowCheck.error, state);
+  const nowMs = nowCheck.nowMs;
   const campus = {
     version: EDUCATION_SCHEMA_VERSION,
     campusId: `campus-${padSerial(state.nextCampusNumber)}`,
@@ -160,8 +167,8 @@ export function registerCampus(state, request, now) {
 export function findCampus(state, campusId) {
   const stateCheck = guardEducationState(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
-  if (typeof campusId !== "string" || campusId.length === 0) {
-    return failure("invalid-query", "campusId: expected a non-empty string", state);
+  if (!isValidCampusId(campusId)) {
+    return failure("invalid-query", "campusId: expected an id such as campus-0001", state);
   }
   const campus = findCampusInState(state, campusId);
   if (!campus) return failure("unknown-campus", `no matching campus "${campusId}"`, state);
@@ -265,8 +272,8 @@ export function publishCourse(state, request) {
 export function findCourse(state, courseId) {
   const stateCheck = guardEducationState(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
-  if (typeof courseId !== "string" || courseId.length === 0) {
-    return failure("invalid-query", "courseId: expected a non-empty string", state);
+  if (!isValidCourseId(courseId)) {
+    return failure("invalid-query", "courseId: expected an id such as course-0001", state);
   }
   const course = findCourseInState(state, courseId);
   if (!course) return failure("unknown-course", `no matching course "${courseId}"`, state);
@@ -276,8 +283,8 @@ export function findCourse(state, courseId) {
 export function findLesson(state, lessonId) {
   const stateCheck = guardEducationState(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
-  if (typeof lessonId !== "string" || lessonId.length === 0) {
-    return failure("invalid-query", "lessonId: expected a non-empty string", state);
+  if (!isValidLessonId(lessonId)) {
+    return failure("invalid-query", "lessonId: expected an id such as lesson-0001-01", state);
   }
   const entry = findLessonInState(state, lessonId);
   if (!entry) return failure("unknown-lesson", `no matching lesson "${lessonId}"`, state);
@@ -314,13 +321,24 @@ export function registerLearner(state, request, now) {
   ) {
     return failure("invalid-request", "consentGrantedAtMs: expected a non-negative integer or null", state);
   }
+  // A timestamp without consent is contradictory: reject it instead of
+  // silently discarding the timestamp.
+  if (
+    request.privateRecordsConsent !== true &&
+    request.consentGrantedAtMs !== undefined &&
+    request.consentGrantedAtMs !== null
+  ) {
+    return failure("invalid-request", "consentGrantedAtMs: must be null or omitted without consent", state);
+  }
   if (state.learners.length >= MAX_LEARNER_RECORDS) {
     return failure("learner-limit", `At most ${MAX_LEARNER_RECORDS} learner records are allowed.`, state);
   }
   if (state.nextLearnerNumber > MAX_LEARNER_ID_SERIAL) {
     return failure("learner-limit", `Learner id serials are limited to ${MAX_LEARNER_ID_SERIAL}.`, state);
   }
-  const nowMs = isTimestamp(now) ? now : 0;
+  const nowCheck = resolveNow(now);
+  if (!nowCheck.ok) return failure(nowCheck.code, nowCheck.error, state);
+  const nowMs = nowCheck.nowMs;
   // Private records are consent-gated (default deny) and the grant is timestamped.
   const privateRecordsConsent = request.privateRecordsConsent === true;
   const learner = {
@@ -378,7 +396,9 @@ export function enrollLearner(state, request, now) {
       state
     );
   }
-  const nowMs = isTimestamp(now) ? now : learner.lastActiveAtMs;
+  const nowCheck = resolveNow(now, learner.lastActiveAtMs);
+  if (!nowCheck.ok) return failure(nowCheck.code, nowCheck.error, state);
+  const nowMs = nowCheck.nowMs;
   const enrollment = {
     courseId: course.courseId,
     enrolledAtMs: nowMs,
@@ -438,7 +458,9 @@ export function recordLessonCompletion(state, request, now) {
       state
     );
   }
-  const nowMs = isTimestamp(now) ? now : learner.lastActiveAtMs;
+  const nowCheck = resolveNow(now, learner.lastActiveAtMs);
+  if (!nowCheck.ok) return failure(nowCheck.code, nowCheck.error, state);
+  const nowMs = nowCheck.nowMs;
   const completedLessonIds = [...enrollment.completedLessonIds, lessonEntry.lesson.lessonId];
   const updatedEnrollment = {
     ...clone(enrollment),
@@ -472,11 +494,20 @@ export function setPrivateRecordsConsent(state, request, now) {
   }
   const learner = findLearnerInState(state, request.learnerId);
   if (!learner) return failure("unknown-learner", `no matching learner "${request.learnerId}"`, state);
-  const nowMs = isTimestamp(now) ? now : learner.lastActiveAtMs;
+  const nowCheck = resolveNow(now, learner.lastActiveAtMs);
+  if (!nowCheck.ok) return failure(nowCheck.code, nowCheck.error, state);
+  const nowMs = nowCheck.nowMs;
+  // Re-granting an existing consent is idempotent: keep the original grant
+  // timestamp instead of refreshing it. Revoking always clears it.
+  const consentGrantedAtMs = request.consent
+    ? learner.privateRecordsConsent === true && isTimestamp(learner.consentGrantedAtMs)
+      ? learner.consentGrantedAtMs
+      : nowMs
+    : null;
   const updatedLearner = {
     ...clone(learner),
     privateRecordsConsent: request.consent,
-    consentGrantedAtMs: request.consent ? nowMs : null,
+    consentGrantedAtMs,
     lastActiveAtMs: Math.max(learner.lastActiveAtMs, nowMs)
   };
   const learnerErrors = validateLearnerProgress(updatedLearner, state.policy);
@@ -492,8 +523,8 @@ export function setPrivateRecordsConsent(state, request, now) {
 export function getLearnerProfile(state, learnerId) {
   const stateCheck = guardEducationState(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
-  if (typeof learnerId !== "string" || learnerId.length === 0) {
-    return failure("invalid-query", "learnerId: expected a non-empty string", state);
+  if (!isValidLearnerId(learnerId)) {
+    return failure("invalid-query", "learnerId: expected an id such as learner-0001", state);
   }
   const learner = findLearnerInState(state, learnerId);
   if (!learner) return failure("unknown-learner", `no matching learner "${learnerId}"`, state);
@@ -503,11 +534,11 @@ export function getLearnerProfile(state, learnerId) {
 export function getEnrollment(state, learnerId, courseId) {
   const stateCheck = guardEducationState(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
-  if (typeof learnerId !== "string" || learnerId.length === 0) {
-    return failure("invalid-query", "learnerId: expected a non-empty string", state);
+  if (!isValidLearnerId(learnerId)) {
+    return failure("invalid-query", "learnerId: expected an id such as learner-0001", state);
   }
-  if (typeof courseId !== "string" || courseId.length === 0) {
-    return failure("invalid-query", "courseId: expected a non-empty string", state);
+  if (!isValidCourseId(courseId)) {
+    return failure("invalid-query", "courseId: expected an id such as course-0001", state);
   }
   const learner = findLearnerInState(state, learnerId);
   if (!learner) return failure("unknown-learner", `no matching learner "${learnerId}"`, state);

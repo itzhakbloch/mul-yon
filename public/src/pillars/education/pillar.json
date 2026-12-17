@@ -9,6 +9,7 @@
   "sharedModule": "shared.js",
   "engineModule": "engine.js",
   "socraticModule": "socratic.js",
+  "localeModule": "locale.js",
   "tests": "tests/pillar-education.test.mjs",
   "lifecycle": {
     "adapter": "index.js",
@@ -33,7 +34,7 @@
     {
       "id": "M3",
       "title": "Edge cases, recovery, limits, localization hooks",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "M4",

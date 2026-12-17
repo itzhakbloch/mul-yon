@@ -22,9 +22,9 @@ import {
   guardNextEducationState,
   isMember,
   isPlainObject,
-  isTimestamp,
   padSerial,
   requireFields,
+  resolveNow,
   success
 } from "./shared.js";
 
@@ -209,7 +209,9 @@ export function askSocraticQuestion(state, session, now) {
   if (session.questionAsked) {
     return failure("invalid-transition", "the current question has already been asked", state);
   }
-  const nowMs = isTimestamp(now) ? now : 0;
+  const nowCheck = resolveNow(now);
+  if (!nowCheck.ok) return failure(nowCheck.code, nowCheck.error, state);
+  const nowMs = nowCheck.nowMs;
   const lessonEntry = findLessonInState(state, session.lessonId);
   const prompt = lessonEntry.lesson.socraticPrompts[session.promptIndex];
   const appended = appendTutorTurn(state, session, prompt, 0, nowMs);
@@ -243,7 +245,9 @@ export function offerSocraticHint(state, session, request, now) {
   if (session.hintLevel >= session.maxHintLevel) {
     return failure("hint-limit", `at most ${session.maxHintLevel} hints are allowed per prompt`, state);
   }
-  const nowMs = isTimestamp(now) ? now : 0;
+  const nowCheck = resolveNow(now);
+  if (!nowCheck.ok) return failure(nowCheck.code, nowCheck.error, state);
+  const nowMs = nowCheck.nowMs;
   const appended = appendTutorTurn(state, session, request.hintPrompt, session.hintLevel + 1, nowMs);
   if (!appended.ok) return appended;
   const nextSession = {
