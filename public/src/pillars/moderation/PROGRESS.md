@@ -36,26 +36,51 @@ Transparent, proportional timed moderation with stated reasons, evidence summari
   - Explicit rejection of raw PII/biometric fields: `findRawPiiFields` plus explicit validator errors for records, appeals, evidence summaries, and decisions.
 - Added `tests/pillar-moderation.test.mjs` coverage for zone context tags, raw PII rejection, issuance (sequential ids, proportionality, action rules, unknown/missing request fields, context tags), appeal filing (duplicate/out-of-window/too-early/unknown target), decisions (upheld/reduced/overturned, replay, invalid outcome, reduced-on-warning, reduced with out-of-tier duration, upheld after expiry, reduced/overturned on expired enforcement), expiry (deterministic transition, idempotency, warnings never expire), revocation (unknown/already-revoked), and query helpers.
 
+### M3 — Recovery, explicit limits, edge cases, localization hooks
+
+- Added versioned persistence to `schema.js`:
+  - `serializeModerationState(state)` validates first and throws `Invalid moderation state: ...` rather than writing corrupt data.
+  - `parseModerationState(raw, fallbackPolicy)` returns a fresh, detached default state for empty/non-string input, malformed JSON, wrong state or policy version, incomplete/unknown-field payloads, invalid referential data, and any payload containing raw PII/biometric field names. Valid payloads come back as detached `structuredClone` copies; a custom fallback policy is cloned, never aliased.
+- Added explicit limits:
+  - `MAX_ENFORCEMENT_ID_SERIAL` / `MAX_APPEAL_ID_SERIAL` (999999999999, the 12-digit id ceiling) are enforced by state validation (`next*Number <= MAX + 1`) and by the engine (`enforcement-limit` / `appeal-limit` once the id space is exhausted).
+  - Record-count caps (500 enforcements / 500 appeals) verified at the exact boundary; issuance refuses to exceed them.
+- Edge cases:
+  - `0` is accepted as a valid timestamp for issuance, evidence observation, appeal submission, decisions, expiry checks, serialization, and queries.
+  - `fileAppeal` rejects targets that are `revoked` or `overturned` (`enforcement-not-appealable`); expired enforcements stay appealable while the appeal window is open.
+  - Query helpers validate account ids (`isValidAccountId`) and optional `now` timestamps (`invalid-query`), treat exactly `expiresAtMs` as inactive, and return detached copies.
+- Added `locale.js` localization hooks (pure, dependency-free):
+  - `MODERATION_LOCALES` (`en`, `he`) and `createModerationLocaleAdapter(locale)` exposing `direction` (`ltr`/`rtl`), `reasonCodeLabels`, `zoneTagLabels`, `resolveReasonCode`, and `resolveZoneTag`.
+  - Convenience resolvers `resolveModerationReasonCode` / `resolveZoneTag`; unsupported locales and unknown codes/tags return `null`.
+  - Correct Hebrew labels for every reason code and both zone tags; canonical schema vocabulary is unchanged (labels are presentation-only).
+- Kept M2 aliases (`issueIncident`, `processExpiry`) intact. **Canonical name recommendation for M4/pre-merge review:** keep `issueEnforcement` and `expireDue` as the canonical API and treat `issueIncident` / `processExpiry` as documented domain aliases to deprecate once callers migrate.
+- Extended `tests/pillar-moderation.test.mjs` with M3 coverage: round-trip and detached parse/serialize, recovery from corrupt/wrong-version/incomplete/PII payloads, custom fallback policy, serialize rejection, zero timestamps, maximum id serials and exhaustion, exact record-count caps, revoked/overturned appeal targets, query bounds/detachment, alias stability, and en/he localization labels.
+
 ## Key Decisions
 
 - **No opaque shadowbans:** every enforcement requires a `publicReason` (minimum 10 printable characters), a structured evidence summary, and a machine-readable `reasonCode` that later localization hooks can map.
 - **Proportionality is policy-driven:** suspension duration is validated against the severity tier in the state's policy object, so later state machines can evolve or localize policy without changing record shape.
 - **Short urgent holds are explicit:** `temporary-hold` is a separate action bounded by `policy.temporaryHoldMaxDurationMs` rather than an unbounded shadowban.
 - **Single appeal path:** each enforcement may have at most one appeal record; reduced appeals must carry `adjustedDurationMs` and the enforcement record must reflect the reduced duration/expiry; overturned appeals must set the enforcement status to `overturned` and resolve at the decision timestamp.
-- **Raw PII/biometric fields are rejected:** any request, record, appeal, evidence summary, or decision containing a raw PII/biometric field name (e.g. `biometricData`, `email`, `template`) is rejected before any state mutation.
+- **Raw PII/biometric fields are rejected:** any request, record, appeal, evidence summary, decision, or recovered payload containing a raw PII/biometric field name (e.g. `biometricData`, `email`, `template`) is rejected before any state mutation or recovery.
 - **Zone context tags are declarative:** Non-Combat Safe Zone vs PvP zone tags are validated against the allowed zone type set and stored (optional, default `[]`) on incidents (enforcement records) and appeals.
 - **Active-only transitions for duration changes:** `reduced` and `overturned` decisions require the target enforcement to still be active; `upheld` may be decided after the enforcement already expired.
+- **Recovery is fail-closed:** `parseModerationState` returns a fresh, detached default state instead of partially trusting corrupt, wrong-version, incomplete, or PII-bearing payloads; `serializeModerationState` refuses to write invalid state.
+- **Localization is presentation-only:** canonical reason codes and zone tags stay in records/state; `locale.js` maps them to display labels with an RTL/LTR direction hint and no external dependencies.
+- **The id space is bounded:** `next*Number` may reach the maximum serial + 1 (exhausted) but never beyond; the engine refuses issuance once the 12-digit id space is exhausted.
+- **M2 aliases are provisional:** `issueIncident` and `processExpiry` remain intact. Canonical-name recommendation for the M4/pre-merge review: keep `issueEnforcement` and `expireDue` as the canonical API and deprecate the aliases once callers migrate.
 
 ## Test Result
 
 - `node --test tests/pillar-moderation.test.mjs` — passing (1/1).
 - `node --check public/src/pillars/moderation/schema.js` — passing.
 - `node --check public/src/pillars/moderation/engine.js` — passing.
+- `node --check public/src/pillars/moderation/locale.js` — passing.
 - `node --test tests/*.test.mjs` — passing (10/10 test files).
 - `git diff --check` — clean.
 
-## Exact Next Step (M3 — Edge cases, recovery, limits, localization hooks)
+## Exact Next Step (M4 — Full init/update/dispose lifecycle adapter + comprehensive unit tests)
 
-1. Recovery paths: versioned parse/serialize of a moderation state with fallback to defaults, mirroring the account-store pattern.
-2. Additional edge cases: empty/zero timestamps, maximum id serials, engine-level enforcement limits, appeals targeting revoked/overturned enforcements, and query helper bounds.
-3. Localization hooks: reason codes and zone tags resolved through a locale-aware adapter without changing the pure schema contracts.
+1. Add `index.js` implementing the uniform pillar lifecycle (`init`, `update`, `dispose`) declared in `pillar.json`, with isolated in-memory state only (no DOM or storage coupling).
+2. Keep `schema.js` / `engine.js` / `locale.js` pure and call them from the adapter; no pillar internals in `app.js`.
+3. Extend `tests/pillar-moderation.test.mjs` with lifecycle tests (init defaults, update transitions, dispose teardown, idempotency, invalid inputs).
+4. Do the pre-merge canonical-name review of the M2 aliases (`issueIncident`, `processExpiry`).

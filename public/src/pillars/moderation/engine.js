@@ -15,12 +15,15 @@ import {
   APPEAL_OUTCOMES,
   MAX_ENFORCEMENT_RECORDS,
   MAX_APPEAL_RECORDS,
+  MAX_ENFORCEMENT_ID_SERIAL,
+  MAX_APPEAL_ID_SERIAL,
   MIN_TEMPORARY_HOLD_MS,
   MAX_TEMPORARY_HOLD_MS,
   MIN_DECISION_SUMMARY_CHARS,
   MAX_DECISION_SUMMARY_CHARS,
   CONTEXT_ZONE_TYPES,
   findRawPiiFields,
+  isValidAccountId,
   validateModerationState,
   validateEnforcementRecord,
   validateAppeal
@@ -114,6 +117,21 @@ function checkUnknownKeys(value, allowedKeys, code) {
   return { ok: true };
 }
 
+// ---- Query bounds ----
+
+function checkAccountQuery(targetAccountId) {
+  if (!isValidAccountId(targetAccountId)) {
+    return { ok: false, code: "invalid-query", error: "targetAccountId: expected an id such as acct-0001" };
+  }
+  return { ok: true };
+}
+
+function checkNowQuery(now) {
+  if (now === undefined || now === null) return { ok: true, nowMs: null };
+  if (!isTimestamp(now)) return { ok: false, code: "invalid-query", error: "now: expected a non-negative integer" };
+  return { ok: true, nowMs: now };
+}
+
 function findEnforcementRecord(state, enforcementId) {
   return (state.enforcements || []).find(record => record && record.enforcementId === enforcementId) || null;
 }
@@ -167,6 +185,9 @@ export function issueEnforcement(state, request, now) {
     durationMs = request.durationMs;
   }
 
+  if (state.nextEnforcementNumber > MAX_ENFORCEMENT_ID_SERIAL) {
+    return failure("enforcement-limit", `Enforcement id serials are limited to ${MAX_ENFORCEMENT_ID_SERIAL}.`, state);
+  }
   const record = {
     version: MODERATION_SCHEMA_VERSION,
     enforcementId: `enf-${String(state.nextEnforcementNumber).padStart(4, "0")}`,
@@ -219,6 +240,13 @@ export function fileAppeal(state, request, now) {
   }
   const enforcement = findEnforcementRecord(state, request.enforcementId);
   if (!enforcement) return failure("unknown-enforcement", `no matching enforcement "${request.enforcementId}"`, state);
+  if (enforcement.status === "revoked" || enforcement.status === "overturned") {
+    return failure(
+      "enforcement-not-appealable",
+      `enforcement "${enforcement.enforcementId}" is ${enforcement.status} and cannot be appealed`,
+      state
+    );
+  }
   const nowMs = isTimestamp(now) ? now : 0;
   const submittedAtMs = isTimestamp(request.submittedAtMs) ? request.submittedAtMs : nowMs;
   if (submittedAtMs < enforcement.issuedAtMs) {
@@ -232,6 +260,9 @@ export function fileAppeal(state, request, now) {
   }
   if (state.appeals.length >= MAX_APPEAL_RECORDS) {
     return failure("appeal-limit", `At most ${MAX_APPEAL_RECORDS} appeal records are allowed.`, state);
+  }
+  if (state.nextAppealNumber > MAX_APPEAL_ID_SERIAL) {
+    return failure("appeal-limit", `Appeal id serials are limited to ${MAX_APPEAL_ID_SERIAL}.`, state);
   }
   const appeal = {
     version: MODERATION_SCHEMA_VERSION,
@@ -399,6 +430,8 @@ export const processExpiry = expireDue;
 export function getEnforcementsForAccount(state, targetAccountId) {
   const stateCheck = stateGuard(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
+  const accountCheck = checkAccountQuery(targetAccountId);
+  if (!accountCheck.ok) return failure(accountCheck.code, accountCheck.error, state);
   const enforcements = (state.enforcements || [])
     .filter(record => record && record.targetAccountId === targetAccountId)
     .map(clone);
@@ -408,7 +441,11 @@ export function getEnforcementsForAccount(state, targetAccountId) {
 export function getActiveEnforcements(state, targetAccountId, now) {
   const stateCheck = stateGuard(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
-  const nowMs = isTimestamp(now) ? now : null;
+  const accountCheck = checkAccountQuery(targetAccountId);
+  if (!accountCheck.ok) return failure(accountCheck.code, accountCheck.error, state);
+  const nowCheck = checkNowQuery(now);
+  if (!nowCheck.ok) return failure(nowCheck.code, nowCheck.error, state);
+  const nowMs = nowCheck.nowMs;
   const enforcements = (state.enforcements || [])
     .filter(record => record && record.targetAccountId === targetAccountId && record.status === "active")
     .filter(record =>
@@ -431,6 +468,9 @@ export function getPendingAppeals(state) {
 export function getAppealById(state, appealId) {
   const stateCheck = stateGuard(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
+  if (typeof appealId !== "string" || appealId.length === 0) {
+    return failure("invalid-query", "appealId: expected a non-empty string", state);
+  }
   const appeal = findAppealRecord(state, appealId);
   if (!appeal) return failure("unknown-appeal", `no matching appeal "${appealId}"`, state);
   return { ok: true, code: "appeal", appeal: clone(appeal) };
@@ -439,7 +479,9 @@ export function getAppealById(state, appealId) {
 export function getAccountStatus(state, targetAccountId, now) {
   const stateCheck = stateGuard(state);
   if (!stateCheck.ok) return failure(stateCheck.code, stateCheck.error, state);
-  const active = getActiveEnforcements(state, targetAccountId, now).enforcements;
+  const activeResult = getActiveEnforcements(state, targetAccountId, now);
+  if (!activeResult.ok) return activeResult;
+  const active = activeResult.enforcements;
   let status = "none";
   if (active.some(record => record.action === "suspension")) status = "suspended";
   else if (active.some(record => record.action === "temporary-hold")) status = "held";
