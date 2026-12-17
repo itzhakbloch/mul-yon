@@ -86,3 +86,18 @@ Every queued phase stays small, independently verifiable, and backward-compatibl
 - **Targeted Reads Only:** Never scan the whole repository blindly. Read `AGENTS.md`, `ARCHITECTURE.md`, and `STATUS.json` (plus `README.md` `"Immediate next task"`) first, then open **only** the files needed for the active task.
 - **Fast Iteration, Full Gate:** Run targeted test files (`node --test tests/<file>.test.mjs` or `node --check <file>`) during iteration, and always run `node --test tests/*.test.mjs` before committing.
 - **Surgical Edits & Atomic Handoffs:** Make minimal, surgical edits, commit after every completed sub-task, and update `STATUS.json` (`nextTask`) and `README.md` (`## Immediate next task`) so the next session picks up seamlessly.
+
+## 6. Routing Codes (`1` vs `2`)
+
+Each session starts by choosing exactly one lane from the user's routing code. Never mix lanes in one session.
+
+- **Code `1` (or `continue`) — Main Lane on `master`.** Execute the next queued phase from `STATUS.json` / `README.md` (`## Immediate next task`) under the normal Rolling Backlog rules in Section 5.
+- **Code `2` (or `2 <pillar-name>`) — Pillar Lane in an isolated `git worktree` / branch named `pillar/<domain>`.**
+  - Refuse to commit directly on `master`: a Code `2` session must work on a `pillar/<domain>` branch.
+  - Determine the target pillar:
+    1. If the current branch is already `pillar/<domain>`, work on `<domain>` and read `public/src/pillars/<domain>/PROGRESS.md` when it exists so any swapped model or agent resumes seamlessly. If `<pillar-name>` was also passed and conflicts with the branch name, stop and report the mismatch.
+    2. Otherwise, if `<pillar-name>` was passed (for example `2 moderation`), stop and instruct the user to switch to a `pillar/<pillar-name>` worktree branch.
+    3. Only if not yet on a pillar branch and no pillar name was passed, inspect `public/src/pillars/QUEUE.md`, `git branch -a`, and `git worktree list` to report the first `OPEN` pillar without an existing branch/worktree.
+  - Work ONLY inside `public/src/pillars/<domain>/` and `tests/pillar-<domain>.test.mjs`. Do NOT modify `STATUS.json`, `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, `public/src/pillars/QUEUE.md`, `public/src/app.js`, or any sibling pillar.
+  - Maintain `public/src/pillars/<domain>/PROGRESS.md` after every milestone (completed milestones, exact next step, key decisions, test result) so any future agent swapped in can resume immediately.
+  - Execute one clean milestone per turn, verify with `node --check` on modified JS files, `node --test tests/*.test.mjs`, and `git diff --check`, commit cleanly on the pillar branch (do NOT push or merge to `master`), and report the commit hash + next remaining milestone.
