@@ -6,6 +6,9 @@
   "folder": "public/src/pillars/education",
   "entry": "index.js",
   "schemaModule": "schema.js",
+  "sharedModule": "shared.js",
+  "engineModule": "engine.js",
+  "socraticModule": "socratic.js",
   "tests": "tests/pillar-education.test.mjs",
   "lifecycle": {
     "adapter": "index.js",
@@ -25,7 +28,7 @@
     {
       "id": "M2",
       "title": "Primary pure logic/state machines",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "M3",
