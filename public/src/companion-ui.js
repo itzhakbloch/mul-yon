@@ -1411,7 +1411,7 @@ export function createCompanionUI({
     focusRoster,
     async initialize() {
       try {
-        const response = await fetch("/companions/personas.json");
+        const response = await fetch(new URL("../companions/personas.json", import.meta.url));
         if (!response.ok) throw new Error(`Could not load companion roster (${response.status}).`);
         const catalog = await response.json();
         const errors = validateCompanionCatalog(catalog);

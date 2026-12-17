@@ -321,9 +321,9 @@
       "mediaFixture": {
         "mediaId": "theater-corner",
         "rightsManifestId": "rights-theater-corner",
-        "originalTrack": "/media/tracks/theater-original-en-us.json",
+        "originalTrack": "media/tracks/theater-original-en-us.json",
         "regionalTracks": {
-          "he-IL": "/media/tracks/theater-regional-he-il.json"
+          "he-IL": "media/tracks/theater-regional-he-il.json"
         }
       },
       "interior": {
