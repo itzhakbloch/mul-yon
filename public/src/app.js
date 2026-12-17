@@ -3,6 +3,16 @@ import { adaptCompanionContext } from "./companion-context.js";
 import { createWorldRenderer } from "./world-renderer.js";
 import { createCompanionUI } from "./companion-ui.js";
 import { createMenuRegistry } from "./ui-menu.js";
+import { clampStick } from "./semantic-input.js";
+import {
+  beginLookPointer,
+  beginMovePointer,
+  endTouchPointer,
+  getJoystickThumbOffset,
+  getJoystickVector,
+  moveTouchPointer,
+  resetTouchControls
+} from "./mobile-controls.js";
 
 const canvas = document.querySelector("#world");
 const shell = document.querySelector(".world-shell");
@@ -24,6 +34,10 @@ const timeOfDayLabel = document.querySelector("#time-of-day");
 const errorMessage = document.querySelector("#error-message");
 const worldName = document.querySelector("#world-name");
 const coordinates = document.querySelector("#world-coordinates");
+const touchControls = document.querySelector("#touch-controls");
+const touchStick = document.querySelector("#touch-stick");
+const touchStickThumb = document.querySelector("#touch-stick-thumb");
+const touchLookPad = document.querySelector("#touch-look-pad");
 
 const renderer = createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel });
 
@@ -46,6 +60,10 @@ let returnFocus;
 let menuReturnFocus = null;
 let shouldRelockOnClose = false;
 let resumeLookVisible = false;
+let touchState = resetTouchControls();
+let touchMode = false;
+let touchControlsVisible = false;
+const coarsePointerQuery = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
 
 function showError(message) {
   errorMessage.textContent = message;
@@ -156,7 +174,7 @@ function getMenuContext() {
     companionOpen: companionUI?.isOpen?.() ?? false,
     menuOpen: isMenuOpen(),
     pointerLocked: document.pointerLockElement === canvas,
-    pointerLockAvailable: Boolean(canvas.requestPointerLock)
+    pointerLockAvailable: !touchMode && Boolean(canvas.requestPointerLock)
   };
 }
 
@@ -177,7 +195,7 @@ function handleMenuItem(item) {
 
 // Re-lock helper. Must be called synchronously from a user gesture (click/keydown).
 function lockPointer() {
-  if (!canvas.requestPointerLock) return false;
+  if (touchMode || !canvas.requestPointerLock) return false;
   if (isMenuOpen() || companionUI.isOpen() || !newspaperPanel.hidden) return false;
   if (!shell.classList.contains("is-playing")) {
     shell.classList.add("is-playing");
@@ -205,6 +223,7 @@ function handlePointerLockBlocked() {
 
 function updateResumeLook() {
   const visible = Boolean(
+    !touchMode &&
     canvas.requestPointerLock &&
     shell.classList.contains("is-playing") &&
     document.pointerLockElement !== canvas &&
@@ -544,12 +563,18 @@ async function transitionThroughPortal(portal) {
 
 function updateMovement(delta) {
   if (world.transitioning) return;
-  const forward = Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown"));
-  const strafe = Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
-  const magnitude = Math.hypot(forward, strafe) || 1;
-  const speed = keys.has("ShiftLeft") || keys.has("ShiftRight") ? 8 : 4;
-  const targetX = (Math.sin(camera.yaw) * forward + Math.cos(camera.yaw) * strafe) / magnitude * speed;
-  const targetZ = (-Math.cos(camera.yaw) * forward + Math.sin(camera.yaw) * strafe) / magnitude * speed;
+  const keyboardForward = Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown"));
+  const keyboardStrafe = Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
+  const touch = touchControlsVisible ? getJoystickVector(touchState) : { x: 0, y: 0, magnitude: 0 };
+  // semantic-input.js clampStick keeps combined keyboard + touch intent inside
+  // the unit circle so diagonals never move faster than straight lines.
+  const intent = clampStick(keyboardStrafe + touch.x, keyboardForward + touch.y, 0);
+  const forward = intent.y;
+  const strafe = intent.x;
+  const sprinting = keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.magnitude >= 0.92;
+  const speed = sprinting ? 8 : 4;
+  const targetX = (Math.sin(camera.yaw) * forward + Math.cos(camera.yaw) * strafe) * speed;
+  const targetZ = (-Math.cos(camera.yaw) * forward + Math.sin(camera.yaw) * strafe) * speed;
   const smoothing = 1 - Math.exp(-12 * delta);
   camera.velocity[0] += (targetX - camera.velocity[0]) * smoothing;
   camera.velocity[2] += (targetZ - camera.velocity[2]) * smoothing;
@@ -605,6 +630,7 @@ function render(time) {
   renderer.renderFrame(world, camera, time);
   updateInteractionPrompt();
   updateResumeLook();
+  syncTouchControls();
   coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
   requestAnimationFrame(render);
 }
@@ -662,6 +688,8 @@ function leaveWorld() {
   shell.classList.remove("is-playing");
   welcomeCard.classList.remove("is-hidden");
   if (document.pointerLockElement === canvas) document.exitPointerLock();
+  resetTouchState();
+  syncTouchControls();
   updateResumeLook();
 }
 
@@ -670,7 +698,82 @@ function changeLook(deltaX, deltaY) {
   camera.pitch = Math.max(-1.35, Math.min(1.35, camera.pitch - deltaY * .0025));
 }
 
+// ---- Mobile touch controls (coarse pointers only) ----
+function detectTouchMode() {
+  touchMode = coarsePointerQuery ? coarsePointerQuery.matches : navigator.maxTouchPoints > 0;
+}
+
+function updateTouchStickVisual() {
+  const offset = getJoystickThumbOffset(touchState);
+  touchStickThumb.style.transform = `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`;
+}
+
+function resetTouchState() {
+  touchState = resetTouchControls();
+  updateTouchStickVisual();
+}
+
+function syncTouchControls() {
+  const shouldShow = Boolean(
+    touchMode &&
+    shell.classList.contains("is-playing") &&
+    document.pointerLockElement !== canvas &&
+    !isMenuOpen() &&
+    !companionUI.isOpen() &&
+    newspaperPanel.hidden
+  );
+  if (shouldShow === touchControlsVisible) return;
+  touchControlsVisible = shouldShow;
+  touchControls.hidden = !shouldShow;
+  if (!shouldShow) resetTouchState();
+}
+
+touchStick.addEventListener("pointerdown", event => {
+  if (touchControls.hidden) return;
+  event.preventDefault();
+  const rect = touchStick.getBoundingClientRect();
+  touchState = beginMovePointer(touchState, {
+    pointerId: event.pointerId,
+    originX: rect.left + rect.width / 2,
+    originY: rect.top + rect.height / 2,
+    x: event.clientX,
+    y: event.clientY
+  });
+  touchStick.setPointerCapture?.(event.pointerId);
+  updateTouchStickVisual();
+});
+
+touchStick.addEventListener("pointermove", event => {
+  const result = moveTouchPointer(touchState, { pointerId: event.pointerId, x: event.clientX, y: event.clientY });
+  touchState = result.state;
+  updateTouchStickVisual();
+});
+
+touchLookPad.addEventListener("pointerdown", event => {
+  if (touchControls.hidden) return;
+  event.preventDefault();
+  touchState = beginLookPointer(touchState, { pointerId: event.pointerId, x: event.clientX, y: event.clientY });
+  touchLookPad.setPointerCapture?.(event.pointerId);
+});
+
+touchLookPad.addEventListener("pointermove", event => {
+  const result = moveTouchPointer(touchState, { pointerId: event.pointerId, x: event.clientX, y: event.clientY });
+  touchState = result.state;
+  if (result.look) changeLook(result.look.dx, result.look.dy);
+});
+
+for (const element of [touchStick, touchLookPad]) {
+  for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    element.addEventListener(type, event => {
+      touchState = endTouchPointer(touchState, event.pointerId);
+      updateTouchStickVisual();
+    });
+  }
+  element.addEventListener("contextmenu", event => event.preventDefault());
+}
+
 canvas.addEventListener("pointerdown", event => {
+  if (event.pointerType === "touch") return;
   if (companionUI.isOpen() || isMenuOpen() || !newspaperPanel.hidden) return;
   dragging = true;
   previousPointer = [event.clientX, event.clientY];
@@ -737,8 +840,15 @@ window.addEventListener("keydown", event => {
   }
 });
 window.addEventListener("keyup", event => keys.delete(event.code));
-window.addEventListener("blur", () => keys.clear());
-document.addEventListener("visibilitychange", () => { if (document.hidden) keys.clear(); });
+window.addEventListener("blur", () => {
+  keys.clear();
+  resetTouchState();
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  keys.clear();
+  resetTouchState();
+});
 window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
 newspaperClose.addEventListener("click", () => closeNewspaper());
 
@@ -748,6 +858,10 @@ enterButton.addEventListener("click", async () => {
   shell.classList.add("is-playing");
   welcomeCard.classList.add("is-hidden");
   canvas.focus();
+  if (touchMode) {
+    syncTouchControls();
+    return;
+  }
   if (!document.pointerLockElement && canvas.requestPointerLock) {
     try {
       await canvas.requestPointerLock();
@@ -785,4 +899,10 @@ async function start() {
 }
 
 companionUI.initialize();
+detectTouchMode();
+coarsePointerQuery?.addEventListener?.("change", () => {
+  detectTouchMode();
+  updateResumeLook();
+  syncTouchControls();
+});
 start();

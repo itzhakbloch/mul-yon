@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#07111b">
     <title>מול-יון — Brooklyn, 1984</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Ccircle cx='18' cy='18' r='15.5' fill='%230e1318' stroke='%237ee0c6' stroke-width='1.5'/%3E%3Cpath d='M10.5 24.5V17.5A3.75 3.75 0 0 1 18 17.5V22M18 17.5A3.75 3.75 0 0 1 25.5 17.5V24.5' stroke='%237ee0c6' stroke-width='2.15' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='18' cy='10.4' r='1.75' fill='%23f2c166'/%3E%3C/svg%3E">
@@ -11,6 +11,12 @@
   <body>
     <main class="world-shell">
       <canvas id="world" aria-label="Three-dimensional virtual world"></canvas>
+      <div class="touch-controls" id="touch-controls" hidden aria-hidden="true">
+        <div class="touch-stick" id="touch-stick">
+          <div class="touch-stick-thumb" id="touch-stick-thumb"></div>
+        </div>
+        <div class="touch-look-pad" id="touch-look-pad"></div>
+      </div>
       <header class="topbar">
         <a class="brand" href="./" aria-label="Mul-Yon home">
           <svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="32" height="32" fill="none" aria-hidden="true">
