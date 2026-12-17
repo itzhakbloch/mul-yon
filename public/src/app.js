@@ -2,18 +2,20 @@ import { stepPatrolStates } from "./patrol.js";
 import { adaptCompanionContext } from "./companion-context.js";
 import { createWorldRenderer } from "./world-renderer.js";
 import { createCompanionUI } from "./companion-ui.js";
+import { createMenuRegistry } from "./ui-menu.js";
 
 const canvas = document.querySelector("#world");
 const shell = document.querySelector(".world-shell");
 const welcomeCard = document.querySelector("#welcome-card");
 const enterButton = document.querySelector("#enter-button");
-const lookHint = document.querySelector("#look-hint");
-const interactionHint = document.querySelector("#interaction-hint");
-const newspaperButton = document.querySelector("#newspaper-button");
-const newspaperHint = document.querySelector("#newspaper-hint");
+const interactionPrompt = document.querySelector("#interaction-prompt");
 const newspaperPanel = document.querySelector("#newspaper-panel");
 const newspaperClose = document.querySelector("#newspaper-close");
 const interactionMessage = document.querySelector("#interaction-message");
+const menuButton = document.querySelector("#menu-button");
+const menuPanel = document.querySelector("#menu-panel");
+const menuClose = document.querySelector("#menu-close");
+const menuSections = document.querySelector("#menu-sections");
 const worldLabels = document.querySelector("#world-labels");
 const connection = document.querySelector(".connection");
 const connectionLabel = document.querySelector("#connection-label");
@@ -40,6 +42,7 @@ let hadPointerLock = false;
 let previousPointer = [0, 0];
 let interactionTimeout;
 let returnFocus;
+let menuReturnFocus = null;
 
 function showError(message) {
   errorMessage.textContent = message;
@@ -97,6 +100,192 @@ function isTypingTarget(target) {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target?.isContentEditable);
 }
 
+// ---- Menu registry and drawer ----
+// Only real, working entries are registered today. Future modules can register
+// their own items (see public/src/ui-menu.js) and map their actionId here.
+const menuRegistry = createMenuRegistry([
+  { id: "help-move", group: "help", label: "Move", hint: "WASD / Arrows", order: 10 },
+  { id: "help-look", group: "help", label: "Look around", hint: "Mouse", order: 20 },
+  { id: "help-sprint", group: "help", label: "Move faster", hint: "Shift", order: 30 },
+  { id: "help-interact", group: "help", label: "Interact with something nearby", hint: "E", order: 40 },
+  { id: "help-doorways", group: "help", label: "Enter or leave a building", hint: "Walk through the doorway", order: 50 },
+  { id: "help-companion", group: "help", label: "Open your companion", hint: "C", order: 60 },
+  { id: "help-menu", group: "help", label: "Open or close this menu", hint: "M", order: 70 },
+  {
+    id: "companion-toggle",
+    group: "world",
+    label: "Companion",
+    description: "Chat, memory, accessibility, and the practice ledger.",
+    hint: "C",
+    actionId: "toggle-companion",
+    order: 10
+  }
+]);
+
+function isMenuOpen() {
+  return !menuPanel.hidden;
+}
+
+function getMenuContext() {
+  return {
+    worldId: world?.data?.id ?? null,
+    mode: world?.mode ?? "exterior",
+    isPlaying: shell.classList.contains("is-playing"),
+    companionOpen: companionUI?.isOpen?.() ?? false,
+    menuOpen: isMenuOpen()
+  };
+}
+
+function openCompanionFromMenu() {
+  if (isMenuOpen()) closeMenu(false);
+  menuButton.focus();
+  companionUI.toggle();
+}
+
+function handleMenuItem(item) {
+  if (item.actionId === "toggle-companion") openCompanionFromMenu();
+}
+
+function renderMenu() {
+  const sections = menuRegistry.getMenuSections(getMenuContext());
+  menuSections.replaceChildren();
+  for (const section of sections) {
+    const group = document.createElement("section");
+    group.className = "menu-section";
+    const heading = document.createElement("h3");
+    heading.textContent = section.label;
+    group.append(heading);
+    const list = document.createElement("div");
+    list.className = "menu-items";
+    for (const item of section.items) {
+      if (item.actionId) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "menu-item";
+        button.dataset.menuItemId = item.id;
+        const copy = document.createElement("span");
+        copy.className = "menu-item-copy";
+        const label = document.createElement("span");
+        label.textContent = item.label;
+        copy.append(label);
+        if (item.description) {
+          const description = document.createElement("span");
+          description.className = "menu-item-description";
+          description.textContent = item.description;
+          copy.append(description);
+        }
+        button.append(copy);
+        if (item.hint) {
+          const hint = document.createElement("kbd");
+          hint.textContent = item.hint;
+          button.append(hint);
+        }
+        button.addEventListener("click", () => handleMenuItem(item));
+        list.append(button);
+      } else {
+        const row = document.createElement("div");
+        row.className = "menu-row";
+        const label = document.createElement("span");
+        label.textContent = item.label;
+        row.append(label);
+        if (item.hint) {
+          const hint = document.createElement("kbd");
+          hint.textContent = item.hint;
+          row.append(hint);
+        }
+        list.append(row);
+      }
+    }
+    group.append(list);
+    menuSections.append(group);
+  }
+}
+
+function openMenu() {
+  if (isMenuOpen()) return;
+  if (!newspaperPanel.hidden) closeNewspaper(false);
+  if (companionUI.isOpen()) companionUI.close(false);
+  menuReturnFocus = document.activeElement;
+  renderMenu();
+  menuPanel.hidden = false;
+  menuButton.setAttribute("aria-expanded", "true");
+  keys.clear();
+  dragging = false;
+  if (document.pointerLockElement === canvas) document.exitPointerLock();
+  const firstItem = menuSections.querySelector("button");
+  (firstItem || menuClose).focus();
+}
+
+function closeMenu(restoreFocus = true) {
+  if (!isMenuOpen()) return;
+  menuPanel.hidden = true;
+  menuButton.setAttribute("aria-expanded", "false");
+  if (restoreFocus) {
+    const target =
+      menuReturnFocus instanceof HTMLElement && menuReturnFocus.isConnected && menuReturnFocus.offsetParent !== null
+        ? menuReturnFocus
+        : menuButton;
+    target.focus();
+  }
+  menuReturnFocus = null;
+}
+
+function toggleMenu() {
+  if (isMenuOpen()) closeMenu();
+  else openMenu();
+}
+
+menuButton.addEventListener("click", toggleMenu);
+menuClose.addEventListener("click", () => closeMenu());
+
+// ---- Single contextual interaction prompt ----
+// Any system can offer the slot with { id, label, keyHint, onTrigger }; the
+// nearest eligible source wins. world-interactions.js/prop-inspector.js can
+// plug in later by mapping their resolved anchor to this shape.
+let currentInteraction = null;
+let currentInteractionKey = "";
+
+function setInteractionPrompt(action) {
+  const key = action ? `${action.id}|${action.label}|${action.keyHint}` : "";
+  if (key === currentInteractionKey) return;
+  currentInteraction = action;
+  currentInteractionKey = key;
+  interactionPrompt.replaceChildren();
+  if (!action) {
+    interactionPrompt.hidden = true;
+    return;
+  }
+  const label = document.createElement("span");
+  label.textContent = action.label;
+  interactionPrompt.append(label);
+  if (action.keyHint) {
+    const hint = document.createElement("kbd");
+    hint.textContent = action.keyHint;
+    interactionPrompt.append(hint);
+  }
+  interactionPrompt.hidden = false;
+}
+
+function getNearbyInteraction() {
+  if (!world || world.mode !== "exterior" || !world.newspaper) return null;
+  if (!shell.classList.contains("is-playing") || !newspaperPanel.hidden || isMenuOpen() || companionUI.isOpen()) return null;
+  const [standX, , standZ] = world.newspaper.position;
+  const distance = Math.hypot(camera.position[0] - standX, camera.position[2] - standZ);
+  if (distance > 3.2) return null;
+  return {
+    id: "newsstand-read",
+    label: "READ THE DAILY BULLETIN",
+    keyHint: "E",
+    onTrigger: openNewspaper
+  };
+}
+
+function updateInteractionPrompt() {
+  setInteractionPrompt(getNearbyInteraction());
+}
+
+interactionPrompt.addEventListener("click", () => currentInteraction?.onTrigger());
+
 function buildCompanionWorldContext() {
   if (!world || !world.data) return adaptCompanionContext({});
   return adaptCompanionContext({
@@ -126,21 +315,9 @@ function setActiveScene(scene, mode) {
   }
   world.activeScene = scene;
   world.mode = mode;
-  newspaperButton.hidden = mode === "interior";
-  newspaperHint.hidden = mode === "interior";
   world.colliders = scene.colliders;
   world.labels = scene.labels;
   world.movementBounds = scene.movementBounds;
-}
-
-function updateHomeGuidance() {
-  if (world.mode !== "exterior") return;
-  const nearbyHome = world.homes.find(home =>
-    Math.hypot(camera.position[0] - home.entryPlaneX, camera.position[2] - home.doorCenterZ) < 4.5
-  );
-  interactionHint.textContent = nearbyHome
-    ? `Walk through the marked doorway to enter ${nearbyHome.name}`
-    : "Look for a WALK IN sign at an entrance";
 }
 
 function isBlocked(x, z) {
@@ -218,7 +395,6 @@ function enterHome(home) {
   camera.yaw = 0;
   camera.pitch = 0;
   camera.velocity = [0, 0, 0];
-  interactionHint.textContent = "walk through the front door to leave";
   worldName.textContent = home.name;
   showInteractionMessage(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
 }
@@ -234,7 +410,6 @@ function exitHome(showMessage = true) {
   camera.yaw = savedPosition.yaw;
   camera.pitch = savedPosition.pitch;
   camera.velocity = [0, 0, 0];
-  interactionHint.textContent = "walk through a brownstone doorway to enter";
   worldName.textContent = world.name;
   if (showMessage) showInteractionMessage("You are back on the street.");
 }
@@ -265,7 +440,6 @@ async function transitionThroughPortal(portal) {
     world.name = data.name;
     world.lastSkyUpdate = -Infinity;
     worldName.textContent = data.name;
-    interactionHint.textContent = "Find the marked gateway to return to the previous neighborhood";
     showInteractionMessage(`Welcome to ${data.name}.`);
   } catch (error) {
     world = previousWorld;
@@ -340,7 +514,7 @@ function render(time) {
   updateMovement(delta);
   updatePatrol(delta);
   renderer.renderFrame(world, camera, time);
-  updateHomeGuidance();
+  updateInteractionPrompt();
   coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
   requestAnimationFrame(render);
 }
@@ -353,10 +527,11 @@ function closeNewspaper(restoreFocus = true) {
 const companionUI = createCompanionUI({
   shell,
   canvas,
-  lookHint,
+  fallbackFocus: menuButton,
   getWorldContext: buildCompanionWorldContext,
   onBeforeOpen() {
     if (!newspaperPanel.hidden) closeNewspaper(false);
+    if (isMenuOpen()) closeMenu(false);
     keys.clear();
     dragging = false;
   }
@@ -389,6 +564,7 @@ function openNewspaper() {
 }
 
 function leaveWorld() {
+  if (isMenuOpen()) closeMenu(false);
   if (companionUI.isOpen()) companionUI.close(false);
   if (world && world.activeHome) exitHome(false);
   keys.clear();
@@ -404,7 +580,7 @@ function changeLook(deltaX, deltaY) {
 }
 
 canvas.addEventListener("pointerdown", event => {
-  if (companionUI.isOpen() || !newspaperPanel.hidden) return;
+  if (companionUI.isOpen() || isMenuOpen() || !newspaperPanel.hidden) return;
   dragging = true;
   previousPointer = [event.clientX, event.clientY];
 });
@@ -419,10 +595,9 @@ document.addEventListener("pointerlockchange", () => {
   dragging = false;
   if (document.pointerLockElement === canvas) {
     hadPointerLock = true;
-    lookHint.textContent = "look around";
   } else if (hadPointerLock) {
     hadPointerLock = false;
-    if (shell.classList.contains("is-playing") && !companionUI.isOpen()) leaveWorld();
+    if (shell.classList.contains("is-playing") && !companionUI.isOpen() && !isMenuOpen()) leaveWorld();
     else if (companionUI.isOpen() && (document.activeElement === canvas || document.activeElement === document.body)) {
       companionUI.focusRoster();
     }
@@ -436,26 +611,32 @@ window.addEventListener("keydown", event => {
   if (event.code === "Escape") {
     if (!newspaperPanel.hidden) closeNewspaper();
     else if (companionUI.isOpen()) companionUI.close();
+    else if (isMenuOpen()) closeMenu();
     else if (shell.classList.contains("is-playing")) leaveWorld();
     return;
   }
   if (isTypingTarget(event.target)) return;
   if (!newspaperPanel.hidden) return;
-  if (event.code === "KeyC") {
+  if (event.code === "KeyM") {
     if (!event.repeat) {
       event.preventDefault();
-      companionUI.toggle();
+      toggleMenu();
     }
     return;
   }
-  if (companionUI.isOpen()) return;
-  if (event.code === "KeyE" && !event.repeat && world) {
+  if (event.code === "KeyC") {
+    if (!event.repeat) {
+      event.preventDefault();
+      if (isMenuOpen()) openCompanionFromMenu();
+      else companionUI.toggle();
+    }
+    return;
+  }
+  if (companionUI.isOpen() || isMenuOpen()) return;
+  if (event.code === "KeyE" && !event.repeat) {
+    if (!currentInteraction) return;
     event.preventDefault();
-    if (world.mode !== "exterior") return;
-    const [standX, , standZ] = world.newspaper.position;
-    const distance = Math.hypot(camera.position[0] - standX, camera.position[2] - standZ);
-    if (distance <= 3.2) openNewspaper();
-    else showInteractionMessage("Move closer to the newspaper stand to read its copy.");
+    currentInteraction.onTrigger();
     return;
   }
   if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(event.code)) {
@@ -467,10 +648,10 @@ window.addEventListener("keyup", event => keys.delete(event.code));
 window.addEventListener("blur", () => keys.clear());
 document.addEventListener("visibilitychange", () => { if (document.hidden) keys.clear(); });
 window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
-newspaperButton.addEventListener("click", () => world && openNewspaper());
 newspaperClose.addEventListener("click", () => closeNewspaper());
 
 enterButton.addEventListener("click", async () => {
+  if (isMenuOpen()) closeMenu(false);
   if (companionUI.isOpen()) companionUI.close(false);
   shell.classList.add("is-playing");
   welcomeCard.classList.add("is-hidden");
@@ -479,11 +660,11 @@ enterButton.addEventListener("click", async () => {
     try {
       await canvas.requestPointerLock();
     } catch (error) {
-      lookHint.textContent = "drag to look around";
+      showInteractionMessage("Pointer lock is unavailable - drag the canvas to look around.");
       console.warn("Pointer lock is unavailable; drag the canvas to look around.", error);
     }
   } else if (!canvas.requestPointerLock) {
-    lookHint.textContent = "drag to look around";
+    showInteractionMessage("Pointer lock is unavailable - drag the canvas to look around.");
   }
 });
 

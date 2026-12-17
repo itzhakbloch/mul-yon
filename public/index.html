@@ -46,16 +46,18 @@
         <p>A fictional walk down an ordinary neighborhood block — storefronts, stoops, traffic and a local paper from another time.</p>
         <button id="enter-button" type="button">Walk the block <span aria-hidden="true">↗</span></button>
       </section>
-      <aside class="control-hint" id="control-hint" aria-live="polite">
-        <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>move</span></span>
-        <span><kbd>MOUSE</kbd> <span id="look-hint">look around</span></span>
-        <span><kbd>SHIFT</kbd> <span>move faster</span></span>
-        <span><kbd>C</kbd> <span>open your companion</span></span>
-        <span><span id="interaction-hint">look for a BROWNSTONE · WALK IN sign and enter through its doorway</span></span>
-        <span id="newspaper-hint"><kbd>E</kbd> <span>read the paper near the stand</span></span>
+      <button class="interaction-prompt" id="interaction-prompt" type="button" hidden></button>
+      <button class="menu-button" id="menu-button" type="button" aria-controls="menu-panel" aria-expanded="false">Menu <kbd>M</kbd></button>
+      <aside class="menu-panel" id="menu-panel" role="dialog" aria-modal="false" aria-labelledby="menu-heading" hidden>
+        <header class="menu-header">
+          <div>
+            <span class="eyebrow">MUL-YON · LOCAL MENU</span>
+            <h2 id="menu-heading">Menu</h2>
+          </div>
+          <button class="menu-close" id="menu-close" type="button" aria-label="Close menu">×</button>
+        </header>
+        <div class="menu-sections" id="menu-sections"></div>
       </aside>
-      <button class="newspaper-button" id="newspaper-button" type="button">READ THE DAILY BULLETIN <kbd>E</kbd></button>
-      <button class="companion-button" id="companion-button" type="button" aria-controls="companion-panel" aria-expanded="false">COMPANION <kbd>C</kbd></button>
       <aside class="companion-panel" id="companion-panel" role="dialog" aria-modal="false" aria-labelledby="companion-heading" hidden>
         <header class="companion-header">
           <div>
