@@ -26,6 +26,7 @@
 | `public/src/iris-verifier.js` | Pure Logic | Mock one-human-one-account IrisHash verifier: derived 64-hex hash normalization, raw-biometric rejection, bounded/versioned duplicate-guard registry, active/suspended/closed verification states, safe parse/serialize recovery. |
 | `public/src/avatar-builder.js` | Pure Logic | Unrestricted expressive avatar schema: realistic presets, declarative trait (horns/tail/fangs/etc.) and accessory catalogs, bounded body/face/palette validation, strict unknown-field rejection, detached parse/serialize. |
 | `public/src/storefront.js` | Pure Logic | Phygital storefront catalog (merchant, product, stock, weight, delivery class) and physical-delivery order bridge that creates inert `purchase` proposals via `companion-proposals.js`, with address validation and preview support. |
+| `public/src/map-provider.js` | Pure Logic | Pluggable real-world map-provider contract: descriptor/capability validation, subpath-safe tile URL rules, offline procedural fallback, geo-anchor tangent-plane meters, and XYZ slippy tile math. No network or rendering. |
 | `public/worlds/registry.json` | World Data | Sharded root index (`version: 1`) of realm manifests plus backward-compatible aliases (`mulyon`, `greenpoint-1984`). |
 | `public/worlds/era/1980s/manifest.json` | World Data | Era realm manifest (`era:1980s`) registering Brooklyn world ids, relative paths, `realmType`, `parentId`, venue slots, and venue/entity bundles. |
 | `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` | World Data | Fictional Brooklyn / Atlantic Avenue (Oct 1984): 8 buildings, 8 walk-in interiors, 4 patrolling NPCs, 2 benches, dog Benny, newspaper, portal to Greenpoint. |
@@ -40,6 +41,7 @@
 | `tests/iris-verifier.test.mjs` | Tests | Node tests for `iris-verifier.js`: IrisHash format, duplicate guard, raw-biometric rejection, capacity bounds, account states, and registry parse/serialize recovery. |
 | `tests/avatar-builder.test.mjs` | Tests | Node tests for `avatar-builder.js`: preset validity, unrestricted build × trait × accessory composition, strict schema/bounds rejection, immutability, and parse/serialize detachment. |
 | `tests/storefront.test.mjs` | Tests | Node tests for `storefront.js`: catalog schema/lookup/serialization, delivery-address validation, stock limits, order-proposal creation, and canonical ledger confirmation. |
+| `tests/map-provider.test.mjs` | Tests | Node tests for `map-provider.js`: geo anchors, local meter conversion, XYZ tile math, provider validation, offline fallback, and detached adapters. |
 | `public/src/core/`, `public/src/pillars/` | Architecture | Scaffolded shared-primitive core and self-contained pillar roots; each pillar owns `pillar.json`, isolated state, unit tests, and an `init`/`update`/`dispose` lifecycle adapter. |
 | `AGENTS.md` / `ARCHITECTURE.md` / `.agent/rules/project-rules.md` | Docs / Rules | Persistent agent architecture rules, repo map, and session continuity instructions. |
 | `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–660), and authoritative JSON status/history. |
@@ -87,13 +89,14 @@
 - **Rolling Backlog Phase 631 (Iris verifier mock):** pure `public/src/iris-verifier.js` validates derived 64-hex IrisHashes, rejects raw biometric input, and keeps a bounded versioned one-human-one-account registry with duplicate guards, active/suspended/closed states, and safe parse/serialize recovery, tested in `tests/iris-verifier.test.mjs`.
 - **Rolling Backlog Phase 632 (Expressive avatars):** pure `public/src/avatar-builder.js` defines the unrestricted avatar schema with four declarative presets, trait/accessory catalogs (including horns, tail, and fangs), bounded body/face/palette validation, strict unknown-field rejection, and detached parse/serialize, tested in `tests/avatar-builder.test.mjs`.
 - **Rolling Backlog Phase 633 (Phygital storefront bridge):** pure `public/src/storefront.js` validates merchant storefronts, products, stock, physical delivery metadata, and delivery addresses, then creates inert purchase proposals through `companion-proposals.js`; `tests/storefront.test.mjs` covers catalog bounds, lookup, parse/serialize, stock limits, explicit confirmation, and canonical ledger application.
+- **Rolling Backlog Phase 634 (Map provider contract):** pure `public/src/map-provider.js` validates pluggable map-provider descriptors and capabilities, enforces subpath-safe tile URLs without secrets, resolves an always-available offline procedural default, converts geo anchors to local tangent-plane meters and back, and maps latitude/longitude to bounded XYZ slippy tiles, tested in `tests/map-provider.test.mjs`.
 
 ## 4. Immediate Next Tasks
-1. **Rolling Backlog Phase 634 (`README.md`):** Add the pure pluggable real-world 3D map-provider adapter contract (`public/src/map-provider.js`) supporting an offline procedural default and geo-tile coordinate mapping, with unit tests.
+1. **Rolling Backlog Phase 635 (`README.md`):** Add pure bilingual (HE/EN) RTL/LTR spatial screen-reader descriptions for storefronts and avatars (`public/src/spatial-descriptions.js`) with unit tests.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
-This section records a future architectural boundary only. Nothing here is implemented yet.
+This section records the architectural boundary. The pure adapter contract and coordinate math now live in `public/src/map-provider.js`; network streaming, credentials, and 3D rendering are not implemented yet.
 
 - **Zero-dependency default:** The self-contained procedural WebGL neighborhoods (`public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`) remain the default and must keep working with no network service, API key, or external tile provider.
 - **Provider-neutral adapter contract:** A future map-provider adapter resolves a world's real-world anchor (latitude, longitude, altitude, heading), streams optional geographic tile geometry/textures, and reports capabilities (tile formats, attribution, rate limits, availability). Providers are pluggable and optional: Google Maps Photorealistic 3D Tiles (subject to API licensing, terms, and permissions), OpenStreetMap-derived data, Overture Maps, or a local/offline tile cache.

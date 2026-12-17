@@ -91,7 +91,8 @@
     "מימוש שלב 630 מתוך ה-Rolling 10-Phase Backlog — אורקסטרטור טהור לסשן מדיה (public/src/media-session.js): יצירת סשן מתוך manifest ומסלולים עם רזולוציית locale, נגן cue-timeline, כתוביות RTL/BiDi ותצוגת דיבור אופציונלית (consent); פקדים טהורים play/pause/seek/advance/rate/consent/החלפת מסלול והחלפת locale השומרים על מיקום ההפעלה; תצוגת presentation לכל cue ותיאור סשן; בדיקות Node ממוקדות ב-tests/media-localization.test.mjs המחווטות את ה-theater fixture משלב 629 (en-US/he-IL, fallback לאזור לא נתמך, מסלול לא זמין, RTL וללא גופן RTL)",
     "מימוש שלב 631 מתוך ה-Rolling 10-Phase Backlog (Track A) — מאמת IrisHash מדומה ל-One-Human-One-Account ורג'יסטרי מונע כפילויות (public/src/iris-verifier.js): נרמול ואימות hash נגזר באורך 64 תווי hex בלבד, דחייה מפורשת של שדות ביומטריים גולמיים (ללא תמונות/תבניות), רג'יסטרי מגורסז וחסום (10,000 חשבונות) עם מזהים ייחודיים ו-hash ייחודי לכל חשבון, רשומת חשבון עם status active/suspended/closed ו-createdAtMs, אימות מדומה שמחזיר verified/unregistered/account-suspended/account-closed, פרסור סלחני שמשחזר רשומות תקינות ומדלג על פגומות/כפולות, סריאליזציה קפדנית ותיאורים; בדיקות מקיפות ב-tests/iris-verifier.test.mjs",
     "מימוש שלב 632 מתוך ה-Rolling 10-Phase Backlog (Track A) — סכמת אווטאר אקספרסיבי בלתי מוגבל ומאמת (public/src/avatar-builder.js): קטלוגים דקלרטיביים של תכונות (horns, tail, fangs, ears, wings, claws, scales, antlers, fins, whiskers) ואביזרים, ארבעה פריסטים כולל ריאליסטיים ופנטסטי, שדות גוף/פנים/שיער/צבע מוגבלים, אימות קפדני של שדות לא מוכרים ו-enums, הרכבה חופשית של כל מבנה גוף עם כל תכונה ואביזר ללא מגבלות זהות, parse/serialize מנותקים ותיאור; בדיקות מקיפות ב-tests/avatar-builder.test.mjs",
-    "מימוש שלב 633 מתוך ה-Rolling 10-Phase Backlog (Track A) — קטלוג חנויות פיזיטליות וגשר הצעת הזמנה למשלוח פיזי (public/src/storefront.js המחובר ל-companion-proposals.js): סכמת חנויות/מוצרים עם merchantId, worldRef בטוח, מחיר טוקנים, מלאי, משקל וסוג משלוח, אימות כתובת מסירה, בדיקות מלאי ותקרות טוקנים, יצירת הצעת purchase אינרטית דרך createCompanionProposalForPersona, תצוגה מקדימה ואישור מפורש דרך ה-ledger הקנוני; בדיקות מקיפות ב-tests/storefront.test.mjs"
+    "מימוש שלב 633 מתוך ה-Rolling 10-Phase Backlog (Track A) — קטלוג חנויות פיזיטליות וגשר הצעת הזמנה למשלוח פיזי (public/src/storefront.js המחובר ל-companion-proposals.js): סכמת חנויות/מוצרים עם merchantId, worldRef בטוח, מחיר טוקנים, מלאי, משקל וסוג משלוח, אימות כתובת מסירה, בדיקות מלאי ותקרות טוקנים, יצירת הצעת purchase אינרטית דרך createCompanionProposalForPersona, תצוגה מקדימה ואישור מפורש דרך ה-ledger הקנוני; בדיקות מקיפות ב-tests/storefront.test.mjs",
+    "מימוש שלב 634 מתוך ה-Rolling 10-Phase Backlog (Track A) — חוזה ספק מפות תלת-ממדיות אמיתי וניתן להחלפה (public/src/map-provider.js): אימות תיאור ספק ויכולות (פורמטי גיאומטריה/טקסטורה, פוטוריאליסטי, תבליט, טווח zoom), כללי כתובת אריחים בטוחים ל-subpath ללא מפתחות/סודות, ברירת מחדל פרוצדורלית אופליין שתמיד זמינה, המרת עוגן גיאוגרפי למיטרים במישור הטנגנטי ובחזרה, ומיפוי אריחי XYZ slippy עם גבולות, מפתחות ופרסור; בדיקות מקיפות ב-tests/map-provider.test.mjs"
   ],
   "decisions": [
     "ES modules ו-WebGL 1 במקום מסגרת כבדה או שרשרת בנייה",
@@ -248,7 +249,9 @@
     "public/src/avatar-builder.js",
     "tests/avatar-builder.test.mjs",
     "public/src/storefront.js",
-    "tests/storefront.test.mjs"
+    "tests/storefront.test.mjs",
+    "public/src/map-provider.js",
+    "tests/map-provider.test.mjs"
   ],
   "modifiedFiles": [
     "public/src/patrol.js",
@@ -266,5 +269,5 @@
     "public/src/media-tracks.js",
     "tests/media-localization.test.mjs"
   ],
-  "nextTask": "שלב 634 מתוך ה-Rolling 10-Phase Backlog (Track A, README.md): חוזה מתאם טהור וניתן להחלפה עבור ספק מפות תלת-ממדיות בעולם האמיתי (public/src/map-provider.js) עם ברירת מחדל פרוצדורלית אופליין ומיפוי קואורדינטות אריחים גיאוגרפיים, כולל בדיקות יחידה. דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
+  "nextTask": "שלב 635 מתוך ה-Rolling 10-Phase Backlog (Track A, README.md): תיאורי קורא-מסך מרחביים דו-לשוניים (עברית/אנגלית) עם RTL/LTR עבור חנויות ואווטארים (public/src/spatial-descriptions.js), כולל בדיקות יחידה. דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
 }
