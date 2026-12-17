@@ -10,6 +10,7 @@
 | `public/src/app.js` | Orchestrator | Lean browser orchestrator: state initialization, world/companion data loading, `requestAnimationFrame` loop, input/movement/collisions, portals/interiors, newspaper modal, and wiring between `world-renderer.js`, `patrol.js`, and `companion-ui.js`. |
 | `public/src/world-renderer.js` | WebGL Renderer | WebGL 1 shaders, procedural brick texture, 3D mesh builders, buffers, camera/view matrices, day/night sky & lighting, stars/smoke/patrol/facade rendering, label projection, and resource disposal (`createWorldRenderer`). |
 | `public/src/companion-ui.js` | Companion UI | Companion panel DOM rendering, roving roster, chat transcript windowing, progressive caption reveal, memory edit/delete/export/import modal, accessibility controls, proposal preview/confirm/cancel/audit, `localStorage` & `StorageEvent` sync (`createCompanionUI`). |
+| `public/src/ui-menu.js` | Menu Registry | Pure, DOM-free modular menu registry (`createMenuRegistry`, `getMenuSections`, `MENU_GROUPS`: `help`, `account`, `commerce`, `world`, `context`) driving `#menu-panel` without permanent floating HUD clutter. |
 | `public/src/patrol.js` | Pure Logic | Sidewalk patrol state machine, 2D doorway/prop/citizen/car/player avoidance, bench resting slots, `clockHourFromPhase`, `isHourInWindow`. |
 | `public/src/companion.js` | Pure Logic | Persona schema validation, offline scripted adapter, `mulyon.companion.store.v1` store, memory edit/delete/export/import, transcript windowing. |
 | `public/src/companion-context.js` | Pure Logic | Plain world/interior/portal/clock snapshot → normalized `place`, `interior`, `nearby`, `landmarks`, `gateway`, `time` context. |
@@ -138,9 +139,24 @@
 - **Rolling Backlog Phase 648 (World registry):** pure `public/src/world-registry.js` validates `public/worlds/registry.json`, realm manifests, and world portal references: explicit `real-world`/`era`/`fiction` realm typing, manifest-relative world path resolution, unique world ids/paths, aliases, and cross-realm portals that must declare their target realm type. Tested in `tests/world-registry.test.mjs`.
 
 ## 4. Immediate Next Tasks
-1. **Track A Phase 649 (Code `1`):** Build the pure local-first encrypted vault envelope and recovery contract (`public/src/local-vault.js`) with unit tests.
-2. **Queue replenishment:** Phase 649 completes the current Rolling 10-Phase Backlog (640–649); the Heavy/Architect tier replenishes it to 10 phases per `AGENTS.md` §5.
-3. **Track B (Heavy/Architect):** Pick up Wave 1 tasks in Section 7 (`1` Playable 1980s Arcade Room, `2` Continuous town squares, etc.) alongside integration wiring noted below.
+1. **Track A / Browser Pivot — Phase 650 (Immediate Next Task):** Mobile Touch Controls & Virtual Joystick — coarse-pointer/touch detection keeping desktop clean, left-side floating virtual movement joystick (drag-to-edge sprint), right-side touch-drag camera look, single contextual action button, and compact `#menu-button` wired directly into `public/src/semantic-input.js` (`644`) via `public/src/app.js`, `public/index.html`, and `public/styles.css`.
+2. **Rolling 10-Phase Backlog (Phases 650–659 in `README.md`):**
+   - `650` Mobile Touch Controls & Virtual Joystick (`semantic-input.js` wiring)
+   - `651` Visual Upgrade 1: Procedural Material & Texture Library (`Canvas` → WebGL 1 textures/materials in `world-renderer.js`)
+   - `652` Visual Upgrade 2: Sky Dome, Golden-Hour Lighting & Adaptive Mobile Quality (`world-renderer.js`)
+   - `653` Street Liveliness & Density Pass (trees, benches, hydrants, parked cars, subtle ambient motion)
+   - `654` Drivable Car Rig & First-Person Cockpit Interior (`world-renderer.js` + `app.js` + collision-checked exit)
+   - `655` Minimalist Arcade Car Controller (acceleration, brake/reverse, steering wheel + FOV kick, `semantic-input.js` walk/drive handoff)
+   - `656` Live Wiring: `zone-rules.js` (`643`) & `storefront-hours.js` (`645`) into storefront lights, `#interaction-prompt`, and `#menu-panel`
+   - `657` Live Wiring: `prop-inspector.js` (`646`) interactive storefront/shelf prop inspect & rotation (`clampInspectRotation`)
+   - `658` Live Wiring: `world-registry.js` (`648`) portal validation & realm-separated travel drawer in `ui-menu.js`
+   - `659` Live Wiring: `media-preferences.js` (`647`) in `ui-menu.js` + mobile resize/pointer-lock/touch QA pass for GitHub Pages readiness
+3. **Realistic Scope & Deferred Security / Physics Tracks:**
+   - **Current realistic scope:** Mul-Yon is a desktop-first vanilla ES module + custom WebGL 1 browser prototype with JSON-driven 1984 Brooklyn/Greenpoint neighborhoods, local companion/practice-ledger flows, standalone pure modules (`630`–`648`), and two merged pure pillars (`moderation` `48717a5`, `education` `25bdcbf`, with `home-editor` `IN PROGRESS` at M1 `4158e62` in `E:/mul-yon-project/wt-home-editor`). Phases `650`–`659` pivot directly to mobile controls, visuals, drivable vehicle gameplay, and wiring existing pure modules into the live browser app before adding speculative modules or new pillars.
+   - **Phase 649 (`public/src/local-vault.js`) — DEFERRED:** Encrypted local-first vault envelope & recovery contract is deferred to future security work (preserved in design/Wave 2, not deleted, not completed).
+   - **Pluggable Physics Adapter Track (Deferred):** Future physics (rigid bodies, colliders, raycasts, vehicle dynamics) stays isolated behind our own adapter interface and is strictly license-gated (explicit permissive/public-domain license only: `MIT`, `Apache-2.0`, `zlib`, `CC0`, `Unlicense` — never unlicensed "anonymous" code, and no royalty engines without owner approval).
+   - **Arcade Policy Note:** Any future playable arcade additions remain non-gambling, rights-cleared original games only.
+4. **Track B (Heavy/Architect):** Coordinate WebGL/shader & multi-module tasks (`651`, `652`, `654`, `655`, plus Wave 1 items in Section 7) cleanly alongside integration seams noted below.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
@@ -188,7 +204,7 @@ Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them.
 - **Real-Time Multiplayer Presence** — Interest-managed nearby-player synchronization with bounded update rates and reconciliation.
 - **Proximity Voice & Text Chat** — Opt-in spatial voice/text with captions, moderation, and privacy boundaries.
 - **Private Home Access Control** — Owner permissions, guest lists, and revocable access for player homes.
-- **Encrypted Local-First Vault** — Player-owned encrypted storage with export, recovery, and no plaintext secrets on servers.
+- **Encrypted Local-First Vault *(Phase 649 — DEFERRED)*:** Player-owned encrypted storage envelope with export, recovery, and no plaintext secrets on servers (deferred to future security milestone; not deleted, not yet implemented).
 
 ### Track B Integration Notes & Seams (Phases 630–639 Audit)
 
