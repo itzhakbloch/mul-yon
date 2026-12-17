@@ -13,21 +13,32 @@ Modular personal-space editing from safe validated definitions: declarative pers
 
 ### M1 — `pillar.json` + `PROGRESS.md` + core schemas/validators
 
-- Added `pillar.json` declarative manifest (id, version, schema module, test path, lifecycle contract, isolated state metadata, milestone statuses M1 completed and M2–M4 pending).
+- Added `pillar.json` declarative manifest (id, version, schema module, test path, lifecycle contract, isolated state metadata, milestone statuses).
 - Added `schema.js` pure, DOM-free schemas, validators, and factories:
   - Versioned home-editor policy with bounded space, placement, and history caps plus a collision-clearance setting.
   - Personal-space layouts (`space-0001` ids) with an opaque kebab-case owner id, safe world id, bounded label, space type, interior dimensions, placements, undo/redo history, and timestamp.
   - Prop placements compatible with `public/src/prop-inspector.js`: the same `shelf`/`floor`/`counter`/`wall` surfaces, kebab-case ids, bounded x/y/z positions, bounded width/height/depth, and `rotationY` in `[0, 360)`.
   - Bottom-center anchoring is the only v1 anchor: `position` is the bottom-center of the prop, the interior is centered on x/z with the floor at `y = 0`, and `getPlacementAabb` returns the axis-aligned box of the rotated footprint.
   - Collision invariants via `findPlacementCollisions`: deterministically ordered pairs, exactly touching faces allowed, optional clearance padding, and no collision between props in separate vertical bands.
-  - Undo/redo history records: `place`/`move`/`rotate`/`remove` entries with `before`/`after` snapshots, cursor bounds, monotonically increasing ids and timestamps, and a per-placement snapshot chain so entries replay in order on both sides of the cursor.
+  - Undo/redo history records with cursor bounds, monotonically increasing ids and timestamps, and a per-placement snapshot chain so entries replay in order on both sides of the cursor.
   - Editor state validation: bounded spaces (policy cap), unique `space-NNNN` ids, serial-vs-`nextSpaceNumber` checks, and full nested layout validation with labeled errors.
   - Factories `createDefaultHomeEditorPolicy()`, `createHomeEditorState(policy)`, `createPlacement(...)`, `createHistoryEntry(...)`, `createUndoRedoHistory(entries)`, and `createSpaceLayout(...)` return detached objects.
-- Added `tests/pillar-home-editor.test.mjs` covering manifest/progress, prop-inspector surface/bounds compatibility, policy bounds, placement validation, bottom-center AABB math and quarter turns, interior containment at exact boundaries, collision and clearance invariants, layout validation, snapshot/history records and chains, cursor semantics, detached factories, and state referential integrity.
+- Added the initial pillar test suite covering manifest/progress, prop-inspector surface/bounds compatibility, policy bounds, placement validation, bottom-center AABB math and quarter turns, interior containment at exact boundaries, collision and clearance invariants, layout validation, snapshot/history records and chains, cursor semantics, detached factories, and state referential integrity.
+
+### M2 — Primary pure logic/state machines
+
+- Added `engine.js` (pure, platform-neutral, no sibling-pillar imports) on top of `schema.js`:
+  - **Space registry:** `createSpace` assigns sequential `space-NNNN` ids, enforces the policy space cap and the id ceiling, rejects unknown request keys, and validates the new layout before committing. `getSpace` / `listSpaces` are detached queries.
+  - **Placement engine:** `placeProp`, `moveProp`, `rotateProp`, and `removeProp` enforce bottom-center anchoring, interior bounds, duplicate placement ids, collision rejection with policy clearance, and single-purpose edits (`move` changes position/surface only, `rotate` changes rotation only, neither changes bounds). Every mutation returns a new state, revalidates the resulting layout, and leaves the input untouched.
+  - **Undo/redo replay:** `undo` / `redo` walk the history cursor using full placement snapshots, so `place`, `move`, `rotate`, and `remove` all replay losslessly. A fresh edit truncates the redo branch before appending. Out-of-range operations return `nothing-to-undo` / `nothing-to-redo`, and stale snapshot mismatches return `history-mismatch` without mutation.
+  - **Strict time:** an explicit `now` must be a non-negative integer (`0` is valid); backwards time is rejected as `stale-now`; omitted `now` continues from the latest space timestamp. Mutations reject invalid `now` before committing.
+  - **Strict ids:** query helpers (`getSpace`, `getPlacement`, `listPlacements`, `getHistory`) validate `space-NNNN` and kebab-case placement ids and return `null` / `[]` instead of guessing.
+- Schema refinement in `schema.js`: history snapshots are now full placement records (placement id, prop id, label, surface, anchor, position, rotation, bounds), so undoing a `remove` restores the prop losslessly. History validation cross-checks snapshot identity against the entry placement id and keeps the per-placement `before` → `after` chain.
+- Rewrote `tests/pillar-home-editor.test.mjs` as discrete `node:test` `test()` blocks covering the M1 schema regressions plus M2 registry, placement, collision, undo/redo, redo-branch truncation, strict `now`/id validation, and immutability.
 
 ## Next Milestone
 
-**M2** — Primary pure logic/state machines: the placement engine (place/move/rotate/remove with collision and interior checks), undo/redo replay against the history cursor, and space registry operations over the isolated state.
+**M3** — Edge cases, recovery, limits, localization hooks: versioned state persistence (`serialize` / fail-closed `parse`), explicit id/count edge cases, query bounds, and `en`/`he` presentation hooks.
 
 ## Key Decisions
 
@@ -36,17 +47,22 @@ Modular personal-space editing from safe validated definitions: declarative pers
 - **Touching is not colliding:** strict overlap is required, with an optional clearance padding for respawn/aisle comfort. Vertical separation (floor prop under wall art) is naturally allowed.
 - **Prop-inspector compatibility is test-enforced:** surfaces and bound limits are asserted against `public/src/prop-inspector.js` without importing it from the pillar or modifying it.
 - **History is replayable, not just a list:** each entry's `before` must continue the previous `after` for the same placement id, entry ids and timestamps must not go backwards, and the cursor may sit anywhere in `[0, entries.length]` for undo/redo.
+- **Snapshots are full placements:** storing the complete placement record in each history entry makes undo/redo self-describing and lets a removed prop come back with its prop id, label, and anchor intact.
 - **Actions are single-purpose:** `move` may change position or surface only, `rotate` may change rotation only, and neither may change bounds. `place` starts from `null`; `remove` ends at `null`.
+- **Mutations are immutable and validated:** every engine call returns a new state on success, the unchanged input on failure, and re-runs layout validation before returning.
+- **Time is strict but optional:** `0` is a valid timestamp, invalid explicit values are rejected, and omitted values continue from the latest stamp so history stays monotonic.
 - **Layouts are bounded and labeled:** every validator reports the full path (for example `space.placements[0].bounds.width`) so editor UI can point at the exact field.
+- **Redo is a branch, not a queue:** any new edit after undo discards the redo entries and appends at the cursor.
 
 ## Test Result
 
 - `node --check public/src/pillars/home-editor/schema.js` — passing.
+- `node --check public/src/pillars/home-editor/engine.js` — passing.
 - `node --check tests/pillar-home-editor.test.mjs` — passing.
-- `node --test tests/pillar-home-editor.test.mjs` — passing (1/1 assertion suite).
-- `node --test tests/*.test.mjs` — passing (22/22 test files).
+- `node --test tests/pillar-home-editor.test.mjs` — passing (27/27 tests).
+- `node --test tests/*.test.mjs` — passing (48/48 tests across 22 test files).
 - `git diff --cached --check` — clean.
 
 ## Pillar Status
 
-M1 is complete on `pillar/home-editor`; M2–M4 remain. No Track B files (`README.md`, `STATUS.json`, `ARCHITECTURE.md`, `AGENTS.md`, `app.js`, `QUEUE.md`) are touched from this lane.
+M1 and M2 are complete on `pillar/home-editor`; M3–M4 remain. No Track B files (`README.md`, `STATUS.json`, `ARCHITECTURE.md`, `AGENTS.md`, `app.js`, `QUEUE.md`) are touched from this lane.
