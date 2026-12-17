@@ -51,7 +51,7 @@ function showError(message) {
 
 function worldRootUrl() {
   // Relative to the document so GitHub Pages subpath deployments keep working.
-  return new URL(WORLD_ROOT, window.location.href);
+  return new URL(WORLD_ROOT, document.baseURI);
 }
 
 function worldUrl(relativePath) {
