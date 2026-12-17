@@ -1,0 +1,45 @@
+{
+  "id": "education",
+  "name": "Living Campuses & Socratic Curriculum Engine",
+  "version": 1,
+  "description": "Walkable schools, universities, libraries, labs, and workshops with Socratic, age-appropriate companion tutoring and privacy-preserving progress.",
+  "folder": "public/src/pillars/education",
+  "entry": "index.js",
+  "schemaModule": "schema.js",
+  "sharedModule": "shared.js",
+  "engineModule": "engine.js",
+  "socraticModule": "socratic.js",
+  "localeModule": "locale.js",
+  "tests": "tests/pillar-education.test.mjs",
+  "lifecycle": {
+    "adapter": "index.js",
+    "exports": ["init", "update", "dispose"]
+  },
+  "state": {
+    "isolated": true,
+    "schemaVersion": 1
+  },
+  "status": "complete",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "pillar.json + PROGRESS.md + core schemas/validators",
+      "status": "completed"
+    },
+    {
+      "id": "M2",
+      "title": "Primary pure logic/state machines",
+      "status": "completed"
+    },
+    {
+      "id": "M3",
+      "title": "Edge cases, recovery, limits, localization hooks",
+      "status": "completed"
+    },
+    {
+      "id": "M4",
+      "title": "Full init/update/dispose lifecycle adapter + comprehensive unit tests",
+      "status": "completed"
+    }
+  ]
+}
