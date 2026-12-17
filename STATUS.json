@@ -287,5 +287,5 @@
     "public/src/media-tracks.js",
     "tests/media-localization.test.mjs"
   ],
-  "nextTask": "התור הושלם: כל שלבי ה-Rolling 10-Phase Backlog (630–639) בוצעו. יש לחדש את התור ל-10 שלבים בסשן Heavy/Architect לפי README.md ו-ARCHITECTURE.md; דרג Fast/Free אינו ממציא שלבים חדשים ואין להתחיל עבודה חדשה עד אז."
+  "nextTask": "Phase 640 (Code 1 — שדרוג ויזואלי מיידי בדפדפן ללא שינוי מרנדר): להעשיר את הבלוק הצפוני ב-public/worlds/era/1980s/nyc/brooklyn/greenpoint.json (באזור X = ±9.5, Z = 17 מול נקודת הכניסה) עם שני מבני חנויות/דיינר משנת 1984 (כולל סוככים ושילוט), פנסי רחוב מוארים, עצים, ספסל וברז כיבוי ב-streetFurniture, כלב שכונתי, 2–3 הולכי רגל מגוונים (hat/bag/apron/smoker) ודמות סיור שנייה. לשמור על מניין הפנימים של homes עקבי (או לעדכן בהתאם את assertions ב-tests/companion.test.mjs) ולאמת שכל הבדיקות עוברות (node --test tests/*.test.mjs), לפי התור המחודש של שלבים 640–649 ב-README.md."
 }

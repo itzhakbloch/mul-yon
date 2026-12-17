@@ -113,7 +113,9 @@
 - **Rolling Backlog Phase 639 (World interactions):** pure `public/src/world-interactions.js` validates storefront/theater proximity anchors, normalizes a plain world/mode/position snapshot, resolves in-range interactions deterministically by distance then anchor id, exposes semantic actions (`browse-storefront`, `watch-theater`), and bounds result counts, tested in `tests/world-interactions.test.mjs`. This completes the Rolling 10-Phase Backlog (phases 630–639).
 
 ## 4. Immediate Next Tasks
-1. **Track A queue complete:** phases 630–639 are done. A Heavy/Architect session should replenish the Rolling 10-Phase Backlog from the vision in `README.md` and this file; Fast/Free tiers do not invent phases. Track B work remains in Section 7.
+1. **Track A Phase 640 (Visible Upgrade — Code `1`):** Enrich `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json` north block (`X = ±9.5, Z = 17` right ahead of spawn `[0, 1.65, 18]`) with two 1984 storefronts/awnings, lit `lamp`/`bench`/`tree`/`hydrant` `streetFurniture`, a neighborhood `dog`, 2–3 varied pedestrian `people` (`hat`, `bag`, `apron`, `smoker`), and a second patrol NPC without modifying `world-renderer.js` (keep walk-in `homes` counts consistent or update `tests/companion.test.mjs`).
+2. **Track A Phases 641–649 (Rolling 10-Phase Backlog in `README.md`):** Execute in order—`641` arcade cabinets schema, `642` Snake state machine, `643` zone safe/combat rules, `644` semantic input mapper, `645` storefront opening hours, `646` inspectable prop schema, `647` media-locale preferences & disclosure summary, `648` world registry/`realmType` validator, `649` local-first vault envelope contract. All 10 phases stay isolated from `public/src/pillars/`.
+3. **Track B (Heavy/Architect):** Pick up Wave 1 tasks in Section 7 (`1` Playable 1980s Arcade Room, `2` Continuous town squares, etc.) alongside integration wiring noted below.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
@@ -148,8 +150,8 @@ Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them.
 | 1 | Playable 1980s Arcade Room (Snake + original rights-cleared Maze-Chase) | Arcade data in `public/worlds/**/*.json`, cabinets/screens in `public/src/world-renderer.js`, input handoff in `public/src/app.js`, crowd avoidance in `public/src/patrol.js` | Arcade roadmap phases 100–149 |
 | 2 | Continuous town squares & curved streets | Geometry/labels in `public/src/world-renderer.js`, collision in `public/src/app.js`, routing in `public/src/patrol.js` | Portal/world registry phases 21–50 |
 | 3 | Physical object interaction | Prop metadata in world JSON, picking/highlight in `public/src/world-renderer.js`, input/collision in `public/src/app.js` | Interior and furniture data |
-| 4 | 3D facial mesh & expressive avatars | Planned `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, planned `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 — avatar schema and bilingual spatial text logic ready; 3D rendering remains |
-| 5 | Live synchronized theater screen | `public/src/media-session.js`, screening-room world data, venue wiring in `public/src/app.js`, later server playback sync | Phases 629–630 and 660 |
+| 4 | 3D facial mesh & expressive avatars | `public/src/avatar-builder.js` (Phase 632), face/trait geometry in `public/src/world-renderer.js`, `public/src/spatial-descriptions.js` (Phase 635) | Phases 632 and 635 — avatar schema and bilingual spatial text logic ready `[Logic ready — 3D/shell wiring remaining (Phase 632)]` `[Logic ready — 3D/shell wiring remaining (Phase 635)]` |
+| 5 | Live synchronized theater screen | `public/src/media-session.js`, screening-room world data, venue wiring in `public/src/app.js`, later server playback sync | Phases 629–630 and 660 `[Logic ready — 3D/shell wiring remaining (Phase 630)]` |
 | 6 | Phygital storefront checkout bridge | Planned `public/src/storefront.js` (633) and `public/src/storefront-shipping.js` (637), `public/src/companion-proposals.js`, review UI in `public/src/companion-ui.js` | Phases 633, 637, and the proposals pipeline — catalog/proposal/shipping logic ready `[Logic ready — 3D/shell wiring remaining (Phase 633)]` `[Logic ready — 3D/shell wiring remaining (Phase 637)]` |
 | 7 | WebXR ready shell | Session entry in `public/src/app.js`, stereo camera/rendering in `public/src/world-renderer.js`, semantic input adapter | Renderer and input phases 5–13 |
 
@@ -157,8 +159,17 @@ Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them.
 
 - **Visual Merchant Storefront Editor** — Visual shelf, lighting, signage, and product-placement authoring with preview-before-publish.
 - **Real-Time Store Opening Hours** — Live schedules, staffing, and lighting driven by time zone and storefront availability.
-- **Zero-Knowledge Browser Iris Pipeline** — Browser-side privacy-preserving uniqueness proof replacing the mock verifier, with no raw biometric storage.
+- **Zero-Knowledge Browser Iris Pipeline** — Browser-side privacy-preserving uniqueness proof replacing the mock verifier, with no raw biometric storage. `[Logic ready — 3D/shell wiring remaining (Phase 631)]`
 - **Real-Time Multiplayer Presence** — Interest-managed nearby-player synchronization with bounded update rates and reconciliation.
 - **Proximity Voice & Text Chat** — Opt-in spatial voice/text with captions, moderation, and privacy boundaries.
 - **Private Home Access Control** — Owner permissions, guest lists, and revocable access for player homes.
 - **Encrypted Local-First Vault** — Player-owned encrypted storage with export, recovery, and no plaintext secrets on servers.
+
+### Track B Integration Notes & Seams (Phases 630–639 Audit)
+
+Audit notes from Phases 630–639 to address during Track B shell/renderer wiring (keep pure Track A modules decoupled until wired):
+
+1. **`realmType` gating & `worldId` alignment:** `atlantic-ave.json` and `greenpoint.json` store `"id": "brooklyn-1984"` / `"greenpoint-1984"` without an embedded `realmType` field (`"realmType": "era"` and `"worldId": "era:1980s:nyc:brooklyn:atlantic-ave"` currently live in `public/worlds/era/1980s/manifest.json`), while `sample-fixtures.js` uses `worldRef: "real-world:us:nyc:brooklyn:atlantic-ave"`. Meanwhile `storefront.js`, `map-provider.js`, and `world-interactions.js` do not enforce `realmType === "real-world"` at validation time. Track B wiring must resolve canonical `worldId` + `realmType` and block real-world tile providers and physical-delivery storefronts outside `real-world` realms.
+2. **Coordinate-space & north-axis seams:** Street mode uses street coordinates (`x ∈ [-12.8, 12.8], z ∈ [-44, 26]` in Atlantic Ave) while `mode === "interior"` swaps to room-local coordinates (`x ∈ [-4, 4], z ∈ [-5.5, 5.5]`, `theater-screen` at `[0, 0, -4.65]`), so `world-interactions.js` anchors using `mode: "any"` must not mix street and interior positions. Also, `map-provider.js` `geoAnchorToLocalMeters()` uses positive `+northMeters`, whereas WebGL street north in the Brooklyn world JSON files faces `-Z`, requiring an explicit heading/axis transform when connecting real-world tiles.
+3. **Relative media & rights-manifest paths:** `app.js` loads worlds relative to `document.baseURI` (`worldRootUrl()`), whereas `atlantic-ave.json`'s `corner-theater-interior.mediaFixture` stores relative track paths (`"media/tracks/theater-original-en-us.json"`) and only `"rightsManifestId": "rights-theater-corner"` without a manifest file path. Track B theater wiring must resolve manifests and media tracks relative to `document.baseURI` (never root-absolute `/media/...`).
+4. **Duplicated pure-validation helpers:** `storefront.js`, `storefront-shipping.js`, `world-interactions.js`, `map-provider.js`, `account-store.js`, `iris-verifier.js`, `avatar-builder.js`, and `media-*.js` duplicate small pure guards (`isPlainObject`, `isBoundedText`, `checkKeys`, `ID_PATTERN`, `LOCALE_PATTERN`, `CONTROL_CHARS`). Keep modules standalone for Fast/Free Track A safety; consolidate into a shared `public/src/core/` helper during a Heavy refactor if needed.

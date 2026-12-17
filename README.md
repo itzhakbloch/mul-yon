@@ -1003,7 +1003,9 @@ The roadmap below is intentionally long-range and living. A numbered phase is a 
 637. Add a pure storefront merchant inventory and shipping-quote calculator (`public/src/storefront-shipping.js`) with pure validation and delivery windows, plus unit tests.
 638. Add sample phygital storefront and avatar preset fixtures (`public/worlds/storefronts.json` or a fixture module) with schema validation tests.
 639. Add a pure world-to-storefront and theater interaction router (`public/src/world-interactions.js`) preparing thin UI wiring, with unit tests.
-640. Audit localization privacy and accessibility: transcript/caption export, per-locale preference reset, consent for local speech synthesis, clean fallback when audio or fonts are missing, and no secret leakage in manifests or payment flows.
+Note: The original media-localization follow-ups below (`640`–`660`) were deferred when Track A's Rolling 10-Phase Backlog claimed phases `630`–`649` for broader multiverse work; individual items (such as versioned viewer preferences and disclosure formatting in active Phase 647) are pulled forward as needed.
+
+640. (Deferred media-localization follow-up) Audit localization privacy and accessibility: transcript/caption export, per-locale preference reset, consent for local speech synthesis, clean fallback when audio or fonts are missing, and no secret leakage in manifests or payment flows.
 641. Add detached content checksums/provenance envelopes for rights manifests and media tracks, verified by tooling/tests so altered manifests or tracks are rejected without embedding secrets in browser data.
 642. Add subtitle readability linting for adaptation tracks (minimum/maximum cue duration, characters per second, speaker and RTL direction metadata) as advisory checks with fixture tests.
 643. Add a privacy-preserving rights-decision audit formatter for allowed/denied/revoked evaluations with stable reason codes and tests ensuring no personal data is recorded.
@@ -1070,22 +1072,23 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-Track A queue complete: phases 630–639 are all done. A Heavy/Architect session should replenish the Rolling 10-Phase Backlog from `README.md` / `ARCHITECTURE.md`; Fast/Free tiers must not invent new phases.
+Execute **Phase 640** from the replenished Rolling 10-Phase Backlog: enrich `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json` (Code `1`, zero `world-renderer.js` edits) by adding two 1984 storefront/diner buildings on the empty north block (`X = ±9.5, Z = 17`), a neighborhood `dog`, 2–3 varied pedestrian `people` (`hat`, `bag`, `apron`, `smoker`), extra `lamp`/`bench`/`tree`/`hydrant` `streetFurniture`, and a second scheduled patrol NPC. Keep walk-in `homes` counts consistent (or update `tests/companion.test.mjs` storefront assertions if adding an interior) and verify `node --test tests/*.test.mjs`.
+- **Visible browser result after Phase 640:** Walking through the Greenpoint portal from Atlantic Ave immediately shows a lively, lit 1984 street block right from spawn `[0, 1.65, 18]` (two new storefronts with awnings/signage flanking the avenue, warm streetlamps, trees/bench, diverse pedestrians, a dog, and a second patrolling resident).
 
 ### Rolling 10-Phase Backlog
 
-Fast/Free tiers execute these in order and never invent new phases; Heavy/Architect tiers replenish back to 10 when fewer than 5 remain (see `AGENTS.md` §5).
+Fast/Free tiers execute these in order and never invent new phases; Heavy/Architect tiers replenish back to 10 when fewer than 5 remain (see `AGENTS.md` §5). Every phase below is isolated from `public/src/pillars/` (`moderation`, `education`, `home-editor`, `events`, `spatial-audio`).
 
-1. **Phase 630 (DONE)** — Pure playback/caption/speech session orchestrator (`public/src/media-session.js`) wiring the Phase 629 theater fixture + unit tests.
-2. **Phase 631 (DONE)** — Pure IrisHash one-human-one-account mock verifier & duplicate-guard registry (`public/src/iris-verifier.js`) + unit tests.
-3. **Phase 632 (DONE)** — Pure unrestricted expressive avatar schema & validator (`public/src/avatar-builder.js`, realistic presets and custom traits like horns, tail, fangs) + unit tests.
-4. **Phase 633 (DONE)** — Pure phygital 3D storefront catalog & physical-delivery order-proposal bridge (`public/src/storefront.js` wired to `companion-proposals.js`) + unit tests.
-5. **Phase 634 (DONE)** — Pure pluggable real-world 3D map-provider adapter contract (`public/src/map-provider.js`, offline procedural default + geo-tile coordinate mapping) + unit tests.
-6. **Phase 635 (DONE)** — Pure bilingual (HE/EN) RTL/LTR spatial screen-reader descriptions for storefronts and avatars (`public/src/spatial-descriptions.js`) + unit tests.
-7. **Phase 636 (DONE)** — Pure user profile & account session state store (`public/src/account-store.js` linking `iris-verifier.js` and `avatar-builder.js`, zero DOM/network) + unit tests.
-8. **Phase 637 (DONE)** — Pure storefront merchant inventory & shipping-quote calculator (`public/src/storefront-shipping.js`, pure validation + delivery windows) + unit tests.
-9. **Phase 638 (DONE)** — Sample phygital storefront & avatar preset fixtures (`public/worlds/storefronts.json` or fixture module) + schema validation tests.
-10. **Phase 639 (DONE)** — Pure world-to-storefront & theater interaction router (`public/src/world-interactions.js`) preparing thin UI wiring + unit tests.
+1. **Phase 640 (Visible Upgrade)** — Enrich `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json` north block (`X = ±9.5, Z = 17` near spawn) with two 1984 storefront/diner facades, lit `lamp`/`bench`/`tree`/`hydrant` furniture, a neighborhood `dog`, 2–3 varied pedestrians (`hat`, `bag`, `apron`, `smoker`), and a second patrol NPC without touching `world-renderer.js` (keep `homes` count consistent or sync `tests/companion.test.mjs`).
+2. **Phase 641** — Pure arcade cabinet registry & local high-score/token schema (`public/src/arcade-cabinets.js` + `tests/arcade-cabinets.test.mjs`, zero trademarked names; feeds Wave 1 #1 Playable 1980s Arcade Room).
+3. **Phase 642** — Pure deterministic Snake mini-game state machine (`public/src/arcade-snake.js` + `tests/arcade-snake.test.mjs`, seeded grid, collision, pause/exit, score validation; feeds Wave 1 #1 Playable 1980s Arcade Room).
+4. **Phase 643** — Pure world zone & safe/combat boundary evaluator (`public/src/zone-rules.js` + `tests/zone-rules.test.mjs`, enforcing safe-zone non-combat rules and opt-in arena bounds).
+5. **Phase 644** — Pure semantic input action mapper (`public/src/semantic-input.js` + `tests/semantic-input.test.mjs`, keyboard/touch/gamepad/XR bindings with deadzone clamping and conflict-free validation; feeds Wave 1 #7 WebXR Ready Shell & #1 Arcade handoff).
+6. **Phase 645** — Pure storefront opening-hours & time-zone availability evaluator (`public/src/storefront-hours.js` + `tests/storefront-hours.test.mjs`, `open`/`closing-soon`/`closed` transitions; feeds Wave 2 Real-Time Store Opening Hours & `spatial-descriptions.js`).
+7. **Phase 646** — Pure inspectable world prop & shelf metadata validator (`public/src/prop-inspector.js` + `tests/prop-inspector.test.mjs`, inspect bounds, rotation limits, safe return anchor, accessibility labels; feeds Wave 1 #3 Physical Object Interaction).
+8. **Phase 647** — Pure media-locale preference & adaptation disclosure summary module (`public/src/media-preferences.js` + `tests/media-preferences.test.mjs`, versioned/resettable viewer preferences, speech-synthesis consent flag, and attribution/rationale disclosure formatter; feeds Wave 1 #5 Live Synchronized Theater Screen).
+9. **Phase 648** — Pure world registry, portal reference & `realmType` validator (`public/src/world-registry.js` + `tests/world-registry.test.mjs`, validating `public/worlds/registry.json`, realm manifests, explicit `real-world` / `era` / `fiction` `realmType` gating, and portal targets without network calls).
+10. **Phase 649** — Pure local-first encrypted vault envelope & recovery contract (`public/src/local-vault.js` + `tests/local-vault.test.mjs`, key-wrapping metadata, recovery proof checks, and strict rejection of plaintext secrets; feeds Wave 2 Encrypted Local-First Vault).
 
 
 ## License
