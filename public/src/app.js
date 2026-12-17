@@ -13,6 +13,7 @@ const newspaperPanel = document.querySelector("#newspaper-panel");
 const newspaperClose = document.querySelector("#newspaper-close");
 const interactionMessage = document.querySelector("#interaction-message");
 const menuButton = document.querySelector("#menu-button");
+const resumeLookButton = document.querySelector("#resume-look-button");
 const menuPanel = document.querySelector("#menu-panel");
 const menuClose = document.querySelector("#menu-close");
 const menuSections = document.querySelector("#menu-sections");
@@ -43,6 +44,8 @@ let previousPointer = [0, 0];
 let interactionTimeout;
 let returnFocus;
 let menuReturnFocus = null;
+let shouldRelockOnClose = false;
+let resumeLookVisible = false;
 
 function showError(message) {
   errorMessage.textContent = message;
@@ -111,6 +114,7 @@ const menuRegistry = createMenuRegistry([
   { id: "help-doorways", group: "help", label: "Enter or leave a building", hint: "Walk through the doorway", order: 50 },
   { id: "help-companion", group: "help", label: "Open your companion", hint: "C", order: 60 },
   { id: "help-menu", group: "help", label: "Open or close this menu", hint: "M", order: 70 },
+  { id: "help-escape", group: "help", label: "Close a panel or return to the intro", hint: "Esc", order: 80 },
   {
     id: "companion-toggle",
     group: "world",
@@ -119,6 +123,24 @@ const menuRegistry = createMenuRegistry([
     hint: "C",
     actionId: "toggle-companion",
     order: 10
+  },
+  {
+    id: "pointer-lock",
+    group: "world",
+    label: "Lock mouse (Resume look)",
+    description: "Close the menu and restore mouse look right away.",
+    actionId: "lock-mouse",
+    order: 20,
+    when: context => context.pointerLockAvailable
+  },
+  {
+    id: "pointer-free",
+    group: "world",
+    label: "Keep cursor free",
+    description: "Close the menu without locking the mouse.",
+    actionId: "keep-cursor-free",
+    order: 30,
+    when: context => context.pointerLockAvailable
   }
 ]);
 
@@ -132,19 +154,80 @@ function getMenuContext() {
     mode: world?.mode ?? "exterior",
     isPlaying: shell.classList.contains("is-playing"),
     companionOpen: companionUI?.isOpen?.() ?? false,
-    menuOpen: isMenuOpen()
+    menuOpen: isMenuOpen(),
+    pointerLocked: document.pointerLockElement === canvas,
+    pointerLockAvailable: Boolean(canvas.requestPointerLock)
   };
 }
 
 function openCompanionFromMenu() {
-  if (isMenuOpen()) closeMenu(false);
+  if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   menuButton.focus();
   companionUI.toggle();
 }
 
 function handleMenuItem(item) {
   if (item.actionId === "toggle-companion") openCompanionFromMenu();
+  else if (item.actionId === "lock-mouse") lockMouseFromMenu();
+  else if (item.actionId === "keep-cursor-free") {
+    shouldRelockOnClose = false;
+    closeMenu();
+  }
 }
+
+// Re-lock helper. Must be called synchronously from a user gesture (click/keydown).
+function lockPointer() {
+  if (!canvas.requestPointerLock) return false;
+  if (isMenuOpen() || companionUI.isOpen() || !newspaperPanel.hidden) return false;
+  if (!shell.classList.contains("is-playing")) {
+    shell.classList.add("is-playing");
+    welcomeCard.classList.add("is-hidden");
+  }
+  canvas.focus();
+  if (document.pointerLockElement === canvas) return true;
+  try {
+    const result = canvas.requestPointerLock();
+    if (result && typeof result.catch === "function") {
+      result.catch(handlePointerLockBlocked);
+    }
+  } catch {
+    handlePointerLockBlocked();
+    return false;
+  }
+  return true;
+}
+
+function handlePointerLockBlocked() {
+  showInteractionMessage("Mouse lock was blocked. Use Resume look to try again.");
+  updateResumeLook();
+  if (!resumeLookButton.hidden) resumeLookButton.focus();
+}
+
+function updateResumeLook() {
+  const visible = Boolean(
+    canvas.requestPointerLock &&
+    shell.classList.contains("is-playing") &&
+    document.pointerLockElement !== canvas &&
+    !isMenuOpen() &&
+    !companionUI.isOpen() &&
+    newspaperPanel.hidden
+  );
+  if (visible === resumeLookVisible) return;
+  resumeLookVisible = visible;
+  resumeLookButton.hidden = !visible;
+}
+
+function lockMouseFromMenu() {
+  shouldRelockOnClose = false;
+  closeMenu({ restoreFocus: false, relock: false });
+  lockPointer();
+}
+
+document.addEventListener("pointerlockerror", handlePointerLockBlocked);
+
+resumeLookButton.addEventListener("click", () => {
+  if (!lockPointer()) updateResumeLook();
+});
 
 function renderMenu() {
   const sections = menuRegistry.getMenuSections(getMenuContext());
@@ -205,6 +288,7 @@ function openMenu() {
   if (isMenuOpen()) return;
   if (!newspaperPanel.hidden) closeNewspaper(false);
   if (companionUI.isOpen()) companionUI.close(false);
+  shouldRelockOnClose = document.pointerLockElement === canvas;
   menuReturnFocus = document.activeElement;
   renderMenu();
   menuPanel.hidden = false;
@@ -214,10 +298,12 @@ function openMenu() {
   if (document.pointerLockElement === canvas) document.exitPointerLock();
   const firstItem = menuSections.querySelector("button");
   (firstItem || menuClose).focus();
+  updateResumeLook();
 }
 
-function closeMenu(restoreFocus = true) {
+function closeMenu({ restoreFocus = true, relock = true } = {}) {
   if (!isMenuOpen()) return;
+  const relockNow = relock && shouldRelockOnClose && newspaperPanel.hidden && !companionUI.isOpen();
   menuPanel.hidden = true;
   menuButton.setAttribute("aria-expanded", "false");
   if (restoreFocus) {
@@ -228,6 +314,9 @@ function closeMenu(restoreFocus = true) {
     target.focus();
   }
   menuReturnFocus = null;
+  shouldRelockOnClose = false;
+  if (relockNow && lockPointer()) return;
+  updateResumeLook();
 }
 
 function toggleMenu() {
@@ -515,6 +604,7 @@ function render(time) {
   updatePatrol(delta);
   renderer.renderFrame(world, camera, time);
   updateInteractionPrompt();
+  updateResumeLook();
   coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
   requestAnimationFrame(render);
 }
@@ -531,7 +621,7 @@ const companionUI = createCompanionUI({
   getWorldContext: buildCompanionWorldContext,
   onBeforeOpen() {
     if (!newspaperPanel.hidden) closeNewspaper(false);
-    if (isMenuOpen()) closeMenu(false);
+    if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
     keys.clear();
     dragging = false;
   }
@@ -564,7 +654,7 @@ function openNewspaper() {
 }
 
 function leaveWorld() {
-  if (isMenuOpen()) closeMenu(false);
+  if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   if (companionUI.isOpen()) companionUI.close(false);
   if (world && world.activeHome) exitHome(false);
   keys.clear();
@@ -572,6 +662,7 @@ function leaveWorld() {
   shell.classList.remove("is-playing");
   welcomeCard.classList.remove("is-hidden");
   if (document.pointerLockElement === canvas) document.exitPointerLock();
+  updateResumeLook();
 }
 
 function changeLook(deltaX, deltaY) {
@@ -602,6 +693,7 @@ document.addEventListener("pointerlockchange", () => {
       companionUI.focusRoster();
     }
   }
+  updateResumeLook();
 });
 document.addEventListener("mousemove", event => {
   if (document.pointerLockElement === canvas) changeLook(event.movementX, event.movementY);
@@ -611,7 +703,7 @@ window.addEventListener("keydown", event => {
   if (event.code === "Escape") {
     if (!newspaperPanel.hidden) closeNewspaper();
     else if (companionUI.isOpen()) companionUI.close();
-    else if (isMenuOpen()) closeMenu();
+    else if (isMenuOpen()) closeMenu({ relock: false });
     else if (shell.classList.contains("is-playing")) leaveWorld();
     return;
   }
@@ -651,7 +743,7 @@ window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.r
 newspaperClose.addEventListener("click", () => closeNewspaper());
 
 enterButton.addEventListener("click", async () => {
-  if (isMenuOpen()) closeMenu(false);
+  if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   if (companionUI.isOpen()) companionUI.close(false);
   shell.classList.add("is-playing");
   welcomeCard.classList.add("is-hidden");
