@@ -1070,7 +1070,7 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-Execute **Phase 638** (`README.md`): add sample phygital storefront and avatar preset fixtures with schema validation tests.
+Execute **Phase 639** (`README.md`): build the pure world-to-storefront & theater interaction router (`public/src/world-interactions.js`) preparing thin UI wiring, with unit tests.
 
 ### Rolling 10-Phase Backlog
 
@@ -1084,7 +1084,7 @@ Fast/Free tiers execute these in order and never invent new phases; Heavy/Archit
 6. **Phase 635 (DONE)** — Pure bilingual (HE/EN) RTL/LTR spatial screen-reader descriptions for storefronts and avatars (`public/src/spatial-descriptions.js`) + unit tests.
 7. **Phase 636 (DONE)** — Pure user profile & account session state store (`public/src/account-store.js` linking `iris-verifier.js` and `avatar-builder.js`, zero DOM/network) + unit tests.
 8. **Phase 637 (DONE)** — Pure storefront merchant inventory & shipping-quote calculator (`public/src/storefront-shipping.js`, pure validation + delivery windows) + unit tests.
-9. **Phase 638** — Sample phygital storefront & avatar preset fixtures (`public/worlds/storefronts.json` or fixture module) + schema validation tests.
+9. **Phase 638 (DONE)** — Sample phygital storefront & avatar preset fixtures (`public/worlds/storefronts.json` or fixture module) + schema validation tests.
 10. **Phase 639** — Pure world-to-storefront & theater interaction router (`public/src/world-interactions.js`) preparing thin UI wiring + unit tests.
 
 

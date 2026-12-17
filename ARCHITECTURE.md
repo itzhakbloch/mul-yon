@@ -27,6 +27,7 @@
 | `public/src/avatar-builder.js` | Pure Logic | Unrestricted expressive avatar schema: realistic presets, declarative trait (horns/tail/fangs/etc.) and accessory catalogs, bounded body/face/palette validation, strict unknown-field rejection, detached parse/serialize. |
 | `public/src/storefront.js` | Pure Logic | Phygital storefront catalog (merchant, product, stock, weight, delivery class) and physical-delivery order bridge that creates inert `purchase` proposals via `companion-proposals.js`, with address validation and preview support. |
 | `public/src/storefront-shipping.js` | Pure Logic | Merchant shipping policy validation and quote calculator: destination zones, per-service weight steps and transit days, inventory aggregation, stock/weight limits, free-shipping thresholds, and deterministic UTC business-day delivery windows. |
+| `public/src/sample-fixtures.js` | Pure Logic | Sample phygital storefront catalog (3 merchants, 7 products spanning letter/parcel/freight) and 3 validated avatar fixtures (2 realistic, 1 expressive), exposed as detached-copy factories with no DOM or storage access. |
 | `public/src/map-provider.js` | Pure Logic | Pluggable real-world map-provider contract: descriptor/capability validation, subpath-safe tile URL rules, offline procedural fallback, geo-anchor tangent-plane meters, and XYZ slippy tile math. No network or rendering. |
 | `public/src/spatial-descriptions.js` | Pure Logic | Bilingual (English/Hebrew) LTR/RTL spatial screen-reader text for storefronts and avatars, with bidi isolation, Hebrew trait/accessory labels, direction metadata, and bounded validation. |
 | `public/src/account-store.js` | Pure Logic | User profile and session store linking `iris-verifier.js` and `avatar-builder.js`: bounded profiles, validated avatars/locales, expiring sessions, strict validation, forgiving parse recovery, immutable transitions. |
@@ -45,6 +46,7 @@
 | `tests/avatar-builder.test.mjs` | Tests | Node tests for `avatar-builder.js`: preset validity, unrestricted build × trait × accessory composition, strict schema/bounds rejection, immutability, and parse/serialize detachment. |
 | `tests/storefront.test.mjs` | Tests | Node tests for `storefront.js`: catalog schema/lookup/serialization, delivery-address validation, stock limits, order-proposal creation, and canonical ledger confirmation. |
 | `tests/storefront-shipping.test.mjs` | Tests | Node tests for `storefront-shipping.js`: policy schema bounds, zone/service uniqueness, parse/serialize detachment, delivery-window business days, inventory aggregation, stock/weight limits, free shipping, and service selection. |
+| `tests/sample-fixtures.test.mjs` | Tests | Node tests for `sample-fixtures.js`: storefront catalog and avatar fixtures validate, round-trip through serialize/parse, cover every delivery class, and return fresh detached copies.
 | `tests/map-provider.test.mjs` | Tests | Node tests for `map-provider.js`: geo anchors, local meter conversion, XYZ tile math, provider validation, offline fallback, and detached adapters. |
 | `tests/spatial-descriptions.test.mjs` | Tests | Node tests for `spatial-descriptions.js`: bilingual storefront/avatar text, RTL/LTR metadata, bidi isolation, Hebrew trait/accessory labels, and input validation. |
 | `tests/account-store.test.mjs` | Tests | Node tests for `account-store.js`: Iris-linked profiles, avatar/locale validation, profile limits, session expiry, store recovery, and immutability. |
@@ -105,9 +107,10 @@
 - **Rolling Backlog Phase 635 (Spatial descriptions):** pure `public/src/spatial-descriptions.js` builds bilingual English/Hebrew LTR/RTL screen-reader text for storefronts and validated avatars, isolates embedded names for bidi safety, and maps every avatar trait/accessory to a Hebrew label and slot phrase, tested in `tests/spatial-descriptions.test.mjs`.
 - **Rolling Backlog Phase 636 (Account store):** pure `public/src/account-store.js` links the IrisHash registry and avatar schema into bounded local profiles and expiring sessions, with strict validation, forgiving parse recovery, and immutable transitions, tested in `tests/account-store.test.mjs`.
 - **Rolling Backlog Phase 637 (Shipping quotes):** pure `public/src/storefront-shipping.js` validates merchant shipping policies (destination zones, per-service delivery classes, weight steps, transit days), aggregates a storefront basket against catalog stock, enforces weight and token bounds, applies free-shipping thresholds, chooses the cheapest eligible service with a deterministic tie-break, and computes UTC business-day delivery windows, tested in `tests/storefront-shipping.test.mjs`.
+- **Rolling Backlog Phase 638 (Sample fixtures):** pure `public/src/sample-fixtures.js` provides a detached-copy sample phygital catalog (3 merchants, 7 products across letter/parcel/freight) and 3 avatar fixtures (2 realistic, 1 expressive with horns, tail, fangs, and wings), all validated by `storefront.js` and `avatar-builder.js` in `tests/sample-fixtures.test.mjs`.
 
 ## 4. Immediate Next Tasks
-1. **Rolling Backlog Phase 638 (`README.md`):** Add sample phygital storefront and avatar preset fixtures with schema validation tests.
+1. **Rolling Backlog Phase 639 (`README.md`):** Add the pure world-to-storefront and theater interaction router (`public/src/world-interactions.js`) preparing thin UI wiring, plus unit tests.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
