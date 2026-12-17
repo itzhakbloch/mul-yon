@@ -36,9 +36,23 @@ Modular personal-space editing from safe validated definitions: declarative pers
 - Schema refinement in `schema.js`: history snapshots are now full placement records (placement id, prop id, label, surface, anchor, position, rotation, bounds), so undoing a `remove` restores the prop losslessly. History validation cross-checks snapshot identity against the entry placement id and keeps the per-placement `before` → `after` chain.
 - Rewrote `tests/pillar-home-editor.test.mjs` as discrete `node:test` `test()` blocks covering the M1 schema regressions plus M2 registry, placement, collision, undo/redo, redo-branch truncation, strict `now`/id validation, and immutability.
 
+### M3 — Edge cases, recovery, limits, localization hooks
+
+- Added versioned persistence to `schema.js`:
+  - `serializeHomeEditorState(state)` validates first and throws `Invalid home editor state: ...` rather than writing corrupt data.
+  - `parseHomeEditorState(raw, fallbackPolicy)` returns a fresh, detached default state for non-string/empty input, malformed JSON, wrong versions, incomplete or unknown-field payloads, and PII-bearing payloads. Valid payloads come back as detached clones; a custom fallback policy is cloned, never aliased.
+  - `RAW_PII_FIELD_NAMES` + `findRawPiiFields` reject raw PII/biometric field names anywhere in persisted state.
+- Tightened real limits and edge cases:
+  - `placeProp` now rejects with `placement-limit` once the policy placement cap is reached (exact boundary tested).
+  - The history cap is enforced at the exact boundary; undo frees the redo branch so a new edit fits again; history id exhaustion returns `history-limit`.
+  - `stale-now` guards existing spaces (including `0` and any backwards clock), while `now: 0` stays valid for fresh space creation and a `now` equal to the latest stamp is accepted.
+  - Failed edits, undo, and redo return the unchanged input state and never mutate caller request/position objects; successful placements stay detached from request objects.
+- Added `locale.js`: a pure `en`/`he` presentation adapter (`HOME_EDITOR_LOCALES`, `EDIT_ACTIONS`) with LTR/RTL direction hints and labels for space types, edit actions (`place`/`move`/`rotate`/`remove`/`undo`/`redo`), and placement surfaces. Canonical schema vocabulary is unchanged.
+- Kept every test as a discrete `node:test` block (32 total), adding persistence recovery, exact caps, stale/zero time, caller-object immutability, and en/he localization coverage.
+
 ## Next Milestone
 
-**M3** — Edge cases, recovery, limits, localization hooks: versioned state persistence (`serialize` / fail-closed `parse`), explicit id/count edge cases, query bounds, and `en`/`he` presentation hooks.
+**M4** — Full `init`/`update`/`dispose` lifecycle adapter (`index.js`) + comprehensive unit tests.
 
 ## Key Decisions
 
@@ -53,16 +67,21 @@ Modular personal-space editing from safe validated definitions: declarative pers
 - **Time is strict but optional:** `0` is a valid timestamp, invalid explicit values are rejected, and omitted values continue from the latest stamp so history stays monotonic.
 - **Layouts are bounded and labeled:** every validator reports the full path (for example `space.placements[0].bounds.width`) so editor UI can point at the exact field.
 - **Redo is a branch, not a queue:** any new edit after undo discards the redo entries and appends at the cursor.
+- **Recovery is fail-closed:** `parseHomeEditorState` returns a fresh, detached default state instead of partially trusting corrupt, wrong-version, incomplete, or PII-bearing payloads; `serializeHomeEditorState` refuses to write invalid state.
+- **PII is rejected by field name:** raw PII/biometric keys are refused anywhere in persisted state before recovery, matching the other pillars.
+- **Caps reject instead of silently dropping history:** edits fail with `history-limit` / `placement-limit` at the boundary rather than trimming records the undo chain still depends on.
+- **Localization is presentation-only:** space types, edit actions, and surfaces keep canonical schema codes; `locale.js` maps them to display labels with an RTL/LTR hint.
 
 ## Test Result
 
 - `node --check public/src/pillars/home-editor/schema.js` — passing.
 - `node --check public/src/pillars/home-editor/engine.js` — passing.
+- `node --check public/src/pillars/home-editor/locale.js` — passing.
 - `node --check tests/pillar-home-editor.test.mjs` — passing.
-- `node --test tests/pillar-home-editor.test.mjs` — passing (27/27 tests).
-- `node --test tests/*.test.mjs` — passing (48/48 tests across 22 test files).
+- `node --test tests/pillar-home-editor.test.mjs` — passing (32/32 tests).
+- `node --test tests/*.test.mjs` — passing (53/53 tests across 22 test files).
 - `git diff --cached --check` — clean.
 
 ## Pillar Status
 
-M1 and M2 are complete on `pillar/home-editor`; M3–M4 remain. No Track B files (`README.md`, `STATUS.json`, `ARCHITECTURE.md`, `AGENTS.md`, `app.js`, `QUEUE.md`) are touched from this lane.
+M1, M2, and M3 are complete on `pillar/home-editor`; M4 remains. No Track B files (`README.md`, `STATUS.json`, `ARCHITECTURE.md`, `AGENTS.md`, `app.js`, `QUEUE.md`) are touched from this lane.

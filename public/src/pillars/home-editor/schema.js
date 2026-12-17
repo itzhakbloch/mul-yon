@@ -43,6 +43,27 @@ export const MAX_COLLISION_PADDING_METERS = 2;
 export const MIN_LABEL_CHARS = 2;
 export const MAX_LABEL_CHARS = 80;
 
+// Raw PII / biometric field names are never accepted in editor state.
+export const RAW_PII_FIELD_NAMES = new Set([
+  "biometricData",
+  "biometric",
+  "rawPii",
+  "pii",
+  "email",
+  "phone",
+  "fullName",
+  "realName",
+  "identityCard",
+  "governmentId",
+  "irisImage",
+  "rawIris",
+  "irisCode",
+  "biometricSample",
+  "template",
+  "dateOfBirth",
+  "socialId"
+]);
+
 // Geometry comparisons allow exactly-touching edges and absorb float noise.
 export const AABB_EPSILON = 1e-6;
 const AABB_PRECISION_DIGITS = 9;
@@ -132,6 +153,28 @@ export function isValidSpaceId(value) {
 
 export function isValidHistoryEntryId(value) {
   return typeof value === "string" && HISTORY_ID_PATTERN.test(value);
+}
+
+// Collects paths (e.g. "email", "spaces[0].biometricData") of raw PII /
+// biometric field names anywhere inside a value.
+export function findRawPiiFields(value) {
+  const found = [];
+  const visit = (node, path) => {
+    if (Array.isArray(node)) {
+      for (let index = 0; index < node.length; index += 1) visit(node[index], `${path}[${index}]`);
+      return;
+    }
+    if (!isPlainObject(node)) return;
+    for (const key of Object.keys(node)) {
+      if (RAW_PII_FIELD_NAMES.has(key)) {
+        found.push(path ? `${path}.${key}` : key);
+      } else {
+        visit(node[key], path ? `${path}.${key}` : key);
+      }
+    }
+  };
+  visit(value, "");
+  return found;
 }
 
 function checkKeys(value, allowed, label, errors) {
@@ -770,6 +813,9 @@ export function createHomeEditorState(policy = createDefaultHomeEditorPolicy()) 
 export function validateHomeEditorState(state) {
   const errors = [];
   if (!isPlainObject(state)) return ["state: expected a plain object"];
+  for (const field of findRawPiiFields(state)) {
+    errors.push(`state.${field}: raw PII/biometric fields are not allowed`);
+  }
   checkKeys(state, STATE_KEYS, "state", errors);
   if (state.version !== HOME_EDITOR_SCHEMA_VERSION) {
     errors.push(`state.version: expected ${HOME_EDITOR_SCHEMA_VERSION}`);
@@ -808,4 +854,34 @@ export function validateHomeEditorState(state) {
     }
   }
   return errors;
+}
+
+// ---- versioned state persistence (M3) ----
+// Follows the repository account-store pattern: serialize refuses to write an
+// invalid state, and parse always returns a valid, detached state, falling
+// back to a fresh default on corrupt, wrong-version, incomplete, or unsafe
+// payloads.
+
+export function serializeHomeEditorState(state) {
+  const errors = validateHomeEditorState(state);
+  if (errors.length) throw new Error(`Invalid home editor state: ${errors.join("; ")}`);
+  return JSON.stringify(state);
+}
+
+export function parseHomeEditorState(raw, fallbackPolicy = createDefaultHomeEditorPolicy()) {
+  // Throws only when fallbackPolicy itself is invalid (a caller bug); every
+  // payload problem falls back safely.
+  const empty = createHomeEditorState(fallbackPolicy);
+  if (typeof raw !== "string" || raw.trim() === "") return empty;
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return empty;
+  }
+  if (!isPlainObject(data) || data.version !== HOME_EDITOR_SCHEMA_VERSION) return empty;
+  // Never resurrect raw PII/biometric payloads from storage.
+  if (findRawPiiFields(data).length) return empty;
+  if (validateHomeEditorState(data).length) return empty;
+  return structuredClone(data);
 }

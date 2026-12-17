@@ -310,6 +310,13 @@ export function placeProp(state, spaceId, request, now) {
       state
     );
   }
+  if (space.placements.length >= state.policy.maxPlacementsPerSpace) {
+    return failure(
+      "placement-limit",
+      `placements: at most ${state.policy.maxPlacementsPerSpace} placements are allowed`,
+      state
+    );
+  }
   if (!isPlacementWithinInterior(placement, space.interior)) {
     return failure(
       "out-of-bounds",

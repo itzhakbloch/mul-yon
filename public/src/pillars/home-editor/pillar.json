@@ -6,6 +6,8 @@
   "folder": "public/src/pillars/home-editor",
   "entry": "index.js",
   "schemaModule": "schema.js",
+  "engineModule": "engine.js",
+  "localeModule": "locale.js",
   "tests": "tests/pillar-home-editor.test.mjs",
   "lifecycle": {
     "adapter": "index.js",
@@ -30,7 +32,7 @@
     {
       "id": "M3",
       "title": "Edge cases, recovery, limits, localization hooks",
-      "status": "pending"
+      "status": "completed"
     },
     {
       "id": "M4",
