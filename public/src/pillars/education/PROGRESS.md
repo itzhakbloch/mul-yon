@@ -43,6 +43,17 @@ Walkable schools, universities, libraries, laboratories, workshops, and study ha
   - Tutor turns are always `revealsAnswer: false`, validated by `schema.js`, and appended with sequential `turn-NNNN` ids.
 - Extended `tests/pillar-education.test.mjs` with engine and session coverage: immutability, id assignment, limits, PII rejection, query detachment, age-band and consent rules, mastery progression, and the full Socratic flow.
 
+### M3 — Edge cases, recovery, limits, localization hooks
+
+- Added versioned persistence recovery to `schema.js`: `serializeEducationState` validates and refuses to write invalid state; `parseEducationState(raw, fallbackPolicy)` fails closed to a fresh, detached default state for corrupt, non-string, wrong-version, incomplete, or PII-bearing payloads and clones any custom fallback policy.
+- Added strict id validators (`isValidCampusId`, `isValidCourseId`, `isValidLessonId`, `isValidTutorTurnId`, `isValidFieldTripId`) next to `isValidLearnerId`.
+- Tightened `engine.js` and `socratic.js`:
+  - An explicitly passed `now` must be a non-negative integer (0 is valid); `undefined` still defaults cleanly, while negative, null, or fractional values are rejected instead of silently falling back.
+  - Query helpers (`findCampus`, `findCourse`, `findLesson`, `getLearnerProfile`, `getEnrollment`) now enforce the canonical schema id patterns.
+  - Consent contract: a numeric `consentGrantedAtMs` without consent is rejected at registration; re-granting an existing consent preserves the original grant timestamp (activity still updates), while granting after a revoke records a new timestamp.
+- Added `locale.js`: pure `en`/`he` presentation adapter with LTR/RTL direction hints and labels for campus types, mastery levels, age bands, and accessibility features. Canonical schema vocabulary is unchanged and adapters return detached label maps.
+- Extended `tests/pillar-education.test.mjs` with M3 coverage: JSON round-trip and fail-closed recovery (including custom fallback policies), strict `now` rejection, strict query ids, consent edge cases, 0 timestamps, record/serial caps, enrollment caps, lesson limits, Socratic hint/turn boundaries, and en/he localization.
+
 ## Key Decisions
 
 - **Safe-zone campuses:** `zoneType` is restricted to `non-combat-safe-zone`; a PvP zone is rejected at the schema level.
@@ -56,14 +67,18 @@ Walkable schools, universities, libraries, laboratories, workshops, and study ha
 - **Ids belong to the engine:** callers cannot supply campus/course/lesson/turn ids; serials come from the `next*Number` counters.
 - **Mastery is derived, not claimed:** mastery follows the completed-lesson ratio instead of a caller-supplied label.
 - **Explicit Socratic flow:** question → bounded hints → advance. Hints require an asked question, and a session captures its hint ceiling when it starts.
+- **Fail-closed persistence:** `parseEducationState` never resurrects corrupt, wrong-version, incomplete, or PII-bearing payloads; it returns a fresh default state instead.
+- **Explicit `now` contract:** an omitted `now` keeps the documented default; an explicit value must be a real timestamp, so `0` works and `-1`/`null`/`1.5` are rejected.
+- **Consent timestamps are stable:** a repeated grant keeps the original `consentGrantedAtMs`; only a first grant or a grant after revocation records a new timestamp.
+- **Localization is presentation-only:** `locale.js` maps canonical schema values to en/he display labels and directions; records and state never store localized strings.
 
 ## Test Result
 
-- `node --check` on `schema.js`, `shared.js`, `engine.js`, `socratic.js`, and `tests/pillar-education.test.mjs` — passing.
+- `node --check` on `schema.js`, `shared.js`, `engine.js`, `socratic.js`, `locale.js`, and `tests/pillar-education.test.mjs` — passing.
 - `node --test tests/pillar-education.test.mjs` — passing (1/1).
 - `node --test tests/*.test.mjs` — passing (16/16 test files).
 - `git diff --check` (staged, for new files) — clean.
 
 ## Pillar Status
 
-M1 and M2 are complete. Next milestone: **M3 — Edge cases, recovery, limits, localization hooks** (malformed-state recovery, boundary/overflow cases, per-collection limits, and locale hooks on top of the M2 engines). M4 (`init`/`update`/`dispose` lifecycle adapter) remains queued.
+M1, M2, and M3 are complete. Next milestone: **M4 — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests** (isolated pillar lifecycle in `index.js`).

@@ -25,6 +25,17 @@ export function isMember(list, value) {
   return typeof value === "string" && list.includes(value);
 }
 
+// `undefined` keeps the documented default; any explicitly passed value must
+// be a real timestamp (0 included). Negative, null, or fractional values are
+// rejected instead of silently falling back.
+export function resolveNow(now, fallback = 0) {
+  if (now === undefined) return { ok: true, nowMs: fallback };
+  if (!isTimestamp(now)) {
+    return { ok: false, code: "invalid-request", error: "now: expected a non-negative integer" };
+  }
+  return { ok: true, nowMs: now };
+}
+
 export function padSerial(serial) {
   return String(serial).padStart(4, "0");
 }
