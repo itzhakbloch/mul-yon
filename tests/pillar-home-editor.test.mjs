@@ -26,11 +26,14 @@ import {
   createSpaceLayout,
   createUndoRedoHistory,
   findPlacementCollisions,
+  findRawPiiFields,
   getInteriorAabb,
   getPlacementAabb,
   isPlacementWithinInterior,
   isValidHistoryEntryId,
   isValidSpaceId,
+  parseHomeEditorState,
+  serializeHomeEditorState,
   validateHistoryEntry,
   validateHomeEditorPolicy,
   validateHomeEditorState,
@@ -53,6 +56,11 @@ import {
   rotateProp,
   undo
 } from "../public/src/pillars/home-editor/engine.js";
+import {
+  EDIT_ACTIONS,
+  HOME_EDITOR_LOCALES,
+  createHomeEditorLocaleAdapter
+} from "../public/src/pillars/home-editor/locale.js";
 import {
   MAX_PROP_BOUND_METERS as INSPECTOR_MAX_PROP_BOUND_METERS,
   MIN_PROP_BOUND_METERS as INSPECTOR_MIN_PROP_BOUND_METERS,
@@ -152,6 +160,8 @@ test("manifest and progress docs describe the home-editor pillar", () => {
   assert.equal(manifest.folder, "public/src/pillars/home-editor");
   assert.equal(manifest.entry, "index.js");
   assert.equal(manifest.schemaModule, "schema.js");
+  assert.equal(manifest.engineModule, "engine.js");
+  assert.equal(manifest.localeModule, "locale.js");
   assert.equal(manifest.tests, "tests/pillar-home-editor.test.mjs");
   assert.deepEqual(manifest.lifecycle.exports, ["init", "update", "dispose"]);
   assert.equal(manifest.state.isolated, true);
@@ -160,7 +170,7 @@ test("manifest and progress docs describe the home-editor pillar", () => {
   assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
   assert.equal(manifest.milestones.find(milestone => milestone.id === "M1").status, "completed");
   assert.equal(manifest.milestones.find(milestone => milestone.id === "M2").status, "completed");
-  assert.equal(manifest.milestones.find(milestone => milestone.id === "M3").status, "pending");
+  assert.equal(manifest.milestones.find(milestone => milestone.id === "M3").status, "completed");
   assert.equal(manifest.milestones.find(milestone => milestone.id === "M4").status, "pending");
 
   const progress = readFileSync(
@@ -170,6 +180,7 @@ test("manifest and progress docs describe the home-editor pillar", () => {
   assert.ok(progress.includes("M1"));
   assert.ok(progress.includes("M2"));
   assert.ok(progress.includes("M3"));
+  assert.ok(progress.includes("M4"));
   assert.ok(progress.includes("pillar/home-editor"));
 });
 
@@ -1059,4 +1070,232 @@ test("engine operations never mutate the input state", () => {
   assert.equal(placed.state.spaces[0].placements[0].position.x, -3);
   assert.equal(moved.state.spaces[0].placements[0].position.x, -2);
   assert.deepEqual(validateSpaceLayout(getSpace(undone.state, SPACE_ID)), []);
+});
+
+// ---- M3: persistence, limits, edge cases, localization ----
+
+test("state persistence round-trips and parses fail-closed", () => {
+  const state = { ...createHomeEditorState(), nextSpaceNumber: 2, spaces: [makeLayout()] };
+  assert.deepEqual(validateHomeEditorState(state), []);
+  const serialized = serializeHomeEditorState(state);
+  const parsed = parseHomeEditorState(serialized);
+  assert.deepEqual(parsed, state);
+  assert.notEqual(parsed, state);
+  parsed.spaces[0].label = "changed";
+  assert.equal(state.spaces[0].label, "My studio");
+  parsed.policy.maxSpaces = 1;
+  assert.equal(createDefaultHomeEditorPolicy().maxSpaces, MAX_SPACES);
+
+  const fresh = createHomeEditorState();
+  const badPayloads = [
+    null,
+    42,
+    {},
+    "",
+    "   ",
+    "not json",
+    JSON.stringify({ ...state, version: 2 }),
+    JSON.stringify({ version: 1 }),
+    JSON.stringify({ ...state, spaces: "none" })
+  ];
+  for (const payload of badPayloads) {
+    assert.deepEqual(parseHomeEditorState(payload), fresh, `payload ${String(payload)} must fall back`);
+  }
+
+  assert.deepEqual(findRawPiiFields({ email: "a@b.c" }), ["email"]);
+  assert.deepEqual(findRawPiiFields({ spaces: [{ biometricData: {} }] }), ["spaces[0].biometricData"]);
+  assert.deepEqual(parseHomeEditorState(JSON.stringify({ ...state, email: "a@b.c" })), fresh);
+  assert.deepEqual(
+    parseHomeEditorState(JSON.stringify({
+      ...state,
+      spaces: [{ ...state.spaces[0], biometricData: { sample: "x" } }]
+    })),
+    fresh
+  );
+
+  const fallback = { ...createDefaultHomeEditorPolicy(), maxSpaces: 3 };
+  const recovered = parseHomeEditorState("broken", fallback);
+  assert.deepEqual(recovered.policy, fallback);
+  assert.notEqual(recovered.policy, fallback);
+  recovered.policy.maxSpaces = 9;
+  assert.equal(fallback.maxSpaces, 3);
+
+  assert.throws(() => serializeHomeEditorState({ ...state, version: 2 }), /Invalid home editor state/);
+  assert.throws(() => serializeHomeEditorState(null), /Invalid home editor state/);
+});
+
+test("history and record caps are enforced at the exact boundary", () => {
+  const historyPolicy = {
+    ...createDefaultHomeEditorPolicy(),
+    maxHistoryEntries: 2,
+    maxPlacementsPerSpace: 10
+  };
+  let state = createSpace(createHomeEditorState(historyPolicy), SPACE_REQUEST, 0).state;
+  state = placeProp(state, SPACE_ID, { ...CHAIR_REQUEST, position: { x: -3, y: 0, z: 0 } }, 10).state;
+  state = placeProp(
+    state,
+    SPACE_ID,
+    { ...CHAIR_REQUEST, placementId: "chair-b", propId: "chair-b", position: { x: 0, y: 0, z: 0 } },
+    20
+  ).state;
+  const capped = placeProp(
+    state,
+    SPACE_ID,
+    { ...CHAIR_REQUEST, placementId: "chair-c", propId: "chair-c", position: { x: 3, y: 0, z: 0 } },
+    30
+  );
+  assert.equal(capped.ok, false);
+  assert.equal(capped.code, "history-limit");
+  // Undo frees the redo branch, so a new edit fits the cap again.
+  const undone = undo(state, SPACE_ID, 40);
+  assert.equal(undone.ok, true);
+  const reused = placeProp(
+    undone.state,
+    SPACE_ID,
+    { ...CHAIR_REQUEST, placementId: "chair-c", propId: "chair-c", position: { x: 3, y: 0, z: 0 } },
+    50
+  );
+  assert.equal(reused.ok, true);
+  assert.equal(getHistory(reused.state, SPACE_ID).entries.length, 2);
+
+  const placementPolicy = { ...createDefaultHomeEditorPolicy(), maxPlacementsPerSpace: 2 };
+  let small = createSpace(createHomeEditorState(placementPolicy), SPACE_REQUEST, 0).state;
+  small = placeProp(small, SPACE_ID, { ...CHAIR_REQUEST, position: { x: -3, y: 0, z: 0 } }, 10).state;
+  small = placeProp(
+    small,
+    SPACE_ID,
+    { ...CHAIR_REQUEST, placementId: "chair-b", propId: "chair-b", position: { x: 3, y: 0, z: 0 } },
+    20
+  ).state;
+  const full = placeProp(
+    small,
+    SPACE_ID,
+    { ...CHAIR_REQUEST, placementId: "chair-c", propId: "chair-c", position: { x: 0, y: 0, z: 0 } },
+    30
+  );
+  assert.equal(full.ok, false);
+  assert.equal(full.code, "placement-limit");
+
+  // History id space ceiling.
+  const exhaustedLayout = makeLayout({
+    placements: [],
+    history: createUndoRedoHistory([
+      makeEntry({ entryId: "history-999999999999", after: makeSnapshot() })
+    ])
+  });
+  const exhausted = { ...createHomeEditorState(), nextSpaceNumber: 2, spaces: [exhaustedLayout] };
+  assert.deepEqual(validateHomeEditorState(exhausted), []);
+  const noId = placeProp(exhausted, SPACE_ID, CHAIR_REQUEST, 1);
+  assert.equal(noId.ok, false);
+  assert.equal(noId.code, "history-limit");
+});
+
+test("stale-now guards existing spaces while zero stays valid on creation", () => {
+  const created = createSpace(createHomeEditorState(), SPACE_REQUEST, 0);
+  assert.equal(created.ok, true);
+  assert.equal(getSpace(created.state, SPACE_ID).updatedAtMs, 0);
+  const state = placeProp(created.state, SPACE_ID, CHAIR_REQUEST, 10).state;
+  assert.equal(getSpace(state, SPACE_ID).updatedAtMs, 10);
+  for (const past of [0, 5]) {
+    const stale = moveProp(state, SPACE_ID, "chair-a", { x: -2, y: 0, z: 0 }, past);
+    assert.equal(stale.ok, false);
+    assert.equal(stale.code, "stale-now");
+    assert.equal(stale.state, state);
+  }
+  assert.equal(moveProp(state, SPACE_ID, "chair-a", { x: -2, y: 0, z: 0 }, 10).ok, true);
+  // A fresh space keeps its own clock: creation at 0 is still valid.
+  const second = createSpace(state, { ...SPACE_REQUEST, label: "Guest room" }, 0);
+  assert.equal(second.ok, true);
+  assert.equal(getSpace(second.state, "space-0002").updatedAtMs, 0);
+  // Undo/redo also reject backwards time.
+  assert.equal(undo(state, SPACE_ID, 0).code, "stale-now");
+  const undone = undo(state, SPACE_ID, 20);
+  assert.equal(undone.ok, true);
+  assert.equal(redo(undone.state, SPACE_ID, 0).code, "stale-now");
+});
+
+test("failed edits and undo/redo leave caller objects untouched", () => {
+  let state = createSpace(createHomeEditorState(), SPACE_REQUEST, 0).state;
+  state = placeProp(state, SPACE_ID, CHAIR_REQUEST, 10).state;
+  state = placeProp(
+    state,
+    SPACE_ID,
+    { ...CHAIR_REQUEST, placementId: "table-a", propId: "table", label: "Table", position: { x: 0, y: 0, z: 0 } },
+    20
+  ).state;
+  const stateBefore = clone(state);
+  const request = { ...CHAIR_REQUEST, placementId: "chair-b", propId: "chair-b" };
+  const requestBefore = clone(request);
+  const collision = placeProp(state, SPACE_ID, request, 30);
+  assert.equal(collision.ok, false);
+  assert.deepEqual(request, requestBefore);
+  assert.deepEqual(state, stateBefore);
+  assert.equal(collision.state, state);
+
+  const position = { x: 0, y: 0, z: 0 };
+  const positionBefore = clone(position);
+  const moveCollision = moveProp(state, SPACE_ID, "chair-a", position, 30);
+  assert.equal(moveCollision.ok, false);
+  assert.deepEqual(position, positionBefore);
+  assert.deepEqual(state, stateBefore);
+
+  const rewound = {
+    ...state,
+    spaces: [{
+      ...getSpace(state, SPACE_ID),
+      history: { ...getHistory(state, SPACE_ID), cursor: 0 }
+    }]
+  };
+  assert.equal(undo(rewound, SPACE_ID, 30).code, "nothing-to-undo");
+  assert.equal(redo(state, SPACE_ID, 30).code, "nothing-to-redo");
+  assert.deepEqual(state, stateBefore);
+
+  // Success is detached too: later caller mutations cannot leak into state.
+  const successRequest = {
+    ...CHAIR_REQUEST,
+    placementId: "rug-a",
+    propId: "rug",
+    label: "Rug",
+    position: { x: -1.5, y: 0, z: 2 },
+    bounds: { width: 1, height: 1, depth: 1 }
+  };
+  const successBefore = clone(successRequest);
+  const placed = placeProp(state, SPACE_ID, successRequest, 40);
+  assert.equal(placed.ok, true);
+  assert.deepEqual(successRequest, successBefore);
+  successRequest.position.x = 99;
+  successRequest.bounds.width = 9;
+  assert.equal(getPlacement(placed.state, SPACE_ID, "rug-a").position.x, -1.5);
+  assert.equal(getPlacement(placed.state, SPACE_ID, "rug-a").bounds.width, 1);
+});
+
+test("locale adapter exposes en/he presentation hooks", () => {
+  assert.deepEqual([...HOME_EDITOR_LOCALES], ["en", "he"]);
+  assert.deepEqual([...EDIT_ACTIONS], ["place", "move", "rotate", "remove", "undo", "redo"]);
+  const en = createHomeEditorLocaleAdapter("en");
+  const he = createHomeEditorLocaleAdapter("he");
+  assert.equal(en.direction, "ltr");
+  assert.equal(he.direction, "rtl");
+  for (const spaceType of SPACE_TYPES) {
+    assert.ok(en.resolveSpaceType(spaceType), `en space type ${spaceType}`);
+    assert.ok(he.resolveSpaceType(spaceType), `he space type ${spaceType}`);
+  }
+  for (const action of EDIT_ACTIONS) {
+    assert.ok(en.resolveEditAction(action), `en action ${action}`);
+    assert.ok(he.resolveEditAction(action), `he action ${action}`);
+  }
+  for (const surface of PLACEMENT_SURFACES) {
+    assert.ok(en.resolveSurface(surface), `en surface ${surface}`);
+    assert.ok(he.resolveSurface(surface), `he surface ${surface}`);
+  }
+  assert.equal(he.resolveSpaceType("studio"), "סטודיו");
+  assert.equal(en.resolveSurface("floor"), "Floor");
+  assert.equal(he.resolveEditAction("undo"), "ביטול");
+  assert.equal(en.resolveSpaceType("dungeon"), null);
+  assert.equal(en.resolveEditAction("resize"), null);
+  assert.equal(en.resolveSurface("ceiling"), null);
+  assert.equal(createHomeEditorLocaleAdapter("fr"), null);
+  const detached = createHomeEditorLocaleAdapter("he");
+  detached.spaceTypeLabels.studio = "changed";
+  assert.equal(createHomeEditorLocaleAdapter("he").spaceTypeLabels.studio, "סטודיו");
 });
