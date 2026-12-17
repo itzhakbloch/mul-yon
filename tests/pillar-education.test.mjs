@@ -11,12 +11,15 @@ import {
   EDUCATION_SCHEMA_VERSION,
   MASTERY_LEVELS,
   MAX_CAMPUS_CAPACITY,
+  MAX_CAMPUS_ID_SERIAL,
   MAX_CAMPUS_RECORDS,
+  MAX_COURSE_ID_SERIAL,
   MAX_HINT_LEVEL,
   MAX_LESSON_MINUTES,
   MAX_LESSONS_PER_COURSE,
   MAX_MEDIA_REFERENCES_PER_LESSON,
   MAX_PROGRESS_RETENTION_DAYS,
+  MAX_TUTOR_TURN_ID_SERIAL,
   MEDIA_RIGHTS_STATUSES,
   MIN_CAMPUS_CAPACITY,
   MIN_HINT_LEVEL,
@@ -44,6 +47,31 @@ import {
   validateMediaReference,
   validateTutorTurn
 } from "../public/src/pillars/education/schema.js";
+import {
+  enrollLearner,
+  findCampus,
+  findCourse,
+  findLesson,
+  getEnrollment,
+  getLearnerProfile,
+  listCampusesByType,
+  listCoursesForAgeBand,
+  masteryLevelForProgress,
+  publishCourse,
+  recordLessonCompletion,
+  registerCampus,
+  registerLearner,
+  setPrivateRecordsConsent
+} from "../public/src/pillars/education/engine.js";
+import {
+  SOCRATIC_SESSION_STATUSES,
+  advanceSocraticPrompt,
+  askSocraticQuestion,
+  createSocraticSession,
+  getCurrentSocraticPrompt,
+  offerSocraticHint,
+  validateSocraticSession
+} from "../public/src/pillars/education/socratic.js";
 
 const clone = value => structuredClone(value);
 
@@ -74,8 +102,10 @@ assert.equal(manifest.state.isolated, true);
 assert.equal(manifest.state.schemaVersion, EDUCATION_SCHEMA_VERSION);
 assert.equal(manifest.status, "in-progress");
 assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
-assert.equal(manifest.milestones.find(milestone => milestone.id === "M1").status, "completed");
-for (const milestoneId of ["M2", "M3", "M4"]) {
+for (const milestoneId of ["M1", "M2"]) {
+  assert.equal(manifest.milestones.find(milestone => milestone.id === milestoneId).status, "completed");
+}
+for (const milestoneId of ["M3", "M4"]) {
   assert.equal(manifest.milestones.find(milestone => milestone.id === milestoneId).status, "pending");
 }
 
@@ -877,3 +907,619 @@ const campusCopy = clone(validCampus);
 assertValid(validateCampus(campusCopy), "cloned campus");
 campusCopy.accessibilityFeatures.push("high-contrast");
 assert.equal(validCampus.accessibilityFeatures.length, 2);
+
+// ---- Engine helpers ----
+function assertOk(result, label = "engine") {
+  assert.equal(result.ok, true, `${label}: expected ok, got ${result.code} (${result.error})`);
+  return result;
+}
+
+function assertFail(result, code, label = "engine") {
+  assert.equal(result.ok, false, `${label}: expected a failure`);
+  assert.equal(
+    result.code,
+    code,
+    `${label}: expected code "${code}", got "${result.code}" (${result.error})`
+  );
+  return result;
+}
+
+// ---- Campus engine ----
+const engineEmptyState = createEducationState();
+const engineEmptySnapshot = clone(engineEmptyState);
+const campusRequest = {
+  name: "Riverside Community School",
+  campusType: "school",
+  zoneType: "non-combat-safe-zone",
+  educatorId: "educator-rivera",
+  educatorDisplayName: "Ms. Rivera",
+  accessibilityFeatures: ["captions", "screen-reader"],
+  captionLanguages: ["en", "he"],
+  capacity: 120
+};
+const campusRegistered = assertOk(
+  registerCampus(engineEmptyState, campusRequest, 1_700_000_000_000),
+  "register campus"
+);
+assert.equal(campusRegistered.campus.campusId, "campus-0001");
+assert.equal(campusRegistered.campus.createdAtMs, 1_700_000_000_000);
+assert.equal(campusRegistered.state.nextCampusNumber, 2);
+assert.equal(campusRegistered.state.campuses.length, 1);
+assert.deepEqual(engineEmptyState, engineEmptySnapshot, "registerCampus must not mutate its input");
+campusRegistered.campus.name = "Mutated";
+assert.equal(campusRegistered.state.campuses[0].name, "Riverside Community School");
+assertFail(
+  registerCampus(engineEmptyState, { ...campusRequest, zoneType: "pvp-arena" }),
+  "invalid-campus",
+  "unsafe campus"
+);
+assertFail(
+  registerCampus(engineEmptyState, { ...campusRequest, campusId: "campus-0002" }),
+  "invalid-request",
+  "engine owns campus ids"
+);
+assertFail(
+  registerCampus(engineEmptyState, { ...campusRequest, email: "teacher@example.com" }),
+  "raw-pii-rejected",
+  "campus request PII"
+);
+assertFail(
+  registerCampus(engineEmptyState, { ...campusRequest, capacity: 0 }),
+  "invalid-campus",
+  "campus capacity"
+);
+assertFail(
+  registerCampus(
+    { ...engineEmptyState, nextCampusNumber: MAX_CAMPUS_ID_SERIAL + 1 },
+    campusRequest
+  ),
+  "campus-limit",
+  "campus id space"
+);
+const fullCampusState = {
+  ...createEducationState(),
+  nextCampusNumber: MAX_CAMPUS_RECORDS + 1,
+  campuses: Array.from({ length: MAX_CAMPUS_RECORDS }, (_, index) => ({
+    ...validCampus,
+    campusId: `campus-${String(index + 1).padStart(4, "0")}`
+  }))
+};
+assertFail(registerCampus(fullCampusState, campusRequest), "campus-limit", "campus record limit");
+
+const foundCampus = assertOk(findCampus(campusRegistered.state, "campus-0001"), "find campus");
+assert.equal(foundCampus.campus.campusId, "campus-0001");
+foundCampus.campus.name = "Changed";
+assert.equal(campusRegistered.state.campuses[0].name, "Riverside Community School");
+assertFail(findCampus(campusRegistered.state, "campus-9999"), "unknown-campus");
+assertFail(findCampus(campusRegistered.state, ""), "invalid-query");
+assert.equal(assertOk(listCampusesByType(campusRegistered.state, "school")).campuses.length, 1);
+assertFail(listCampusesByType(campusRegistered.state, "arena"), "invalid-query");
+
+// ---- Course engine ----
+const courseRequest = {
+  title: "Water in Our World",
+  subject: "science",
+  language: "en",
+  ageBands: ["primary"],
+  summary: "A guided exploration of the water cycle.",
+  lessons: [
+    {
+      title: "The Water Cycle",
+      objectives: ["Explain evaporation and condensation"],
+      socraticPrompts: [
+        "Where does the water go when a puddle dries?",
+        "What happens when clouds get heavy?"
+      ],
+      estimatedMinutes: 30,
+      mediaReferences: [validMediaReference]
+    }
+  ]
+};
+const coursePublished = assertOk(publishCourse(campusRegistered.state, courseRequest), "publish course");
+assert.equal(coursePublished.course.courseId, "course-0001");
+assert.deepEqual(
+  coursePublished.course.lessons.map(lesson => lesson.lessonId),
+  ["lesson-0001-01"]
+);
+assert.equal(coursePublished.course.lessons[0].version, EDUCATION_SCHEMA_VERSION);
+assert.equal(coursePublished.course.lessons[0].mediaReferences[0].mediaId, "media-water-cycle");
+assert.equal(campusRegistered.state.courses.length, 0);
+assert.equal(courseRequest.lessons[0].lessonId, undefined);
+assertFail(
+  publishCourse(campusRegistered.state, { ...courseRequest, courseId: "course-0002" }),
+  "invalid-request",
+  "engine owns course ids"
+);
+assertFail(
+  publishCourse(campusRegistered.state, { ...courseRequest, lessons: [] }),
+  "invalid-request",
+  "course needs lessons"
+);
+assertFail(
+  publishCourse(campusRegistered.state, {
+    ...courseRequest,
+    lessons: [{ ...courseRequest.lessons[0], objectives: [] }]
+  }),
+  "invalid-course",
+  "invalid course lesson"
+);
+assertFail(
+  publishCourse(
+    { ...campusRegistered.state, nextCourseNumber: MAX_COURSE_ID_SERIAL + 1 },
+    courseRequest
+  ),
+  "course-limit",
+  "course id space"
+);
+
+assert.equal(assertOk(findCourse(coursePublished.state, "course-0001")).course.courseId, "course-0001");
+assertFail(findCourse(coursePublished.state, "course-9999"), "unknown-course");
+const foundLesson = assertOk(findLesson(coursePublished.state, "lesson-0001-01"), "find lesson");
+assert.equal(foundLesson.course.courseId, "course-0001");
+assert.equal(foundLesson.lesson.lessonId, "lesson-0001-01");
+assertFail(findLesson(coursePublished.state, "lesson-9999-01"), "unknown-lesson");
+assert.equal(assertOk(listCoursesForAgeBand(coursePublished.state, "primary")).courses.length, 1);
+assert.equal(assertOk(listCoursesForAgeBand(coursePublished.state, "adult")).courses.length, 0);
+assertFail(listCoursesForAgeBand(coursePublished.state, "toddler"), "invalid-query");
+
+// ---- Learner engine ----
+const learnerRegistered = assertOk(
+  registerLearner(coursePublished.state, { ageBand: "primary" }, 1_700_000_400_000),
+  "register learner"
+);
+assert.equal(learnerRegistered.learner.learnerId, "learner-0001");
+assert.equal(learnerRegistered.learner.privateRecordsConsent, false);
+assert.equal(learnerRegistered.learner.consentGrantedAtMs, null);
+assert.equal(learnerRegistered.learner.enrollments.length, 0);
+assert.equal(learnerRegistered.learner.lastActiveAtMs, 1_700_000_400_000);
+assert.equal(coursePublished.state.learners.length, 0);
+
+const consentLearner = assertOk(
+  registerLearner(
+    coursePublished.state,
+    { ageBand: "primary", privateRecordsConsent: true },
+    1_700_000_400_000
+  ),
+  "register learner with consent"
+);
+assert.equal(consentLearner.learner.privateRecordsConsent, true);
+assert.equal(consentLearner.learner.consentGrantedAtMs, 1_700_000_400_000);
+assertFail(
+  registerLearner(coursePublished.state, { ageBand: "toddler" }, 1000),
+  "invalid-learner",
+  "learner age band"
+);
+assertFail(
+  registerLearner(coursePublished.state, { ageBand: "primary", guardianName: "Alex" }, 1000),
+  "raw-pii-rejected",
+  "learner request PII"
+);
+assertFail(
+  registerLearner(coursePublished.state, { ageBand: "primary", privateRecordsConsent: "yes" }, 1000),
+  "invalid-request",
+  "learner consent type"
+);
+assertFail(
+  registerLearner(coursePublished.state, { ageBand: "primary", consentGrantedAtMs: -1 }, 1000),
+  "invalid-request",
+  "learner consent timestamp"
+);
+
+const enrolled = assertOk(
+  enrollLearner(
+    learnerRegistered.state,
+    { learnerId: "learner-0001", courseId: "course-0001" },
+    1_700_000_500_000
+  ),
+  "enroll learner"
+);
+assert.equal(enrolled.enrollment.courseId, "course-0001");
+assert.equal(enrolled.enrollment.masteryLevel, "exploring");
+assert.deepEqual(enrolled.enrollment.completedLessonIds, []);
+assert.equal(enrolled.state.learners[0].lastActiveAtMs, 1_700_000_500_000);
+assertFail(
+  enrollLearner(
+    enrolled.state,
+    { learnerId: "learner-0001", courseId: "course-0001" },
+    1_700_000_600_000
+  ),
+  "already-enrolled"
+);
+assertFail(
+  enrollLearner(enrolled.state, { learnerId: "learner-0009", courseId: "course-0001" }, 1),
+  "unknown-learner"
+);
+assertFail(
+  enrollLearner(enrolled.state, { learnerId: "learner-0001", courseId: "course-0009" }, 1),
+  "unknown-course"
+);
+const adultLearner = assertOk(
+  registerLearner(coursePublished.state, { ageBand: "adult" }, 1_700_000_400_000),
+  "register adult learner"
+);
+assertFail(
+  enrollLearner(
+    adultLearner.state,
+    { learnerId: "learner-0001", courseId: "course-0001" },
+    1_700_000_500_000
+  ),
+  "age-band-not-offered"
+);
+const twoCourseState = assertOk(
+  publishCourse(enrolled.state, { ...courseRequest, title: "Second Course" }),
+  "publish second course"
+).state;
+const cappedState = {
+  ...twoCourseState,
+  policy: { ...twoCourseState.policy, maxEnrollmentsPerLearner: 1 }
+};
+assertFail(
+  enrollLearner(cappedState, { learnerId: "learner-0001", courseId: "course-0002" }, 1_700_000_600_000),
+  "enrollment-limit"
+);
+
+const completed = assertOk(
+  recordLessonCompletion(
+    enrolled.state,
+    { learnerId: "learner-0001", courseId: "course-0001", lessonId: "lesson-0001-01" },
+    1_700_000_600_000
+  ),
+  "complete lesson"
+);
+assert.deepEqual(completed.enrollment.completedLessonIds, ["lesson-0001-01"]);
+assert.equal(completed.enrollment.masteryLevel, "mastered");
+assertFail(
+  recordLessonCompletion(
+    completed.state,
+    { learnerId: "learner-0001", courseId: "course-0001", lessonId: "lesson-0001-01" },
+    1_700_000_700_000
+  ),
+  "lesson-already-completed"
+);
+assertFail(
+  recordLessonCompletion(
+    enrolled.state,
+    { learnerId: "learner-0001", courseId: "course-0001", lessonId: "lesson-0009-01" },
+    1_700_000_600_000
+  ),
+  "unknown-lesson"
+);
+assertFail(
+  recordLessonCompletion(
+    twoCourseState,
+    { learnerId: "learner-0001", courseId: "course-0002", lessonId: "lesson-0002-01" },
+    1_700_000_600_000
+  ),
+  "not-enrolled"
+);
+assertFail(
+  recordLessonCompletion(
+    twoCourseState,
+    { learnerId: "learner-0001", courseId: "course-0001", lessonId: "lesson-0002-01" },
+    1_700_000_600_000
+  ),
+  "lesson-not-in-course"
+);
+
+const fourLessonRequest = {
+  ...courseRequest,
+  lessons: Array.from({ length: 4 }, (_, index) => ({
+    ...courseRequest.lessons[0],
+    title: `Lesson ${index + 1}`,
+    socraticPrompts: [`Prompt number ${index + 1} about the water cycle?`]
+  }))
+};
+let masteryState = assertOk(
+  publishCourse(createEducationState(), fourLessonRequest),
+  "publish four-lesson course"
+).state;
+masteryState = assertOk(
+  registerLearner(masteryState, { ageBand: "primary" }, 1000),
+  "register mastery learner"
+).state;
+masteryState = assertOk(
+  enrollLearner(masteryState, { learnerId: "learner-0001", courseId: "course-0001" }, 2000),
+  "enroll mastery learner"
+).state;
+const masteryLevels = [];
+for (let index = 1; index <= 4; index += 1) {
+  const completion = assertOk(
+    recordLessonCompletion(
+      masteryState,
+      {
+        learnerId: "learner-0001",
+        courseId: "course-0001",
+        lessonId: `lesson-0001-0${index}`
+      },
+      3000 + index
+    ),
+    `complete lesson ${index}`
+  );
+  masteryLevels.push(completion.enrollment.masteryLevel);
+  masteryState = completion.state;
+}
+assert.deepEqual(masteryLevels, ["developing", "developing", "secure", "mastered"]);
+assert.equal(masteryLevelForProgress(0, 4), "exploring");
+assert.equal(masteryLevelForProgress(1, 4), "developing");
+assert.equal(masteryLevelForProgress(3, 4), "secure");
+assert.equal(masteryLevelForProgress(4, 4), "mastered");
+assert.equal(masteryLevelForProgress(5, 4), null);
+assert.equal(masteryLevelForProgress(1, 0), null);
+
+const consentGranted = assertOk(
+  setPrivateRecordsConsent(
+    learnerRegistered.state,
+    { learnerId: "learner-0001", consent: true },
+    1_700_000_700_000
+  ),
+  "grant consent"
+);
+assert.equal(consentGranted.learner.privateRecordsConsent, true);
+assert.equal(consentGranted.learner.consentGrantedAtMs, 1_700_000_700_000);
+assert.equal(consentGranted.learner.lastActiveAtMs, 1_700_000_700_000);
+const consentRevoked = assertOk(
+  setPrivateRecordsConsent(
+    consentGranted.state,
+    { learnerId: "learner-0001", consent: false },
+    1_700_000_800_000
+  ),
+  "revoke consent"
+);
+assert.equal(consentRevoked.learner.privateRecordsConsent, false);
+assert.equal(consentRevoked.learner.consentGrantedAtMs, null);
+assertFail(
+  setPrivateRecordsConsent(
+    learnerRegistered.state,
+    { learnerId: "learner-0009", consent: true },
+    1000
+  ),
+  "unknown-learner"
+);
+assertFail(
+  setPrivateRecordsConsent(
+    learnerRegistered.state,
+    { learnerId: "learner-0001", consent: "yes" },
+    1000
+  ),
+  "invalid-request"
+);
+assertOk(getLearnerProfile(enrolled.state, "learner-0001"));
+assertFail(getLearnerProfile(enrolled.state, "learner-0009"), "unknown-learner");
+assertOk(getEnrollment(enrolled.state, "learner-0001", "course-0001"));
+assertFail(getEnrollment(enrolled.state, "learner-0001", "course-0002"), "not-enrolled");
+
+// ---- Socratic session flow ----
+const sessionCreated = assertOk(
+  createSocraticSession(enrolled.state, {
+    learnerId: "learner-0001",
+    lessonId: "lesson-0001-01"
+  }),
+  "create Socratic session"
+);
+const socraticSession = sessionCreated.session;
+assert.equal(socraticSession.version, EDUCATION_SCHEMA_VERSION);
+assert.equal(socraticSession.learnerId, "learner-0001");
+assert.equal(socraticSession.lessonId, "lesson-0001-01");
+assert.equal(socraticSession.courseId, "course-0001");
+assert.equal(socraticSession.promptIndex, 0);
+assert.equal(socraticSession.hintLevel, 0);
+assert.equal(socraticSession.questionAsked, false);
+assert.equal(socraticSession.turnCount, 0);
+assert.equal(socraticSession.maxHintLevel, enrolled.state.policy.tutorMaxHintLevel);
+assert.equal(socraticSession.status, "active");
+assert.deepEqual(validateSocraticSession(enrolled.state, socraticSession), []);
+assert.deepEqual([...SOCRATIC_SESSION_STATUSES], ["active", "completed"]);
+assertFail(
+  createSocraticSession(enrolled.state, { learnerId: "learner-0009", lessonId: "lesson-0001-01" }),
+  "unknown-learner"
+);
+assertFail(
+  createSocraticSession(enrolled.state, { learnerId: "learner-0001", lessonId: "lesson-0009-01" }),
+  "unknown-lesson"
+);
+assertFail(
+  createSocraticSession(twoCourseState, {
+    learnerId: "learner-0001",
+    lessonId: "lesson-0002-01"
+  }),
+  "not-enrolled"
+);
+
+assertError(
+  validateSocraticSession(enrolled.state, { ...socraticSession, maxHintLevel: MAX_HINT_LEVEL + 1 }),
+  "session.maxHintLevel"
+);
+assertError(
+  validateSocraticSession(enrolled.state, { ...socraticSession, status: "paused" }),
+  "session.status"
+);
+assertError(
+  validateSocraticSession(enrolled.state, { ...socraticSession, hintLevel: 2 }),
+  "session.hintLevel"
+);
+assertError(
+  validateSocraticSession(enrolled.state, { ...socraticSession, extra: true }),
+  "session.extra: unknown field"
+);
+assertError(validateSocraticSession({}, socraticSession), "state:");
+assertError(
+  validateSocraticSession(createEducationState(), socraticSession),
+  "no matching learner"
+);
+
+const currentPrompt = assertOk(
+  getCurrentSocraticPrompt(enrolled.state, socraticSession),
+  "current prompt"
+);
+assert.equal(currentPrompt.prompt, "Where does the water go when a puddle dries?");
+
+const questionAsked = assertOk(
+  askSocraticQuestion(enrolled.state, socraticSession, 1_700_000_900_000),
+  "ask Socratic question"
+);
+assert.equal(questionAsked.turn.turnId, "turn-0001");
+assert.equal(questionAsked.turn.hintLevel, 0);
+assert.equal(questionAsked.turn.revealsAnswer, false);
+assert.equal(questionAsked.turn.prompt, "Where does the water go when a puddle dries?");
+assert.equal(questionAsked.turn.learnerId, "learner-0001");
+assert.equal(questionAsked.turn.lessonId, "lesson-0001-01");
+assert.equal(questionAsked.state.tutorTurns.length, 1);
+assert.equal(questionAsked.state.nextTutorTurnNumber, 2);
+assert.equal(questionAsked.session.questionAsked, true);
+assert.equal(questionAsked.session.turnCount, 1);
+assert.equal(enrolled.state.tutorTurns.length, 0);
+assertFail(
+  askSocraticQuestion(questionAsked.state, questionAsked.session, 1_700_001_000_000),
+  "invalid-transition"
+);
+
+const hintOffered = assertOk(
+  offerSocraticHint(
+    questionAsked.state,
+    questionAsked.session,
+    { hintPrompt: "Think about where the puddle water goes in the sun." },
+    1_700_001_000_000
+  ),
+  "offer hint"
+);
+assert.equal(hintOffered.turn.turnId, "turn-0002");
+assert.equal(hintOffered.turn.hintLevel, 1);
+assert.equal(hintOffered.session.hintLevel, 1);
+assert.equal(hintOffered.session.turnCount, 2);
+assertFail(
+  offerSocraticHint(
+    questionAsked.state,
+    questionAsked.session,
+    { hintPrompt: "too short" },
+    1_700_001_000_000
+  ),
+  "invalid-tutor-turn"
+);
+assertFail(
+  offerSocraticHint(questionAsked.state, questionAsked.session, {}, 1_700_001_000_000),
+  "invalid-request"
+);
+assertFail(
+  offerSocraticHint(
+    questionAsked.state,
+    socraticSession,
+    { hintPrompt: "Ask the question before hinting." },
+    1_700_001_000_000
+  ),
+  "invalid-transition"
+);
+
+let hintState = hintOffered.state;
+let hintSession = hintOffered.session;
+for (let level = 2; level <= 3; level += 1) {
+  const moreHints = assertOk(
+    offerSocraticHint(
+      hintState,
+      hintSession,
+      { hintPrompt: `Hint number ${level}: reread the question closely.` },
+      1_700_001_100_000 + level
+    ),
+    `hint ${level}`
+  );
+  hintState = moreHints.state;
+  hintSession = moreHints.session;
+  assert.equal(hintSession.hintLevel, level);
+}
+assertFail(
+  offerSocraticHint(
+    hintState,
+    hintSession,
+    { hintPrompt: "One hint too many for this prompt." },
+    1_700_001_200_000
+  ),
+  "hint-limit"
+);
+
+assertFail(advanceSocraticPrompt(enrolled.state, socraticSession), "invalid-transition");
+const advanced = assertOk(advanceSocraticPrompt(hintState, hintSession), "advance prompt");
+assert.equal(advanced.session.promptIndex, 1);
+assert.equal(advanced.session.hintLevel, 0);
+assert.equal(advanced.session.questionAsked, false);
+assert.equal(advanced.session.status, "active");
+const secondPrompt = assertOk(
+  getCurrentSocraticPrompt(hintState, advanced.session),
+  "second prompt"
+);
+assert.equal(secondPrompt.prompt, "What happens when clouds get heavy?");
+const secondAsked = assertOk(
+  askSocraticQuestion(hintState, advanced.session, 1_700_001_300_000),
+  "ask second prompt"
+);
+const sessionCompleted = assertOk(
+  advanceSocraticPrompt(secondAsked.state, secondAsked.session),
+  "complete session"
+);
+assert.equal(sessionCompleted.session.status, "completed");
+assert.equal(sessionCompleted.session.promptIndex, 2);
+const completedPrompt = assertOk(
+  getCurrentSocraticPrompt(secondAsked.state, sessionCompleted.session),
+  "completed prompt"
+);
+assert.equal(completedPrompt.prompt, null);
+assertFail(
+  askSocraticQuestion(secondAsked.state, sessionCompleted.session, 1_700_001_400_000),
+  "session-complete"
+);
+assertFail(advanceSocraticPrompt(secondAsked.state, sessionCompleted.session), "session-complete");
+assertFail(
+  offerSocraticHint(
+    secondAsked.state,
+    sessionCompleted.session,
+    { hintPrompt: "No more hints are possible here." },
+    1_700_001_400_000
+  ),
+  "session-complete"
+);
+assertError(
+  validateSocraticSession(secondAsked.state, { ...sessionCompleted.session, status: "active" }),
+  "active sessions need an unasked prompt"
+);
+
+const strictPolicyState = {
+  ...enrolled.state,
+  policy: { ...enrolled.state.policy, tutorMaxHintLevel: 1 }
+};
+const strictSession = assertOk(
+  createSocraticSession(strictPolicyState, {
+    learnerId: "learner-0001",
+    lessonId: "lesson-0001-01"
+  }),
+  "strict session"
+).session;
+assert.equal(strictSession.maxHintLevel, 1);
+const strictAsked = assertOk(
+  askSocraticQuestion(strictPolicyState, strictSession, 1000),
+  "strict ask"
+);
+const strictHint = assertOk(
+  offerSocraticHint(
+    strictAsked.state,
+    strictAsked.session,
+    { hintPrompt: "A single guiding hint is enough." },
+    2000
+  ),
+  "strict hint"
+);
+assertFail(
+  offerSocraticHint(
+    strictHint.state,
+    strictHint.session,
+    { hintPrompt: "This second hint must be rejected." },
+    3000
+  ),
+  "hint-limit"
+);
+
+assertFail(
+  askSocraticQuestion(
+    { ...enrolled.state, nextTutorTurnNumber: MAX_TUTOR_TURN_ID_SERIAL + 1 },
+    socraticSession,
+    1000
+  ),
+  "tutor-turn-limit"
+);

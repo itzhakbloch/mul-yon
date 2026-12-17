@@ -27,6 +27,22 @@ Walkable schools, universities, libraries, laboratories, workshops, and study ha
   - Factories `createDefaultEducationPolicy()` and `createEducationState(policy)` return detached objects.
 - Added `tests/pillar-education.test.mjs` covering manifest/progress, constant exports, policy bounds, campus safety/accessibility rules, course/lesson/media validation, consent and privacy rules, Socratic tutor constraints, field-trip reality labels, state referential integrity, detached factories, and record limits.
 
+### M2 — Primary pure logic/state machines
+
+- Added `shared.js` internal helpers (result objects, state guards, bounded request checks, record lookups) shared by `engine.js` and `socratic.js`. Nothing is shared across pillars.
+- Added `engine.js` immutable campus/course/learner engines over the isolated education state:
+  - **Campus registry:** `registerCampus` assigns sequential `campus-NNNN` ids, enforces record/id limits, and validates safe-zone/accessibility records; `findCampus` and `listCampusesByType` return detached queries.
+  - **Course catalog:** `publishCourse` assigns `course-NNNN` and scoped `lesson-<course>-NN` ids, validates every lesson/media reference, and enforces limits; `findCourse`, `findLesson`, and `listCoursesForAgeBand` are detached queries.
+  - **Learner engine:** `registerLearner` (consent default-deny), `enrollLearner` (duplicate, age-band, and policy-cap checks), `recordLessonCompletion` (lesson ownership, no duplicate completion, derived mastery), `setPrivateRecordsConsent` (timestamped grant, `null` on revoke), plus `getLearnerProfile` and `getEnrollment`.
+  - `masteryLevelForProgress` derives mastery purely from completed/total lessons: exploring → developing (≥25%) → secure (≥75%) → mastered (100%).
+  - Every mutation returns `{ ok, code, error, state, ... }`, never throws for domain errors, never mutates its input, and re-validates the resulting state before returning it.
+- Added `socratic.js` session state machine:
+  - `createSocraticSession` binds a session to an enrolled learner and a lesson, capturing the policy hint ceiling at start.
+  - `validateSocraticSession` checks ids, enrollment, prompt index, hint bounds, status consistency, and unknown fields.
+  - `getCurrentSocraticPrompt`, `askSocraticQuestion`, `offerSocraticHint`, and `advanceSocraticPrompt` walk the curated prompt list: a question must precede hints, hints are capped by policy, and advancing consumes one prompt at a time until the session completes.
+  - Tutor turns are always `revealsAnswer: false`, validated by `schema.js`, and appended with sequential `turn-NNNN` ids.
+- Extended `tests/pillar-education.test.mjs` with engine and session coverage: immutability, id assignment, limits, PII rejection, query detachment, age-band and consent rules, mastery progression, and the full Socratic flow.
+
 ## Key Decisions
 
 - **Safe-zone campuses:** `zoneType` is restricted to `non-combat-safe-zone`; a PvP zone is rejected at the schema level.
@@ -36,14 +52,18 @@ Walkable schools, universities, libraries, laboratories, workshops, and study ha
 - **Socratic guardrails:** tutor turns can never set `revealsAnswer: true`, and hint depth is capped by policy.
 - **Reality never blurs:** field-trip labels are derived strictly from the realm type.
 - **Age-appropriate enrollment:** a learner may only enroll in a course that offers their age band.
+- **Immutable result-object engines:** engines never throw for domain errors and never mutate the input state; each mutation returns a new state that is re-validated before it is returned.
+- **Ids belong to the engine:** callers cannot supply campus/course/lesson/turn ids; serials come from the `next*Number` counters.
+- **Mastery is derived, not claimed:** mastery follows the completed-lesson ratio instead of a caller-supplied label.
+- **Explicit Socratic flow:** question → bounded hints → advance. Hints require an asked question, and a session captures its hint ceiling when it starts.
 
 ## Test Result
 
-- `node --check public/src/pillars/education/schema.js` — passing.
+- `node --check` on `schema.js`, `shared.js`, `engine.js`, `socratic.js`, and `tests/pillar-education.test.mjs` — passing.
 - `node --test tests/pillar-education.test.mjs` — passing (1/1).
 - `node --test tests/*.test.mjs` — passing (16/16 test files).
-- `git diff --check` — clean.
+- `git diff --check` (staged, for new files) — clean.
 
 ## Pillar Status
 
-M1 is complete. Next milestone: **M2 — Primary pure logic/state machines** (campus/course/learner engines and Socratic session flow on top of `schema.js`). M3 (edge cases, recovery, limits, localization hooks) and M4 (`init`/`update`/`dispose` lifecycle adapter) remain queued.
+M1 and M2 are complete. Next milestone: **M3 — Edge cases, recovery, limits, localization hooks** (malformed-state recovery, boundary/overflow cases, per-collection limits, and locale hooks on top of the M2 engines). M4 (`init`/`update`/`dispose` lifecycle adapter) remains queued.
