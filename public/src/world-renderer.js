@@ -218,7 +218,7 @@ function addBuildingLabel(building, homes) {
   const facadeX = building.position[0] + direction * building.size[0] / 2;
   const home = homes.find(candidate => candidate.buildingId === building.id);
   if (home) {
-    const text = building.type === "brownstone" ? "BROWNSTONE · WALK IN" : `${building.name} · WALK IN`;
+    const text = building.type === "brownstone" ? "BROWNSTONE\nWALK IN" : `${building.name}\nWALK IN`;
     return { text, position: [facadeX + direction * .8, 2.9, home.doorCenterZ] };
   }
   if (building.type === "brownstone") return null;
@@ -922,8 +922,15 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
           for (const end of [-1, 1]) {
             addCylinder(vertices, colors, [x + side * .53, .08, z + end * .33], [x + side * .53, .7, z + end * .33], .045, color, 7);
           }
-          addPart(vertices, colors, [x + side * .96, .48, z], [.4, .12, .48], furnishing.chairColor || color);
-          addPart(vertices, colors, [x + side * .96, .55, z - .19], [.38, .52, .08], furnishing.chairColor || color);
+          const chairX = x + side * .96;
+          const chairColor = furnishing.chairColor || color;
+          addPart(vertices, colors, [chairX, .46, z], [.42, .1, .44], chairColor);
+          for (const legX of [-1, 1]) {
+            for (const legZ of [-1, 1]) {
+              addCylinder(vertices, colors, [chairX + legX * .16, .02, z + legZ * .17], [chairX + legX * .16, .41, z + legZ * .17], .022, chairColor, 6);
+            }
+          }
+          addPart(vertices, colors, [chairX + side * .19, .72, z], [.07, .48, .4], chairColor);
         }
         colliders.push({ minX: x - 1.2, maxX: x + 1.2, minZ: z - .62, maxZ: z + .62 });
       } else if (furnishing.type === "kitchen") {
