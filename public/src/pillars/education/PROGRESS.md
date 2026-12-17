@@ -54,6 +54,16 @@ Walkable schools, universities, libraries, laboratories, workshops, and study ha
 - Added `locale.js`: pure `en`/`he` presentation adapter with LTR/RTL direction hints and labels for campus types, mastery levels, age bands, and accessibility features. Canonical schema vocabulary is unchanged and adapters return detached label maps.
 - Extended `tests/pillar-education.test.mjs` with M3 coverage: JSON round-trip and fail-closed recovery (including custom fallback policies), strict `now` rejection, strict query ids, consent edge cases, 0 timestamps, record/serial caps, enrollment caps, lesson limits, Socratic hint/turn boundaries, and en/he localization.
 
+### M4 — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests
+
+- Added `index.js` lifecycle adapter with isolated in-memory pillar instances `{ id, version, status, locale, state }`:
+  - `init({ policy?, state?, locale? })` returns a detached instance (default policy/state/`en`); rejects unknown options, invalid locales, invalid policy/state, PII-bearing state, and the ambiguous policy+state combination.
+  - `update(pillar, event)` is immutable and engine-style (`{ ok, code, error, ...payload, pillar }`) with strict per-event key sets and strict `now` validation (`0` valid, `undefined` defaults, anything else rejected). Events: `register-campus`, `publish-course`, `register-learner`, `enroll-learner`, `complete-lesson`, `set-consent`, `start-socratic-session`, `ask-socratic-question`, `offer-socratic-hint`, `advance-socratic-prompt`, and `set-locale`.
+  - Socratic events return the next `session` explicitly while leaving the caller's session untouched; session-only transitions preserve the pillar state.
+  - Failures (invalid update, engine/session rejection, disposed pillar) return the untouched input pillar.
+  - `dispose(pillar)` clears state, marks `disposed`, is idempotent, and never mutates its input; `getEducationPillarLocale(pillar)` returns the en/he presentation adapter with LTR/RTL hints.
+- Extended `tests/pillar-education.test.mjs` with M4 coverage: manifest completion, init defaults/isolation/detachment/invalid options/PII rejection, every update event including a full Socratic progression, locale switching and adapter direction, immutable success and failure paths, strict `now`/unknown-key rejection, and dispose idempotency/post-dispose rejection.
+
 ## Key Decisions
 
 - **Safe-zone campuses:** `zoneType` is restricted to `non-combat-safe-zone`; a PvP zone is rejected at the schema level.
@@ -71,14 +81,16 @@ Walkable schools, universities, libraries, laboratories, workshops, and study ha
 - **Explicit `now` contract:** an omitted `now` keeps the documented default; an explicit value must be a real timestamp, so `0` works and `-1`/`null`/`1.5` are rejected.
 - **Consent timestamps are stable:** a repeated grant keeps the original `consentGrantedAtMs`; only a first grant or a grant after revocation records a new timestamp.
 - **Localization is presentation-only:** `locale.js` maps canonical schema values to en/he display labels and directions; records and state never store localized strings.
+- **Lifecycle mirrors moderation:** `init` throws on invalid options (factory-style), `update` never throws and returns engine-style results, and `dispose` is idempotent.
+- **Explicit session contract:** Socratic updates return the next `session` without mutating the caller's object, and session-only transitions keep the existing pillar state.
 
 ## Test Result
 
-- `node --check` on `schema.js`, `shared.js`, `engine.js`, `socratic.js`, `locale.js`, and `tests/pillar-education.test.mjs` — passing.
+- `node --check` on `schema.js`, `shared.js`, `engine.js`, `socratic.js`, `locale.js`, `index.js`, and `tests/pillar-education.test.mjs` — passing.
 - `node --test tests/pillar-education.test.mjs` — passing (1/1).
 - `node --test tests/*.test.mjs` — passing (16/16 test files).
 - `git diff --check` (staged, for new files) — clean.
 
 ## Pillar Status
 
-M1, M2, and M3 are complete. Next milestone: **M4 — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests** (isolated pillar lifecycle in `index.js`).
+M1–M4 are complete: the education pillar has schemas/validators, engines, the Socratic session flow, persistence recovery, limits, en/he localization hooks, and the full `init`/`update`/`dispose` lifecycle adapter. Ready for pre-merge review.

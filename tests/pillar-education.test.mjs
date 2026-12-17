@@ -92,6 +92,15 @@ import {
   resolveEducationDirection,
   resolveEducationMasteryLevel
 } from "../public/src/pillars/education/locale.js";
+import {
+  EDUCATION_PILLAR_ID,
+  EDUCATION_PILLAR_STATUSES,
+  EDUCATION_PILLAR_VERSION,
+  dispose,
+  getEducationPillarLocale,
+  init,
+  update
+} from "../public/src/pillars/education/index.js";
 
 const clone = value => structuredClone(value);
 
@@ -124,12 +133,11 @@ assert.equal(manifest.tests, "tests/pillar-education.test.mjs");
 assert.deepEqual(manifest.lifecycle.exports, ["init", "update", "dispose"]);
 assert.equal(manifest.state.isolated, true);
 assert.equal(manifest.state.schemaVersion, EDUCATION_SCHEMA_VERSION);
-assert.equal(manifest.status, "in-progress");
+assert.equal(manifest.status, "complete");
 assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
-for (const milestoneId of ["M1", "M2", "M3"]) {
+for (const milestoneId of ["M1", "M2", "M3", "M4"]) {
   assert.equal(manifest.milestones.find(milestone => milestone.id === milestoneId).status, "completed");
 }
-assert.equal(manifest.milestones.find(milestone => milestone.id === "M4").status, "pending");
 
 const progress = readFileSync(
   new URL("../public/src/pillars/education/PROGRESS.md", import.meta.url),
@@ -1873,3 +1881,279 @@ assert.ok(CAMPUS_TYPES.includes("school"));
 assert.ok(AGE_BANDS.includes("primary"));
 assert.ok(MASTERY_LEVELS.includes("mastered"));
 assert.ok(ACCESSIBILITY_FEATURES.includes("captions"));
+
+// ---- M4: lifecycle adapter ----
+assert.equal(EDUCATION_PILLAR_ID, "education");
+assert.equal(EDUCATION_PILLAR_VERSION, 1);
+assert.deepEqual([...EDUCATION_PILLAR_STATUSES], ["ready", "disposed"]);
+
+const lifecyclePillarA = init();
+assert.equal(lifecyclePillarA.id, "education");
+assert.equal(lifecyclePillarA.version, 1);
+assert.equal(lifecyclePillarA.status, "ready");
+assert.equal(lifecyclePillarA.locale, "en");
+assert.deepEqual(lifecyclePillarA.state, createEducationState());
+const lifecyclePillarB = init();
+assert.notEqual(lifecyclePillarA, lifecyclePillarB);
+assert.notEqual(lifecyclePillarA.state, lifecyclePillarB.state);
+assert.notEqual(lifecyclePillarA.state.policy, lifecyclePillarB.state.policy);
+lifecyclePillarA.state.policy.tutorMaxHintLevel = 1;
+assert.equal(lifecyclePillarB.state.policy.tutorMaxHintLevel, DEFAULT_TUTOR_MAX_HINT_LEVEL);
+assert.equal(init({ locale: "he" }).locale, "he");
+
+const lifecycleCustomPolicy = { ...createDefaultEducationPolicy(), tutorMaxHintLevel: 1 };
+const lifecyclePolicyPillar = init({ policy: lifecycleCustomPolicy });
+assert.deepEqual(lifecyclePolicyPillar.state.policy, lifecycleCustomPolicy);
+assert.notEqual(lifecyclePolicyPillar.state.policy, lifecycleCustomPolicy);
+lifecycleCustomPolicy.tutorMaxHintLevel = MAX_HINT_LEVEL;
+assert.equal(lifecyclePolicyPillar.state.policy.tutorMaxHintLevel, 1);
+
+const lifecycleSeededPillar = init({ state: validState, locale: "he" });
+assert.deepEqual(lifecycleSeededPillar.state, validState);
+assert.notEqual(lifecycleSeededPillar.state, validState);
+assert.equal(lifecycleSeededPillar.locale, "he");
+lifecycleSeededPillar.state.campuses[0].name = "Mutated";
+assert.equal(validState.campuses[0].name, "Riverside Community School");
+
+assert.throws(() => init(null), /options: expected a plain object/);
+assert.throws(() => init({ extra: true }), /options.extra: unknown field/);
+assert.throws(() => init({ locale: "fr" }), /options.locale/);
+assert.throws(
+  () => init({ policy: createDefaultEducationPolicy(), state: validState }),
+  /either policy or state/
+);
+assert.throws(() => init({ state: { version: 1 } }), /Invalid education state/);
+assert.throws(
+  () => init({ policy: { ...createDefaultEducationPolicy(), tutorMaxHintLevel: 0 } }),
+  /Invalid education policy/
+);
+assert.throws(
+  () => init({ state: { ...validState, campuses: [{ ...validCampus, email: "x@y.z" }] } }),
+  /raw PII/
+);
+
+// ---- M4: update events ----
+let lifecyclePillar = init();
+const lifecycleSnapshot = clone(lifecyclePillar);
+const campusEvent = update(lifecyclePillar, {
+  type: "register-campus",
+  request: campusRequest,
+  now: 1000
+});
+assert.equal(campusEvent.ok, true);
+assert.equal(campusEvent.code, "campus-registered");
+assert.equal(campusEvent.pillar.state.campuses.length, 1);
+assert.equal(campusEvent.pillar.state.campuses[0].campusId, "campus-0001");
+assert.notEqual(campusEvent.pillar, lifecyclePillar);
+assert.notEqual(campusEvent.pillar.state, lifecyclePillar.state);
+assert.deepEqual(lifecyclePillar, lifecycleSnapshot, "update must not mutate its input pillar");
+lifecyclePillar = campusEvent.pillar;
+
+const courseEvent = update(lifecyclePillar, { type: "publish-course", request: courseRequest });
+assert.equal(courseEvent.ok, true);
+assert.equal(courseEvent.code, "course-published");
+assert.equal(courseEvent.pillar.state.courses[0].courseId, "course-0001");
+lifecyclePillar = courseEvent.pillar;
+
+const learnerEvent = update(lifecyclePillar, {
+  type: "register-learner",
+  request: { ageBand: "primary" },
+  now: 2000
+});
+assert.equal(learnerEvent.ok, true);
+assert.equal(learnerEvent.code, "learner-registered");
+lifecyclePillar = learnerEvent.pillar;
+
+const enrollEvent = update(lifecyclePillar, {
+  type: "enroll-learner",
+  request: { learnerId: "learner-0001", courseId: "course-0001" },
+  now: 3000
+});
+assert.equal(enrollEvent.ok, true);
+assert.equal(enrollEvent.code, "learner-enrolled");
+lifecyclePillar = enrollEvent.pillar;
+
+const completeEvent = update(lifecyclePillar, {
+  type: "complete-lesson",
+  request: {
+    learnerId: "learner-0001",
+    courseId: "course-0001",
+    lessonId: "lesson-0001-01"
+  },
+  now: 4000
+});
+assert.equal(completeEvent.ok, true);
+assert.equal(completeEvent.code, "lesson-completed");
+assert.equal(completeEvent.enrollment.masteryLevel, "mastered");
+lifecyclePillar = completeEvent.pillar;
+
+const consentEvent = update(lifecyclePillar, {
+  type: "set-consent",
+  request: { learnerId: "learner-0001", consent: true },
+  now: 5000
+});
+assert.equal(consentEvent.ok, true);
+assert.equal(consentEvent.code, "consent-updated");
+assert.equal(consentEvent.pillar.state.learners[0].privateRecordsConsent, true);
+lifecyclePillar = consentEvent.pillar;
+
+const startEvent = update(lifecyclePillar, {
+  type: "start-socratic-session",
+  request: { learnerId: "learner-0001", lessonId: "lesson-0001-01" }
+});
+assert.equal(startEvent.ok, true);
+assert.equal(startEvent.code, "session-created");
+assert.equal(startEvent.session.status, "active");
+let lifecycleSession = startEvent.session;
+assert.equal(lifecyclePillar.state.tutorTurns.length, 0);
+
+const askSnapshot = clone(lifecycleSession);
+const askEvent = update(lifecyclePillar, {
+  type: "ask-socratic-question",
+  session: lifecycleSession,
+  now: 6000
+});
+assert.equal(askEvent.ok, true);
+assert.equal(askEvent.code, "question-asked");
+assert.equal(askEvent.turn.turnId, "turn-0001");
+assert.equal(askEvent.turn.revealsAnswer, false);
+assert.deepEqual(lifecycleSession, askSnapshot, "update must not mutate the caller session");
+assert.equal(lifecyclePillar.state.tutorTurns.length, 0);
+assert.equal(askEvent.pillar.state.tutorTurns.length, 1);
+lifecyclePillar = askEvent.pillar;
+lifecycleSession = askEvent.session;
+
+const hintEvent = update(lifecyclePillar, {
+  type: "offer-socratic-hint",
+  session: lifecycleSession,
+  request: { hintPrompt: "Think about the sun and the puddle." },
+  now: 7000
+});
+assert.equal(hintEvent.ok, true);
+assert.equal(hintEvent.code, "hint-offered");
+assert.equal(hintEvent.session.hintLevel, 1);
+lifecyclePillar = hintEvent.pillar;
+lifecycleSession = hintEvent.session;
+
+const advanceEvent = update(lifecyclePillar, {
+  type: "advance-socratic-prompt",
+  session: lifecycleSession
+});
+assert.equal(advanceEvent.ok, true);
+assert.equal(advanceEvent.code, "prompt-advanced");
+assert.equal(advanceEvent.session.promptIndex, 1);
+assert.equal(advanceEvent.session.questionAsked, false);
+lifecyclePillar = advanceEvent.pillar;
+lifecycleSession = advanceEvent.session;
+
+const secondAskEvent = update(lifecyclePillar, {
+  type: "ask-socratic-question",
+  session: lifecycleSession,
+  now: 8000
+});
+assert.equal(secondAskEvent.ok, true);
+const finalAdvanceEvent = update(secondAskEvent.pillar, {
+  type: "advance-socratic-prompt",
+  session: secondAskEvent.session
+});
+assert.equal(finalAdvanceEvent.ok, true);
+assert.equal(finalAdvanceEvent.session.status, "completed");
+lifecyclePillar = finalAdvanceEvent.pillar;
+
+const localeEvent = update(lifecyclePillar, { type: "set-locale", locale: "he" });
+assert.equal(localeEvent.ok, true);
+assert.equal(localeEvent.code, "locale-updated");
+assert.equal(localeEvent.pillar.locale, "he");
+assert.equal(lifecyclePillar.locale, "en");
+lifecyclePillar = localeEvent.pillar;
+const hebrewPillarLocale = getEducationPillarLocale(lifecyclePillar);
+assert.ok(hebrewPillarLocale);
+assert.equal(hebrewPillarLocale.locale, "he");
+assert.equal(hebrewPillarLocale.direction, "rtl");
+assert.equal(hebrewPillarLocale.resolveCampusType("school"), "בית ספר");
+const englishPillarLocale = getEducationPillarLocale(init());
+assert.equal(englishPillarLocale.locale, "en");
+assert.equal(englishPillarLocale.direction, "ltr");
+assert.equal(getEducationPillarLocale({ locale: "fr" }), null);
+
+// ---- M4: update failures and immutability ----
+const failureSnapshot = clone(lifecyclePillar);
+const unknownEvent = update(lifecyclePillar, { type: "teleport" });
+assert.equal(unknownEvent.ok, false);
+assert.equal(unknownEvent.code, "invalid-update");
+assert.deepEqual(unknownEvent.pillar, lifecyclePillar);
+const unknownKeyEvent = update(lifecyclePillar, {
+  type: "register-campus",
+  request: campusRequest,
+  extra: true
+});
+assert.equal(unknownKeyEvent.code, "invalid-update");
+assert.deepEqual(lifecyclePillar, failureSnapshot);
+const badNowEvent = update(lifecyclePillar, {
+  type: "register-campus",
+  request: campusRequest,
+  now: -1
+});
+assert.equal(badNowEvent.code, "invalid-update");
+assert.deepEqual(lifecyclePillar, failureSnapshot);
+const nullNowEvent = update(lifecyclePillar, {
+  type: "register-campus",
+  request: campusRequest,
+  now: null
+});
+assert.equal(nullNowEvent.code, "invalid-update");
+const zeroNowEvent = update(lifecyclePillar, {
+  type: "register-campus",
+  request: campusRequest,
+  now: 0
+});
+assert.equal(zeroNowEvent.ok, true);
+assert.equal(zeroNowEvent.pillar.state.campuses[1].createdAtMs, 0);
+const engineFailure = update(lifecyclePillar, {
+  type: "enroll-learner",
+  request: { learnerId: "learner-0009", courseId: "course-0001" },
+  now: 10_000
+});
+assert.equal(engineFailure.ok, false);
+assert.equal(engineFailure.code, "unknown-learner");
+assert.deepEqual(engineFailure.pillar, lifecyclePillar);
+const badLocaleEvent = update(lifecyclePillar, { type: "set-locale", locale: "fr" });
+assert.equal(badLocaleEvent.ok, false);
+assert.equal(badLocaleEvent.code, "invalid-update");
+assert.equal(update(lifecyclePillar, null).code, "invalid-update");
+assert.equal(
+  update({ ...lifecyclePillar, id: "moderation" }, { type: "set-locale", locale: "en" }).code,
+  "invalid-pillar"
+);
+assert.equal(
+  update({ ...lifecyclePillar, status: "paused" }, { type: "set-locale", locale: "en" }).code,
+  "invalid-pillar"
+);
+assert.equal(
+  update({ ...lifecyclePillar, state: null }, { type: "set-locale", locale: "en" }).code,
+  "invalid-pillar"
+);
+
+// ---- M4: dispose ----
+const pillarToDispose = zeroNowEvent.pillar;
+const disposeSnapshot = clone(pillarToDispose);
+const disposed = dispose(pillarToDispose);
+assert.equal(disposed.ok, true);
+assert.equal(disposed.code, "disposed");
+assert.equal(disposed.pillar.status, "disposed");
+assert.equal(disposed.pillar.state, null);
+assert.deepEqual(pillarToDispose, disposeSnapshot, "dispose must not mutate its input");
+const alreadyDisposed = dispose(disposed.pillar);
+assert.equal(alreadyDisposed.ok, true);
+assert.equal(alreadyDisposed.code, "already-disposed");
+assert.equal(alreadyDisposed.pillar.status, "disposed");
+const postDisposeUpdate = update(disposed.pillar, {
+  type: "register-campus",
+  request: campusRequest,
+  now: 1000
+});
+assert.equal(postDisposeUpdate.ok, false);
+assert.equal(postDisposeUpdate.code, "pillar-disposed");
+assert.equal(postDisposeUpdate.pillar.status, "disposed");
+assert.equal(dispose(null).ok, false);
+assert.equal(dispose({ ...pillarToDispose, id: "moderation" }).code, "invalid-pillar");
