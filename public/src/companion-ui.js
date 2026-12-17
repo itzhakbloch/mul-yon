@@ -63,11 +63,10 @@ function formatCompanionExportTime(value) {
 export function createCompanionUI({
   shell,
   canvas,
-  lookHint,
+  fallbackFocus,
   getWorldContext,
   onBeforeOpen
 }) {
-  const companionButton = document.querySelector("#companion-button");
   const companionPanel = document.querySelector("#companion-panel");
   const companionClose = document.querySelector("#companion-close");
   const companionRoster = document.querySelector("#companion-roster");
@@ -1252,9 +1251,7 @@ export function createCompanionUI({
     companionReturnFocus = document.activeElement;
     if (onBeforeOpen) onBeforeOpen();
     companionPanel.hidden = false;
-    companionButton.setAttribute("aria-expanded", "true");
     if (document.pointerLockElement === canvas) {
-      lookHint.textContent = "drag to look around";
       document.exitPointerLock();
     }
     renderCompanionPanel();
@@ -1269,11 +1266,13 @@ export function createCompanionUI({
   function close(restoreFocus = true) {
     if (companionPanel.hidden) return;
     companionPanel.hidden = true;
-    companionButton.setAttribute("aria-expanded", "false");
     if (restoreFocus) {
+      const fallback = fallbackFocus || canvas;
       let target = companionReturnFocus;
-      if (!(target instanceof HTMLElement) || !target.isConnected || target === document.body) target = companionButton;
-      if (target === canvas && !shell.classList.contains("is-playing")) target = companionButton;
+      if (!(target instanceof HTMLElement) || !target.isConnected || target === document.body || target.offsetParent === null) {
+        target = fallback;
+      }
+      if (target === canvas && !shell.classList.contains("is-playing")) target = fallback;
       target.focus();
     }
     companionReturnFocus = null;
@@ -1291,7 +1290,6 @@ export function createCompanionUI({
   }
 
   window.addEventListener("storage", handleCompanionStorageEvent);
-  companionButton.addEventListener("click", toggle);
   companionClose.addEventListener("click", () => close());
   companionReducedMotion.addEventListener("change", () => {
     const saved = applyCompanionAccessibility(
