@@ -1,0 +1,41 @@
+{
+  "id": "moderation",
+  "name": "Proportional Timed Moderation & Appeal Engine",
+  "version": 1,
+  "description": "Transparent, proportional timed moderation with stated reasons, evidence summaries, appeal paths, and automatic expiry instead of opaque shadowbans.",
+  "folder": "public/src/pillars/moderation",
+  "entry": "index.js",
+  "schemaModule": "schema.js",
+  "tests": "tests/pillar-moderation.test.mjs",
+  "lifecycle": {
+    "adapter": "index.js",
+    "exports": ["init", "update", "dispose"]
+  },
+  "state": {
+    "isolated": true,
+    "schemaVersion": 1
+  },
+  "status": "complete",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "pillar.json + PROGRESS.md + core schemas/validators",
+      "status": "completed"
+    },
+    {
+      "id": "M2",
+      "title": "Primary pure logic/state machines",
+      "status": "completed"
+    },
+    {
+      "id": "M3",
+      "title": "Edge cases, recovery, limits, localization hooks",
+      "status": "completed"
+    },
+    {
+      "id": "M4",
+      "title": "Full init/update/dispose lifecycle adapter + comprehensive unit tests",
+      "status": "completed"
+    }
+  ]
+}
