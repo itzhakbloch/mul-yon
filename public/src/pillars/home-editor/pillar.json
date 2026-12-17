@@ -17,7 +17,7 @@
     "isolated": true,
     "schemaVersion": 1
   },
-  "status": "in-progress",
+  "status": "complete",
   "milestones": [
     {
       "id": "M1",
@@ -37,7 +37,7 @@
     {
       "id": "M4",
       "title": "Full init/update/dispose lifecycle adapter + comprehensive unit tests",
-      "status": "pending"
+      "status": "completed"
     }
   ]
 }

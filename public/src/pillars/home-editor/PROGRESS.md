@@ -48,11 +48,22 @@ Modular personal-space editing from safe validated definitions: declarative pers
   - `stale-now` guards existing spaces (including `0` and any backwards clock), while `now: 0` stays valid for fresh space creation and a `now` equal to the latest stamp is accepted.
   - Failed edits, undo, and redo return the unchanged input state and never mutate caller request/position objects; successful placements stay detached from request objects.
 - Added `locale.js`: a pure `en`/`he` presentation adapter (`HOME_EDITOR_LOCALES`, `EDIT_ACTIONS`) with LTR/RTL direction hints and labels for space types, edit actions (`place`/`move`/`rotate`/`remove`/`undo`/`redo`), and placement surfaces. Canonical schema vocabulary is unchanged.
-- Kept every test as a discrete `node:test` block (32 total), adding persistence recovery, exact caps, stale/zero time, caller-object immutability, and en/he localization coverage.
+- Kept every test as a discrete `node:test` block, adding persistence recovery, exact caps, stale/zero time, caller-object immutability, and en/he localization coverage.
 
-## Next Milestone
+### M4 — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests
 
-**M4** — Full `init`/`update`/`dispose` lifecycle adapter (`index.js`) + comprehensive unit tests.
+- Added `index.js` (pure, DOM-free, no sibling-pillar imports):
+  - Instance shape `{ id: "home-editor", version: 1, status: "ready" | "disposed", locale: "en" | "he", state }` with `HOME_EDITOR_PILLAR_ID`, `HOME_EDITOR_PILLAR_VERSION`, and `HOME_EDITOR_PILLAR_STATUSES` exports.
+  - `init({ policy?, state?, locale? })` returns a detached, isolated instance (default policy/state/`en`), rejects unknown options, the ambiguous `policy + state` combination, invalid locale/policy/state, and PII-bearing state.
+  - `update(pillar, event)` returns immutable `{ ok, code, error, pillar }` results with strict per-event keys and strict `now` (`0` valid, invalid explicit values rejected). Events: `create-space`, `place-prop`, `move-prop`, `rotate-prop`, `remove-prop`, `undo`, `redo`, and `set-locale`.
+  - `dispose(pillar)` clears the isolated state, marks the instance disposed, is idempotent (`already-disposed`), and never mutates its input; any post-dispose update returns `pillar-disposed`.
+  - `getHomeEditorPillarLocale(pillar)` exposes the presentation-only `en`/`he` adapter with LTR/RTL direction hints.
+- Extended `tests/pillar-home-editor.test.mjs` with discrete blocks for manifest completeness, init defaults/isolation/rejection, all eight update events (including an undo/redo round-trip), `set-locale`, failure immutability, dispose idempotency, and post-dispose rejection.
+
+## Pre-Merge Readiness
+
+- All four milestones are complete on `pillar/home-editor`: schemas/validators, pure engine, recovery/limits/localization, and the isolated lifecycle adapter. The pillar is ready for pre-merge review; no further milestone is queued.
+- **History-cap UX note for future live wiring:** the engine rejects at the cap (`history-limit`) instead of dropping old entries, because trimming the prefix would break the replay chain (the first remaining entry could be a move/rotate/remove with no matching before state). A live editor should surface "undo history is full" and offer an explicit "start fresh history" action (or checkpoint the current layout as a new baseline) rather than silently losing undo depth.
 
 ## Key Decisions
 
@@ -71,17 +82,21 @@ Modular personal-space editing from safe validated definitions: declarative pers
 - **PII is rejected by field name:** raw PII/biometric keys are refused anywhere in persisted state before recovery, matching the other pillars.
 - **Caps reject instead of silently dropping history:** edits fail with `history-limit` / `placement-limit` at the boundary rather than trimming records the undo chain still depends on.
 - **Localization is presentation-only:** space types, edit actions, and surfaces keep canonical schema codes; `locale.js` maps them to display labels with an RTL/LTR hint.
+- **The lifecycle adapter is isolated and immutable:** `index.js` owns only in-memory pillar state, clones everything crossing its boundary, and every `update` returns a new pillar or the unchanged input on failure.
+- **Disposal is explicit teardown:** `dispose` clears the editor state, keeps the instance identity for diagnostics, and is idempotent so repeated harness teardown is safe.
+- **The adapter stays thin:** it validates the envelope (pillar, event keys, `now`, locale) and delegates all editing semantics to `engine.js`; it never renders or touches storage.
 
 ## Test Result
 
 - `node --check public/src/pillars/home-editor/schema.js` — passing.
 - `node --check public/src/pillars/home-editor/engine.js` — passing.
 - `node --check public/src/pillars/home-editor/locale.js` — passing.
+- `node --check public/src/pillars/home-editor/index.js` — passing.
 - `node --check tests/pillar-home-editor.test.mjs` — passing.
-- `node --test tests/pillar-home-editor.test.mjs` — passing (32/32 tests).
-- `node --test tests/*.test.mjs` — passing (53/53 tests across 22 test files).
+- `node --test tests/pillar-home-editor.test.mjs` — passing (40/40 tests).
+- `node --test tests/*.test.mjs` — passing (61/61 tests across 22 test files).
 - `git diff --cached --check` — clean.
 
 ## Pillar Status
 
-M1, M2, and M3 are complete on `pillar/home-editor`; M4 remains. No Track B files (`README.md`, `STATUS.json`, `ARCHITECTURE.md`, `AGENTS.md`, `app.js`, `QUEUE.md`) are touched from this lane.
+All four milestones (M1–M4) are complete on `pillar/home-editor`. The pillar is ready for pre-merge review; no further milestone is queued. No Track B files (`README.md`, `STATUS.json`, `ARCHITECTURE.md`, `AGENTS.md`, `app.js`, `QUEUE.md`) are touched from this lane.
