@@ -3,15 +3,22 @@ import { test } from "node:test";
 import {
   DEFAULT_JOYSTICK_DEADZONE,
   DEFAULT_JOYSTICK_RADIUS,
+  DEFAULT_LOOK_PITCH_SPEED,
+  DEFAULT_LOOK_YAW_SPEED,
   MAX_LOOK_DELTA,
+  MAX_LOOK_PITCH,
   MOBILE_CONTROLS_VERSION,
   beginLookPointer,
   beginMovePointer,
   endTouchPointer,
   getJoystickThumbOffset,
   getJoystickVector,
+  getLookJoystickRates,
+  getLookJoystickThumbOffset,
+  getLookJoystickVector,
   moveTouchPointer,
-  resetTouchControls
+  resetTouchControls,
+  stepLookAngles
 } from "../public/src/mobile-controls.js";
 
 const clone = value => structuredClone(value);
@@ -126,4 +133,57 @@ test("operations never mutate the input state", () => {
   getJoystickThumbOffset(state);
   endTouchPointer(state, 7);
   assert.deepEqual(state, before);
+});
+
+test("right look joystick applies deadzone, radial clamp, and continuous yaw/pitch rates", () => {
+  let state = beginLookPointer(resetTouchControls(), { pointerId: 12, originX: 300, originY: 400 });
+  // Inside deadzone (8px out of 48px = 0.166 < 0.18) -> zero rates
+  state = moveTouchPointer(state, { pointerId: 12, x: 308, y: 400 }).state;
+  assert.deepEqual(getLookJoystickVector(state), { x: 0, y: 0, magnitude: 0 });
+  assert.deepEqual(getLookJoystickRates(state), { yawRate: 0, pitchRate: 0 });
+
+  // Half-way right & full-up clamping
+  state = moveTouchPointer(state, { pointerId: 12, x: 396, y: 400 }).state;
+  assert.deepEqual(getLookJoystickVector(state), { x: 1, y: 0, magnitude: 1 });
+  assert.deepEqual(getLookJoystickThumbOffset(state, 48), { x: 48, y: 0 });
+  assert.deepEqual(getLookJoystickRates(state), { yawRate: DEFAULT_LOOK_YAW_SPEED, pitchRate: 0 });
+
+  state = moveTouchPointer(state, { pointerId: 12, x: 300, y: 352 }).state;
+  assert.deepEqual(getLookJoystickVector(state), { x: 0, y: 1, magnitude: 1 });
+  assert.deepEqual(getLookJoystickRates(state), { yawRate: 0, pitchRate: DEFAULT_LOOK_PITCH_SPEED });
+});
+
+test("stepLookAngles scales by dt, clamps pitch without flipping, and preserves immutability", () => {
+  let state = beginLookPointer(resetTouchControls(), { pointerId: 3, originX: 200, originY: 200 });
+  state = moveTouchPointer(state, { pointerId: 3, x: 248, y: 152 }).state;
+  const start = { yaw: 0.5, pitch: 1.25 };
+  const stepped = stepLookAngles(start, state, 0.25);
+  assert.ok(stepped.yaw > 0.5);
+  assert.equal(stepped.pitch, MAX_LOOK_PITCH);
+  assert.deepEqual(start, { yaw: 0.5, pitch: 1.25 });
+
+  // Pitch down clamps at -MAX_LOOK_PITCH
+  state = moveTouchPointer(state, { pointerId: 3, x: 200, y: 248 }).state;
+  const pitchedDown = stepLookAngles({ yaw: 0, pitch: -1.3 }, state, 0.5);
+  assert.equal(pitchedDown.pitch, -MAX_LOOK_PITCH);
+});
+
+test("twin-stick multi-touch isolates left move and right look ids across release and cancel", () => {
+  let state = resetTouchControls();
+  state = beginMovePointer(state, { pointerId: 10, originX: 80, originY: 500 });
+  // Cannot reuse pointer 10 on right look stick
+  assert.equal(beginLookPointer(state, { pointerId: 10, originX: 320, originY: 500 }).look, null);
+  state = beginLookPointer(state, { pointerId: 11, originX: 320, originY: 500 });
+
+  state = moveTouchPointer(state, { pointerId: 10, x: 80, y: 452 }).state;
+  state = moveTouchPointer(state, { pointerId: 11, x: 368, y: 500 }).state;
+  assert.deepEqual(getJoystickVector(state), { x: 0, y: 1, magnitude: 1 });
+  assert.deepEqual(getLookJoystickVector(state), { x: 1, y: 0, magnitude: 1 });
+
+  // Ending/cancelling right look pointer stops look rates immediately while keeping left movement intact
+  const releasedLook = endTouchPointer(state, 11);
+  assert.equal(releasedLook.look, null);
+  assert.deepEqual(getLookJoystickRates(releasedLook), { yawRate: 0, pitchRate: 0 });
+  assert.deepEqual(getLookJoystickThumbOffset(releasedLook), { x: 0, y: 0 });
+  assert.deepEqual(getJoystickVector(releasedLook), { x: 0, y: 1, magnitude: 1 });
 });

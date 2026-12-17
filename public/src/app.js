@@ -10,9 +10,20 @@ import {
   endTouchPointer,
   getJoystickThumbOffset,
   getJoystickVector,
+  getLookJoystickThumbOffset,
   moveTouchPointer,
-  resetTouchControls
+  resetTouchControls,
+  stepLookAngles
 } from "./mobile-controls.js";
+import {
+  DEFAULT_PORTAL_LATCH_CLEARANCE,
+  armTransitionGuard,
+  createTransitionGuardState,
+  getHomeExteriorExitPose,
+  getHomeInteriorSpawnPose,
+  isTransitionAllowed,
+  stepTransitionGuard
+} from "./door-transitions.js";
 
 const canvas = document.querySelector("#world");
 const shell = document.querySelector(".world-shell");
@@ -37,7 +48,8 @@ const coordinates = document.querySelector("#world-coordinates");
 const touchControls = document.querySelector("#touch-controls");
 const touchStick = document.querySelector("#touch-stick");
 const touchStickThumb = document.querySelector("#touch-stick-thumb");
-const touchLookPad = document.querySelector("#touch-look-pad");
+const touchLookStick = document.querySelector("#touch-look-stick");
+const touchLookThumb = document.querySelector("#touch-look-thumb");
 
 const renderer = createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel });
 
@@ -63,6 +75,7 @@ let resumeLookVisible = false;
 let touchState = resetTouchControls();
 let touchMode = false;
 let touchControlsVisible = false;
+let transitionGuard = createTransitionGuardState();
 const coarsePointerQuery = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
 
 function showError(message) {
@@ -487,37 +500,63 @@ function crossedWorldPortal(fromX, fromZ, toX, toZ) {
 }
 
 function enterHome(home) {
-  world.exteriorPosition = {
-    position: [
-      home.entryPlaneX - home.entryDirection * .85,
-      camera.position[1],
-      camera.position[2]
-    ],
-    yaw: camera.yaw,
-    pitch: camera.pitch
-  };
+  const exitPose = getHomeExteriorExitPose(home, { height: camera.position[1], isBlocked });
+  world.exteriorPosition = exitPose;
   keys.clear();
   world.activeHome = home;
   setActiveScene(home.scene, "interior");
-  camera.position = [...home.scene.spawn];
-  camera.yaw = 0;
-  camera.pitch = 0;
+  const interiorPose = getHomeInteriorSpawnPose(home);
+  camera.position = [...interiorPose.position];
+  camera.yaw = interiorPose.yaw;
+  camera.pitch = interiorPose.pitch;
   camera.velocity = [0, 0, 0];
+  transitionGuard = armTransitionGuard(
+    transitionGuard,
+    {
+      mode: "interior",
+      triggerKind: "home-exit",
+      triggerId: home.id,
+      planeAxis: "z",
+      planeCoord: home.interior.exitPlaneZ,
+      crossCoord: 0,
+      crossHalfWidth: (home.doorwayWidth || 1.45) / 2
+    },
+    performance.now()
+  );
   worldName.textContent = home.name;
   showInteractionMessage(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
 }
 
 function exitHome(showMessage = true) {
+  const exitedHome = world.activeHome;
   const savedPosition = world.exteriorPosition;
   if (!savedPosition) return;
   keys.clear();
   world.activeHome = null;
   world.exteriorPosition = null;
   setActiveScene(world.exterior, "exterior");
-  camera.position = savedPosition.position;
-  camera.yaw = savedPosition.yaw;
-  camera.pitch = savedPosition.pitch;
+  const exitPose = exitedHome
+    ? getHomeExteriorExitPose(exitedHome, { height: savedPosition.position[1], isBlocked })
+    : savedPosition;
+  camera.position = [...exitPose.position];
+  camera.yaw = exitPose.yaw;
+  camera.pitch = exitPose.pitch ?? 0;
   camera.velocity = [0, 0, 0];
+  if (exitedHome) {
+    transitionGuard = armTransitionGuard(
+      transitionGuard,
+      {
+        mode: "exterior",
+        triggerKind: "home-enter",
+        triggerId: exitedHome.id,
+        planeAxis: "x",
+        planeCoord: exitedHome.entryPlaneX,
+        crossCoord: exitedHome.doorCenterZ,
+        crossHalfWidth: (exitedHome.doorwayWidth || 1.45) / 2
+      },
+      performance.now()
+    );
+  }
   worldName.textContent = world.name;
   if (showMessage) showInteractionMessage("You are back on the street.");
 }
@@ -545,6 +584,35 @@ async function transitionThroughPortal(portal) {
     camera.yaw = portal.targetYaw === undefined ? data.spawn.yaw : portal.targetYaw;
     camera.pitch = 0;
     camera.velocity = [0, 0, 0];
+    const nearbyReturnPortal = (world.portals || []).find(candidate =>
+      Math.abs(candidate.position[1] - camera.position[2]) < 6 &&
+      Math.abs(candidate.position[0] - camera.position[0]) <= candidate.width
+    );
+    transitionGuard = armTransitionGuard(
+      transitionGuard,
+      nearbyReturnPortal
+        ? {
+            mode: "exterior",
+            triggerKind: "portal",
+            triggerId: nearbyReturnPortal.id,
+            planeAxis: "z",
+            planeCoord: nearbyReturnPortal.position[1],
+            crossCoord: nearbyReturnPortal.position[0],
+            crossHalfWidth: nearbyReturnPortal.width / 2,
+            clearance: DEFAULT_PORTAL_LATCH_CLEARANCE
+          }
+        : {
+            mode: "exterior",
+            triggerKind: "portal",
+            triggerId: portal.id,
+            planeAxis: "z",
+            planeCoord: camera.position[2],
+            crossCoord: camera.position[0],
+            crossHalfWidth: 1,
+            clearance: DEFAULT_PORTAL_LATCH_CLEARANCE
+          },
+      performance.now()
+    );
     world.name = data.name;
     world.lastSkyUpdate = -Infinity;
     worldName.textContent = data.name;
@@ -563,6 +631,13 @@ async function transitionThroughPortal(portal) {
 
 function updateMovement(delta) {
   if (world.transitioning) return;
+  const nowMs = performance.now();
+  if (touchControlsVisible) {
+    const nextAngles = stepLookAngles(camera, touchState, delta);
+    camera.yaw = nextAngles.yaw;
+    camera.pitch = nextAngles.pitch;
+  }
+  transitionGuard = stepTransitionGuard(transitionGuard, { mode: world.mode, position: camera.position });
   const keyboardForward = Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown"));
   const keyboardStrafe = Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
   const touch = touchControlsVisible ? getJoystickVector(touchState) : { x: 0, y: 0, magnitude: 0 };
@@ -582,7 +657,7 @@ function updateMovement(delta) {
   const nextZ = camera.position[2] + camera.velocity[2] * delta;
   if (world.mode === "exterior") {
     const home = crossedHomeDoor(camera.position[0], camera.position[2], nextX, nextZ);
-    if (home) {
+    if (home && isTransitionAllowed(transitionGuard, { mode: "exterior", triggerKind: "home-enter", triggerId: home.id, position: camera.position }, nowMs)) {
       const progress = (home.entryPlaneX - camera.position[0]) / (nextX - camera.position[0]);
       camera.position[0] = home.entryPlaneX;
       camera.position[2] += (nextZ - camera.position[2]) * progress;
@@ -590,7 +665,7 @@ function updateMovement(delta) {
       return;
     }
     const portal = crossedWorldPortal(camera.position[0], camera.position[2], nextX, nextZ);
-    if (portal) {
+    if (portal && isTransitionAllowed(transitionGuard, { mode: "exterior", triggerKind: "portal", triggerId: portal.id, position: camera.position }, nowMs)) {
       const progress = (portal.position[1] - camera.position[2]) / (nextZ - camera.position[2]);
       camera.position[2] = portal.position[1];
       camera.position[0] += (nextX - camera.position[0]) * progress;
@@ -598,12 +673,14 @@ function updateMovement(delta) {
       return;
     }
   } else if (crossedHomeExit(camera.position[0], camera.position[2], nextX, nextZ)) {
-    const plane = world.activeHome.interior.exitPlaneZ;
-    const progress = (plane - camera.position[2]) / (nextZ - camera.position[2]);
-    camera.position[2] = plane;
-    camera.position[0] += (nextX - camera.position[0]) * progress;
-    exitHome();
-    return;
+    if (isTransitionAllowed(transitionGuard, { mode: "interior", triggerKind: "home-exit", triggerId: world.activeHome.id, position: camera.position }, nowMs)) {
+      const plane = world.activeHome.interior.exitPlaneZ;
+      const progress = (plane - camera.position[2]) / (nextZ - camera.position[2]);
+      camera.position[2] = plane;
+      camera.position[0] += (nextX - camera.position[0]) * progress;
+      exitHome();
+      return;
+    }
   }
   if (!isBlocked(nextX, camera.position[2])) camera.position[0] = nextX;
   else camera.velocity[0] = 0;
@@ -704,8 +781,10 @@ function detectTouchMode() {
 }
 
 function updateTouchStickVisual() {
-  const offset = getJoystickThumbOffset(touchState);
-  touchStickThumb.style.transform = `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`;
+  const moveOffset = getJoystickThumbOffset(touchState);
+  touchStickThumb.style.transform = `translate(-50%, -50%) translate(${moveOffset.x}px, ${moveOffset.y}px)`;
+  const lookOffset = getLookJoystickThumbOffset(touchState);
+  touchLookThumb.style.transform = `translate(-50%, -50%) translate(${lookOffset.x}px, ${lookOffset.y}px)`;
 }
 
 function resetTouchState() {
@@ -749,20 +828,28 @@ touchStick.addEventListener("pointermove", event => {
   updateTouchStickVisual();
 });
 
-touchLookPad.addEventListener("pointerdown", event => {
+touchLookStick.addEventListener("pointerdown", event => {
   if (touchControls.hidden) return;
   event.preventDefault();
-  touchState = beginLookPointer(touchState, { pointerId: event.pointerId, x: event.clientX, y: event.clientY });
-  touchLookPad.setPointerCapture?.(event.pointerId);
+  const rect = touchLookStick.getBoundingClientRect();
+  touchState = beginLookPointer(touchState, {
+    pointerId: event.pointerId,
+    originX: rect.left + rect.width / 2,
+    originY: rect.top + rect.height / 2,
+    x: event.clientX,
+    y: event.clientY
+  });
+  touchLookStick.setPointerCapture?.(event.pointerId);
+  updateTouchStickVisual();
 });
 
-touchLookPad.addEventListener("pointermove", event => {
+touchLookStick.addEventListener("pointermove", event => {
   const result = moveTouchPointer(touchState, { pointerId: event.pointerId, x: event.clientX, y: event.clientY });
   touchState = result.state;
-  if (result.look) changeLook(result.look.dx, result.look.dy);
+  updateTouchStickVisual();
 });
 
-for (const element of [touchStick, touchLookPad]) {
+for (const element of [touchStick, touchLookStick]) {
   for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
     element.addEventListener(type, event => {
       touchState = endTouchPointer(touchState, event.pointerId);

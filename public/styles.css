@@ -248,7 +248,6 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .touch-controls[hidden] { display: none; }
 .touch-stick {
   position: absolute;
-  left: max(20px, env(safe-area-inset-left));
   bottom: calc(env(safe-area-inset-bottom) + 96px);
   width: 128px;
   height: 128px;
@@ -258,6 +257,8 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
   pointer-events: auto;
   touch-action: none;
 }
+.touch-stick--move { left: max(20px, env(safe-area-inset-left)); }
+.touch-stick--look { right: max(20px, env(safe-area-inset-right)); }
 .touch-stick-thumb {
   position: absolute;
   top: 50%;
@@ -271,19 +272,17 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
-.touch-look-pad {
-  position: absolute;
-  top: 72px;
-  right: 0;
-  bottom: calc(env(safe-area-inset-bottom) + 244px);
-  width: 50%;
-  pointer-events: auto;
-  touch-action: none;
-}
 @media (pointer: coarse) {
-  .world-shell { min-height: 0; }
+  .world-shell { min-height: 0; height: 100vh; height: 100dvh; }
+  .menu-button { left: max(20px, env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 52px); }
   .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 240px); }
   .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 292px); }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  .touch-stick { bottom: calc(env(safe-area-inset-bottom) + 64px); width: 104px; height: 104px; }
+  .touch-stick-thumb { width: 44px; height: 44px; }
+  .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 184px); }
+  .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 234px); }
 }
 
 @media (max-width: 620px) {

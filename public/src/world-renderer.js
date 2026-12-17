@@ -368,14 +368,15 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   }
 
   function addWindow(vertices, colors, x, direction, y, z, trim, glass) {
-    const face = x + direction * .09;
+    const face = x + direction * .1;
     const width = 1.05, height = 1.25, frame = .12;
-    addPart(vertices, colors, [face, y, z], [.09, height, width], glass);
+    addPart(vertices, colors, [face, y, z], [.08, height, width], glass);
     for (const side of [-1, 1]) {
-      addPart(vertices, colors, [face + direction * .06, y, z + side * (width / 2 + frame / 2)], [.16, height + frame * 2, frame], trim);
-      addPart(vertices, colors, [face + direction * .06, y + side * (height / 2 + frame / 2), z], [.16, frame, width + frame * 2], trim);
+      // Stagger vertical, horizontal, and center-mullion X thickness so frame bars never overlap coplanarly at corners.
+      addPart(vertices, colors, [face + direction * .055, y, z + side * (width / 2 + frame / 2)], [.13, height + frame * 2, frame], trim);
+      addPart(vertices, colors, [face + direction * .07, y + side * (height / 2 + frame / 2), z], [.15, frame, width + frame * 2], trim);
     }
-    addPart(vertices, colors, [face + direction * .1, y, z], [.17, height, .055], trim);
+    addPart(vertices, colors, [face + direction * .095, y, z], [.16, height, .055], trim);
   }
 
   function addBuilding(vertices, colors, building) {
@@ -392,41 +393,42 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       for (const offset of [-1, 0, 1]) {
         addWindow(vertices, colors, facadeX, direction, windowY, centerZ + offset * 2.25, building.trim, building.window);
       }
-      addPart(vertices, colors, [facadeX + direction * .08, 3.55 + floor * 2.35, centerZ], [.15, .12, depth - .3], building.trim);
+      addPart(vertices, colors, [facadeX + direction * .095, 3.55 + floor * 2.35, centerZ], [.13, .12, depth - .3], building.trim);
     }
 
     const doorZ = centerZ - depth * .31;
     const doorWidth = building.type === "brownstone" ? 1.45 : 1.05;
-    addPart(vertices, colors, [facadeX + direction * .12, 1.25, doorZ], [.16, 2.5, doorWidth], [38, 34, 30]);
+    // Offset doorway recess, windows, sign, and awning cleanly past the brick facade plane (0.028) with staggered inner X planes.
+    addPart(vertices, colors, [facadeX + direction * .105, 1.25, doorZ], [.12, 2.5, doorWidth], [38, 34, 30]);
     if (building.type === "brownstone") {
       addPart(vertices, colors, [facadeX + direction * .48, 1.22, doorZ + .38], [.82, 2.42, .12], [89, 49, 37]);
       addPart(vertices, colors, [facadeX + direction * .67, 1.35, doorZ + .38], [.09, .12, .09], [211, 170, 94]);
     } else {
-      addPart(vertices, colors, [facadeX + direction * .2, 1.25, doorZ + .38], [.05, .13, .045], [211, 170, 94]);
+      addPart(vertices, colors, [facadeX + direction * .19, 1.25, doorZ + .38], [.05, .13, .045], [211, 170, 94]);
     }
 
     if (building.type === "brownstone") {
       for (let step = 0; step < 4; step++) {
         addPart(vertices, colors,
-          [facadeX + direction * (.18 + step * .27), .11 + step * .16, doorZ],
-          [.48, .22, 1.45], building.trim);
+          [facadeX + direction * (.28 + step * .27), .11 + step * .16, doorZ],
+          [.46, .22, 1.45], building.trim);
       }
       for (const level of [5.2, 8.1, 11]) {
         addPart(vertices, colors, [facadeX + direction * .72, level, centerZ], [.72, .12, depth * .72], [47, 49, 48]);
         addPart(vertices, colors, [facadeX + direction * 1.05, level + .48, centerZ], [.1, .84, depth * .72], [55, 58, 56]);
       }
     } else {
-      addPart(vertices, colors, [facadeX + direction * .1, 1.65, centerZ + .75], [.12, 1.9, 2.0], building.window);
-      addPart(vertices, colors, [facadeX + direction * .1, 1.65, centerZ - 1.05], [.12, 1.9, 1.0], [183, 142, 93]);
-      addPart(vertices, colors, [facadeX + direction * .18, 3.12, centerZ], [.28, .72, depth * .76], building.signColor);
-      addPart(vertices, colors, [facadeX + direction * .48, 2.82, centerZ + .65], [.85, .2, depth * .82], building.trim);
+      addPart(vertices, colors, [facadeX + direction * .115, 1.65, centerZ + .75], [.12, 1.9, 2.0], building.window);
+      addPart(vertices, colors, [facadeX + direction * .115, 1.65, centerZ - 1.05], [.12, 1.9, 1.0], [183, 142, 93]);
+      addPart(vertices, colors, [facadeX + direction * .25, 3.12, centerZ], [.24, .72, depth * .76], building.signColor);
+      addPart(vertices, colors, [facadeX + direction * .49, 2.82, centerZ + .65], [.82, .2, depth * .82], building.trim);
       for (let stripe = 0; stripe < 10; stripe++) {
         const z = centerZ - depth * .39 + stripe * depth * .087;
-        addPart(vertices, colors, [facadeX + direction * .49, 2.83, z], [.87, .21, .22],
+        addPart(vertices, colors, [facadeX + direction * .51, 2.815, z], [.84, .22, .22],
           stripe % 2 === 0 ? building.signColor : [226, 208, 168]);
       }
       if (building.type === "diner") {
-        addPart(vertices, colors, [facadeX + direction * .52, 2.12, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
+        addPart(vertices, colors, [facadeX + direction * .54, 2.12, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
       }
       if (building.type === "store") {
         addPart(vertices, colors, [facadeX + direction * .23, .95, centerZ + 1.65], [.18, .18, .45], [184, 69, 43]);
@@ -630,15 +632,16 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     const pillarColor = portal.pillarColor || [117, 104, 83];
     const signColor = portal.signColor || [49, 77, 78];
     const pillarWidth = .32;
+    const lintelHeight = .28;
     const depth = .5;
     for (const side of [-1, 1]) {
-      addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), height / 2, z],
-        [pillarWidth, height, depth], pillarColor);
+      addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), 0, z],
+        [pillarWidth, height - lintelHeight, depth], pillarColor);
       addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), .18, z],
         [pillarWidth + .18, .36, depth + .12], portal.trimColor || [170, 147, 108]);
     }
-    addPart(vertices, colors, [x, height - .14, z], [width, .28, depth], pillarColor);
-    addPart(vertices, colors, [x, height - .5, z + depth / 2 + .04], [width - .12, .38, .12], signColor);
+    addPart(vertices, colors, [x, height - lintelHeight, z], [width + .04, lintelHeight, depth + .04], pillarColor);
+    addPart(vertices, colors, [x, height - .5, z + depth / 2 + .06], [width - .12, .38, .12], signColor);
   }
 
   function createBrickTexture() {
@@ -697,7 +700,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const [centerX, centerZ] = building.position;
       const [, height, depth] = building.size;
       const direction = building.side === "left" ? 1 : -1;
-      const facadeX = centerX + direction * building.size[0] / 2 + direction * .015;
+      const facadeX = centerX + direction * building.size[0] / 2 + direction * .028;
       const startZ = centerZ - depth / 2;
       const endZ = centerZ + depth / 2;
       const normal = [direction, 0, 0];
@@ -809,23 +812,23 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addPart(vertices, colors, [0, -.12, 0], [width, .12, depth], interior.floorColor);
     if (interior.floorStyle === "tile") {
       for (let x = -halfWidth + .4; x < halfWidth; x += .8) {
-        addPart(vertices, colors, [x, .005, 0], [.018, .012, depth - .2], interior.plankColor);
+        addPart(vertices, colors, [x, .003, 0], [.018, .008, depth - wallThickness * 2], interior.plankColor);
       }
       for (let z = -halfDepth + .4; z < halfDepth; z += .8) {
-        addPart(vertices, colors, [0, .005, z], [width - .2, .012, .018], interior.plankColor);
+        addPart(vertices, colors, [0, .004, z], [width - wallThickness * 2, .01, .018], interior.plankColor);
       }
     } else {
       for (let x = -halfWidth + .4; x < halfWidth; x += .8) {
-        addPart(vertices, colors, [x, .005, 0], [.025, .012, depth - .2], interior.plankColor);
+        addPart(vertices, colors, [x, .003, 0], [.025, .008, depth - wallThickness * 2], interior.plankColor);
       }
     }
     addPart(vertices, colors, [0, height, 0], [width, .16, depth], interior.ceilingColor);
-    addPart(vertices, colors, [0, .08, -halfDepth + .14], [width - .1, .16, .08], interior.trimColor);
-    addPart(vertices, colors, [0, .08, halfDepth - .14], [width - .1, .16, .08], interior.trimColor);
+    addPart(vertices, colors, [0, 0, -halfDepth + wallThickness + .035], [width - wallThickness * 2 - .04, .16, .06], interior.trimColor);
+    addPart(vertices, colors, [0, 0, halfDepth - wallThickness - .035], [width - wallThickness * 2 - .04, .16, .06], interior.trimColor);
 
     for (const side of [-1, 1]) {
       const wallX = side * (halfWidth - wallThickness / 2);
-      addPart(vertices, colors, [wallX, 0, 0], [wallThickness, height, depth], interior.wallColor);
+      addPart(vertices, colors, [wallX, 0, 0], [wallThickness, height, depth - wallThickness * 2], interior.wallColor);
       colliders.push({ minX: wallX - wallThickness / 2, maxX: wallX + wallThickness / 2, minZ: -halfDepth, maxZ: halfDepth });
     }
     addPart(vertices, colors, [0, 0, -halfDepth + wallThickness / 2], [width, height, wallThickness], interior.wallColor);
@@ -841,6 +844,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
 
     const frontZ = halfDepth - wallThickness / 2;
+    const frontInnerZ = frontZ - wallThickness / 2;
     const sideWidth = (width - doorwayWidth) / 2;
     for (const side of [-1, 1]) {
       const wallX = side * (doorwayWidth / 2 + sideWidth / 2);
@@ -848,15 +852,17 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       colliders.push({ minX: wallX - sideWidth / 2, maxX: wallX + sideWidth / 2, minZ: frontZ - wallThickness / 2, maxZ: frontZ + wallThickness / 2 });
     }
     addPart(vertices, colors, [0, doorwayHeight, frontZ], [doorwayWidth, height - doorwayHeight, wallThickness], interior.wallColor);
-    addPart(vertices, colors, [-doorwayWidth / 2 - .07, 0, frontZ - .08], [.14, doorwayHeight, .12], interior.trimColor);
-    addPart(vertices, colors, [doorwayWidth / 2 + .07, 0, frontZ - .08], [.14, doorwayHeight, .12], interior.trimColor);
-    addPart(vertices, colors, [0, doorwayHeight, frontZ - .08], [doorwayWidth + .28, .14, .12], interior.trimColor);
+    // Keep interior doorway trim proud of the wall face so jambs/lintel never overlap the doorway wall opening coplanarly.
+    addPart(vertices, colors, [-doorwayWidth / 2 - .08, 0, frontInnerZ - .045], [.12, doorwayHeight, .09], interior.trimColor);
+    addPart(vertices, colors, [doorwayWidth / 2 + .08, 0, frontInnerZ - .045], [.12, doorwayHeight, .09], interior.trimColor);
+    addPart(vertices, colors, [0, doorwayHeight + .015, frontInnerZ - .055], [doorwayWidth + .3, .13, .11], interior.trimColor);
 
     if (interior.partitionZ !== null) {
       const partitionZ = interior.partitionZ || 0;
       const partitionThickness = .16;
+      const partitionInnerZ = partitionZ - partitionThickness / 2;
       const openingWidth = interior.partitionOpeningWidth || 1.9;
-      const partitionSideWidth = (width - openingWidth) / 2;
+      const partitionSideWidth = (width - wallThickness * 2 - openingWidth) / 2;
       for (const side of [-1, 1]) {
         const partitionX = side * (openingWidth / 2 + partitionSideWidth / 2);
         addPart(vertices, colors, [partitionX, 0, partitionZ], [partitionSideWidth, height, partitionThickness], interior.wallColor);
@@ -868,9 +874,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         });
       }
       for (const side of [-1, 1]) {
-        addPart(vertices, colors, [side * (openingWidth / 2 + .06), 0, partitionZ - .1], [.12, 2.2, .14], interior.trimColor);
+        addPart(vertices, colors, [side * (openingWidth / 2 + .08), 0, partitionInnerZ - .045], [.12, 2.2, .09], interior.trimColor);
       }
-      addPart(vertices, colors, [0, 2.2, partitionZ - .1], [openingWidth + .24, .14, .14], interior.trimColor);
+      addPart(vertices, colors, [0, 2.215, partitionInnerZ - .055], [openingWidth + .3, .13, .11], interior.trimColor);
     }
 
     if (interior.rug) {
@@ -1560,7 +1566,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         camera.position[1] + direction[1],
         camera.position[2] + direction[2]
       ], [0, 1, 0]);
-      const projection = perspective(Math.PI / 3, canvas.width / canvas.height, .1, 180);
+      const projection = perspective(Math.PI / 3, canvas.width / canvas.height, .15, 180);
       const viewProjection = multiplyMatrices(projection, view);
       gl.uniformMatrix4fv(world.viewProjection, false, viewProjection);
       gl.uniform3fv(world.cameraPosition, camera.position);
