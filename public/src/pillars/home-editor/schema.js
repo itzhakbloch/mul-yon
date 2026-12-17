@@ -73,7 +73,6 @@ const PLACEMENT_KEYS = new Set([
 const POSITION_KEYS = new Set(["x", "y", "z"]);
 const BOUNDS_KEYS = new Set(["width", "height", "depth"]);
 const INTERIOR_KEYS = new Set(["width", "height", "depth"]);
-const SNAPSHOT_KEYS = new Set(["surface", "position", "rotationY", "bounds"]);
 const HISTORY_ENTRY_KEYS = new Set([
   "version",
   "entryId",
@@ -460,18 +459,10 @@ export function findPlacementCollisions(placements, paddingMeters = 0) {
 
 // ---- placement snapshots & undo/redo history ----
 
+// A snapshot is a full placement record at a point in time, so undo/redo can
+// restore removed props (including prop id, label, and anchor) losslessly.
 function appendSnapshotErrors(snapshot, label, errors) {
-  if (!isPlainObject(snapshot)) {
-    errors.push(`${label}: expected a plain object`);
-    return;
-  }
-  checkKeys(snapshot, SNAPSHOT_KEYS, label, errors);
-  if (!isMember(PLACEMENT_SURFACES, snapshot.surface)) {
-    errors.push(`${label}.surface: expected one of ${PLACEMENT_SURFACES.join(", ")}`);
-  }
-  appendPositionErrors(snapshot.position, `${label}.position`, errors);
-  appendRotationErrors(snapshot.rotationY, `${label}.rotationY`, errors);
-  appendBoundsErrors(snapshot.bounds, `${label}.bounds`, errors);
+  appendPlacementErrors(snapshot, label, errors);
 }
 
 export function validatePlacementSnapshot(snapshot) {
@@ -537,6 +528,13 @@ function appendHistoryEntryErrors(entry, label, errors) {
     if (!deepEqual(entry.before.bounds, entry.after.bounds)) {
       errors.push(`${label}: ${entry.action} entries must not change prop bounds`);
     }
+    if (
+      entry.before.propId !== entry.after.propId ||
+      entry.before.label !== entry.after.label ||
+      entry.before.anchor !== entry.after.anchor
+    ) {
+      errors.push(`${label}: ${entry.action} entries must keep prop identity and anchor`);
+    }
     if (entry.action === "move") {
       if (entry.before.rotationY !== entry.after.rotationY) {
         errors.push(`${label}: move entries must not change rotationY`);
@@ -557,6 +555,17 @@ function appendHistoryEntryErrors(entry, label, errors) {
       if (entry.before.rotationY === entry.after.rotationY) {
         errors.push(`${label}: rotate entries must change rotationY`);
       }
+    }
+  }
+  for (const side of ["before", "after"]) {
+    const snapshot = entry[side];
+    if (!isPlainObject(snapshot)) continue;
+    if (
+      isKebabId(entry.placementId) &&
+      isKebabId(snapshot.placementId) &&
+      snapshot.placementId !== entry.placementId
+    ) {
+      errors.push(`${label}.${side}.placementId: must match the history entry placementId`);
     }
   }
 }
