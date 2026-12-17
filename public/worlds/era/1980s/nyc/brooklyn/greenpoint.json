@@ -44,6 +44,8 @@
     "crosswalkAt": 13
   },
   "buildings": [
+    { "id": "greenpoint-five-and-dime", "name": "Mason's Five & Dime", "type": "store", "side": "left", "position": [-9.5, 17], "size": [6, 12, 10], "brick": [137, 78, 60], "trim": [206, 176, 138], "window": [232, 190, 116], "signColor": [43, 88, 83], "floors": 3 },
+    { "id": "greenpoint-starline-diner", "name": "Starline Lunch Counter", "type": "diner", "side": "right", "position": [9.5, 17], "size": [6, 11, 10], "brick": [126, 74, 62], "trim": [217, 194, 152], "window": [246, 196, 112], "signColor": [156, 62, 45], "floors": 3 },
     { "id": "greenpoint-bakery", "name": "Kowalski Bakery", "type": "store", "side": "left", "position": [-9.5, 5], "size": [6, 12, 10], "brick": [144, 82, 61], "trim": [205, 174, 133], "window": [229, 188, 120], "signColor": [94, 58, 42], "floors": 3 },
     { "id": "greenpoint-diner", "name": "Harbor Lunch Counter", "type": "diner", "side": "right", "position": [9.5, 5], "size": [6, 11, 10], "brick": [128, 79, 65], "trim": [213, 192, 154], "window": [244, 194, 118], "signColor": [151, 59, 43], "floors": 3 },
     { "id": "greenpoint-hardware", "name": "Northside Hardware", "type": "store", "side": "left", "position": [-9.5, -7], "size": [6, 12, 10], "brick": [117, 73, 58], "trim": [194, 163, 126], "window": [218, 178, 113], "signColor": [52, 83, 66], "floors": 3 },
@@ -116,7 +118,13 @@
     { "type": "trash", "position": [-5.8, 0, -10] },
     { "type": "newsstand", "position": [4.4, 0, 16] },
     { "type": "bench", "id": "bench-east-north", "position": [6.22, 0, 8.5], "facing": -1, "slots": 2, "color": [116, 78, 51], "ironColor": [47, 51, 50] },
-    { "type": "bench", "id": "bench-west-north", "position": [-6.22, 0, 9.6], "facing": 1, "slots": 2, "color": [119, 80, 53], "ironColor": [48, 52, 50] }
+    { "type": "bench", "id": "bench-west-north", "position": [-6.22, 0, 9.6], "facing": 1, "slots": 2, "color": [119, 80, 53], "ironColor": [48, 52, 50] },
+    { "type": "lamp", "position": [-5.9, 0, 21] },
+    { "type": "lamp", "position": [5.9, 0, 17.6] },
+    { "type": "tree", "position": [-5.9, 0, 15.6], "height": 5.8, "foliage": [65, 94, 57] },
+    { "type": "tree", "position": [5.9, 0, 23], "height": 6.0, "foliage": [70, 99, 58] },
+    { "type": "bench", "id": "bench-north-gate", "position": [-6.22, 0, 19.2], "facing": 1, "slots": 2, "color": [117, 79, 52], "ironColor": [46, 50, 49] },
+    { "type": "hydrant", "position": [-5.8, 0, 22.6] }
   ],
   "cars": [
     { "position": [-4.25, 0, 8], "color": [132, 57, 43] },
@@ -128,6 +136,9 @@
     { "position": [5.45, 0, 1], "height": 1.78, "skin": [173, 123, 92], "hair": [55, 44, 39], "shirt": [115, 77, 60], "pants": [52, 59, 65], "smoker": true },
     { "position": [-6.15, 0, -5], "height": 1.66, "skin": [211, 166, 133], "hair": [106, 70, 46], "shirt": [133, 72, 68], "pants": [69, 73, 82] },
     { "position": [6.15, 0, -15.6], "height": 1.65, "skin": [216, 173, 139], "hair": [118, 79, 49], "shirt": [145, 78, 70], "pants": [65, 68, 75], "apron": true },
+    { "position": [-6.15, 0, 17.4], "height": 1.81, "skin": [143, 99, 77], "hair": [42, 37, 34], "shirt": [72, 96, 88], "pants": [52, 58, 65], "hat": true },
+    { "position": [6.15, 0, 15.8], "height": 1.67, "skin": [207, 161, 128], "hair": [92, 61, 44], "shirt": [124, 88, 62], "pants": [57, 62, 70], "bag": true },
+    { "position": [6.15, 0, 21.2], "height": 1.73, "skin": [188, 140, 108], "hair": [58, 43, 37], "shirt": [106, 92, 74], "pants": [52, 57, 62], "smoker": true },
     {
       "id": "greenpoint-patrol-1",
       "position": [5.98, 0, 10],
@@ -144,10 +155,31 @@
         "pauseAtEnds": 1.6,
         "schedule": { "active": [6, 23], "rest": [12, 15], "benchId": "bench-east-north" }
       }
+    },
+    {
+      "id": "greenpoint-patrol-2",
+      "position": [-5.98, 0, 11],
+      "height": 1.7,
+      "skin": [201, 155, 121],
+      "hair": [84, 56, 41],
+      "shirt": [96, 84, 112],
+      "pants": [50, 56, 64],
+      "apron": true,
+      "patrol": {
+        "startZ": 11,
+        "endZ": -18,
+        "speed": 0.74,
+        "pauseAtEnds": 1.7,
+        "schedule": { "active": [7, 22], "rest": [12, 15], "benchId": "bench-west-north" }
+      }
     }
   ],
+  "animals": [
+    { "type": "dog", "name": "Pepper", "position": [5.55, 0, 19.4], "coat": [92, 74, 58], "muzzle": [176, 150, 120], "paws": [64, 52, 42], "collar": [54, 92, 128] }
+  ],
   "smokeEmitters": [
-    { "origin": [5.15, 1.18, 1], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] }
+    { "origin": [5.15, 1.18, 1], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] },
+    { "origin": [5.85, 1.18, 21.2], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] }
   ],
   "newspaper": {
     "position": [4.4, 0, 16],
