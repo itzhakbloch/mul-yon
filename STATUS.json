@@ -98,7 +98,8 @@
     "מימוש שלב 637 מתוך ה-Rolling 10-Phase Backlog (Track A) — מחשבון מלאי סוחר ודמי משלוח לחנות (public/src/storefront-shipping.js): ולידציה קפדנית של מדיניות משלוח מגורסזת (אזורי יעד לפי מדינה, שירותים לפי סוגי אריזה, מדרגות משקל ומחיר, טווחי ימי מעבר), איגוד שורות מלאי כפולות מול קטלוג החנויות ובדיקת מלאי, מגבלות משקל וטוקנים, סף משלוח חינם, בחירת השירות הזול הזכאי עם שובר שוויון דטרמיניסטי, וחישוב חלון אספקה בימי עסקים ב-UTC; בדיקות מקיפות ב-tests/storefront-shipping.test.mjs",
     "מימוש שלב 638 מתוך ה-Rolling 10-Phase Backlog (Track A) — דוגמאות פיקסטורה לחנות פיזיטלית ולפריסטים של אווטאר (public/src/sample-fixtures.js): קטלוג חנויות לדוגמה עם 3 סוחרים ו-7 מוצרים המכסים letter/parcel/freight ו-3 אווטארים מאומתים (2 ריאליסטיים ואחד אקספרסיבי עם קרניים, זנב, ניבים וכנפיים), מיוצאים כ-factories שמחזירים עותקים מנותקים ללא DOM/אחסון; בדיקות סכימה וסבב סריאליזציה/פרסור ב-tests/sample-fixtures.test.mjs",
     "מימוש שלב 639 מתוך ה-Rolling 10-Phase Backlog (Track A) — נתב אינטראקציות טהור בין עולם לחנות ולתיאטרון (public/src/world-interactions.js): סכמת עוגני אינטראקציה מגורסזת (storefront/theater, worldId בטוח, targetId, תווית, מיקום x/z, רדיוס 0.5–50 מ', מצב exterior/interior/any), נירמול snapshot של עולם/מצב/מיקום, פתרון קרבה דטרמיניסטי עם סינון לפי עולם ומצב, מיון לפי מרחק ואז anchorId, הגבלת תוצאות, פעולות סמנטיות (browse-storefront/watch-theater), parse/serialize מנותקים ותיאורים; בדיקות מקיפות ב-tests/world-interactions.test.mjs. זהו השלב האחרון בתור ה-Rolling 10-Phase Backlog (630–639)",
-    "מימוש שלב 640 (Code 1) — העשרת הבלוק הצפוני ב-public/worlds/era/1980s/nyc/brooklyn/greenpoint.json ללא שינוי מרנדר: שני מבני חנויות/דיינר מתקופת 1984 (Mason's Five & Dime ו-Starline Lunch Counter) ב-X=±9.5, Z=17 עם סוככים ושילוט הנוצרים מהסוג והצבע הקיימים, שני פנסי רחוב, שני עצים, ספסל וברז כיבוי ב-streetFurniture, כלב שכונתי בשם Pepper, שלושה הולכי רגל מגוונים (hat/bag/smoker) עם פולט עשן תואם, ודמות סיור שנייה מתוזמנת עם ספסל מנוחה; מניין homes נשמר (1) ולכן בדיקות companion.test.mjs לא שונו, וכל 11 קבצי הבדיקה עוברים"
+    "מימוש שלב 640 (Code 1) — העשרת הבלוק הצפוני ב-public/worlds/era/1980s/nyc/brooklyn/greenpoint.json ללא שינוי מרנדר: שני מבני חנויות/דיינר מתקופת 1984 (Mason's Five & Dime ו-Starline Lunch Counter) ב-X=±9.5, Z=17 עם סוככים ושילוט הנוצרים מהסוג והצבע הקיימים, שני פנסי רחוב, שני עצים, ספסל וברז כיבוי ב-streetFurniture, כלב שכונתי בשם Pepper, שלושה הולכי רגל מגוונים (hat/bag/smoker) עם פולט עשן תואם, ודמות סיור שנייה מתוזמנת עם ספסל מנוחה; מניין homes נשמר (1) ולכן בדיקות companion.test.mjs לא שונו, וכל 11 קבצי הבדיקה עוברים",
+    "מימוש שלב 641 מתוך ה-Rolling 10-Phase Backlog (Track A) — מנוע רישום ארקייד טהור וסכמת שיאים/טוקנים מקומיים (public/src/arcade-cabinets.js): רישום ארונות מגורסז עם מזהים ייחודיים, שמות מקוריים ללא סימני מסחר, סוגי משחק ופקדים קבועים, עלות טוקנים ותקרת פרס; מאגר שיאים מקומי עם ולידציה, פרסור סלחני, טבלת מובילים דטרמיניסטית לכל ארון (מיון לפי ניקוד ואז זמן השגה), דחיית רשומות כפולות, ואירועי טוקנים מוגבלים עם התאמת סיבה לסוג; בדיקות מקיפות ב-tests/arcade-cabinets.test.mjs"
   ],
   "decisions": [
     "ES modules ו-WebGL 1 במקום מסגרת כבדה או שרשרת בנייה",
@@ -171,7 +172,8 @@
     "שלב 637: מדיניות המשלוח משויכת לסוחר (merchantId) וחייבת להתאים לחנות; כל מדינה מוקצית לאזור יעד אחד בלבד; התעריף הוא מחיר בסיס עבור מדרגת המשקל הראשונה ועוד מחיר לכל מדרגה נוספת; נבחר השירות הזול ביותר שתומך בכל סוגי האריזה בסל ובעומס המשקל, עם שובר שוויון לפי serviceId; חלון האספקה מחושב ב-UTC בימי עסקים (שבת וראשון אינם ימי עסקים), כשהמשלוח יוצא באותו יום אם ההזמנה לפני שעת החיתוך, אחרת ביום העסקים הבא, בתוספת ימי טיפול ומעבר",
     "שלב 638: הדוגמאות נשמרות כמודול fixture טהור (public/src/sample-fixtures.js) ולא כקובץ JSON בשורש public/worlds/, כדי לכבד את כלל Fractal World Registry שאוסר הפקדת נתוני עולם בשורש Worlds; ה-factories מחזירים structuredClone בכל קריאה כדי למנוע שיתוף מצב בין צרכנים, והפיקסטורות מכסות את כל סוגי האריזה כדי לשרת בדיקות משלוח ואווטאר",
     "שלב 639: הנתב מחזיר רק מזהי יעד ופעולות סמנטיות (browse-storefront/watch-theater) ואינו מחזיק סשן מדיה או קטלוג חנויות בעצמו, כדי שה-shell הדק יטען את מודול היעד בעת האינטראקציה; המרחק מחושב דו-ממדי (x/z) ומעוגל לסנטימטרים, ורדיוס העוגן כולל את הגבול עצמו",
-    "שלב 640: לא נוסף פנים חדש לבלוק הצפוני כדי לשמור על מניין homes קיים ועל assertions של companion.test.mjs; הסוככים והשילוט מנוצרים אוטומטית ממודל המבנה הקיים (type store/diner + signColor) ללא שינוי world-renderer.js, והדמות המטיילת השנייה ממופה לספסל מנוחה קיים עם משבצות פנויות"
+    "שלב 640: לא נוסף פנים חדש לבלוק הצפוני כדי לשמור על מניין homes קיים ועל assertions של companion.test.mjs; הסוככים והשילוט מנוצרים אוטומטית ממודל המבנה הקיים (type store/diner + signColor) ללא שינוי world-renderer.js, והדמות המטיילת השנייה ממופה לספסל מנוחה קיים עם משבצות פנויות",
+    "שלב 641: טבלת המובילים שומרת רק את N השיאים המוגדרים לכל ארון (ברירת מחדל 5, עד 10) וממיינת לפי ניקוד יורד ואז זמן השגה עולה כדי ששוויון יהיה דטרמיניסטי; אירועי טוקנים מוגבלים ל-32 האחרונים, וסיבת האירוע חייבת להתאים לסוג (earn/spend) כדי למנוע רשומות ביקורת לא עקביות; כל שמות המשחקים והארונות מקוריים וללא סימני מסחר"
   ],
   "issuesResolved": [
     "שם המותג הוגדר כמול-יון לכל הממשק והשרת",
@@ -271,7 +273,9 @@
     "public/src/sample-fixtures.js",
     "tests/sample-fixtures.test.mjs",
     "public/src/world-interactions.js",
-    "tests/world-interactions.test.mjs"
+    "tests/world-interactions.test.mjs",
+    "public/src/arcade-cabinets.js",
+    "tests/arcade-cabinets.test.mjs"
   ],
   "modifiedFiles": [
     "public/src/patrol.js",
@@ -290,5 +294,5 @@
     "tests/media-localization.test.mjs",
     "public/worlds/era/1980s/nyc/brooklyn/greenpoint.json"
   ],
-  "nextTask": "שלב 641 מתוך ה-Rolling 10-Phase Backlog (Track A, README.md): מנוע רישום ארקייד טהור וסכמת שיאים/טוקנים מקומיים (public/src/arcade-cabinets.js + tests/arcade-cabinets.test.mjs, ללא שמות מסחריים; מזין את Wave 1 #1 Playable 1980s Arcade Room). דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
+  "nextTask": "שלב 642 מתוך ה-Rolling 10-Phase Backlog (Track A, README.md): מכונת מצב דטרמיניסטית טהורה למשחק Snake (public/src/arcade-snake.js + tests/arcade-snake.test.mjs, רשת עם seed, התנגשות, השהיה/יציאה, ולידציית ניקוד; מזין את Wave 1 #1 Playable 1980s Arcade Room). דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
 }
