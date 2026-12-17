@@ -62,6 +62,15 @@ import {
   createHomeEditorLocaleAdapter
 } from "../public/src/pillars/home-editor/locale.js";
 import {
+  HOME_EDITOR_PILLAR_ID,
+  HOME_EDITOR_PILLAR_STATUSES,
+  HOME_EDITOR_PILLAR_VERSION,
+  dispose,
+  getHomeEditorPillarLocale,
+  init,
+  update
+} from "../public/src/pillars/home-editor/index.js";
+import {
   MAX_PROP_BOUND_METERS as INSPECTOR_MAX_PROP_BOUND_METERS,
   MIN_PROP_BOUND_METERS as INSPECTOR_MIN_PROP_BOUND_METERS,
   PROP_PLACEMENTS
@@ -149,6 +158,23 @@ function makeStateWithSpace(requestOverrides = {}) {
   return created.state;
 }
 
+function makePillarWithSpace() {
+  const created = update(init(), { type: "create-space", request: SPACE_REQUEST, now: 0 });
+  assert.equal(created.ok, true, created.error);
+  return created.pillar;
+}
+
+function makePillarWithChair() {
+  const placed = update(makePillarWithSpace(), {
+    type: "place-prop",
+    spaceId: SPACE_ID,
+    request: CHAIR_REQUEST,
+    now: 10
+  });
+  assert.equal(placed.ok, true, placed.error);
+  return placed.pillar;
+}
+
 // ---- M1: manifest, constants, schemas ----
 
 test("manifest and progress docs describe the home-editor pillar", () => {
@@ -166,12 +192,12 @@ test("manifest and progress docs describe the home-editor pillar", () => {
   assert.deepEqual(manifest.lifecycle.exports, ["init", "update", "dispose"]);
   assert.equal(manifest.state.isolated, true);
   assert.equal(manifest.state.schemaVersion, HOME_EDITOR_SCHEMA_VERSION);
-  assert.equal(manifest.status, "in-progress");
+  assert.equal(manifest.status, "complete");
   assert.deepEqual(manifest.milestones.map(milestone => milestone.id), ["M1", "M2", "M3", "M4"]);
   assert.equal(manifest.milestones.find(milestone => milestone.id === "M1").status, "completed");
   assert.equal(manifest.milestones.find(milestone => milestone.id === "M2").status, "completed");
   assert.equal(manifest.milestones.find(milestone => milestone.id === "M3").status, "completed");
-  assert.equal(manifest.milestones.find(milestone => milestone.id === "M4").status, "pending");
+  assert.equal(manifest.milestones.find(milestone => milestone.id === "M4").status, "completed");
 
   const progress = readFileSync(
     new URL("../public/src/pillars/home-editor/PROGRESS.md", import.meta.url),
@@ -1298,4 +1324,247 @@ test("locale adapter exposes en/he presentation hooks", () => {
   const detached = createHomeEditorLocaleAdapter("he");
   detached.spaceTypeLabels.studio = "changed";
   assert.equal(createHomeEditorLocaleAdapter("he").spaceTypeLabels.studio, "סטודיו");
+});
+
+// ---- M4: lifecycle adapter ----
+
+test("lifecycle init returns detached isolated instances", () => {
+  assert.deepEqual([...HOME_EDITOR_PILLAR_STATUSES], ["ready", "disposed"]);
+  const pillar = init();
+  assert.equal(pillar.id, HOME_EDITOR_PILLAR_ID);
+  assert.equal(pillar.version, HOME_EDITOR_PILLAR_VERSION);
+  assert.equal(pillar.status, "ready");
+  assert.equal(pillar.locale, "en");
+  assert.deepEqual(pillar.state, createHomeEditorState());
+  pillar.state.spaces.push(makeLayout());
+  assert.equal(init().state.spaces.length, 0, "instances must be isolated");
+
+  assert.equal(init({ locale: "he" }).locale, "he");
+  const policy = { ...createDefaultHomeEditorPolicy(), maxSpaces: 3 };
+  const withPolicy = init({ policy });
+  assert.deepEqual(withPolicy.state.policy, policy);
+  assert.notEqual(withPolicy.state.policy, policy);
+  withPolicy.state.policy.maxSpaces = 9;
+  assert.equal(policy.maxSpaces, 3);
+
+  const seededState = { ...createHomeEditorState(), nextSpaceNumber: 2, spaces: [makeLayout()] };
+  const seeded = init({ state: seededState });
+  assert.deepEqual(seeded.state, seededState);
+  assert.notEqual(seeded.state, seededState);
+  seeded.state.spaces[0].label = "changed";
+  assert.equal(seededState.spaces[0].label, "My studio");
+});
+
+test("lifecycle init rejects invalid options", () => {
+  assert.throws(() => init(null), TypeError);
+  assert.throws(() => init({ extra: true }), /unknown field/);
+  assert.throws(() => init({ locale: "fr" }), /locale/);
+  assert.throws(
+    () => init({ policy: createDefaultHomeEditorPolicy(), state: createHomeEditorState() }),
+    /either policy or state/
+  );
+  assert.throws(
+    () => init({ policy: { ...createDefaultHomeEditorPolicy(), maxSpaces: 0 } }),
+    /Invalid home editor policy/
+  );
+  assert.throws(() => init({ state: { ...createHomeEditorState(), version: 2 } }), /Invalid home editor state/);
+  assert.throws(() => init({ state: { ...createHomeEditorState(), email: "a@b.c" } }), /Invalid home editor state/);
+  assert.throws(() => init({ state: "none" }), TypeError);
+});
+
+test("update handles create-space and place-prop events", () => {
+  const empty = init();
+  const emptySnapshot = clone(empty);
+  const created = update(empty, { type: "create-space", request: SPACE_REQUEST, now: 0 });
+  assert.equal(created.ok, true);
+  assert.equal(created.code, "space-created");
+  assert.equal(created.error, "");
+  assert.equal(created.pillar.state.nextSpaceNumber, 2);
+  assert.deepEqual(empty, emptySnapshot, "update must not mutate its input pillar");
+
+  const placed = update(created.pillar, {
+    type: "place-prop",
+    spaceId: SPACE_ID,
+    request: CHAIR_REQUEST,
+    now: 10
+  });
+  assert.equal(placed.ok, true);
+  assert.equal(placed.code, "placed");
+  assert.equal(getPlacement(placed.pillar.state, SPACE_ID, "chair-a").anchor, "bottom-center");
+  assert.equal(getHistory(placed.pillar.state, SPACE_ID).cursor, 1);
+
+  const unknownKey = update(placed.pillar, {
+    type: "place-prop",
+    spaceId: SPACE_ID,
+    request: CHAIR_REQUEST,
+    now: 20,
+    extra: true
+  });
+  assert.equal(unknownKey.ok, false);
+  assert.equal(unknownKey.code, "invalid-update");
+  assert.equal(unknownKey.pillar, placed.pillar);
+});
+
+test("update handles move-prop, rotate-prop, and remove-prop events", () => {
+  let pillar = makePillarWithChair();
+  const beforeMove = clone(pillar);
+  const moved = update(pillar, {
+    type: "move-prop",
+    spaceId: SPACE_ID,
+    placementId: "chair-a",
+    position: { x: -2, y: 0, z: 0 },
+    now: 20
+  });
+  assert.equal(moved.ok, true);
+  assert.equal(moved.code, "moved");
+  assert.deepEqual(getPlacement(moved.pillar.state, SPACE_ID, "chair-a").position, { x: -2, y: 0, z: 0 });
+  assert.deepEqual(pillar, beforeMove, "move-prop must not mutate its input pillar");
+  pillar = moved.pillar;
+
+  const rotated = update(pillar, {
+    type: "rotate-prop",
+    spaceId: SPACE_ID,
+    placementId: "chair-a",
+    rotationY: 90,
+    now: 30
+  });
+  assert.equal(rotated.ok, true);
+  assert.equal(rotated.code, "rotated");
+  assert.equal(getPlacement(rotated.pillar.state, SPACE_ID, "chair-a").rotationY, 90);
+  pillar = rotated.pillar;
+
+  const removed = update(pillar, {
+    type: "remove-prop",
+    spaceId: SPACE_ID,
+    placementId: "chair-a",
+    now: 40
+  });
+  assert.equal(removed.ok, true);
+  assert.equal(removed.code, "removed");
+  assert.equal(getPlacement(removed.pillar.state, SPACE_ID, "chair-a"), null);
+
+  const missing = update(removed.pillar, {
+    type: "move-prop",
+    spaceId: SPACE_ID,
+    placementId: "chair-a",
+    position: { x: 0, y: 0, z: 0 },
+    now: 50
+  });
+  assert.equal(missing.ok, false);
+  assert.equal(missing.code, "placement-not-found");
+  assert.equal(missing.pillar, removed.pillar);
+});
+
+test("update rounds undo and redo through the history cursor", () => {
+  let pillar = makePillarWithChair();
+  const moved = update(pillar, {
+    type: "move-prop",
+    spaceId: SPACE_ID,
+    placementId: "chair-a",
+    position: { x: -2, y: 0, z: 0 },
+    now: 20
+  });
+  assert.equal(moved.ok, true);
+  pillar = moved.pillar;
+
+  const undone = update(pillar, { type: "undo", spaceId: SPACE_ID, now: 30 });
+  assert.equal(undone.ok, true);
+  assert.equal(undone.code, "undone");
+  assert.deepEqual(getPlacement(undone.pillar.state, SPACE_ID, "chair-a").position, { x: -3, y: 0, z: 0 });
+  assert.equal(getHistory(undone.pillar.state, SPACE_ID).cursor, 1);
+
+  const redone = update(undone.pillar, { type: "redo", spaceId: SPACE_ID, now: 40 });
+  assert.equal(redone.ok, true);
+  assert.equal(redone.code, "redone");
+  assert.deepEqual(getPlacement(redone.pillar.state, SPACE_ID, "chair-a").position, { x: -2, y: 0, z: 0 });
+  assert.equal(getHistory(redone.pillar.state, SPACE_ID).cursor, 2);
+
+  const nothingToRedo = update(redone.pillar, { type: "redo", spaceId: SPACE_ID, now: 50 });
+  assert.equal(nothingToRedo.ok, false);
+  assert.equal(nothingToRedo.code, "nothing-to-redo");
+  assert.equal(nothingToRedo.pillar, redone.pillar);
+
+  const first = update(makePillarWithChair(), { type: "undo", spaceId: SPACE_ID, now: 100 });
+  assert.equal(first.ok, true);
+  const nothingToUndo = update(first.pillar, { type: "undo", spaceId: SPACE_ID, now: 110 });
+  assert.equal(nothingToUndo.ok, false);
+  assert.equal(nothingToUndo.code, "nothing-to-undo");
+});
+
+test("update set-locale switches presentation only", () => {
+  const pillar = makePillarWithChair();
+  const before = clone(pillar);
+  const hebrew = update(pillar, { type: "set-locale", locale: "he" });
+  assert.equal(hebrew.ok, true);
+  assert.equal(hebrew.code, "locale-updated");
+  assert.equal(hebrew.pillar.locale, "he");
+  assert.deepEqual(hebrew.pillar.state, pillar.state);
+  assert.deepEqual(pillar, before, "set-locale must not mutate its input pillar");
+
+  assert.equal(getHomeEditorPillarLocale(pillar).direction, "ltr");
+  assert.equal(getHomeEditorPillarLocale(hebrew.pillar).direction, "rtl");
+  assert.equal(getHomeEditorPillarLocale(hebrew.pillar).resolveEditAction("redo"), "ביצוע מחדש");
+  assert.equal(getHomeEditorPillarLocale({ locale: "fr" }), null);
+  assert.equal(getHomeEditorPillarLocale(null), null);
+
+  const invalid = update(pillar, { type: "set-locale", locale: "fr" });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.code, "invalid-update");
+  assert.equal(invalid.pillar, pillar);
+  const extra = update(pillar, { type: "set-locale", locale: "he", now: 0 });
+  assert.equal(extra.ok, false);
+  assert.equal(extra.code, "invalid-update");
+});
+
+test("update rejects invalid events and pillars", () => {
+  const pillar = makePillarWithChair();
+  assert.equal(update(null, { type: "undo", spaceId: SPACE_ID }).code, "invalid-pillar");
+  assert.equal(update({ ...pillar, id: "moderation" }, { type: "undo", spaceId: SPACE_ID }).code, "invalid-pillar");
+  assert.equal(update({ ...pillar, locale: "fr" }, { type: "undo", spaceId: SPACE_ID }).code, "invalid-pillar");
+  assert.equal(
+    update({ ...pillar, state: { ...pillar.state, version: 2 } }, { type: "undo", spaceId: SPACE_ID }).code,
+    "invalid-pillar"
+  );
+  assert.equal(update(pillar, null).code, "invalid-update");
+  assert.equal(update(pillar, { type: "unknown" }).code, "invalid-update");
+  for (const badNow of [-1, 1.5, null, "10"]) {
+    const result = update(pillar, { type: "undo", spaceId: SPACE_ID, now: badNow });
+    assert.equal(result.ok, false, `now ${String(badNow)} must be rejected`);
+    assert.equal(result.code, "invalid-update");
+    assert.equal(result.pillar, pillar);
+  }
+  const missingField = update(pillar, {
+    type: "rotate-prop",
+    spaceId: SPACE_ID,
+    placementId: "chair-a",
+    now: 20
+  });
+  assert.equal(missingField.ok, false);
+  assert.equal(missingField.code, "invalid-placement");
+  assert.equal(missingField.pillar, pillar);
+});
+
+test("dispose clears state, is idempotent, and blocks updates", () => {
+  const pillar = makePillarWithChair();
+  const snapshot = clone(pillar);
+  const disposed = dispose(pillar);
+  assert.equal(disposed.ok, true);
+  assert.equal(disposed.code, "disposed");
+  assert.equal(disposed.pillar.status, "disposed");
+  assert.equal(disposed.pillar.state, null);
+  assert.deepEqual(pillar, snapshot, "dispose must not mutate its input");
+
+  const again = dispose(disposed.pillar);
+  assert.equal(again.ok, true);
+  assert.equal(again.code, "already-disposed");
+  assert.equal(again.pillar.status, "disposed");
+
+  const blocked = update(disposed.pillar, { type: "create-space", request: SPACE_REQUEST, now: 0 });
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.code, "pillar-disposed");
+  assert.equal(blocked.pillar, disposed.pillar);
+
+  assert.equal(dispose(null).code, "invalid-pillar");
+  assert.equal(dispose({ ...pillar, id: "moderation" }).code, "invalid-pillar");
+  assert.equal(dispose({ ...pillar, status: "broken" }).code, "invalid-pillar");
 });
