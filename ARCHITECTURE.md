@@ -28,6 +28,7 @@
 | `public/src/storefront.js` | Pure Logic | Phygital storefront catalog (merchant, product, stock, weight, delivery class) and physical-delivery order bridge that creates inert `purchase` proposals via `companion-proposals.js`, with address validation and preview support. |
 | `public/src/map-provider.js` | Pure Logic | Pluggable real-world map-provider contract: descriptor/capability validation, subpath-safe tile URL rules, offline procedural fallback, geo-anchor tangent-plane meters, and XYZ slippy tile math. No network or rendering. |
 | `public/src/spatial-descriptions.js` | Pure Logic | Bilingual (English/Hebrew) LTR/RTL spatial screen-reader text for storefronts and avatars, with bidi isolation, Hebrew trait/accessory labels, direction metadata, and bounded validation. |
+| `public/src/account-store.js` | Pure Logic | User profile and session store linking `iris-verifier.js` and `avatar-builder.js`: bounded profiles, validated avatars/locales, expiring sessions, strict validation, forgiving parse recovery, immutable transitions. |
 | `public/worlds/registry.json` | World Data | Sharded root index (`version: 1`) of realm manifests plus backward-compatible aliases (`mulyon`, `greenpoint-1984`). |
 | `public/worlds/era/1980s/manifest.json` | World Data | Era realm manifest (`era:1980s`) registering Brooklyn world ids, relative paths, `realmType`, `parentId`, venue slots, and venue/entity bundles. |
 | `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` | World Data | Fictional Brooklyn / Atlantic Avenue (Oct 1984): 8 buildings, 8 walk-in interiors, 4 patrolling NPCs, 2 benches, dog Benny, newspaper, portal to Greenpoint. |
@@ -44,6 +45,7 @@
 | `tests/storefront.test.mjs` | Tests | Node tests for `storefront.js`: catalog schema/lookup/serialization, delivery-address validation, stock limits, order-proposal creation, and canonical ledger confirmation. |
 | `tests/map-provider.test.mjs` | Tests | Node tests for `map-provider.js`: geo anchors, local meter conversion, XYZ tile math, provider validation, offline fallback, and detached adapters. |
 | `tests/spatial-descriptions.test.mjs` | Tests | Node tests for `spatial-descriptions.js`: bilingual storefront/avatar text, RTL/LTR metadata, bidi isolation, Hebrew trait/accessory labels, and input validation. |
+| `tests/account-store.test.mjs` | Tests | Node tests for `account-store.js`: Iris-linked profiles, avatar/locale validation, profile limits, session expiry, store recovery, and immutability. |
 | `public/src/core/`, `public/src/pillars/` | Architecture | Scaffolded shared-primitive core and self-contained pillar roots; each pillar owns `pillar.json`, isolated state, unit tests, and an `init`/`update`/`dispose` lifecycle adapter. |
 | `AGENTS.md` / `ARCHITECTURE.md` / `.agent/rules/project-rules.md` | Docs / Rules | Persistent agent architecture rules, repo map, and session continuity instructions. |
 | `README.md` / `STATUS.json` | Docs / State | Vision, onboarding, living roadmap (phases 1–660), and authoritative JSON status/history. |
@@ -74,6 +76,9 @@
 - **Spatial descriptions (`public/src/spatial-descriptions.js`):**
   - Builds bounded English/Hebrew text for storefronts and avatars and returns `{ ok, kind, language, direction, text, errors }`, with `direction` explicitly `ltr` or `rtl`.
   - Embedded display names are wrapped in Unicode bidi isolates. Avatar descriptions reuse the validated avatar schema and render every trait/accessory with a slot phrase ("horns on the head", "קרניים על הראש"). DOM live-region wiring stays in the browser shell.
+- **Account profile & session store (`public/src/account-store.js`):**
+  - Store shape: `{ version: 1, nextSessionNumber, profiles: [{ accountId, displayName, avatar, locale, createdAtMs, updatedAtMs }], activeSession: null | { sessionId, accountId, startedAtMs, expiresAtMs } }`.
+  - Identity is resolved through `verifyIrisIdentity` (never raw biometrics), and every profile avatar passes `validateAvatar`. Sessions are bounded (1 minute to 24 hours), expire deterministically, and are replaced only through pure state transitions. Browser persistence stays outside this module.
 - **Pillar plugin contract (`public/src/pillars/<domain>/`):**
   - Every new functional pillar or product vision (arcade, education, multiplayer, home editor, spatial audio, and future domains) is a self-contained plugin folder with a declarative `pillar.json` manifest, isolated state, unit tests, and a uniform lifecycle adapter exporting `init`, `update`, and `dispose`.
   - `app.js` only mounts, updates, and disposes pillars through that lifecycle contract. A pillar never imports a sibling pillar; shared engine primitives live in `public/src/core/`. Existing top-level modules (`patrol.js`, `companion*.js`, `media-*.js`, `iris-verifier.js`, `avatar-builder.js`, `world-renderer.js`, `app.js`) stay in place while the pillar tree grows.
@@ -96,9 +101,10 @@
 - **Rolling Backlog Phase 633 (Phygital storefront bridge):** pure `public/src/storefront.js` validates merchant storefronts, products, stock, physical delivery metadata, and delivery addresses, then creates inert purchase proposals through `companion-proposals.js`; `tests/storefront.test.mjs` covers catalog bounds, lookup, parse/serialize, stock limits, explicit confirmation, and canonical ledger application.
 - **Rolling Backlog Phase 634 (Map provider contract):** pure `public/src/map-provider.js` validates pluggable map-provider descriptors and capabilities, enforces subpath-safe tile URLs without secrets, resolves an always-available offline procedural default, converts geo anchors to local tangent-plane meters and back, and maps latitude/longitude to bounded XYZ slippy tiles, tested in `tests/map-provider.test.mjs`.
 - **Rolling Backlog Phase 635 (Spatial descriptions):** pure `public/src/spatial-descriptions.js` builds bilingual English/Hebrew LTR/RTL screen-reader text for storefronts and validated avatars, isolates embedded names for bidi safety, and maps every avatar trait/accessory to a Hebrew label and slot phrase, tested in `tests/spatial-descriptions.test.mjs`.
+- **Rolling Backlog Phase 636 (Account store):** pure `public/src/account-store.js` links the IrisHash registry and avatar schema into bounded local profiles and expiring sessions, with strict validation, forgiving parse recovery, and immutable transitions, tested in `tests/account-store.test.mjs`.
 
 ## 4. Immediate Next Tasks
-1. **Rolling Backlog Phase 636 (`README.md`):** Add the pure user profile and account session state store (`public/src/account-store.js`) linking `iris-verifier.js` and `avatar-builder.js`, with zero DOM or network access, plus unit tests.
+1. **Rolling Backlog Phase 637 (`README.md`):** Add the pure storefront merchant inventory and shipping-quote calculator (`public/src/storefront-shipping.js`) with pure validation and delivery windows, plus unit tests.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 

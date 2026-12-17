@@ -93,7 +93,8 @@
     "מימוש שלב 632 מתוך ה-Rolling 10-Phase Backlog (Track A) — סכמת אווטאר אקספרסיבי בלתי מוגבל ומאמת (public/src/avatar-builder.js): קטלוגים דקלרטיביים של תכונות (horns, tail, fangs, ears, wings, claws, scales, antlers, fins, whiskers) ואביזרים, ארבעה פריסטים כולל ריאליסטיים ופנטסטי, שדות גוף/פנים/שיער/צבע מוגבלים, אימות קפדני של שדות לא מוכרים ו-enums, הרכבה חופשית של כל מבנה גוף עם כל תכונה ואביזר ללא מגבלות זהות, parse/serialize מנותקים ותיאור; בדיקות מקיפות ב-tests/avatar-builder.test.mjs",
     "מימוש שלב 633 מתוך ה-Rolling 10-Phase Backlog (Track A) — קטלוג חנויות פיזיטליות וגשר הצעת הזמנה למשלוח פיזי (public/src/storefront.js המחובר ל-companion-proposals.js): סכמת חנויות/מוצרים עם merchantId, worldRef בטוח, מחיר טוקנים, מלאי, משקל וסוג משלוח, אימות כתובת מסירה, בדיקות מלאי ותקרות טוקנים, יצירת הצעת purchase אינרטית דרך createCompanionProposalForPersona, תצוגה מקדימה ואישור מפורש דרך ה-ledger הקנוני; בדיקות מקיפות ב-tests/storefront.test.mjs",
     "מימוש שלב 634 מתוך ה-Rolling 10-Phase Backlog (Track A) — חוזה ספק מפות תלת-ממדיות אמיתי וניתן להחלפה (public/src/map-provider.js): אימות תיאור ספק ויכולות (פורמטי גיאומטריה/טקסטורה, פוטוריאליסטי, תבליט, טווח zoom), כללי כתובת אריחים בטוחים ל-subpath ללא מפתחות/סודות, ברירת מחדל פרוצדורלית אופליין שתמיד זמינה, המרת עוגן גיאוגרפי למיטרים במישור הטנגנטי ובחזרה, ומיפוי אריחי XYZ slippy עם גבולות, מפתחות ופרסור; בדיקות מקיפות ב-tests/map-provider.test.mjs",
-    "מימוש שלב 635 מתוך ה-Rolling 10-Phase Backlog (Track A) — תיאורי קורא-מסך מרחביים דו-לשוניים (public/src/spatial-descriptions.js): תיאורי חנות ואווטאר באנגלית ובעברית עם כיוון LTR/RTL מפורש, בידוד BiDi של שמות מוצגים, תוויות עבריות לכל תכונה ואביזר של האווטאר עם ביטויי מיקום (קרניים על הראש, ניבים בפה), מרחק/כיוון/צד רחוב/מפלס/מצב פתיחה לחנות, בדיקות קלט חסומות, עזרי דו-לשוניות; בדיקות מקיפות ב-tests/spatial-descriptions.test.mjs"
+    "מימוש שלב 635 מתוך ה-Rolling 10-Phase Backlog (Track A) — תיאורי קורא-מסך מרחביים דו-לשוניים (public/src/spatial-descriptions.js): תיאורי חנות ואווטאר באנגלית ובעברית עם כיוון LTR/RTL מפורש, בידוד BiDi של שמות מוצגים, תוויות עבריות לכל תכונה ואביזר של האווטאר עם ביטויי מיקום (קרניים על הראש, ניבים בפה), מרחק/כיוון/צד רחוב/מפלס/מצב פתיחה לחנות, בדיקות קלט חסומות, עזרי דו-לשוניות; בדיקות מקיפות ב-tests/spatial-descriptions.test.mjs",
+    "מימוש שלב 636 מתוך ה-Rolling 10-Phase Backlog (Track A) — מאגר פרופיל משתמש וסשן חשבון (public/src/account-store.js): פרופילים מוגבלים (עד 8) המאומתים דרך iris-verifier.js לפני יצירה/עדכון, אווטאר מאומת عبر avatar-builder.js, locale מגורסז, סשנים עם TTL של דקה עד 24 שעות ומספר סשן מונוטוני, ולידציה קפדנית של המאגר, פרסור סלחני שמשחזר פרופילים תקינים ומנקה סשן יתום, סריאליזציה, מעברים ללא מוטציה ובדיקות מקיפות ב-tests/account-store.test.mjs"
   ],
   "decisions": [
     "ES modules ו-WebGL 1 במקום מסגרת כבדה או שרשרת בנייה",
@@ -254,7 +255,9 @@
     "public/src/map-provider.js",
     "tests/map-provider.test.mjs",
     "public/src/spatial-descriptions.js",
-    "tests/spatial-descriptions.test.mjs"
+    "tests/spatial-descriptions.test.mjs",
+    "public/src/account-store.js",
+    "tests/account-store.test.mjs"
   ],
   "modifiedFiles": [
     "public/src/patrol.js",
@@ -272,5 +275,5 @@
     "public/src/media-tracks.js",
     "tests/media-localization.test.mjs"
   ],
-  "nextTask": "שלב 636 מתוך ה-Rolling 10-Phase Backlog (Track A, README.md): מאגר פרופיל משתמש ומצב סשן חשבון טהור (public/src/account-store.js) המקשר בין iris-verifier.js ל-avatar-builder.js ללא DOM או רשת, כולל בדיקות יחידה. דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
+  "nextTask": "שלב 637 מתוך ה-Rolling 10-Phase Backlog (Track A, README.md): מחשבון מלאי סוכן ודמי משלוח לחנות (public/src/storefront-shipping.js) עם ולידציה טהורה וחלונות אספקה, כולל בדיקות יחידה. דרג Fast/Free מריץ רק שלבים קיימים בתור ואינו ממציא שלבים חדשים; דרג Heavy/Architect ממלא את התור חזרה ל-10 שלבים כשנשארים פחות מ-5."
 }
