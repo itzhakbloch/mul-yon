@@ -18,10 +18,17 @@
 - Notes: existing 2D modules left intact (already had finite guards / zero-length normalizers / deterministic stepper). No Math.random/Date.now in core stepping.
 
 ### Stage 2 — Broadphase & spatial queries (DONE)
-- Commit: pending
+- Commit: `c0ad872 physics(broadphase): add deterministic 3d broadphase and spatial queries`
 - Added `public/src/experimental/physics/broadphase3d.js`: deterministic 3D spatial-hash broadphase with `upsert/remove/clear`, `queryAabb3`/`overlapAABB`, `querySphere`/`overlapSphere` (sphere-vs-AABB distance narrowed), and `generatePairs3D` returning sorted unique pairs while ignoring static-static and sleeping-sleeping by default. Layer masks supported.
 - Added `tests/physics-lab-broadphase3d.test.mjs` (5 tests) including brute-force parity on randomized and dense overlapping scenes (zero false negatives).
 - Verification: `node --check` on new module; `node --test tests/physics-lab.test.mjs tests/physics-lab-3d.test.mjs tests/physics-lab-broadphase3d.test.mjs` => 37 pass, 0 fail; `git diff --check` clean.
 
-### Stage 3 — Narrowphase primitives & contact manifolds (NEXT)
-- Planned: 3D contact manifolds (sphere-sphere, sphere-plane, box-plane, sphere-box, capsule-plane/sphere/box, box-box SAT/clipping) with deterministic normals/feature ids.
+### Stage 3 — Narrowphase primitives & contact manifolds (DONE)
+- Commit: pending
+- Added `public/src/experimental/physics/narrowphase.js`: deterministic 3D contact manifolds for sphere-sphere, sphere-plane, box-plane (deepest-corner contacts, capped to 4), sphere-box (OBB, inside/outside), capsule-plane, capsule-sphere, capsule-box (sampled closest-point approximation), box-box (SAT face+edge axes, Sutherland-Hodgman clipping, 4-point manifold).
+- Added `tests/physics-lab-narrowphase.test.mjs` (9 tests).
+- Verification: `node --check` on new module; full physics suite => 46 pass, 0 fail; `git diff --check` clean.
+- Notes: capsule-box is a stable gameplay approximation (not exact GJK); box-box uses SAT fallback point for degenerate clip cases.
+
+### Stage 4 — Impulse solver, friction, warm-starting & sleeping (NEXT)
+- Planned: 3D rigid-body impulse solver module with fixed timestep integration hooks, restitution threshold, Coulomb friction, warm-start cache, Baumgarte/slop stabilization, sleep/wake.
