@@ -4,7 +4,7 @@
 This branch (`experiment/physics-kernel`) contains two clean-room, zero-dependency ES module kernels:
 
 1. **2D/XZ arcade kernel** (existing, battle-tested): `math.js`, `shapes.js`, `step.js`, `spatial-hash.js`, `queries.js`, `world.js`, `vehicle.js`.
-2. **3D rigid-body kernel** (new, minimal): `math3d.js`, `broadphase3d.js`, `narrowphase.js`, `rigidbody3d.js`.
+2. **3D rigid-body kernel** (new, hardened vertical slice): `math3d.js`, `broadphase3d.js`, `narrowphase.js`, `raycast3d.js`, `rigidbody3d.js`.
 
 Both are pure (no DOM/WebGL/Node APIs) and deterministic given identical inputs.
 
@@ -25,27 +25,52 @@ Both are pure (no DOM/WebGL/Node APIs) and deterministic given identical inputs.
 ## 3D kernel API (new)
 - `math3d.js`: vec3/quat/mat3 ops, inertia builders (`inertiaBox/Sphere/CylinderY/CapsuleY`), `invertInertiaMat3`, `worldInverseInertia`, AABB3 helpers, seeded `createRng`.
 - `broadphase3d.js`: `createBroadphase3D`, `upsertBroadphaseEntry`, `removeBroadphaseEntry`, `queryAabb3`/`overlapAABB`, `querySphere`/`overlapSphere`, `generatePairs3D` (sorted, skips static-static and sleeping-sleeping by default), `bruteForcePairs3D`.
-- `narrowphase.js`: `collideSphereSphere`, `collideSpherePlane`, `collideBoxPlane`, `collideSphereBox`, `collideCapsulePlane`, `collideCapsuleSphere`, `collideCapsuleBox`, `collideBoxBox`. Returns manifold `{ bodyA, bodyB, normal, points:[{position,penetration,featureId}], touching }`.
-- `rigidbody3d.js`: `createWorld3D`, `addBody3D`, `removeBody3D`, `getBody3D`, `stepWorld3D`, `snapshotWorld3D`, `restoreWorld3D`.
+- `narrowphase.js`: `collideSphereSphere`, `collideSpherePlane`, `collideBoxPlane`, `collideSphereBox`, `collideCapsulePlane`, `collideCapsuleSphere`, `collideCapsuleBox` (analytic candidate-based segment-vs-AABB closest-point + degenerate fallback), `collideCapsuleCapsule`, `collideBoxBox`. Returns manifold `{ bodyA, bodyB, normal, points:[{position,penetration,featureId}], touching }`.
+- `raycast3D.js`: `raycast3D(worldOrList, origin, dir, maxDist, filter?)` supports plane/sphere/box/capsule with layer masks; returns `{ hit, bodyId, point, normal, distance, fraction }`.
+- `rigidbody3d.js`: `createWorld3D`, `addBody3D`, `removeBody3D`, `getBody3D`, `stepWorld3D`, `snapshotWorld3D`, `restoreWorld3D`. Shapes: sphere/box/capsule/plane. `stepWorld3D` returns `{ dt, time, bodies, contacts, events }`; `world.lastEvents` / `events` contain `onEnter/onStay/onExit` with `{ key, bodyA, bodyB, impactSpeed }`.
+
+## Benchmarks (local Node, 200-tick warmup excluded where noted)
+
+### Active chaos (mixed sphere/box, gravity, plane)
+| Bodies | Before mean/p50/p95/max (ms) | After mean/p50/p95/max (ms) |
+|---:|---:|---:|
+| 50 | 3.779 / 3.412 / 6.500 / 12.903 | 4.116 / 3.938 / 5.827 / 7.474 |
+| 150 | 9.681 / 9.162 / 16.038 / 23.531 | 9.994 / 9.993 / 12.987 / 16.265 |
+| 300 | 19.163 / 18.833 / 27.700 / 55.976 | 19.999 / 20.159 / 25.915 / 43.166 |
+
+### Sleeping/resting stack
+| Bodies | Before mean/p50/p95/max (ms) | After mean/p50/p95/max (ms) |
+|---:|---:|---:|
+| 50 | 2.271 / 1.867 / 4.634 / 5.529 | 1.440 / 1.436 / 2.293 / 2.924 |
+| 150 | 6.537 / 6.087 / 10.239 / 14.478 | 6.529 / 6.552 / 7.796 / 9.177 |
+
+### Broadphase vs brute-force pair checks (200 iterations)
+| N | Pairs | Broadphase ms | Brute ms | Speedup |
+|---:|---:|---:|---:|---:|
+| 50 | 0 | 0.0164 | 0.0916 | 5.57x |
+| 150 | 5 | 0.0388 | 0.2370 | 6.11x |
+| 300 | 21 | 0.0627 | 0.7363 | 11.74x |
+
+*Note:* active-chaos mean is roughly unchanged (allocation-dominated solver); sleeping-stack p95/max improved after incremental broadphase sync. The <1.5ms/tick @50 active target was **not** met.
 
 ## Suggested Mul-Yon adoption paths (do NOT wire into main repo here)
-1. **Static colliders / door triggers**: use `broadphase3d.js` or existing 2D `spatial-hash.js` for proximity queries; keep gameplay zones as data.
-2. **Sidewalk/curb character movement**: keep using 2D `stepCharacter` (already handles 0.168m curb step) for street-level gameplay; 3D capsule narrowphase can validate future 3D stairs.
-3. **Prop drop/inspect settling**: use `rigidbody3d.js` for small prop piles (sphere/box) in a bounded interior cell; sleep bodies aggressively.
-4. **Door hinges**: add a hinge constraint module (Stage 5 follow-up) before wiring.
-5. **Car suspension/arcade driving**: keep existing 2D `vehicle.js` for current arcade car; 3D suspension can be layered later.
+1. **Static colliders / door triggers**: use `broadphase3d.js` or existing 2D `spatial-hash.js` for proximity queries; consume `events` for trigger enter/exit.
+2. **Sidewalk/curb character movement**: keep using 2D `stepCharacter` (already handles 0.168m curb step) for street-level gameplay; 3D capsule shape/narrowphase can validate future 3D stairs/curbs.
+3. **Prop drop/inspect settling**: use `rigidbody3d.js` for small prop islands (sphere/box/capsule) in bounded interior cells; sleep bodies aggressively.
+4. **Door hinges**: add a hinge constraint module before wiring (deferred).
+5. **Car suspension/arcade driving**: keep existing 2D `vehicle.js` for current arcade car.
 
-## Known limitations
-- 3D solver supports **sphere/box/plane** pairs only (no capsule dynamic body dispatch yet; capsule narrowphase exists).
-- No joints/constraints yet (distance/hinge/ball-socket/motor planned).
-- No CCD/swept volume for 3D dynamic bodies (2D kernel has swept circle substeps).
-- 3D solver is JS-object heavy; benchmark (local Node): 50 bodies ~4.1ms mean, 150 ~10.1ms, 300 ~19.3ms per tick (200 ticks, warmup excluded). Good for small prop islands, not for 1000-body piles.
-- Box-box SAT is solid for common cases but edge-edge contact generation is simplified (fallback point).
-- Snapshot restores state deterministically; contact warm-start cache is captured for continuation (JSON round-trip preserves values).
-- `collideCapsuleBox` uses sampled closest-point approximation (stable, not exact GJK/EPA).
+## Known limitations (honest)
+- No joints/constraints (distance/hinge/ball-socket/motor) yet.
+- No swept-sphere CCD / tunneling prevention in 3D solver (2D kernel has swept circle substeps). Fast thin-wall impacts can tunnel.
+- Solver is allocation-heavy (per-step/per-contact objects); 50 active bodies ~4ms mean on this machine, not <1.5ms.
+- Capsule-box is analytic candidate-based (slab/axis minima + deterministic refinement), not a closed-form Voronoi region enumeration; good for gameplay contacts, but not a certified GJK/EPA replacement.
+- Box-box SAT handles common face/edge cases but edge-edge manifold is simplified.
+- 3D stress tests prove 6/10-box stacks stay bounded and 30+ bodies settle without NaN; they do not prove a perfectly motionless 10-box tower under all parameter sets.
+- Snapshot/restore is bit-exact for continuation (Object.is verified) when restoring from captured state; contact cache + prevCollisionPairs are preserved.
 
 ## Verification
 - `node --check` on all physics modules.
-- `node --test tests/physics-lab.test.mjs tests/physics-lab-3d.test.mjs tests/physics-lab-broadphase3d.test.mjs tests/physics-lab-narrowphase.test.mjs tests/physics-lab-rigidbody3d.test.mjs` (52 pass, 0 fail at time of writing).
+- `node --test tests/*.test.mjs` (full repo suite) — green at milestone commits.
 - `node bench/physics3d-bench.mjs` for 3D timing.
 - `git diff --check` clean.

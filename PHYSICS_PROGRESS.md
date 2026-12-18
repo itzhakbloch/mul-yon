@@ -63,7 +63,7 @@
 - Not implemented (time/risk budget). Recommended next: distance + hinge joint with sequential-impulse solver integration.
 
 ### Milestone E — CCD & collision events (PARTIAL)
-- Commit: pending
+- Commit: `c724c2d physics(events): add collision enter stay exit event diffing`
 - Added per-step collision event diffing in `rigidbody3d.js`: `world.lastEvents` / step result `events` with `onEnter/onStay/onExit` carrying `{key, bodyA, bodyB, impactSpeed}`.
 - Snapshot/restore now preserves `prevCollisionPairs` for deterministic continuation.
 - Test: `tests/physics-lab-3d-events.test.mjs` (1 test).
@@ -79,3 +79,8 @@
 - Wired capsule shape/inertia/bounds/dispatch into `rigidbody3d.js` (capsule-plane/sphere/box/capsule).
 - Tests: `tests/physics-lab-3d-milestone-b.test.mjs` (5 tests): raycast closest-hit + layer mask, brute-force-over-bodies ray invariant on random scenes, analytic capsule-box inside/degenerate, capsule-capsule, capsule rests on plane/curb-step scenario (0.168m curb).
 - Verification: full `node --test tests/*.test.mjs` => 160 pass, 0 fail; `git diff --check` clean.
+
+### Milestone F — Docs & verification (DONE)
+- Commit: pending
+- Updated `INTEGRATION_NOTES.md` and `PHYSICS_PROGRESS.md` with raycast3D/capsule/events APIs, before/after benchmark table, and honest limitations.
+- Full suite green at each milestone commit. No standalone viewer added (budget used on core hardening).
