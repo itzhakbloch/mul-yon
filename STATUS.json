@@ -363,5 +363,5 @@
     "public/src/spatial-descriptions.js",
     "tests/spatial-descriptions.test.mjs"
   ],
-  "nextTask": "Phase 660 — Street-End Skyline & Horizon Backdrop (first of Rolling 10-Phase Backlog 660–669 queued in QUEUE.md / README.md on overnight/652-659 @ 2349bd7)."
+  "nextTask": "Phase 661 — Local-Only Field Journal & Visited Landmarks Ledger (second of Rolling 10-Phase Backlog 660–669 in QUEUE.md; Phase 660 street backdrop is DONE on overnight/652-659)."
 }

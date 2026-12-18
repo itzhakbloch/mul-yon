@@ -2,6 +2,7 @@ import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates } from "./
 import { createProceduralTextureRegistry } from "./procedural-textures.js";
 import { resolveStorefrontAvailability } from "./storefront-hours.js";
 import { validatePropDocument } from "./prop-inspector.js";
+import { getStreetBackdropElements } from "./street-backdrop.js";
 
 // Supporting surfaces shared by street geometry, entity grounding, and tests.
 // The textured sidewalk overlay is drawn at y=0.188; the asphalt sits at 0.02.
@@ -1076,6 +1077,39 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
     addPart(vertices, colors, [x, height - .28, z], [width, .28, depth], pillarColor);
     addPart(vertices, colors, [x, height - .69, z + depth / 2 + .04], [width - .12, .38, .12], signColor);
+  }
+
+  // Distant backdrop silhouettes are pure layout data from street-backdrop.js.
+  // They join the static world buffer (never the collider list) and use cool,
+  // desaturated colors so the shader's warm night glow cannot catch them.
+  function addBackdropElement(vertices, colors, element) {
+    const [x, y, z] = element.position;
+    const [width, height] = element.size;
+    if (element.type === "water-tower") {
+      const radius = width / 2;
+      const legHeight = Math.min(2, height * .35);
+      const tankHeight = height - legHeight;
+      for (const sideX of [-1, 1]) {
+        for (const sideZ of [-1, 1]) {
+          addCylinder(vertices, colors,
+            [x + sideX * radius * .55, y, z + sideZ * radius * .55],
+            [x + sideX * radius * .55, y + legHeight, z + sideZ * radius * .55],
+            .09, element.color, 6);
+        }
+      }
+      addCylinder(vertices, colors,
+        [x, y + legHeight, z],
+        [x, y + legHeight + tankHeight * .72, z],
+        radius * .82, element.color, 10);
+      addSphere(vertices, colors,
+        [x, y + legHeight + tankHeight * .72, z],
+        [radius * .82, tankHeight * .34, radius * .82],
+        element.capColor || element.color, 6, 10);
+    } else if (element.type === "pier-post") {
+      addCylinder(vertices, colors, [x, y, z], [x, y + height, z], width / 2, element.color, 7);
+    } else {
+      addPart(vertices, colors, element.position, element.size, element.color);
+    }
   }
 
   function createBrickTexture() {
@@ -2277,6 +2311,21 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       }
       const portals = data.portals || [];
       for (const portal of portals) addPortalFrame(vertices, colors, portal);
+
+      const backdrop = data.backdrop
+        ? getStreetBackdropElements(data.backdrop, {
+            movementBounds: data.movementBounds,
+            floorSize: floor,
+            street,
+            spawn: data.spawn?.position
+          })
+        : null;
+      if (backdrop && !backdrop.ok) {
+        console.warn("Street backdrop skipped:", backdrop.errors[0]);
+      } else if (backdrop) {
+        activeMotion = [0, 0];
+        for (const element of backdrop.elements) addBackdropElement(vertices, colors, element);
+      }
 
       const staticPeople = (data.people || []).filter(p => !p.patrol);
       const patrolPeople = (data.people || []).filter(p => p.patrol);
