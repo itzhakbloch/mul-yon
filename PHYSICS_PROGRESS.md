@@ -57,7 +57,18 @@
 - Commit: `239d855 physics(3d): add raycast3d and capsule rigid-body support`
 
 ### Milestone C — Hot-path optimization & benchmark comparison (PARTIAL)
+- Commit: `b326719 physics(bench): add benchmark matrix and incremental broadphase sync`
+
+### Milestone D — constraints3d (DEFERRED)
+- Not implemented (time/risk budget). Recommended next: distance + hinge joint with sequential-impulse solver integration.
+
+### Milestone E — CCD & collision events (PARTIAL)
 - Commit: pending
+- Added per-step collision event diffing in `rigidbody3d.js`: `world.lastEvents` / step result `events` with `onEnter/onStay/onExit` carrying `{key, bodyA, bodyB, impactSpeed}`.
+- Snapshot/restore now preserves `prevCollisionPairs` for deterministic continuation.
+- Test: `tests/physics-lab-3d-events.test.mjs` (1 test).
+- Deferred: swept-sphere/substep CCD option for fast bodies (not implemented).
+
 - Extended `bench/physics3d-bench.mjs` with active-chaos, sleeping/resting stack, and broadphase-vs-brute-force comparison.
 - Optimization applied: incremental broadphase sync in `rigidbody3d.js` (skip full clear+reinsert; sync static once, dynamic only when awake/moved). Reverted a Set-bucket experiment in broadphase3d (Array.from overhead hurt microbench; no net win).
 - Before (active 50/150/300 mean ms): 3.779 / 9.681 / 19.163. Sleeping stack 50/150: 2.271 / 6.537. Broadphase speedup vs brute (50/150/300): 4.69x / 5.27x / 15.3x.

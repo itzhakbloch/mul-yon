@@ -144,6 +144,8 @@ export function createWorld3D(options = {}) {
     bodies: new Map(),
     broadphase: createBroadphase3D({ cellSize: options.cellSize ?? 2 }),
     contactCache: new Map(), // pairKey -> {impulses:[{n,t1,t2}]}
+    prevCollisionPairs: new Map(), // pairKey -> {bodyA,bodyB,impactSpeed}
+    lastEvents: { onEnter: [], onStay: [], onExit: [] },
     time: 0,
   };
 }
@@ -268,6 +270,8 @@ export function snapshotWorld3D(world) {
   }));
   const contactCache = {};
   for (const [k,v] of world.contactCache.entries()) contactCache[k] = v;
+  const prevCollisionPairs = {};
+  for (const [k,v] of world.prevCollisionPairs.entries()) prevCollisionPairs[k] = v;
   return {
     schemaVersion: 1,
     time: world.time,
@@ -277,6 +281,7 @@ export function snapshotWorld3D(world) {
     sleepTime: world.sleepTime,
     bodies,
     contactCache,
+    prevCollisionPairs,
   };
 }
 
@@ -310,6 +315,11 @@ export function restoreWorld3D(snapshot, options = {}) {
       world.contactCache.set(k, v);
     }
   }
+  world.prevCollisionPairs.clear();
+  if (snapshot.prevCollisionPairs && typeof snapshot.prevCollisionPairs === 'object') {
+    for (const [k,v] of Object.entries(snapshot.prevCollisionPairs)) world.prevCollisionPairs.set(k, v);
+  }
+  world.lastEvents = { onEnter: [], onStay: [], onExit: [] };
   return world;
 }
 export function stepWorld3D(world, dt, options = {}) {
@@ -527,10 +537,37 @@ export function stepWorld3D(world, dt, options = {}) {
 
   // Save cache
   world.contactCache.clear();
+  const nextPairs = new Map();
   for (const m of manifolds) {
     newCache.set(m.key, { points: m.points.map((p) => ({ featureId: p.featureId, nImpulse: p.nImpulse, tImpulse1: p.tImpulse1, tImpulse2: p.tImpulse2 })) });
+    // compute impact speed (max closing speed along normal)
+    let impactSpeed = 0;
+    for (const p of m.points) {
+      const rA = vec3Sub(p.position, m.a.position);
+      const rB = vec3Sub(p.position, m.b.position);
+      const vA = vec3Add(m.a.velocity, vec3Cross(m.a.angularVelocity, rA));
+      const vB = vec3Add(m.b.velocity, vec3Cross(m.b.angularVelocity, rB));
+      const vn = vec3Dot(vec3Sub(vB, vA), m.normal); // positive = separating
+      const closing = -vn;
+      if (closing > impactSpeed) impactSpeed = closing;
+    }
+    const prev = world.prevCollisionPairs.get(m.key);
+    const peak = prev ? Math.max(prev.impactSpeed || 0, impactSpeed) : impactSpeed;
+    nextPairs.set(m.key, { bodyA: m.a.id, bodyB: m.b.id, impactSpeed: peak });
   }
+  const onEnter = [];
+  const onStay = [];
+  const onExit = [];
+  for (const [key, info] of nextPairs.entries()) {
+    if (world.prevCollisionPairs.has(key)) onStay.push({ key, bodyA: info.bodyA, bodyB: info.bodyB, impactSpeed: info.impactSpeed });
+    else onEnter.push({ key, bodyA: info.bodyA, bodyB: info.bodyB, impactSpeed: info.impactSpeed });
+  }
+  for (const [key, info] of world.prevCollisionPairs.entries()) {
+    if (!nextPairs.has(key)) onExit.push({ key, bodyA: info.bodyA, bodyB: info.bodyB, impactSpeed: info.impactSpeed });
+  }
+  world.prevCollisionPairs = nextPairs;
+  world.lastEvents = { onEnter, onStay, onExit };
   world.contactCache = newCache;
   world.time += dt;
-  return { dt, time: world.time, bodies: world.bodies.size, contacts: manifolds.length };
+  return { dt, time: world.time, bodies: world.bodies.size, contacts: manifolds.length, events: world.lastEvents };
 }
