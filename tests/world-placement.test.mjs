@@ -20,6 +20,7 @@ import {
   ALLEY_SIDEWALK_EDGE,
   getAlleyDressingElements
 } from "../public/src/alley-dressing.js";
+import { getZoneBoundaryElements } from "../public/src/zone-visuals.js";
 
 const PROP_REST_Y = 0.181;
 const PLAYER_RADIUS = 0.34;
@@ -365,6 +366,41 @@ test("alley dressing stays behind the sidewalk and clear of people, furniture, a
     for (const gap of result.gaps) {
       const fenceX = gap.xSign * ALLEY_MOUTH_X;
       assert.ok(Math.abs(fenceX) - 0.06 >= ALLEY_SIDEWALK_EDGE, `${id}: fence collider ${gap.id} intrudes on the sidewalk`);
+    }
+  }
+});
+
+test("zone paint and signposts stay clear of doorways, people, and street furniture", () => {
+  const intersects = (box, other) =>
+    box.maxX > other.minX && box.minX < other.maxX && box.maxZ > other.minZ && box.minZ < other.maxZ;
+  for (const { id, data } of worlds) {
+    const result = getZoneBoundaryElements(data.zones, { street: data.street });
+    assert.equal(result.ok, true, `${id}: ${result.errors.join("; ")}`);
+    const obstacles = buildPatrolObstacles(data);
+    const signs = result.elements.filter(element => element.kind === "sign");
+    assert.equal(signs.length, 2, `${id}: both sidewalks need boundary signage`);
+    for (const sign of signs) {
+      const [x, , z] = sign.post.position;
+      const [width, , depth] = sign.post.size;
+      const box = { minX: x - width / 2, maxX: x + width / 2, minZ: z - depth / 2, maxZ: z + depth / 2 };
+      for (const doorway of obstacles.doorways) {
+        assert.ok(!intersects(box, doorway), `${id}: signpost blocks doorway ${doorway.id}`);
+      }
+      for (const prop of obstacles.props) {
+        assert.ok(!intersects(box, prop), `${id}: signpost clips ${prop.kind}`);
+      }
+      assert.ok(sign.board.position[1] >= 1.85, `${id}: sign board must hang above head height`);
+    }
+    const crosswalkHalf = 1.2;
+    for (const element of result.elements.filter(entry => entry.kind === "paint")) {
+      for (const quad of element.quads) {
+        for (const [x, y, z] of quad) {
+          assert.ok(Math.abs(x) <= data.street.width / 2 + data.street.sidewalkWidth + 1e-6);
+          assert.ok(y > 0.04, `${id}: paint must sit above the 0.04 crosswalk band`);
+          const inCrosswalk = Math.abs(z - data.street.crosswalkAt) <= crosswalkHalf + 0.2;
+          assert.ok(!inCrosswalk, `${id}: zone paint ${element.id} overlaps the crosswalk band`);
+        }
+      }
     }
   }
 });

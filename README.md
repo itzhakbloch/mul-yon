@@ -1160,7 +1160,7 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-Execute **Phase 666 — In-World Zone & Portal Boundary Visuals** (seventh item in the Rolling 10-Phase Backlog `660`–`669` tracked in [`QUEUE.md`](./QUEUE.md); follow `AGENTS.md` §5/§7 strictly one phase at a time in numeric order).
+Execute **Phase 667 — Ambient NPC Schedule & Period Greeting Module** (eighth item in the Rolling 10-Phase Backlog `660`–`669` tracked in [`QUEUE.md`](./QUEUE.md); follow `AGENTS.md` §5/§7 strictly one phase at a time in numeric order).
 
 ### Rolling 10-Phase Backlog (Phases 660–669)
 
@@ -1172,7 +1172,7 @@ Previous backlog **650–659** is `DONE` on `overnight/652-659` (`2349bd7`). Det
 4. **Phase 663 (DONE · Logical) — Consent-Based Friendly Sparring Ring State Machine:** `public/src/sparring-ring.js` + `public/src/app.js` + `tests/sparring-ring.test.mjs`.
 5. **Phase 664 (DONE · Visual) — Dusk & Night Lighting Pass:** `public/src/night-lighting.js` + `public/src/world-renderer.js` + `tests/night-lighting.test.mjs`.
 6. **Phase 665 (DONE · Logical) — Interactive Storefront Catalog & Menu Browser:** `public/src/storefront-catalog.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `tests/storefront-catalog.test.mjs`.
-7. **Phase 666 (TODO · Visual) — In-World Zone & Portal Boundary Visuals:** `public/src/zone-visuals.js` + `public/src/world-renderer.js` + `tests/zone-visuals.test.mjs` + `tests/world-placement.test.mjs`.
+7. **Phase 666 (DONE · Visual) — In-World Zone & Portal Boundary Visuals:** `public/src/zone-visuals.js` + `public/src/world-renderer.js` + `tests/zone-visuals.test.mjs` + `tests/world-placement.test.mjs`.
 8. **Phase 667 (TODO · Logical) — Ambient NPC Schedule & Period Greeting Module:** `public/src/npc-greetings.js` + `public/src/app.js` + `tests/npc-greetings.test.mjs`.
 9. **Phase 668 (TODO · Visual) — Street Micro-Life & World Personality:** `public/src/world-renderer.js` + `atlantic-ave.json` / `greenpoint.json` + `tests/world-placement.test.mjs`.
 10. **Phase 669 (TODO · Logical) — Playable Arcade Cabinet Loop (`arcade-snake.js` + `arcade-cabinets.js`):** `public/src/arcade-session.js` + `public/src/world-renderer.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `atlantic-ave.json` + `tests/arcade-session.test.mjs`.
