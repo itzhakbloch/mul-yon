@@ -124,12 +124,18 @@
     { "type": "tree", "position": [-5.9, 0, 15.6], "height": 5.8, "foliage": [65, 94, 57] },
     { "type": "tree", "position": [5.9, 0, 23], "height": 6.0, "foliage": [70, 99, 58] },
     { "type": "bench", "id": "bench-north-gate", "position": [-6.22, 0, 19.2], "facing": 1, "slots": 2, "color": [117, 79, 52], "ironColor": [46, 50, 49] },
-    { "type": "hydrant", "position": [-5.8, 0, 22.6] }
+    { "type": "hydrant", "position": [-5.8, 0, 22.6] },
+    { "type": "tree", "position": [5.9, 0, -8], "height": 6.2, "foliage": [63, 95, 58] },
+    { "type": "tree", "position": [-5.9, 0, 4], "height": 5.5, "foliage": [67, 99, 56] },
+    { "type": "hydrant", "position": [5.8, 0, -20] },
+    { "type": "bench", "id": "bench-east-south", "position": [6.22, 0, 2], "facing": -1, "slots": 2, "color": [113, 75, 50], "ironColor": [47, 51, 49] }
   ],
   "cars": [
     { "position": [-4.25, 0, 8], "color": [132, 57, 43] },
     { "position": [4.25, 0, -12], "color": [57, 80, 83] },
-    { "position": [-4.25, 0, -26], "color": [169, 146, 86] }
+    { "position": [-4.25, 0, -26], "color": [169, 146, 86] },
+    { "position": [4.25, 0, 20], "color": [72, 94, 70] },
+    { "position": [-4.25, 0, -34], "color": [96, 76, 90] }
   ],
   "people": [
     { "position": [-6.25, 0, 8], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
@@ -139,6 +145,8 @@
     { "position": [-6.15, 0, 17.4], "height": 1.81, "skin": [143, 99, 77], "hair": [42, 37, 34], "shirt": [72, 96, 88], "pants": [52, 58, 65], "hat": true },
     { "position": [6.15, 0, 15.8], "height": 1.67, "skin": [207, 161, 128], "hair": [92, 61, 44], "shirt": [124, 88, 62], "pants": [57, 62, 70], "bag": true },
     { "position": [6.15, 0, 21.2], "height": 1.73, "skin": [188, 140, 108], "hair": [58, 43, 37], "shirt": [106, 92, 74], "pants": [52, 57, 62], "smoker": true },
+    { "position": [6.15, 0, -6], "height": 1.71, "skin": [191, 144, 112], "hair": [60, 45, 39], "shirt": [93, 86, 78], "pants": [51, 57, 63], "hat": true },
+    { "position": [-6.15, 0, 12], "height": 1.77, "skin": [208, 163, 130], "hair": [86, 58, 42], "shirt": [82, 100, 93], "pants": [54, 60, 67], "bag": true },
     {
       "id": "greenpoint-patrol-1",
       "position": [5.98, 0, 10],
