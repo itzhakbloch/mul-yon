@@ -2,9 +2,20 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates, stepPatrolStates } from "../public/src/patrol.js";
-import { getStorefrontDoorZ } from "../public/src/world-renderer.js";
+import {
+  ASPHALT_TOP,
+  SIDEWALK_TOP,
+  getPersonAnatomy,
+  getPersonCigarettePose,
+  getPersonCigaretteTip,
+  getStaticGroundY,
+  getStreetSurfaceHeight,
+  getStorefrontDisplayPanels,
+  getStorefrontDoorZ
+} from "../public/src/world-renderer.js";
+import { stepInspectRotation } from "../public/src/inspect-rotation.js";
 
-const SIDEWALK_TOP = 0.181;
+const PROP_REST_Y = 0.181;
 const PLAYER_RADIUS = 0.34;
 const PERSON_RADIUS = 0.2;
 const MIN_CLEARANCE = 0.15;
@@ -97,7 +108,7 @@ test("inspectable props rest on the sidewalk surface", () => {
     const props = data.inspectableProps?.props || [];
     for (const shelf of data.inspectableProps?.shelves || []) {
       for (const slot of shelf.slots) {
-        assert.equal(slot.position.y, SIDEWALK_TOP, `${id}: shelf slot ${slot.slotId} must sit on the sidewalk`);
+        assert.equal(slot.position.y, PROP_REST_Y, `${id}: shelf slot ${slot.slotId} must sit on the sidewalk`);
         const prop = props.find(candidate => candidate.propId === slot.propId);
         assert.ok(prop, `${id}: shelf slot ${slot.slotId} references a missing prop`);
         assert.deepEqual(
@@ -108,7 +119,7 @@ test("inspectable props rest on the sidewalk surface", () => {
       }
     }
     for (const prop of props) {
-      assert.ok(prop.home.position.y >= SIDEWALK_TOP, `${id}: ${prop.propId} sinks below the sidewalk`);
+      assert.ok(prop.home.position.y >= PROP_REST_Y, `${id}: ${prop.propId} sinks below the sidewalk`);
     }
   }
 });
@@ -221,5 +232,99 @@ test("storefront visuals align with active doorways", () => {
         `${id}: ${building.id} door sits outside the building footprint`
       );
     }
+  }
+});
+
+test("storefront display panels stay clear of doorways and inside the facade", () => {
+  for (const { id, data } of worlds) {
+    for (const building of data.buildings || []) {
+      if (building.type === "brownstone") continue;
+      const panels = getStorefrontDisplayPanels(building, data.homes || []);
+      assert.ok(panels.length >= 1, `${id}: ${building.id} lost every display panel`);
+      const doorZ = getStorefrontDoorZ(building, data.homes || []);
+      const home = (data.homes || []).find(candidate => candidate.buildingId === building.id);
+      const clearance = Math.max(1.05, home?.doorwayWidth ?? 0) / 2 + .15;
+      const minZ = building.position[1] - building.size[2] / 2;
+      const maxZ = building.position[1] + building.size[2] / 2;
+      for (const panel of panels) {
+        assert.ok(panel.centerZ - panel.span / 2 >= minZ, `${id}: ${building.id} panel leaves the facade`);
+        assert.ok(panel.centerZ + panel.span / 2 <= maxZ, `${id}: ${building.id} panel leaves the facade`);
+        assert.ok(
+          panel.centerZ + panel.span / 2 <= doorZ - clearance || panel.centerZ - panel.span / 2 >= doorZ + clearance,
+          `${id}: ${building.id} panel overlaps its doorway`
+        );
+      }
+    }
+  }
+});
+
+test("inspect rotation keeps an un-snapped accumulator before snapping", () => {
+  const limits = { minPitch: -20, maxPitch: 20, minYaw: -50, maxYaw: 50, snapDegrees: 10 };
+  let state = { pitch: 0, yaw: 0 };
+  const displayedYaw = [];
+  for (let step = 0; step < 10; step += 1) {
+    const next = stepInspectRotation(state, limits, 0, 1);
+    state = { pitch: next.rawPitch, yaw: next.rawYaw };
+    displayedYaw.push(next.yaw);
+  }
+  assert.deepEqual(displayedYaw.slice(0, 4), [0, 0, 0, 0], "small drags must not jump the snap step");
+  assert.equal(displayedYaw[4], 10, "the display must advance once the accumulator reaches half a snap step");
+  assert.equal(displayedYaw[9], 10);
+  assert.equal(state.yaw, 10, "ten 1-degree deltas must accumulate to 10 degrees");
+
+  const clamped = stepInspectRotation({ pitch: 0, yaw: 0 }, limits, 500, 500);
+  assert.equal(clamped.rawPitch, limits.maxPitch);
+  assert.equal(clamped.rawYaw, limits.maxYaw);
+  assert.equal(clamped.pitch, limits.maxPitch);
+  assert.equal(clamped.yaw, limits.maxYaw);
+
+  const reversed = stepInspectRotation({ pitch: clamped.rawPitch, yaw: clamped.rawYaw }, limits, 0, -1);
+  assert.equal(reversed.rawYaw, limits.maxYaw - 1, "overshoot must not leave dead travel behind the limit");
+});
+
+test("smoker cigarette tip follows the raised hand and the smoke emitters", () => {
+  for (const { id, data } of worlds) {
+    const smokers = (data.people || []).filter(person => person.smoker && !person.patrol);
+    const emitters = data.smokeEmitters || [];
+    assert.ok(smokers.length > 0, `${id}: expected at least one smoker`);
+    assert.equal(emitters.length, smokers.length, `${id}: every smoke emitter must belong to a smoker`);
+    smokers.forEach((person, index) => {
+      const pose = getPersonCigarettePose(person);
+      const tip = getPersonCigaretteTip(person);
+      assert.deepEqual(tip, pose.tip, `${id}: tip helper must match the shared pose`);
+      assert.ok(tip[1] > pose.hand[1], `${id}: cigarette tip must rise above the hand`);
+      const length = Math.hypot(pose.tip[0] - pose.grip[0], pose.tip[1] - pose.grip[1], pose.tip[2] - pose.grip[2]);
+      assert.ok(Math.abs(length - 0.075) < 1e-9, `${id}: cigarette length drifted to ${length}`);
+      const anatomy = getPersonAnatomy(person);
+      const mouthY = anatomy.baseY + anatomy.headY - 0.1;
+      assert.ok(Math.abs(tip[1] - mouthY) <= 0.08, `${id}: cigarette tip sits away from the mouth`);
+      const origin = emitters[index].origin;
+      assert.ok(
+        Math.hypot(tip[0] - origin[0], tip[1] - origin[1], tip[2] - origin[2]) < 1e-3,
+        `${id}: smoke emitter ${index} drifted from the cigarette tip`
+      );
+    });
+  }
+});
+
+test("NPC shoes rest on the sidewalk and legs, pelvis, and torso overlap", () => {
+  for (const { id, data } of worlds) {
+    for (const person of (data.people || []).filter(entry => !entry.patrol)) {
+      const anatomy = getPersonAnatomy(person);
+      assert.equal(anatomy.baseY, SIDEWALK_TOP, `${id}: static NPC base must be the sidewalk top`);
+      assert.equal(anatomy.shoeBottom, SIDEWALK_TOP, `${id}: shoe bottom is buried below the sidewalk`);
+      assert.ok(anatomy.legTop >= anatomy.pelvisBottom, `${id}: legs and pelvis leave a vertical gap`);
+      assert.ok(anatomy.pelvisTop >= anatomy.torsoBottom, `${id}: pelvis and torso leave a vertical gap`);
+      assert.ok(anatomy.torsoTop > anatomy.torsoBottom, `${id}: torso must have height`);
+    }
+    for (const person of (data.people || []).filter(entry => entry.patrol)) {
+      assert.equal(getPersonAnatomy(person).baseY, 0, `${id}: patrol NPC base is an entity offset`);
+    }
+    for (const animal of data.animals || []) {
+      assert.equal(getStaticGroundY(animal.position), SIDEWALK_TOP, `${id}: dog paws must rest on the sidewalk`);
+    }
+    assert.equal(getStreetSurfaceHeight(0, data.street), ASPHALT_TOP, `${id}: road center must use the asphalt top`);
+    assert.equal(getStreetSurfaceHeight(data.street.width / 2, data.street), SIDEWALK_TOP, `${id}: curb edge must use the sidewalk top`);
+    assert.equal(getStreetSurfaceHeight(data.street.width / 2 + data.street.sidewalkWidth, data.street), SIDEWALK_TOP);
   }
 });

@@ -6,7 +6,8 @@ import { createMenuRegistry } from "./ui-menu.js";
 import { createCarState, stepCarState } from "./car-controller.js";
 import { describeZoneResolution, resolveWorldZone } from "./zone-rules.js";
 import { resolveWorldRegistry, validateWorldPortals } from "./world-registry.js";
-import { clampInspectRotation, resolvePropInspection } from "./prop-inspector.js";
+import { resolvePropInspection } from "./prop-inspector.js";
+import { stepInspectRotation } from "./inspect-rotation.js";
 import { clampStick } from "./semantic-input.js";
 import {
   MEDIA_CAPTION_MODES,
@@ -538,13 +539,18 @@ function setInteractionPrompt(action) {
 
 function applyInspectRotation(pitchDeltaDegrees, yawDeltaDegrees) {
   if (!world?.inspect?.active || !world.inspect.limits) return;
-  const requested = {
-    pitch: (world.inspect.pitch * 180) / Math.PI + pitchDeltaDegrees,
-    yaw: (world.inspect.yaw * 180) / Math.PI + yawDeltaDegrees
-  };
-  const clamped = clampInspectRotation(world.inspect.limits, requested);
-  world.inspect.pitch = (clamped.pitch * Math.PI) / 180;
-  world.inspect.yaw = (clamped.yaw * Math.PI) / 180;
+  // Accumulate continuous drag degrees before snapping. Snapping the stored
+  // display angle on every pointermove made small deltas round back to 0.
+  const next = stepInspectRotation(
+    { pitch: world.inspect.rawPitch ?? 0, yaw: world.inspect.rawYaw ?? 0 },
+    world.inspect.limits,
+    pitchDeltaDegrees,
+    yawDeltaDegrees
+  );
+  world.inspect.rawPitch = next.rawPitch;
+  world.inspect.rawYaw = next.rawYaw;
+  world.inspect.pitch = (next.pitch * Math.PI) / 180;
+  world.inspect.yaw = (next.yaw * Math.PI) / 180;
 }
 
 function beginPropInspect(prop) {
@@ -554,7 +560,7 @@ function beginPropInspect(prop) {
     z: camera.position[2]
   });
   if (!inspection.ok || !inspection.inRange) return;
-  world.inspect = { active: true, propId: inspection.propId, pitch: 0, yaw: 0, limits: inspection.rotationLimits };
+  world.inspect = { active: true, propId: inspection.propId, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: inspection.rotationLimits };
   keys.clear();
   dragging = false;
   document.exitPointerLock?.();
@@ -564,7 +570,7 @@ function beginPropInspect(prop) {
 function endPropInspect() {
   if (!world?.inspect?.active) return;
   const entry = world.inspectProps?.find(candidate => candidate.prop.propId === world.inspect.propId);
-  world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, limits: null };
+  world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: null };
   showInteractionMessage(entry ? `${entry.prop.label} returned to its home anchor.` : "Prop returned.");
 }
 
@@ -1155,7 +1161,7 @@ function leaveWorld() {
     world.walkingPose = null;
   }
   if (world?.inspect?.active) {
-    world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, limits: null };
+    world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: null };
   }
   if (world && world.activeHome) exitHome(false);
   keys.clear();

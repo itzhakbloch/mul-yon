@@ -211,8 +211,8 @@
     { "type": "dog", "name": "Pepper", "position": [5.55, 0, 19.4], "coat": [92, 74, 58], "muzzle": [176, 150, 120], "paws": [64, 52, 42], "collar": [54, 92, 128] }
   ],
   "smokeEmitters": [
-    { "origin": [5.85, 1.18, -0.2], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] },
-    { "origin": [5.85, 1.18, 21.2], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] }
+    { "origin": [5.8513, 1.688, 0.04], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] },
+    { "origin": [5.8513, 1.638, 21.44], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] }
   ],
   "newspaper": {
     "position": [4.4, 0, 16],
