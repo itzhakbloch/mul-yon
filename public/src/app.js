@@ -5,6 +5,7 @@ import { createCompanionUI } from "./companion-ui.js";
 import { createMenuRegistry } from "./ui-menu.js";
 import { createCarState, stepCarState } from "./car-controller.js";
 import { describeZoneResolution, resolveWorldZone } from "./zone-rules.js";
+import { resolveWorldRegistry, validateWorldPortals } from "./world-registry.js";
 import { clampInspectRotation, resolvePropInspection } from "./prop-inspector.js";
 import { clampStick } from "./semantic-input.js";
 import {
@@ -67,6 +68,10 @@ const keys = new Set();
 let world;
 const WORLD_ROOT = "worlds/";
 let worldRegistry = null;
+let worldRegistryIndex = null;
+let worldRegistryManifests = [];
+let currentWorldPath = "";
+const registeredTravelIds = new Set();
 let previousFrame = 0;
 let dragging = false;
 let hadPointerLock = false;
@@ -101,7 +106,7 @@ function worldUrl(relativePath) {
 }
 
 async function loadWorldRegistry() {
-  if (worldRegistry) return worldRegistry;
+  if (worldRegistry && worldRegistryIndex) return worldRegistry;
   const response = await fetch(worldUrl("registry.json"));
   if (!response.ok) throw new Error(`Could not load world registry (${response.status}).`);
   const data = await response.json();
@@ -109,7 +114,82 @@ async function loadWorldRegistry() {
     throw new Error("World registry is invalid.");
   }
   worldRegistry = data;
+  try {
+    const manifests = [];
+    for (const reference of data.manifests ?? []) {
+      const manifestResponse = await fetch(worldUrl(reference.path));
+      if (!manifestResponse.ok) {
+        throw new Error(`Could not load realm manifest ${reference.path} (${manifestResponse.status}).`);
+      }
+      manifests.push({ path: reference.path, manifest: await manifestResponse.json() });
+    }
+    worldRegistryManifests = manifests;
+    worldRegistryIndex = resolveWorldRegistry({ registry: data, manifests });
+    if (!worldRegistryIndex.ok) console.warn("World registry index:", worldRegistryIndex.errors[0]);
+    registerTravelMenu();
+  } catch (error) {
+    console.warn("World registry index unavailable.", error);
+  }
   return data;
+}
+
+function formatWorldDestination(worldId, realmType) {
+  const tail = String(worldId)
+    .split(":")
+    .slice(-3)
+    .map(part => part.replace(/-/g, " "))
+    .join(" · ");
+  return `${realmType} · ${tail}`;
+}
+
+function registerTravelMenu() {
+  if (!worldRegistryIndex?.ok) return;
+  let order = 60;
+  for (const world of worldRegistryIndex.worlds) {
+    const itemId = `travel-${world.worldId.replace(/[^a-z0-9-]+/gi, "-").toLowerCase()}`;
+    if (registeredTravelIds.has(itemId)) continue;
+    const item = {
+      id: itemId,
+      group: "world",
+      label: formatWorldDestination(world.worldId, world.realmType).slice(0, 60),
+      description: `Travel to ${world.worldId}`.slice(0, 160),
+      actionId: `travel:${world.path}`,
+      order,
+      when: context => context.isPlaying && context.worldPath !== world.path
+    };
+    order += 1;
+    try {
+      menuRegistry.register(item);
+      registeredTravelIds.add(itemId);
+    } catch (error) {
+      console.warn(`Travel menu item ${itemId} was not registered.`, error);
+    }
+  }
+}
+
+function travelThroughMenu(path) {
+  if (world?.driving?.active) {
+    showInteractionMessage("Step out of the car before traveling.");
+    return;
+  }
+  if (world?.inspect?.active) endPropInspect();
+  closeMenu({ restoreFocus: false, relock: false });
+  transitionThroughPortal({ id: "menu-travel", label: "your destination", targetWorld: path });
+}
+
+function validateLoadedPortals(data) {
+  if (!worldRegistryIndex?.ok) return;
+  const targetRealmTypes = {};
+  for (const entry of worldRegistryIndex.worlds) targetRealmTypes[entry.path] = entry.realmType;
+  const current = worldRegistryIndex.worlds.find(entry => entry.path === currentWorldPath);
+  const errors = validateWorldPortals(data.portals ?? [], {
+    realmType: current?.realmType ?? "",
+    targetRealmTypes
+  });
+  if (errors.length) {
+    console.warn("Portal validation:", errors);
+    showInteractionMessage(`Portal warning: ${errors[0]}`);
+  }
 }
 
 function resolveWorldReference(reference) {
@@ -194,6 +274,7 @@ function isMenuOpen() {
 function getMenuContext() {
   return {
     worldId: world?.data?.id ?? null,
+    worldPath: currentWorldPath,
     mode: world?.mode ?? "exterior",
     isPlaying: shell.classList.contains("is-playing"),
     companionOpen: companionUI?.isOpen?.() ?? false,
@@ -220,6 +301,8 @@ function handleMenuItem(item) {
     showInteractionMessage(
       world?.currentZone ? describeZoneResolution(world.currentZone) : "No zone rules are active here."
     );
+  } else if (item.actionId?.startsWith("travel:")) {
+    travelThroughMenu(item.actionId.slice("travel:".length));
   }
 }
 
@@ -801,6 +884,8 @@ async function transitionThroughPortal(portal) {
   const previousWorld = world;
   try {
     await loadWorldRegistry();
+    const previousWorldPath = currentWorldPath;
+    currentWorldPath = resolveWorldReference(portal.targetWorld);
     const target = resolveWorldUrl(portal.targetWorld);
     if (target.origin !== window.location.origin) throw new Error("World portals must load from this server.");
     const response = await fetch(target.href);
@@ -848,8 +933,10 @@ async function transitionThroughPortal(portal) {
     world.lastSkyUpdate = -Infinity;
     worldName.textContent = data.name;
     showInteractionMessage(`Welcome to ${data.name}.`);
+    validateLoadedPortals(data);
   } catch (error) {
     world = previousWorld;
+    currentWorldPath = previousWorldPath;
     setActiveScene(world.activeScene, world.mode);
     renderer.rebuildLabels(world);
     camera.velocity = [0, 0, 0];
@@ -1220,6 +1307,7 @@ async function start() {
 
   try {
     await loadWorldRegistry();
+    currentWorldPath = resolveWorldReference("mulyon");
     const response = await fetch(resolveWorldUrl("mulyon"));
     if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
     const data = await response.json();
@@ -1230,6 +1318,7 @@ async function start() {
     camera.yaw = data.spawn.yaw;
     worldName.textContent = data.name;
     connectionLabel.textContent = "WORLD ONLINE";
+    validateLoadedPortals(data);
     requestAnimationFrame(render);
   } catch (error) {
     showError(`Unable to start the world: ${error.message}`);
