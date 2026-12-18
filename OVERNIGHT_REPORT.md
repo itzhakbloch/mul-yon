@@ -13,6 +13,7 @@
 | 654 | DONE | b8b13e7 | Drivable hero car, first-person cockpit, Enter/Exit prompt with clearance-checked exit | 96 / 96 / 0 | WORLD ONLINE, no error |
 | 655 | DONE | 2c2e311 | Arcade car controller, collision stop, dynamic steering wheel, FOV kick | 106 / 106 / 0 | WORLD ONLINE, no error |
 | 656 | DONE | 2aac3df | Live storefront-hours signage/prompt + zone feedback and menu entry | 106 / 106 / 0 | WORLD ONLINE, no error |
+| 657 | DONE | efced40 | Interactive vinyl-crate inspection with clamped drag rotation, a11y text, safe home return | 106 / 106 / 0 | WORLD ONLINE, no error |
 
 ## Phase 652 - Visual Upgrade 2: Sky Dome, Atmosphere, Golden-Hour Lighting & Adaptive Mobile Quality
 
@@ -124,3 +125,26 @@
   - Zone documents are embedded in world JSON; a message appears only on an actual zone change, and a `Zone rules` menu entry shows the current zone on demand.
   - The `y = .181` sidewalk overlay was not touched.
 - **Morning visual check:** walk past Marina Diner / Rosa's / Needle & Groove / Corner Pharmacy at different times (or change system clock) and confirm sign colors + prompt text; cross into the Back Lot Arena and Riverfront Ring for zone messages; check the menu entry.
+
+## Phase 657 - Live Wiring: prop-inspector.js (646)
+
+- **Status:** DONE
+- **Commit:** `efced40`
+- **Diff stat:**
+```
+ README.md                                          |   4 +-
+ STATUS.json                                        |   8 +-
+ public/src/app.js                                  |  83 ++++++++++++-
+ public/src/world-renderer.js                       | 134 +++++++++++++++++++++
+ .../era/1980s/nyc/brooklyn/atlantic-ave.json       |   9 ++
+ .../worlds/era/1980s/nyc/brooklyn/greenpoint.json  |   9 ++
+ 6 files changed, 239 insertions(+), 8 deletions(-)
+```
+- **Tests:** tests 106 / pass 106 / fail 0
+- **Headless Chrome:** ephemeral server on port 3470 reached `WORLD ONLINE` with `#error-message` hidden.
+- **Key assumptions / risks:**
+  - One entity buffer per prop serves both the home display and the inspection copy; the inspection pass uses a dedicated `u_model` shader (yaw + pitch).
+  - Drag input (mouse and right touch stick) is routed to the prop while inspecting; `clampInspectRotation` enforces the schema limits.
+  - Returning only closes the inspection view and resets rotation; the player never moves, so the home anchor is inherently safe.
+  - `inspectableProps` is validated with `validatePropDocument` at world build; invalid data logs a warning and skips.
+- **Morning visual check:** walk to the record crate on the east sidewalk (Atlantic and Greenpoint), press `E`, drag to rotate (should clamp/snap), read the announcement, press `E`/`Esc` to return, and confirm the home crate never moves.
