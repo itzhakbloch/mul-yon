@@ -165,6 +165,30 @@ const materialFragmentShaderSource = `
   }
 `;
 
+const skyVertexShaderSource = `
+  attribute vec2 a_position;
+  varying float v_height;
+  void main() {
+    v_height = a_position.y * 0.5 + 0.5;
+    gl_Position = vec4(a_position, 0.0, 1.0);
+  }
+`;
+
+const skyFragmentShaderSource = `
+  precision mediump float;
+  uniform vec3 u_topColor;
+  uniform vec3 u_horizonColor;
+  uniform vec3 u_glowColor;
+  varying float v_height;
+  void main() {
+    float blend = smoothstep(0.0, 0.72, v_height);
+    vec3 color = mix(u_horizonColor, u_topColor, blend);
+    float horizon = 1.0 - smoothstep(0.0, 0.3, v_height);
+    color += u_glowColor * horizon * 0.6;
+    gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
 const starVertexShaderSource = `
   attribute vec3 a_position;
   attribute vec3 a_starColor;
@@ -275,6 +299,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true });
   const textureRegistry = createProceduralTextureRegistry();
   let smokeBuffer = null;
+  let skyBuffer = null;
+  const renderQuality = { scale: 1, frames: 0, elapsed: 0, lastTime: 0 };
   let activeNormals = [];
   let activeAnimationData = [];
   let activeMotion = [0, 0];
@@ -1312,7 +1338,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   }
 
   function resizeCanvas() {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    // Automatic DPR cap plus the adaptive render scale from updateAdaptiveQuality().
+    const ratio = Math.max(.6, Math.min(window.devicePixelRatio || 1, 2) * renderQuality.scale);
     const width = Math.floor(canvas.clientWidth * ratio);
     const height = Math.floor(canvas.clientHeight * ratio);
     if (canvas.width !== width || canvas.height !== height) {
@@ -1320,6 +1347,25 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       canvas.height = height;
       gl.viewport(0, 0, width, height);
     }
+  }
+
+  function updateAdaptiveQuality(time) {
+    if (!time) return;
+    if (!renderQuality.lastTime) {
+      renderQuality.lastTime = time;
+      return;
+    }
+    const delta = time - renderQuality.lastTime;
+    renderQuality.lastTime = time;
+    if (delta <= 0 || delta > 250) return;
+    renderQuality.frames += 1;
+    renderQuality.elapsed += delta;
+    if (renderQuality.frames < 90) return;
+    const fps = 1000 / (renderQuality.elapsed / renderQuality.frames);
+    renderQuality.frames = 0;
+    renderQuality.elapsed = 0;
+    if (fps < 38) renderQuality.scale = Math.max(.6, renderQuality.scale - .15);
+    else if (fps > 55) renderQuality.scale = Math.min(1, renderQuality.scale + .1);
   }
 
   function updateLighting(world, time) {
@@ -1337,7 +1383,17 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     ]);
     const nightFog = [.08, .09, .15];
     const dayFog = [.62, .72, .82];
-    const fogColor = nightFog.map((channel, index) => channel * (1 - daylight) + dayFog[index] * daylight);
+    let fogColor = nightFog.map((channel, index) => channel * (1 - daylight) + dayFog[index] * daylight);
+    // Warm the distance fog toward golden hour around dawn/dusk.
+    const dusk = Math.max(0, 1 - Math.abs(daylight - .45) * 2.9);
+    if (dusk > 0) {
+      const warmFog = [.82, .55, .4];
+      fogColor = fogColor.map((channel, index) => channel * (1 - dusk * .45) + warmFog[index] * dusk * .45);
+    }
+    const blendChannel = (night, day, index) => (night[index] * (1 - daylight) + day[index] * daylight) / 255;
+    world.skyTopColor = [0, 1, 2].map(index => blendChannel([11, 16, 34], [112, 172, 219], index));
+    world.skyHorizonColor = [0, 1, 2].map(index => blendChannel([39, 43, 58], [197, 216, 229], index));
+    world.skyGlowColor = [.95 * dusk, .55 * dusk, .28 * dusk];
     gl.uniform3fv(world.lightDirection, lightDirection);
     gl.uniform3fv(world.fogColor, fogColor);
     gl.uniform1f(world.daylight, daylight);
@@ -1387,6 +1443,28 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.disableVertexAttribArray(world.materialGlow);
   }
 
+  function renderSky(world) {
+    if (!Array.isArray(world.skyTopColor)) return;
+    if (!skyBuffer) {
+      skyBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, skyBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    }
+    gl.useProgram(world.skyProgram);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuffer);
+    gl.enableVertexAttribArray(world.skyPosition);
+    gl.vertexAttribPointer(world.skyPosition, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform3fv(world.skyTopColorUniform, world.skyTopColor);
+    gl.uniform3fv(world.skyHorizonColorUniform, world.skyHorizonColor);
+    gl.uniform3fv(world.skyGlowColorUniform, world.skyGlowColor);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(world.skyPosition);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
   function renderFacades(world, viewProjection, camera) {
     gl.useProgram(world.facadeProgram);
     gl.uniformMatrix4fv(world.facadeViewProjection, false, viewProjection);
@@ -1425,7 +1503,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    gl.drawArrays(gl.POINTS, 0, world.stars.count);
+    gl.drawArrays(gl.POINTS, 0, renderQuality.scale < .8 ? Math.floor(world.stars.count / 2) : world.stars.count);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
@@ -1567,11 +1645,13 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const facadeProgram = createProgram(facadeVertexShaderSource, facadeFragmentShaderSource);
       const materialProgram = createProgram(materialVertexShaderSource, materialFragmentShaderSource);
       const starProgram = createProgram(starVertexShaderSource, starFragmentShaderSource);
+      const skyProgram = createProgram(skyVertexShaderSource, skyFragmentShaderSource);
       return {
         program,
         facadeProgram,
         materialProgram,
         starProgram,
+        skyProgram,
         name,
         lastSkyUpdate: -Infinity,
         position: gl.getAttribLocation(program, "a_position"),
@@ -1608,6 +1688,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         materialFogColor: gl.getUniformLocation(materialProgram, "u_fogColor"),
         materialNight: gl.getUniformLocation(materialProgram, "u_night"),
         materialTexture: gl.getUniformLocation(materialProgram, "u_materialTexture"),
+        skyPosition: gl.getAttribLocation(skyProgram, "a_position"),
+        skyTopColorUniform: gl.getUniformLocation(skyProgram, "u_topColor"),
+        skyHorizonColorUniform: gl.getUniformLocation(skyProgram, "u_horizonColor"),
+        skyGlowColorUniform: gl.getUniformLocation(skyProgram, "u_glowColor"),
         starPosition: gl.getAttribLocation(starProgram, "a_position"),
         starColor: gl.getAttribLocation(starProgram, "a_starColor"),
         starSize: gl.getAttribLocation(starProgram, "a_starSize"),
@@ -1793,15 +1877,22 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (previousWorld.materials) {
         for (const texture of previousWorld.materials.textures) gl.deleteTexture(texture);
       }
+      if (skyBuffer) {
+        gl.deleteBuffer(skyBuffer);
+        skyBuffer = null;
+      }
     },
 
     renderFrame(world, camera, time) {
+      updateAdaptiveQuality(time);
       resizeCanvas();
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(world.program);
       updateLighting(world, time);
+      renderSky(world);
+      gl.useProgram(world.program);
 
       const direction = [
         Math.sin(camera.yaw) * Math.cos(camera.pitch),
