@@ -136,3 +136,17 @@
 - `node --test tests/physics-lab*.test.mjs`: 73 pass, 0 fail
 - Full suite: `node --test tests/*.test.mjs`: 171 pass, 0 fail
 - `git diff --check`: clean (before each commit)
+
+## Round 5 (2026-12-18, Codex GPT-5 / Iceman)
+
+### Deliverable 1 — 5-box stack manifold-continuity diagnostic (DONE, no code fix)
+- Repro: 5-high box stack (`0.3x0.25x0.3` half extents, friction 0.8, restitution 0, `solverIterations: 20`, 1/60 dt), measured ticks 100–600.
+- Instrumentation (temporary, reverted): counted warm-start featureId hits/index fallbacks/misses and tracked per-pair normal sign, ref-face prefix, contact-count, and featureId-set flips.
+
+| Case | cacheHitRate | featureHitRate | totalContacts | refFaceFlips | normalSignFlips | contactCountFlips | featureSetFlips | sleeping | maxDrift (m) | maxAngVel (rad/s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| warmStart=true | 0.9996 | 0.9079 | 9990 | 27 | 0 | 9 | 600 | 0/5 | 0.02540 | 0.01495 |
+| warmStart=false (cache cleared each step) | 0.0000 | 0.0000 | 9870 | 250 | 0 | 105 | 1554 | 0/5 | 0.17315 | 0.07894 |
+
+- Diagnosis: warm-start cache matching works (99.96% hit, 90.79% exact featureId). No normal-sign flips. Main instability is **featureId-set churn** from Sutherland-Hodgman clipping intersection IDs (combined edge IDs like `bb:1+:i-+|i--|i--`) changing as boxes micro-rotate; ref-face prefix flips are low when warm-started (27) but non-zero. Disabling warm-start makes drift/jitter much worse (0.173m / 0.079 rad/s) confirming warm-start helps but cannot fully stabilize the clipped-manifold identity.
+- Decision: no single-line safe bug fix proven; no sleep-threshold hack applied; no code changes committed for this deliverable. Future fix direction: stable box-face vertex IDs across clipping (canonical incident-vertex ownership) or contact-id reduction for face-face box manifolds.
