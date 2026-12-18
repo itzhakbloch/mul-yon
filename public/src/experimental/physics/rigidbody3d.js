@@ -130,6 +130,7 @@ export function createBody3D(spec = {}) {
     isKinematic,
     isSleeping: !!spec.isSleeping,
     sleepTimer: 0,
+    sleepMotion: 0,
     force: { x: 0, y: 0, z: 0 },
     torque: { x: 0, y: 0, z: 0 },
   };
@@ -266,7 +267,7 @@ export function snapshotWorld3D(world) {
     velocity: { ...b.velocity }, angularVelocity: { ...b.angularVelocity },
     mass: b.mass, restitution: b.restitution, friction: b.friction,
     linearDamping: b.linearDamping, angularDamping: b.angularDamping,
-    layer: b.layer, isSleeping: b.isSleeping, sleepTimer: b.sleepTimer,
+    layer: b.layer, isSleeping: b.isSleeping, sleepTimer: b.sleepTimer, sleepMotion: b.sleepMotion ?? 0,
   }));
   const contactCache = {};
   for (const [k,v] of world.contactCache.entries()) contactCache[k] = v;
@@ -306,6 +307,7 @@ export function restoreWorld3D(snapshot, options = {}) {
     body.angularVelocity = { x: b.angularVelocity.x, y: b.angularVelocity.y, z: b.angularVelocity.z };
     body.isSleeping = !!b.isSleeping;
     body.sleepTimer = assertFinite(b.sleepTimer ?? 0, 'sleepTimer');
+    body.sleepMotion = assertFinite(b.sleepMotion ?? 0, 'sleepMotion');
     if (body.isSleeping) { body.velocity = {x:0,y:0,z:0}; body.angularVelocity = {x:0,y:0,z:0}; }
   }
   // Restore contact cache for bit-exact continuation.
@@ -328,6 +330,9 @@ export function stepWorld3D(world, dt, options = {}) {
   if (dt < 0) throw new RangeError('dt must be >= 0');
   const iterations = Math.max(1, Math.floor(options.solverIterations ?? world.solverIterations));
   const gravity = world.gravity;
+  const nowFn = typeof options.now === 'function' ? options.now : null;
+  const prof = nowFn ? { broadphase: 0, narrowphase: 0, solver: 0, events: 0, total: 0 } : null;
+  const tTotal = nowFn ? nowFn() : 0;
 
   // Integrate forces -> velocities
   for (const body of world.bodies.values()) {
@@ -341,6 +346,7 @@ export function stepWorld3D(world, dt, options = {}) {
   }
 
   // Broadphase (incremental: static bodies synced at add time; dynamic synced when awake/moved)
+  const tBp0 = nowFn ? nowFn() : 0;
   const planes = [];
   for (const body of world.bodies.values()) {
     if (body.shape.kind === 'plane') { planes.push(body); continue; }
@@ -359,8 +365,10 @@ export function stepWorld3D(world, dt, options = {}) {
     }
   }
   pairs.sort((p, q) => (p[0] > q[0] ? 1 : p[0] < q[0] ? -1 : (p[1] > q[1] ? 1 : p[1] < q[1] ? -1 : 0)));
+  if (prof) prof.broadphase += nowFn() - tBp0;
 
   // Narrowphase + build solver contacts
+  const tNp0 = nowFn ? nowFn() : 0;
   const manifolds = [];
   const newCache = new Map();
   for (const [idA, idB] of pairs) {
@@ -390,7 +398,9 @@ export function stepWorld3D(world, dt, options = {}) {
     manifolds.push({ a, b, normal: m.normal, t1, t2, points, key });
   }
 
+  if (prof) prof.narrowphase += nowFn() - tNp0;
   // Wake bodies that have contacts with awake dynamic bodies
+  const tSol0 = nowFn ? nowFn() : 0;
   for (const m of manifolds) {
     const aDyn = !m.a.isStatic && !m.a.isKinematic;
     const bDyn = !m.b.isStatic && !m.b.isKinematic;
@@ -535,7 +545,9 @@ export function stepWorld3D(world, dt, options = {}) {
     syncBroadphase(world, body);
   }
 
+  if (prof) prof.solver += nowFn() - tSol0;
   // Save cache
+  const tEv0 = nowFn ? nowFn() : 0;
   world.contactCache.clear();
   const nextPairs = new Map();
   for (const m of manifolds) {
@@ -569,5 +581,6 @@ export function stepWorld3D(world, dt, options = {}) {
   world.lastEvents = { onEnter, onStay, onExit };
   world.contactCache = newCache;
   world.time += dt;
-  return { dt, time: world.time, bodies: world.bodies.size, contacts: manifolds.length, events: world.lastEvents };
+  if (prof) { prof.events += nowFn() - tEv0; prof.total += nowFn() - tTotal; }
+  return { dt, time: world.time, bodies: world.bodies.size, contacts: manifolds.length, events: world.lastEvents, profile: prof };
 }

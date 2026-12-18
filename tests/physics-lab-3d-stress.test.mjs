@@ -195,5 +195,6 @@ test('snapshot/restore continuation is bit-exact (Object.is on all state fields)
     }
     assert.equal(b1.isSleeping, b2.isSleeping);
     assert.ok(Object.is(b1.sleepTimer, b2.sleepTimer));
+    assert.ok(Object.is(b1.sleepMotion ?? 0, b2.sleepMotion ?? 0), `sleepMotion ${id}`);
   }
 });

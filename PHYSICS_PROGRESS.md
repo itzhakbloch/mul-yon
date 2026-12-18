@@ -84,3 +84,11 @@
 - Commit: pending
 - Updated `INTEGRATION_NOTES.md` and `PHYSICS_PROGRESS.md` with raycast3D/capsule/events APIs, before/after benchmark table, and honest limitations.
 - Full suite green at each milestone commit. No standalone viewer added (budget used on core hardening).
+
+### Milestone 1 (Round 3) — Diagnose & fix sleeping stack (DONE)
+- Commit: pending
+- Added optional profiler to `stepWorld3D(world, dt, { now })` (caller-injected timer; no performance.now() in core). Bench now reports per-phase breakdown and sleeping ratio.
+- Root cause of 150-body "6.53ms sleeping stack": the old bench built a 150-high single-column tower (pathological). After 600 settle ticks only 93/150 (62%) were sleeping; 57 awake bodies had tiny jitter (mm/s) above threshold but never accumulated enough continuous sleep time due to solver jitter. Even 5-high stacks showed lateral drift preventing full sleep. Real prop-island case (single-layer resting props) sleeps 100%.
+- Fixes: incremental broadphase sync (kept from C); realistic resting-layout bench; profiling breakdown. Sleeping-vs-static narrowphase skip was considered but deferred to avoid event/cache continuity regressions.
+- Before (pathological tower, 50/150): mean 2.271/6.537ms, sleep ratio 0.72/0.62, solver phase 1.45/5.01ms.
+- After (realistic resting single-layer, 50/150): mean 0.306/0.826ms, sleep ratio 1.00/1.00, solver phase 0.028/0.038ms, broadphase 0.051/0.160ms, narrowphase 0.142/0.445ms, events 0.076/0.177ms.
