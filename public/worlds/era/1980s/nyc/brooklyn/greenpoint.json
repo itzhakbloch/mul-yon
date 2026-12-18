@@ -137,6 +137,22 @@
     { "position": [4.25, 0, 20], "color": [72, 94, 70] },
     { "position": [-4.25, 0, -34], "color": [96, 76, 90] }
   ],
+  "storefrontHours": {
+    "version": 1,
+    "storefronts": [
+      { "storefrontId": "greenpoint-five-and-dime", "timeZone": "America/New_York", "closingSoonMinutes": 30, "weekly": { "sun": [{ "open": "10:00", "close": "18:00" }], "mon": [{ "open": "08:00", "close": "20:00" }], "tue": [{ "open": "08:00", "close": "20:00" }], "wed": [{ "open": "08:00", "close": "20:00" }], "thu": [{ "open": "08:00", "close": "20:00" }], "fri": [{ "open": "08:00", "close": "21:00" }], "sat": [{ "open": "09:00", "close": "21:00" }] } },
+      { "storefrontId": "greenpoint-starline-diner", "timeZone": "America/New_York", "weekly": { "sun": [{ "open": "08:00", "close": "20:00" }], "mon": [{ "open": "06:00", "close": "22:00" }], "tue": [{ "open": "06:00", "close": "22:00" }], "wed": [{ "open": "06:00", "close": "22:00" }], "thu": [{ "open": "06:00", "close": "22:00" }], "fri": [{ "open": "06:00", "close": "23:00" }], "sat": [{ "open": "07:00", "close": "23:00" }] } },
+      { "storefrontId": "greenpoint-records", "timeZone": "America/New_York", "weekly": { "sun": [], "mon": [], "tue": [{ "open": "12:00", "close": "19:00" }], "wed": [{ "open": "12:00", "close": "19:00" }], "thu": [{ "open": "12:00", "close": "19:00" }], "fri": [{ "open": "12:00", "close": "20:00" }], "sat": [{ "open": "11:00", "close": "20:00" }] } }
+    ]
+  },
+  "zones": {
+    "version": 1,
+    "worldId": "era:1980s:nyc:brooklyn:greenpoint",
+    "zones": [
+      { "zoneId": "greenpoint-promenade", "type": "safe", "label": "Greenpoint Promenade", "bounds": { "minX": -6.6, "maxX": 6.6, "minZ": -32, "maxZ": 26 }, "reason": "Public shopping street" },
+      { "zoneId": "riverfront-ring", "type": "combat", "label": "Riverfront Ring", "bounds": { "minX": -6, "maxX": 6, "minZ": -44, "maxZ": -34 }, "consentText": "Entering the riverfront ring permits friendly sparring; leaving the bounds ends the bout.", "respawn": { "x": 0, "z": -33 }, "maxParticipants": 6 }
+    ]
+  },
   "people": [
     { "position": [-6.25, 0, 8], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
     { "position": [5.45, 0, 1], "height": 1.78, "skin": [173, 123, 92], "hair": [55, 44, 39], "shirt": [115, 77, 60], "pants": [52, 59, 65], "smoker": true },

@@ -1,5 +1,6 @@
 import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates } from "./patrol.js";
 import { createProceduralTextureRegistry } from "./procedural-textures.js";
+import { resolveStorefrontAvailability } from "./storefront-hours.js";
 
 const vertexShaderSource = `
   attribute vec3 a_position;
@@ -1505,6 +1506,66 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
   }
 
+  function buildStorefrontSignGeometry(world) {
+    const vertices = [];
+    const colors = [];
+    const normals = [];
+    const previousNormals = activeNormals;
+    const previousAnimation = activeAnimationData;
+    const previousMotion = activeMotion;
+    activeNormals = normals;
+    activeAnimationData = [];
+    activeMotion = [0, 0];
+    for (const sign of world.storefrontSigns) {
+      const state = world.storefrontStates[sign.storefrontId]?.state ?? "closed";
+      const color = state === "open" ? [92, 222, 150] : state === "closing-soon" ? [240, 188, 88] : [214, 92, 82];
+      addPart(vertices, colors, sign.position, [.1, .18, 1.0], color);
+    }
+    activeNormals = previousNormals;
+    activeAnimationData = previousAnimation;
+    activeMotion = previousMotion;
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.storefrontSignBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals), gl.DYNAMIC_DRAW);
+    world.storefrontSignVertexCount = vertices.length / 3;
+  }
+
+  function updateStorefrontSigns(world, time) {
+    if (!world.storefrontSigns?.length) return;
+    if (time - world.lastStorefrontUpdate < 2000) return;
+    world.lastStorefrontUpdate = time;
+    const now = Date.now();
+    let changed = false;
+    for (const sign of world.storefrontSigns) {
+      const result = resolveStorefrontAvailability(sign.schedule, now);
+      const state = result.ok ? result.state : "closed";
+      if (world.storefrontStates[sign.storefrontId]?.state !== state) changed = true;
+      world.storefrontStates[sign.storefrontId] = {
+        state,
+        reason: result.ok ? result.reason : result.error,
+        nextChange: result.ok ? result.nextChange : null
+      };
+    }
+    if (changed) buildStorefrontSignGeometry(world);
+  }
+
+  function renderStorefrontSigns(world) {
+    if (!world.storefrontSignVertexCount) return;
+    gl.useProgram(world.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.storefrontSignBuffer);
+    gl.enableVertexAttribArray(world.position);
+    gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.normal);
+    gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
+    gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
+    gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+    gl.uniform1f(world.walkAmount, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, world.storefrontSignVertexCount);
+  }
+
   function renderHeroCar(world) {
     const hero = world.heroCar;
     if (!hero || world.driving?.active) return;
@@ -2013,6 +2074,25 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       world.steeringWheel = buildEntityBuffer((vertices, colors) => addSteeringWheel(vertices, colors, 0));
       world.steeringWheelAngle = 0;
       world.driving = { active: false };
+      world.storefrontHours = Array.isArray(data.storefrontHours?.storefronts) ? data.storefrontHours.storefronts : [];
+      world.storefrontStates = {};
+      world.storefrontSigns = [];
+      world.lastStorefrontUpdate = -Infinity;
+      for (const building of data.buildings) {
+        const schedule = world.storefrontHours.find(entry => entry.storefrontId === building.id);
+        if (!schedule) continue;
+        const direction = building.side === "left" ? 1 : -1;
+        const [centerX, centerZ] = building.position;
+        const depth = building.size[2];
+        world.storefrontSigns.push({
+          storefrontId: building.id,
+          name: building.name,
+          schedule,
+          position: [centerX + direction * (building.size[0] / 2 + .35), 2.45, centerZ - depth * .31]
+        });
+      }
+      world.storefrontSignBuffer = gl.createBuffer();
+      world.storefrontSignVertexCount = 0;
       world.homes = (data.homes || []).map(home => ({
         ...home,
         scene: buildInteriorGeometry(home.interior, home.doorwayWidth)
@@ -2038,6 +2118,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (previousWorld.heroCar) oldBuffers.push(previousWorld.heroCar.buffer);
       if (previousWorld.cockpit) oldBuffers.push(previousWorld.cockpit.buffer);
       if (previousWorld.steeringWheel) oldBuffers.push(previousWorld.steeringWheel.buffer);
+      if (previousWorld.storefrontSignBuffer) oldBuffers.push(previousWorld.storefrontSignBuffer);
       const oldAttributes = new Set([
         currentWorld.position, currentWorld.normal, currentWorld.color, currentWorld.animation,
         currentWorld.facadePosition, currentWorld.facadeNormal, currentWorld.facadeUv, currentWorld.facadeTint,
@@ -2098,6 +2179,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       gl.drawArrays(gl.TRIANGLES, 0, world.activeScene.vertexCount);
 
       if (world.mode === "exterior") {
+        updateStorefrontSigns(world, time);
+        renderStorefrontSigns(world);
         renderHeroCar(world);
         renderCockpit(world);
         renderMaterials(world, viewProjection, camera);

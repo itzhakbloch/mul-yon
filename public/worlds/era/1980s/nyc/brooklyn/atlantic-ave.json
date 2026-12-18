@@ -395,6 +395,23 @@
     { "position": [4.25, 0, 20], "color": [66, 91, 72] },
     { "position": [-4.25, 0, -40], "color": [104, 82, 96] }
   ],
+  "storefrontHours": {
+    "version": 1,
+    "storefronts": [
+      { "storefrontId": "marina-diner", "timeZone": "America/New_York", "closingSoonMinutes": 30, "weekly": { "sun": [{ "open": "09:00", "close": "21:00" }], "mon": [{ "open": "08:00", "close": "22:00" }], "tue": [{ "open": "08:00", "close": "22:00" }], "wed": [{ "open": "08:00", "close": "22:00" }], "thu": [{ "open": "08:00", "close": "22:00" }], "fri": [{ "open": "08:00", "close": "23:00" }], "sat": [{ "open": "09:00", "close": "23:00" }] } },
+      { "storefrontId": "rosa-grocer", "timeZone": "America/New_York", "weekly": { "sun": [{ "open": "09:00", "close": "18:00" }], "mon": [{ "open": "07:00", "close": "20:00" }], "tue": [{ "open": "07:00", "close": "20:00" }], "wed": [{ "open": "07:00", "close": "20:00" }], "thu": [{ "open": "07:00", "close": "20:00" }], "fri": [{ "open": "07:00", "close": "21:00" }], "sat": [{ "open": "08:00", "close": "21:00" }] } },
+      { "storefrontId": "needle-groove", "timeZone": "America/New_York", "weekly": { "sun": [], "mon": [], "tue": [{ "open": "11:00", "close": "19:00" }], "wed": [{ "open": "11:00", "close": "19:00" }], "thu": [{ "open": "11:00", "close": "19:00" }], "fri": [{ "open": "11:00", "close": "20:00" }], "sat": [{ "open": "10:00", "close": "20:00" }] } },
+      { "storefrontId": "corner-pharmacy", "timeZone": "America/New_York", "weekly": { "sun": [], "mon": [{ "open": "09:00", "close": "21:00" }], "tue": [{ "open": "09:00", "close": "21:00" }], "wed": [{ "open": "09:00", "close": "21:00" }], "thu": [{ "open": "09:00", "close": "21:00" }], "fri": [{ "open": "09:00", "close": "21:00" }], "sat": [{ "open": "10:00", "close": "18:00" }] } }
+    ]
+  },
+  "zones": {
+    "version": 1,
+    "worldId": "era:1980s:nyc:brooklyn:atlantic-ave",
+    "zones": [
+      { "zoneId": "avenue-promenade", "type": "safe", "label": "Atlantic Avenue Promenade", "bounds": { "minX": -6.6, "maxX": 6.6, "minZ": -40, "maxZ": 24 }, "reason": "Public shopping street" },
+      { "zoneId": "back-lot-arena", "type": "combat", "label": "Back Lot Arena", "bounds": { "minX": -6, "maxX": 6, "minZ": -58, "maxZ": -44 }, "consentText": "Entering the back lot permits friendly sparring; leaving the bounds ends the bout.", "respawn": { "x": 0, "z": -42 }, "maxParticipants": 6 }
+    ]
+  },
   "people": [
     { "position": [-6.25, 0, 8], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
     { "position": [5.45, 0, 1], "height": 1.78, "skin": [173, 123, 92], "hair": [55, 44, 39], "shirt": [115, 77, 60], "pants": [52, 59, 65], "smoker": true },
