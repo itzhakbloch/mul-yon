@@ -20,6 +20,9 @@ import {
 // The textured sidewalk overlay is drawn at y=0.188; the asphalt sits at 0.02.
 export const SIDEWALK_TOP = 0.188;
 export const ASPHALT_TOP = 0.02;
+// Street micro-details sit just above the asphalt but below the 0.05 zone paint.
+export const MANHOLE_TOP = ASPHALT_TOP + 0.018;
+export const DRAIN_GRATE_TOP = ASPHALT_TOP + 0.024;
 
 function entityPosition(position) {
   if (!Array.isArray(position) || position.length < 3) return [0, 0, 0];
@@ -150,6 +153,11 @@ const vertexShaderSource = `
     position.y += dogTail * cos(u_time * 2.6 + a_animation.y) * 0.018;
     float cloud = step(9.5, a_animation.x) * (1.0 - step(10.5, a_animation.x));
     position.x += cloud * sin(u_time * 0.05 + a_animation.y) * 0.9;
+    // Drifting leaves/paper scraps: static buffer, shader-only drift.
+    float leaf = step(10.5, a_animation.x) * (1.0 - step(11.5, a_animation.x));
+    position.x += leaf * (sin(u_time * 0.5 + a_animation.y * 3.1) * 0.45 + sin(u_time * 0.17 + a_animation.y) * 0.25);
+    position.z += leaf * cos(u_time * 0.38 + a_animation.y * 2.3) * 0.3;
+    position.y += leaf * max(0.0, sin(u_time * 0.55 + a_animation.y)) * 0.3;
     float stride = sin(u_time * 6.5 + a_animation.y) * u_walkAmount;
     float legSwing = clamp((0.75 - a_position.y) / 0.65, 0.0, 1.0);
     float armSwing = clamp((1.24 - a_position.y) / 0.45, 0.0, 1.0);
@@ -696,7 +704,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addPart(vertices, colors, [face + direction * .095, y, z], [.16, height, .055], trim);
   }
 
-  function addBuilding(vertices, colors, textured, building, homes = []) {
+  function addBuilding(vertices, colors, textured, building, homes = [], style = {}) {
     const [centerX, centerZ] = building.position;
     const [width, height, depth] = building.size;
     const direction = building.side === "left" ? 1 : -1;
@@ -778,14 +786,17 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
           [frontX, 2.72, z1, uSpan, 0],
           [frontX, 2.92, z1, uSpan, .4],
           [frontX, 2.92, z0, 0, .4]
-        ]);
+        ], style.awningTint);
         const innerX = facadeX + direction * .081;
         addTexturedQuad(textured, "wood-awning|striped", [
           [innerX, 2.705, z0, 0, 0],
           [innerX, 2.705, z1, uSpan, 0],
           [frontX, 2.705, z1, uSpan, .683],
           [frontX, 2.705, z0, 0, .683]
-        ]);
+        ], style.awningTint);
+      }
+      if (Array.isArray(style.trimAccent)) {
+        addPart(vertices, colors, [facadeX + direction * .14, 3.52, centerZ], [.06, .08, depth * .96], style.trimAccent);
       }
       if (building.type === "diner") {
         addPart(vertices, colors, [facadeX + direction * .54, 2.08, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
@@ -979,6 +990,76 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         addPart(vertices, colors, [x + facing * .21, y + .62, z + side * .63], [.06, .18, .06], iron);
       }
     }
+  }
+
+  // ---- Street micro-life: manholes, drain grates, corner blades, leaves ----
+  function addManhole(vertices, colors, manhole) {
+    const [x, z] = manhole.position;
+    addCylinder(vertices, colors, [x, ASPHALT_TOP + .012, z], [x, MANHOLE_TOP, z], .42, [48, 50, 49], 18);
+    addCylinder(vertices, colors, [x, MANHOLE_TOP, z], [x, MANHOLE_TOP + .002, z], .34, [64, 66, 62], 18);
+    addPart(vertices, colors, [x, MANHOLE_TOP + .002, z], [.5, .005, .06], [38, 40, 39]);
+    addPart(vertices, colors, [x, MANHOLE_TOP + .002, z], [.06, .005, .5], [38, 40, 39]);
+  }
+
+  function addDrainGrate(vertices, colors, grate) {
+    const [x, z] = grate.position;
+    const side = Math.sign(x) || 1;
+    const y = ASPHALT_TOP + .012;
+    addPart(vertices, colors, [x, y, z], [.62, .016, .92], [42, 44, 43]);
+    for (let index = 0; index < 5; index += 1) {
+      addPart(vertices, colors, [x, y + .016, z - .34 + index * .17], [.5, .008, .07], [28, 30, 29]);
+    }
+    addPart(vertices, colors, [x - side * .31, y, z], [.06, .028, .98], [66, 68, 64]);
+  }
+
+  function getAwningTint(identity) {
+    const accent = identity?.awningAccent;
+    if (!Array.isArray(accent) || accent.length !== 3) return [1, 1, 1];
+    return accent.map(channel => Math.round((1 - (1 - channel / 255) * .45) * 1000) / 1000);
+  }
+
+  function addStreetBlades(vertices, colors, identity) {
+    if (!identity) return;
+    const bladeGreen = [32, 64, 50];
+    const bladeEdge = [220, 214, 188];
+    for (const side of [-1, 1]) {
+      const x = side * 6.42;
+      const z = 13;
+      addCylinder(vertices, colors, [x, SIDEWALK_TOP, z], [x, 4.05, z], .05, [58, 56, 52], 8);
+      addPart(vertices, colors, [x - side * .66, 3.62, z], [1.22, .22, .04], bladeGreen);
+      addPart(vertices, colors, [x - side * .66, 3.62, z - .026], [1.14, .13, .012], bladeEdge);
+      addPart(vertices, colors, [x, 3.86, z + .28], [.04, .22, 1.02], bladeGreen);
+      addPart(vertices, colors, [x - .026, 3.86, z + .28], [.012, .13, .94], bladeEdge);
+    }
+  }
+
+  function getStreetBladeLabels(data) {
+    const identity = data?.streetIdentity;
+    if (!identity) return [];
+    const labels = [];
+    if (typeof identity.avenueName === "string" && identity.avenueName) {
+      labels.push({ text: identity.avenueName, position: [-5.3, 4.32, 13] });
+    }
+    if (typeof identity.crossStreetName === "string" && identity.crossStreetName) {
+      labels.push({ text: identity.crossStreetName, position: [5.3, 4.32, 13] });
+    }
+    return labels;
+  }
+
+  function addDriftingLeaves(vertices, colors, streetFurniture) {
+    const trees = streetFurniture.filter(item => item.type === "tree");
+    const leafColors = [[150, 92, 42], [128, 72, 36], [168, 116, 52], [142, 98, 48]];
+    for (const [treeIndex, tree] of trees.entries()) {
+      for (let leaf = 0; leaf < 3; leaf += 1) {
+        const phase = (treeIndex * .79 + leaf * 2.13) % (Math.PI * 2);
+        const x = tree.position[0] + Math.sin(phase * 3.1) * 1.3;
+        const z = tree.position[2] + Math.cos(phase * 2.3) * 1.5;
+        const y = 1.25 + ((treeIndex + leaf) % 4) * .58;
+        activeMotion = [11, Math.round(phase * 1000) / 1000];
+        addPart(vertices, colors, [x, y, z], [.15, .02, .1], leafColors[(treeIndex + leaf) % leafColors.length]);
+      }
+    }
+    activeMotion = [0, 0];
   }
 
   function addCar(vertices, colors, car) {
@@ -2430,8 +2511,13 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       }
 
       const colliders = [];
+      const streetIdentity = data.streetIdentity ?? null;
+      const awningTint = getAwningTint(streetIdentity);
       for (const building of data.buildings) {
-        addBuilding(vertices, colors, textured, building, data.homes || []);
+        addBuilding(vertices, colors, textured, building, data.homes || [], {
+          awningTint,
+          trimAccent: streetIdentity?.trimAccent
+        });
         const [centerX, centerZ] = building.position;
         const [width, , depth] = building.size;
         const minX = centerX - width / 2, maxX = centerX + width / 2;
@@ -2515,6 +2601,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
           colliders.push({ minX: x - footprint[0], maxX: x + footprint[0], minZ: z - footprint[1], maxZ: z + footprint[1] });
         }
       }
+      for (const manhole of data.streetDetails?.manholes ?? []) addManhole(vertices, colors, manhole);
+      for (const grate of data.streetDetails?.drainGrates ?? []) addDrainGrate(vertices, colors, grate);
+      addStreetBlades(vertices, colors, streetIdentity);
+      addDriftingLeaves(vertices, colors, data.streetFurniture);
       const heroCarData = (data.cars || []).find(car => car.drivable === true) || null;
       let heroCollider = null;
       for (const car of data.cars) {
@@ -2568,7 +2658,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       world.patrolBuffer = patrol.buffer;
       world.patrolVertexCount = patrol.vertexCount;
 
-      world.labels = createWorldLabels(data.buildings, data.homes || [], portals, getZoneSignLabels(zoneVisuals.elements));
+      world.labels = createWorldLabels(data.buildings, data.homes || [], portals, [
+        ...getZoneSignLabels(zoneVisuals.elements),
+        ...getStreetBladeLabels(data)
+      ]);
       world.exterior = {
         buffer: worldBuffer,
         vertexCount: worldVertexCount,
@@ -2638,7 +2731,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
 
     rebuildLabels(world) {
       const zoneVisuals = collectZoneVisualElements(world.data);
-      world.labels = createWorldLabels(world.data.buildings, world.data.homes || [], world.data.portals || [], getZoneSignLabels(zoneVisuals.elements));
+      world.labels = createWorldLabels(world.data.buildings, world.data.homes || [], world.data.portals || [], [
+        ...getZoneSignLabels(zoneVisuals.elements),
+        ...getStreetBladeLabels(world.data)
+      ]);
       world.exterior.labels = world.labels;
     },
 
