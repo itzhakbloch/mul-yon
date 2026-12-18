@@ -14,6 +14,7 @@
 | 655 | DONE | 2c2e311 | Arcade car controller, collision stop, dynamic steering wheel, FOV kick | 106 / 106 / 0 | WORLD ONLINE, no error |
 | 656 | DONE | 2aac3df | Live storefront-hours signage/prompt + zone feedback and menu entry | 106 / 106 / 0 | WORLD ONLINE, no error |
 | 657 | DONE | efced40 | Interactive vinyl-crate inspection with clamped drag rotation, a11y text, safe home return | 106 / 106 / 0 | WORLD ONLINE, no error |
+| 658 | DONE | 35f83fd | Resolved-registry travel drawer + portal validation warnings | 106 / 106 / 0 | WORLD ONLINE, no error |
 
 ## Phase 652 - Visual Upgrade 2: Sky Dome, Atmosphere, Golden-Hour Lighting & Adaptive Mobile Quality
 
@@ -148,3 +149,23 @@
   - Returning only closes the inspection view and resets rotation; the player never moves, so the home anchor is inherently safe.
   - `inspectableProps` is validated with `validatePropDocument` at world build; invalid data logs a warning and skips.
 - **Morning visual check:** walk to the record crate on the east sidewalk (Atlantic and Greenpoint), press `E`, drag to rotate (should clamp/snap), read the announcement, press `E`/`Esc` to return, and confirm the home crate never moves.
+
+## Phase 658 - Live Wiring: world-registry.js (648)
+
+- **Status:** DONE
+- **Commit:** `35f83fd`
+- **Diff stat:**
+```
+ README.md         |  4 +--
+ STATUS.json       |  8 +++--
+ public/src/app.js | 91 ++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 3 files changed, 97 insertions(+), 6 deletions(-)
+```
+- **Tests:** tests 106 / pass 106 / fail 0
+- **Headless Chrome:** ephemeral server on port 3471 reached `WORLD ONLINE` with `#error-message` hidden.
+- **Key assumptions / risks:**
+  - Manifests are fetched only from `registry.manifests`; the resolved index (`resolveWorldRegistry`) drives the travel items.
+  - Travel items are registered once (id Set), hidden for the current `worldPath`, and labeled with the explicit `realmType`.
+  - Portal validation runs on every world load via `validateWorldPortals` and only warns (console + transient message); it never blocks a world.
+  - Menu travel reuses the existing portal transition with a synthetic portal; driving blocks travel and an active inspection is ended first.
+- **Morning visual check:** open the Menu in Brooklyn, confirm travel rows with realm labels, go to Greenpoint and back, and check the console for portal warnings.
