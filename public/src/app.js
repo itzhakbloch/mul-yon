@@ -4,6 +4,7 @@ import { createWorldRenderer } from "./world-renderer.js";
 import { createCompanionUI } from "./companion-ui.js";
 import { createMenuRegistry } from "./ui-menu.js";
 import { createCarState, stepCarState } from "./car-controller.js";
+import { describeZoneResolution, resolveWorldZone } from "./zone-rules.js";
 import { clampStick } from "./semantic-input.js";
 import {
   beginLookPointer,
@@ -173,6 +174,14 @@ const menuRegistry = createMenuRegistry([
     actionId: "keep-cursor-free",
     order: 30,
     when: context => context.pointerLockAvailable
+  },
+  {
+    id: "zone-rules",
+    group: "world",
+    label: "Zone rules",
+    description: "Show the active zone and its rules.",
+    actionId: "show-zone-rules",
+    order: 40
   }
 ]);
 
@@ -204,6 +213,11 @@ function handleMenuItem(item) {
   else if (item.actionId === "keep-cursor-free") {
     shouldRelockOnClose = false;
     closeMenu();
+  } else if (item.actionId === "show-zone-rules") {
+    closeMenu({ restoreFocus: false, relock: false });
+    showInteractionMessage(
+      world?.currentZone ? describeZoneResolution(world.currentZone) : "No zone rules are active here."
+    );
   }
 }
 
@@ -388,6 +402,17 @@ function setInteractionPrompt(action) {
   interactionPrompt.hidden = false;
 }
 
+function getNearbyStorefront() {
+  if (!world?.storefrontSigns?.length) return null;
+  let nearest = null;
+  for (const sign of world.storefrontSigns) {
+    const distance = Math.hypot(camera.position[0] - sign.position[0], camera.position[2] - sign.position[2]);
+    if (distance > 2.4) continue;
+    if (!nearest || distance < nearest.distance) nearest = { ...sign, distance };
+  }
+  return nearest;
+}
+
 function getNearbyInteraction() {
   if (!world || !shell.classList.contains("is-playing") || !newspaperPanel.hidden || isMenuOpen() || companionUI.isOpen()) {
     return null;
@@ -402,16 +427,42 @@ function getNearbyInteraction() {
       return { id: "enter-car", label: "SIT IN THE CAR", keyHint: "E", onTrigger: enterCar };
     }
   }
-  if (!world.newspaper) return null;
-  const [standX, , standZ] = world.newspaper.position;
-  const distance = Math.hypot(camera.position[0] - standX, camera.position[2] - standZ);
-  if (distance > 3.2) return null;
-  return {
-    id: "newsstand-read",
-    label: "READ THE DAILY BULLETIN",
-    keyHint: "E",
-    onTrigger: openNewspaper
-  };
+  if (world.newspaper) {
+    const [standX, , standZ] = world.newspaper.position;
+    if (Math.hypot(camera.position[0] - standX, camera.position[2] - standZ) <= 3.2) {
+      return {
+        id: "newsstand-read",
+        label: "READ THE DAILY BULLETIN",
+        keyHint: "E",
+        onTrigger: openNewspaper
+      };
+    }
+  }
+  const storefront = getNearbyStorefront();
+  if (storefront) {
+    const status = world.storefrontStates?.[storefront.storefrontId];
+    const state = status?.state ?? "closed";
+    return {
+      id: `storefront-hours-${storefront.storefrontId}`,
+      label: `${storefront.name} · ${state.toUpperCase()}`,
+      keyHint: "E",
+      onTrigger: () =>
+        showInteractionMessage(`${storefront.name}: ${status?.reason ?? "Opening hours are unavailable."}`)
+    };
+  }
+  return null;
+}
+
+function updateZoneFeedback() {
+  if (!world?.data?.zones) return;
+  const resolution = resolveWorldZone(world.data.zones, { x: camera.position[0], z: camera.position[2] });
+  if (!resolution.ok) return;
+  const previous = world.currentZone;
+  world.currentZone = resolution;
+  if (!previous) return;
+  if (previous.zoneId !== resolution.zoneId || previous.zoneType !== resolution.zoneType) {
+    showInteractionMessage(describeZoneResolution(resolution));
+  }
 }
 
 function getDriverSeat(hero) {
@@ -816,6 +867,7 @@ function render(time) {
   updatePatrol(delta);
   renderer.renderFrame(world, camera, time);
   updateInteractionPrompt();
+  updateZoneFeedback();
   updateResumeLook();
   syncTouchControls();
   coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
