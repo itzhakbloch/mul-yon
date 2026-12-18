@@ -1,0 +1,129 @@
+# Mul-Yon Code 1 Queue (`660`–`669`)
+
+Active sequential 10-phase Rolling Backlog for **Code 1** (`SubQ Savant 1.4 Free` / Main Lane), starting on top of `overnight/652-659` (`2349bd7`).
+
+> **Scope & Lane Separation:**
+> - **Code 1 (this file + `README.md` § `Immediate next task` + `STATUS.json`):** Execute strictly **one phase at a time in numeric order (`660` → `669`)**.
+> - **Code 2 (`pillar/*` worktrees):** Tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md). **Do NOT touch** `../wt-moderation`, `public/src/pillars/moderation/`, `tests/pillar-moderation.test.mjs`, or any pillar `PROGRESS.md`.
+> - **Global invariants:** Static GitHub Pages relative paths only; PolyForm Noncommercial 1.0.0 compliant; zero third-party licensed dependencies or attribution additions; no raw PII/biometrics; no crypto/land speculation; preserve `real-world` / `era` / `fiction` realm separation; preserve Safe Zone vs Combat/PvP consent boundaries; keep `prop-inspector.js`'s pure `clampInspectRotation` contract untouched; defer major car cockpit / steering-wheel rework; keep `tests/world-placement.test.mjs` and all `tests/*.test.mjs` passing.
+
+---
+
+## Execution Order (Interleaved Visual & Logical)
+
+| Phase | Track | Title | Primary Target Files | Depends On |
+| --- | --- | --- | --- | --- |
+| **660** | Visual | Street-End Skyline & Horizon Backdrop | `public/src/street-backdrop.js`, `public/src/world-renderer.js`, `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`, `tests/street-backdrop.test.mjs` | `2349bd7` |
+| **661** | Logical | Local-Only Field Journal & Visited Landmarks Ledger | `public/src/field-journal.js`, `public/src/app.js`, `tests/field-journal.test.mjs` | `2349bd7` |
+| **662** | Visual | Building-Gap Alley Dressing | `public/src/alley-dressing.js`, `public/src/world-renderer.js`, `tests/alley-dressing.test.mjs`, `tests/world-placement.test.mjs` | `660` (renderer hygiene) |
+| **663** | Logical | Consent-Based Friendly Sparring Ring State Machine | `public/src/sparring-ring.js`, `public/src/app.js`, `tests/sparring-ring.test.mjs` | `zone-rules.js` |
+| **664** | Visual | Dusk & Night Lighting Pass | `public/src/night-lighting.js`, `public/src/world-renderer.js`, `tests/night-lighting.test.mjs` | `662` (renderer hygiene) |
+| **665** | Logical | Interactive Storefront Catalog & Menu Browser | `public/src/storefront-catalog.js`, `public/src/app.js`, `public/index.html`, `public/styles.css`, `tests/storefront-catalog.test.mjs` | `storefront-hours.js` |
+| **666** | Visual | In-World Zone & Portal Boundary Visuals | `public/src/zone-visuals.js`, `public/src/world-renderer.js`, `tests/zone-visuals.test.mjs`, `tests/world-placement.test.mjs` | `663`, `zone-rules.js` |
+| **667** | Logical | Ambient NPC Schedule & Period Greeting Module | `public/src/npc-greetings.js`, `public/src/app.js`, `tests/npc-greetings.test.mjs` | `patrol.js`, `storefront-hours.js` |
+| **668** | Visual | Street Micro-Life & World Personality | `public/src/world-renderer.js`, `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`, `tests/world-placement.test.mjs` | `666` (renderer hygiene) |
+| **669** | Logical | Playable Arcade Cabinet Loop (`arcade-snake.js` + `arcade-cabinets.js`) | `public/src/arcade-session.js`, `public/src/world-renderer.js`, `public/src/app.js`, `public/index.html`, `public/styles.css`, `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `tests/arcade-session.test.mjs` | `arcade-cabinets.js`, `arcade-snake.js` |
+
+---
+
+## Detailed Phase Specs
+
+### Phase 660 — Visual: Street-End Skyline & Horizon Backdrop
+- **Status:** `TODO`
+- **Target Files:** `public/src/street-backdrop.js` (new pure module), `public/src/world-renderer.js`, `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`, `tests/street-backdrop.test.mjs`
+- **Scope & Hygiene:** Keep layout/silhouette generation in pure `public/src/street-backdrop.js` (zero DOM/WebGL). Emit non-colliding distant Brooklyn silhouettes (brick blocks, rooftop water towers, elevated-rail/bridge truss for Atlantic Ave; waterfront pier/edge & water towers for Greenpoint) outside `movementBounds` (`|Z| > 48` or `|X| > 24`) so the open street dead-ends behind cars and portals close cleanly into the horizon fog.
+- **Acceptance Criteria:**
+  1. Both `atlantic-ave.json` and `greenpoint.json` declare distinct `backdrop` presets rendered from `street-backdrop.js`.
+  2. All backdrop geometry lies strictly outside `movementBounds` and adds zero colliders.
+  3. Distant silhouettes blend smoothly into `fogColor` / `skyHorizonColor` without z-fighting or clipped floating bases.
+- **Verification:** `node --check public/src/street-backdrop.js public/src/world-renderer.js; node --test tests/street-backdrop.test.mjs tests/world-placement.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 661 — Logical: Local-Only Field Journal & Visited Landmarks Ledger
+- **Status:** `TODO`
+- **Target Files:** `public/src/field-journal.js` (new pure module), `public/src/app.js`, `tests/field-journal.test.mjs`
+- **Scope & Hygiene:** Pure versioned JSON schema (`mulyon.field-journal.v1`) with forgiving parse/recovery, idempotent recording of visited worlds, walked-in homes/interiors, read newspapers, and inspected props, plus summary counts and JSON export/reset helpers. Zero backend, zero raw PII/biometrics. Wire `localStorage` persistence and a `"Field Journal"` entry in `ui-menu.js` (`#menu-panel`) inside `app.js`.
+- **Acceptance Criteria:**
+  1. Pure module validates/recovers malformed JSON and preserves immutability.
+  2. Entering a world, walking into an interior, opening a newspaper, or inspecting a prop records once idempotently.
+  3. Menu item displays journal counts and supports local reset/export without breaking desktop or mobile HUD.
+- **Verification:** `node --check public/src/field-journal.js public/src/app.js; node --test tests/field-journal.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 662 — Visual: Building-Gap Alley Dressing
+- **Status:** `TODO`
+- **Target Files:** `public/src/alley-dressing.js` (new pure module), `public/src/world-renderer.js`, `tests/alley-dressing.test.mjs`, `tests/world-placement.test.mjs`
+- **Scope & Hygiene:** Pure helper computes deterministic 2m building-gap alley props between adjacent buildings (`Z` gaps `[10,12]`, `[-2,0]`, `[-14,-12]`, `[-26,-24]`): low fence/gate at `|X| = 6.65`, brick side-return/fire-escape landings, and crates/dumpsters tucked behind `|X| >= 7.1`. Never intrudes onto sidewalks (`|X| <= 6.5`), doorways, or patrol paths.
+- **Acceptance Criteria:**
+  1. Every 2m gap between consecutive buildings in both worlds receives clean alley depth dressing.
+  2. Zero overlap with sidewalks (`|X| <= 6.5`), home doorways, static NPCs, or patrol obstacle boxes.
+  3. `tests/world-placement.test.mjs` passes with an explicit alley clearance assertion.
+- **Verification:** `node --check public/src/alley-dressing.js public/src/world-renderer.js; node --test tests/alley-dressing.test.mjs tests/world-placement.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 663 — Logical: Consent-Based Friendly Sparring Ring State Machine
+- **Status:** `TODO`
+- **Target Files:** `public/src/sparring-ring.js` (new pure module), `public/src/app.js`, `tests/sparring-ring.test.mjs`
+- **Scope & Hygiene:** Pure state machine integrated with `zone-rules.js` (`resolveWorldZone`, `evaluateCombatPermission`) for `back-lot-arena` and `riverfront-ring`: enter opt-in consent prompt (`#interaction-prompt`), active friendly bout timer/round state, Safe Zone exit auto-cancellation, explicit forfeit, and clean respawn to `zone.respawn`. Preserves Safe Zone vs Combat consent boundaries strictly; zero raw PII.
+- **Acceptance Criteria:**
+  1. Entering a combat ring never starts combat automatically; explicit opt-in is required.
+  2. Stepping out into a Safe Zone immediately cancels the active bout cleanly.
+  3. Forfeit or bout expiry moves/respawns the player safely to `zone.respawn` without getting stuck.
+- **Verification:** `node --check public/src/sparring-ring.js public/src/app.js; node --test tests/sparring-ring.test.mjs tests/zone-rules.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 664 — Visual: Dusk & Night Lighting Pass
+- **Status:** `TODO`
+- **Target Files:** `public/src/night-lighting.js` (new pure module), `public/src/world-renderer.js`, `tests/night-lighting.test.mjs`
+- **Scope & Hygiene:** Pure lighting curve helper (`nightAmount` → lamp halo/pool intensity, headlight/taillight glow, warm storefront dusk glow) wired into `world-renderer.js` without modifying car cockpit or steering wheel: soft ground light pools under streetlamps, subtle lamp halos, vehicle headlights/taillights + gentle forward road glow at night, and warmer dusk/night storefront window glow. Dispose any new buffer cleanly in `disposeWorldResources`.
+- **Acceptance Criteria:**
+  1. Daytime appearance remains crisp and clean (`nightAmount ≈ 0`).
+  2. Dusk/night (`nightAmount > 0.3`) smoothly brings up lamp ground pools, halos, car head/taillights, and warm storefront windows.
+  3. Portal transitions dispose all WebGL buffers cleanly with zero leaks.
+- **Verification:** `node --check public/src/night-lighting.js public/src/world-renderer.js; node --test tests/night-lighting.test.mjs tests/world-placement.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 665 — Logical: Interactive Storefront Catalog & Menu Browser
+- **Status:** `TODO`
+- **Target Files:** `public/src/storefront-catalog.js` (new pure module), `public/src/app.js`, `public/index.html`, `public/styles.css`, `tests/storefront-catalog.test.mjs`
+- **Scope & Hygiene:** Pure declarative period-appropriate read-only shop menus & window cards for Atlantic Ave & Greenpoint shops wired to `storefront-hours.js` (`resolveStorefrontAvailability`): pressing `E` at an open/closing-soon shop opens a clean read-only window menu card; closed shops show closed state + next opening time (`nextChange`). Strictly read-only (`era:1980s` realm), zero commerce/crypto/payments, zero `storefront.js` duplication.
+- **Acceptance Criteria:**
+  1. Open/closing-soon storefronts show period menu/catalog cards with `Escape`/close accessibility and focus return.
+  2. Closed storefronts clearly display closed status and next opening time from `storefront-hours.js`.
+  3. Zero payment/crypto flows and zero mobile horizontal overflow.
+- **Verification:** `node --check public/src/storefront-catalog.js public/src/app.js; node --test tests/storefront-catalog.test.mjs tests/storefront-hours.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 666 — Visual: In-World Zone & Portal Boundary Visuals
+- **Status:** `TODO`
+- **Target Files:** `public/src/zone-visuals.js` (new pure module), `public/src/world-renderer.js`, `tests/zone-visuals.test.mjs`, `tests/world-placement.test.mjs`
+- **Scope & Hygiene:** Pure helper derives painted curb/ground line segments, boundary signposts (`SAFE ZONE` vs `SPARRING RING`), and portal threshold chevron/pad geometry from `data.zones` and `data.portals`, avoiding doorways and patrol routes. Wire cleanly into `world-renderer.js` (`y = ASPHALT_TOP + 0.008` / `SIDEWALK_TOP + 0.006` to prevent z-fighting).
+- **Acceptance Criteria:**
+  1. Safe Promenade vs `back-lot-arena` / `riverfront-ring` (`Z = -36`) shows unmistakable painted threshold markings and period signage.
+  2. Portals display clear threshold floor cues in addition to their arch frames.
+  3. Zero z-fighting and `tests/world-placement.test.mjs` passes.
+- **Verification:** `node --check public/src/zone-visuals.js public/src/world-renderer.js; node --test tests/zone-visuals.test.mjs tests/world-placement.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 667 — Logical: Ambient NPC Schedule & Period Greeting Module
+- **Status:** `TODO`
+- **Target Files:** `public/src/npc-greetings.js` (new pure module), `public/src/app.js`, `tests/npc-greetings.test.mjs`
+- **Scope & Hygiene:** Pure deterministic, local, zero-PII greeting/bark generator extending `patrol.js` + `clockHourFromPhase` + `storefront-hours.js`: contextual 1984 Brooklyn lines based on time period (`morning` / `afternoon` / `evening` / `night`), NPC state (`walking` vs `resting` on bench vs static resident), and nearest storefront status. Wire lightweight `E` (`TALK`) prompt in `app.js` when facing a nearby resident within 2.4m.
+- **Acceptance Criteria:**
+  1. Same NPC + clock period + state produces deterministic, period-appropriate greetings with zero PII.
+  2. Resting patrol NPCs mention taking a bench break; walking NPCs reflect the street/time.
+  3. `TALK` prompt never overrides higher-priority car/door/inspect prompts awkwardly and clears cleanly on walk-away.
+- **Verification:** `node --check public/src/npc-greetings.js public/src/app.js; node --test tests/npc-greetings.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 668 — Visual: Street Micro-Life & World Personality
+- **Status:** `TODO`
+- **Target Files:** `public/src/world-renderer.js`, `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`, `tests/world-placement.test.mjs`
+- **Scope & Hygiene:** Differentiate Atlantic Ave vs Greenpoint visually: corner street-name blade signs (`Atlantic Ave` vs `Greenpoint Ave`), asphalt manhole covers & curb storm-drain grates, distinct storefront awning/trim details, and a lightweight static-buffer shader-animated drifting autumn leaves / paper scraps layer (`activeMotion` type `11`, zero per-frame allocations).
+- **Acceptance Criteria:**
+  1. Atlantic Ave and Greenpoint feel visually distinct at a glance via corner street blades, drain grates/manholes, and awning accents.
+  2. Subtle drifting autumn leaves animate in the vertex shader without per-frame JS buffer rebuilds.
+  3. All new poles/fixtures pass `tests/world-placement.test.mjs` with zero doorway/patrol/NPC clipping.
+- **Verification:** `node --check public/src/world-renderer.js; node --test tests/world-placement.test.mjs tests/*.test.mjs; git diff --check`
+
+### Phase 669 — Logical: Playable Arcade Cabinet Loop (`arcade-snake.js` + `arcade-cabinets.js`)
+- **Status:** `TODO`
+- **Target Files:** `public/src/arcade-session.js` (new pure module), `public/src/world-renderer.js`, `public/src/app.js`, `public/index.html`, `public/styles.css`, `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `tests/arcade-session.test.mjs`
+- **Scope & Hygiene:** Confirmed `arcade-cabinets.js` (641) and `arcade-snake.js` (642) exist as pure modules without live browser/cabinet wiring. Build pure `public/src/arcade-session.js` bridging cabinet token-cost/leaderboard recording (`arcade-cabinets.js`) with the deterministic Snake state machine (`arcade-snake.js`), add an `"arcade-cabinet"` furnishing mesh inside `marina-diner-interior` (opposite the jukebox, clear of walk paths), and wire a lightweight `#arcade-panel` overlay in `index.html`/`styles.css`/`app.js` with keyboard + touch D-pad controls, pause/restart, and `Escape` exit. Original trademark-free `"Grid Viper"` only; non-gambling local tokens.
+- **Acceptance Criteria:**
+  1. Player can walk into Marina Diner, approach the arcade cabinet, press `E` to launch `#arcade-panel`, play Snake with keyboard or touch controls, pause/restart, and record local high scores.
+  2. Exiting (`Escape`/button) cleanly restores interior movement and focus without pointer-lock or mobile HUD bugs.
+  3. Pure `arcade-session.js` passes deterministic tests alongside existing `arcade-cabinets.test.mjs` and `arcade-snake.test.mjs`.
+- **Verification:** `node --check public/src/arcade-session.js public/src/world-renderer.js public/src/app.js; node --test tests/arcade-session.test.mjs tests/arcade-cabinets.test.mjs tests/arcade-snake.test.mjs tests/world-placement.test.mjs tests/*.test.mjs; git diff --check`
