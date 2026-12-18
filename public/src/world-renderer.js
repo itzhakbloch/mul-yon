@@ -1,4 +1,5 @@
 import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates } from "./patrol.js";
+import { createProceduralTextureRegistry } from "./procedural-textures.js";
 
 const vertexShaderSource = `
   attribute vec3 a_position;
@@ -119,6 +120,51 @@ const facadeFragmentShaderSource = `
   }
 `;
 
+const materialVertexShaderSource = `
+  attribute vec3 a_position;
+  attribute vec2 a_uv;
+  attribute vec3 a_tint;
+  attribute float a_glow;
+  uniform mat4 u_viewProjection;
+  uniform vec3 u_cameraPosition;
+  uniform float u_daylight;
+  varying vec2 v_uv;
+  varying vec3 v_tint;
+  varying float v_glow;
+  varying float v_light;
+  varying float v_fog;
+  void main() {
+    gl_Position = u_viewProjection * vec4(a_position, 1.0);
+    v_uv = a_uv;
+    v_tint = a_tint;
+    v_glow = a_glow;
+    // Textured surfaces carry baked detail, so only a global daylight term is
+    // applied here; the per-face addBox shade is never multiplied in.
+    v_light = mix(0.34, 0.9, u_daylight);
+    v_fog = smoothstep(42.0, 105.0, distance(a_position, u_cameraPosition));
+  }
+`;
+
+const materialFragmentShaderSource = `
+  precision mediump float;
+  uniform sampler2D u_materialTexture;
+  uniform vec3 u_fogColor;
+  uniform float u_night;
+  varying vec2 v_uv;
+  varying vec3 v_tint;
+  varying float v_glow;
+  varying float v_light;
+  varying float v_fog;
+  void main() {
+    vec4 texel = texture2D(u_materialTexture, v_uv);
+    vec3 color = texel.rgb * v_tint * v_light;
+    // Lit windows glow softly at night; alpha is ignored so mipmap filtering
+    // can never bleed transparent black into the visible color.
+    color += texel.rgb * v_glow * u_night * 0.55;
+    gl_FragColor = vec4(mix(color, u_fogColor, v_fog), 1.0);
+  }
+`;
+
 const starVertexShaderSource = `
   attribute vec3 a_position;
   attribute vec3 a_starColor;
@@ -227,6 +273,7 @@ function addBuildingLabel(building, homes) {
 
 export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel }) {
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true });
+  const textureRegistry = createProceduralTextureRegistry();
   let smokeBuffer = null;
   let activeNormals = [];
   let activeAnimationData = [];
@@ -298,6 +345,19 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addBox(vertices, colors, { position, size, color });
   }
 
+  // Textured layers are interleaved [position(3), uv(2), tint(3), glow(1)].
+  function addTexturedQuad(layers, key, corners, tint = [1, 1, 1], glow = 0) {
+    let layer = layers.get(key);
+    if (!layer) {
+      layer = [];
+      layers.set(key, layer);
+    }
+    for (const index of [0, 1, 2, 0, 2, 3]) {
+      const corner = corners[index];
+      layer.push(corner[0], corner[1], corner[2], corner[3], corner[4], tint[0], tint[1], tint[2], glow);
+    }
+  }
+
   function addSphere(vertices, colors, center, radii, color, latitudeSteps = 10, longitudeSteps = 14) {
     const meshColor = color.map(channel => channel / 255);
     const point = (latitude, longitude) => [
@@ -367,10 +427,15 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
   }
 
-  function addWindow(vertices, colors, x, direction, y, z, trim, glass) {
+  function addWindow(vertices, colors, textured, x, direction, y, z, trim) {
     const face = x + direction * .1;
     const width = 1.05, height = 1.25, frame = .12;
-    addPart(vertices, colors, [face, y, z], [.08, height, width], glass);
+    addTexturedQuad(textured, "window-pane|cool", [
+      [face + direction * .045, y, z - width / 2, 0, 0],
+      [face + direction * .045, y, z + width / 2, 1, 0],
+      [face + direction * .045, y + height, z + width / 2, 1, 1],
+      [face + direction * .045, y + height, z - width / 2, 0, 1]
+    ], [1, 1, 1], .6);
     for (const side of [-1, 1]) {
       // Stagger vertical, horizontal, and center-mullion X thickness so frame bars never overlap coplanarly at corners.
       addPart(vertices, colors, [face + direction * .055, y - frame, z + side * (width / 2 + frame / 2)], [.13, height + frame * 2, frame], trim);
@@ -380,7 +445,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addPart(vertices, colors, [face + direction * .095, y, z], [.16, height, .055], trim);
   }
 
-  function addBuilding(vertices, colors, building) {
+  function addBuilding(vertices, colors, textured, building) {
     const [centerX, centerZ] = building.position;
     const [width, height, depth] = building.size;
     const direction = building.side === "left" ? 1 : -1;
@@ -392,7 +457,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const windowY = 4.25 + floor * 2.35;
       if (windowY > height - 1) continue;
       for (const offset of [-1, 0, 1]) {
-        addWindow(vertices, colors, facadeX, direction, windowY, centerZ + offset * 2.25, building.trim, building.window);
+        addWindow(vertices, colors, textured, facadeX, direction, windowY, centerZ + offset * 2.25, building.trim);
       }
       addPart(vertices, colors, [facadeX + direction * .095, 3.55 + floor * 2.35, centerZ], [.13, .12, depth - .3], building.trim);
     }
@@ -433,14 +498,33 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         }
       }
     } else {
-      addPart(vertices, colors, [facadeX + direction * .115, .7, centerZ + .75], [.12, 1.9, 2.0], building.window);
+      addTexturedQuad(textured, "window-pane|warm", [
+        [facadeX + direction * .115, .7, centerZ + .75 - 1, 0, 0],
+        [facadeX + direction * .115, .7, centerZ + .75 + 1, 1, 0],
+        [facadeX + direction * .115, .7 + 1.9, centerZ + .75 + 1, 1, 1],
+        [facadeX + direction * .115, .7 + 1.9, centerZ + .75 - 1, 0, 1]
+      ], [1, 1, 1], 1);
       addPart(vertices, colors, [facadeX + direction * .115, .7, centerZ - 1.05], [.12, 1.9, 1.0], [183, 142, 93]);
       addPart(vertices, colors, [facadeX + direction * .25, 2.76, centerZ], [.24, .72, depth * .76], building.signColor);
       addPart(vertices, colors, [facadeX + direction * .49, 2.72, centerZ + .65], [.82, .2, depth * .82], building.trim);
-      for (let stripe = 0; stripe < 10; stripe++) {
-        const z = centerZ - depth * .39 + stripe * depth * .087;
-        addPart(vertices, colors, [facadeX + direction * .51, 2.715, z], [.84, .22, .22],
-          stripe % 2 === 0 ? building.signColor : [226, 208, 168]);
+      {
+        const z0 = centerZ + .65 - depth * .41;
+        const z1 = centerZ + .65 + depth * .41;
+        const uSpan = (depth * .82) / 1.2;
+        const frontX = facadeX + direction * .902;
+        addTexturedQuad(textured, "wood-awning|striped", [
+          [frontX, 2.72, z0, 0, 0],
+          [frontX, 2.72, z1, uSpan, 0],
+          [frontX, 2.92, z1, uSpan, .4],
+          [frontX, 2.92, z0, 0, .4]
+        ]);
+        const innerX = facadeX + direction * .081;
+        addTexturedQuad(textured, "wood-awning|striped", [
+          [innerX, 2.719, z0, 0, 0],
+          [innerX, 2.719, z1, uSpan, 0],
+          [frontX, 2.719, z1, uSpan, .683],
+          [frontX, 2.719, z0, 0, .683]
+        ]);
       }
       if (building.type === "diner") {
         addPart(vertices, colors, [facadeX + direction * .54, 2.08, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
@@ -558,7 +642,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     activeMotion = [0, 0];
   }
 
-  function addStreetFurniture(vertices, colors, item) {
+  function addStreetFurniture(vertices, colors, textured, item) {
     const [x, y, z] = item.position;
     if (item.type === "lamp") {
       addCylinder(vertices, colors, [x, y, z], [x, y + 5.5, z], .075, [48, 49, 47]);
@@ -599,8 +683,21 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const woodLight = wood.map(channel => Math.min(255, channel + 18));
       const iron = item.ironColor || [47, 51, 50];
       addPart(vertices, colors, [x, y + .46, z], [.4, .075, 1.36], wood);
+      addTexturedQuad(textured, "wood-awning|planks", [
+        [x - .2, y + .536, z - .68, 0, 0],
+        [x - .2, y + .536, z + .68, 1.7, 0],
+        [x + .2, y + .536, z + .68, 1.7, .5],
+        [x + .2, y + .536, z - .68, 0, .5]
+      ]);
       addPart(vertices, colors, [x + facing * .17, y + .5, z], [.06, .02, 1.3], woodLight);
       addPart(vertices, colors, [x - facing * .19, y + .76, z], [.075, .48, 1.36], wood);
+      const backFaceX = x - facing * .19 + facing * .0385;
+      addTexturedQuad(textured, "wood-awning|planks", [
+        [backFaceX, y + .76, z - .68, 0, 0],
+        [backFaceX, y + .76, z + .68, 1.7, 0],
+        [backFaceX, y + 1.24, z + .68, 1.7, .6],
+        [backFaceX, y + 1.24, z - .68, 0, .6]
+      ]);
       addPart(vertices, colors, [x - facing * .155, y + .76, z], [.02, .4, 1.26], woodLight);
       for (const side of [-1, 1]) {
         const legZ = z + side * .55;
@@ -717,6 +814,38 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.generateMipmap(gl.TEXTURE_2D);
     return texture;
+  }
+
+  function uploadCanvasTexture(sourceCanvas) {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sourceCanvas);
+    // Recipes are power-of-two, so repeat wrapping and mipmaps are WebGL 1 safe.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    return texture;
+  }
+
+  function createMaterialLayers(layers) {
+    const textures = [];
+    const entries = [];
+    for (const [identity, vertices] of layers) {
+      if (!vertices.length) continue;
+      const [key, variant] = identity.split("|");
+      const source = textureRegistry.get(key, { variant });
+      const texture = uploadCanvasTexture(source.canvas);
+      textures.push(texture);
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
+      entries.push({ texture, buffer, vertexCount: vertices.length / 9 });
+    }
+    return { entries, textures };
   }
 
   function createFacadeGeometry(buildings) {
@@ -1228,6 +1357,36 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
   }
 
+  function renderMaterials(world, viewProjection, camera) {
+    const materials = world.materials;
+    if (!materials || !materials.entries.length) return;
+    gl.useProgram(world.materialProgram);
+    gl.uniformMatrix4fv(world.materialViewProjection, false, viewProjection);
+    gl.uniform3fv(world.materialCameraPosition, camera.position);
+    gl.uniform1f(world.materialDaylight, world.currentDaylight);
+    gl.uniform3fv(world.materialFogColor, world.currentFogColor);
+    gl.uniform1f(world.materialNight, world.nightAmount);
+    gl.uniform1i(world.materialTexture, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    for (const entry of materials.entries) {
+      gl.bindTexture(gl.TEXTURE_2D, entry.texture);
+      gl.bindBuffer(gl.ARRAY_BUFFER, entry.buffer);
+      gl.enableVertexAttribArray(world.materialPosition);
+      gl.vertexAttribPointer(world.materialPosition, 3, gl.FLOAT, false, 36, 0);
+      gl.enableVertexAttribArray(world.materialUv);
+      gl.vertexAttribPointer(world.materialUv, 2, gl.FLOAT, false, 36, 12);
+      gl.enableVertexAttribArray(world.materialTint);
+      gl.vertexAttribPointer(world.materialTint, 3, gl.FLOAT, false, 36, 20);
+      gl.enableVertexAttribArray(world.materialGlow);
+      gl.vertexAttribPointer(world.materialGlow, 1, gl.FLOAT, false, 36, 32);
+      gl.drawArrays(gl.TRIANGLES, 0, entry.vertexCount);
+    }
+    gl.disableVertexAttribArray(world.materialPosition);
+    gl.disableVertexAttribArray(world.materialUv);
+    gl.disableVertexAttribArray(world.materialTint);
+    gl.disableVertexAttribArray(world.materialGlow);
+  }
+
   function renderFacades(world, viewProjection, camera) {
     gl.useProgram(world.facadeProgram);
     gl.uniformMatrix4fv(world.facadeViewProjection, false, viewProjection);
@@ -1406,10 +1565,12 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     createWorldPrograms(name) {
       const program = createProgram();
       const facadeProgram = createProgram(facadeVertexShaderSource, facadeFragmentShaderSource);
+      const materialProgram = createProgram(materialVertexShaderSource, materialFragmentShaderSource);
       const starProgram = createProgram(starVertexShaderSource, starFragmentShaderSource);
       return {
         program,
         facadeProgram,
+        materialProgram,
         starProgram,
         name,
         lastSkyUpdate: -Infinity,
@@ -1437,6 +1598,16 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         facadeDaylight: gl.getUniformLocation(facadeProgram, "u_daylight"),
         facadeFogColor: gl.getUniformLocation(facadeProgram, "u_fogColor"),
         facadeBrickTexture: gl.getUniformLocation(facadeProgram, "u_brickTexture"),
+        materialPosition: gl.getAttribLocation(materialProgram, "a_position"),
+        materialUv: gl.getAttribLocation(materialProgram, "a_uv"),
+        materialTint: gl.getAttribLocation(materialProgram, "a_tint"),
+        materialGlow: gl.getAttribLocation(materialProgram, "a_glow"),
+        materialViewProjection: gl.getUniformLocation(materialProgram, "u_viewProjection"),
+        materialCameraPosition: gl.getUniformLocation(materialProgram, "u_cameraPosition"),
+        materialDaylight: gl.getUniformLocation(materialProgram, "u_daylight"),
+        materialFogColor: gl.getUniformLocation(materialProgram, "u_fogColor"),
+        materialNight: gl.getUniformLocation(materialProgram, "u_night"),
+        materialTexture: gl.getUniformLocation(materialProgram, "u_materialTexture"),
         starPosition: gl.getAttribLocation(starProgram, "a_position"),
         starColor: gl.getAttribLocation(starProgram, "a_starColor"),
         starSize: gl.getAttribLocation(starProgram, "a_starSize"),
@@ -1451,6 +1622,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const vertices = [];
       const colors = [];
       const normals = [];
+      const textured = new Map();
       activeAnimationData = [];
       activeMotion = [0, 0];
       activeNormals = normals;
@@ -1468,25 +1640,43 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const streetStart = street.centerZ - street.length / 2;
       const streetEnd = street.centerZ + street.length / 2;
       const roadHalf = street.width / 2;
-      addQuad(vertices, colors,
-        [-roadHalf, .02, streetStart], [-roadHalf, .02, streetEnd],
-        [roadHalf, .02, streetEnd], [roadHalf, .02, streetStart],
-        street.asphalt.map(channel => channel / 255));
+      const asphaltTile = 6;
+      addTexturedQuad(textured, "asphalt|plain", [
+        [-roadHalf, .02, streetStart, 0, 0],
+        [-roadHalf, .02, streetEnd, 0, street.length / asphaltTile],
+        [roadHalf, .02, streetEnd, street.width / asphaltTile, street.length / asphaltTile],
+        [roadHalf, .02, streetStart, street.width / asphaltTile, 0]
+      ]);
       for (const side of [-1, 1]) {
         const sidewalkX = side * (roadHalf + street.sidewalkWidth / 2);
         addPart(vertices, colors, [sidewalkX, 0, street.centerZ], [street.sidewalkWidth, .18, street.length], street.sidewalk);
         addPart(vertices, colors, [side * (roadHalf - .08), .08, street.centerZ], [.16, .2, street.length], street.curb);
+        addTexturedQuad(textured, "sidewalk|default", [
+          [sidewalkX - street.sidewalkWidth / 2, .181, streetStart, 0, 0],
+          [sidewalkX - street.sidewalkWidth / 2, .181, streetEnd, 0, street.length / 2.5],
+          [sidewalkX + street.sidewalkWidth / 2, .181, streetEnd, street.sidewalkWidth / 2.5, street.length / 2.5],
+          [sidewalkX + street.sidewalkWidth / 2, .181, streetStart, street.sidewalkWidth / 2.5, 0]
+        ]);
       }
-      for (let z = streetStart + 2; z < streetEnd; z += 7) {
-        addPart(vertices, colors, [0, .04, z], [.13, .015, 3.1], street.laneMarking);
-      }
-      for (let x = -roadHalf + .7; x <= roadHalf - .7; x += 1.05) {
-        addPart(vertices, colors, [x, .045, street.crosswalkAt], [.64, .018, .38], [218, 210, 190]);
-      }
+      // Center lane band uses the lane variant; the crosswalk band stays centered on street.crosswalkAt.
+      addTexturedQuad(textured, "asphalt|lane", [
+        [-.4, .03, streetStart, 0, 0],
+        [-.4, .03, streetEnd, 0, street.length / 8],
+        [.4, .03, streetEnd, 1, street.length / 8],
+        [.4, .03, streetStart, 1, 0]
+      ]);
+      const crosswalkDepth = 2.4;
+      const crosswalkStart = street.crosswalkAt - crosswalkDepth / 2;
+      addTexturedQuad(textured, "asphalt|crosswalk", [
+        [-roadHalf, .04, crosswalkStart, 0, 0],
+        [-roadHalf, .04, crosswalkStart + crosswalkDepth, 0, crosswalkDepth / 8],
+        [roadHalf, .04, crosswalkStart + crosswalkDepth, street.width / 8, crosswalkDepth / 8],
+        [roadHalf, .04, crosswalkStart, street.width / 8, 0]
+      ]);
 
       const colliders = [];
       for (const building of data.buildings) {
-        addBuilding(vertices, colors, building);
+        addBuilding(vertices, colors, textured, building);
         const [centerX, centerZ] = building.position;
         const [width, , depth] = building.size;
         const minX = centerX - width / 2, maxX = centerX + width / 2;
@@ -1523,7 +1713,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         bench: [.3, .74]
       };
       for (const item of data.streetFurniture) {
-        addStreetFurniture(vertices, colors, item);
+        addStreetFurniture(vertices, colors, textured, item);
         const footprint = furnitureFootprints[item.type];
         if (footprint) {
           const [x, , z] = item.position;
@@ -1536,6 +1726,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         colliders.push({ minX: x - 1.15, maxX: x + 1.15, minZ: z - 2.2, maxZ: z + 2.2 });
       }
 
+      world.materials = createMaterialLayers(textured);
       const worldVertexCount = vertices.length / 3;
       world.colliders = colliders;
       world.movementBounds = data.movementBounds;
@@ -1587,14 +1778,21 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         ...previousWorld.homes.map(home => home.scene.buffer)
       ];
       if (previousWorld.patrolBuffer) oldBuffers.push(previousWorld.patrolBuffer);
+      if (previousWorld.materials) {
+        for (const entry of previousWorld.materials.entries) oldBuffers.push(entry.buffer);
+      }
       const oldAttributes = new Set([
         currentWorld.position, currentWorld.normal, currentWorld.color, currentWorld.animation,
         currentWorld.facadePosition, currentWorld.facadeNormal, currentWorld.facadeUv, currentWorld.facadeTint,
+        currentWorld.materialPosition, currentWorld.materialUv, currentWorld.materialTint, currentWorld.materialGlow,
         currentWorld.starPosition, currentWorld.starColor, currentWorld.starSize, currentWorld.starPhase
       ]);
       for (const attribute of oldAttributes) gl.disableVertexAttribArray(attribute);
       for (const buffer of oldBuffers) gl.deleteBuffer(buffer);
       gl.deleteTexture(previousWorld.facades.texture);
+      if (previousWorld.materials) {
+        for (const texture of previousWorld.materials.textures) gl.deleteTexture(texture);
+      }
     },
 
     renderFrame(world, camera, time) {
@@ -1635,6 +1833,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       gl.drawArrays(gl.TRIANGLES, 0, world.activeScene.vertexCount);
 
       if (world.mode === "exterior") {
+        renderMaterials(world, viewProjection, camera);
         renderFacades(world, viewProjection, camera);
         if (world.nightAmount > .7) renderStars(world, time / 1000, viewProjection);
         renderSmoke(world, time / 1000);
