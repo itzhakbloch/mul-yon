@@ -69,7 +69,7 @@ Active sequential 10-phase Rolling Backlog for **Code 1** (`SubQ Savant 1.4 Free
 - **Verification:** `node --check public/src/sparring-ring.js public/src/app.js; node --test tests/sparring-ring.test.mjs tests/zone-rules.test.mjs tests/*.test.mjs; git diff --check`
 
 ### Phase 664 — Visual: Dusk & Night Lighting Pass
-- **Status:** `TODO`
+- **Status:** `DONE` (on `overnight/652-659`) — pure `public/src/night-lighting.js` defines the clamped `nightAmount` curve (lamp pool/halo, headlight, taillight, road-glow, and window-warmth intensities), the shared lamp-head position used by both the lamp mesh and its light pool, and a car-local → world transform that mirrors `renderHeroCar`'s `-hero.yaw`. `world-renderer.js` renders soft lamp ground pools, crossed lamp halos, hero headlight/taillight/forward road glow in a lightweight additive pass over a dynamic buffer (disposed in `disposeWorldResources`), and warms storefront window glow at night via `u_windowWarmth`; the cockpit/steering wheel are untouched. `tests/night-lighting.test.mjs` covers the curve, sidewalk/asphalt clearances, rotation math, determinism, and rejection paths.
 - **Target Files:** `public/src/night-lighting.js` (new pure module), `public/src/world-renderer.js`, `tests/night-lighting.test.mjs`
 - **Scope & Hygiene:** Pure lighting curve helper (`nightAmount` → lamp halo/pool intensity, headlight/taillight glow, warm storefront dusk glow) wired into `world-renderer.js` without modifying car cockpit or steering wheel: soft ground light pools under streetlamps, subtle lamp halos, vehicle headlights/taillights + gentle forward road glow at night, and warmer dusk/night storefront window glow. Dispose any new buffer cleanly in `disposeWorldResources`.
 - **Acceptance Criteria:**

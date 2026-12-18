@@ -4,6 +4,12 @@ import { resolveStorefrontAvailability } from "./storefront-hours.js";
 import { validatePropDocument } from "./prop-inspector.js";
 import { getStreetBackdropElements } from "./street-backdrop.js";
 import { ALLEY_MOUTH_X, getAlleyDressingElements } from "./alley-dressing.js";
+import {
+  getHeroCarLightElements,
+  getLampHeadPosition,
+  getNightLampElements,
+  getNightLighting
+} from "./night-lighting.js";
 
 // Supporting surfaces shared by street geometry, entity grounding, and tests.
 // The textured sidewalk overlay is drawn at y=0.188; the asphalt sits at 0.02.
@@ -254,6 +260,7 @@ const materialFragmentShaderSource = `
   uniform vec3 u_fogColor;
   uniform vec3 u_cameraPosition;
   uniform float u_night;
+  uniform float u_windowWarmth;
   varying vec2 v_uv;
   varying vec3 v_tint;
   varying float v_glow;
@@ -262,9 +269,10 @@ const materialFragmentShaderSource = `
   void main() {
     vec4 texel = texture2D(u_materialTexture, v_uv);
     vec3 color = texel.rgb * v_tint * v_light;
-    // Lit windows glow softly at night; alpha is ignored so mipmap filtering
-    // can never bleed transparent black into the visible color.
-    color += texel.rgb * v_glow * u_night * 0.55;
+    // Lit windows glow softly at night; the tint warms toward dusk so shop
+    // glass reads as lamplight instead of a flat bright panel.
+    vec3 glowTint = mix(texel.rgb, vec3(1.0, 0.82, 0.52), u_windowWarmth * 0.55);
+    color += glowTint * v_glow * u_night * 0.55;
     float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
     gl_FragColor = vec4(mix(color, u_fogColor, fog), 1.0);
   }
@@ -319,6 +327,32 @@ const inspectFragmentShaderSource = `
   varying float v_light;
   void main() {
     gl_FragColor = vec4(v_color.rgb * v_light, v_color.a);
+  }
+`;
+
+// Additive pass for dynamic night lights (lamp pools/halos, car lights).
+const nightVertexShaderSource = `
+  attribute vec3 a_position;
+  attribute vec4 a_color;
+  uniform mat4 u_viewProjection;
+  varying vec4 v_color;
+  varying vec3 v_worldPosition;
+  void main() {
+    gl_Position = u_viewProjection * vec4(a_position, 1.0);
+    v_color = a_color;
+    v_worldPosition = a_position;
+  }
+`;
+
+const nightFragmentShaderSource = `
+  precision mediump float;
+  varying vec4 v_color;
+  varying vec3 v_worldPosition;
+  uniform vec3 u_cameraPosition;
+  void main() {
+    float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
+    float fade = (1.0 - fog) * v_color.a;
+    gl_FragColor = vec4(v_color.rgb, fade);
   }
 `;
 
@@ -876,9 +910,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   function addStreetFurniture(vertices, colors, textured, item) {
     const [x, y, z] = item.position;
     if (item.type === "lamp") {
+      const [, headY, headZ] = getLampHeadPosition(item);
       addCylinder(vertices, colors, [x, y, z], [x, y + 5.5, z], .075, [48, 49, 47]);
-      addCylinder(vertices, colors, [x, 5.35, z], [x, 5.35, z - .9], .065, [48, 49, 47]);
-      addSphere(vertices, colors, [x, 5.05, z - .9], [.23, .2, .28], [255, 224, 157], 8, 12);
+      addCylinder(vertices, colors, [x, 5.35, z], [x, 5.35, headZ], .065, [48, 49, 47]);
+      addSphere(vertices, colors, [x, headY, headZ], [.23, .2, .28], [255, 224, 157], 8, 12);
     } else if (item.type === "hydrant") {
       addCylinder(vertices, colors, [x, y, z], [x, y + .78, z], .19, [173, 47, 38]);
       addCylinder(vertices, colors, [x, y + .12, z], [x, y + .25, z], .3, [191, 55, 42]);
@@ -1936,6 +1971,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.uniform1f(world.materialDaylight, world.currentDaylight);
     gl.uniform3fv(world.materialFogColor, world.currentFogColor);
     gl.uniform1f(world.materialNight, world.nightAmount);
+    gl.uniform1f(world.materialWindowWarmth, getNightLighting(world.nightAmount ?? 0).windowWarmth);
     gl.uniform1i(world.materialTexture, 0);
     gl.activeTexture(gl.TEXTURE0);
     for (const entry of materials.entries) {
@@ -1955,6 +1991,64 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.disableVertexAttribArray(world.materialUv);
     gl.disableVertexAttribArray(world.materialTint);
     gl.disableVertexAttribArray(world.materialGlow);
+  }
+
+  function renderNightLights(world, viewProjection, camera) {
+    if (!world.nightBuffer || !world.nightScratch) return;
+    const lighting = getNightLighting(world.nightAmount ?? 0);
+    if (lighting.lights <= 0.01) {
+      world.nightVertexCount = 0;
+      return;
+    }
+    const scratch = world.nightScratch;
+    let offset = 0;
+    const pushQuads = (quads, color, opacity) => {
+      for (const quad of quads) {
+        for (const index of [0, 1, 2, 0, 2, 3]) {
+          const point = quad[index];
+          if (offset + 7 > scratch.length) return;
+          scratch[offset++] = point[0];
+          scratch[offset++] = point[1];
+          scratch[offset++] = point[2];
+          scratch[offset++] = color[0] / 255;
+          scratch[offset++] = color[1] / 255;
+          scratch[offset++] = color[2] / 255;
+          scratch[offset++] = opacity;
+        }
+      }
+    };
+    const lampElements = getNightLampElements(world.streetLamps ?? [], lighting);
+    if (lampElements.ok) {
+      for (const element of lampElements.elements) pushQuads(element.quads, element.color, element.opacity);
+    }
+    if (world.heroCar) {
+      const carElements = getHeroCarLightElements(world.heroCar, lighting);
+      if (carElements.ok) {
+        for (const element of carElements.elements) pushQuads(element.quads, element.color, element.opacity);
+      }
+    }
+    if (!offset) {
+      world.nightVertexCount = 0;
+      return;
+    }
+    world.nightVertexCount = offset / 7;
+    gl.useProgram(world.nightProgram);
+    gl.uniformMatrix4fv(world.nightViewProjection, false, viewProjection);
+    gl.uniform3fv(world.nightCameraPosition, camera.position);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.nightBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, scratch.subarray(0, offset), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(world.nightPosition);
+    gl.vertexAttribPointer(world.nightPosition, 3, gl.FLOAT, false, 28, 0);
+    gl.enableVertexAttribArray(world.nightColor);
+    gl.vertexAttribPointer(world.nightColor, 4, gl.FLOAT, false, 28, 12);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES, 0, world.nightVertexCount);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disableVertexAttribArray(world.nightPosition);
+    gl.disableVertexAttribArray(world.nightColor);
   }
 
   function renderSky(world) {
@@ -2165,6 +2259,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const starProgram = createProgram(starVertexShaderSource, starFragmentShaderSource);
       const skyProgram = createProgram(skyVertexShaderSource, skyFragmentShaderSource);
       const inspectProgram = createProgram(inspectVertexShaderSource, inspectFragmentShaderSource);
+      const nightProgram = createProgram(nightVertexShaderSource, nightFragmentShaderSource);
       return {
         program,
         facadeProgram,
@@ -2172,6 +2267,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         starProgram,
         skyProgram,
         inspectProgram,
+        nightProgram,
         name,
         lastSkyUpdate: -Infinity,
         position: gl.getAttribLocation(program, "a_position"),
@@ -2207,7 +2303,12 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         materialDaylight: gl.getUniformLocation(materialProgram, "u_daylight"),
         materialFogColor: gl.getUniformLocation(materialProgram, "u_fogColor"),
         materialNight: gl.getUniformLocation(materialProgram, "u_night"),
+        materialWindowWarmth: gl.getUniformLocation(materialProgram, "u_windowWarmth"),
         materialTexture: gl.getUniformLocation(materialProgram, "u_materialTexture"),
+        nightPosition: gl.getAttribLocation(nightProgram, "a_position"),
+        nightColor: gl.getAttribLocation(nightProgram, "a_color"),
+        nightViewProjection: gl.getUniformLocation(nightProgram, "u_viewProjection"),
+        nightCameraPosition: gl.getUniformLocation(nightProgram, "u_cameraPosition"),
         skyPosition: gl.getAttribLocation(skyProgram, "a_position"),
         skyTopColorUniform: gl.getUniformLocation(skyProgram, "u_topColor"),
         skyHorizonColorUniform: gl.getUniformLocation(skyProgram, "u_horizonColor"),
@@ -2461,6 +2562,12 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       }
       world.storefrontSignBuffer = gl.createBuffer();
       world.storefrontSignVertexCount = 0;
+      world.streetLamps = (data.streetFurniture || [])
+        .filter(item => item.type === "lamp")
+        .map(item => ({ position: [...item.position] }));
+      world.nightBuffer = gl.createBuffer();
+      world.nightScratch = new Float32Array(4096);
+      world.nightVertexCount = 0;
       world.inspectProps = [];
       const inspectDocument = data.inspectableProps;
       if (inspectDocument) {
@@ -2509,6 +2616,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (previousWorld.cockpit) oldBuffers.push(previousWorld.cockpit.buffer);
       if (previousWorld.steeringWheel) oldBuffers.push(previousWorld.steeringWheel.buffer);
       if (previousWorld.storefrontSignBuffer) oldBuffers.push(previousWorld.storefrontSignBuffer);
+      if (previousWorld.nightBuffer) oldBuffers.push(previousWorld.nightBuffer);
       if (previousWorld.inspectProps) {
         for (const entry of previousWorld.inspectProps) oldBuffers.push(entry.buffer);
       }
@@ -2580,6 +2688,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         renderInspectView(world, viewProjection, camera);
         renderMaterials(world, viewProjection, camera);
         renderFacades(world, viewProjection, camera);
+        renderNightLights(world, viewProjection, camera);
         if (world.nightAmount > .7) renderStars(world, time / 1000, viewProjection);
         renderSmoke(world, time / 1000);
         renderPatrol(world, viewProjection, camera, time / 1000);
