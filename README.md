@@ -175,20 +175,58 @@ This is an architectural direction, not a claim that the prototype currently sha
 3. World definitions describe the spawn, movement bounds, street, buildings, walk-in interiors, people, vehicles, furniture, lighting cycle, and portals. Interior definitions can customize doorway width, floor pattern, partitions, wall art, and furnishings.
 4. The client owns movement, collision checks, scene transitions, labels, and rendering. Per-vertex animation metadata and a time uniform drive subtle NPC, foliage, and dog motion in the world shader without rebuilding static meshes. Storefront labels are filtered by distance and view, then prioritized by proximity to avoid screen overlap. Future clients should own local presentation and nearby simulation; central services must validate shared economy and ownership changes. Exterior labels and unrelated interaction hints are hidden while inside. World content belongs in data wherever practical; reusable rendering and interaction behavior belongs in JavaScript modules.
 5. The companion panel loads the validated persona catalog and uses the deterministic offline adapter in `public/src/companion.js`. `public/src/companion-context.js` converts a plain snapshot of the active world, player position, active interior, and shared clock phase/daylight into normalized place, nearby, landmark, gateway, and time context; it has no DOM or storage dependencies, and the panel never reads world UI. Personas may declare optional orientation templates (`{name}`, `{side}`, `{world}`, `{label}` only) and per-period time small talk, with safe fallbacks when older persona definitions omit them. Persona selection and per-companion exchanges are stored under the versioned `mulyon.companion.store.v1` local-storage key, with inspect, edit, single-entry delete, reset, export, and import controls. Imports accept only the versioned `mulyon.companion-memory` JSON format for the currently selected companion, show a merge-or-replace preview with counts, and leave memory untouched until confirmed. Long conversations show the latest 10 entries by default with a "Show earlier" page control, and storage events synchronize selection and memory across open tabs. If local storage cannot be read or written (including quota exhaustion), the panel shows a persistent alert, reports that changes are kept for this tab only, and commits the in-memory state on the next successful save. The panel is available from the welcome screen and during play; opening it while playing releases pointer lock without dropping the player back to the welcome screen. Accessibility preferences live under `mulyon.companion.accessibility.v1` and are normalized by the pure `public/src/companion-accessibility.js` module: reduced motion disables panel/shell transitions and reply reveal, text size scales companion text across compact/standard/large, and caption speed reveals companion replies progressively at instant/fast/normal/slow rates while keeping the full reply immediately available to screen readers. The panel returns focus to its opener on close, uses a persistent polite live region for open/close, persona, setting, and cross-tab announcements, supports arrow/Home/End focus movement with roving tabindex in the roster, moves focus to the import confirm control when a preview opens, and resets malformed or future preference versions to safe defaults. `public/src/companion-proposals.js` defines declarative inventory, purchase, and schedule proposals (`proposal:inventory`, `proposal:purchase`, and `proposal:schedule` are confirmation-required tools and cannot be default tools), a versioned local practice ledger with safe default fallbacks, preview summaries and consequences, confirmation/cancellation/expiry states, and a `confirmCompanionProposal` step that requires an explicit `{ confirmed: true, proposalId, kind }` confirmation plus a validator returning an approved independent ledger copy that must match recomputed invariants before anything changes. Preview cards show pending status, exact token/inventory/schedule consequences, and block confirmation when validation rejects (for example insufficient tokens or schedule conflicts); replaying a resolved proposal is rejected, source ledger/proposal objects remain unmodified on success and failure, and audit text is appended to companion memory as a "Note" entry. The practice ledger persists under `mulyon.companion.ledger.v1`, synchronizes across tabs, resets on storage clear, and never represents shared-world economy state.
-6. Browser controls currently use WASD, mouse/drag look, and Shift for faster movement, plus `E` to read the newspaper near its stand and `C` to toggle the companion panel. Future platform adapters will map desktop, touch, gamepad, and XR inputs to the same semantic actions.
+6. Browser controls use WASD or arrow keys to move, Shift to move faster, and mouse look under pointer lock (or click-drag look when pointer lock is unavailable). `E` triggers the contextual interaction prompt, `C` toggles the companion panel, `M` toggles the menu drawer, `H` hides or shows the top and bottom HUD, and `Escape` closes the active panel or leaves the world. On touch/coarse-pointer devices only, the shell adds a left movement joystick (push to the edge to sprint), a right look joystick, the tappable `#interaction-prompt`, and the compact `#menu-button`; desktop keeps the pointer-lock/`#resume-look-button` flow and shows no touch HUD. Future platform adapters will map desktop, touch, gamepad, and XR inputs to the same semantic actions.
 
 ### Project layout
 
 ```text
 .
+├── .gitignore
+├── AGENTS.md                     # Persistent agent/contributor rules
+├── ARCHITECTURE.md               # Repo map, subsystem contracts, milestones, next tasks
+├── CLA.md                        # Contributor license agreement (draft template)
+├── CONTRIBUTING.md               # Contribution workflow and legal notes
+├── LICENSE                       # PolyForm Noncommercial 1.0.0
+├── PROMPTS.md                    # Session/prompt notes
 ├── README.md                     # Vision, architecture, onboarding, living roadmap
 ├── STATUS.json                   # Machine-readable project state and next task
+├── THIRD_PARTY_LICENSES.md        # Third-party license register
 ├── server.js                     # Node.js static HTTP and MCP-compatible server
+├── .github/
+│   ├── PULL_REQUEST_TEMPLATE.md
+│   └── workflows/
+│       └── main.yml
 ├── tests/
-│   └── companion.test.mjs        # Persona validation, offline adapter, and memory-store tests
+│   ├── account-store.test.mjs
+│   ├── arcade-cabinets.test.mjs
+│   ├── arcade-snake.test.mjs
+│   ├── avatar-builder.test.mjs
+│   ├── companion.test.mjs
+│   ├── door-transitions.test.mjs
+│   ├── iris-verifier.test.mjs
+│   ├── map-provider.test.mjs
+│   ├── media-localization.test.mjs
+│   ├── media-preferences.test.mjs
+│   ├── mobile-controls.test.mjs
+│   ├── pillar-education.test.mjs
+│   ├── pillar-home-editor.test.mjs
+│   ├── pillar-moderation.test.mjs
+│   ├── procedural-textures.test.mjs
+│   ├── prop-inspector.test.mjs
+│   ├── sample-fixtures.test.mjs
+│   ├── semantic-input.test.mjs
+│   ├── spatial-descriptions.test.mjs
+│   ├── storefront-hours.test.mjs
+│   ├── storefront-shipping.test.mjs
+│   ├── storefront.test.mjs
+│   ├── ui-menu.test.mjs
+│   ├── world-interactions.test.mjs
+│   ├── world-registry.test.mjs
+│   └── zone-rules.test.mjs
 └── public/
     ├── index.html                # Browser shell, HUD, controls, dialogs
     ├── styles.css                # Interface and overlays
+    ├── texture-preview.html      # Standalone procedural-texture preview page
     ├── companions/
     │   └── personas.json         # Versioned original companion persona catalog
     ├── media/
@@ -202,8 +240,9 @@ This is an architectural direction, not a claim that the prototype currently sha
     │       ├── theater-original-en-us.json    # Original en-US theater clip track
     │       └── theater-regional-he-il.json    # Hebrew/Israel regional adaptation track for the theater clip
     ├── src/
-    │   ├── app.js                # Lean orchestrator: state init, input/movement, portals, loop wiring
+    │   ├── app.js                # Lean orchestrator: startup, input, movement, portals, loop wiring
     │   ├── world-renderer.js     # WebGL 1 shaders, textures, mesh builders, buffers, lighting, labels
+    │   ├── procedural-textures.js # DOM-free procedural Canvas texture recipes and cache registry
     │   ├── companion-ui.js       # Companion panel DOM, chat/memory/import-export, a11y, proposals UI
     │   ├── companion.js          # Platform-neutral persona validation, adapter, memory, hints
     │   ├── companion-context.js  # DOM-free world snapshot to nearby/landmark/clock context
@@ -217,11 +256,53 @@ This is an architectural direction, not a claim that the prototype currently sha
     │   ├── media-captions.js     # DOM-free RTL/BiDi-safe caption rendering adapter
     │   ├── media-speech.js       # Opt-in local speech preview for dubbing cues
     │   ├── media-session.js      # DOM-free playback/caption/speech session orchestrator
+    │   ├── media-preferences.js  # Viewer preferences and bounded adaptation-disclosure formatting
     │   ├── iris-verifier.js      # DOM-free mock IrisHash verifier and duplicate-guard registry
     │   ├── avatar-builder.js     # DOM-free expressive avatar schema and validator
+    │   ├── account-store.js      # DOM-free profile/session store linked to IrisHash and avatars
+    │   ├── storefront.js         # DOM-free phygital storefront catalog and order-proposal bridge
+    │   ├── storefront-shipping.js # DOM-free shipping policy and delivery-window quotes
+    │   ├── storefront-hours.js   # DOM-free opening-hours and time-zone availability evaluator
+    │   ├── sample-fixtures.js    # Detached sample storefront and avatar fixtures
+    │   ├── map-provider.js       # DOM-free pluggable map-provider contract and tile math
+    │   ├── spatial-descriptions.js # Bilingual LTR/RTL screen-reader spatial descriptions
+    │   ├── world-interactions.js # World-to-storefront/theater proximity router
+    │   ├── world-registry.js     # DOM-free registry, manifest, and portal validation
+    │   ├── zone-rules.js         # Safe/combat zone evaluator and arena consent rules
+    │   ├── arcade-cabinets.js    # Arcade cabinet registry and local high-score/token store
+    │   ├── arcade-snake.js       # Deterministic Snake mini-game state machine
+    │   ├── prop-inspector.js     # Inspectable prop/shelf metadata and rotation limits
+    │   ├── semantic-input.js     # Keyboard/touch/gamepad/XR bindings and deadzone resolution
+    │   ├── mobile-controls.js    # Multi-touch joystick/look pointer state
+    │   ├── ui-menu.js            # Modular menu registry and drawer rendering contract
+    │   ├── door-transitions.js   # Door/portal pose and transition guards
     │   ├── patrol.js             # Platform-agnostic patrol NPC simulation and obstacle steering
-    │   ├── core/                 # Shared engine primitives (scaffold)
-    │   └── pillars/              # Self-contained plugin pillars (scaffold)
+    │   ├── core/                 # Shared engine primitives (.gitkeep scaffold)
+    │   └── pillars/
+    │       ├── QUEUE.md
+    │       ├── education/
+    │       │   ├── pillar.json
+    │       │   ├── schema.js
+    │       │   ├── engine.js
+    │       │   ├── index.js
+    │       │   ├── locale.js
+    │       │   ├── shared.js
+    │       │   ├── socratic.js
+    │       │   └── PROGRESS.md
+    │       ├── home-editor/
+    │       │   ├── pillar.json
+    │       │   ├── schema.js
+    │       │   ├── engine.js
+    │       │   ├── index.js
+    │       │   ├── locale.js
+    │       │   └── PROGRESS.md
+    │       └── moderation/
+    │           ├── pillar.json
+    │           ├── schema.js
+    │           ├── engine.js
+    │           ├── index.js
+    │           ├── locale.js
+    │           └── PROGRESS.md
     └── worlds/
         ├── registry.json         # Sharded root index + backward-compatible aliases
         ├── real-world/           # <country>/<city>/<district>/<street>.json (scaffold)
@@ -276,28 +357,21 @@ Open the printed local URL in a browser. Check server readiness at `/health`. To
 ### Validate changes
 
 ```powershell
-node --check public\src\patrol.js
-node --check public\src\companion.js
-node --check public\src\companion-context.js
-node --check public\src\companion-accessibility.js
-node --check public\src\companion-proposals.js
-node --check public\src\media-rights.js
-node --check public\src\media-tracks.js
-node --check public\src\media-adaptation-policy.js
-node --check public\src\media-locale.js
-node --check public\src\media-timeline.js
-node --check public\src\media-captions.js
-node --check public\src\media-speech.js
-node --check public\src\world-renderer.js
-node --check public\src\companion-ui.js
-node --check public\src\app.js
+Get-ChildItem public\src -Recurse -Filter *.js | ForEach-Object {
+  node --check $_.FullName
+  if ($LASTEXITCODE -ne 0) { throw "Syntax error: $($_.FullName)" }
+}
+node --check server.js
 node --test tests/*.test.mjs
-node -e "for (const p of ['STATUS.json','public/companions/personas.json','public/worlds/registry.json','public/worlds/era/1980s/manifest.json','public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json','public/worlds/era/1980s/nyc/brooklyn/greenpoint.json','public/media/rights/brooklyn-corner-rights.json','public/media/rights/theater-corner-rights.json','public/media/tracks/corner-lights-original-en-us.json','public/media/tracks/corner-lights-regional-he-il.json','public/media/tracks/corner-lights-regional-es-mx.json','public/media/tracks/theater-original-en-us.json','public/media/tracks/theater-regional-he-il.json']) JSON.parse(require('fs').readFileSync(p,'utf8')); console.log('JSON OK')"
+Get-ChildItem -Recurse -Filter *.json | Where-Object { $_.FullName -notmatch '\\node_modules\\' } | ForEach-Object {
+  node -e "JSON.parse(require('fs').readFileSync(process.argv[1],'utf8'))" $_.FullName
+  if ($LASTEXITCODE -ne 0) { throw "Invalid JSON: $($_.FullName)" }
+}
 git diff --check
 curl.exe -fsS http://127.0.0.1:3456/health
 ```
 
-The JSON command should be adjusted when world files are added or removed. Focused Node tests cover the companion modules (`tests/companion.test.mjs`), including persona validation, optional orientation/time vocabulary and template-token rejection, deterministic offline replies, versioned memory parsing/capping/reset, entry edit/delete validation, export/import validation, preview, merge/replace, deduplication, and isolation, future-version and partial-corruption recovery, transcript windowing, shared-clock/period helpers, context adaptation for real world JSON snapshots, orientation hints for all six Mulyon storefronts and all three brownstone interiors, walk-in/exit coverage, legacy-context compatibility, accessibility preference defaults/version resets/serialization/updates, caption-reveal timing helpers, proposal permission checks and request/ledger/proposal validation, preview consequences, confirmation mismatch/missing-validator/expired/replay rejection, validator error and invariant-violation treatment (including attempts to mint tokens, mutate inputs, or return invalid ledgers), inventory stack limits, purchase token spending, schedule conflicts and slot updates, cancellation audit text, and practice-ledger summary formatting. Focused Node tests for the media-localization schemas (`tests/media-localization.test.mjs`) cover rights-manifest validation and default-deny evaluation (missing/invalid manifests, pending/denied/revoked consent, locale and adaptation-kind scoping, opt-in/revocation consistency, case-insensitive duplicate locales), detached parsing, serialization rejection, and cue-point track validation (timing, ordering, overlaps, duration/cue/tag/size bounds, unknown fields, cultural-reference tags, subtitle/dubbing text rules, original/regional source rules, and immutability), per-cue adaptation policy validation (adaptable reference kinds/ids/rationales, cue-tag cross-checks, protected fact/name separation, defaults, bounds, default-deny adaptation evaluation, backward compatibility when policy is absent), and the original `public/media/` fixtures (manifest approval, locale/adaptation scoping, original/regional linking, identical cue ids/timings/subtitles/dubbing synchronization, preserved protected facts/names, and policy-allowed tag changes including the en-US Christmas → he-IL Hanukkah and es-MX Las Posadas adaptations, plus the original-in-world theater clip (`en-US`) with a `he-IL` regional adaptation. These pure-module checks do not replace browser checks when UI or playback is added. Also open the world in a browser and test the behavior itself: start the experience, open the companion panel with `C` and the `COMPANION` button, select each persona, send typed and suggested messages, ask "What time is it?" twice to confirm the clock advances, ask "Where is the diner?" and other landmark names to confirm nearby/landmark facts, walk into a storefront and ask "Where am I?" and "How do I leave?" to confirm interior and return-exit hints, walk back out to confirm exterior context returns, edit and cancel-edit a memory entry, reject an empty edit, delete one entry with confirmation and cancel, export memory to a downloaded JSON file, import invalid, wrong-persona, and valid exports to see rejected and merge/replace previews without premature mutation, reload to confirm the selected persona and memory restore, reset one persona's memory without affecting another, verify long transcripts show the latest 10 entries and "Show earlier" reveals prior pages with counts, confirm storage events update the panel from another tab's saved state (including clear), simulate quota/unavailable saves and verify the persistent alert plus recovery on the next save, reload with storage reads blocked to confirm the panel alert and unaffected world boot, verify `Escape` closes the panel and returns focus to its opener, confirm the screen-reader live region announces open/close/persona/setting/cross-tab updates, navigate the roster with arrow/Home/End and select with Enter, change text size and confirm computed text scale plus mobile fit with large text, toggle reduced motion and confirm transitions stop, choose slow/fast caption speed and confirm replies reveal progressively while keeping full text available to assistive tech, reload to confirm accessibility preferences and selection restore, create inventory/purchase/schedule proposals and verify previews and focus handoff, confirm that previews and invalid requests leave the practice ledger unchanged, confirm a purchase and verify token/inventory changes plus the Note audit entry, check that unaffordable or conflicting proposals cannot be confirmed and cancellation leaves the ledger unchanged, reload to confirm ledger and audit notes persist, switch personas to confirm pending previews clear, sync the ledger from another tab and reset with storage clear, verify typed input does not trigger shortcuts or movement, and check the panel, proposal form/preview, import preview, and transcript controls at narrow widths. In the world, observe NPC idle motion, tree sway, and the dog's tail, confirm nearby storefront labels appear without overlap while distant signs stay hidden, confirm street benches render with solid colliders and patrolling residents approach their assigned bench slot during the midday rest window, rest facing the street, then resume their route, enter a brownstone, Marina Diner, Empire Barber Shop, Needle & Groove Records, Bright Day Laundromat, Corner Pharmacy, and Rosa's Family Grocer by walking, move around their interiors, walk back out, and cross both directions through every portal. Confirm the animal collision boundary, interior/exterior labels and hints, day/night, stars, collisions, and WebGL errors after transitions. Do not report a browser behavior as verified from syntax checks alone.
+The recursive `node --check` and JSON commands cover every committed JS module and JSON data file, so no per-file list needs updating when files are added or removed. Focused Node tests cover the companion modules (`tests/companion.test.mjs`), including persona validation, optional orientation/time vocabulary and template-token rejection, deterministic offline replies, versioned memory parsing/capping/reset, entry edit/delete validation, export/import validation, preview, merge/replace, deduplication, and isolation, future-version and partial-corruption recovery, transcript windowing, shared-clock/period helpers, context adaptation for real world JSON snapshots, orientation hints for all six Mulyon storefronts and all three brownstone interiors, walk-in/exit coverage, legacy-context compatibility, accessibility preference defaults/version resets/serialization/updates, caption-reveal timing helpers, proposal permission checks and request/ledger/proposal validation, preview consequences, confirmation mismatch/missing-validator/expired/replay rejection, validator error and invariant-violation treatment (including attempts to mint tokens, mutate inputs, or return invalid ledgers), inventory stack limits, purchase token spending, schedule conflicts and slot updates, cancellation audit text, and practice-ledger summary formatting. Focused Node tests for the media-localization schemas (`tests/media-localization.test.mjs`) cover rights-manifest validation and default-deny evaluation (missing/invalid manifests, pending/denied/revoked consent, locale and adaptation-kind scoping, opt-in/revocation consistency, case-insensitive duplicate locales), detached parsing, serialization rejection, and cue-point track validation (timing, ordering, overlaps, duration/cue/tag/size bounds, unknown fields, cultural-reference tags, subtitle/dubbing text rules, original/regional source rules, and immutability), per-cue adaptation policy validation (adaptable reference kinds/ids/rationales, cue-tag cross-checks, protected fact/name separation, defaults, bounds, default-deny adaptation evaluation, backward compatibility when policy is absent), and the original `public/media/` fixtures (manifest approval, locale/adaptation scoping, original/regional linking, identical cue ids/timings/subtitles/dubbing synchronization, preserved protected facts/names, and policy-allowed tag changes including the en-US Christmas → he-IL Hanukkah and es-MX Las Posadas adaptations, plus the original-in-world theater clip (`en-US`) with a `he-IL` regional adaptation. These pure-module checks do not replace browser checks when UI or playback is added. Also open the world in a browser and test the behavior itself: start the experience, open the companion panel with `C` and the `COMPANION` button, select each persona, send typed and suggested messages, ask "What time is it?" twice to confirm the clock advances, ask "Where is the diner?" and other landmark names to confirm nearby/landmark facts, walk into a storefront and ask "Where am I?" and "How do I leave?" to confirm interior and return-exit hints, walk back out to confirm exterior context returns, edit and cancel-edit a memory entry, reject an empty edit, delete one entry with confirmation and cancel, export memory to a downloaded JSON file, import invalid, wrong-persona, and valid exports to see rejected and merge/replace previews without premature mutation, reload to confirm the selected persona and memory restore, reset one persona's memory without affecting another, verify long transcripts show the latest 10 entries and "Show earlier" reveals prior pages with counts, confirm storage events update the panel from another tab's saved state (including clear), simulate quota/unavailable saves and verify the persistent alert plus recovery on the next save, reload with storage reads blocked to confirm the panel alert and unaffected world boot, verify `Escape` closes the panel and returns focus to its opener, confirm the screen-reader live region announces open/close/persona/setting/cross-tab updates, navigate the roster with arrow/Home/End and select with Enter, change text size and confirm computed text scale plus mobile fit with large text, toggle reduced motion and confirm transitions stop, choose slow/fast caption speed and confirm replies reveal progressively while keeping full text available to assistive tech, reload to confirm accessibility preferences and selection restore, create inventory/purchase/schedule proposals and verify previews and focus handoff, confirm that previews and invalid requests leave the practice ledger unchanged, confirm a purchase and verify token/inventory changes plus the Note audit entry, check that unaffordable or conflicting proposals cannot be confirmed and cancellation leaves the ledger unchanged, reload to confirm ledger and audit notes persist, switch personas to confirm pending previews clear, sync the ledger from another tab and reset with storage clear, verify typed input does not trigger shortcuts or movement, and check the panel, proposal form/preview, import preview, and transcript controls at narrow widths. In the world, observe NPC idle motion, tree sway, and the dog's tail, confirm nearby storefront labels appear without overlap while distant signs stay hidden, confirm street benches render with solid colliders and patrolling residents approach their assigned bench slot during the midday rest window, rest facing the street, then resume their route, enter a brownstone, Marina Diner, Empire Barber Shop, Needle & Groove Records, Bright Day Laundromat, Corner Pharmacy, and Rosa's Family Grocer by walking, move around their interiors, walk back out, and cross both directions through every portal. Confirm the animal collision boundary, interior/exterior labels and hints, day/night, stars, collisions, and WebGL errors after transitions. Do not report a browser behavior as verified from syntax checks alone.
 
 ### Mandatory endless contribution loop
 
