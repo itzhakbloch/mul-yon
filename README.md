@@ -1160,7 +1160,7 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-Execute **Phase 665 — Interactive Storefront Catalog & Menu Browser** (sixth item in the Rolling 10-Phase Backlog `660`–`669` tracked in [`QUEUE.md`](./QUEUE.md); follow `AGENTS.md` §5/§7 strictly one phase at a time in numeric order).
+Execute **Phase 666 — In-World Zone & Portal Boundary Visuals** (seventh item in the Rolling 10-Phase Backlog `660`–`669` tracked in [`QUEUE.md`](./QUEUE.md); follow `AGENTS.md` §5/§7 strictly one phase at a time in numeric order).
 
 ### Rolling 10-Phase Backlog (Phases 660–669)
 
@@ -1171,7 +1171,7 @@ Previous backlog **650–659** is `DONE` on `overnight/652-659` (`2349bd7`). Det
 3. **Phase 662 (DONE · Visual) — Building-Gap Alley Dressing:** `public/src/alley-dressing.js` + `public/src/world-renderer.js` + `tests/alley-dressing.test.mjs` + `tests/world-placement.test.mjs`.
 4. **Phase 663 (DONE · Logical) — Consent-Based Friendly Sparring Ring State Machine:** `public/src/sparring-ring.js` + `public/src/app.js` + `tests/sparring-ring.test.mjs`.
 5. **Phase 664 (DONE · Visual) — Dusk & Night Lighting Pass:** `public/src/night-lighting.js` + `public/src/world-renderer.js` + `tests/night-lighting.test.mjs`.
-6. **Phase 665 (TODO · Logical) — Interactive Storefront Catalog & Menu Browser:** `public/src/storefront-catalog.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `tests/storefront-catalog.test.mjs`.
+6. **Phase 665 (DONE · Logical) — Interactive Storefront Catalog & Menu Browser:** `public/src/storefront-catalog.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `tests/storefront-catalog.test.mjs`.
 7. **Phase 666 (TODO · Visual) — In-World Zone & Portal Boundary Visuals:** `public/src/zone-visuals.js` + `public/src/world-renderer.js` + `tests/zone-visuals.test.mjs` + `tests/world-placement.test.mjs`.
 8. **Phase 667 (TODO · Logical) — Ambient NPC Schedule & Period Greeting Module:** `public/src/npc-greetings.js` + `public/src/app.js` + `tests/npc-greetings.test.mjs`.
 9. **Phase 668 (TODO · Visual) — Street Micro-Life & World Personality:** `public/src/world-renderer.js` + `atlantic-ave.json` / `greenpoint.json` + `tests/world-placement.test.mjs`.

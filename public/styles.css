@@ -66,6 +66,26 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .paper-story { margin: 0; font-size: 13px; line-height: 1.55; }
 .paper-story strong { display: block; margin-bottom: 5px; font-size: 15px; }
 .paper-fiction-note { margin: 20px 0 0; border-top: 1px solid #9a8d75; padding-top: 9px; color: #675e4d; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.storefront-panel { position: absolute; z-index: 5; top: 50%; left: 50%; width: min(420px, 90vw); max-height: 74vh; overflow-y: auto; padding: 26px clamp(20px, 4vw, 30px) 22px; transform: translate(-50%, -50%); border: 1px solid #6d5a3f; background: #efe6cf; color: #2b261d; box-shadow: 0 20px 80px #000b; font-family: Georgia, "Times New Roman", serif; }
+.storefront-panel[hidden] { display: none; }
+.storefront-close { position: absolute; top: 8px; right: 12px; border: 0; background: transparent; color: #2b261d; font: 26px Georgia, serif; cursor: pointer; }
+.storefront-kicker { margin: 0; color: #7a3a2c; font: 700 9px "DM Mono", Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; }
+.storefront-panel h2 { margin: 6px 0 4px; font-size: clamp(24px, 5vw, 32px); line-height: 1.05; }
+.storefront-badge { display: inline-block; margin: 6px 0 2px; border: 1px solid #6b6252; padding: 2px 7px; color: #6b6252; font: 700 9px "DM Mono", Consolas, monospace; letter-spacing: .12em; }
+.storefront-badge[data-state="open"] { border-color: #2f6b43; color: #2f6b43; }
+.storefront-badge[data-state="closing-soon"] { border-color: #8a5a18; color: #8a5a18; }
+.storefront-badge[data-state="closed"] { border-color: #7a3a2c; color: #7a3a2c; }
+.storefront-status { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
+.storefront-next { margin: 4px 0 0; color: #6b6252; font: 10px "DM Mono", Consolas, monospace; }
+.storefront-board { margin: 18px 0 6px; border-bottom: 2px solid #2b261d; padding-bottom: 5px; font: 700 10px "DM Mono", Consolas, monospace; letter-spacing: .12em; }
+.storefront-items { margin: 0; padding: 0; list-style: none; }
+.storefront-item { display: flex; align-items: baseline; gap: 8px; border-bottom: 1px dotted #a89a7d; padding: 6px 0; font-size: 13px; }
+.storefront-item-label { flex: 1 1 auto; }
+.storefront-item-note { color: #6b6252; font-size: 10px; font-style: italic; }
+.storefront-item-price { flex: 0 0 auto; font: 700 12px "DM Mono", Consolas, monospace; }
+.storefront-empty { margin: 8px 0; color: #6b6252; font-size: 12px; font-style: italic; }
+.storefront-footer { margin: 16px 0 0; border-top: 1px solid #a89a7d; padding-top: 8px; color: #6b6252; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .06em; text-transform: uppercase; }
+.storefront-close:focus-visible { outline: 2px solid #2b261d; outline-offset: 2px; }
 .world-labels { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 .street-sign { position: absolute; min-width: 80px; max-width: 145px; border: 1px solid #ffffff55; padding: 4px 7px; transform: translate(-50%, -50%); color: #fff3d4; background: #231d19d9; box-shadow: 0 2px 8px #0008; text-align: center; font: 700 9px "DM Mono", Consolas, monospace; letter-spacing: .05em; text-transform: uppercase; white-space: pre-line; }
 .interaction-message { position: absolute; z-index: 3; left: 50%; bottom: 132px; padding: 8px 12px; transform: translateX(-50%); background: #151519e8; color: #f0dfb8; font: 10px "DM Mono", Consolas, monospace; opacity: 0; transition: opacity .2s; pointer-events: none; }

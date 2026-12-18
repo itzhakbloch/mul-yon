@@ -47,6 +47,7 @@ import {
   resetTouchControls,
   stepLookAngles
 } from "./mobile-controls.js";
+import { buildStorefrontCard } from "./storefront-catalog.js";
 import {
   DEFAULT_PORTAL_LATCH_CLEARANCE,
   armTransitionGuard,
@@ -64,6 +65,8 @@ const enterButton = document.querySelector("#enter-button");
 const interactionPrompt = document.querySelector("#interaction-prompt");
 const newspaperPanel = document.querySelector("#newspaper-panel");
 const newspaperClose = document.querySelector("#newspaper-close");
+const storefrontPanel = document.querySelector("#storefront-panel");
+const storefrontClose = document.querySelector("#storefront-close");
 const interactionMessage = document.querySelector("#interaction-message");
 const menuButton = document.querySelector("#menu-button");
 const resumeLookButton = document.querySelector("#resume-look-button");
@@ -119,6 +122,7 @@ let hadPointerLock = false;
 let previousPointer = [0, 0];
 let interactionTimeout;
 let returnFocus;
+let storefrontReturnFocus = null;
 let menuReturnFocus = null;
 let shouldRelockOnClose = false;
 let resumeLookVisible = false;
@@ -500,7 +504,7 @@ function handleMenuItem(item) {
 // Re-lock helper. Must be called synchronously from a user gesture (click/keydown).
 function lockPointer() {
   if (touchMode || !canvas.requestPointerLock) return false;
-  if (isMenuOpen() || companionUI.isOpen() || !newspaperPanel.hidden) return false;
+  if (isMenuOpen() || companionUI.isOpen() || !newspaperPanel.hidden || !storefrontPanel.hidden) return false;
   if (!shell.classList.contains("is-playing")) {
     shell.classList.add("is-playing");
     welcomeCard.classList.add("is-hidden");
@@ -534,7 +538,8 @@ function updateResumeLook() {
     document.pointerLockElement !== canvas &&
     !isMenuOpen() &&
     !companionUI.isOpen() &&
-    newspaperPanel.hidden
+    newspaperPanel.hidden &&
+    storefrontPanel.hidden
   );
   if (visible === resumeLookVisible) return;
   resumeLookVisible = visible;
@@ -612,6 +617,7 @@ function renderMenu() {
 function openMenu() {
   if (isMenuOpen()) return;
   if (!newspaperPanel.hidden) closeNewspaper(false);
+  if (!storefrontPanel.hidden) closeStorefrontCard(false);
   if (companionUI.isOpen()) companionUI.close(false);
   shouldRelockOnClose = document.pointerLockElement === canvas;
   menuReturnFocus = document.activeElement;
@@ -628,7 +634,7 @@ function openMenu() {
 
 function closeMenu({ restoreFocus = true, relock = true } = {}) {
   if (!isMenuOpen()) return;
-  const relockNow = relock && shouldRelockOnClose && newspaperPanel.hidden && !companionUI.isOpen();
+  const relockNow = relock && shouldRelockOnClose && newspaperPanel.hidden && storefrontPanel.hidden && !companionUI.isOpen();
   menuPanel.hidden = true;
   menuButton.setAttribute("aria-expanded", "false");
   if (restoreFocus) {
@@ -747,7 +753,7 @@ function getNearbyStorefront() {
 }
 
 function getNearbyInteraction() {
-  if (!world || !shell.classList.contains("is-playing") || !newspaperPanel.hidden || isMenuOpen() || companionUI.isOpen()) {
+  if (!world || !shell.classList.contains("is-playing") || !newspaperPanel.hidden || !storefrontPanel.hidden || isMenuOpen() || companionUI.isOpen()) {
     return null;
   }
   if (world.inspect?.active) {
@@ -797,8 +803,7 @@ function getNearbyInteraction() {
       id: `storefront-hours-${storefront.storefrontId}`,
       label: `${storefront.name} · ${state.toUpperCase()}`,
       keyHint: "E",
-      onTrigger: () =>
-        showInteractionMessage(`${storefront.name}: ${status?.reason ?? "Opening hours are unavailable."}`)
+      onTrigger: () => openStorefrontCard(storefront)
     };
   }
   const sparring = getSparringRingPrompt(sparringRing);
@@ -1321,6 +1326,66 @@ function closeNewspaper(restoreFocus = true) {
   if (restoreFocus !== false && returnFocus instanceof HTMLElement) returnFocus.focus();
 }
 
+// ---- Read-only storefront window card ----
+function openStorefrontCard(sign) {
+  if (companionUI.isOpen()) companionUI.close();
+  const result = buildStorefrontCard({
+    storefrontId: sign.storefrontId,
+    name: sign.name,
+    schedule: sign.schedule ?? null,
+    nowMs: Date.now()
+  });
+  if (!result.ok) {
+    showInteractionMessage(result.errors[0]);
+    return;
+  }
+  const card = result.card;
+  document.querySelector("#storefront-title").textContent = card.title;
+  const badge = document.querySelector("#storefront-badge");
+  badge.textContent = card.badge;
+  badge.dataset.state = card.state;
+  document.querySelector("#storefront-status").textContent = card.statusLine;
+  document.querySelector("#storefront-next").textContent = card.nextChangeLine;
+  document.querySelector("#storefront-board").textContent = card.boardTitle;
+  const list = document.querySelector("#storefront-items");
+  list.replaceChildren();
+  for (const item of card.items) {
+    const row = document.createElement("li");
+    row.className = "storefront-item";
+    const label = document.createElement("span");
+    label.className = "storefront-item-label";
+    label.textContent = item.label;
+    if (item.note) {
+      const note = document.createElement("span");
+      note.className = "storefront-item-note";
+      note.textContent = item.note;
+      label.append(" ", note);
+    }
+    const price = document.createElement("span");
+    price.className = "storefront-item-price";
+    price.textContent = item.price;
+    row.append(label, price);
+    list.append(row);
+  }
+  if (!card.items.length) {
+    const empty = document.createElement("li");
+    empty.className = "storefront-empty";
+    empty.textContent = "The window is bare today; ask at the counter.";
+    list.append(empty);
+  }
+  document.querySelector("#storefront-footer").textContent = card.footer;
+  storefrontReturnFocus = document.activeElement;
+  storefrontPanel.hidden = false;
+  storefrontClose.focus();
+}
+
+function closeStorefrontCard(restoreFocus = true) {
+  if (storefrontPanel.hidden) return;
+  storefrontPanel.hidden = true;
+  if (restoreFocus !== false && storefrontReturnFocus instanceof HTMLElement) storefrontReturnFocus.focus();
+  storefrontReturnFocus = null;
+}
+
 const companionUI = createCompanionUI({
   shell,
   canvas,
@@ -1328,6 +1393,7 @@ const companionUI = createCompanionUI({
   getWorldContext: buildCompanionWorldContext,
   onBeforeOpen() {
     if (!newspaperPanel.hidden) closeNewspaper(false);
+    if (!storefrontPanel.hidden) closeStorefrontCard(false);
     if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
     keys.clear();
     dragging = false;
@@ -1364,6 +1430,7 @@ function openNewspaper() {
 function leaveWorld() {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   if (companionUI.isOpen()) companionUI.close(false);
+  if (!storefrontPanel.hidden) closeStorefrontCard(false);
   sparringRing = createSparringRingState();
   if (world?.driving?.active) {
     if (world.driving.savedColliders) world.activeScene.colliders = world.driving.savedColliders;
@@ -1413,7 +1480,8 @@ function syncTouchControls() {
     document.pointerLockElement !== canvas &&
     !isMenuOpen() &&
     !companionUI.isOpen() &&
-    newspaperPanel.hidden
+    newspaperPanel.hidden &&
+    storefrontPanel.hidden
   );
   if (shouldShow === touchControlsVisible) return;
   touchControlsVisible = shouldShow;
@@ -1475,7 +1543,7 @@ for (const element of [touchStick, touchLookStick]) {
 
 canvas.addEventListener("pointerdown", event => {
   if (event.pointerType === "touch") return;
-  if (companionUI.isOpen() || isMenuOpen() || !newspaperPanel.hidden) return;
+  if (companionUI.isOpen() || isMenuOpen() || !newspaperPanel.hidden || !storefrontPanel.hidden) return;
   dragging = true;
   previousPointer = [event.clientX, event.clientY];
 });
@@ -1510,6 +1578,7 @@ window.addEventListener("keydown", event => {
   if (event.code === "Escape") {
     if (world?.inspect?.active) endPropInspect();
     else if (!newspaperPanel.hidden) closeNewspaper();
+    else if (!storefrontPanel.hidden) closeStorefrontCard();
     else if (companionUI.isOpen()) companionUI.close();
     else if (isMenuOpen()) closeMenu({ relock: false });
     else if (sparringRing.status === "prompt") {
@@ -1525,7 +1594,7 @@ window.addEventListener("keydown", event => {
     return;
   }
   if (isTypingTarget(event.target)) return;
-  if (!newspaperPanel.hidden) return;
+  if (!newspaperPanel.hidden || !storefrontPanel.hidden) return;
   if (event.code === "KeyM") {
     if (!event.repeat) {
       event.preventDefault();
@@ -1572,6 +1641,7 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
 newspaperClose.addEventListener("click", () => closeNewspaper());
+storefrontClose.addEventListener("click", () => closeStorefrontCard());
 
 enterButton.addEventListener("click", async () => {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
