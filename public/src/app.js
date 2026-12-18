@@ -48,6 +48,7 @@ import {
   stepLookAngles
 } from "./mobile-controls.js";
 import { buildStorefrontCard } from "./storefront-catalog.js";
+import { findNearbyTalkTarget, getNpcGreeting } from "./npc-greetings.js";
 import {
   DEFAULT_PORTAL_LATCH_CLEARANCE,
   armTransitionGuard,
@@ -815,7 +816,68 @@ function getNearbyInteraction() {
       onTrigger: () => handleSparringAction(sparring.action)
     };
   }
+  const talkTarget = getNearbyTalkTarget();
+  if (talkTarget) {
+    return {
+      id: `talk-${talkTarget.npcId}`,
+      label: "TALK TO A NEIGHBOR",
+      keyHint: "E",
+      onTrigger: () => talkToNearbyNpc(talkTarget)
+    };
+  }
   return null;
+}
+
+// ---- Ambient NPC greetings (lowest prompt priority) ----
+function getNearbyTalkTarget() {
+  if (!world || world.mode !== "exterior") return null;
+  const candidates = [];
+  for (const person of world.patrolPeople || []) {
+    candidates.push({
+      npcId: person.id,
+      kind: "patrol",
+      resting: Boolean(person.resting),
+      position: [person.currentX, person.currentZ]
+    });
+  }
+  (world.data?.people || []).forEach((person, index) => {
+    if (person.patrol) return;
+    candidates.push({
+      npcId: `resident-${index}`,
+      kind: "resident",
+      resting: false,
+      position: [person.position[0], person.position[2]]
+    });
+  });
+  const result = findNearbyTalkTarget(candidates, { x: camera.position[0], z: camera.position[2] });
+  return result.ok ? result.target : null;
+}
+
+function talkToNearbyNpc(target) {
+  let nearestSign = null;
+  let nearestDistance = Infinity;
+  for (const sign of world.storefrontSigns || []) {
+    const distance = Math.hypot(sign.position[0] - target.position[0], sign.position[2] - target.position[1]);
+    if (distance < nearestDistance && distance <= 12) {
+      nearestSign = sign;
+      nearestDistance = distance;
+    }
+  }
+  const status = nearestSign ? world.storefrontStates?.[nearestSign.storefrontId] : null;
+  const result = getNpcGreeting({
+    npcId: target.npcId,
+    kind: target.kind,
+    resting: target.resting,
+    clockPhase: world.clockPhase ?? 0,
+    storefront: nearestSign
+      ? { id: nearestSign.storefrontId, name: nearestSign.name, state: status?.state ?? "closed" }
+      : null
+  });
+  if (!result.ok) {
+    showInteractionMessage(result.errors[0]);
+    return;
+  }
+  showInteractionMessage(result.greeting.text);
 }
 
 function updateZoneFeedback() {
