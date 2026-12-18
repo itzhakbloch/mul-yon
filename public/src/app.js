@@ -3,6 +3,7 @@ import { adaptCompanionContext } from "./companion-context.js";
 import { createWorldRenderer } from "./world-renderer.js";
 import { createCompanionUI } from "./companion-ui.js";
 import { createMenuRegistry } from "./ui-menu.js";
+import { createCarState, stepCarState } from "./car-controller.js";
 import { clampStick } from "./semantic-input.js";
 import {
   beginLookPointer,
@@ -413,18 +414,77 @@ function getNearbyInteraction() {
   };
 }
 
+function getDriverSeat(hero) {
+  const yaw = hero.yaw;
+  const rightX = Math.cos(yaw), rightZ = Math.sin(yaw);
+  const forwardX = Math.sin(yaw), forwardZ = -Math.cos(yaw);
+  return [hero.position[0] + rightX * .35 - forwardX * .12, 1.16, hero.position[2] + rightZ * .35 - forwardZ * .12];
+}
+
+function isCarBlocked(x, z, yaw) {
+  const halfWidth = 1.0;
+  const halfLength = 2.05;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  for (const [localX, localZ] of [
+    [-halfWidth, -halfLength],
+    [halfWidth, -halfLength],
+    [-halfWidth, halfLength],
+    [halfWidth, halfLength],
+    [0, 0]
+  ]) {
+    if (isBlocked(x + localX * cos + localZ * sin, z - localX * sin + localZ * cos)) return true;
+  }
+  return false;
+}
+
+function updateDriving(delta, intent) {
+  const hero = world.heroCar;
+  if (!hero) return;
+  const previousYaw = world.driving.carState.yaw;
+  const stepped = stepCarState(
+    world.driving.carState,
+    { throttle: intent.forward, steer: intent.strafe },
+    delta
+  );
+  if (stepped.speed !== 0 && isCarBlocked(stepped.x, stepped.z, stepped.yaw)) {
+    world.driving.carState = { ...world.driving.carState, speed: 0 };
+    world.driving.blocked = true;
+  } else {
+    world.driving.carState = stepped;
+    world.driving.blocked = false;
+  }
+  const carState = world.driving.carState;
+  hero.position = [carState.x, hero.position[1], carState.z];
+  hero.yaw = carState.yaw;
+  camera.yaw += carState.yaw - previousYaw;
+  camera.position = getDriverSeat(hero);
+  camera.velocity = [0, 0, 0];
+  world.driving.speed = carState.speed;
+  world.driving.steerAngle = carState.steer * 1.1;
+}
+
 function enterCar() {
   const hero = world?.heroCar;
   if (!hero || world.driving?.active) return;
   world.walkingPose = { position: [...camera.position], yaw: camera.yaw, pitch: camera.pitch };
-  world.driving.active = true;
+  world.driving = {
+    active: true,
+    carState: createCarState({ x: hero.position[0], z: hero.position[2], yaw: hero.yaw }),
+    speed: 0,
+    steerAngle: 0,
+    blocked: false,
+    savedColliders: world.activeScene.colliders
+  };
+  // The parked hero's own collider must not block the car once it is driven.
+  world.activeScene.colliders = world.activeScene.colliders.filter(collider => collider !== hero.collider);
   keys.clear();
   dragging = false;
-  camera.position = [hero.position[0] + .35, 1.16, hero.position[2] + .12];
+  camera.position = getDriverSeat(hero);
   camera.yaw = hero.yaw;
   camera.pitch = 0;
   camera.velocity = [0, 0, 0];
-  showInteractionMessage("You slide into the driver's seat. Press E to step out.");
+  showInteractionMessage("You slide into the driver's seat. W/Up accelerates, S/Down brakes, A/D steers, E steps out.");
 }
 
 function exitCar() {
@@ -441,7 +501,12 @@ function exitCar() {
     showInteractionMessage("No clear space to step out of the car.");
     return;
   }
-  world.driving.active = false;
+  hero.collider.minX = hero.position[0] - 1.15;
+  hero.collider.maxX = hero.position[0] + 1.15;
+  hero.collider.minZ = hero.position[2] - 2.2;
+  hero.collider.maxZ = hero.position[2] + 2.2;
+  if (world.driving.savedColliders) world.activeScene.colliders = world.driving.savedColliders;
+  world.driving = { active: false };
   world.walkingPose = null;
   camera.position = [clear[0], 1.65, clear[1]];
   camera.velocity = [0, 0, 0];
@@ -678,27 +743,21 @@ async function transitionThroughPortal(portal) {
 
 function updateMovement(delta) {
   if (world.transitioning) return;
-  if (world.driving?.active) {
-    camera.velocity = [0, 0, 0];
-    return;
-  }
-  const nowMs = performance.now();
   if (touchControlsVisible) {
     const nextAngles = stepLookAngles(camera, touchState, delta);
     camera.yaw = nextAngles.yaw;
     camera.pitch = nextAngles.pitch;
   }
+  const intent = readMovementIntent();
+  if (world.driving?.active) {
+    updateDriving(delta, intent);
+    return;
+  }
+  const nowMs = performance.now();
   transitionGuard = stepTransitionGuard(transitionGuard, { mode: world.mode, position: camera.position });
-  const keyboardForward = Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown"));
-  const keyboardStrafe = Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
-  const touch = touchControlsVisible ? getJoystickVector(touchState) : { x: 0, y: 0, magnitude: 0 };
-  // semantic-input.js clampStick keeps combined keyboard + touch intent inside
-  // the unit circle so diagonals never move faster than straight lines.
-  const intent = clampStick(keyboardStrafe + touch.x, keyboardForward + touch.y, 0);
-  const forward = intent.y;
-  const strafe = intent.x;
-  const sprinting = keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.magnitude >= 0.92;
-  const speed = sprinting ? 8 : 4;
+  const forward = intent.forward;
+  const strafe = intent.strafe;
+  const speed = intent.sprint ? 8 : 4;
   const targetX = (Math.sin(camera.yaw) * forward + Math.cos(camera.yaw) * strafe) * speed;
   const targetZ = (-Math.cos(camera.yaw) * forward + Math.sin(camera.yaw) * strafe) * speed;
   const smoothing = 1 - Math.exp(-12 * delta);
@@ -811,7 +870,8 @@ function leaveWorld() {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   if (companionUI.isOpen()) companionUI.close(false);
   if (world?.driving?.active) {
-    world.driving.active = false;
+    if (world.driving.savedColliders) world.activeScene.colliders = world.driving.savedColliders;
+    world.driving = { active: false };
     world.walkingPose = null;
   }
   if (world && world.activeHome) exitHome(false);
