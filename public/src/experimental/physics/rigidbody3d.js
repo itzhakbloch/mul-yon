@@ -330,12 +330,12 @@ export function stepWorld3D(world, dt, options = {}) {
     body.angularVelocity = vec3Scale(body.angularVelocity, ang);
   }
 
-  // Broadphase
-  clearBroadphase(world.broadphase);
+  // Broadphase (incremental: static bodies synced at add time; dynamic synced when awake/moved)
   const planes = [];
   for (const body of world.bodies.values()) {
     if (body.shape.kind === 'plane') { planes.push(body); continue; }
-    syncBroadphase(world, body);
+    if (!body.isStatic && !body.isSleeping) syncBroadphase(world, body);
+    else if (!world.broadphase.entries.has(body.id)) syncBroadphase(world, body);
   }
   const pairs = generatePairs3D(world.broadphase, { includeStaticStatic: false, includeSleepingPairs: false });
   // Add plane-vs-body pairs explicitly.

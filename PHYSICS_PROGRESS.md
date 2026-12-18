@@ -54,7 +54,15 @@
 
 
 ### Milestone B — raycast3D + analytic capsule-box + capsule dispatch (DONE)
+- Commit: `239d855 physics(3d): add raycast3d and capsule rigid-body support`
+
+### Milestone C — Hot-path optimization & benchmark comparison (PARTIAL)
 - Commit: pending
+- Extended `bench/physics3d-bench.mjs` with active-chaos, sleeping/resting stack, and broadphase-vs-brute-force comparison.
+- Optimization applied: incremental broadphase sync in `rigidbody3d.js` (skip full clear+reinsert; sync static once, dynamic only when awake/moved). Reverted a Set-bucket experiment in broadphase3d (Array.from overhead hurt microbench; no net win).
+- Before (active 50/150/300 mean ms): 3.779 / 9.681 / 19.163. Sleeping stack 50/150: 2.271 / 6.537. Broadphase speedup vs brute (50/150/300): 4.69x / 5.27x / 15.3x.
+- After (same machine/session): active 4.116 / 9.994 / 19.999 (noise/same). Sleeping stack 1.440 / 6.529 (50-body mean -37%, 150-body p95/max improved 7.8/9.18 vs 10.24/14.48). Broadphase speedup 5.57x / 6.11x / 11.74x.
+- Honest note: <1.5ms/tick @50 active bodies NOT achieved; solver remains allocation-heavy. Further gains need scratch-vector pooling / manifold reuse.
 - Added `public/src/experimental/physics/raycast3d.js`: deterministic `raycast3D(worldOrList, origin, dir, maxDist, filter)` supporting plane/sphere/box/capsule with layer masks; returns closest hit {bodyId,point,normal,distance,fraction}.
 - Replaced sampled capsule-box in `narrowphase.js` with analytic candidate-based segment-vs-AABB closest-point (slab crossings, axis minima, refinement) + degenerate-segment fallback; added `collideCapsuleCapsule`.
 - Wired capsule shape/inertia/bounds/dispatch into `rigidbody3d.js` (capsule-plane/sphere/box/capsule).
