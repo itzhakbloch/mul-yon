@@ -1745,6 +1745,23 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         addSphere(vertices, colors, [x, 1.55, z], [.36, .34, .27], furnishing.lightColor || [227, 173, 81], 8, 12);
         addPart(vertices, colors, [x, .98, z + .28], [.48, .68, .035], furnishing.screenColor || [71, 106, 113]);
         colliders.push({ minX: x - .42, maxX: x + .42, minZ: z - .34, maxZ: z + .34 });
+      } else if (furnishing.type === "arcade-cabinet") {
+        const cabinetColor = furnishing.color || [52, 58, 66];
+        const screenColor = furnishing.screenColor || [66, 128, 96];
+        const marqueeColor = furnishing.marqueeColor || [196, 84, 52];
+        addPart(vertices, colors, [x, .04, z], [1.0, 1.2, .7], cabinetColor);
+        addPart(vertices, colors, [x, .04, z + .36], [.72, .86, .02], [42, 44, 48]);
+        addPart(vertices, colors, [x, 1.24, z - .08], [1.04, .52, .56], [34, 36, 42]);
+        addPart(vertices, colors, [x, 1.26, z + .205], [.94, .46, .02], [22, 24, 28]);
+        addPart(vertices, colors, [x, 1.31, z + .22], [.8, .32, .02], screenColor);
+        addPart(vertices, colors, [x, .92, z + .32], [.94, .14, .34], [66, 58, 50]);
+        addPart(vertices, colors, [x - .22, 1.06, z + .44], [.07, .14, .07], [40, 40, 42]);
+        addSphere(vertices, colors, [x - .22, 1.26, z + .44], [.06, .06, .06], [188, 60, 48], 6, 8);
+        addPart(vertices, colors, [x + .2, 1.06, z + .44], [.1, .05, .1], [52, 92, 104]);
+        addPart(vertices, colors, [x, 1.76, z - .08], [1.04, .26, .5], marqueeColor);
+        addPart(vertices, colors, [x, 1.79, z + .18], [.86, .16, .015], [244, 224, 170]);
+        addPart(vertices, colors, [x, .6, z + .355], [.28, .3, .02], [40, 42, 44]);
+        colliders.push({ minX: x - .56, maxX: x + .56, minZ: z - .42, maxZ: z + .42 });
       } else if (furnishing.type === "menu-board") {
         addPart(vertices, colors, [x, 2.15, z], [1.65, 1.1, .1], color);
         for (let row = 0; row < 4; row++) {

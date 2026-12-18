@@ -258,6 +258,30 @@
         <ul class="storefront-items" id="storefront-items"></ul>
         <p class="storefront-footer" id="storefront-footer"></p>
       </section>
+      <section class="arcade-panel" id="arcade-panel" role="dialog" aria-modal="true" aria-labelledby="arcade-title" hidden>
+        <header class="arcade-header">
+          <h2 id="arcade-title">Grid Viper</h2>
+          <span class="arcade-balance" id="arcade-balance">0 tokens</span>
+          <button class="arcade-close" id="arcade-exit" type="button" aria-label="Exit the arcade cabinet">×</button>
+        </header>
+        <canvas id="arcade-canvas" width="480" height="360" tabindex="0" aria-label="Grid Viper game screen"></canvas>
+        <p class="arcade-status" id="arcade-status" role="status" aria-live="polite"></p>
+        <p class="arcade-score" id="arcade-score"></p>
+        <div class="arcade-controls">
+          <div class="arcade-dpad" role="group" aria-label="Direction controls">
+            <button type="button" data-arcade-direction="up" aria-label="Up">▲</button>
+            <button type="button" data-arcade-direction="left" aria-label="Left">◀</button>
+            <button type="button" data-arcade-direction="down" aria-label="Down">▼</button>
+            <button type="button" data-arcade-direction="right" aria-label="Right">▶</button>
+          </div>
+          <div class="arcade-actions">
+            <button type="button" id="arcade-pause">Pause</button>
+            <button type="button" id="arcade-restart">Restart</button>
+          </div>
+        </div>
+        <p class="arcade-leaderboard" id="arcade-leaderboard"></p>
+        <p class="arcade-hint">Arrows/WASD steer · P pause · R restart · Esc exit</p>
+      </section>
       <div class="world-labels" id="world-labels" aria-hidden="true"></div>
       <div class="interaction-message" id="interaction-message" role="status" aria-live="polite"></div>
       <div class="crosshair" aria-hidden="true"></div>
