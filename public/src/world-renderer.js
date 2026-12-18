@@ -799,20 +799,25 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       addPart(vertices, colors, [side * .74, .92, -1.3], [.08, .82, .08], trim);
       addPart(vertices, colors, [side * .84, .7, -.2], [.08, .5, 1.5], [30, 28, 26]);
     }
-    const wheelX = .35, wheelY = 1.0, wheelZ = -.72, wheelRadius = .19;
-    for (let index = 0; index < 14; index += 1) {
-      const angle = (index / 14) * Math.PI * 2;
-      addPart(vertices, colors,
-        [wheelX + Math.cos(angle) * wheelRadius, wheelY + Math.sin(angle) * wheelRadius, wheelZ],
-        [.045, .045, .04], leather);
-    }
+    const wheelX = .35, wheelY = 1.0, wheelZ = -.72;
     addPart(vertices, colors, [wheelX, wheelY, wheelZ - .13], [.05, .05, .24], metal);
     addPart(vertices, colors, [wheelX, wheelY - .02, -.56], [.06, .06, .18], metal);
     addPart(vertices, colors, [.35, .48, .38], [.52, .14, .5], [52, 45, 40]);
     addPart(vertices, colors, [.35, .62, .62], [.52, .42, .12], [52, 45, 40]);
   }
 
-  function buildEntityBuffer(build) {
+  function addSteeringWheel(vertices, colors, angle) {
+    const wheelX = .35, wheelY = 1.0, wheelZ = -.72, wheelRadius = .19;
+    for (let index = 0; index < 14; index += 1) {
+      const spoke = (index / 14) * Math.PI * 2 + angle;
+      addPart(vertices, colors,
+        [wheelX + Math.cos(spoke) * wheelRadius, wheelY + Math.sin(spoke) * wheelRadius, wheelZ],
+        [.045, .045, .04], [44, 38, 34]);
+    }
+    addPart(vertices, colors, [wheelX, wheelY, wheelZ - .02], [.07, .07, .05], [58, 54, 50]);
+  }
+
+  function buildEntityVertices(build) {
     const vertices = [];
     const colors = [];
     const normals = [];
@@ -826,6 +831,11 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     activeNormals = previousNormals;
     activeAnimationData = previousAnimation;
     activeMotion = previousMotion;
+    return { vertices, colors, normals };
+  }
+
+  function buildEntityBuffer(build) {
+    const { vertices, colors, normals } = buildEntityVertices(build);
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals), gl.STATIC_DRAW);
@@ -1532,6 +1542,21 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.uniform1f(world.entityYaw, world.heroCar.yaw);
     gl.uniform1f(world.walkAmount, 0);
     gl.drawArrays(gl.TRIANGLES, 0, world.cockpit.vertexCount);
+    const wheelAngle = world.driving?.steerAngle ?? 0;
+    if (world.steeringWheel && Math.abs(wheelAngle - world.steeringWheelAngle) > .002) {
+      const { vertices, colors, normals } = buildEntityVertices((v, c) => addSteeringWheel(v, c, wheelAngle));
+      gl.bindBuffer(gl.ARRAY_BUFFER, world.steeringWheel.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals), gl.DYNAMIC_DRAW);
+      world.steeringWheelAngle = wheelAngle;
+    }
+    if (world.steeringWheel) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, world.steeringWheel.buffer);
+      gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+      gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+      gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+      gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+      gl.drawArrays(gl.TRIANGLES, 0, world.steeringWheel.vertexCount);
+    }
     gl.uniform3f(world.entityOffset, 0, 0, 0);
     gl.uniform1f(world.entityYaw, 0);
   }
@@ -1936,6 +1961,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         }
       }
       const heroCarData = (data.cars || []).find(car => car.drivable === true) || null;
+      let heroCollider = null;
       for (const car of data.cars) {
         if (heroCarData && car === heroCarData) continue;
         addCar(vertices, colors, car);
@@ -1944,7 +1970,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       }
       if (heroCarData) {
         const [x, , z] = heroCarData.position;
-        colliders.push({ minX: x - 1.15, maxX: x + 1.15, minZ: z - 2.2, maxZ: z + 2.2 });
+        heroCollider = { minX: x - 1.15, maxX: x + 1.15, minZ: z - 2.2, maxZ: z + 2.2 };
+        colliders.push(heroCollider);
       }
 
       world.materials = createMaterialLayers(textured);
@@ -1981,7 +2008,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       world.portals = portals;
       world.transitioning = false;
       world.heroCar = heroCarData ? createHeroCar(heroCarData) : null;
+      if (world.heroCar) world.heroCar.collider = heroCollider;
       world.cockpit = buildEntityBuffer(addCockpit);
+      world.steeringWheel = buildEntityBuffer((vertices, colors) => addSteeringWheel(vertices, colors, 0));
+      world.steeringWheelAngle = 0;
       world.driving = { active: false };
       world.homes = (data.homes || []).map(home => ({
         ...home,
@@ -2007,6 +2037,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       }
       if (previousWorld.heroCar) oldBuffers.push(previousWorld.heroCar.buffer);
       if (previousWorld.cockpit) oldBuffers.push(previousWorld.cockpit.buffer);
+      if (previousWorld.steeringWheel) oldBuffers.push(previousWorld.steeringWheel.buffer);
       const oldAttributes = new Set([
         currentWorld.position, currentWorld.normal, currentWorld.color, currentWorld.animation,
         currentWorld.facadePosition, currentWorld.facadeNormal, currentWorld.facadeUv, currentWorld.facadeTint,
@@ -2046,7 +2077,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         camera.position[1] + direction[1],
         camera.position[2] + direction[2]
       ], [0, 1, 0]);
-      const projection = perspective(Math.PI / 3, canvas.width / canvas.height, .15, 180);
+      const speedRatio = world.driving?.active ? Math.min(1, Math.abs(world.driving.speed || 0) / 9) : 0;
+      const projection = perspective(Math.PI / 3 + speedRatio * .07, canvas.width / canvas.height, .15, 180);
       const viewProjection = multiplyMatrices(projection, view);
       gl.uniformMatrix4fv(world.viewProjection, false, viewProjection);
       gl.uniform3fv(world.cameraPosition, camera.position);
