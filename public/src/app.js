@@ -50,6 +50,19 @@ import {
 import { buildStorefrontCard } from "./storefront-catalog.js";
 import { findNearbyTalkTarget, getNpcGreeting } from "./npc-greetings.js";
 import {
+  createArcadeSession,
+  exitArcadeSession,
+  getArcadeSessionLeaderboard,
+  getWorldArcadeRegistry,
+  pauseArcadeSession,
+  queueArcadeDirection,
+  restartArcadeSession,
+  resumeArcadeSession,
+  startArcadeSession,
+  stepArcadeSession
+} from "./arcade-session.js";
+import { getArcadeCabinet, parseArcadeScoreStore, serializeArcadeScoreStore } from "./arcade-cabinets.js";
+import {
   DEFAULT_PORTAL_LATCH_CLEARANCE,
   armTransitionGuard,
   createTransitionGuardState,
@@ -68,6 +81,16 @@ const newspaperPanel = document.querySelector("#newspaper-panel");
 const newspaperClose = document.querySelector("#newspaper-close");
 const storefrontPanel = document.querySelector("#storefront-panel");
 const storefrontClose = document.querySelector("#storefront-close");
+const arcadePanel = document.querySelector("#arcade-panel");
+const arcadeCanvas = document.querySelector("#arcade-canvas");
+const arcadeClose = document.querySelector("#arcade-exit");
+const arcadeStatus = document.querySelector("#arcade-status");
+const arcadeScore = document.querySelector("#arcade-score");
+const arcadeBalance = document.querySelector("#arcade-balance");
+const arcadeLeaderboard = document.querySelector("#arcade-leaderboard");
+const arcadePause = document.querySelector("#arcade-pause");
+const arcadeRestart = document.querySelector("#arcade-restart");
+const arcadeContext = arcadeCanvas.getContext("2d");
 const interactionMessage = document.querySelector("#interaction-message");
 const menuButton = document.querySelector("#menu-button");
 const resumeLookButton = document.querySelector("#resume-look-button");
@@ -117,6 +140,9 @@ let fieldJournal = journalStorage.load().journal;
 let pendingJournalResetAt = 0;
 let fieldJournalMenuLabel = "";
 let sparringRing = createSparringRingState();
+const ARCADE_STORE_KEY = "mulyon.arcade.store.v1";
+let arcadeSession = null;
+let arcadeDirty = false;
 let previousFrame = 0;
 let dragging = false;
 let hadPointerLock = false;
@@ -505,7 +531,7 @@ function handleMenuItem(item) {
 // Re-lock helper. Must be called synchronously from a user gesture (click/keydown).
 function lockPointer() {
   if (touchMode || !canvas.requestPointerLock) return false;
-  if (isMenuOpen() || companionUI.isOpen() || !newspaperPanel.hidden || !storefrontPanel.hidden) return false;
+  if (isMenuOpen() || companionUI.isOpen() || !newspaperPanel.hidden || !storefrontPanel.hidden || !arcadePanel.hidden) return false;
   if (!shell.classList.contains("is-playing")) {
     shell.classList.add("is-playing");
     welcomeCard.classList.add("is-hidden");
@@ -540,7 +566,8 @@ function updateResumeLook() {
     !isMenuOpen() &&
     !companionUI.isOpen() &&
     newspaperPanel.hidden &&
-    storefrontPanel.hidden
+    storefrontPanel.hidden &&
+    arcadePanel.hidden
   );
   if (visible === resumeLookVisible) return;
   resumeLookVisible = visible;
@@ -635,7 +662,7 @@ function openMenu() {
 
 function closeMenu({ restoreFocus = true, relock = true } = {}) {
   if (!isMenuOpen()) return;
-  const relockNow = relock && shouldRelockOnClose && newspaperPanel.hidden && storefrontPanel.hidden && !companionUI.isOpen();
+  const relockNow = relock && shouldRelockOnClose && newspaperPanel.hidden && storefrontPanel.hidden && arcadePanel.hidden && !companionUI.isOpen();
   menuPanel.hidden = true;
   menuButton.setAttribute("aria-expanded", "false");
   if (restoreFocus) {
@@ -754,7 +781,7 @@ function getNearbyStorefront() {
 }
 
 function getNearbyInteraction() {
-  if (!world || !shell.classList.contains("is-playing") || !newspaperPanel.hidden || !storefrontPanel.hidden || isMenuOpen() || companionUI.isOpen()) {
+  if (!world || !shell.classList.contains("is-playing") || !newspaperPanel.hidden || !storefrontPanel.hidden || !arcadePanel.hidden || isMenuOpen() || companionUI.isOpen()) {
     return null;
   }
   if (world.inspect?.active) {
@@ -769,7 +796,16 @@ function getNearbyInteraction() {
   if (world.driving?.active) {
     return { id: "exit-car", label: "STEP OUT OF THE CAR", keyHint: "E", onTrigger: exitCar };
   }
-  if (world.mode !== "exterior") return null;
+  if (world.mode !== "exterior") {
+    const cabinet = getNearbyArcadeCabinet();
+    if (!cabinet) return null;
+    return {
+      id: `arcade-${cabinet.cabinetId}`,
+      label: `PLAY ${cabinet.name.toUpperCase()} · ${cabinet.tokenCost} TOKEN`,
+      keyHint: "E",
+      onTrigger: () => openArcadeCabinet(cabinet.cabinetId)
+    };
+  }
   if (world.heroCar) {
     const [carX, , carZ] = world.heroCar.position;
     if (Math.hypot(camera.position[0] - carX, camera.position[2] - carZ) <= 3.4) {
@@ -878,6 +914,207 @@ function talkToNearbyNpc(target) {
     return;
   }
   showInteractionMessage(result.greeting.text);
+}
+
+// ---- Arcade cabinet session (Grid Viper) ----
+const ARCADE_DIRECTION_KEYS = Object.freeze({
+  ArrowUp: "up", KeyW: "up",
+  ArrowDown: "down", KeyS: "down",
+  ArrowLeft: "left", KeyA: "left",
+  ArrowRight: "right", KeyD: "right"
+});
+
+function loadArcadeStore() {
+  try {
+    return parseArcadeScoreStore(getBrowserStorage()?.getItem(ARCADE_STORE_KEY) ?? "");
+  } catch {
+    return parseArcadeScoreStore("");
+  }
+}
+
+function saveArcadeStore(store) {
+  const storage = getBrowserStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(ARCADE_STORE_KEY, serializeArcadeScoreStore(store));
+  } catch {
+    // Quota or blocked storage must never stop the cabinet from playing.
+  }
+}
+
+function getNearbyArcadeCabinet() {
+  if (!world?.activeHome?.interior) return null;
+  for (const furnishing of world.activeHome.interior.furnishings || []) {
+    if (furnishing.type !== "arcade-cabinet") continue;
+    const distance = Math.hypot(camera.position[0] - furnishing.position[0], camera.position[2] - furnishing.position[2]);
+    if (distance > 2.2) continue;
+    const cabinet = getArcadeCabinet(getWorldArcadeRegistry(), furnishing.cabinetId || "grid-viper");
+    if (cabinet) return cabinet;
+  }
+  return null;
+}
+
+function openArcadeCabinet(cabinetId) {
+  if (world?.inspect?.active) endPropInspect();
+  if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
+  if (companionUI.isOpen()) companionUI.close(false);
+  if (!newspaperPanel.hidden) closeNewspaper(false);
+  if (!storefrontPanel.hidden) closeStorefrontCard(false);
+  arcadeSession = createArcadeSession({
+    cabinetId,
+    registry: getWorldArcadeRegistry(),
+    store: loadArcadeStore()
+  });
+  const started = startArcadeSession(arcadeSession, { atMs: Date.now() });
+  if (started.ok) {
+    arcadeSession = started.session;
+    saveArcadeStore(arcadeSession.store);
+  } else {
+    arcadeSession = { ...arcadeSession, message: started.error };
+  }
+  arcadePanel.hidden = false;
+  keys.clear();
+  dragging = false;
+  document.exitPointerLock?.();
+  arcadeDirty = true;
+  renderArcadePanel();
+  arcadeCanvas.focus();
+}
+
+function closeArcadePanel() {
+  if (arcadePanel.hidden) return;
+  if (arcadeSession) {
+    const exited = exitArcadeSession(arcadeSession);
+    if (exited.ok) {
+      arcadeSession = exited.session;
+      saveArcadeStore(arcadeSession.store);
+    }
+  }
+  arcadePanel.hidden = true;
+}
+
+function toggleArcadePause() {
+  if (!arcadeSession) return;
+  const result = arcadeSession.status === "paused"
+    ? resumeArcadeSession(arcadeSession)
+    : pauseArcadeSession(arcadeSession);
+  if (!result.ok) return;
+  arcadeSession = result.session;
+  renderArcadePanel();
+}
+
+function restartArcade() {
+  if (!arcadeSession) return;
+  const result = restartArcadeSession(arcadeSession, { atMs: Date.now() });
+  if (!result.ok) {
+    arcadeStatus.textContent = result.error;
+    return;
+  }
+  arcadeSession = result.session;
+  saveArcadeStore(arcadeSession.store);
+  renderArcadePanel();
+  arcadeCanvas.focus();
+}
+
+function queueArcadeFromInput(direction) {
+  if (!arcadeSession) return;
+  const result = queueArcadeDirection(arcadeSession, direction);
+  if (!result.ok) return;
+  arcadeSession = result.session;
+  arcadeDirty = true;
+}
+
+function handleArcadeKey(event) {
+  if (event.code === "Escape") {
+    event.preventDefault();
+    closeArcadePanel();
+    return;
+  }
+  if (event.code === "KeyP" || event.code === "Space") {
+    event.preventDefault();
+    if (!event.repeat) toggleArcadePause();
+    return;
+  }
+  if (event.code === "KeyR") {
+    event.preventDefault();
+    if (!event.repeat) restartArcade();
+    return;
+  }
+  const direction = ARCADE_DIRECTION_KEYS[event.code];
+  if (direction) {
+    event.preventDefault();
+    queueArcadeFromInput(direction);
+  }
+}
+
+function updateArcade(delta) {
+  if (arcadePanel.hidden || !arcadeSession || arcadeSession.status !== "playing") return;
+  const result = stepArcadeSession(arcadeSession, delta * 1000);
+  if (!result.ok) return;
+  arcadeSession = result.session;
+  if (result.steps > 0) arcadeDirty = true;
+  if (result.code === "finished") saveArcadeStore(arcadeSession.store);
+  if (arcadeDirty) {
+    renderArcadePanel();
+    arcadeDirty = false;
+  }
+}
+
+function drawArcadeCanvas() {
+  const width = arcadeCanvas.width;
+  const height = arcadeCanvas.height;
+  arcadeContext.fillStyle = "#0c1012";
+  arcadeContext.fillRect(0, 0, width, height);
+  arcadeContext.font = "16px 'DM Mono', Consolas, monospace";
+  arcadeContext.textAlign = "center";
+  const game = arcadeSession?.game;
+  if (!game) {
+    arcadeContext.fillStyle = "#5e7a6d";
+    arcadeContext.fillText("INSERT TOKEN", width / 2, height / 2);
+    return;
+  }
+  const cell = Math.max(6, Math.floor(Math.min((width - 48) / game.grid.width, (height - 96) / game.grid.height)));
+  const originX = Math.floor((width - cell * game.grid.width) / 2);
+  const originY = 52;
+  arcadeContext.fillStyle = "#10181a";
+  arcadeContext.fillRect(originX, originY, cell * game.grid.width, cell * game.grid.height);
+  arcadeContext.strokeStyle = "#1d2a26";
+  arcadeContext.lineWidth = 1;
+  arcadeContext.strokeRect(originX - .5, originY - .5, cell * game.grid.width + 1, cell * game.grid.height + 1);
+  if (game.food) {
+    arcadeContext.fillStyle = "#e9b96e";
+    arcadeContext.fillRect(originX + game.food.x * cell + 2, originY + game.food.y * cell + 2, cell - 4, cell - 4);
+  }
+  game.snake.forEach((segment, index) => {
+    arcadeContext.fillStyle = index === 0 ? "#b8f0d8" : index % 2 ? "#5fa77f" : "#7bc79a";
+    arcadeContext.fillRect(originX + segment.x * cell + 1, originY + segment.y * cell + 1, cell - 2, cell - 2);
+  });
+  arcadeContext.textAlign = "left";
+  arcadeContext.fillStyle = "#9de3d0";
+  arcadeContext.fillText(`SCORE ${game.score}`, 16, 24);
+  arcadeContext.textAlign = "right";
+  arcadeContext.fillStyle = "#8fb3a1";
+  arcadeContext.fillText(game.status.toUpperCase(), width - 16, 24);
+  if (game.status !== "running") {
+    arcadeContext.fillStyle = "#0c1012cc";
+    arcadeContext.fillRect(0, originY + cell * game.grid.height / 2 - 26, width, 52);
+    arcadeContext.textAlign = "center";
+    arcadeContext.fillStyle = "#e9d9a8";
+    arcadeContext.fillText(game.status === "paused" ? "PAUSED" : game.status === "won" ? "BOARD CLEARED" : "GAME OVER", width / 2, originY + cell * game.grid.height / 2 + 6);
+  }
+}
+
+function renderArcadePanel() {
+  if (!arcadeSession) return;
+  arcadeStatus.textContent = arcadeSession.message;
+  arcadeBalance.textContent = `${arcadeSession.store.tokenBalance} token(s)`;
+  arcadeScore.textContent = arcadeSession.game ? `SCORE ${arcadeSession.game.score}` : "";
+  arcadePause.textContent = arcadeSession.status === "paused" ? "Resume" : "Pause";
+  const board = getArcadeSessionLeaderboard(arcadeSession);
+  arcadeLeaderboard.textContent = board.length
+    ? `TOP SCORES · ${board.map((entry, index) => `${index + 1}. ${entry.initials} ${entry.score}`).join(" · ")}`
+    : "TOP SCORES · none yet";
+  drawArcadeCanvas();
 }
 
 function updateZoneFeedback() {
@@ -1377,6 +1614,7 @@ function render(time) {
   updateInteractionPrompt();
   updateZoneFeedback();
   updateSparringRing(delta);
+  updateArcade(delta);
   updateResumeLook();
   syncTouchControls();
   coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
@@ -1493,6 +1731,7 @@ function leaveWorld() {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   if (companionUI.isOpen()) companionUI.close(false);
   if (!storefrontPanel.hidden) closeStorefrontCard(false);
+  if (!arcadePanel.hidden) closeArcadePanel();
   sparringRing = createSparringRingState();
   if (world?.driving?.active) {
     if (world.driving.savedColliders) world.activeScene.colliders = world.driving.savedColliders;
@@ -1543,7 +1782,8 @@ function syncTouchControls() {
     !isMenuOpen() &&
     !companionUI.isOpen() &&
     newspaperPanel.hidden &&
-    storefrontPanel.hidden
+    storefrontPanel.hidden &&
+    arcadePanel.hidden
   );
   if (shouldShow === touchControlsVisible) return;
   touchControlsVisible = shouldShow;
@@ -1605,7 +1845,7 @@ for (const element of [touchStick, touchLookStick]) {
 
 canvas.addEventListener("pointerdown", event => {
   if (event.pointerType === "touch") return;
-  if (companionUI.isOpen() || isMenuOpen() || !newspaperPanel.hidden || !storefrontPanel.hidden) return;
+  if (companionUI.isOpen() || isMenuOpen() || !newspaperPanel.hidden || !storefrontPanel.hidden || !arcadePanel.hidden) return;
   dragging = true;
   previousPointer = [event.clientX, event.clientY];
 });
@@ -1637,6 +1877,10 @@ document.addEventListener("mousemove", event => {
 });
 
 window.addEventListener("keydown", event => {
+  if (!arcadePanel.hidden) {
+    handleArcadeKey(event);
+    return;
+  }
   if (event.code === "Escape") {
     if (world?.inspect?.active) endPropInspect();
     else if (!newspaperPanel.hidden) closeNewspaper();
@@ -1704,6 +1948,12 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
 newspaperClose.addEventListener("click", () => closeNewspaper());
 storefrontClose.addEventListener("click", () => closeStorefrontCard());
+arcadeClose.addEventListener("click", () => closeArcadePanel());
+arcadePause.addEventListener("click", () => toggleArcadePause());
+arcadeRestart.addEventListener("click", () => restartArcade());
+for (const button of document.querySelectorAll("[data-arcade-direction]")) {
+  button.addEventListener("click", () => queueArcadeFromInput(button.dataset.arcadeDirection));
+}
 
 enterButton.addEventListener("click", async () => {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });

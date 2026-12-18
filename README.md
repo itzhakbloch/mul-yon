@@ -1160,7 +1160,7 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-Execute **Phase 669 — Playable Arcade Cabinet Loop** (final item in the Rolling 10-Phase Backlog `660`–`669` tracked in [`QUEUE.md`](./QUEUE.md); follow `AGENTS.md` §5/§7 strictly one phase at a time in numeric order).
+The Rolling 10-Phase Backlog **660–669 is complete** on `overnight/652-659`. No Track A phase remains queued: the next session should audit the completed branch (full `node --test tests/*.test.mjs` plus a browser smoke pass), then replenish the Rolling 10-Phase Backlog with phases 670–679 in `QUEUE.md` / this section / `STATUS.json` (a Heavy/Architect-tier responsibility per `AGENTS.md` §5).
 
 ### Rolling 10-Phase Backlog (Phases 660–669)
 
@@ -1175,7 +1175,7 @@ Previous backlog **650–659** is `DONE` on `overnight/652-659` (`2349bd7`). Det
 7. **Phase 666 (DONE · Visual) — In-World Zone & Portal Boundary Visuals:** `public/src/zone-visuals.js` + `public/src/world-renderer.js` + `tests/zone-visuals.test.mjs` + `tests/world-placement.test.mjs`.
 8. **Phase 667 (DONE · Logical) — Ambient NPC Schedule & Period Greeting Module:** `public/src/npc-greetings.js` + `public/src/app.js` + `tests/npc-greetings.test.mjs`.
 9. **Phase 668 (DONE · Visual) — Street Micro-Life & World Personality:** `public/src/world-renderer.js` + `atlantic-ave.json` / `greenpoint.json` + `tests/world-placement.test.mjs`.
-10. **Phase 669 (TODO · Logical) — Playable Arcade Cabinet Loop (`arcade-snake.js` + `arcade-cabinets.js`):** `public/src/arcade-session.js` + `public/src/world-renderer.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `atlantic-ave.json` + `tests/arcade-session.test.mjs`.
+10. **Phase 669 (DONE · Logical) — Playable Arcade Cabinet Loop (`arcade-snake.js` + `arcade-cabinets.js`):** `public/src/arcade-session.js` + `public/src/world-renderer.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `atlantic-ave.json` + `tests/arcade-session.test.mjs`.
 
 
 ## License

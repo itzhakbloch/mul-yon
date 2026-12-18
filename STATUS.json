@@ -363,5 +363,5 @@
     "public/src/spatial-descriptions.js",
     "tests/spatial-descriptions.test.mjs"
   ],
-  "nextTask": "Phase 669 — Playable Arcade Cabinet Loop (last of Rolling 10-Phase Backlog 660–669 in QUEUE.md; Phases 660–668 are DONE on overnight/652-659)."
+  "nextTask": "Rolling Backlog 660-669 is complete on overnight/652-659. Next: audit the branch (full test suite + browser smoke), then replenish phases 670-679 in QUEUE.md / README.md / STATUS.json (Heavy/Architect tier)."
 }

@@ -156,6 +156,7 @@
           { "type": "booth", "position": [2.2, 0, 0.1], "color": [130, 55, 48], "backColor": [113, 46, 42], "tableColor": [189, 181, 162] },
           { "type": "counter", "position": [0, 0, -3.75], "color": [96, 76, 56], "topColor": [194, 188, 168], "accentColor": [157, 62, 47], "stoolColor": [95, 96, 88] },
           { "type": "jukebox", "position": [3.1, 0, -2.2], "color": [125, 53, 43], "lightColor": [232, 179, 84], "screenColor": [74, 112, 117] },
+          { "type": "arcade-cabinet", "position": [-3.1, 0, -2.2], "cabinetId": "grid-viper", "color": [52, 58, 66], "screenColor": [66, 128, 96], "marqueeColor": [196, 84, 52] },
           { "type": "menu-board", "position": [0, 0, -5.15], "color": [57, 55, 48], "textColor": [220, 207, 165] }
         ]
       }
