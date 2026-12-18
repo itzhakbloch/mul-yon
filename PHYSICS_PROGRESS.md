@@ -31,11 +31,23 @@
 - Notes: capsule-box is a stable gameplay approximation (not exact GJK); box-box uses SAT fallback point for degenerate clip cases.
 
 ### Stage 4 — Impulse solver, friction, warm-starting & sleeping (DONE)
-- Commit: pending
+- Commit: `66661d4 physics(solver): add minimal 3d rigid-body impulse solver`
 - Added `public/src/experimental/physics/rigidbody3d.js`: minimal 3D rigid-body world (sphere/box/plane) with broadphase integration, sequential impulse solver, restitution threshold, 2-axis Coulomb friction, warm-start contact cache, Baumgarte penetration correction with slop, sleep/wake.
 - Added `tests/physics-lab-rigidbody3d.test.mjs` (5 tests): sphere rest+sleep, box rest, restitution energy cap, determinism, friction slide damping.
 - Verification: full physics suite => 51 pass, 0 fail; `git diff --check` clean.
 - Notes: solver currently supports sphere/box/plane pairs (capsule pair dispatch can be added next); plane bodies are excluded from spatial hash and handled as explicit pairs.
 
-### Stage 5-7 — Constraints, stress/bench, snapshot/integration (PARTIAL/NEXT)
-- Planned: small constraint helper(s), stress/fuzz determinism bench, snapshot/restore, INTEGRATION_NOTES.md. Prioritize snapshot+notes+bench if time limited.
+### Stage 5 — Constraints / joints & world-ready helpers (PARTIAL)
+- Not implemented in this session: distance/ball-socket/hinge constraint solver, vehicle suspension helper. Existing 2D `vehicle.js` and `world.js` character controller already cover curb-step/arcade vehicle needs for the current XZ kernel.
+- Recommended next: add `constraints3d.js` with distance + hinge joint (sequential impulse) and tests.
+
+### Stage 6 — Stress tests, determinism & benchmarks (PARTIAL)
+- Added 3D determinism test and snapshot round-trip test in `tests/physics-lab-rigidbody3d.test.mjs`.
+- Added `bench/physics3d-bench.mjs` for repeatable 3D world timing.
+- Not fully implemented: 10-box stack stability, 1000-tick fuzz chaos in 3D, full perf matrix. Existing 2D kernel already has 10k-tick fuzz/parity/perf tests.
+
+### Stage 7 — Serialization, snapshot rollback & integration contract (DONE/PARTIAL)
+- Commit: pending
+- Added `snapshotWorld3D` / `restoreWorld3D` (schemaVersion=1) to `rigidbody3d.js` with contact-cache capture for deterministic continuation.
+- Added round-trip test (snapshot -> step -> restore -> step => state match within tight float tolerance).
+- Added `INTEGRATION_NOTES.md` with API/conventions/limitations/adoption paths.

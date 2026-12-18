@@ -253,6 +253,58 @@ export function wakeBody3D(world, id) {
   if (b) wakeBody(b);
 }
 
+
+export function snapshotWorld3D(world) {
+  if (!world || !(world.bodies instanceof Map)) throw new TypeError('world must be a world3d');
+  const bodies = Array.from(world.bodies.values()).map((b) => ({
+    id: b.id, type: b.type, shape: b.shape,
+    position: { ...b.position }, rotation: { ...b.rotation },
+    velocity: { ...b.velocity }, angularVelocity: { ...b.angularVelocity },
+    mass: b.mass, restitution: b.restitution, friction: b.friction,
+    linearDamping: b.linearDamping, angularDamping: b.angularDamping,
+    layer: b.layer, isSleeping: b.isSleeping, sleepTimer: b.sleepTimer,
+  }));
+  const contactCache = {};
+  for (const [k,v] of world.contactCache.entries()) contactCache[k] = v;
+  return {
+    schemaVersion: 1,
+    time: world.time,
+    gravity: { ...world.gravity },
+    solverIterations: world.solverIterations,
+    sleepSpeed: world.sleepSpeed,
+    sleepTime: world.sleepTime,
+    bodies,
+    contactCache,
+  };
+}
+
+export function restoreWorld3D(snapshot, options = {}) {
+  if (!snapshot || typeof snapshot !== 'object') throw new TypeError('snapshot must be an object');
+  if (snapshot.schemaVersion !== 1) throw new TypeError('unsupported snapshot schemaVersion');
+  const world = createWorld3D({
+    gravity: snapshot.gravity,
+    solverIterations: snapshot.solverIterations,
+    sleepSpeed: snapshot.sleepSpeed,
+    sleepTime: snapshot.sleepTime,
+    ...(options || {}),
+  });
+  world.time = assertFinite(snapshot.time ?? 0, 'snapshot.time');
+  const bodies = Array.isArray(snapshot.bodies) ? snapshot.bodies : [];
+  for (const b of bodies) {
+    const body = addBody3D(world, b);
+    body.isSleeping = !!b.isSleeping;
+    body.sleepTimer = assertFinite(b.sleepTimer ?? 0, 'sleepTimer');
+    if (body.isSleeping) { body.velocity = {x:0,y:0,z:0}; body.angularVelocity = {x:0,y:0,z:0}; }
+  }
+  // Restore contact cache for bit-exact continuation.
+  world.contactCache.clear();
+  if (snapshot.contactCache && typeof snapshot.contactCache === 'object') {
+    for (const [k,v] of Object.entries(snapshot.contactCache)) {
+      world.contactCache.set(k, v);
+    }
+  }
+  return world;
+}
 export function stepWorld3D(world, dt, options = {}) {
   if (!world || !(world.bodies instanceof Map)) throw new TypeError('world must be a world3d');
   assertFinite(dt, 'dt');
@@ -289,6 +341,7 @@ export function stepWorld3D(world, dt, options = {}) {
       pairs.push(plane.id < body.id ? [plane.id, body.id] : [body.id, plane.id]);
     }
   }
+  pairs.sort((p, q) => (p[0] > q[0] ? 1 : p[0] < q[0] ? -1 : (p[1] > q[1] ? 1 : p[1] < q[1] ? -1 : 0)));
 
   // Narrowphase + build solver contacts
   const manifolds = [];

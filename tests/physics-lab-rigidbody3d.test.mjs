@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createWorld3D, addBody3D, stepWorld3D, getBody3D } from '../public/src/experimental/physics/rigidbody3d.js';
+import { createWorld3D, addBody3D, stepWorld3D, getBody3D, snapshotWorld3D, restoreWorld3D } from '../public/src/experimental/physics/rigidbody3d.js';
 
 function stepN(world, n, dt = 1 / 60) {
   for (let i = 0; i < n; i++) stepWorld3D(world, dt);
@@ -65,4 +65,33 @@ test('friction slows sliding box on plane', () => {
   stepN(world, 300);
   const box = getBody3D(world, 'box');
   assert.ok(Math.abs(box.velocity.x) < 1.0, `vx=${box.velocity.x}`);
+});
+
+
+test('snapshot/restore round-trip preserves deterministic future steps', () => {
+  const world = createWorld3D({ gravity: { x: 0, y: -9.81, z: 0 } });
+  addBody3D(world, { id: 'ground', type: 'static', shape: { kind: 'plane', normal: { x: 0, y: 1, z: 0 }, distance: 0 } });
+  addBody3D(world, { id: 'a', type: 'dynamic', shape: { kind: 'sphere', radius: 0.4 }, position: { x: 0, y: 2, z: 0 }, mass: 1, restitution: 0.3, friction: 0.5 });
+  addBody3D(world, { id: 'b', type: 'dynamic', shape: { kind: 'box', halfX: 0.3, halfY: 0.3, halfZ: 0.3 }, position: { x: 0.1, y: 3.0, z: 0.05 }, mass: 1, restitution: 0.1, friction: 0.7 });
+  stepN(world, 120);
+  const snap = snapshotWorld3D(world);
+  const json = JSON.stringify(snap);
+  const snap2 = JSON.parse(json);
+  const world2 = restoreWorld3D(snap2);
+  // step both
+  stepN(world, 180);
+  stepN(world2, 180);
+  const approxVec = (u,v,eps=1e-12) => {
+    assert.ok(Math.abs(u.x-v.x)<=eps && Math.abs(u.y-v.y)<=eps && Math.abs(u.z-v.z)<=eps, JSON.stringify({u,v}));
+  };
+  const a1 = getBody3D(world, 'a');
+  const a2 = getBody3D(world2, 'a');
+  approxVec(a1.position, a2.position);
+  approxVec(a1.velocity, a2.velocity);
+  approxVec(a1.angularVelocity, a2.angularVelocity);
+  assert.ok(Math.abs(a1.rotation.x-a2.rotation.x)<=1e-12);
+  assert.ok(Math.abs(a1.rotation.y-a2.rotation.y)<=1e-12);
+  assert.ok(Math.abs(a1.rotation.z-a2.rotation.z)<=1e-12);
+  assert.ok(Math.abs(a1.rotation.w-a2.rotation.w)<=1e-12);
+  assert.equal(a1.isSleeping, a2.isSleeping);
 });
