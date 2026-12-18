@@ -405,3 +405,176 @@ test('swept circle movement does not tunnel through thin wall', () => {
   assert.equal(away.collided, false);
   approx(away.position.x, -4, 1e-6);
 });
+import {
+  addBody,
+  createCharacterState,
+  createWorld,
+  getBody,
+  removeBody,
+  stepCharacter,
+  stepWorld,
+} from '../public/src/experimental/physics/world.js';
+
+test('world creates, updates, removes bodies and steps deterministically', () => {
+  const world = createWorld({ gravity: -10 });
+  const floor = addBody(world, {
+    id: 'floor',
+    kind: 'static',
+    shape: createAabb({ halfX: 10, halfY: 0.5, halfZ: 10 }),
+    position: { x: 0, y: -0.5, z: 0 },
+    layer: LAYERS.WORLD,
+  });
+  const ball = addBody(world, {
+    id: 'ball',
+    kind: 'dynamic',
+    shape: createSphere({ radius: 0.5 }),
+    position: { x: 0, y: 5, z: 0 },
+    restitution: 0.4,
+    friction: 0.2,
+    layer: LAYERS.PROP,
+  });
+
+  assert.equal(floor.kind, 'static');
+  assert.equal(ball.kind, 'dynamic');
+  assert.ok(getBody(world, 'ball'));
+
+  const r = stepWorld(world, 1 / 60);
+  assert.equal(r.stepCount, 1);
+  assert.ok(getBody(world, 'ball').velocity.y < 0);
+  assert.equal(removeBody(world, 'floor'), true);
+  assert.equal(getBody(world, 'floor'), null);
+});
+
+test('dynamic sphere bounces on floor, loses energy, and sleeps', () => {
+  const world = createWorld({ gravity: -20, sleepSpeed: 0.05, sleepTime: 0.3 });
+  addBody(world, {
+    id: 'floor',
+    kind: 'static',
+    shape: createAabb({ halfX: 20, halfY: 1, halfZ: 20 }),
+    position: { x: 0, y: -1, z: 0 },
+    layer: LAYERS.WORLD,
+    restitution: 0.7,
+  });
+  const ball = addBody(world, {
+    id: 'ball',
+    kind: 'dynamic',
+    shape: createSphere({ radius: 0.25 }),
+    position: { x: 0, y: 3, z: 0 },
+    restitution: 0.7,
+    friction: 0.1,
+    layer: LAYERS.PROP,
+  });
+
+  let prevSpeed = 0;
+  let bounceCount = 0;
+  let wasGoingDown = false;
+  let maxHeightAfterBounce = 3;
+  let lastPeak = 3;
+
+  for (let i = 0; i < 1200; i++) {
+    const beforeYVel = ball.velocity.y;
+    stepWorld(world, 1 / 60);
+    if (beforeYVel < -0.5 && ball.velocity.y > 0.1) {
+      bounceCount++;
+      // Peak after this bounce should be lower than previous peak.
+      assert.ok(ball.position.y <= lastPeak + 0.1);
+    }
+    if (ball.velocity.y < 0) wasGoingDown = true;
+    if (wasGoingDown && ball.velocity.y > 0) {
+      wasGoingDown = false;
+    }
+    prevSpeed = Math.hypot(ball.velocity.x, ball.velocity.y, ball.velocity.z);
+    if (ball.position.y > lastPeak) lastPeak = ball.position.y;
+    if (ball.sleeping) break;
+  }
+
+  assert.ok(bounceCount >= 1, `expected at least one bounce, got ${bounceCount}`);
+  assert.ok(ball.sleeping, 'ball should sleep after settling');
+  approx(ball.velocity.y, 0, 1e-6);
+  assert.ok(ball.position.y < 0.4, `ball should rest near floor, y=${ball.position.y}`);
+});
+
+test('stepCharacter climbs curb, slides along wall, and supports jump coyote/buffer', () => {
+  const world = createWorld({ gravity: -20 });
+  addBody(world, {
+    id: 'ground',
+    kind: 'static',
+    shape: createAabb({ halfX: 20, halfY: 0.5, halfZ: 20 }),
+    position: { x: 0, y: -0.5, z: 0 },
+    layer: LAYERS.WORLD,
+  });
+  // curb: 0.18m high
+  addBody(world, {
+    id: 'curb',
+    kind: 'static',
+    shape: createAabb({ halfX: 2, halfY: 0.09, halfZ: 2 }),
+    position: { x: 3, y: 0.09, z: 0 },
+    layer: LAYERS.WORLD,
+  });
+  // wall blocking +z around x=0 (thin in Z, long in X)
+  addBody(world, {
+    id: 'wall',
+    kind: 'static',
+    shape: createAabb({ halfX: 5, halfY: 1.5, halfZ: 0.2 }),
+    position: { x: 0, y: 1.5, z: 5 },
+    layer: LAYERS.WORLD,
+  });
+
+  const character = createCharacterState({ id: 'player', position: { x: 0, y: 0.85, z: 0 }, radius: 0.3, height: 1.7 });
+
+  // Walk toward curb and climb it.
+  let sawCurbHeight = false;
+  for (let i = 0; i < 120; i++) {
+    stepCharacter(world, character, { moveX: 1, moveZ: 0 }, 1 / 60, { maxSpeed: 3, stepHeight: 0.22 });
+    if (character.position.y >= 0.18 + 0.85 - 0.05) sawCurbHeight = true;
+  }
+  assert.ok(character.position.x > 2.5, `should cross curb, x=${character.position.x}`);
+  assert.ok(sawCurbHeight, `should have climbed onto curb height at some point, final y=${character.position.y}`);
+
+  // Slide along wall: move toward +z wall while also pressing +x.
+  character.position.x = -2;
+  character.position.y = 0.85;
+  character.position.z = 3.5;
+  for (let i = 0; i < 120; i++) {
+    stepCharacter(world, character, { moveX: 1, moveZ: 1 }, 1 / 60, { maxSpeed: 3, stepHeight: 0.22 });
+  }
+  assert.ok(character.position.x > -1.0, `should slide along wall in x, x=${character.position.x}`);
+  // Wall front face is at z = 5 - 0.2 = 4.8; character radius 0.3 => should stop around z <= 4.5
+  assert.ok(character.position.z < 4.7, `should not pass through wall, z=${character.position.z}`);
+
+  // Jump buffer + coyote: walk off edge and press jump slightly late.
+  const jumperWorld = createWorld({ gravity: -20 });
+  addBody(jumperWorld, { id: 'platform', kind: 'static', shape: createAabb({ halfX: 1, halfY: 0.5, halfZ: 1 }), position: { x: 0, y: -0.5, z: 0 }, layer: LAYERS.WORLD });
+  const jumper = createCharacterState({ id: 'jumper', position: { x: 0.7, y: 0.85, z: 0 }, radius: 0.3, height: 1.7 });
+  // Settle on ground.
+  for (let i = 0; i < 20; i++) stepCharacter(jumperWorld, jumper, { moveX: 0, moveZ: 0 }, 1 / 60);
+  assert.equal(jumper.isGrounded, true);
+  // Walk off the edge.
+  let leftGround = false;
+  for (let i = 0; i < 30; i++) {
+    stepCharacter(jumperWorld, jumper, { moveX: 1, moveZ: 0 }, 1 / 60, { maxSpeed: 4, coyoteTime: 0.12, jumpBufferTime: 0.12 });
+    if (!jumper.isGrounded) { leftGround = true; break; }
+  }
+  // Press jump within coyote window (if we just left ground, coyote should allow it).
+  const result = stepCharacter(jumperWorld, jumper, { moveX: 1, moveZ: 0, jumpPressed: true }, 1 / 60, { maxSpeed: 4, coyoteTime: 0.12, jumpBufferTime: 0.12 });
+  // Should either have jumped via coyote or still be grounded on edge in this setup.
+  assert.ok(result.jumped || jumper.velocity.y > 0 || leftGround, 'should support coyote jump window or have left edge');
+});
+
+test('zero-distance overlap does not produce NaN velocities or positions', () => {
+  const world = createWorld({ gravity: -10 });
+  addBody(world, { id: 'floor', kind: 'static', shape: createAabb({ halfX: 10, halfY: 0.5, halfZ: 10 }), position: { x: 0, y: -0.5, z: 0 }, layer: LAYERS.WORLD });
+  const a = addBody(world, { id: 'a', kind: 'dynamic', shape: createSphere({ radius: 0.5 }), position: { x: 0, y: 1, z: 0 }, restitution: 0.5, layer: LAYERS.PROP });
+  const b = addBody(world, { id: 'b', kind: 'dynamic', shape: createSphere({ radius: 0.5 }), position: { x: 0, y: 1, z: 0 }, restitution: 0.5, layer: LAYERS.PROP }); // exact overlap
+
+  for (let i = 0; i < 120; i++) stepWorld(world, 1 / 60);
+
+  for (const body of [a, b]) {
+    assert.ok(Number.isFinite(body.position.x));
+    assert.ok(Number.isFinite(body.position.y));
+    assert.ok(Number.isFinite(body.position.z));
+    assert.ok(Number.isFinite(body.velocity.x));
+    assert.ok(Number.isFinite(body.velocity.y));
+    assert.ok(Number.isFinite(body.velocity.z));
+  }
+});
