@@ -1,0 +1,476 @@
+/**
+ * Minimal deterministic 3D rigid-body world + sequential impulse solver.
+ * Pure, zero-dependency, no DOM.
+ *
+ * Supports sphere and box dynamic bodies, static planes/boxes/spheres.
+ * Fixed-timestep friendly (caller can use stepper from step.js).
+ */
+
+import { assertFinite, assertNonNegative, clamp, EPSILON } from './math.js';
+import { LAYERS, assertLayerBits } from './shapes.js';
+import {
+  vec3, cloneVec3, vec3Add, vec3Sub, vec3Scale, vec3Dot, vec3Cross, vec3LenSq, vec3Len,
+  vec3Normalize, quatNormalize, quatRotateVec3, quatMultiply, mat3FromQuat, mat3MultiplyVec3,
+  mat3Scale, mat3Identity, inertiaBox, inertiaSphere, invertInertiaMat3, worldInverseInertia,
+  VEC3_ZERO,
+} from './math3d.js';
+import { createBroadphase3D, upsertBroadphaseEntry, removeBroadphaseEntry, generatePairs3D, clearBroadphase } from './broadphase3d.js';
+import { collideSphereSphere, collideSpherePlane, collideSphereBox, collideBoxPlane, collideBoxBox } from './narrowphase.js';
+
+const DEFAULT_GRAVITY = -9.81;
+const DEFAULT_LINEAR_DAMPING = 0.01;
+const DEFAULT_ANGULAR_DAMPING = 0.02;
+const DEFAULT_SOLVER_ITERATIONS = 10;
+const DEFAULT_SLEEP_SPEED = 0.05;
+const DEFAULT_SLEEP_TIME = 0.5;
+const PEN_SLOP = 0.005;
+const BAUMGARTE = 0.2;
+const MAX_CORRECTION = 0.2;
+const RESTITUTION_THRESHOLD = 0.2; // relative normal speed below which restitution is 0
+
+function finiteVec3(v, label) {
+  if (!v || typeof v !== 'object') throw new TypeError(`${label} must be an object`);
+  return { x: assertFinite(v.x, `${label}.x`), y: assertFinite(v.y, `${label}.y`), z: assertFinite(v.z, `${label}.z`) };
+}
+
+function normalizeShape(shape) {
+  if (!shape || typeof shape !== 'object') throw new TypeError('shape must be an object');
+  if (shape.kind === 'sphere') {
+    const r = assertFinite(shape.radius, 'shape.radius'); if (r <= 0) throw new RangeError('sphere radius must be > 0');
+    return { kind: 'sphere', radius: r };
+  }
+  if (shape.kind === 'box') {
+    const half = shape.half ?? shape;
+    const hx = assertFinite(half.halfX ?? half.x ?? half.hx, 'box.halfX');
+    const hy = assertFinite(half.halfY ?? half.y ?? half.hy, 'box.halfY');
+    const hz = assertFinite(half.halfZ ?? half.z ?? half.hz, 'box.halfZ');
+    if (hx <= 0 || hy <= 0 || hz <= 0) throw new RangeError('box half extents must be > 0');
+    return { kind: 'box', halfX: hx, halfY: hy, halfZ: hz };
+  }
+  if (shape.kind === 'plane') {
+    const n = finiteVec3(shape.normal ?? { x: 0, y: 1, z: 0 }, 'plane.normal');
+    const d = assertFinite(shape.distance ?? 0, 'plane.distance');
+    const nn = vec3Normalize(n, { x: 0, y: 1, z: 0 });
+    return { kind: 'plane', normal: nn, distance: d };
+  }
+  throw new TypeError(`unsupported shape kind "${shape.kind}"`);
+}
+
+function computeInertia(shape, mass) {
+  if (mass <= 0) return mat3Identity();
+  if (shape.kind === 'sphere') return inertiaSphere(mass, shape.radius);
+  if (shape.kind === 'box') return inertiaBox(mass, shape.halfX, shape.halfY, shape.halfZ);
+  return mat3Identity();
+}
+
+function boundsForBody(body) {
+  const p = body.position;
+  if (body.shape.kind === 'sphere') {
+    const r = body.shape.radius;
+    return { minX: p.x - r, minY: p.y - r, minZ: p.z - r, maxX: p.x + r, maxY: p.y + r, maxZ: p.z + r };
+  }
+  if (body.shape.kind === 'box') {
+    const R = mat3FromQuat(body.rotation);
+    const hx = body.shape.halfX, hy = body.shape.halfY, hz = body.shape.halfZ;
+    const ex = Math.abs(R.m00) * hx + Math.abs(R.m01) * hy + Math.abs(R.m02) * hz;
+    const ey = Math.abs(R.m10) * hx + Math.abs(R.m11) * hy + Math.abs(R.m12) * hz;
+    const ez = Math.abs(R.m20) * hx + Math.abs(R.m21) * hy + Math.abs(R.m22) * hz;
+    return { minX: p.x - ex, minY: p.y - ey, minZ: p.z - ez, maxX: p.x + ex, maxY: p.y + ey, maxZ: p.z + ez };
+  }
+  if (body.shape.kind === 'plane') {
+    // Large bounds; planes are usually static so not in broadphase pairs as static-static.
+    const B = 100000;
+    return { minX: -B, minY: -B, minZ: -B, maxX: B, maxY: B, maxZ: B };
+  }
+  return { minX: p.x, minY: p.y, minZ: p.z, maxX: p.x, maxY: p.y, maxZ: p.z };
+}
+
+export function createBody3D(spec = {}) {
+  const id = spec.id;
+  if (typeof id !== 'string' && typeof id !== 'number') throw new TypeError('id must be string or number');
+  const shape = normalizeShape(spec.shape);
+  const type = spec.type ?? (spec.isStatic ? 'static' : 'dynamic');
+  if (!['static', 'dynamic', 'kinematic'].includes(type)) throw new TypeError('type must be static|dynamic|kinematic');
+  const isStatic = type === 'static';
+  const isKinematic = type === 'kinematic';
+  const mass = isStatic || isKinematic ? 0 : assertFinite(spec.mass ?? 1, 'mass');
+  if (!isStatic && !isKinematic && mass <= 0) throw new RangeError('dynamic mass must be > 0');
+  const invMass = mass > 0 ? 1 / mass : 0;
+  const inertiaLocal = computeInertia(shape, mass);
+  const invInertiaLocal = invertInertiaMat3(inertiaLocal);
+  const layer = spec.layer ?? LAYERS.WORLD;
+  assertLayerBits(layer, 'layer');
+
+  return {
+    id,
+    type,
+    shape,
+    position: finiteVec3(spec.position ?? { x: 0, y: 0, z: 0 }, 'position'),
+    rotation: quatNormalize(spec.rotation ?? { x: 0, y: 0, z: 0, w: 1 }),
+    velocity: finiteVec3(spec.velocity ?? { x: 0, y: 0, z: 0 }, 'velocity'),
+    angularVelocity: finiteVec3(spec.angularVelocity ?? { x: 0, y: 0, z: 0 }, 'angularVelocity'),
+    mass,
+    invMass,
+    inertiaLocal,
+    invInertiaLocal,
+    restitution: clamp(assertFinite(spec.restitution ?? 0.1, 'restitution'), 0, 1, 'restitution'),
+    friction: clamp(assertFinite(spec.friction ?? 0.6, 'friction'), 0, 10, 'friction'),
+    linearDamping: clamp(assertFinite(spec.linearDamping ?? DEFAULT_LINEAR_DAMPING, 'linearDamping'), 0, 1, 'linearDamping'),
+    angularDamping: clamp(assertFinite(spec.angularDamping ?? DEFAULT_ANGULAR_DAMPING, 'angularDamping'), 0, 1, 'angularDamping'),
+    layer,
+    isStatic,
+    isKinematic,
+    isSleeping: !!spec.isSleeping,
+    sleepTimer: 0,
+    force: { x: 0, y: 0, z: 0 },
+    torque: { x: 0, y: 0, z: 0 },
+  };
+}
+
+export function createWorld3D(options = {}) {
+  return {
+    gravity: finiteVec3(options.gravity ?? { x: 0, y: DEFAULT_GRAVITY, z: 0 }, 'gravity'),
+    solverIterations: Math.max(1, Math.floor(options.solverIterations ?? DEFAULT_SOLVER_ITERATIONS)),
+    sleepSpeed: Math.max(0, assertFinite(options.sleepSpeed ?? DEFAULT_SLEEP_SPEED, 'sleepSpeed')),
+    sleepTime: Math.max(0, assertFinite(options.sleepTime ?? DEFAULT_SLEEP_TIME, 'sleepTime')),
+    bodies: new Map(),
+    broadphase: createBroadphase3D({ cellSize: options.cellSize ?? 2 }),
+    contactCache: new Map(), // pairKey -> {impulses:[{n,t1,t2}]}
+    time: 0,
+  };
+}
+
+export function addBody3D(world, spec) {
+  const body = createBody3D(spec);
+  if (world.bodies.has(body.id)) throw new Error(`duplicate body id "${String(body.id)}"`);
+  world.bodies.set(body.id, body);
+  syncBroadphase(world, body);
+  return body;
+}
+
+export function removeBody3D(world, id) {
+  const existed = world.bodies.delete(id);
+  removeBroadphaseEntry(world.broadphase, id);
+  // purge contact cache entries involving id
+  for (const key of Array.from(world.contactCache.keys())) {
+    if (key.startsWith(String(id) + '|') || key.endsWith('|' + String(id)) || key.includes(`|${String(id)}|`)) {
+      // simple check; better split
+    }
+  }
+  for (const key of Array.from(world.contactCache.keys())) {
+    const [a, b] = key.split('|');
+    if (a === String(id) || b === String(id)) world.contactCache.delete(key);
+  }
+  return existed;
+}
+
+export function getBody3D(world, id) { return world.bodies.get(id) ?? null; }
+
+function syncBroadphase(world, body) {
+  // Infinite planes are handled separately (not inserted into spatial hash).
+  if (body.shape.kind === 'plane') {
+    removeBroadphaseEntry(world.broadphase, body.id);
+    return;
+  }
+  upsertBroadphaseEntry(world.broadphase, {
+    id: body.id,
+    bounds: boundsForBody(body),
+    isStatic: body.isStatic,
+    isSleeping: !!body.isSleeping,
+    layer: body.layer,
+  });
+}
+
+function pairKey(a, b) { const sa = String(a), sb = String(b); return sa < sb ? `${sa}|${sb}` : `${sb}|${sa}`; }
+
+function detectContact(a, b) {
+  const A = a.shape, B = b.shape;
+  // Only implement combinations needed for core roadmap; symmetric dispatch.
+  if (A.kind === 'sphere' && B.kind === 'sphere') return collideSphereSphere(
+    { id: a.id, center: a.position, radius: A.radius }, { id: b.id, center: b.position, radius: B.radius });
+  if (A.kind === 'sphere' && B.kind === 'plane') return collideSpherePlane(
+    { id: a.id, center: a.position, radius: A.radius }, { id: b.id, normal: B.normal, distance: B.distance });
+  if (A.kind === 'plane' && B.kind === 'sphere') {
+    const m = collideSpherePlane({ id: b.id, center: b.position, radius: B.radius }, { id: a.id, normal: A.normal, distance: A.distance });
+    // m normal is sphere->plane = B->A. We want A->B = plane->sphere = -m.normal and swap bodies
+    return { bodyA: a.id, bodyB: b.id, normal: vec3Scale(m.normal, -1), points: m.points, touching: m.touching };
+  }
+  if (A.kind === 'box' && B.kind === 'plane') return collideBoxPlane(
+    { id: a.id, center: a.position, half: { x: A.halfX, y: A.halfY, z: A.halfZ }, rotation: a.rotation },
+    { id: b.id, normal: B.normal, distance: B.distance });
+  if (A.kind === 'plane' && B.kind === 'box') {
+    const m = collideBoxPlane({ id: b.id, center: b.position, half: { x: B.halfX, y: B.halfY, z: B.halfZ }, rotation: b.rotation }, { id: a.id, normal: A.normal, distance: A.distance });
+    return { bodyA: a.id, bodyB: b.id, normal: vec3Scale(m.normal, -1), points: m.points, touching: m.touching };
+  }
+  if (A.kind === 'sphere' && B.kind === 'box') return collideSphereBox(
+    { id: a.id, center: a.position, radius: A.radius },
+    { id: b.id, center: b.position, half: { x: B.halfX, y: B.halfY, z: B.halfZ }, rotation: b.rotation });
+  if (A.kind === 'box' && B.kind === 'sphere') {
+    const m = collideSphereBox({ id: b.id, center: b.position, radius: B.radius }, { id: a.id, center: a.position, half: { x: A.halfX, y: A.halfY, z: A.halfZ }, rotation: a.rotation });
+    return { bodyA: a.id, bodyB: b.id, normal: vec3Scale(m.normal, -1), points: m.points, touching: m.touching };
+  }
+  if (A.kind === 'box' && B.kind === 'box') return collideBoxBox(
+    { id: a.id, center: a.position, half: { x: A.halfX, y: A.halfY, z: A.halfZ }, rotation: a.rotation },
+    { id: b.id, center: b.position, half: { x: B.halfX, y: B.halfY, z: B.halfZ }, rotation: b.rotation });
+  // Fallback: no support for this pair
+  return { bodyA: a.id, bodyB: b.id, normal: { x: 0, y: 1, z: 0 }, points: [], touching: false };
+}
+
+function applyImpulse(body, impulse, r) {
+  if (body.invMass <= 0) return;
+  body.velocity = vec3Add(body.velocity, vec3Scale(impulse, body.invMass));
+  const rot = mat3FromQuat(body.rotation);
+  const invIWorld = worldInverseInertia(rot, body.invInertiaLocal);
+  const angularDelta = mat3MultiplyVec3(invIWorld, vec3Cross(r, impulse));
+  body.angularVelocity = vec3Add(body.angularVelocity, angularDelta);
+}
+
+function worldInvInertia(body) {
+  if (body.invMass <= 0) return { m00:0,m01:0,m02:0,m10:0,m11:0,m12:0,m20:0,m21:0,m22:0 };
+  return worldInverseInertia(mat3FromQuat(body.rotation), body.invInertiaLocal);
+}
+
+function applyInvInertia(invI, v) { return mat3MultiplyVec3(invI, v); }
+
+function basisFromNormal(n) {
+  // Build tangent basis t1,t2
+  let t1;
+  if (Math.abs(n.y) > 0.9) t1 = vec3Normalize(vec3Cross(n, { x: 1, y: 0, z: 0 }), { x: 0, y: 0, z: 1 });
+  else t1 = vec3Normalize(vec3Cross(n, { x: 0, y: 1, z: 0 }), { x: 1, y: 0, z: 0 });
+  const t2 = vec3Cross(n, t1);
+  return { t1, t2 };
+}
+
+function wakeBody(body) {
+  if (body.isSleeping) {
+    body.isSleeping = false;
+    body.sleepTimer = 0;
+  }
+}
+
+export function wakeBody3D(world, id) {
+  const b = world.bodies.get(id);
+  if (b) wakeBody(b);
+}
+
+export function stepWorld3D(world, dt, options = {}) {
+  if (!world || !(world.bodies instanceof Map)) throw new TypeError('world must be a world3d');
+  assertFinite(dt, 'dt');
+  if (dt < 0) throw new RangeError('dt must be >= 0');
+  const iterations = Math.max(1, Math.floor(options.solverIterations ?? world.solverIterations));
+  const gravity = world.gravity;
+
+  // Integrate forces -> velocities
+  for (const body of world.bodies.values()) {
+    if (body.isStatic || body.isKinematic || body.isSleeping) continue;
+    body.velocity = vec3Add(body.velocity, vec3Scale(gravity, dt));
+    // damping
+    const lin = Math.max(0, 1 - body.linearDamping * dt);
+    const ang = Math.max(0, 1 - body.angularDamping * dt);
+    body.velocity = vec3Scale(body.velocity, lin);
+    body.angularVelocity = vec3Scale(body.angularVelocity, ang);
+  }
+
+  // Broadphase
+  clearBroadphase(world.broadphase);
+  const planes = [];
+  for (const body of world.bodies.values()) {
+    if (body.shape.kind === 'plane') { planes.push(body); continue; }
+    syncBroadphase(world, body);
+  }
+  const pairs = generatePairs3D(world.broadphase, { includeStaticStatic: false, includeSleepingPairs: false });
+  // Add plane-vs-body pairs explicitly.
+  for (const plane of planes) {
+    for (const body of world.bodies.values()) {
+      if (body.id === plane.id) continue;
+      if (body.shape.kind === 'plane') continue;
+      if (plane.isStatic && body.isStatic) continue;
+      if (plane.isSleeping && body.isSleeping) continue;
+      pairs.push(plane.id < body.id ? [plane.id, body.id] : [body.id, plane.id]);
+    }
+  }
+
+  // Narrowphase + build solver contacts
+  const manifolds = [];
+  const newCache = new Map();
+  for (const [idA, idB] of pairs) {
+    const a = world.bodies.get(idA);
+    const b = world.bodies.get(idB);
+    if (!a || !b) continue;
+    if (a.isStatic && b.isStatic) continue;
+    if (a.isSleeping && b.isSleeping) continue;
+    const m = detectContact(a, b);
+    if (!m.touching || m.points.length === 0) continue;
+    const key = pairKey(a.id, b.id);
+    const prev = world.contactCache.get(key);
+    const points = m.points.map((p, i) => {
+      const featureId = p.featureId ?? String(i);
+      let warm = null;
+      if (prev && prev.points) warm = prev.points.find((pp) => pp.featureId === featureId) || prev.points[i] || null;
+      return {
+        position: p.position,
+        penetration: p.penetration,
+        featureId,
+        nImpulse: warm ? warm.nImpulse : 0,
+        tImpulse1: warm ? warm.tImpulse1 : 0,
+        tImpulse2: warm ? warm.tImpulse2 : 0,
+      };
+    });
+    const { t1, t2 } = basisFromNormal(m.normal);
+    manifolds.push({ a, b, normal: m.normal, t1, t2, points, key });
+  }
+
+  // Wake bodies that have contacts with awake dynamic bodies
+  for (const m of manifolds) {
+    const aDyn = !m.a.isStatic && !m.a.isKinematic;
+    const bDyn = !m.b.isStatic && !m.b.isKinematic;
+    if (aDyn && m.a.isSleeping && bDyn && !m.b.isSleeping) wakeBody(m.a);
+    if (bDyn && m.b.isSleeping && aDyn && !m.a.isSleeping) wakeBody(m.b);
+    // If sleeping body hit by non-sleeping (including static contact after wake?) keep simple: wake both if any is awake dynamic
+    if (m.a.isSleeping && !m.b.isStatic && !m.b.isSleeping) wakeBody(m.a);
+    if (m.b.isSleeping && !m.a.isStatic && !m.a.isSleeping) wakeBody(m.b);
+  }
+
+  // Warm start
+  for (const m of manifolds) {
+    const aAsleep = m.a.isStatic || m.a.isSleeping;
+    const bAsleep = m.b.isStatic || m.b.isSleeping;
+    if (aAsleep && bAsleep) continue;
+    for (const p of m.points) {
+      if (p.nImpulse === 0 && p.tImpulse1 === 0 && p.tImpulse2 === 0) continue;
+      const rA = vec3Sub(p.position, m.a.position);
+      const rB = vec3Sub(p.position, m.b.position);
+      const impulse = vec3Add(vec3Add(vec3Scale(m.normal, p.nImpulse), vec3Scale(m.t1, p.tImpulse1)), vec3Scale(m.t2, p.tImpulse2));
+      if (!aAsleep) applyImpulse(m.a, vec3Scale(impulse, -1), rA);
+      if (!bAsleep) applyImpulse(m.b, impulse, rB);
+    }
+  }
+
+  // Solve
+  for (let iter = 0; iter < iterations; iter++) {
+    for (const m of manifolds) {
+      const a = m.a, b = m.b;
+      if ((a.isStatic || a.isSleeping) && (b.isStatic || b.isSleeping)) continue;
+      const invMassSum = a.invMass + b.invMass;
+      if (invMassSum <= 0) continue;
+      const invIA = worldInvInertia(a);
+      const invIB = worldInvInertia(b);
+      const e = (a.restitution < 0.05 && b.restitution < 0.05) ? 0 : Math.min(a.restitution, b.restitution);
+      const mu = Math.sqrt((a.friction || 0) * (b.friction || 0));
+
+      for (const p of m.points) {
+        const rA = vec3Sub(p.position, a.position);
+        const rB = vec3Sub(p.position, b.position);
+        const vA = vec3Add(a.velocity, vec3Cross(a.angularVelocity, rA));
+        const vB = vec3Add(b.velocity, vec3Cross(b.angularVelocity, rB));
+        const relVel = vec3Sub(vB, vA);
+        const vn = vec3Dot(relVel, m.normal);
+
+        // Normal impulse
+        const rnA = vec3Cross(rA, m.normal);
+        const rnB = vec3Cross(rB, m.normal);
+        const kN = invMassSum + vec3Dot(m.normal, vec3Add(vec3Cross(applyInvInertia(invIA, rnA), rA), vec3Cross(applyInvInertia(invIB, rnB), rB)));
+        let jn = 0;
+        if (kN > EPSILON) {
+          const bias = 0;
+          const restitution = (-vn > RESTITUTION_THRESHOLD) ? e * -vn : 0;
+          jn = (-(vn - restitution) + bias) / kN;
+        }
+        const oldN = p.nImpulse;
+        p.nImpulse = Math.max(0, oldN + jn);
+        jn = p.nImpulse - oldN;
+        if (jn !== 0) {
+          const impulseN = vec3Scale(m.normal, jn);
+          applyImpulse(a, vec3Scale(impulseN, -1), rA);
+          applyImpulse(b, impulseN, rB);
+        }
+
+        // Recompute relative velocity for friction
+        const vA2 = vec3Add(a.velocity, vec3Cross(a.angularVelocity, rA));
+        const vB2 = vec3Add(b.velocity, vec3Cross(b.angularVelocity, rB));
+        const relVel2 = vec3Sub(vB2, vA2);
+
+        // Tangent impulses (2 axes)
+        for (const [axisName, axis] of [['tImpulse1', m.t1], ['tImpulse2', m.t2]]) {
+          const vt = vec3Dot(relVel2, axis);
+          const rtA = vec3Cross(rA, axis);
+          const rtB = vec3Cross(rB, axis);
+          const kT = invMassSum + vec3Dot(axis, vec3Add(vec3Cross(applyInvInertia(invIA, rtA), rA), vec3Cross(applyInvInertia(invIB, rtB), rB)));
+          if (kT <= EPSILON) continue;
+          let jt = -vt / kT;
+          const maxF = mu * p.nImpulse;
+          const oldT = p[axisName];
+          p[axisName] = clamp(oldT + jt, -maxF, maxF);
+          jt = p[axisName] - oldT;
+          if (jt !== 0) {
+            const impulseT = vec3Scale(axis, jt);
+            applyImpulse(a, vec3Scale(impulseT, -1), rA);
+            applyImpulse(b, impulseT, rB);
+          }
+        }
+      }
+    }
+  }
+
+  // Positional correction (Baumgarte-style split)
+  for (const m of manifolds) {
+    const a = m.a, b = m.b;
+    const invMassSum = a.invMass + b.invMass;
+    if (invMassSum <= 0) continue;
+    for (const p of m.points) {
+      const pen = p.penetration - PEN_SLOP;
+      if (pen <= 0) continue;
+      const corrMag = Math.min(MAX_CORRECTION, pen * BAUMGARTE) / invMassSum;
+      const corr = vec3Scale(m.normal, corrMag);
+      if (!a.isStatic && !a.isKinematic && !a.isSleeping) a.position = vec3Sub(a.position, vec3Scale(corr, a.invMass));
+      if (!b.isStatic && !b.isKinematic && !b.isSleeping) b.position = vec3Add(b.position, vec3Scale(corr, b.invMass));
+    }
+  }
+
+  // Integrate positions and rotations
+  for (const body of world.bodies.values()) {
+    if (body.isStatic || body.isSleeping) continue;
+    if (body.isKinematic) {
+      body.position = vec3Add(body.position, vec3Scale(body.velocity, dt));
+      // skip angular integration for simplicity
+      syncBroadphase(world, body);
+      continue;
+    }
+    body.position = vec3Add(body.position, vec3Scale(body.velocity, dt));
+    // integrate rotation: q += 0.5 * w_quat * q * dt
+    const w = body.angularVelocity;
+    const wq = { x: w.x * 0.5 * dt, y: w.y * 0.5 * dt, z: w.z * 0.5 * dt, w: 0 };
+    const q = body.rotation;
+    const dq = {
+      x: wq.w*q.x + wq.x*q.w + wq.y*q.z - wq.z*q.y,
+      y: wq.w*q.y - wq.x*q.z + wq.y*q.w + wq.z*q.x,
+      z: wq.w*q.z + wq.x*q.y - wq.y*q.x + wq.z*q.w,
+      w: wq.w*q.w - wq.x*q.x - wq.y*q.y - wq.z*q.z,
+    };
+    body.rotation = quatNormalize({ x: q.x + dq.x, y: q.y + dq.y, z: q.z + dq.z, w: q.w + dq.w });
+
+    // sleep check
+    const speedSq = vec3LenSq(body.velocity) + vec3LenSq(body.angularVelocity) * 0.01;
+    if (speedSq < world.sleepSpeed * world.sleepSpeed) {
+      body.sleepTimer += dt;
+      if (body.sleepTimer >= world.sleepTime) {
+        body.isSleeping = true;
+        body.velocity = { x: 0, y: 0, z: 0 };
+        body.angularVelocity = { x: 0, y: 0, z: 0 };
+      }
+    } else {
+      body.sleepTimer = 0;
+      body.isSleeping = false;
+    }
+    syncBroadphase(world, body);
+  }
+
+  // Save cache
+  world.contactCache.clear();
+  for (const m of manifolds) {
+    newCache.set(m.key, { points: m.points.map((p) => ({ featureId: p.featureId, nImpulse: p.nImpulse, tImpulse1: p.tImpulse1, tImpulse2: p.tImpulse2 })) });
+  }
+  world.contactCache = newCache;
+  world.time += dt;
+  return { dt, time: world.time, bodies: world.bodies.size, contacts: manifolds.length };
+}

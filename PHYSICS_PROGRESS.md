@@ -24,11 +24,18 @@
 - Verification: `node --check` on new module; `node --test tests/physics-lab.test.mjs tests/physics-lab-3d.test.mjs tests/physics-lab-broadphase3d.test.mjs` => 37 pass, 0 fail; `git diff --check` clean.
 
 ### Stage 3 — Narrowphase primitives & contact manifolds (DONE)
-- Commit: pending
+- Commit: `e25935c physics(narrowphase): add 3d contact manifolds for core shapes`
 - Added `public/src/experimental/physics/narrowphase.js`: deterministic 3D contact manifolds for sphere-sphere, sphere-plane, box-plane (deepest-corner contacts, capped to 4), sphere-box (OBB, inside/outside), capsule-plane, capsule-sphere, capsule-box (sampled closest-point approximation), box-box (SAT face+edge axes, Sutherland-Hodgman clipping, 4-point manifold).
 - Added `tests/physics-lab-narrowphase.test.mjs` (9 tests).
 - Verification: `node --check` on new module; full physics suite => 46 pass, 0 fail; `git diff --check` clean.
 - Notes: capsule-box is a stable gameplay approximation (not exact GJK); box-box uses SAT fallback point for degenerate clip cases.
 
-### Stage 4 — Impulse solver, friction, warm-starting & sleeping (NEXT)
-- Planned: 3D rigid-body impulse solver module with fixed timestep integration hooks, restitution threshold, Coulomb friction, warm-start cache, Baumgarte/slop stabilization, sleep/wake.
+### Stage 4 — Impulse solver, friction, warm-starting & sleeping (DONE)
+- Commit: pending
+- Added `public/src/experimental/physics/rigidbody3d.js`: minimal 3D rigid-body world (sphere/box/plane) with broadphase integration, sequential impulse solver, restitution threshold, 2-axis Coulomb friction, warm-start contact cache, Baumgarte penetration correction with slop, sleep/wake.
+- Added `tests/physics-lab-rigidbody3d.test.mjs` (5 tests): sphere rest+sleep, box rest, restitution energy cap, determinism, friction slide damping.
+- Verification: full physics suite => 51 pass, 0 fail; `git diff --check` clean.
+- Notes: solver currently supports sphere/box/plane pairs (capsule pair dispatch can be added next); plane bodies are excluded from spatial hash and handled as explicit pairs.
+
+### Stage 5-7 — Constraints, stress/bench, snapshot/integration (PARTIAL/NEXT)
+- Planned: small constraint helper(s), stress/fuzz determinism bench, snapshot/restore, INTEGRATION_NOTES.md. Prioritize snapshot+notes+bench if time limited.

@@ -35,6 +35,8 @@ export function createBroadphase3D(options = {}) {
   return { cellSize, cells: new Map(), entries: new Map() };
 }
 
+const MAX_CELLS_PER_ENTRY = 4096;
+
 function entryKeys(entry, cellSize) {
   const minCx = cellIndex(entry.bounds.minX, cellSize);
   const maxCx = cellIndex(entry.bounds.maxX, cellSize);
@@ -42,13 +44,18 @@ function entryKeys(entry, cellSize) {
   const maxCy = cellIndex(entry.bounds.maxY, cellSize);
   const minCz = cellIndex(entry.bounds.minZ, cellSize);
   const maxCz = cellIndex(entry.bounds.maxZ, cellSize);
+  const count = (maxCx - minCx + 1) * (maxCy - minCy + 1) * (maxCz - minCz + 1);
+  if (!Number.isFinite(count) || count > MAX_CELLS_PER_ENTRY) {
+    // Oversized entry (e.g. infinite plane): mark as global sentinel.
+    return { keys: ['__global__'], minCx, maxCx, minCy, maxCy, minCz, maxCz, global: true };
+  }
   const keys = [];
   for (let cx = minCx; cx <= maxCx; cx++) {
     for (let cy = minCy; cy <= maxCy; cy++) {
       for (let cz = minCz; cz <= maxCz; cz++) keys.push(cellKey(cx, cy, cz));
     }
   }
-  return { keys, minCx, maxCx, minCy, maxCy, minCz, maxCz };
+  return { keys, minCx, maxCx, minCy, maxCy, minCz, maxCz, global: false };
 }
 
 export function upsertBroadphaseEntry(bp, entry) {
@@ -64,6 +71,7 @@ export function upsertBroadphaseEntry(bp, entry) {
   const rec = { id, bounds, layer, isStatic, isSleeping };
   const { keys, minCx, maxCx, minCy, maxCy, minCz, maxCz } = entryKeys(rec, bp.cellSize);
   rec.minCx = minCx; rec.maxCx = maxCx; rec.minCy = minCy; rec.maxCy = maxCy; rec.minCz = minCz; rec.maxCz = maxCz;
+  rec._keys = keys;
   for (const key of keys) {
     let bucket = bp.cells.get(key);
     if (!bucket) { bucket = []; bp.cells.set(key, bucket); }
@@ -77,15 +85,26 @@ export function removeBroadphaseEntry(bp, id) {
   normalizeId(id);
   const rec = bp.entries.get(id);
   if (!rec) return false;
-  for (let cx = rec.minCx; cx <= rec.maxCx; cx++) {
-    for (let cy = rec.minCy; cy <= rec.maxCy; cy++) {
-      for (let cz = rec.minCz; cz <= rec.maxCz; cz++) {
-        const key = cellKey(cx, cy, cz);
-        const bucket = bp.cells.get(key);
-        if (!bucket) continue;
-        const idx = bucket.indexOf(id);
-        if (idx >= 0) bucket.splice(idx, 1);
-        if (bucket.length === 0) bp.cells.delete(key);
+  const keys = rec._keys || [];
+  if (keys.length > 0) {
+    for (const key of keys) {
+      const bucket = bp.cells.get(key);
+      if (!bucket) continue;
+      const idx = bucket.indexOf(id);
+      if (idx >= 0) bucket.splice(idx, 1);
+      if (bucket.length === 0) bp.cells.delete(key);
+    }
+  } else {
+    for (let cx = rec.minCx; cx <= rec.maxCx; cx++) {
+      for (let cy = rec.minCy; cy <= rec.maxCy; cy++) {
+        for (let cz = rec.minCz; cz <= rec.maxCz; cz++) {
+          const key = cellKey(cx, cy, cz);
+          const bucket = bp.cells.get(key);
+          if (!bucket) continue;
+          const idx = bucket.indexOf(id);
+          if (idx >= 0) bucket.splice(idx, 1);
+          if (bucket.length === 0) bp.cells.delete(key);
+        }
       }
     }
   }
