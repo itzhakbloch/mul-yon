@@ -44,6 +44,12 @@
     "laneMarking": [204, 174, 88],
     "crosswalkAt": 13
   },
+  "streetIdentity": {
+    "avenueName": "ATLANTIC AVE",
+    "crossStreetName": "HOYT ST",
+    "awningAccent": [151, 59, 43],
+    "trimAccent": [196, 158, 104]
+  },
   "buildings": [
     { "id": "corner-theater", "name": "The Bijou Screening Room", "type": "theater", "side": "left", "position": [-9.5, 17], "size": [6, 11, 10], "brick": [122, 68, 56], "trim": [212, 184, 134], "window": [228, 186, 118], "signColor": [132, 46, 44], "floors": 3 },
     { "id": "rosa-grocer", "name": "Rosa's Family Grocer", "type": "store", "side": "left", "position": [-9.5, 5], "size": [6, 12, 10], "brick": [139, 75, 58], "trim": [201, 168, 126], "window": [226, 184, 111], "signColor": [48, 86, 66], "floors": 3 },
@@ -389,6 +395,18 @@
     { "type": "bench", "id": "bench-east-far", "position": [6.22, 0, -25.5], "facing": -1, "slots": 2, "color": [110, 73, 48], "ironColor": [46, 50, 48] },
     { "type": "bench", "id": "bench-west-mid", "position": [-6.22, 0, -24.5], "facing": 1, "slots": 2, "color": [121, 82, 54], "ironColor": [48, 52, 50] }
   ],
+  "streetDetails": {
+    "manholes": [
+      { "position": [2.4, 2] },
+      { "position": [-2.8, -9] },
+      { "position": [1.8, -22] },
+      { "position": [-2.2, -33] }
+    ],
+    "drainGrates": [
+      { "position": [-5.15, -6] },
+      { "position": [5.15, 16] }
+    ]
+  },
   "cars": [
     { "id": "hero-sedan", "drivable": true, "position": [-4.25, 0, 8], "color": [137, 54, 43] },
     { "position": [4.25, 0, -12], "color": [47, 76, 99] },

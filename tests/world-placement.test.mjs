@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates, stepPatrolStates } from "../public/src/patrol.js";
 import {
   ASPHALT_TOP,
+  DRAIN_GRATE_TOP,
+  MANHOLE_TOP,
   SIDEWALK_TOP,
   getPersonAnatomy,
   getPersonCigarettePose,
@@ -403,4 +405,61 @@ test("zone paint and signposts stay clear of doorways, people, and street furnit
       }
     }
   }
+});
+
+test("street micro-details stay on the asphalt clear of cars, crosswalks, and doorways", () => {
+  const intersects = (box, other) =>
+    box.maxX > other.minX && box.minX < other.maxX && box.maxZ > other.minZ && box.minZ < other.maxZ;
+  for (const { id, data } of worlds) {
+    assert.ok(data.streetIdentity, `${id}: the street needs a name identity for corner blades`);
+    assert.equal(typeof data.streetIdentity.avenueName, "string");
+    assert.equal(typeof data.streetIdentity.crossStreetName, "string");
+    assert.equal(data.streetIdentity.awningAccent.length, 3);
+    assert.equal(data.streetIdentity.trimAccent.length, 3);
+    const roadHalf = data.street.width / 2;
+    const crosswalkHalf = 1.2;
+    const details = [
+      ...(data.streetDetails?.manholes ?? []).map(item => ({ kind: "manhole", x: item.position[0], z: item.position[1], hx: 0.42, hz: 0.42 })),
+      ...(data.streetDetails?.drainGrates ?? []).map(item => ({ kind: "drain grate", x: item.position[0], z: item.position[1], hx: 0.31, hz: 0.46 }))
+    ];
+    assert.ok(details.length >= 4, `${id}: expected manholes and drain grates`);
+    assert.ok(MANHOLE_TOP > ASPHALT_TOP && MANHOLE_TOP < 0.05, "manhole covers must clear the asphalt without hitting zone paint");
+    assert.ok(DRAIN_GRATE_TOP > ASPHALT_TOP && DRAIN_GRATE_TOP < 0.05, "drain grates must clear the asphalt");
+    for (const detail of details) {
+      const box = { minX: detail.x - detail.hx, maxX: detail.x + detail.hx, minZ: detail.z - detail.hz, maxZ: detail.z + detail.hz };
+      assert.ok(Math.abs(detail.x) + detail.hx <= roadHalf + 1e-9, `${id}: ${detail.kind} leaves the asphalt`);
+      assert.ok(Math.abs(detail.z - data.street.crosswalkAt) > crosswalkHalf + detail.hz, `${id}: ${detail.kind} sits in the crosswalk`);
+      assert.ok(detail.z >= data.street.centerZ - data.street.length / 2, `${id}: ${detail.kind} is off the street span`);
+      assert.ok(detail.z <= data.street.centerZ + data.street.length / 2, `${id}: ${detail.kind} is off the street span`);
+      for (const car of data.cars || []) {
+        const gapX = Math.max(0, Math.abs(detail.x - car.position[0]) - (1.15 + detail.hx));
+        const gapZ = Math.max(0, Math.abs(detail.z - car.position[2]) - (2.2 + detail.hz));
+        assert.ok(Math.hypot(gapX, gapZ) > 0, `${id}: ${detail.kind} sits under a car at (${car.position[0]}, ${car.position[2]})`);
+      }
+      for (const home of data.homes || []) {
+        const doorway = {
+          minX: home.entryPlaneX - 1,
+          maxX: home.entryPlaneX + 1,
+          minZ: home.doorCenterZ - (home.doorwayWidth || 1.45) / 2 - 0.34,
+          maxZ: home.doorCenterZ + (home.doorwayWidth || 1.45) / 2 + 0.34
+        };
+        assert.ok(!intersects(box, doorway), `${id}: ${detail.kind} blocks doorway ${home.id}`);
+      }
+    }
+    for (const side of [-1, 1]) {
+      const pole = { minX: side * 6.42 - 0.05, maxX: side * 6.42 + 0.05, minZ: 13 - 0.05, maxZ: 13 + 0.05 };
+      assert.ok(Math.abs(side * 6.42) >= 6.26 + 0.05, `${id}: corner blade pole enters the patrol lane`);
+      for (const home of data.homes || []) {
+        const doorway = {
+          minX: home.entryPlaneX - 1,
+          maxX: home.entryPlaneX + 1,
+          minZ: home.doorCenterZ - (home.doorwayWidth || 1.45) / 2 - 0.34,
+          maxZ: home.doorCenterZ + (home.doorwayWidth || 1.45) / 2 + 0.34
+        };
+        assert.ok(!intersects(pole, doorway), `${id}: corner blade pole blocks doorway ${home.id}`);
+      }
+    }
+  }
+  assert.notDeepEqual(worlds[0].data.streetIdentity, worlds[1].data.streetIdentity, "neighborhoods must read differently");
+  assert.notEqual(worlds[0].data.streetIdentity.awningAccent.join(","), worlds[1].data.streetIdentity.awningAccent.join(","));
 });

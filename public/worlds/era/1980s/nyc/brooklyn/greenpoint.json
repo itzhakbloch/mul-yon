@@ -44,6 +44,12 @@
     "laneMarking": [198, 169, 91],
     "crosswalkAt": 13
   },
+  "streetIdentity": {
+    "avenueName": "GREENPOINT AVE",
+    "crossStreetName": "MANHATTAN AVE",
+    "awningAccent": [47, 92, 79],
+    "trimAccent": [206, 186, 148]
+  },
   "buildings": [
     { "id": "greenpoint-five-and-dime", "name": "Mason's Five & Dime", "type": "store", "side": "left", "position": [-9.5, 17], "size": [6, 12, 10], "brick": [137, 78, 60], "trim": [206, 176, 138], "window": [232, 190, 116], "signColor": [43, 88, 83], "floors": 3 },
     { "id": "greenpoint-starline-diner", "name": "Starline Lunch Counter", "type": "diner", "side": "right", "position": [9.5, 17], "size": [6, 11, 10], "brick": [126, 74, 62], "trim": [217, 194, 152], "window": [246, 196, 112], "signColor": [156, 62, 45], "floors": 3 },
@@ -131,6 +137,18 @@
     { "type": "hydrant", "position": [5.8, 0, -20] },
     { "type": "bench", "id": "bench-east-south", "position": [6.22, 0, 2], "facing": -1, "slots": 2, "color": [113, 75, 50], "ironColor": [47, 51, 49] }
   ],
+  "streetDetails": {
+    "manholes": [
+      { "position": [-2.4, 3] },
+      { "position": [2.8, -8] },
+      { "position": [-1.8, -21] },
+      { "position": [2.2, -32] }
+    ],
+    "drainGrates": [
+      { "position": [5.15, -6] },
+      { "position": [-5.15, 16] }
+    ]
+  },
   "cars": [
     { "id": "hero-sedan", "drivable": true, "position": [-4.25, 0, 8], "color": [132, 57, 43] },
     { "position": [4.25, 0, -12], "color": [57, 80, 83] },
