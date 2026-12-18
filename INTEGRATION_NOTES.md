@@ -27,7 +27,8 @@ Both are pure (no DOM/WebGL/Node APIs) and deterministic given identical inputs.
 - `broadphase3d.js`: `createBroadphase3D`, `upsertBroadphaseEntry`, `removeBroadphaseEntry`, `queryAabb3`/`overlapAABB`, `querySphere`/`overlapSphere`, `generatePairs3D` (sorted, skips static-static and sleeping-sleeping by default), `bruteForcePairs3D`.
 - `narrowphase.js`: `collideSphereSphere`, `collideSpherePlane`, `collideBoxPlane`, `collideSphereBox`, `collideCapsulePlane`, `collideCapsuleSphere`, `collideCapsuleBox` (analytic candidate-based segment-vs-AABB closest-point + degenerate fallback), `collideCapsuleCapsule`, `collideBoxBox`. Returns manifold `{ bodyA, bodyB, normal, points:[{position,penetration,featureId}], touching }`.
 - `raycast3D.js`: `raycast3D(worldOrList, origin, dir, maxDist, filter?)` supports plane/sphere/box/capsule with layer masks; returns `{ hit, bodyId, point, normal, distance, fraction }`.
-- `rigidbody3d.js`: `createWorld3D`, `addBody3D`, `removeBody3D`, `getBody3D`, `stepWorld3D`, `snapshotWorld3D`, `restoreWorld3D`. Shapes: sphere/box/capsule/plane. `stepWorld3D` returns `{ dt, time, bodies, contacts, events, profile? }`; pass `{ now: () => performance.now() }` (bench only) for per-phase breakdown. `world.lastEvents` / `events` contain `onEnter/onStay/onExit` with `{ key, bodyA, bodyB, impactSpeed }`.
+- `rigidbody3d.js`: `createWorld3D`, `addBody3D`, `removeBody3D`, `getBody3D`, `stepWorld3D`, `snapshotWorld3D`, `restoreWorld3D`. Shapes: sphere/box/capsule/plane. `stepWorld3D` returns `{ dt, time, bodies, contacts, events, profile? }`; pass `{ now: () => performance.now() }` (bench only) for per-phase breakdown, and `{ beforeSolve(world, dt) {} }` for composable constraint hooks. `world.lastEvents` / `events` contain `onEnter/onStay/onExit` with `{ key, bodyA, bodyB, impactSpeed }`. Bodies support opt-in `ccd: true` (dynamic spheres only).
+- `constraints3d.js`: `createDistanceConstraint` (rod; `rope: true` for slack-only), `createBallSocketConstraint`, `createHingeConstraint` (optional `minAngle`/`maxAngle`, motor `targetSpeed`/`maxTorque`, local ref axes for angle measurement), `createSpringDamper`. Registry helpers: `addConstraint3D`, `removeConstraint3D`, `getConstraint3D`, `clearConstraints3D`. Solver: `stepConstraints3D(world, dt, { iterations?, biasFactor? })` (explicit; wakes connected sleeping bodies). Snapshots: `snapshotConstraints3D`/`restoreConstraints3D`, and `snapshotWorld3D`/`restoreWorld3D` preserve `world.constraints` when present.
 
 ## Benchmarks (local Node, 200-tick warmup excluded where noted)
 
@@ -56,18 +57,18 @@ Both are pure (no DOM/WebGL/Node APIs) and deterministic given identical inputs.
 ## Suggested Mul-Yon adoption paths (do NOT wire into main repo here)
 1. **Static colliders / door triggers**: use `broadphase3d.js` or existing 2D `spatial-hash.js` for proximity queries; consume `events` for trigger enter/exit.
 2. **Sidewalk/curb character movement**: keep using 2D `stepCharacter` (already handles 0.168m curb step) for street-level gameplay; 3D capsule shape/narrowphase can validate future 3D stairs/curbs.
-3. **Prop drop/inspect settling**: use `rigidbody3d.js` for small prop islands (sphere/box/capsule) in bounded interior cells; sleep bodies aggressively.
-4. **Door hinges**: add a hinge constraint module before wiring (deferred).
+3. **Prop drop/inspect settling**: use `rigidbody3d.js` for small prop islands (sphere/box/capsule) in bounded interior cells; sleep bodies aggressively. For fast thrown props, set `ccd: true` on dynamic spheres.
+4. **Door hinges / signs**: use `constraints3d.js` hinge constraints (`minAngle`/`maxAngle` + motor) stepped via `beforeSolve`; keep doors as simple box bodies with anchors at hinge edge.
 5. **Car suspension/arcade driving**: keep existing 2D `vehicle.js` for current arcade car.
 
 ## Known limitations (honest)
-- No joints/constraints (distance/hinge/ball-socket/motor) yet.
-- No swept-sphere CCD / tunneling prevention in 3D solver (2D kernel has swept circle substeps). Fast thin-wall impacts can tunnel.
+- Constraints module exists (`constraints3d.js`: distance/rope, ball-socket, hinge+limits+motor, spring-damper) but is a minimal sequential-impulse solver; no warm-starting for constraints, no compound joint friction model, and hinge limit/motor are simple (good for doors/props, not vehicle suspensions).
+- 3D CCD is opt-in and lightweight: dynamic spheres only, swept against static planes and static boxes. No capsule CCD, no dynamic-vs-dynamic CCD, no rotational CCD.
 - Solver is allocation-heavy (per-step/per-contact objects); 50 active bodies ~4ms mean on this machine, not <1.5ms.
 - Capsule-box is analytic candidate-based (slab/axis minima + deterministic refinement), not a closed-form Voronoi region enumeration; good for gameplay contacts, but not a certified GJK/EPA replacement.
 - Box-box SAT handles common face/edge cases but edge-edge manifold is simplified.
-- 3D stress tests prove 6/10-box stacks stay bounded and 30+ bodies settle without NaN; they do not prove a perfectly motionless 10-box tower under all parameter sets.
-- Snapshot/restore is bit-exact for continuation (Object.is verified) when restoring from captured state; contact cache + prevCollisionPairs are preserved.
+- 3D stress tests prove 6/10-box stacks stay bounded and 30+ bodies settle without NaN; they do not prove a perfectly motionless 10-box tower under all parameter sets. A 5-box stack currently remains bounded but does not reliably reach full sleep within 600-1200 ticks due small angular jitter (0/5 sleeping observed in Round 4 diagnosis).
+- Snapshot/restore is bit-exact for continuation (Object.is verified) when restoring from captured state; contact cache + prevCollisionPairs are preserved. Constraint state is also preserved when present.
 
 ## Verification
 - `node --check` on all physics modules.

@@ -104,3 +104,35 @@
 
 ### Milestone 5 (Round 3) — Docs (DONE)
 - Commit: pending (this commit).
+
+## Round 4 (2026-12-18, Codex GPT-5 / Iceman)
+
+### Milestone 1 — constraints3d.js (DONE)
+- Commit: `ba0ee38` `physics(constraints): add composable 3d constraint solver`
+- Added `public/src/experimental/physics/constraints3d.js` (pure ESM): distance/rod constraint (optional `rope: true` slack-only mode), ball-and-socket point constraint, hinge/revolute with optional angular limits (`minAngle`, `maxAngle`) and simple motor (`targetSpeed`, `maxTorque`), spring-damper (Hooke + velocity damping).
+- Composable integration: `stepConstraints3D(world, dt, options?)` called explicitly or via `stepWorld3D(..., { beforeSolve: stepConstraints3D })` hook (small hook added to `rigidbody3d.js`; no entanglement in contact solver loop).
+- Wake-up support: solving wakes connected sleeping bodies when constraints are active.
+- Snapshot support: `snapshotWorld3D`/`restoreWorld3D` preserve `world.constraints` (JSON-safe) when present; standalone `snapshotConstraints3D`/`restoreConstraints3D` helpers also provided.
+- Tests: `tests/physics-lab-3d-constraints.test.mjs` (5 tests): pendulum rod length preserved within 0.08m over 300 ticks (no NaN/Infinity), rope slack/stretch behavior, hinged door swings under motor torque and stops cleanly at limits (no explosion) + wake on nudge, spring-damper oscillates/decays (no energy growth), snapshot/restore round-trip with active constraints reproduces exact state.
+
+### Milestone 2 — Lightweight 3D CCD / swept anti-tunneling (DONE)
+- Commit: `e860851` `physics(ccd): add opt-in swept sphere anti-tunneling`
+- Added opt-in per-body `ccd: true` flag (serialized/restored) in `rigidbody3d.js`.
+- CCD scope (documented): dynamic spheres only, swept against static planes and static boxes (rotated box supported via local-space slab sweep). No capsule CCD in this pass.
+- Integration: swept TOI clamp during position integration; on hit, position is clamped to impact point (slop) and normal velocity is reflected by restitution; remaining step time is integrated with post-impact velocity.
+- Tests: `tests/physics-lab-3d-ccd.test.mjs` (3 tests): 100 m/s sphere (r=0.1, ccd:true) fired at 0.05m thick static box wall does not tunnel in 1/60 step (stops/bounces on entry side); same against static plane; default-off path unchanged and normal resting prop settles.
+
+### Milestone 3 — 5-box stack lateral drift / sleep (DIAGNOSED, NO CLEAN FIX)
+- Attempted 3 focused fixes (all reverted, HEAD stayed green):
+  1. Velocity-bias Baumgarte in solver + reduced post-correction: increased jitter/energy (worse). Reverted.
+  2. Smoothed sleep-motion metric: did not stop jitter; stack still 0/5 sleeping. Reverted.
+  3. Considered smaller correction constants; did not apply after observing root cause was angular jitter, not correction magnitude alone.
+- Reproduction (diagnostic): 5-high box stack (0.3x0.25x0.3 half extents, friction 0.8, restitution 0, solverIterations 20) after 1200 ticks: `sleeping=0/5`, `maxDrift~0.039m`, `maxV~0.081 m/s` (intermittent). Per-body state at 600 ticks shows small but persistent lateral/angular jitter growing up stack (angVel x/z ~0.06-0.15 rad/s on upper boxes, sleep timers reset repeatedly).
+- Root cause (likely): box-box face contacts produce small angular jitter under positional correction + velocity solve; post positional correction moves COM without rotational coupling, and no split-impulse/position-level damping exists. This keeps speed above sleep threshold intermittently.
+- Impact: single-layer prop islands sleep normally (existing result). Tall stacks remain bounded (existing stress tests pass) but do not reliably reach full sleep within 600-1200 ticks.
+
+### Verification (Round 4)
+- `node --check` on all modified JS files: PASS
+- `node --test tests/physics-lab*.test.mjs`: 73 pass, 0 fail
+- Full suite: `node --test tests/*.test.mjs`: 171 pass, 0 fail
+- `git diff --check`: clean (before each commit)
