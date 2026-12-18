@@ -29,7 +29,7 @@ Active sequential 10-phase Rolling Backlog for **Code 1** (`SubQ Savant 1.4 Free
 ## Detailed Phase Specs
 
 ### Phase 660 — Visual: Street-End Skyline & Horizon Backdrop
-- **Status:** `TODO`
+- **Status:** `DONE` (on `overnight/652-659`) — pure `public/src/street-backdrop.js` validates two frozen presets (`bridge-el`, `waterfront-pier`) and deterministically lays out 106/108 silhouettes (blocks, cornices, water towers, elevated-rail truss, harbor pier/water/railing) strictly outside `movementBounds`, inside the floor quad, within the fog fade-out, grounded at `y = 0`, and with zero colliders. `atlantic-ave.json` declares `"backdrop": "bridge-el"`, `greenpoint.json` declares `"backdrop": "waterfront-pier"`, `world-renderer.js` merges the elements into the static world buffer with cool slate colors, and `tests/street-backdrop.test.mjs` covers determinism, placement, grounding, night-glow safety, and rejection paths.
 - **Target Files:** `public/src/street-backdrop.js` (new pure module), `public/src/world-renderer.js`, `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`, `tests/street-backdrop.test.mjs`
 - **Scope & Hygiene:** Keep layout/silhouette generation in pure `public/src/street-backdrop.js` (zero DOM/WebGL). Emit non-colliding distant Brooklyn silhouettes (brick blocks, rooftop water towers, elevated-rail/bridge truss for Atlantic Ave; waterfront pier/edge & water towers for Greenpoint) outside `movementBounds` (`|Z| > 48` or `|X| > 24`) so the open street dead-ends behind cars and portals close cleanly into the horizon fog.
 - **Acceptance Criteria:**

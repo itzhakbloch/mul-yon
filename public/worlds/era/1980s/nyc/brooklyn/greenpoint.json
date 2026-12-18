@@ -2,6 +2,7 @@
   "id": "greenpoint-1984",
   "name": "Greenpoint Avenue, Brooklyn · October 1984",
   "description": "A fictional, period-inspired Greenpoint neighborhood a few stops from Atlantic Avenue.",
+  "backdrop": "waterfront-pier",
   "spawn": {
     "position": [0, 1.65, 18],
     "yaw": 0
