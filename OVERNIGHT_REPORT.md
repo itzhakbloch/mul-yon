@@ -10,6 +10,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 652 | DONE | 32c0809 | Sky dome, golden-hour fog, adaptive DPR/detail scaling | 96 / 96 / 0 | WORLD ONLINE, no error |
 | 653 | DONE | fb9f39e | Street density (trees/benches/hydrants/cars/people) + drifting clouds | 96 / 96 / 0 | WORLD ONLINE, no error |
+| 654 | DONE | b8b13e7 | Drivable hero car, first-person cockpit, Enter/Exit prompt with clearance-checked exit | 96 / 96 / 0 | WORLD ONLINE, no error |
 
 ## Phase 652 - Visual Upgrade 2: Sky Dome, Atmosphere, Golden-Hour Lighting & Adaptive Mobile Quality
 
@@ -52,3 +53,26 @@
   - New trees/benches/hydrants/cars sit in free sidewalk/curb gaps and reuse the existing footprint colliders.
   - `patrol.js` was intentionally left untouched.
 - **Morning visual check:** new furniture and cars must not block doorways or the sidewalk; clouds should sway slowly without being fogged out; both worlds load and portal cleanly.
+
+## Phase 654 - Drivable Car Rig & First-Person Cockpit Interior
+
+- **Status:** DONE
+- **Commit:** `b8b13e7`
+- **Diff stat:**
+```
+ README.md                                          |   4 +-
+ STATUS.json                                        |   8 +-
+ public/src/app.js                                  |  59 ++++++++++-
+ public/src/world-renderer.js                       | 113 +++++++++++++++++++++
+ .../era/1980s/nyc/brooklyn/atlantic-ave.json       |   2 +-
+ .../worlds/era/1980s/nyc/brooklyn/greenpoint.json  |   2 +-
+ 6 files changed, 179 insertions(+), 9 deletions(-)
+```
+- **Tests:** tests 96 / pass 96 / fail 0
+- **Headless Chrome:** ephemeral server on port 3467 reached `WORLD ONLINE` with `#error-message` hidden (entering/exiting the car still needs a manual browser check).
+- **Key assumptions / risks:**
+  - The hero car is separated from the static world buffer into its own entity buffer so it can be hidden while driving and moved in Phase 655.
+  - The cockpit is car-local (forward `-Z`) and drawn with the car's `entityOffset`/`entityYaw`, so free-look does not rotate the steering wheel.
+  - Exit tries four points around the car against `isBlocked` (including the car's own collider) and refuses to release the camera until a clear spot exists.
+  - `walkingPose` is stored on enter and cleared on exit/leave.
+- **Morning visual check:** walk to the red sedan near Atlantic Avenue's south end, press `E`, confirm the cockpit frames the view without clipping, look around, then exit on both sides; check a blocked-exit case and the Greenpoint hero car.
