@@ -3,6 +3,7 @@ import { createProceduralTextureRegistry } from "./procedural-textures.js";
 import { resolveStorefrontAvailability } from "./storefront-hours.js";
 import { validatePropDocument } from "./prop-inspector.js";
 import { getStreetBackdropElements } from "./street-backdrop.js";
+import { ALLEY_MOUTH_X, getAlleyDressingElements } from "./alley-dressing.js";
 
 // Supporting surfaces shared by street geometry, entity grounding, and tests.
 // The textured sidewalk overlay is drawn at y=0.188; the asphalt sits at 0.02.
@@ -2311,6 +2312,26 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       }
       const portals = data.portals || [];
       for (const portal of portals) addPortalFrame(vertices, colors, portal);
+
+      const alley = getAlleyDressingElements(data.buildings, { homes: data.homes || [] });
+      if (!alley.ok) {
+        console.warn("Alley dressing skipped:", alley.errors[0]);
+      } else {
+        activeMotion = [0, 0];
+        for (const element of alley.elements) {
+          addPart(vertices, colors, element.position, element.size, element.color);
+        }
+        // The fence closes each alley mouth so the dressing stays decorative
+        // and the player cannot walk through it into the building gap.
+        for (const gap of alley.gaps) {
+          colliders.push({
+            minX: gap.xSign * ALLEY_MOUTH_X - .06,
+            maxX: gap.xSign * ALLEY_MOUTH_X + .06,
+            minZ: gap.zMin + .1,
+            maxZ: gap.zMax - .1
+          });
+        }
+      }
 
       const backdrop = data.backdrop
         ? getStreetBackdropElements(data.backdrop, {

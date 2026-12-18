@@ -49,7 +49,7 @@ Active sequential 10-phase Rolling Backlog for **Code 1** (`SubQ Savant 1.4 Free
 - **Verification:** `node --check public/src/field-journal.js public/src/app.js; node --test tests/field-journal.test.mjs tests/*.test.mjs; git diff --check`
 
 ### Phase 662 — Visual: Building-Gap Alley Dressing
-- **Status:** `TODO`
+- **Status:** `DONE` (on `overnight/652-659`) — pure `public/src/alley-dressing.js` detects every 2m building gap per side (`getAlleyGaps`) and deterministically dresses it with brick side returns, a low fence/gate at `|X| = 6.65`, fire-escape landings with railing and a drop ladder, plus crates, a dumpster, and a trash can tucked behind `|X| >= 7.1`; dressing that would enter a doorway is dropped. `world-renderer.js` merges the elements into the static world buffer and adds thin fence colliders that seal each alley mouth (outside the sidewalk). `tests/alley-dressing.test.mjs` covers gap detection, determinism, in-gap containment, sidewalk/prop clearance, doorway drops, and rejection paths; `tests/world-placement.test.mjs` gains an explicit alley clearance assertion against doorways, citizens, furniture, cars, and inspectables.
 - **Target Files:** `public/src/alley-dressing.js` (new pure module), `public/src/world-renderer.js`, `tests/alley-dressing.test.mjs`, `tests/world-placement.test.mjs`
 - **Scope & Hygiene:** Pure helper computes deterministic 2m building-gap alley props between adjacent buildings (`Z` gaps `[10,12]`, `[-2,0]`, `[-14,-12]`, `[-26,-24]`): low fence/gate at `|X| = 6.65`, brick side-return/fire-escape landings, and crates/dumpsters tucked behind `|X| >= 7.1`. Never intrudes onto sidewalks (`|X| <= 6.5`), doorways, or patrol paths.
 - **Acceptance Criteria:**
