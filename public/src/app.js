@@ -388,8 +388,20 @@ function setInteractionPrompt(action) {
 }
 
 function getNearbyInteraction() {
-  if (!world || world.mode !== "exterior" || !world.newspaper) return null;
-  if (!shell.classList.contains("is-playing") || !newspaperPanel.hidden || isMenuOpen() || companionUI.isOpen()) return null;
+  if (!world || !shell.classList.contains("is-playing") || !newspaperPanel.hidden || isMenuOpen() || companionUI.isOpen()) {
+    return null;
+  }
+  if (world.driving?.active) {
+    return { id: "exit-car", label: "STEP OUT OF THE CAR", keyHint: "E", onTrigger: exitCar };
+  }
+  if (world.mode !== "exterior") return null;
+  if (world.heroCar) {
+    const [carX, , carZ] = world.heroCar.position;
+    if (Math.hypot(camera.position[0] - carX, camera.position[2] - carZ) <= 3.4) {
+      return { id: "enter-car", label: "SIT IN THE CAR", keyHint: "E", onTrigger: enterCar };
+    }
+  }
+  if (!world.newspaper) return null;
   const [standX, , standZ] = world.newspaper.position;
   const distance = Math.hypot(camera.position[0] - standX, camera.position[2] - standZ);
   if (distance > 3.2) return null;
@@ -399,6 +411,41 @@ function getNearbyInteraction() {
     keyHint: "E",
     onTrigger: openNewspaper
   };
+}
+
+function enterCar() {
+  const hero = world?.heroCar;
+  if (!hero || world.driving?.active) return;
+  world.walkingPose = { position: [...camera.position], yaw: camera.yaw, pitch: camera.pitch };
+  world.driving.active = true;
+  keys.clear();
+  dragging = false;
+  camera.position = [hero.position[0] + .35, 1.16, hero.position[2] + .12];
+  camera.yaw = hero.yaw;
+  camera.pitch = 0;
+  camera.velocity = [0, 0, 0];
+  showInteractionMessage("You slide into the driver's seat. Press E to step out.");
+}
+
+function exitCar() {
+  const hero = world?.heroCar;
+  if (!hero || !world.driving?.active) return;
+  const candidates = [
+    [hero.position[0] + 1.6, hero.position[2]],
+    [hero.position[0] - 1.6, hero.position[2]],
+    [hero.position[0], hero.position[2] + 2.6],
+    [hero.position[0], hero.position[2] - 2.6]
+  ];
+  const clear = candidates.find(([x, z]) => !isBlocked(x, z));
+  if (!clear) {
+    showInteractionMessage("No clear space to step out of the car.");
+    return;
+  }
+  world.driving.active = false;
+  world.walkingPose = null;
+  camera.position = [clear[0], 1.65, clear[1]];
+  camera.velocity = [0, 0, 0];
+  showInteractionMessage("You step back onto the street.");
 }
 
 function updateInteractionPrompt() {
@@ -631,6 +678,10 @@ async function transitionThroughPortal(portal) {
 
 function updateMovement(delta) {
   if (world.transitioning) return;
+  if (world.driving?.active) {
+    camera.velocity = [0, 0, 0];
+    return;
+  }
   const nowMs = performance.now();
   if (touchControlsVisible) {
     const nextAngles = stepLookAngles(camera, touchState, delta);
@@ -759,6 +810,10 @@ function openNewspaper() {
 function leaveWorld() {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   if (companionUI.isOpen()) companionUI.close(false);
+  if (world?.driving?.active) {
+    world.driving.active = false;
+    world.walkingPose = null;
+  }
   if (world && world.activeHome) exitHome(false);
   keys.clear();
   dragging = false;

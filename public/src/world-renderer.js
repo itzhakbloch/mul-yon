@@ -786,6 +786,65 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addPart(vertices, colors, [x, y + .36, z - 2.08], [1.2, .2, .06], [232, 209, 138]);
   }
 
+  function addCockpit(vertices, colors) {
+    const dash = [36, 33, 30];
+    const trim = [126, 88, 55];
+    const metal = [58, 54, 50];
+    const leather = [44, 38, 34];
+    // Driver-relative interior in car-local space; the car faces -Z.
+    addPart(vertices, colors, [0, .9, -1.15], [1.5, .3, .26], dash);
+    addPart(vertices, colors, [0, 1.18, -1.3], [1.62, .07, .42], [28, 26, 24]);
+    addPart(vertices, colors, [0, 1.36, -1.3], [1.62, .08, .08], trim);
+    for (const side of [-1, 1]) {
+      addPart(vertices, colors, [side * .74, .92, -1.3], [.08, .82, .08], trim);
+      addPart(vertices, colors, [side * .84, .7, -.2], [.08, .5, 1.5], [30, 28, 26]);
+    }
+    const wheelX = .35, wheelY = 1.0, wheelZ = -.72, wheelRadius = .19;
+    for (let index = 0; index < 14; index += 1) {
+      const angle = (index / 14) * Math.PI * 2;
+      addPart(vertices, colors,
+        [wheelX + Math.cos(angle) * wheelRadius, wheelY + Math.sin(angle) * wheelRadius, wheelZ],
+        [.045, .045, .04], leather);
+    }
+    addPart(vertices, colors, [wheelX, wheelY, wheelZ - .13], [.05, .05, .24], metal);
+    addPart(vertices, colors, [wheelX, wheelY - .02, -.56], [.06, .06, .18], metal);
+    addPart(vertices, colors, [.35, .48, .38], [.52, .14, .5], [52, 45, 40]);
+    addPart(vertices, colors, [.35, .62, .62], [.52, .42, .12], [52, 45, 40]);
+  }
+
+  function buildEntityBuffer(build) {
+    const vertices = [];
+    const colors = [];
+    const normals = [];
+    const previousNormals = activeNormals;
+    const previousAnimation = activeAnimationData;
+    const previousMotion = activeMotion;
+    activeNormals = normals;
+    activeAnimationData = [];
+    activeMotion = [0, 0];
+    build(vertices, colors);
+    activeNormals = previousNormals;
+    activeAnimationData = previousAnimation;
+    activeMotion = previousMotion;
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals), gl.STATIC_DRAW);
+    return { buffer, vertexCount: vertices.length / 3 };
+  }
+
+  function createHeroCar(heroData) {
+    const mesh = buildEntityBuffer((vertices, colors) =>
+      addCar(vertices, colors, { ...heroData, position: [0, 0, 0] }));
+    return {
+      id: heroData.id || "hero-car",
+      buffer: mesh.buffer,
+      vertexCount: mesh.vertexCount,
+      position: [...heroData.position],
+      yaw: Number.isFinite(heroData.yaw) ? heroData.yaw : 0,
+      color: [...heroData.color]
+    };
+  }
+
   function addPortalFrame(vertices, colors, portal) {
     const [x, z] = portal.position;
     const width = portal.width;
@@ -1436,6 +1495,47 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
   }
 
+  function renderHeroCar(world) {
+    const hero = world.heroCar;
+    if (!hero || world.driving?.active) return;
+    gl.useProgram(world.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, hero.buffer);
+    gl.enableVertexAttribArray(world.position);
+    gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.normal);
+    gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
+    gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
+    gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+    gl.uniform3f(world.entityOffset, hero.position[0], hero.position[1], hero.position[2]);
+    gl.uniform1f(world.entityYaw, hero.yaw);
+    gl.uniform1f(world.walkAmount, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, hero.vertexCount);
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+  }
+
+  function renderCockpit(world) {
+    if (!world.driving?.active || !world.cockpit || !world.heroCar) return;
+    gl.useProgram(world.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.cockpit.buffer);
+    gl.enableVertexAttribArray(world.position);
+    gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.normal);
+    gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
+    gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
+    gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+    gl.uniform3f(world.entityOffset, world.heroCar.position[0], world.heroCar.position[1], world.heroCar.position[2]);
+    gl.uniform1f(world.entityYaw, world.heroCar.yaw);
+    gl.uniform1f(world.walkAmount, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, world.cockpit.vertexCount);
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+  }
+
   function renderMaterials(world, viewProjection, camera) {
     const materials = world.materials;
     if (!materials || !materials.entries.length) return;
@@ -1835,9 +1935,15 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
           colliders.push({ minX: x - footprint[0], maxX: x + footprint[0], minZ: z - footprint[1], maxZ: z + footprint[1] });
         }
       }
+      const heroCarData = (data.cars || []).find(car => car.drivable === true) || null;
       for (const car of data.cars) {
+        if (heroCarData && car === heroCarData) continue;
         addCar(vertices, colors, car);
         const [x, , z] = car.position;
+        colliders.push({ minX: x - 1.15, maxX: x + 1.15, minZ: z - 2.2, maxZ: z + 2.2 });
+      }
+      if (heroCarData) {
+        const [x, , z] = heroCarData.position;
         colliders.push({ minX: x - 1.15, maxX: x + 1.15, minZ: z - 2.2, maxZ: z + 2.2 });
       }
 
@@ -1874,6 +1980,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       };
       world.portals = portals;
       world.transitioning = false;
+      world.heroCar = heroCarData ? createHeroCar(heroCarData) : null;
+      world.cockpit = buildEntityBuffer(addCockpit);
+      world.driving = { active: false };
       world.homes = (data.homes || []).map(home => ({
         ...home,
         scene: buildInteriorGeometry(home.interior, home.doorwayWidth)
@@ -1896,6 +2005,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (previousWorld.materials) {
         for (const entry of previousWorld.materials.entries) oldBuffers.push(entry.buffer);
       }
+      if (previousWorld.heroCar) oldBuffers.push(previousWorld.heroCar.buffer);
+      if (previousWorld.cockpit) oldBuffers.push(previousWorld.cockpit.buffer);
       const oldAttributes = new Set([
         currentWorld.position, currentWorld.normal, currentWorld.color, currentWorld.animation,
         currentWorld.facadePosition, currentWorld.facadeNormal, currentWorld.facadeUv, currentWorld.facadeTint,
@@ -1955,6 +2066,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       gl.drawArrays(gl.TRIANGLES, 0, world.activeScene.vertexCount);
 
       if (world.mode === "exterior") {
+        renderHeroCar(world);
+        renderCockpit(world);
         renderMaterials(world, viewProjection, camera);
         renderFacades(world, viewProjection, camera);
         if (world.nightAmount > .7) renderStars(world, time / 1000, viewProjection);
