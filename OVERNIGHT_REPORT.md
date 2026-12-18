@@ -11,6 +11,8 @@
 | 652 | DONE | 32c0809 | Sky dome, golden-hour fog, adaptive DPR/detail scaling | 96 / 96 / 0 | WORLD ONLINE, no error |
 | 653 | DONE | fb9f39e | Street density (trees/benches/hydrants/cars/people) + drifting clouds | 96 / 96 / 0 | WORLD ONLINE, no error |
 | 654 | DONE | b8b13e7 | Drivable hero car, first-person cockpit, Enter/Exit prompt with clearance-checked exit | 96 / 96 / 0 | WORLD ONLINE, no error |
+| 655 | DONE | 2c2e311 | Arcade car controller, collision stop, dynamic steering wheel, FOV kick | 106 / 106 / 0 | WORLD ONLINE, no error |
+| 656 | DONE | 2aac3df | Live storefront-hours signage/prompt + zone feedback and menu entry | 106 / 106 / 0 | WORLD ONLINE, no error |
 
 ## Phase 652 - Visual Upgrade 2: Sky Dome, Atmosphere, Golden-Hour Lighting & Adaptive Mobile Quality
 
@@ -76,3 +78,49 @@
   - Exit tries four points around the car against `isBlocked` (including the car's own collider) and refuses to release the camera until a clear spot exists.
   - `walkingPose` is stored on enter and cleared on exit/leave.
 - **Morning visual check:** walk to the red sedan near Atlantic Avenue's south end, press `E`, confirm the cockpit frames the view without clipping, look around, then exit on both sides; check a blocked-exit case and the Greenpoint hero car.
+
+## Phase 655 - Minimalist Arcade Car Controller
+
+- **Status:** DONE
+- **Commit:** `2c2e311`
+- **Diff stat:**
+```
+ README.md                     |   4 +-
+ STATUS.json                   |  12 +++--
+ public/src/app.js             | 100 ++++++++++++++++++++++++++++++++---------
+ public/src/car-controller.js  | 102 ++++++++++++++++++++++++++++++++++++++++++
+ public/src/world-renderer.js  |  52 ++++++++++++++++-----
+ tests/car-controller.test.mjs |  99 ++++++++++++++++++++++++++++++++++++++++
+ 6 files changed, 333 insertions(+), 36 deletions(-)
+```
+- **Tests:** tests 106 / pass 106 / fail 0
+- **Headless Chrome:** ephemeral server on port 3468 reached `WORLD ONLINE` with `#error-message` hidden.
+- **Key assumptions / risks:**
+  - Physics lives in pure `car-controller.js` with a 0.1s delta cap; the app applies a four-corner + center collision check and zeroes speed instead of moving into a collider.
+  - Steering scales with speed and flips when reversing. Camera yaw follows the car yaw delta while free-look remains additive.
+  - Steering wheel is a separate dynamic buffer (rebuilt only when the angle changes); the static cockpit is drawn once.
+  - The hero car collider is removed from the active collider list while driving and restored (with updated bounds) on exit.
+- **Morning visual check:** accelerate/brake/reverse, feel the steering scale, confirm curb/building stops, watch the wheel and FOV kick, and verify touch joystick driving.
+
+## Phase 656 - Live Wiring: zone-rules.js (643) & storefront-hours.js (645)
+
+- **Status:** DONE
+- **Commit:** `2aac3df`
+- **Diff stat:**
+```
+ README.md                                          |   4 +-
+ STATUS.json                                        |   8 ++-
+ public/src/app.js                                  |  72 ++++++++++++++++---
+ public/src/world-renderer.js                       |  83 ++++++++++++++++++++++
+ .../era/1980s/nyc/brooklyn/atlantic-ave.json       |  17 +++++
+ .../worlds/era/1980s/nyc/brooklyn/greenpoint.json  |  16 +++++
+ 6 files changed, 185 insertions(+), 15 deletions(-)
+```
+- **Tests:** tests 106 / pass 106 / fail 0
+- **Headless Chrome:** ephemeral server on port 3469 reached `WORLD ONLINE` with `#error-message` hidden.
+- **Key assumptions / risks:**
+  - Storefront states are computed once in the renderer every 2 seconds from the real clock and the schedule's IANA zone, then reused by the dynamic green/amber/red sign lights and the contextual prompt.
+  - Signs are tiny dynamic geometry rebuilt only on state change; the buffer is deleted in `disposeWorldResources`.
+  - Zone documents are embedded in world JSON; a message appears only on an actual zone change, and a `Zone rules` menu entry shows the current zone on demand.
+  - The `y = .181` sidewalk overlay was not touched.
+- **Morning visual check:** walk past Marina Diner / Rosa's / Needle & Groove / Corner Pharmacy at different times (or change system clock) and confirm sign colors + prompt text; cross into the Back Lot Arena and Riverfront Ring for zone messages; check the menu entry.
