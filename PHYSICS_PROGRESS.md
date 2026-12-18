@@ -41,13 +41,13 @@
 - Not implemented in this session: distance/ball-socket/hinge constraint solver, vehicle suspension helper. Existing 2D `vehicle.js` and `world.js` character controller already cover curb-step/arcade vehicle needs for the current XZ kernel.
 - Recommended next: add `constraints3d.js` with distance + hinge joint (sequential impulse) and tests.
 
-### Stage 6 — Stress tests, determinism & benchmarks (PARTIAL)
-- Added 3D determinism test and snapshot round-trip test in `tests/physics-lab-rigidbody3d.test.mjs`.
-- Added `bench/physics3d-bench.mjs` for repeatable 3D world timing.
-- Not fully implemented: 10-box stack stability, 1000-tick fuzz chaos in 3D, full perf matrix. Existing 2D kernel already has 10k-tick fuzz/parity/perf tests.
+### Stage 6 — Stress tests, determinism & benchmarks (PARTIAL->IMPROVED)
+- Added `tests/physics-lab-3d-stress.test.mjs` (7 tests): 6-box stack settle/sleep, 10-box stack bounded stability (no explosion/NaN), 30+ mixed-body pile settle, friction ramp (low-mu slides / high-mu holds), restitution bounded+settles, 1000-tick seeded chaos/fuzz (zero-dt/teleport/spawn/extreme velocity, cache bounded), bit-exact snapshot continuation (Object.is).
+- Bug exposed/fixed: `restoreWorld3D` re-normalized rotation via `addBody3D`, causing 1-ULP drift and breaking bit-exact continuation. Fix: restore exact state fields after body creation (no re-normalization). Old tolerance test tightened to deepEqual/bit-exact.
+- Added `bench/physics3d-bench.mjs` for repeatable 3D world timing (active chaos baseline measured).
 
 ### Stage 7 — Serialization, snapshot rollback & integration contract (DONE/PARTIAL)
-- Commit: pending
+- Commit: `96a5837 physics(lab): add snapshot restore, bench, and integration notes` (initial) + Milestone A fix commit pending
 - Added `snapshotWorld3D` / `restoreWorld3D` (schemaVersion=1) to `rigidbody3d.js` with contact-cache capture for deterministic continuation.
 - Added round-trip test (snapshot -> step -> restore -> step => state match within tight float tolerance).
 - Added `INTEGRATION_NOTES.md` with API/conventions/limitations/adoption paths.

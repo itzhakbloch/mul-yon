@@ -292,6 +292,11 @@ export function restoreWorld3D(snapshot, options = {}) {
   const bodies = Array.isArray(snapshot.bodies) ? snapshot.bodies : [];
   for (const b of bodies) {
     const body = addBody3D(world, b);
+    // Restore exact state (avoid re-normalization drift).
+    body.position = { x: b.position.x, y: b.position.y, z: b.position.z };
+    body.rotation = { x: b.rotation.x, y: b.rotation.y, z: b.rotation.z, w: b.rotation.w };
+    body.velocity = { x: b.velocity.x, y: b.velocity.y, z: b.velocity.z };
+    body.angularVelocity = { x: b.angularVelocity.x, y: b.angularVelocity.y, z: b.angularVelocity.z };
     body.isSleeping = !!b.isSleeping;
     body.sleepTimer = assertFinite(b.sleepTimer ?? 0, 'sleepTimer');
     if (body.isSleeping) { body.velocity = {x:0,y:0,z:0}; body.angularVelocity = {x:0,y:0,z:0}; }

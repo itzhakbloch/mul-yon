@@ -81,17 +81,12 @@ test('snapshot/restore round-trip preserves deterministic future steps', () => {
   // step both
   stepN(world, 180);
   stepN(world2, 180);
-  const approxVec = (u,v,eps=1e-12) => {
-    assert.ok(Math.abs(u.x-v.x)<=eps && Math.abs(u.y-v.y)<=eps && Math.abs(u.z-v.z)<=eps, JSON.stringify({u,v}));
-  };
   const a1 = getBody3D(world, 'a');
   const a2 = getBody3D(world2, 'a');
-  approxVec(a1.position, a2.position);
-  approxVec(a1.velocity, a2.velocity);
-  approxVec(a1.angularVelocity, a2.angularVelocity);
-  assert.ok(Math.abs(a1.rotation.x-a2.rotation.x)<=1e-12);
-  assert.ok(Math.abs(a1.rotation.y-a2.rotation.y)<=1e-12);
-  assert.ok(Math.abs(a1.rotation.z-a2.rotation.z)<=1e-12);
-  assert.ok(Math.abs(a1.rotation.w-a2.rotation.w)<=1e-12);
+  assert.deepEqual(a1.position, a2.position);
+  assert.deepEqual(a1.velocity, a2.velocity);
+  assert.deepEqual(a1.angularVelocity, a2.angularVelocity);
+  assert.deepEqual(a1.rotation, a2.rotation);
   assert.equal(a1.isSleeping, a2.isSleeping);
+  assert.equal(a1.sleepTimer, a2.sleepTimer);
 });
