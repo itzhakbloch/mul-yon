@@ -15,6 +15,7 @@
 | 656 | DONE | 2aac3df | Live storefront-hours signage/prompt + zone feedback and menu entry | 106 / 106 / 0 | WORLD ONLINE, no error |
 | 657 | DONE | efced40 | Interactive vinyl-crate inspection with clamped drag rotation, a11y text, safe home return | 106 / 106 / 0 | WORLD ONLINE, no error |
 | 658 | DONE | 35f83fd | Resolved-registry travel drawer + portal validation warnings | 106 / 106 / 0 | WORLD ONLINE, no error |
+| 659 | DONE | de04841 | Media-preference menu wiring + mobile safe-area/DPR polish + pointer-lock audit | 106 / 106 / 0 | WORLD ONLINE, no error (desktop + 390x844) |
 
 ## Phase 652 - Visual Upgrade 2: Sky Dome, Atmosphere, Golden-Hour Lighting & Adaptive Mobile Quality
 
@@ -169,3 +170,77 @@
   - Portal validation runs on every world load via `validateWorldPortals` and only warns (console + transient message); it never blocks a world.
   - Menu travel reuses the existing portal transition with a synthetic portal; driving blocks travel and an active inspection is ended first.
 - **Morning visual check:** open the Menu in Brooklyn, confirm travel rows with realm labels, go to Greenpoint and back, and check the console for portal warnings.
+
+## Phase 659 - Live Wiring: media-preferences.js (647) & Cross-Device QA Pass
+
+- **Status:** DONE
+- **Commit:** `de04841`
+- **Diff stat:**
+```
+ README.md                    |  4 ++--
+ STATUS.json                  |  8 +++++---
+ public/src/app.js            | 45 +++++++++++++++++++++++++++++++++++++++++++-
+ public/src/world-renderer.js |  4 +++-
+ public/styles.css            |  5 +++--
+ 5 files changed, 57 insertions(+), 9 deletions(-)
+```
+- **Tests:** tests 106 / pass 106 / fail 0
+- **Headless Chrome:** ephemeral server on port 3472; desktop viewport and a 390x844 window both reached `WORLD ONLINE` with `#error-message` hidden.
+- **Key assumptions / risks:**
+  - Media preferences stay in-memory (no storage) and use the pure `media-preferences.js` functions; each menu action cycles a value and announces the full state.
+  - No dynamic menu labels exist, so the current value is reported via the interaction message.
+  - DPR is capped at 1.5 for coarse pointers (on top of the adaptive scale); horizontal safe-area padding applies to the top/bottom bars only.
+  - Pointer-lock audit: `#resume-look-button` stays hidden on touch, touch entry never requests pointer lock, and twin sticks keep working with safe-area insets on short screens.
+- **Morning visual check:** Menu → Media captions/dubbing/speech/disclosure/reset each show a status message; rotate portrait/landscape on a phone and confirm both sticks stay inside the safe area; confirm Resume look appears on desktop only.
+
+## Skipped / blocked / decisions for morning approval
+
+- **None of Phases 652–659 were skipped.** Every phase passed all gates and was committed.
+- **`fix/issue-5` was NOT merged:** it has an add/add conflict with master's `spatial-descriptions.js` and would regress ~75 files. The branch is intact and unmodified.
+- **Real-device touch verification is still needed:** headless Chrome cannot emulate `pointer: coarse` reliably; use DevTools device emulation or a phone.
+- **Interactive flows need manual confirmation:** driving, prop inspection, the travel drawer, and the media menu actions were smoke-tested to page load, not driven end-to-end headlessly.
+- The `y = .181` sidewalk overlay above the `.18` sidewalk box was not touched in any phase. If it ever shows z-fighting, nudge the overlay to `.182` (or drop the hidden box top face) rather than lowering it into the box.
+
+## Prioritized 2-minute visual checklist
+
+1. **Brooklyn spawn:** sky gradient + clouds; road/lane/crosswalk alignment; sidewalk flagstones; window panes; press `H` twice (HUD hidden → shown).
+2. **Red sedan:** `E` enter, `W/S/A/D`, watch the steering wheel and FOV kick, `E` exit (also try a blocked side).
+3. **Record crate** on the east sidewalk: `E` inspect, drag to rotate (clamp/snap), `E` return.
+4. **`M` menu:** Zone rules; Travel rows to Greenpoint; Media captions/dubbing/speech disclosure/reset.
+5. **Greenpoint:** crate + car + portal back to Brooklyn.
+6. **Dusk/night:** warm horizon, lit window panes, storefront sign colors (green/amber/red).
+7. **Mobile viewport:** DevTools 390x844 + touch emulation; move and look simultaneously; no page scroll/zoom; safe area in landscape.
+
+## Handoff commands
+
+All work is on `overnight/652-659`; `master` is untouched at `44c2f98` and nothing was pushed.
+
+Merge everything:
+```
+git checkout master
+git merge --no-ff overnight/652-659
+```
+
+Cherry-pick only the phase commits (skip the docs-only report commits):
+```
+git cherry-pick 32c0809 fb9f39e b8b13e7 2c2e311 2aac3df efced40 35f83fd de04841
+```
+
+## Exact branch log
+
+```
+de04841 feat(mobile): wire media preferences and polish cross-device layout (Phase 659)
+a4b3b87 docs(overnight): record Phase 658 completion
+35f83fd feat(world): wire resolved registry travel drawer and portal validation (Phase 658)
+9a4e5a3 docs(overnight): record Phase 657 completion
+efced40 feat(world): wire interactive prop inspection into the street (Phase 657)
+0c53df6 docs(overnight): record Phases 655-656 completion
+2aac3df feat(world): wire live storefront hours and zone rules (Phase 656)
+2c2e311 feat(world): add arcade car controller and live cockpit steering (Phase 655)
+bc543ad docs(overnight): record Phase 654 completion
+b8b13e7 feat(world): add drivable hero car and first-person cockpit (Phase 654)
+a57d375 docs(overnight): record Phase 653 completion
+fb9f39e feat(world): add street density and drifting clouds (Phase 653)
+1d97d68 docs(overnight): record Phase 652 completion
+32c0809 feat(visual): add sky dome, golden-hour fog, and adaptive DPR (Phase 652)
+```
