@@ -107,7 +107,13 @@
     "מימוש שלב 646 מתוך ה-Rolling 10-Phase Backlog (Track A) — מאמת טהור למטא-נתוני חפצים ומדפים ניתנים לבדיקה בעולם (public/src/prop-inspector.js): מסמך חפצים מגורסז (גרסה 1, עד 64 חפצים ו-32 מדפים), לכל חפץ worldId בטוח, תווית, סוג מיקום (shelf/floor/counter/wall), עוגן בית בטוח (position + rotationY) וגבולות בדיקה (מרחק 0.5–10 מ', מידות 0.05–10 מ'), מגבלות סיבוב pitch/yaw עם snap אופציונלי וטקסטי נגישות; מדפים עם משבצות ייחודיות והצלבה (חפץ קיים, אותו עולם, שיבוץ יחיד, התאמת shelf לאחרים); פתרון בדיקה לפי מיקום שחקן (in-range/out-of-range) עם מרחק, מגבלות סיבוב, עוגן החזרה ותיאורי נגישות, קיצוץ/הצמדת סיבוב ופרסור/סריאליזציה מנותקים; בדיקות מקיפות ב-tests/prop-inspector.test.mjs",
     "מימוש שלב 647 מתוך ה-Rolling 10-Phase Backlog (Track A) — מודול טהור להעדפות media-locale ותקציר גילוי התאמות (public/src/media-preferences.js): העדפות צפייה מגורסזות (גרסה 1, locale מנורמל, captions/dubbing auto/on/off, דגל הסכמה מפורש לדיבור סינתטי ורמת גילוי summary/detailed) עם ולידציה קפדנית, נירמול סלחני, parse/serialize, עדכון חלקי ללא מוטציה ואיפוס; בונה גילוי שמאמת מניפסט זכויות ומסלולים, מעריך זכויות לפי locale וסוג התאמה, בוחר מסלול מושמע רק כשההתאמה מאושרת, ואוסף ייחוס יוצר/בעל זכויות/רישיון, הפניות מותאמות עם rationale ו-protected facts/names עם חסמי גודל ומונה מלא, ומפרמט summary/detailed; בדיקות מקיפות ב-tests/media-preferences.test.mjs",
     "מימוש שלב 648 מתוך ה-Rolling 10-Phase Backlog (Track A) — מאמת טהור לרישום עולמות, מניפסטים ופורטלים (public/src/world-registry.js): סכמת registry.json (גרסה 1, עד 32 מניפסטים עם realmType ו-path בטוח תחת התיקייה המתאימה, עד 64 כינויים), סכמת מניפסט realm (realmId טיפוסי, תווית, bundles, עד 64 עולמות עם worldId/parentId/realmType/path/venues ייחודיים ותואמי realm), פתרון אינדקס עולמות שבו נתיב המניפסט הוא הבסיס לנתיבי העולמות, בדיקת כינויים מול העולם הפתור, וסכמת פורטלים (מיקום, כיוון, מידות, targetWorld, targetSpawn, targetYaw, צבעים) עם שער realmType מפורש למעבר בין realms; אימות מצטבר ללא חריגות ובדיקות מקיפות ב-tests/world-registry.test.mjs",
-    "מימוש שלב 650 (Browser Pivot) — בקרות מגע ניידות וג'ויסטיק וירטואלי: מודול טהור public/src/mobile-controls.js לתור ריבוי מגעים עם בעלות Pointer ID אחת לתנועה ואחת למבט, וקטור ג'ויסטיק דרך clampStick מ-semantic-input.js, קיצוץ thumb לרדיוס, דלתאות מבט חסומות ועדכונים ללא מוטציה; שילוב ב-public/src/app.js עם זיהוי pointer: coarse בלבד (הדסקטופ נשאר נקי), ג'ויסטיק תנועה בצד שמאל עם sprint בגרירה לקצה, פד מבט בצד ימין, כפתור הפעולה ההקשרי הקיים וכפתור התפריט הקומפקטי, שמירה על pointer lock / #resume-look-button בדסקטופ, touch-action: none, 100dvh ו-env(safe-area-inset-*); בדיקות יחידה בדידות ב-tests/mobile-controls.test.mjs"
+    "מימוש שלב 650 (Browser Pivot) — בקרות מגע ניידות וג'ויסטיק וירטואלי: מודול טהור public/src/mobile-controls.js לתור ריבוי מגעים עם בעלות Pointer ID אחת לתנועה ואחת למבט, וקטור ג'ויסטיק דרך clampStick מ-semantic-input.js, קיצוץ thumb לרדיוס, דלתאות מבט חסומות ועדכונים ללא מוטציה; שילוב ב-public/src/app.js עם זיהוי pointer: coarse בלבד (הדסקטופ נשאר נקי), ג'ויסטיק תנועה בצד שמאל עם sprint בגרירה לקצה, פד מבט בצד ימין, כפתור הפעולה ההקשרי הקיים וכפתור התפריט הקומפקטי, שמירה על pointer lock / #resume-look-button בדסקטופ, touch-action: none, 100dvh ו-env(safe-area-inset-*); בדיקות יחידה בדידות ב-tests/mobile-controls.test.mjs",
+    "ספריית טקסטורות פרוצדורליות עצמאית (3b56ac3) — public/src/procedural-textures.js עם מתכוני POT דטרמיניסטיים (asphalt, brick-brownstone, sidewalk, window-pane, wood-awning), RNG מגובר, painters ל-Canvas, רג'יסטרי מטמון עם dispose ו-manifest; public/texture-preview.html לתצוגה מקדימה ו-tests/procedural-textures.test.mjs.",
+    "מיזוג טקסטורות לפרויקט (264ee99) — שילוב procedural textures ב-Brooklyn: שיידר brick עם mortar mask, גאומטריית חזית עם דפנות צד/אחור ו-UV עוטף פינות, תיקוני זכוכית/חלונות/מרפסות/פורטל/כביש מורחב, שמירת HUD מוסתר כברירת מחדל עם H toggle ו-:focus-visible, לצד פתרון קונפליקטים ששימר גם את תיקוני הדלתות והמבט הנייד מ-a3709ad.",
+    "מיזוג עמודת home-editor (3164eda) — פילאר home-editor עם M1–M4 (pillar.json, schema.js, engine.js, index.js, locale.js, PROGRESS.md) ו-tests/pillar-home-editor.test.mjs, לאחר מיזוג נקי ל-master.",
+    "סנכרון README (7467d90) — עץ Project layout מלא לפי הקבצים בפועל, תיאור controls מעודכן (M/H/C/E, בקרות מגע) ופקודות Validate changes רקורסיביות לכל JS/JSON.",
+    "העברת עזרי הכרזה מרחביים מ-fix/issue-5 (50fcdf7) — resolveSpatialLocale, buildStorefrontEntryAnnouncement, buildStorefrontItemAnnouncement ו-buildAvatarPreviewAnnouncement במודול spatial-descriptions.js הקיים, עם בידוד BiDi, fallbacks ובדיקות מורחבות; כל ה-exports הקודמים נשמרו.",
+    "מימוש שלב 651 (Visual Upgrade 1) — חיבור procedural textures ל-world-renderer.js: מסלול שיידר material נפרד (position/uv/tint/glow) עם ערפל ותאורת יום-לילה ללא הצללת פנים כפולה; אספלט plain לכביש, lane לרצועת מרכז, crosswalk מיושר ל-street.crosswalkAt; מדרכות עם flagstones על שתי הגדות; חלונות warm/cool ב-addWindow ובחלונות הראווה עם זוהר לילה; עץ לספסלים וסוככים striped; טקסטורות POT עם REPEAT, mipmaps ו-LINEAR filtering דרך רג'יסטרי Canvas משותף, ומחיקת gl.deleteTexture בכל מעבר עולם; מחולל הלבנים הפנימי נשמר בגלל חוזה ערוצי R/G (brick/mortar mask)."
   ],
   "decisions": [
     "ES modules ו-WebGL 1 במקום מסגרת כבדה או שרשרת בנייה",
@@ -189,7 +195,8 @@
     "שלב 646: שיבוץ מדף הוא חלק ממטא-הנתונים של החפץ ולא אובייקט נפרד - חפץ בהנחה shelf חייב להופיע בדיוק במשבצת אחת, וחפץ floor/counter/wall לא יופיע באף משבצת; כל משבצת חייבת להפנות לחפץ קיים באותו worldId, וכל חפץ משובץ פעם אחת בלבד; גבולות הבדיקה הם מידות החפץ והמרחק נמדד תלת-ממדית מעוגן הבית (הגבול כלול), בעוד קיצוץ הסיבוב מחיל קודם את הטווח ואז snap שנשאר בתוך הטווח; עוגן הבית מוחזר תמיד כדי לאפשר החזרה בטוחה, ותוויות הנגישות נפרדות מתווית התצוגה; רינדור/הרמה בפועל נשארים מחוץ למודול הטהור",
     "שלב 647: ההעדפות הן מצב צפייה מקומי ולא נתוני עולם - גרסה לא מוכרת או JSON פגום מאפסים לברירות מחדל בטוחות, שדות לא חוקיים מתעלמים, והעדכון מחזיר אובייקט חדש. הגילוי מציג רק את המסלול שיושמע בפועל: התאמה אזורית מוצגת רק כשהזכויות מאשרות את ה-locale ואת סוג ההתאמה, אחרת מוצג המקור עם סיבת הנפילה המדויקת. הייחוס מגיע מהמניפסט המאושר, המערכים מוגבלים ל-64 פריטים עם ספירה מלאה ודגל קיטוע, וההסכמה לדיבור סינתטי נשארת דגל נפרד שאינו מופעל כברירת מחדל",
     "שלב 648: נתיב world במניפסט הוא יחסי למיקום המניפסט, בעוד aliases ו-targetWorld בפורטלים הם יחסיים לשורש public/worlds - לכן האינדקס משלב את השניים לנתיב מלא יחיד ומשווה לפיו; realmType הוא שער מפורש: מניפסט חייב לחלוק realmType עם רשומת ה-registry שלו, כל עולם במניפסט חייב להתאים ל-realm, ופורטל שחוצה realms חייב להצהיר targetRealmType תואם; אין שום I/O במודול - הקורא טוען JSON, והמודול מחזיר רשימת שגיאות מצטברת במקום לזרוק",
-    "שלב 650: בקרות המגע מוצגות רק כשה-shell במשחק, כאשר pointer: coarse מתאים ואין פאנל פתוח, והן מוסתרות ומאופסות בכל מעבר כזה; זיהוי המגע מבוסס על pointer: coarse (עם נפילה ל-maxTouchPoints רק כשאין matchMedia) כדי שמחשב נייד עם מסך מגע ועכבר יישאר נקי; הג'ויסטיק הוא בסיס קבוע בפינה השמאלית-תחתונה עם מקור במרכזו, וקטור מנורמל דרך semantic-input.js ו-sprint כאשר העוצמה >= 0.92; פד המבט מייצר דלתאות מצטברות דרך אותו state, וכל Pointer ID שייך רק לתנועה או למבט בו-זמנית; Pointer Events בלבד עם touch-action: none, בלי אירועי מגע כפולים, וה-layout מכבד safe-area insets ו-100dvh"
+    "שלב 650: בקרות המגע מוצגות רק כשה-shell במשחק, כאשר pointer: coarse מתאים ואין פאנל פתוח, והן מוסתרות ומאופסות בכל מעבר כזה; זיהוי המגע מבוסס על pointer: coarse (עם נפילה ל-maxTouchPoints רק כשאין matchMedia) כדי שמחשב נייד עם מסך מגע ועכבר יישאר נקי; הג'ויסטיק הוא בסיס קבוע בפינה השמאלית-תחתונה עם מקור במרכזו, וקטור מנורמל דרך semantic-input.js ו-sprint כאשר העוצמה >= 0.92; פד המבט מייצר דלתאות מצטברות דרך אותו state, וכל Pointer ID שייך רק לתנועה או למבט בו-זמנית; Pointer Events בלבד עם touch-action: none, בלי אירועי מגע כפולים, וה-layout מכבד safe-area insets ו-100dvh",
+    "שלב 651: נשמר מחולל הלבנים הפנימי ולא paintBrickBrownstone כי שיידר החזית הקיים מצפה לערוץ R = גוון לבנה ולערוץ G = מסכת טיח (0/1) כדי למנוע דימום כהה ב-mipmaps ולשמור על תפרי פינות נקיים; טקסטורות החומרים מועלות פעם אחת לכל עולם מתוך רג'יסטרי Canvas משותף ונמחקות ב-disposeWorldResources בכל מעבר, בעוד מטמון ה-Canvas נשאר. מסלול ה-material אינו מכפיל shade של addBox אלא גורם אור יום גלובלי, וחלונות מוסיפים זוהר לילה לפי u_night. כביש/מדרכה/חלונות/עץ/סוככים מצוירים כשכבות מעל הגאומטריה הקיימת (עם היסט קטן למניעת z-fighting) כדי לא לשבור תיקוני מיקום ופתחים."
   ],
   "issuesResolved": [
     "שם המותג הוגדר כמול-יון לכל הממשק והשרת",
@@ -307,7 +314,17 @@
     "public/src/world-registry.js",
     "tests/world-registry.test.mjs",
     "public/src/mobile-controls.js",
-    "tests/mobile-controls.test.mjs"
+    "tests/mobile-controls.test.mjs",
+    "public/src/procedural-textures.js",
+    "public/texture-preview.html",
+    "tests/procedural-textures.test.mjs",
+    "public/src/pillars/home-editor/pillar.json",
+    "public/src/pillars/home-editor/schema.js",
+    "public/src/pillars/home-editor/engine.js",
+    "public/src/pillars/home-editor/index.js",
+    "public/src/pillars/home-editor/locale.js",
+    "public/src/pillars/home-editor/PROGRESS.md",
+    "tests/pillar-home-editor.test.mjs"
   ],
   "modifiedFiles": [
     "public/src/patrol.js",
@@ -324,7 +341,9 @@
     "public/src/companion-context.js",
     "public/src/media-tracks.js",
     "tests/media-localization.test.mjs",
-    "public/worlds/era/1980s/nyc/brooklyn/greenpoint.json"
+    "public/worlds/era/1980s/nyc/brooklyn/greenpoint.json",
+    "public/src/spatial-descriptions.js",
+    "tests/spatial-descriptions.test.mjs"
   ],
-  "nextTask": "Phase 651 — Visual Upgrade 1: Procedural Material & Texture Library (תור 650–659 ב-README.md): טקסטורות WebGL 1 פרוצדורליות מ-Canvas לאספלט, לבנים/בראונסטון, מדרכות, חלונות ועץ/סוככים ב-public/src/world-renderer.js ללא תלות חיצונית. זהו שלב WebGL/cross-module המיועד לדרג Heavy/Architect; דרג Fast/Free מבצע רק שלבים שאינם מרנדר."
+  "nextTask": "Phase 652 — Visual Upgrade 2: Sky Dome, Atmosphere, Golden-Hour Lighting & Adaptive Mobile Quality (תור 650–659 ב-README.md): כיפת שמיים גרדיאנטית, אור זהוב/דמדומים חם עם ערפל מרחק, הדגשת פנסי רחוב וחלונות ראווה, ו-DPR אוטומטי (resizeCanvas) עם התאמת עלות תאורה/פרטים ל-WebGL 1 במובייל/low-FPS ב-public/src/world-renderer.js."
 }
