@@ -363,5 +363,5 @@
     "public/src/spatial-descriptions.js",
     "tests/spatial-descriptions.test.mjs"
   ],
-  "nextTask": "התור 650–659 הושלם. יש לחדש את ה-Rolling 10-Phase Backlog מהמפת דרכים החיה (AGENTS.md §5/§7) לפני עבודה חדשה; דרג Fast/Free אינו ממציא שלבים. הערה: fix/issue-5 לא מוזג בשל קונפליקט add/add ב-spatial-descriptions.js ונשאר לבדיקה אנושית."
+  "nextTask": "Phase 660 — Street-End Skyline & Horizon Backdrop (first of Rolling 10-Phase Backlog 660–669 queued in QUEUE.md / README.md on overnight/652-659 @ 2349bd7)."
 }
