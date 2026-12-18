@@ -47,7 +47,16 @@
 - Added `bench/physics3d-bench.mjs` for repeatable 3D world timing (active chaos baseline measured).
 
 ### Stage 7 — Serialization, snapshot rollback & integration contract (DONE/PARTIAL)
-- Commit: `96a5837 physics(lab): add snapshot restore, bench, and integration notes` (initial) + Milestone A fix commit pending
+- Commit: `96a5837 physics(lab): add snapshot restore, bench, and integration notes` (initial) + `94d2514 physics(stress): add 3d stress tests and fix snapshot determinism`
 - Added `snapshotWorld3D` / `restoreWorld3D` (schemaVersion=1) to `rigidbody3d.js` with contact-cache capture for deterministic continuation.
 - Added round-trip test (snapshot -> step -> restore -> step => state match within tight float tolerance).
 - Added `INTEGRATION_NOTES.md` with API/conventions/limitations/adoption paths.
+
+
+### Milestone B — raycast3D + analytic capsule-box + capsule dispatch (DONE)
+- Commit: pending
+- Added `public/src/experimental/physics/raycast3d.js`: deterministic `raycast3D(worldOrList, origin, dir, maxDist, filter)` supporting plane/sphere/box/capsule with layer masks; returns closest hit {bodyId,point,normal,distance,fraction}.
+- Replaced sampled capsule-box in `narrowphase.js` with analytic candidate-based segment-vs-AABB closest-point (slab crossings, axis minima, refinement) + degenerate-segment fallback; added `collideCapsuleCapsule`.
+- Wired capsule shape/inertia/bounds/dispatch into `rigidbody3d.js` (capsule-plane/sphere/box/capsule).
+- Tests: `tests/physics-lab-3d-milestone-b.test.mjs` (5 tests): raycast closest-hit + layer mask, brute-force-over-bodies ray invariant on random scenes, analytic capsule-box inside/degenerate, capsule-capsule, capsule rests on plane/curb-step scenario (0.168m curb).
+- Verification: full `node --test tests/*.test.mjs` => 160 pass, 0 fail; `git diff --check` clean.

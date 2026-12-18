@@ -182,8 +182,53 @@ export function collideCapsulePlane(cap, plane) {
   return contact(cap.id, plane.id, scale(n, -1), pts);
 }
 
-function closestPointOnAabbLocal(p, half) {
+function clampToBoxLocal(p, half) {
   return { x: clamp(p.x, -half.x, half.x), y: clamp(p.y, -half.y, half.y), z: clamp(p.z, -half.z, half.z) };
+}
+
+function closestPtSegmentAabbLocal(a, b, half) {
+  // Analytic-ish: evaluate squared distance for candidate t values (endpoints, slab crossings,
+  // and 1D minima against each axis slab). Deterministic and covers edge/face/inside cases.
+  const d = sub(b, a);
+  const candidates = [0, 1];
+  // Slab crossings for expanded box (point-vs-expanded-AABB is equivalent to segment-vs-AABB centerline)
+  for (const axis of ['x', 'y', 'z']) {
+    const da = d[axis];
+    if (Math.abs(da) > EPSILON) {
+      candidates.push(clamp((-half[axis] - a[axis]) / da, 0, 1));
+      candidates.push(clamp((half[axis] - a[axis]) / da, 0, 1));
+    }
+  }
+  // Unconstrained minima per axis (minimize (a_i + t*d_i)^2 -> t = -a_i/d_i) useful when closest is on a face.
+  for (const axis of ['x', 'y', 'z']) {
+    const da = d[axis];
+    if (Math.abs(da) > EPSILON) candidates.push(clamp(-a[axis] / da, 0, 1));
+  }
+  // Also consider minimizing distance to box centerline in 3D then clamp.
+  const dd = vec3LenSq(d);
+  if (dd > EPSILON) candidates.push(clamp(-dot(a, d) / dd, 0, 1));
+
+  let best = null;
+  const evalT = (t) => {
+    const tt = clamp(t, 0, 1);
+    const p = add(a, scale(d, tt));
+    const q = clampToBoxLocal(p, half);
+    const diff = sub(p, q);
+    const d2 = vec3LenSq(diff);
+    if (!best || d2 < best.d2 - 1e-12 || (Math.abs(d2 - best.d2) <= 1e-12 && tt < best.t)) {
+      best = { t: tt, p, q, d2 };
+    }
+  };
+  for (const t of candidates) evalT(t);
+  // Small deterministic refinement around best (guards numeric edge cases).
+  if (best && dd > EPSILON) {
+    for (let step = 0.25; step > 1e-4; step *= 0.5) {
+      evalT(best.t - step);
+      evalT(best.t + step);
+    }
+  }
+  // Inside case: if segment intersects box, best.d2 will be 0 for some t (captured by slab crossings).
+  return best;
 }
 
 export function collideCapsuleBox(cap, box) {
@@ -196,54 +241,18 @@ export function collideCapsuleBox(cap, box) {
   };
   const a = toLocal(seg.a);
   const b = toLocal(seg.b);
-  // Sample closest by checking endpoints and segment projection against AABB via clamping.
-  // For a decent approximation, test a few t values and also endpoints.
-  let best = null;
-  const candidates = [0, 1];
-  // project AABB center-ish? also try t where segment is closest to box center
-  const ab = sub(b, a);
-  const abLenSq = vec3LenSq(ab);
-  if (abLenSq > EPSILON * EPSILON) {
-    const tCenter = clamp(-dot(a, ab) / abLenSq, 0, 1);
-    candidates.push(tCenter);
-    // also axis-aligned slab candidates
-    for (const axis of ['x','y','z']) {
-      const d = b[axis]-a[axis];
-      if (Math.abs(d) > EPSILON) {
-        for (const v of [-box.half[axis], box.half[axis]]) {
-          const t = clamp((v - a[axis]) / d, 0, 1);
-          candidates.push(t);
-        }
-      }
-    }
+  // Degenerate segment => sphere-box.
+  const segLenSq = vec3LenSq(sub(b, a));
+  if (segLenSq <= EPSILON * EPSILON) {
+    return collideSphereBox({ id: cap.id, center: seg.a, radius: cap.radius }, box);
   }
-  for (const t of candidates) {
-    const p = add(a, scale(ab, clamp(t,0,1)));
-    const q = closestPointOnAabbLocal(p, box.half);
-    const d = sub(p, q);
-    const d2 = vec3LenSq(d);
-    if (!best || d2 < best.d2) best = { t, p, q, d2 };
-  }
-  // refine with a small fixed iteration around best t
-  if (best && abLenSq > EPSILON * EPSILON) {
-    for (let i = 0; i < 10; i++) {
-      const dt = 0.1 / (i + 1);
-      for (const t of [best.t - dt, best.t + dt]) {
-        const tt = clamp(t, 0, 1);
-        const p = add(a, scale(ab, tt));
-        const q = closestPointOnAabbLocal(p, box.half);
-        const d2 = vec3LenSq(sub(p, q));
-        if (d2 < best.d2) best = { t: tt, p, q, d2 };
-      }
-    }
-  }
+  const best = closestPtSegmentAabbLocal(a, b, box.half);
   if (!best) return noContact(cap.id, box.id);
-  // handle inside case (segment point inside box)
   let nLocal;
   const dist = Math.sqrt(best.d2);
   const inside = best.d2 <= EPSILON * EPSILON;
   if (inside) {
-    // pick nearest face from best.p
+    // pick nearest face from the segment point (inside box)
     const dx = box.half.x - Math.abs(best.p.x);
     const dy = box.half.y - Math.abs(best.p.y);
     const dz = box.half.z - Math.abs(best.p.z);
@@ -261,6 +270,37 @@ export function collideCapsuleBox(cap, box) {
                    z: R.m20 * nLocal.x + R.m21 * nLocal.y + R.m22 * nLocal.z };
   const posWorld = add(box.center, { x: R.m00 * best.q.x + R.m01 * best.q.y + R.m02 * best.q.z, y: R.m10 * best.q.x + R.m11 * best.q.y + R.m12 * best.q.z, z: R.m20 * best.q.x + R.m21 * best.q.y + R.m22 * best.q.z });
   return contact(cap.id, box.id, scale(nWorld, -1), [{ position: posWorld, penetration: Math.max(0, penetration), featureId: 'cb' }]);
+}
+
+export function collideCapsuleCapsule(a, b) {
+  const sa = capsuleSegment(a);
+  const sb = capsuleSegment(b);
+  // Closest points between segments.
+  const d1 = sub(sa.b, sa.a);
+  const d2 = sub(sb.b, sb.a);
+  const r = sub(sa.a, sb.a);
+  const a1 = vec3LenSq(d1);
+  const e = vec3LenSq(d2);
+  const f = dot(d2, r);
+  let sN, tN;
+  const EPS = 1e-8;
+  if (a1 <= EPS && e <= EPS) { sN = 0; tN = 0; }
+  else if (a1 <= EPS) { sN = 0; tN = clamp(f / e, 0, 1); }
+  else {
+    const c = dot(d1, r);
+    if (e <= EPS) { tN = 0; sN = clamp(-c / a1, 0, 1); }
+    else {
+      const bden = dot(d1, d2);
+      const denom = a1 * e - bden * bden;
+      sN = denom !== 0 ? clamp((bden * f - c * e) / denom, 0, 1) : 0;
+      tN = (bden * sN + f) / e;
+      if (tN < 0) { tN = 0; sN = clamp(-c / a1, 0, 1); }
+      else if (tN > 1) { tN = 1; sN = clamp((bden - c) / a1, 0, 1); }
+    }
+  }
+  const pA = add(sa.a, scale(d1, sN));
+  const pB = add(sb.a, scale(d2, tN));
+  return collideSphereSphere({ id: a.id, center: pA, radius: a.radius }, { id: b.id, center: pB, radius: b.radius });
 }
 
 function boxAxes(box) {

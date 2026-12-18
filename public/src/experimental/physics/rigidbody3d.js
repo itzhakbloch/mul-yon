@@ -11,11 +11,11 @@ import { LAYERS, assertLayerBits } from './shapes.js';
 import {
   vec3, cloneVec3, vec3Add, vec3Sub, vec3Scale, vec3Dot, vec3Cross, vec3LenSq, vec3Len,
   vec3Normalize, quatNormalize, quatRotateVec3, quatMultiply, mat3FromQuat, mat3MultiplyVec3,
-  mat3Scale, mat3Identity, inertiaBox, inertiaSphere, invertInertiaMat3, worldInverseInertia,
+  mat3Scale, mat3Identity, inertiaBox, inertiaSphere, inertiaCapsuleY, invertInertiaMat3, worldInverseInertia,
   VEC3_ZERO,
 } from './math3d.js';
 import { createBroadphase3D, upsertBroadphaseEntry, removeBroadphaseEntry, generatePairs3D, clearBroadphase } from './broadphase3d.js';
-import { collideSphereSphere, collideSpherePlane, collideSphereBox, collideBoxPlane, collideBoxBox } from './narrowphase.js';
+import { collideSphereSphere, collideSpherePlane, collideSphereBox, collideBoxPlane, collideBoxBox, collideCapsulePlane, collideCapsuleSphere, collideCapsuleBox, collideCapsuleCapsule } from './narrowphase.js';
 
 const DEFAULT_GRAVITY = -9.81;
 const DEFAULT_LINEAR_DAMPING = 0.01;
@@ -47,6 +47,13 @@ function normalizeShape(shape) {
     if (hx <= 0 || hy <= 0 || hz <= 0) throw new RangeError('box half extents must be > 0');
     return { kind: 'box', halfX: hx, halfY: hy, halfZ: hz };
   }
+  if (shape.kind === 'capsule') {
+    const r = assertFinite(shape.radius, 'capsule.radius');
+    const hh = assertFinite(shape.halfHeight ?? shape.halfY ?? 0, 'capsule.halfHeight');
+    if (r <= 0) throw new RangeError('capsule radius must be > 0');
+    if (hh < 0) throw new RangeError('capsule halfHeight must be >= 0');
+    return { kind: 'capsule', radius: r, halfHeight: hh };
+  }
   if (shape.kind === 'plane') {
     const n = finiteVec3(shape.normal ?? { x: 0, y: 1, z: 0 }, 'plane.normal');
     const d = assertFinite(shape.distance ?? 0, 'plane.distance');
@@ -60,6 +67,7 @@ function computeInertia(shape, mass) {
   if (mass <= 0) return mat3Identity();
   if (shape.kind === 'sphere') return inertiaSphere(mass, shape.radius);
   if (shape.kind === 'box') return inertiaBox(mass, shape.halfX, shape.halfY, shape.halfZ);
+  if (shape.kind === 'capsule') return inertiaCapsuleY(mass, shape.radius, shape.halfHeight);
   return mat3Identity();
 }
 
@@ -183,36 +191,30 @@ function syncBroadphase(world, body) {
 
 function pairKey(a, b) { const sa = String(a), sb = String(b); return sa < sb ? `${sa}|${sb}` : `${sb}|${sa}`; }
 
+function capSpec(body) { return { id: body.id, center: body.position, radius: body.shape.radius, halfHeight: body.shape.halfHeight, rotation: body.rotation }; }
+function sphereSpec(body) { return { id: body.id, center: body.position, radius: body.shape.radius }; }
+function boxSpec(body) { return { id: body.id, center: body.position, half: { x: body.shape.halfX, y: body.shape.halfY, z: body.shape.halfZ }, rotation: body.rotation }; }
+function planeSpec(body) { return { id: body.id, normal: body.shape.normal, distance: body.shape.distance }; }
+function swap(m, a, b) { return { bodyA: a.id, bodyB: b.id, normal: vec3Scale(m.normal, -1), points: m.points, touching: m.touching }; }
+
 function detectContact(a, b) {
-  const A = a.shape, B = b.shape;
-  // Only implement combinations needed for core roadmap; symmetric dispatch.
-  if (A.kind === 'sphere' && B.kind === 'sphere') return collideSphereSphere(
-    { id: a.id, center: a.position, radius: A.radius }, { id: b.id, center: b.position, radius: B.radius });
-  if (A.kind === 'sphere' && B.kind === 'plane') return collideSpherePlane(
-    { id: a.id, center: a.position, radius: A.radius }, { id: b.id, normal: B.normal, distance: B.distance });
-  if (A.kind === 'plane' && B.kind === 'sphere') {
-    const m = collideSpherePlane({ id: b.id, center: b.position, radius: B.radius }, { id: a.id, normal: A.normal, distance: A.distance });
-    // m normal is sphere->plane = B->A. We want A->B = plane->sphere = -m.normal and swap bodies
-    return { bodyA: a.id, bodyB: b.id, normal: vec3Scale(m.normal, -1), points: m.points, touching: m.touching };
-  }
-  if (A.kind === 'box' && B.kind === 'plane') return collideBoxPlane(
-    { id: a.id, center: a.position, half: { x: A.halfX, y: A.halfY, z: A.halfZ }, rotation: a.rotation },
-    { id: b.id, normal: B.normal, distance: B.distance });
-  if (A.kind === 'plane' && B.kind === 'box') {
-    const m = collideBoxPlane({ id: b.id, center: b.position, half: { x: B.halfX, y: B.halfY, z: B.halfZ }, rotation: b.rotation }, { id: a.id, normal: A.normal, distance: A.distance });
-    return { bodyA: a.id, bodyB: b.id, normal: vec3Scale(m.normal, -1), points: m.points, touching: m.touching };
-  }
-  if (A.kind === 'sphere' && B.kind === 'box') return collideSphereBox(
-    { id: a.id, center: a.position, radius: A.radius },
-    { id: b.id, center: b.position, half: { x: B.halfX, y: B.halfY, z: B.halfZ }, rotation: b.rotation });
-  if (A.kind === 'box' && B.kind === 'sphere') {
-    const m = collideSphereBox({ id: b.id, center: b.position, radius: B.radius }, { id: a.id, center: a.position, half: { x: A.halfX, y: A.halfY, z: A.halfZ }, rotation: a.rotation });
-    return { bodyA: a.id, bodyB: b.id, normal: vec3Scale(m.normal, -1), points: m.points, touching: m.touching };
-  }
-  if (A.kind === 'box' && B.kind === 'box') return collideBoxBox(
-    { id: a.id, center: a.position, half: { x: A.halfX, y: A.halfY, z: A.halfZ }, rotation: a.rotation },
-    { id: b.id, center: b.position, half: { x: B.halfX, y: B.halfY, z: B.halfZ }, rotation: b.rotation });
-  // Fallback: no support for this pair
+  const A = a.shape.kind, B = b.shape.kind;
+  if (A === 'sphere' && B === 'sphere') return collideSphereSphere(sphereSpec(a), sphereSpec(b));
+  if (A === 'sphere' && B === 'plane') return collideSpherePlane(sphereSpec(a), planeSpec(b));
+  if (A === 'plane' && B === 'sphere') return swap(collideSpherePlane(sphereSpec(b), planeSpec(a)), a, b);
+  if (A === 'box' && B === 'plane') return collideBoxPlane(boxSpec(a), planeSpec(b));
+  if (A === 'plane' && B === 'box') return swap(collideBoxPlane(boxSpec(b), planeSpec(a)), a, b);
+  if (A === 'sphere' && B === 'box') return collideSphereBox(sphereSpec(a), boxSpec(b));
+  if (A === 'box' && B === 'sphere') return swap(collideSphereBox(sphereSpec(b), boxSpec(a)), a, b);
+  if (A === 'box' && B === 'box') return collideBoxBox(boxSpec(a), boxSpec(b));
+  // Capsule dispatch
+  if (A === 'capsule' && B === 'plane') return collideCapsulePlane(capSpec(a), planeSpec(b));
+  if (A === 'plane' && B === 'capsule') return swap(collideCapsulePlane(capSpec(b), planeSpec(a)), a, b);
+  if (A === 'capsule' && B === 'sphere') return collideCapsuleSphere(capSpec(a), sphereSpec(b));
+  if (A === 'sphere' && B === 'capsule') return swap(collideCapsuleSphere(capSpec(b), sphereSpec(a)), a, b);
+  if (A === 'capsule' && B === 'box') return collideCapsuleBox(capSpec(a), boxSpec(b));
+  if (A === 'box' && B === 'capsule') return swap(collideCapsuleBox(capSpec(b), boxSpec(a)), a, b);
+  if (A === 'capsule' && B === 'capsule') return collideCapsuleCapsule(capSpec(a), capSpec(b));
   return { bodyA: a.id, bodyB: b.id, normal: { x: 0, y: 1, z: 0 }, points: [], touching: false };
 }
 
