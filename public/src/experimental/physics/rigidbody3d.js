@@ -126,6 +126,7 @@ export function createBody3D(spec = {}) {
     linearDamping: clamp(assertFinite(spec.linearDamping ?? DEFAULT_LINEAR_DAMPING, 'linearDamping'), 0, 1, 'linearDamping'),
     angularDamping: clamp(assertFinite(spec.angularDamping ?? DEFAULT_ANGULAR_DAMPING, 'angularDamping'), 0, 1, 'angularDamping'),
     layer,
+    ccd: !!spec.ccd,
     isStatic,
     isKinematic,
     isSleeping: !!spec.isSleeping,
@@ -267,7 +268,7 @@ export function snapshotWorld3D(world) {
     velocity: { ...b.velocity }, angularVelocity: { ...b.angularVelocity },
     mass: b.mass, restitution: b.restitution, friction: b.friction,
     linearDamping: b.linearDamping, angularDamping: b.angularDamping,
-    layer: b.layer, isSleeping: b.isSleeping, sleepTimer: b.sleepTimer, sleepMotion: b.sleepMotion ?? 0,
+    layer: b.layer, ccd: !!b.ccd, isSleeping: b.isSleeping, sleepTimer: b.sleepTimer, sleepMotion: b.sleepMotion ?? 0,
   }));
   const contactCache = {};
   for (const [k,v] of world.contactCache.entries()) contactCache[k] = v;
@@ -309,6 +310,7 @@ export function restoreWorld3D(snapshot, options = {}) {
     body.rotation = { x: b.rotation.x, y: b.rotation.y, z: b.rotation.z, w: b.rotation.w };
     body.velocity = { x: b.velocity.x, y: b.velocity.y, z: b.velocity.z };
     body.angularVelocity = { x: b.angularVelocity.x, y: b.angularVelocity.y, z: b.angularVelocity.z };
+    body.ccd = !!b.ccd;
     body.isSleeping = !!b.isSleeping;
     body.sleepTimer = assertFinite(b.sleepTimer ?? 0, 'sleepTimer');
     body.sleepMotion = assertFinite(b.sleepMotion ?? 0, 'sleepMotion');
@@ -336,6 +338,111 @@ export function restoreWorld3D(snapshot, options = {}) {
   }
   return world;
 }
+function sweptSpherePlane(center, disp, radius, plane) {
+  const n = plane.normal;
+  const s0 = vec3Dot(n, center) - plane.distance - radius;
+  const sd = vec3Dot(n, disp);
+  if (s0 < -1e-6) return null; // already overlapping; let solver handle
+  if (sd >= -1e-12) return null; // moving away or parallel
+  const t = s0 / (-sd);
+  if (t < 0 || t > 1) return null;
+  return { t, normal: { x: n.x, y: n.y, z: n.z } };
+}
+
+function sweptSphereStaticBox(center, disp, radius, boxBody) {
+  // Transform into box local space.
+  const R = mat3FromQuat(boxBody.rotation);
+  // local = R^T * (world - centerBox)
+  const rel = vec3Sub(center, boxBody.position);
+  const localC = { x: vec3Dot(rel, { x: R.m00, y: R.m10, z: R.m20 }), y: vec3Dot(rel, { x: R.m01, y: R.m11, z: R.m21 }), z: vec3Dot(rel, { x: R.m02, y: R.m12, z: R.m22 }) };
+  const localD = { x: vec3Dot(disp, { x: R.m00, y: R.m10, z: R.m20 }), y: vec3Dot(disp, { x: R.m01, y: R.m11, z: R.m21 }), z: vec3Dot(disp, { x: R.m02, y: R.m12, z: R.m22 }) };
+  const hx = boxBody.shape.halfX + radius;
+  const hy = boxBody.shape.halfY + radius;
+  const hz = boxBody.shape.halfZ + radius;
+
+  // If starting inside expanded box, skip (solver will handle).
+  if (localC.x >= -hx && localC.x <= hx && localC.y >= -hy && localC.y <= hy && localC.z >= -hz && localC.z <= hz) {
+    return null;
+  }
+
+  let tmin = 0;
+  let tmax = 1;
+  let hitAxis = -1;
+  let hitSign = 1;
+  const axes = ['x', 'y', 'z'];
+  const mins = [-hx, -hy, -hz];
+  const maxs = [hx, hy, hz];
+  for (let i = 0; i < 3; i++) {
+    const axis = axes[i];
+    const o = localC[axis];
+    const d = localD[axis];
+    const min = mins[i];
+    const max = maxs[i];
+    if (Math.abs(d) < 1e-12) {
+      if (o < min || o > max) return null;
+      continue;
+    }
+    let t1 = (min - o) / d;
+    let t2 = (max - o) / d;
+    let s1 = -1;
+    let s2 = 1;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; s1 = 1; s2 = -1; }
+    if (t1 > tmin) { tmin = t1; hitAxis = i; hitSign = s1; }
+    if (t2 < tmax) { tmax = t2; }
+    if (tmin > tmax) return null;
+  }
+  if (hitAxis < 0 || tmin < 0 || tmin > 1) return null;
+  // Build world normal from hit axis.
+  const localN = { x: 0, y: 0, z: 0 };
+  localN[axes[hitAxis]] = hitSign;
+  // world normal = R * localN
+  const worldN = {
+    x: R.m00 * localN.x + R.m01 * localN.y + R.m02 * localN.z,
+    y: R.m10 * localN.x + R.m11 * localN.y + R.m12 * localN.z,
+    z: R.m20 * localN.x + R.m21 * localN.y + R.m22 * localN.z,
+  };
+  return { t: tmin, normal: worldN };
+}
+
+function applyCCD3D(world, body, dt) {
+  // Opt-in CCD for dynamic spheres against static planes and static boxes.
+  if (!body.ccd || body.isStatic || body.isKinematic) return;
+  if (body.shape.kind !== 'sphere') return; // spheres first (documented scope)
+  const radius = body.shape.radius;
+  const disp = vec3Scale(body.velocity, dt);
+  const dispLen = vec3Len(disp);
+  if (dispLen <= 1e-9) return;
+
+  let best = null; // { t, normal }
+  // Planes
+  for (const other of world.bodies.values()) {
+    if (other.id === body.id) continue;
+    if (!other.isStatic) continue;
+    if (other.shape.kind === 'plane') {
+      const hit = sweptSpherePlane(body.position, disp, radius, other.shape);
+      if (hit && (!best || hit.t < best.t)) best = hit;
+    } else if (other.shape.kind === 'box') {
+      const hit = sweptSphereStaticBox(body.position, disp, radius, other);
+      if (hit && (!best || hit.t < best.t)) best = hit;
+    }
+  }
+  if (!best) return;
+
+  const slop = 1e-4;
+  const tHit = Math.max(0, best.t - slop / Math.max(dispLen, 1e-9));
+  body.position = vec3Add(body.position, vec3Scale(disp, tHit));
+  // Reflect normal velocity component with restitution.
+  const vn = vec3Dot(body.velocity, best.normal);
+  if (vn < 0) {
+    const restitution = body.restitution;
+    const vNormal = vec3Scale(best.normal, vn);
+    const vTangent = vec3Sub(body.velocity, vNormal);
+    body.velocity = vec3Add(vTangent, vec3Scale(best.normal, -vn * restitution));
+  }
+  // Mark that we already consumed the displacement partially; store remaining factor.
+  body._ccdConsumedT = tHit;
+}
+
 export function stepWorld3D(world, dt, options = {}) {
   if (!world || !(world.bodies instanceof Map)) throw new TypeError('world must be a world3d');
   assertFinite(dt, 'dt');
@@ -531,7 +638,26 @@ export function stepWorld3D(world, dt, options = {}) {
       syncBroadphase(world, body);
       continue;
     }
-    body.position = vec3Add(body.position, vec3Scale(body.velocity, dt));
+    let ccdHit = false;
+    if (body.ccd && body.shape.kind === 'sphere') {
+      const before = { x: body.position.x, y: body.position.y, z: body.position.z };
+      const disp = vec3Scale(body.velocity, dt);
+      const dispLen = vec3Len(disp);
+      // Perform CCD sweep; applyCCD3D mutates position/velocity on hit.
+      const prevVx = body.velocity.x, prevVy = body.velocity.y, prevVz = body.velocity.z;
+      applyCCD3D(world, body, dt);
+      if (body._ccdConsumedT != null) {
+        ccdHit = true;
+        const tHit = body._ccdConsumedT;
+        delete body._ccdConsumedT;
+        // Integrate remaining time with post-impact velocity.
+        const rem = Math.max(0, 1 - tHit) * dt;
+        if (rem > 1e-9) body.position = vec3Add(body.position, vec3Scale(body.velocity, rem));
+      }
+    }
+    if (!ccdHit) {
+      body.position = vec3Add(body.position, vec3Scale(body.velocity, dt));
+    }
     // integrate rotation: q += 0.5 * w_quat * q * dt
     const w = body.angularVelocity;
     const wq = { x: w.x * 0.5 * dt, y: w.y * 0.5 * dt, z: w.z * 0.5 * dt, w: 0 };
