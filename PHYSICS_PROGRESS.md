@@ -81,7 +81,7 @@
 - Verification: full `node --test tests/*.test.mjs` => 160 pass, 0 fail; `git diff --check` clean.
 
 ### Milestone F — Docs & verification (DONE)
-- Commit: pending
+- Commit: `8a9f87f physics(bench): diagnose sleeping stack and add step profiling`
 - Updated `INTEGRATION_NOTES.md` and `PHYSICS_PROGRESS.md` with raycast3D/capsule/events APIs, before/after benchmark table, and honest limitations.
 - Full suite green at each milestone commit. No standalone viewer added (budget used on core hardening).
 
@@ -92,3 +92,15 @@
 - Fixes: incremental broadphase sync (kept from C); realistic resting-layout bench; profiling breakdown. Sleeping-vs-static narrowphase skip was considered but deferred to avoid event/cache continuity regressions.
 - Before (pathological tower, 50/150): mean 2.271/6.537ms, sleep ratio 0.72/0.62, solver phase 1.45/5.01ms.
 - After (realistic resting single-layer, 50/150): mean 0.306/0.826ms, sleep ratio 1.00/1.00, solver phase 0.028/0.038ms, broadphase 0.051/0.160ms, narrowphase 0.142/0.445ms, events 0.076/0.177ms.
+
+### Milestone 2 (Round 3) — Allocation pooling (DEFERRED)
+- Not done. Per-phase breakdown shows sleeping-case solver cost drops to ~0.03ms when bodies actually sleep; remaining awake-case cost is allocation-dominated in solver/narrowphase. Needs scratch-vector/manifold pool refactor with strict aliasing audit (snapshot/events). Deferred to avoid risky refactor.
+
+### Milestone 3 (Round 3) — constraints3d (DEFERRED)
+- Not done. Hook experiment reverted (no broken code left). Next: add `constraints3d.js` (distance/ball-socket/hinge+limits+motor/spring-damper) as separate module with explicit `stepConstraints(world, dt)` call.
+
+### Milestone 4 (Round 3) — CCD anti-tunneling (DEFERRED)
+- Not done. Existing 2D kernel has swept-circle CCD; 3D needs swept-sphere vs plane/box substep clamp for `ccd:true` bodies.
+
+### Milestone 5 (Round 3) — Docs (DONE)
+- Commit: pending (this commit).

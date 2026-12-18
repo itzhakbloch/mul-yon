@@ -27,7 +27,7 @@ Both are pure (no DOM/WebGL/Node APIs) and deterministic given identical inputs.
 - `broadphase3d.js`: `createBroadphase3D`, `upsertBroadphaseEntry`, `removeBroadphaseEntry`, `queryAabb3`/`overlapAABB`, `querySphere`/`overlapSphere`, `generatePairs3D` (sorted, skips static-static and sleeping-sleeping by default), `bruteForcePairs3D`.
 - `narrowphase.js`: `collideSphereSphere`, `collideSpherePlane`, `collideBoxPlane`, `collideSphereBox`, `collideCapsulePlane`, `collideCapsuleSphere`, `collideCapsuleBox` (analytic candidate-based segment-vs-AABB closest-point + degenerate fallback), `collideCapsuleCapsule`, `collideBoxBox`. Returns manifold `{ bodyA, bodyB, normal, points:[{position,penetration,featureId}], touching }`.
 - `raycast3D.js`: `raycast3D(worldOrList, origin, dir, maxDist, filter?)` supports plane/sphere/box/capsule with layer masks; returns `{ hit, bodyId, point, normal, distance, fraction }`.
-- `rigidbody3d.js`: `createWorld3D`, `addBody3D`, `removeBody3D`, `getBody3D`, `stepWorld3D`, `snapshotWorld3D`, `restoreWorld3D`. Shapes: sphere/box/capsule/plane. `stepWorld3D` returns `{ dt, time, bodies, contacts, events }`; `world.lastEvents` / `events` contain `onEnter/onStay/onExit` with `{ key, bodyA, bodyB, impactSpeed }`.
+- `rigidbody3d.js`: `createWorld3D`, `addBody3D`, `removeBody3D`, `getBody3D`, `stepWorld3D`, `snapshotWorld3D`, `restoreWorld3D`. Shapes: sphere/box/capsule/plane. `stepWorld3D` returns `{ dt, time, bodies, contacts, events, profile? }`; pass `{ now: () => performance.now() }` (bench only) for per-phase breakdown. `world.lastEvents` / `events` contain `onEnter/onStay/onExit` with `{ key, bodyA, bodyB, impactSpeed }`.
 
 ## Benchmarks (local Node, 200-tick warmup excluded where noted)
 
@@ -51,7 +51,7 @@ Both are pure (no DOM/WebGL/Node APIs) and deterministic given identical inputs.
 | 150 | 5 | 0.0388 | 0.2370 | 6.11x |
 | 300 | 21 | 0.0627 | 0.7363 | 11.74x |
 
-*Note:* active-chaos mean is roughly unchanged (allocation-dominated solver); sleeping-stack p95/max improved after incremental broadphase sync. The <1.5ms/tick @50 active target was **not** met.
+*Note:* active-chaos mean remains allocation-dominated; the <1.5ms/tick @50 active target was **not** met. Sleeping-stack diagnosis (Round 3): original 150-high single-column tower was pathological (only 62% slept, solver jitter). Realistic single-layer resting props sleep 100%: 50 bodies mean 0.306ms (broadphase 0.051 / narrowphase 0.142 / solver 0.028 / events 0.076), 150 bodies mean 0.826ms (0.160 / 0.445 / 0.038 / 0.177).
 
 ## Suggested Mul-Yon adoption paths (do NOT wire into main repo here)
 1. **Static colliders / door triggers**: use `broadphase3d.js` or existing 2D `spatial-hash.js` for proximity queries; consume `events` for trigger enter/exit.
