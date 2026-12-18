@@ -827,6 +827,13 @@ window.addEventListener("keydown", event => {
     }
     return;
   }
+  if (event.code === "KeyH") {
+    if (!event.repeat) {
+      event.preventDefault();
+      shell.classList.toggle("hud-visible");
+    }
+    return;
+  }
   if (companionUI.isOpen() || isMenuOpen()) return;
   if (event.code === "KeyE" && !event.repeat) {
     if (!currentInteraction) return;

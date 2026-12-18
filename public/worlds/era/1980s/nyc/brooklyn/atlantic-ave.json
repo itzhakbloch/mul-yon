@@ -34,8 +34,8 @@
   },
   "street": {
     "width": 11,
-    "length": 76,
-    "centerZ": -9,
+    "length": 104,
+    "centerZ": -23,
     "sidewalkWidth": 1,
     "asphalt": [37, 39, 41],
     "sidewalk": [106, 101, 91],

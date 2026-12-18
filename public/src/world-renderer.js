@@ -112,9 +112,9 @@ const facadeFragmentShaderSource = `
   varying float v_fog;
   void main() {
     vec4 brickPattern = texture2D(u_brickTexture, v_uv);
-    vec3 mortar = vec3(0.58, 0.52, 0.43);
-    vec3 brick = v_tint * mix(0.72, 1.08, brickPattern.r);
-    vec3 color = mix(mortar, brick, brickPattern.a) * v_light;
+    vec3 mortar = mix(v_tint * 0.52, vec3(0.29, 0.26, 0.23), 0.5);
+    vec3 brick = v_tint * mix(0.68, 1.12, brickPattern.r);
+    vec3 color = mix(mortar, brick, brickPattern.g) * v_light;
     gl_FragColor = vec4(mix(color, u_fogColor, v_fog), 1.0);
   }
 `;
@@ -372,9 +372,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     const width = 1.05, height = 1.25, frame = .12;
     addPart(vertices, colors, [face, y, z], [.09, height, width], glass);
     for (const side of [-1, 1]) {
-      addPart(vertices, colors, [face + direction * .06, y, z + side * (width / 2 + frame / 2)], [.16, height + frame * 2, frame], trim);
-      addPart(vertices, colors, [face + direction * .06, y + side * (height / 2 + frame / 2), z], [.16, frame, width + frame * 2], trim);
+      addPart(vertices, colors, [face + direction * .06, y - frame, z + side * (width / 2 + frame / 2)], [.16, height + frame * 2, frame], trim);
     }
+    addPart(vertices, colors, [face + direction * .06, y - frame, z], [.16, frame, width + frame * 2], trim);
+    addPart(vertices, colors, [face + direction * .06, y + height, z], [.16, frame, width + frame * 2], trim);
     addPart(vertices, colors, [face + direction * .1, y, z], [.17, height, .055], trim);
   }
 
@@ -397,39 +398,53 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
 
     const doorZ = centerZ - depth * .31;
     const doorWidth = building.type === "brownstone" ? 1.45 : 1.05;
-    addPart(vertices, colors, [facadeX + direction * .12, 1.25, doorZ], [.16, 2.5, doorWidth], [38, 34, 30]);
+    addPart(vertices, colors, [facadeX + direction * .12, 0, doorZ], [.16, 2.5, doorWidth], [38, 34, 30]);
     if (building.type === "brownstone") {
-      addPart(vertices, colors, [facadeX + direction * .48, 1.22, doorZ + .38], [.82, 2.42, .12], [89, 49, 37]);
-      addPart(vertices, colors, [facadeX + direction * .67, 1.35, doorZ + .38], [.09, .12, .09], [211, 170, 94]);
+      addPart(vertices, colors, [facadeX + direction * .48, 0, doorZ + .38], [.82, 2.42, .12], [89, 49, 37]);
+      addPart(vertices, colors, [facadeX + direction * .67, 1.15, doorZ + .38], [.09, .12, .09], [211, 170, 94]);
     } else {
-      addPart(vertices, colors, [facadeX + direction * .2, 1.25, doorZ + .38], [.05, .13, .045], [211, 170, 94]);
+      addPart(vertices, colors, [facadeX + direction * .2, 1.18, doorZ + .38], [.05, .13, .045], [211, 170, 94]);
     }
 
     if (building.type === "brownstone") {
       for (let step = 0; step < 4; step++) {
         addPart(vertices, colors,
-          [facadeX + direction * (.18 + step * .27), .11 + step * .16, doorZ],
-          [.48, .22, 1.45], building.trim);
+          [facadeX + direction * (.18 + step * .27), 0, doorZ],
+          [.48, .22 + step * .16, 1.45], building.trim);
       }
-      for (const level of [5.2, 8.1, 11]) {
-        addPart(vertices, colors, [facadeX + direction * .72, level, centerZ], [.72, .12, depth * .72], [47, 49, 48]);
-        addPart(vertices, colors, [facadeX + direction * 1.05, level + .48, centerZ], [.1, .84, depth * .72], [55, 58, 56]);
+      const balconySpan = depth * .72;
+      const barCount = 16;
+      for (const level of [3.67, 6.02, 8.37]) {
+        const railBottom = level + .12;
+        const railHeight = .78;
+        addPart(vertices, colors, [facadeX + direction * .72, level, centerZ], [.72, .12, balconySpan], [47, 49, 48]);
+        addPart(vertices, colors, [facadeX + direction * 1.05, railBottom + railHeight, centerZ], [.06, .06, balconySpan], [55, 58, 56]);
+        addPart(vertices, colors, [facadeX + direction * 1.05, railBottom + .06, centerZ], [.05, .05, balconySpan], [55, 58, 56]);
+        for (let bar = 0; bar <= barCount; bar++) {
+          const z = centerZ - balconySpan / 2 + (balconySpan * bar) / barCount;
+          addPart(vertices, colors, [facadeX + direction * 1.05, railBottom, z], [.04, railHeight, .04], [55, 58, 56]);
+        }
+        for (const side of [-1, 1]) {
+          const endZ = centerZ + side * (balconySpan / 2);
+          addPart(vertices, colors, [facadeX + direction * .72, railBottom + railHeight, endZ], [.72, .06, .05], [55, 58, 56]);
+          addPart(vertices, colors, [facadeX + direction * .72, railBottom, endZ], [.04, railHeight, .04], [55, 58, 56]);
+        }
       }
     } else {
-      addPart(vertices, colors, [facadeX + direction * .1, 1.65, centerZ + .75], [.12, 1.9, 2.0], building.window);
-      addPart(vertices, colors, [facadeX + direction * .1, 1.65, centerZ - 1.05], [.12, 1.9, 1.0], [183, 142, 93]);
-      addPart(vertices, colors, [facadeX + direction * .18, 3.12, centerZ], [.28, .72, depth * .76], building.signColor);
-      addPart(vertices, colors, [facadeX + direction * .48, 2.82, centerZ + .65], [.85, .2, depth * .82], building.trim);
+      addPart(vertices, colors, [facadeX + direction * .1, .7, centerZ + .75], [.12, 1.9, 2.0], building.window);
+      addPart(vertices, colors, [facadeX + direction * .1, .7, centerZ - 1.05], [.12, 1.9, 1.0], [183, 142, 93]);
+      addPart(vertices, colors, [facadeX + direction * .18, 2.76, centerZ], [.28, .72, depth * .76], building.signColor);
+      addPart(vertices, colors, [facadeX + direction * .48, 2.72, centerZ + .65], [.85, .2, depth * .82], building.trim);
       for (let stripe = 0; stripe < 10; stripe++) {
         const z = centerZ - depth * .39 + stripe * depth * .087;
-        addPart(vertices, colors, [facadeX + direction * .49, 2.83, z], [.87, .21, .22],
+        addPart(vertices, colors, [facadeX + direction * .49, 2.715, z], [.87, .21, .22],
           stripe % 2 === 0 ? building.signColor : [226, 208, 168]);
       }
       if (building.type === "diner") {
-        addPart(vertices, colors, [facadeX + direction * .52, 2.12, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
+        addPart(vertices, colors, [facadeX + direction * .52, 2.08, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
       }
       if (building.type === "store") {
-        addPart(vertices, colors, [facadeX + direction * .23, .95, centerZ + 1.65], [.18, .18, .45], [184, 69, 43]);
+        addPart(vertices, colors, [facadeX + direction * .23, .86, centerZ + 1.65], [.18, .18, .45], [184, 69, 43]);
       }
     }
   }
@@ -556,15 +571,15 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       addSphere(vertices, colors, [x, y + .82, z], [.2, .12, .2], [191, 55, 42], 8, 12);
     } else if (item.type === "mailbox") {
       addCylinder(vertices, colors, [x, y, z], [x, y + 1.05, z], .12, [48, 57, 57]);
-      addPart(vertices, colors, [x, 1.15, z], [.62, .68, .68], [59, 91, 83]);
-      addSphere(vertices, colors, [x, 1.82, z], [.31, .12, .34], [59, 91, 83], 8, 12);
+      addPart(vertices, colors, [x, 1.05, z], [.62, .68, .68], [59, 91, 83]);
+      addSphere(vertices, colors, [x, 1.72, z], [.31, .12, .34], [59, 91, 83], 8, 12);
     } else if (item.type === "trash") {
       addPart(vertices, colors, [x, y, z], [.72, .95, .72], [76, 80, 77]);
       addPart(vertices, colors, [x, .97, z], [.82, .12, .82], [52, 56, 54]);
     } else if (item.type === "newsstand") {
       addPart(vertices, colors, [x, y, z], [1.15, 1.5, 1.15], [65, 74, 71]);
-      addPart(vertices, colors, [x, 1.58, z], [1.32, .22, 1.32], [142, 60, 44]);
-      addPart(vertices, colors, [x, 1.1, z - .61], [.85, .86, .08], [221, 209, 176]);
+      addPart(vertices, colors, [x, 1.5, z], [1.32, .22, 1.32], [142, 60, 44]);
+      addPart(vertices, colors, [x, .62, z - .61], [.85, .86, .08], [221, 209, 176]);
     } else if (item.type === "tree") {
       const height = item.height || 6;
       const foliage = item.foliage || [61, 93, 56];
@@ -587,8 +602,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       addPart(vertices, colors, [x - facing * .155, y + .76, z], [.02, .4, 1.26], woodLight);
       for (const side of [-1, 1]) {
         const legZ = z + side * .55;
-        addPart(vertices, colors, [x - facing * .17, y + .22, legZ], [.065, .44, .075], iron);
-        addPart(vertices, colors, [x + facing * .17, y + .22, legZ], [.065, .44, .075], iron);
+        addPart(vertices, colors, [x - facing * .17, y, legZ], [.065, .46, .075], iron);
+        addPart(vertices, colors, [x + facing * .17, y, legZ], [.065, .46, .075], iron);
         addPart(vertices, colors, [x - facing * .17, y + .99, legZ], [.065, .52, .07], iron);
         addPart(vertices, colors, [x, y + .7, z + side * .63], [.48, .055, .065], iron);
         addPart(vertices, colors, [x + facing * .21, y + .62, z + side * .63], [.06, .18, .06], iron);
@@ -632,13 +647,13 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     const pillarWidth = .32;
     const depth = .5;
     for (const side of [-1, 1]) {
-      addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), height / 2, z],
+      addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), 0, z],
         [pillarWidth, height, depth], pillarColor);
-      addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), .18, z],
+      addPart(vertices, colors, [x + side * (width / 2 - pillarWidth / 2), 0, z],
         [pillarWidth + .18, .36, depth + .12], portal.trimColor || [170, 147, 108]);
     }
-    addPart(vertices, colors, [x, height - .14, z], [width, .28, depth], pillarColor);
-    addPart(vertices, colors, [x, height - .5, z + depth / 2 + .04], [width - .12, .38, .12], signColor);
+    addPart(vertices, colors, [x, height - .28, z], [width, .28, depth], pillarColor);
+    addPart(vertices, colors, [x, height - .69, z + depth / 2 + .04], [width - .12, .38, .12], signColor);
   }
 
   function createBrickTexture() {
@@ -648,32 +663,43 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     textureCanvas.height = size;
     const context = textureCanvas.getContext("2d");
     if (!context) throw new Error("Unable to create the procedural brick texture.");
-    context.clearRect(0, 0, size, size);
+    context.fillStyle = "rgb(140, 0, 0)";
+    context.fillRect(0, 0, size, size);
     let seed = 1984;
     const random = () => {
       seed = (1664525 * seed + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    const brickWidth = 128;
-    const brickHeight = 64;
+    const brickWidth = 64;
+    const brickHeight = 32;
+    const cols = size / brickWidth;
+    const rows = size / brickHeight;
 
-    for (let row = 0; row < size / brickHeight; row++) {
+    for (let row = 0; row < rows; row++) {
       const offset = row % 2 ? -brickWidth / 2 : 0;
-      for (let column = -1; column < size / brickWidth + 1; column++) {
+      const rowShades = [];
+      for (let col = 0; col < cols; col++) {
+        rowShades.push(Math.round(92 + random() * 145));
+      }
+      for (let column = -1; column <= cols; column++) {
         const x = column * brickWidth + offset;
         const y = row * brickHeight;
-        const shade = Math.round(177 + random() * 62);
-        context.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 1)`;
-        context.fillRect(x + 4, y + 4, brickWidth - 8, brickHeight - 8);
-        context.fillStyle = "rgba(255, 255, 255, 0.2)";
-        context.fillRect(x + 7, y + 6, brickWidth - 14, 3);
-        context.fillStyle = "rgba(0, 0, 0, 0.12)";
-        context.fillRect(x + 7, y + brickHeight - 10, brickWidth - 14, 3);
-        for (let speck = 0; speck < 7; speck++) {
-          const speckX = x + 12 + random() * (brickWidth - 24);
-          const speckY = y + 12 + random() * (brickHeight - 24);
-          context.fillStyle = random() > .5 ? "rgba(0, 0, 0, 0.08)" : "rgba(255, 255, 255, 0.08)";
-          context.fillRect(speckX, speckY, 2 + random() * 3, 2);
+        const wrapCol = ((column % cols) + cols) % cols;
+        const shade = rowShades[wrapCol];
+        context.fillStyle = "rgb(" + shade + ", 255, 0)";
+        context.fillRect(x + 1, y + 1, brickWidth - 3, brickHeight - 3);
+        context.fillStyle = "rgb(" + Math.min(255, shade + 26) + ", 255, 0)";
+        context.fillRect(x + 3, y + 2, brickWidth - 7, 2);
+        context.fillStyle = "rgb(" + Math.max(0, shade - 24) + ", 255, 0)";
+        context.fillRect(x + 3, y + brickHeight - 5, brickWidth - 7, 2);
+        let bs = ((row * 73856093) ^ (wrapCol * 19349663) ^ 1984) >>> 0;
+        const br = () => { bs = (1664525 * bs + 1013904223) >>> 0; return bs / 4294967296; };
+        for (let speck = 0; speck < 5; speck++) {
+          const speckX = x + 5 + br() * (brickWidth - 11);
+          const speckY = y + 5 + br() * (brickHeight - 10);
+          const delta = br() > .5 ? 18 : -18;
+          context.fillStyle = "rgb(" + Math.max(0, Math.min(255, shade + delta)) + ", 255, 0)";
+          context.fillRect(speckX, speckY, 2, 2);
         }
       }
     }
@@ -693,25 +719,45 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
 
   function createFacadeGeometry(buildings) {
     const vertices = [];
-    for (const building of buildings) {
-      const [centerX, centerZ] = building.position;
-      const [, height, depth] = building.size;
-      const direction = building.side === "left" ? 1 : -1;
-      const facadeX = centerX + direction * building.size[0] / 2 + direction * .015;
-      const startZ = centerZ - depth / 2;
-      const endZ = centerZ + depth / 2;
-      const normal = [direction, 0, 0];
-      const tint = building.brick.map(channel => channel / 255);
-      const corners = [
-        [facadeX, 0, startZ, 0, 0],
-        [facadeX, 0, endZ, depth / 2, 0],
-        [facadeX, height, endZ, depth / 2, height / 2],
-        [facadeX, height, startZ, 0, height / 2]
-      ];
+    const pushFace = (corners, normal, tint) => {
       for (const index of [0, 1, 2, 0, 2, 3]) {
         const corner = corners[index];
         vertices.push(...corner.slice(0, 3), ...normal, ...corner.slice(3), ...tint);
       }
+    };
+    const eps = .015;
+    for (const building of buildings) {
+      const [centerX, centerZ] = building.position;
+      const [width, height, depth] = building.size;
+      const direction = building.side === "left" ? 1 : -1;
+      const facadeX = centerX + direction * (width / 2 + eps);
+      const backX = centerX - direction * (width / 2 + eps);
+      const startZ = centerZ - depth / 2;
+      const minZ = startZ - eps;
+      const maxZ = centerZ + depth / 2 + eps;
+      const uMin = (minZ - startZ) / 2;
+      const uMax = (maxZ - startZ) / 2;
+      const sideSpan = (width + eps * 2) / 2;
+      const vTop = height / 2;
+      const tint = building.brick.map(channel => channel / 255);
+      pushFace([
+        [facadeX, 0, minZ, uMin, 0],
+        [facadeX, 0, maxZ, uMax, 0],
+        [facadeX, height, maxZ, uMax, vTop],
+        [facadeX, height, minZ, uMin, vTop]
+      ], [direction, 0, 0], tint);
+      pushFace([
+        [backX, 0, minZ, uMin - sideSpan, 0],
+        [facadeX, 0, minZ, uMin, 0],
+        [facadeX, height, minZ, uMin, vTop],
+        [backX, height, minZ, uMin - sideSpan, vTop]
+      ], [0, 0, -1], tint);
+      pushFace([
+        [facadeX, 0, maxZ, uMax, 0],
+        [backX, 0, maxZ, uMax + sideSpan, 0],
+        [backX, height, maxZ, uMax + sideSpan, vTop],
+        [facadeX, height, maxZ, uMax, vTop]
+      ], [0, 0, 1], tint);
     }
     const buffer = gl.createBuffer();
     if (!buffer) throw new Error("Unable to allocate the building facade buffer.");
@@ -1282,6 +1328,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.enableVertexAttribArray(world.animation);
     gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
     for (const person of world.patrolPeople) {
+      // Skip drawing when the NPC is too close to the camera to avoid near-plane clipping/slicing.
+      const dx = person.currentX - camera.position[0];
+      const dz = person.currentZ - camera.position[2];
+      if ((dx * dx + dz * dz) < 0.64) continue; // < 0.8m from camera center
       gl.uniform3f(world.entityOffset, person.currentX, person.position[1], person.currentZ);
       gl.uniform1f(world.entityYaw, person.yaw);
       gl.uniform1f(world.walkAmount, person.walkIntensity);
