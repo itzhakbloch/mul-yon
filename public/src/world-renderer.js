@@ -3,6 +3,99 @@ import { createProceduralTextureRegistry } from "./procedural-textures.js";
 import { resolveStorefrontAvailability } from "./storefront-hours.js";
 import { validatePropDocument } from "./prop-inspector.js";
 
+// Supporting surfaces shared by street geometry, entity grounding, and tests.
+// The textured sidewalk overlay is drawn at y=0.188; the asphalt sits at 0.02.
+export const SIDEWALK_TOP = 0.188;
+export const ASPHALT_TOP = 0.02;
+
+function entityPosition(position) {
+  if (!Array.isArray(position) || position.length < 3) return [0, 0, 0];
+  return [Number(position[0]) || 0, Number(position[1]) || 0, Number(position[2]) || 0];
+}
+
+// Static street entities are authored at y=0, which means the sidewalk
+// surface rather than the world origin, so their mesh base is lifted.
+export function getStaticGroundY(position) {
+  const y = entityPosition(position)[1];
+  return y === 0 ? SIDEWALK_TOP : y;
+}
+
+// Ground height for walking NPCs crossing between the asphalt gutter and the
+// raised curb/sidewalk. The short blend keeps feet on both surfaces.
+export function getStreetSurfaceHeight(x, street) {
+  const roadHalf = (Number(street?.width) || 11) / 2;
+  const distance = Math.abs(Number(x) || 0);
+  const gutterEdge = roadHalf - 0.34;
+  const curbEdge = roadHalf - 0.16;
+  if (distance <= gutterEdge) return ASPHALT_TOP;
+  if (distance >= curbEdge) return SIDEWALK_TOP;
+  const t = (distance - gutterEdge) / (curbEdge - gutterEdge);
+  const eased = t * t * (3 - 2 * t);
+  return ASPHALT_TOP + (SIDEWALK_TOP - ASPHALT_TOP) * eased;
+}
+
+function getPersonOrigin(person, isPatrol) {
+  if (isPatrol) return [0, 0, 0];
+  const [x, y, z] = entityPosition(person?.position);
+  return [x, getStaticGroundY([x, y, z]), z];
+}
+
+// Shared person proportions so mesh building and tests cannot drift apart.
+export function getPersonAnatomy(person, options = {}) {
+  const isPatrol = options.patrol ?? Boolean(person?.patrol);
+  const height = Number(person?.height) || 1.72;
+  const legHeight = height * 0.43;
+  const baseY = isPatrol ? 0 : getPersonOrigin(person, false)[1];
+  return {
+    baseY,
+    legHeight,
+    legStart: 0.08,
+    legTop: legHeight + 0.08,
+    shoeCenterY: 0.055,
+    shoeHalfHeight: 0.055,
+    shoeBottom: baseY,
+    shoeTop: baseY + 0.11,
+    pelvisCenterY: legHeight + 0.04,
+    pelvisHalfHeight: 0.135,
+    pelvisBottom: legHeight + 0.04 - 0.135,
+    pelvisTop: legHeight + 0.04 + 0.135,
+    torsoCenterY: legHeight + 0.34,
+    torsoHalfHeight: 0.36,
+    torsoBottom: legHeight + 0.34 - 0.36,
+    torsoTop: legHeight + 0.34 + 0.36,
+    headY: height - 0.22
+  };
+}
+
+const CIGARETTE_LENGTH = 0.075;
+const CIGARETTE_RISE = 0.03;
+const CIGARETTE_FORWARD = Math.sqrt(CIGARETTE_LENGTH ** 2 - CIGARETTE_RISE ** 2);
+
+// Raised cigarette hand pose shared by addPersonMesh and smoke emitters.
+export function getPersonCigarettePose(person) {
+  const isPatrol = Boolean(person?.patrol);
+  const [ox, oy, oz] = getPersonOrigin(person, isPatrol);
+  const forward = isPatrol ? [0, 1] : [ox < 0 ? 1 : -1, 0];
+  const right = isPatrol ? [1, 0] : [0, 1];
+  const headY = (Number(person?.height) || 1.72) - 0.22;
+  const pt = (rx, yOffset, fz) => [
+    ox + right[0] * rx + forward[0] * fz,
+    oy + yOffset,
+    oz + right[1] * rx + forward[1] * fz
+  ];
+  const handY = headY - 0.14;
+  const hand = pt(0.24, handY, 0.23);
+  // The cigarette leaves the top of the fist so the hand sphere does not
+  // swallow the whole stick.
+  const grip = pt(0.24, handY + 0.05, 0.23);
+  const tip = pt(0.24, handY + 0.05 + CIGARETTE_RISE, 0.23 + CIGARETTE_FORWARD);
+  return { hand, grip, tip };
+}
+
+export function getPersonCigaretteTip(person) {
+  return getPersonCigarettePose(person).tip;
+}
+
 const vertexShaderSource = `
   attribute vec3 a_position;
   attribute vec3 a_normal;
@@ -18,7 +111,7 @@ const vertexShaderSource = `
   uniform float u_walkAmount;
   varying vec4 v_color;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     vec3 position = a_position;
     float person = step(0.5, a_animation.x) * (1.0 - step(1.5, a_animation.x));
@@ -57,13 +150,13 @@ const vertexShaderSource = `
     float cy = cos(u_entityYaw);
     float sy = sin(u_entityYaw);
     position = vec3(position.x * cy + position.z * sy, position.y, -position.x * sy + position.z * cy) + u_entityOffset;
+    v_worldPosition = position;
     gl_Position = u_viewProjection * vec4(position, 1.0);
     v_color = a_color;
     vec3 rotatedNormal = vec3(a_normal.x * cy + a_normal.z * sy, a_normal.y, -a_normal.x * sy + a_normal.z * cy);
     vec3 normal = normalize(rotatedNormal);
     float diffuse = max(dot(normal, normalize(u_lightDirection)), 0.0);
     v_light = mix(0.20, 0.62, u_daylight) + diffuse * mix(0.24, 0.52, u_daylight);
-    v_fog = smoothstep(42.0, 105.0, distance(position, u_cameraPosition));
   }
 `;
 
@@ -71,7 +164,8 @@ const fragmentShaderSource = `
   precision mediump float;
   varying vec4 v_color;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
+  uniform vec3 u_cameraPosition;
   uniform vec3 u_fogColor;
   uniform float u_night;
   void main() {
@@ -79,7 +173,8 @@ const fragmentShaderSource = `
     float warmSurface = smoothstep(0.58, 0.92, v_color.r) *
       smoothstep(0.38, 0.78, v_color.g) * (1.0 - smoothstep(0.62, 0.92, v_color.b));
     litColor += v_color.rgb * warmSurface * u_night * 0.7;
-    gl_FragColor = vec4(mix(litColor, u_fogColor, v_fog), v_color.a);
+    float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
+    gl_FragColor = vec4(mix(litColor, u_fogColor, fog), v_color.a);
   }
 `;
 
@@ -95,13 +190,13 @@ const facadeVertexShaderSource = `
   varying vec2 v_uv;
   varying vec3 v_tint;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     gl_Position = u_viewProjection * vec4(a_position, 1.0);
     vec3 normal = normalize(a_normal);
     float diffuse = max(dot(normal, normalize(u_lightDirection)), 0.0);
     v_light = mix(0.20, 0.62, u_daylight) + diffuse * mix(0.24, 0.52, u_daylight);
-    v_fog = smoothstep(42.0, 105.0, distance(a_position, u_cameraPosition));
+    v_worldPosition = a_position;
     v_uv = a_uv;
     v_tint = a_tint;
   }
@@ -111,16 +206,18 @@ const facadeFragmentShaderSource = `
   precision mediump float;
   uniform sampler2D u_brickTexture;
   uniform vec3 u_fogColor;
+  uniform vec3 u_cameraPosition;
   varying vec2 v_uv;
   varying vec3 v_tint;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     vec4 brickPattern = texture2D(u_brickTexture, v_uv);
     vec3 mortar = mix(v_tint * 0.52, vec3(0.29, 0.26, 0.23), 0.5);
     vec3 brick = v_tint * mix(0.68, 1.12, brickPattern.r);
     vec3 color = mix(mortar, brick, brickPattern.g) * v_light;
-    gl_FragColor = vec4(mix(color, u_fogColor, v_fog), 1.0);
+    float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
+    gl_FragColor = vec4(mix(color, u_fogColor, fog), 1.0);
   }
 `;
 
@@ -136,7 +233,7 @@ const materialVertexShaderSource = `
   varying vec3 v_tint;
   varying float v_glow;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     gl_Position = u_viewProjection * vec4(a_position, 1.0);
     v_uv = a_uv;
@@ -145,7 +242,7 @@ const materialVertexShaderSource = `
     // Textured surfaces carry baked detail, so only a global daylight term is
     // applied here; the per-face addBox shade is never multiplied in.
     v_light = mix(0.34, 0.9, u_daylight);
-    v_fog = smoothstep(42.0, 105.0, distance(a_position, u_cameraPosition));
+    v_worldPosition = a_position;
   }
 `;
 
@@ -153,19 +250,21 @@ const materialFragmentShaderSource = `
   precision mediump float;
   uniform sampler2D u_materialTexture;
   uniform vec3 u_fogColor;
+  uniform vec3 u_cameraPosition;
   uniform float u_night;
   varying vec2 v_uv;
   varying vec3 v_tint;
   varying float v_glow;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     vec4 texel = texture2D(u_materialTexture, v_uv);
     vec3 color = texel.rgb * v_tint * v_light;
     // Lit windows glow softly at night; alpha is ignored so mipmap filtering
     // can never bleed transparent black into the visible color.
     color += texel.rgb * v_glow * u_night * 0.55;
-    gl_FragColor = vec4(mix(color, u_fogColor, v_fog), 1.0);
+    float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
+    gl_FragColor = vec4(mix(color, u_fogColor, fog), 1.0);
   }
 `;
 
@@ -261,6 +360,31 @@ function normalizeVector(vector) {
 export function getStorefrontDoorZ(building, homes = []) {
   const home = Array.isArray(homes) ? homes.find(candidate => candidate.buildingId === building?.id) : null;
   return home ? home.doorCenterZ : (building?.position?.[1] ?? 0);
+}
+
+// Display panels hug the doorway symmetrically, stay inside the building
+// footprint, and are skipped when a shifted walk-in door leaves no room.
+export function getStorefrontDisplayPanels(building, homes = []) {
+  const [, centerZ] = building.position;
+  const depth = building.size[2];
+  const doorZ = getStorefrontDoorZ(building, homes);
+  const doorWidth = building.type === "brownstone" ? 1.45 : 1.05;
+  const home = (homes || []).find(candidate => candidate.buildingId === building.id);
+  const doorwayWidth = Math.max(doorWidth, home?.doorwayWidth ?? 0);
+  const doorClearMin = doorZ - doorwayWidth / 2 - .15;
+  const doorClearMax = doorZ + doorwayWidth / 2 + .15;
+  const span = Math.max(.6, Math.min(2.2, depth - 2.4));
+  const minCenter = centerZ - depth / 2 + .1 + span / 2;
+  const maxCenter = centerZ + depth / 2 - .1 - span / 2;
+  const panels = [];
+  for (const side of [-1, 1]) {
+    const edge = side > 0 ? doorClearMax + .15 : doorClearMin - .15;
+    let panelZ = side > 0 ? edge + span / 2 : edge - span / 2;
+    panelZ = Math.max(minCenter, Math.min(maxCenter, panelZ));
+    if (panelZ + span / 2 > doorClearMin && panelZ - span / 2 < doorClearMax) continue;
+    panels.push({ centerZ: panelZ, span, warm: side > 0 });
+  }
+  return panels;
 }
 
 function perspective(fieldOfView, aspect, near, far) {
@@ -584,13 +708,23 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         }
       }
     } else {
-      addTexturedQuad(textured, "window-pane|warm", [
-        [facadeX + direction * .115, .7, centerZ + .75 - 1, 0, 0],
-        [facadeX + direction * .115, .7, centerZ + .75 + 1, 1, 0],
-        [facadeX + direction * .115, .7 + 1.9, centerZ + .75 + 1, 1, 1],
-        [facadeX + direction * .115, .7 + 1.9, centerZ + .75 - 1, 0, 1]
-      ], [1, 1, 1], 1);
-      addPart(vertices, colors, [facadeX + direction * .115, .7, centerZ - 1.05], [.12, 1.9, 1.0], [183, 142, 93]);
+      const displayBottom = .7;
+      const displayTop = 2.6;
+      for (const panel of getStorefrontDisplayPanels(building, homes)) {
+        const warm = panel.warm;
+        const face = facadeX + direction * .115;
+        addTexturedQuad(textured, `window-pane|${warm ? "warm" : "cool"}`, [
+          [face, displayBottom, panel.centerZ - panel.span / 2, 0, 0],
+          [face, displayBottom, panel.centerZ + panel.span / 2, 1, 0],
+          [face, displayTop, panel.centerZ + panel.span / 2, 1, 1],
+          [face, displayTop, panel.centerZ - panel.span / 2, 0, 1]
+        ], warm ? [1, 1, 1] : [.88, .92, .96], warm ? 1 : .5);
+        addPart(vertices, colors, [facadeX + direction * .125, displayBottom - .08, panel.centerZ], [.1, .08, panel.span + .16], building.trim);
+        addPart(vertices, colors, [facadeX + direction * .125, displayTop, panel.centerZ], [.1, .08, panel.span + .16], building.trim);
+        for (const jamb of [-1, 1]) {
+          addPart(vertices, colors, [facadeX + direction * .125, displayBottom - .08, panel.centerZ + jamb * (panel.span / 2 + .04)], [.1, displayTop - displayBottom + .16, .08], building.trim);
+        }
+      }
       addPart(vertices, colors, [facadeX + direction * .25, 2.76, centerZ], [.24, .72, depth * .76], building.signColor);
       addPart(vertices, colors, [facadeX + direction * .49, 2.72, centerZ + .65], [.82, .2, depth * .82], building.trim);
       {
@@ -615,19 +749,16 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (building.type === "diner") {
         addPart(vertices, colors, [facadeX + direction * .54, 2.08, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
       }
-      if (building.type === "store") {
-        addPart(vertices, colors, [facadeX + direction * .23, .86, centerZ + 1.65], [.18, .18, .45], [184, 69, 43]);
-      }
     }
   }
 
   function addPersonMesh(vertices, colors, person, options = {}) {
     const isPatrol = Boolean(options.patrol);
-    const origin = isPatrol ? [0, 0, 0] : person.position;
+    const origin = getPersonOrigin(person, isPatrol);
     const [ox, oy, oz] = origin;
     const phase = person.phase ?? Math.abs(Math.sin(person.position[0] * 12.9898 + person.position[2] * 78.233) * 43758.5453) % (Math.PI * 2);
-    const height = person.height;
-    const legHeight = height * .43;
+    const anatomy = getPersonAnatomy(person, { patrol: isPatrol });
+    const legHeight = anatomy.legHeight;
     const forward = isPatrol ? [0, 1] : [ox < 0 ? 1 : -1, 0];
     const right = isPatrol ? [1, 0] : [0, 1];
     const pt = (rx, yOffset, fz) => [
@@ -636,27 +767,40 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       oz + right[1] * rx + forward[1] * fz
     ];
     const orientSize = (rx, ry, fz) => (Math.abs(forward[0]) > .5 ? [fz, ry, rx] : [rx, ry, fz]);
-    const headY = height - .22;
+    const headY = anatomy.headY;
     const eyeY = headY + .015;
     const eyeWhite = [232, 224, 207];
     const iris = person.iris || [72, 76, 67];
+    const cigarette = person.smoker ? getPersonCigarettePose(person) : null;
 
     for (const side of [-1, 1]) {
       activeMotion = [isPatrol ? (side < 0 ? 5 : 6) : 1, phase];
-      addCylinder(vertices, colors, pt(side * .14, .1, 0), pt(side * .14, legHeight, 0), .105, person.pants, 10);
-      addSphere(vertices, colors, pt(side * .14, .08, .06), orientSize(.1, .075, .15), [46, 42, 39], 5, 8);
+      addCylinder(vertices, colors, pt(side * .14, anatomy.legStart, 0), pt(side * .14, anatomy.legTop, 0), .105, person.pants, 10);
+      addSphere(vertices, colors, pt(side * .14, anatomy.shoeCenterY, .065), orientSize(.11, anatomy.shoeHalfHeight, .165), [46, 42, 39], 5, 8);
 
       if (isPatrol) activeMotion = [side < 0 ? 8 : 9, phase];
+      const raised = Boolean(cigarette) && side === 1;
       const shoulder = pt(side * .2, legHeight + .49, 0);
-      const elbow = pt(side * .39, legHeight + .25, .025);
-      const hand = pt(side * .42, legHeight + .06, .07);
+      const elbow = raised ? pt(side * .36, legHeight + .44, .1) : pt(side * .39, legHeight + .25, .025);
+      const hand = raised ? cigarette.hand : pt(side * .42, legHeight + .06, .07);
+      addSphere(vertices, colors, shoulder, [.095, .095, .095], person.shirt, 6, 9);
       addCylinder(vertices, colors, shoulder, elbow, .085, person.shirt, 10);
-      addCylinder(vertices, colors, elbow, hand, .068, person.shirt, 10);
-      addSphere(vertices, colors, hand, [.07, .075, .07], person.skin, 6, 8);
+      addSphere(vertices, colors, elbow, [.075, .075, .075], person.shirt, 6, 9);
+      // Stop the sleeve short of the hand and keep it narrower than the hand
+      // sphere so shirt and skin never z-fight at the wrist.
+      const forearm = normalizeVector([hand[0] - elbow[0], hand[1] - elbow[1], hand[2] - elbow[2]]);
+      const sleeveEnd = [
+        hand[0] - forearm[0] * .045,
+        hand[1] - forearm[1] * .045,
+        hand[2] - forearm[2] * .045
+      ];
+      addCylinder(vertices, colors, elbow, sleeveEnd, .062, person.shirt, 10);
+      addSphere(vertices, colors, hand, [.068, .072, .068], person.skin, 6, 8);
     }
 
     activeMotion = [isPatrol ? 7 : 1, phase];
-    addSphere(vertices, colors, pt(0, legHeight + .37, 0), orientSize(.29, .35, .22), person.shirt, 9, 12);
+    addSphere(vertices, colors, pt(0, anatomy.pelvisCenterY, 0), orientSize(.245, anatomy.pelvisHalfHeight, .165), person.pants, 8, 12);
+    addSphere(vertices, colors, pt(0, anatomy.torsoCenterY, 0), orientSize(.29, anatomy.torsoHalfHeight, .22), person.shirt, 9, 12);
     addCylinder(vertices, colors, pt(0, legHeight + .61, 0), pt(0, headY - .15, 0), .075, person.skin, 10);
     addSphere(vertices, colors, pt(0, headY, 0), [.18, .22, .18], person.skin, 12, 16);
 
@@ -684,11 +828,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       addSphere(vertices, colors, bagPos, orientSize(.14, .23, .17), [109, 84, 58], 8, 11);
       addCylinder(vertices, colors, pt(.18, legHeight + .67, 0), pt(.25, .73, -.25), .025, [73, 58, 43], 6);
     }
-    if (person.smoker) {
-      const hand = pt(.42, height * .68, .25);
-      const tip = pt(.42, height * .68 + .025, .38);
-      addCylinder(vertices, colors, hand, tip, .014, [226, 215, 187], 6);
-      addSphere(vertices, colors, tip, [.022, .018, .018], [204, 91, 48], 5, 7);
+    if (cigarette) {
+      addCylinder(vertices, colors, cigarette.grip, cigarette.tip, .0055, [233, 226, 207], 6);
+      addSphere(vertices, colors, cigarette.tip, [.0065, .0065, .0065], [218, 96, 48], 5, 7);
     }
     if (person.apron) {
       addPart(vertices, colors, pt(0, legHeight + .24, .19), orientSize(.32, .43, .05), [196, 184, 155]);
@@ -697,7 +839,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   }
 
   function addDog(vertices, colors, dog) {
-    const [x, y, z] = dog.position;
+    const [x, , z] = dog.position;
+    const y = getStaticGroundY(dog.position);
     const phase = Math.abs(Math.sin(x * 19.19 + z * 7.73) * 24634.6345) % (Math.PI * 2);
     const coat = dog.coat || [133, 91, 61];
     const muzzle = dog.muzzle || [190, 157, 121];
@@ -719,7 +862,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         const legZ = z + (fore > 0 ? .27 : -.28);
         const legX = x + side * .17;
         addCylinder(vertices, colors, [legX, y + .08, legZ], [legX, y + .39, legZ], .075, coat, 8);
-        addSphere(vertices, colors, [legX, y + .075, legZ + fore * .025], [.09, .065, .12], paws, 7, 9);
+        addSphere(vertices, colors, [legX, y + .065, legZ + fore * .025], [.09, .065, .12], paws, 7, 9);
       }
     }
     addCylinder(vertices, colors, [x, y + .59, z + .18], [x, y + .62, z + .3], .19, dog.collar || [157, 52, 43], 10);
@@ -857,14 +1000,14 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     for (const [color, x] of sleeves) addPart(vertices, colors, [x, .19, 0], [.13, .3, .42], color);
   }
 
-  function composeModelMatrix(position, yaw, pitch) {
+  function composeModelMatrix(position, yaw, pitch, pivotY = 0) {
     const cy = Math.cos(yaw), sy = Math.sin(yaw);
     const cx = Math.cos(pitch), sx = Math.sin(pitch);
     return new Float32Array([
       cy, 0, -sy, 0,
       sy * sx, cx, cy * sx, 0,
       sy * cx, -sx, cy * cx, 0,
-      position[0], position[1], position[2], 1
+      position[0] + pivotY * sy * sx, position[1] + pivotY * cx, position[2] + pivotY * cy * sx, 1
     ]);
   }
 
@@ -1614,7 +1757,11 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   function renderInspectProps(world) {
     if (!world.inspectProps?.length) return;
     gl.useProgram(world.program);
+    const heldPropId = world.inspect?.active ? world.inspect.propId : null;
     for (const entry of world.inspectProps) {
+      // While a crate is held for inspection it is drawn by renderInspectView;
+      // skip its home copy so it does not duplicate on the sidewalk.
+      if (heldPropId && entry.prop.propId === heldPropId) continue;
       gl.bindBuffer(gl.ARRAY_BUFFER, entry.buffer);
       gl.enableVertexAttribArray(world.position);
       gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
@@ -1650,7 +1797,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     ];
     gl.useProgram(world.inspectProgram);
     gl.uniformMatrix4fv(world.inspectViewProjection, false, viewProjection);
-    gl.uniformMatrix4fv(world.inspectModel, false, composeModelMatrix(position, world.inspect.yaw, world.inspect.pitch));
+    // Pivot around the crate's vertical midpoint so pitching rotates it in
+    // place instead of swinging it from its bottom edge.
+    gl.uniformMatrix4fv(world.inspectModel, false, composeModelMatrix(position, world.inspect.yaw, world.inspect.pitch, -.24));
     gl.uniform3fv(world.inspectLightDirection, world.currentLightDirection);
     gl.uniform1f(world.inspectDaylight, world.currentDaylight);
     gl.bindBuffer(gl.ARRAY_BUFFER, entry.buffer);
@@ -1660,6 +1809,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.vertexAttribPointer(world.inspectNormal, 3, gl.FLOAT, false, 48, 12);
     gl.enableVertexAttribArray(world.inspectColor);
     gl.vertexAttribPointer(world.inspectColor, 4, gl.FLOAT, false, 48, 24);
+    // Clear only depth (depth test stays enabled) so the held crate
+    // self-occludes cleanly without clipping into nearby walls or sidewalk.
+    gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, entry.vertexCount);
     gl.disableVertexAttribArray(world.inspectPosition);
     gl.disableVertexAttribArray(world.inspectNormal);
@@ -1905,7 +2057,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const dx = person.currentX - camera.position[0];
       const dz = person.currentZ - camera.position[2];
       if ((dx * dx + dz * dz) < 0.64) continue; // < 0.8m from camera center
-      gl.uniform3f(world.entityOffset, person.currentX, person.position[1], person.currentZ);
+      gl.uniform3f(world.entityOffset, person.currentX, getStreetSurfaceHeight(person.currentX, world.data?.street), person.currentZ);
       gl.uniform1f(world.entityYaw, person.yaw);
       gl.uniform1f(world.walkAmount, person.walkIntensity);
       gl.drawArrays(gl.TRIANGLES, person.vertexOffset, person.vertexCount);
@@ -2174,7 +2326,23 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       world.dayNight = data.dayNight;
       world.clockPhase = ((data.dayNight?.startPhase ?? 0) % 1 + 1) % 1;
       world.clockHour = clockHourFromPhase(world.clockPhase);
-      world.smokeEmitters = data.smokeEmitters || [];
+      // Smoke emitters follow the actual cigarette tip; JSON entries keep the
+      // puff tuning (count/radius/height/speed/color) synchronized with it.
+      const smokerPeople = staticPeople.filter(person => person.smoker);
+      const emitterTemplates = Array.isArray(data.smokeEmitters) ? data.smokeEmitters : [];
+      world.smokeEmitters = smokerPeople.map((person, index) => ({
+        ...(emitterTemplates[index] || {
+          count: 7,
+          radius: .24,
+          height: 1.7,
+          speed: .3,
+          color: [177, 174, 164]
+        }),
+        origin: getPersonCigaretteTip(person)
+      }));
+      for (let index = smokerPeople.length; index < emitterTemplates.length; index++) {
+        world.smokeEmitters.push({ ...emitterTemplates[index], origin: [...emitterTemplates[index].origin] });
+      }
       world.stars = createStarField(data.starField);
       world.facades = createFacadeGeometry(data.buildings);
       const packed = packGeometry(vertices, colors, normals, activeAnimationData);
@@ -2244,7 +2412,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
           }
         }
       }
-      world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, limits: null };
+      world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: null };
       world.homes = (data.homes || []).map(home => ({
         ...home,
         scene: buildInteriorGeometry(home.interior, home.doorwayWidth)

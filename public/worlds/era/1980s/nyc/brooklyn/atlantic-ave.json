@@ -509,7 +509,7 @@
     { "type": "dog", "name": "Benny", "position": [5.55, 0, 4.3], "coat": [133, 91, 61], "muzzle": [190, 157, 121], "paws": [83, 62, 48], "collar": [157, 52, 43] }
   ],
   "smokeEmitters": [
-    { "origin": [5.15, 1.18, 1], "count": 8, "radius": 0.25, "height": 1.8, "speed": 0.32, "color": [177, 174, 164] }
+    { "origin": [5.1513, 1.688, 1.24], "count": 8, "radius": 0.25, "height": 1.8, "speed": 0.32, "color": [177, 174, 164] }
   ],
   "newspaper": {
     "position": [4.4, 0, 16],
