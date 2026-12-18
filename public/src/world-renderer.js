@@ -1,6 +1,7 @@
 import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates } from "./patrol.js";
 import { createProceduralTextureRegistry } from "./procedural-textures.js";
 import { resolveStorefrontAvailability } from "./storefront-hours.js";
+import { validatePropDocument } from "./prop-inspector.js";
 
 const vertexShaderSource = `
   attribute vec3 a_position;
@@ -189,6 +190,34 @@ const skyFragmentShaderSource = `
     float horizon = 1.0 - smoothstep(0.0, 0.3, v_height);
     color += u_glowColor * horizon * 0.6;
     gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
+const inspectVertexShaderSource = `
+  attribute vec3 a_position;
+  attribute vec3 a_normal;
+  attribute vec4 a_color;
+  uniform mat4 u_viewProjection;
+  uniform mat4 u_model;
+  uniform vec3 u_lightDirection;
+  uniform float u_daylight;
+  varying vec4 v_color;
+  varying float v_light;
+  void main() {
+    gl_Position = u_viewProjection * u_model * vec4(a_position, 1.0);
+    vec3 normal = normalize((u_model * vec4(a_normal, 0.0)).xyz);
+    float diffuse = max(dot(normal, normalize(u_lightDirection)), 0.0);
+    v_light = mix(0.24, 0.66, u_daylight) + diffuse * mix(0.26, 0.5, u_daylight);
+    v_color = a_color;
+  }
+`;
+
+const inspectFragmentShaderSource = `
+  precision mediump float;
+  varying vec4 v_color;
+  varying float v_light;
+  void main() {
+    gl_FragColor = vec4(v_color.rgb * v_light, v_color.a);
   }
 `;
 
@@ -805,6 +834,28 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addPart(vertices, colors, [wheelX, wheelY - .02, -.56], [.06, .06, .18], metal);
     addPart(vertices, colors, [.35, .48, .38], [.52, .14, .5], [52, 45, 40]);
     addPart(vertices, colors, [.35, .62, .62], [.52, .42, .12], [52, 45, 40]);
+  }
+
+  function addInspectProp(vertices, colors) {
+    addPart(vertices, colors, [0, -.17, 0], [.62, .34, .5], [122, 84, 52]);
+    addPart(vertices, colors, [0, .17, 0], [.64, .04, .52], [88, 58, 36]);
+    const sleeves = [
+      [[142, 58, 52], -.16],
+      [[52, 92, 118], 0],
+      [[142, 128, 58], .16]
+    ];
+    for (const [color, x] of sleeves) addPart(vertices, colors, [x, .02, 0], [.13, .3, .42], color);
+  }
+
+  function composeModelMatrix(position, yaw, pitch) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cx = Math.cos(pitch), sx = Math.sin(pitch);
+    return new Float32Array([
+      cy, 0, -sy, 0,
+      sy * sx, cx, cy * sx, 0,
+      sy * cx, -sx, cy * cx, 0,
+      position[0], position[1], position[2], 1
+    ]);
   }
 
   function addSteeringWheel(vertices, colors, angle) {
@@ -1548,6 +1599,61 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     if (changed) buildStorefrontSignGeometry(world);
   }
 
+  function renderInspectProps(world) {
+    if (!world.inspectProps?.length) return;
+    gl.useProgram(world.program);
+    for (const entry of world.inspectProps) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, entry.buffer);
+      gl.enableVertexAttribArray(world.position);
+      gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+      gl.enableVertexAttribArray(world.normal);
+      gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+      gl.enableVertexAttribArray(world.color);
+      gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+      gl.enableVertexAttribArray(world.animation);
+      gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+      const home = entry.prop.home;
+      gl.uniform3f(world.entityOffset, home.position.x, home.position.y, home.position.z);
+      gl.uniform1f(world.entityYaw, (home.rotationY * Math.PI) / 180);
+      gl.uniform1f(world.walkAmount, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, entry.vertexCount);
+    }
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+  }
+
+  function renderInspectView(world, viewProjection, camera) {
+    if (!world.inspect?.active) return;
+    const entry = world.inspectProps?.find(prop => prop.prop.propId === world.inspect.propId);
+    if (!entry) return;
+    const direction = [
+      Math.sin(camera.yaw) * Math.cos(camera.pitch),
+      Math.sin(camera.pitch),
+      -Math.cos(camera.yaw) * Math.cos(camera.pitch)
+    ];
+    const position = [
+      camera.position[0] + direction[0] * 1.1,
+      camera.position[1] + direction[1] * 1.1 - .12,
+      camera.position[2] + direction[2] * 1.1
+    ];
+    gl.useProgram(world.inspectProgram);
+    gl.uniformMatrix4fv(world.inspectViewProjection, false, viewProjection);
+    gl.uniformMatrix4fv(world.inspectModel, false, composeModelMatrix(position, world.inspect.yaw, world.inspect.pitch));
+    gl.uniform3fv(world.inspectLightDirection, world.currentLightDirection);
+    gl.uniform1f(world.inspectDaylight, world.currentDaylight);
+    gl.bindBuffer(gl.ARRAY_BUFFER, entry.buffer);
+    gl.enableVertexAttribArray(world.inspectPosition);
+    gl.vertexAttribPointer(world.inspectPosition, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.inspectNormal);
+    gl.vertexAttribPointer(world.inspectNormal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.inspectColor);
+    gl.vertexAttribPointer(world.inspectColor, 4, gl.FLOAT, false, 48, 24);
+    gl.drawArrays(gl.TRIANGLES, 0, entry.vertexCount);
+    gl.disableVertexAttribArray(world.inspectPosition);
+    gl.disableVertexAttribArray(world.inspectNormal);
+    gl.disableVertexAttribArray(world.inspectColor);
+  }
+
   function renderStorefrontSigns(world) {
     if (!world.storefrontSignVertexCount) return;
     gl.useProgram(world.program);
@@ -1855,12 +1961,14 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const materialProgram = createProgram(materialVertexShaderSource, materialFragmentShaderSource);
       const starProgram = createProgram(starVertexShaderSource, starFragmentShaderSource);
       const skyProgram = createProgram(skyVertexShaderSource, skyFragmentShaderSource);
+      const inspectProgram = createProgram(inspectVertexShaderSource, inspectFragmentShaderSource);
       return {
         program,
         facadeProgram,
         materialProgram,
         starProgram,
         skyProgram,
+        inspectProgram,
         name,
         lastSkyUpdate: -Infinity,
         position: gl.getAttribLocation(program, "a_position"),
@@ -1901,6 +2009,13 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         skyTopColorUniform: gl.getUniformLocation(skyProgram, "u_topColor"),
         skyHorizonColorUniform: gl.getUniformLocation(skyProgram, "u_horizonColor"),
         skyGlowColorUniform: gl.getUniformLocation(skyProgram, "u_glowColor"),
+        inspectPosition: gl.getAttribLocation(inspectProgram, "a_position"),
+        inspectNormal: gl.getAttribLocation(inspectProgram, "a_normal"),
+        inspectColor: gl.getAttribLocation(inspectProgram, "a_color"),
+        inspectViewProjection: gl.getUniformLocation(inspectProgram, "u_viewProjection"),
+        inspectModel: gl.getUniformLocation(inspectProgram, "u_model"),
+        inspectLightDirection: gl.getUniformLocation(inspectProgram, "u_lightDirection"),
+        inspectDaylight: gl.getUniformLocation(inspectProgram, "u_daylight"),
         starPosition: gl.getAttribLocation(starProgram, "a_position"),
         starColor: gl.getAttribLocation(starProgram, "a_starColor"),
         starSize: gl.getAttribLocation(starProgram, "a_starSize"),
@@ -2093,6 +2208,20 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       }
       world.storefrontSignBuffer = gl.createBuffer();
       world.storefrontSignVertexCount = 0;
+      world.inspectProps = [];
+      const inspectDocument = data.inspectableProps;
+      if (inspectDocument) {
+        const inspectErrors = validatePropDocument(inspectDocument);
+        if (inspectErrors.length) {
+          console.warn("Inspectable props skipped:", inspectErrors[0]);
+        } else {
+          for (const propData of inspectDocument.props) {
+            const mesh = buildEntityBuffer(addInspectProp);
+            world.inspectProps.push({ prop: structuredClone(propData), buffer: mesh.buffer, vertexCount: mesh.vertexCount });
+          }
+        }
+      }
+      world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, limits: null };
       world.homes = (data.homes || []).map(home => ({
         ...home,
         scene: buildInteriorGeometry(home.interior, home.doorwayWidth)
@@ -2119,6 +2248,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (previousWorld.cockpit) oldBuffers.push(previousWorld.cockpit.buffer);
       if (previousWorld.steeringWheel) oldBuffers.push(previousWorld.steeringWheel.buffer);
       if (previousWorld.storefrontSignBuffer) oldBuffers.push(previousWorld.storefrontSignBuffer);
+      if (previousWorld.inspectProps) {
+        for (const entry of previousWorld.inspectProps) oldBuffers.push(entry.buffer);
+      }
       const oldAttributes = new Set([
         currentWorld.position, currentWorld.normal, currentWorld.color, currentWorld.animation,
         currentWorld.facadePosition, currentWorld.facadeNormal, currentWorld.facadeUv, currentWorld.facadeTint,
@@ -2181,8 +2313,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (world.mode === "exterior") {
         updateStorefrontSigns(world, time);
         renderStorefrontSigns(world);
+        renderInspectProps(world);
         renderHeroCar(world);
         renderCockpit(world);
+        renderInspectView(world, viewProjection, camera);
         renderMaterials(world, viewProjection, camera);
         renderFacades(world, viewProjection, camera);
         if (world.nightAmount > .7) renderStars(world, time / 1000, viewProjection);

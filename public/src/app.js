@@ -5,6 +5,7 @@ import { createCompanionUI } from "./companion-ui.js";
 import { createMenuRegistry } from "./ui-menu.js";
 import { createCarState, stepCarState } from "./car-controller.js";
 import { describeZoneResolution, resolveWorldZone } from "./zone-rules.js";
+import { clampInspectRotation, resolvePropInspection } from "./prop-inspector.js";
 import { clampStick } from "./semantic-input.js";
 import {
   beginLookPointer,
@@ -12,6 +13,7 @@ import {
   endTouchPointer,
   getJoystickThumbOffset,
   getJoystickVector,
+  getLookJoystickRates,
   getLookJoystickThumbOffset,
   moveTouchPointer,
   resetTouchControls,
@@ -402,6 +404,54 @@ function setInteractionPrompt(action) {
   interactionPrompt.hidden = false;
 }
 
+function applyInspectRotation(pitchDeltaDegrees, yawDeltaDegrees) {
+  if (!world?.inspect?.active || !world.inspect.limits) return;
+  const requested = {
+    pitch: (world.inspect.pitch * 180) / Math.PI + pitchDeltaDegrees,
+    yaw: (world.inspect.yaw * 180) / Math.PI + yawDeltaDegrees
+  };
+  const clamped = clampInspectRotation(world.inspect.limits, requested);
+  world.inspect.pitch = (clamped.pitch * Math.PI) / 180;
+  world.inspect.yaw = (clamped.yaw * Math.PI) / 180;
+}
+
+function beginPropInspect(prop) {
+  const inspection = resolvePropInspection(prop, {
+    x: camera.position[0],
+    y: camera.position[1],
+    z: camera.position[2]
+  });
+  if (!inspection.ok || !inspection.inRange) return;
+  world.inspect = { active: true, propId: inspection.propId, pitch: 0, yaw: 0, limits: inspection.rotationLimits };
+  keys.clear();
+  dragging = false;
+  showInteractionMessage(`${inspection.accessibility.label}: ${inspection.accessibility.description}`);
+}
+
+function endPropInspect() {
+  if (!world?.inspect?.active) return;
+  const entry = world.inspectProps?.find(candidate => candidate.prop.propId === world.inspect.propId);
+  world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, limits: null };
+  showInteractionMessage(entry ? `${entry.prop.label} returned to its home anchor.` : "Prop returned.");
+}
+
+function getNearbyInspectableProp() {
+  if (!world?.inspectProps?.length) return null;
+  let nearest = null;
+  for (const entry of world.inspectProps) {
+    const inspection = resolvePropInspection(entry.prop, {
+      x: camera.position[0],
+      y: camera.position[1],
+      z: camera.position[2]
+    });
+    if (!inspection.ok || !inspection.inRange) continue;
+    if (!nearest || inspection.distanceMeters < nearest.inspection.distanceMeters) {
+      nearest = { prop: entry.prop, inspection };
+    }
+  }
+  return nearest;
+}
+
 function getNearbyStorefront() {
   if (!world?.storefrontSigns?.length) return null;
   let nearest = null;
@@ -417,6 +467,15 @@ function getNearbyInteraction() {
   if (!world || !shell.classList.contains("is-playing") || !newspaperPanel.hidden || isMenuOpen() || companionUI.isOpen()) {
     return null;
   }
+  if (world.inspect?.active) {
+    const entry = world.inspectProps?.find(candidate => candidate.prop.propId === world.inspect.propId);
+    return {
+      id: "return-prop",
+      label: `PUT BACK ${(entry?.prop.label ?? "PROP").toUpperCase()}`,
+      keyHint: "E",
+      onTrigger: endPropInspect
+    };
+  }
   if (world.driving?.active) {
     return { id: "exit-car", label: "STEP OUT OF THE CAR", keyHint: "E", onTrigger: exitCar };
   }
@@ -426,6 +485,15 @@ function getNearbyInteraction() {
     if (Math.hypot(camera.position[0] - carX, camera.position[2] - carZ) <= 3.4) {
       return { id: "enter-car", label: "SIT IN THE CAR", keyHint: "E", onTrigger: enterCar };
     }
+  }
+  const inspectable = getNearbyInspectableProp();
+  if (inspectable) {
+    return {
+      id: `inspect-${inspectable.prop.propId}`,
+      label: `INSPECT ${inspectable.prop.label.toUpperCase()}`,
+      keyHint: "E",
+      onTrigger: () => beginPropInspect(inspectable.prop)
+    };
   }
   if (world.newspaper) {
     const [standX, , standZ] = world.newspaper.position;
@@ -794,7 +862,12 @@ async function transitionThroughPortal(portal) {
 
 function updateMovement(delta) {
   if (world.transitioning) return;
-  if (touchControlsVisible) {
+  if (world.inspect?.active) {
+    const rates = getLookJoystickRates(touchState);
+    if (rates.yawRate || rates.pitchRate) {
+      applyInspectRotation(rates.pitchRate * delta * 57.2958, -rates.yawRate * delta * 57.2958);
+    }
+  } else if (touchControlsVisible) {
     const nextAngles = stepLookAngles(camera, touchState, delta);
     camera.yaw = nextAngles.yaw;
     camera.pitch = nextAngles.pitch;
@@ -1034,7 +1107,10 @@ canvas.addEventListener("pointerdown", event => {
 });
 window.addEventListener("pointermove", event => {
   if (!dragging || document.pointerLockElement === canvas) return;
-  changeLook(event.clientX - previousPointer[0], event.clientY - previousPointer[1]);
+  const deltaX = event.clientX - previousPointer[0];
+  const deltaY = event.clientY - previousPointer[1];
+  if (world?.inspect?.active) applyInspectRotation(-deltaY * .35, -deltaX * .35);
+  else changeLook(deltaX, deltaY);
   previousPointer = [event.clientX, event.clientY];
 });
 window.addEventListener("pointerup", () => { dragging = false; });
@@ -1058,7 +1134,8 @@ document.addEventListener("mousemove", event => {
 
 window.addEventListener("keydown", event => {
   if (event.code === "Escape") {
-    if (!newspaperPanel.hidden) closeNewspaper();
+    if (world?.inspect?.active) endPropInspect();
+    else if (!newspaperPanel.hidden) closeNewspaper();
     else if (companionUI.isOpen()) companionUI.close();
     else if (isMenuOpen()) closeMenu({ relock: false });
     else if (shell.classList.contains("is-playing")) leaveWorld();
