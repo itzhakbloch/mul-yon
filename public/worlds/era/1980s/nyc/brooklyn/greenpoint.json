@@ -131,7 +131,7 @@
     { "type": "bench", "id": "bench-east-south", "position": [6.22, 0, 2], "facing": -1, "slots": 2, "color": [113, 75, 50], "ironColor": [47, 51, 49] }
   ],
   "cars": [
-    { "position": [-4.25, 0, 8], "color": [132, 57, 43] },
+    { "id": "hero-sedan", "drivable": true, "position": [-4.25, 0, 8], "color": [132, 57, 43] },
     { "position": [4.25, 0, -12], "color": [57, 80, 83] },
     { "position": [-4.25, 0, -26], "color": [169, 146, 86] },
     { "position": [4.25, 0, 20], "color": [72, 94, 70] },
