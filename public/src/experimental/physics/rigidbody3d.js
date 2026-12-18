@@ -273,6 +273,9 @@ export function snapshotWorld3D(world) {
   for (const [k,v] of world.contactCache.entries()) contactCache[k] = v;
   const prevCollisionPairs = {};
   for (const [k,v] of world.prevCollisionPairs.entries()) prevCollisionPairs[k] = v;
+  const constraints = (world.constraints instanceof Map && world.constraints.size > 0)
+    ? Array.from(world.constraints.values()).map((c) => JSON.parse(JSON.stringify(c)))
+    : undefined;
   return {
     schemaVersion: 1,
     time: world.time,
@@ -283,6 +286,7 @@ export function snapshotWorld3D(world) {
     bodies,
     contactCache,
     prevCollisionPairs,
+    ...(constraints ? { constraints } : {}),
   };
 }
 
@@ -322,6 +326,14 @@ export function restoreWorld3D(snapshot, options = {}) {
     for (const [k,v] of Object.entries(snapshot.prevCollisionPairs)) world.prevCollisionPairs.set(k, v);
   }
   world.lastEvents = { onEnter: [], onStay: [], onExit: [] };
+  // Restore constraints (plain objects; constraints3d helpers can normalize if needed).
+  if (Array.isArray(snapshot.constraints)) {
+    world.constraints = new Map();
+    for (const c of snapshot.constraints) {
+      if (!c || typeof c !== 'object' || c.id == null) continue;
+      world.constraints.set(c.id, JSON.parse(JSON.stringify(c)));
+    }
+  }
   return world;
 }
 export function stepWorld3D(world, dt, options = {}) {
@@ -344,6 +356,9 @@ export function stepWorld3D(world, dt, options = {}) {
     body.velocity = vec3Scale(body.velocity, lin);
     body.angularVelocity = vec3Scale(body.angularVelocity, ang);
   }
+
+  // Optional constraint hook (e.g. constraints3d.stepConstraints3D). Kept explicit/composable.
+  if (typeof options.beforeSolve === 'function') options.beforeSolve(world, dt);
 
   // Broadphase (incremental: static bodies synced at add time; dynamic synced when awake/moved)
   const tBp0 = nowFn ? nowFn() : 0;
