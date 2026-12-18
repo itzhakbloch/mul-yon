@@ -17,6 +17,16 @@ import {
   resetFieldJournal
 } from "./field-journal.js";
 import {
+  acceptSparringConsent,
+  consumeSparringRespawn,
+  createSparringRingState,
+  declineSparringConsent,
+  describeSparringRing,
+  forfeitSparringRing,
+  getSparringRingPrompt,
+  stepSparringRing
+} from "./sparring-ring.js";
+import {
   MEDIA_CAPTION_MODES,
   MEDIA_DISCLOSURE_LEVELS,
   MEDIA_DUBBING_MODES,
@@ -102,6 +112,7 @@ const journalStorage = createFieldJournalStorage(getBrowserStorage());
 let fieldJournal = journalStorage.load().journal;
 let pendingJournalResetAt = 0;
 let fieldJournalMenuLabel = "";
+let sparringRing = createSparringRingState();
 let previousFrame = 0;
 let dragging = false;
 let hadPointerLock = false;
@@ -790,6 +801,15 @@ function getNearbyInteraction() {
         showInteractionMessage(`${storefront.name}: ${status?.reason ?? "Opening hours are unavailable."}`)
     };
   }
+  const sparring = getSparringRingPrompt(sparringRing);
+  if (sparring) {
+    return {
+      id: sparring.id,
+      label: sparring.label,
+      keyHint: sparring.keyHint,
+      onTrigger: () => handleSparringAction(sparring.action)
+    };
+  }
   return null;
 }
 
@@ -803,6 +823,57 @@ function updateZoneFeedback() {
   if (previous.zoneId !== resolution.zoneId || previous.zoneType !== resolution.zoneType) {
     showInteractionMessage(describeZoneResolution(resolution));
   }
+}
+
+// ---- Friendly sparring ring (consent first) ----
+function handleSparringAction(action) {
+  if (!world?.data?.zones) return;
+  const context = { zoneDocument: world.data.zones, position: { x: camera.position[0], z: camera.position[2] } };
+  if (action === "consent") {
+    const result = acceptSparringConsent(sparringRing, context);
+    if (!result.ok) {
+      showInteractionMessage(result.errors[0]);
+      return;
+    }
+    sparringRing = result.state;
+    showInteractionMessage(`Friendly sparring started at ${sparringRing.zoneLabel}: round 1 of ${sparringRing.maxRounds}. Press E to forfeit.`);
+  } else if (action === "forfeit") {
+    const result = forfeitSparringRing(sparringRing);
+    if (result.ok) sparringRing = result.state;
+  }
+}
+
+function findSafeRespawn(respawn) {
+  for (const [offsetX, offsetZ] of [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) {
+    const x = respawn.x + offsetX;
+    const z = respawn.z + offsetZ;
+    if (!isBlocked(x, z)) return { x, z };
+  }
+  return null;
+}
+
+function updateSparringRing(delta) {
+  if (!world?.data?.zones || !shell.classList.contains("is-playing")) return;
+  const result = stepSparringRing(sparringRing, {
+    zoneDocument: world.data.zones,
+    position: { x: camera.position[0], z: camera.position[2] },
+    deltaSeconds: delta
+  });
+  if (!result.ok) return;
+  const previousEvent = sparringRing.lastEvent;
+  sparringRing = result.state;
+  if (sparringRing.lastEvent !== previousEvent && ["prompt", "round-advanced", "completed", "cancelled"].includes(sparringRing.lastEvent)) {
+    showInteractionMessage(describeSparringRing(sparringRing));
+  }
+  if (!sparringRing.respawnPending) return;
+  const consumed = consumeSparringRespawn(sparringRing);
+  if (!consumed.ok) return;
+  const target = findSafeRespawn(consumed.respawn);
+  if (!target) return;
+  sparringRing = consumed.state;
+  camera.position = [target.x, camera.position[1], target.z];
+  camera.velocity = [0, 0, 0];
+  showInteractionMessage(`Returned to the promenade at X ${target.x.toFixed(1)} · Z ${target.z.toFixed(1)}.`);
 }
 
 function getDriverSeat(hero) {
@@ -1125,6 +1196,7 @@ async function transitionThroughPortal(portal) {
     world.name = data.name;
     world.lastSkyUpdate = -Infinity;
     worldName.textContent = data.name;
+    sparringRing = createSparringRingState();
     recordJournalEntry("world", data.id, data.name);
     showInteractionMessage(`Welcome to ${data.name}.`);
     validateLoadedPortals(data);
@@ -1237,6 +1309,7 @@ function render(time) {
   renderer.renderFrame(world, camera, time);
   updateInteractionPrompt();
   updateZoneFeedback();
+  updateSparringRing(delta);
   updateResumeLook();
   syncTouchControls();
   coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
@@ -1291,6 +1364,7 @@ function openNewspaper() {
 function leaveWorld() {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   if (companionUI.isOpen()) companionUI.close(false);
+  sparringRing = createSparringRingState();
   if (world?.driving?.active) {
     if (world.driving.savedColliders) world.activeScene.colliders = world.driving.savedColliders;
     world.driving = { active: false };
@@ -1438,7 +1512,16 @@ window.addEventListener("keydown", event => {
     else if (!newspaperPanel.hidden) closeNewspaper();
     else if (companionUI.isOpen()) companionUI.close();
     else if (isMenuOpen()) closeMenu({ relock: false });
-    else if (shell.classList.contains("is-playing")) leaveWorld();
+    else if (sparringRing.status === "prompt") {
+      const declined = declineSparringConsent(sparringRing);
+      if (declined.ok) {
+        sparringRing = declined.state;
+        showInteractionMessage(describeSparringRing(sparringRing));
+      }
+    } else if (sparringRing.status === "active") {
+      const forfeited = forfeitSparringRing(sparringRing);
+      if (forfeited.ok) sparringRing = forfeited.state;
+    } else if (shell.classList.contains("is-playing")) leaveWorld();
     return;
   }
   if (isTypingTarget(event.target)) return;
