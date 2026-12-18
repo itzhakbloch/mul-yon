@@ -81,6 +81,7 @@ let worldRegistryIndex = null;
 let worldRegistryManifests = [];
 let currentWorldPath = "";
 const registeredTravelIds = new Set();
+const travelDestinations = new Map();
 let mediaPreferences = createDefaultMediaPreferences();
 let previousFrame = 0;
 let dragging = false;
@@ -156,21 +157,25 @@ function registerTravelMenu() {
   if (!worldRegistryIndex?.ok) return;
   let order = 60;
   for (const world of worldRegistryIndex.worlds) {
-    const itemId = `travel-${world.worldId.replace(/[^a-z0-9-]+/gi, "-").toLowerCase()}`;
+    const itemId = `travel-${world.worldId
+      .replace(/[^a-z0-9]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase()}`;
     if (registeredTravelIds.has(itemId)) continue;
     const item = {
       id: itemId,
       group: "world",
       label: formatWorldDestination(world.worldId, world.realmType).slice(0, 60),
       description: `Travel to ${world.worldId}`.slice(0, 160),
-      actionId: `travel:${world.path}`,
+      actionId: itemId,
       order,
       when: context => context.isPlaying && context.worldPath !== world.path
     };
     order += 1;
     try {
-      menuRegistry.register(item);
+      menuRegistry = menuRegistry.register(item);
       registeredTravelIds.add(itemId);
+      travelDestinations.set(itemId, world.path);
     } catch (error) {
       console.warn(`Travel menu item ${itemId} was not registered.`, error);
     }
@@ -231,7 +236,7 @@ function isTypingTarget(target) {
 // ---- Menu registry and drawer ----
 // Only real, working entries are registered today. Future modules can register
 // their own items (see public/src/ui-menu.js) and map their actionId here.
-const menuRegistry = createMenuRegistry([
+let menuRegistry = createMenuRegistry([
   { id: "help-move", group: "help", label: "Move", hint: "WASD / Arrows", order: 10 },
   { id: "help-look", group: "help", label: "Look around", hint: "Mouse", order: 20 },
   { id: "help-sprint", group: "help", label: "Move faster", hint: "Shift", order: 30 },
@@ -321,8 +326,8 @@ function handleMenuItem(item) {
     showInteractionMessage(
       world?.currentZone ? describeZoneResolution(world.currentZone) : "No zone rules are active here."
     );
-  } else if (item.actionId?.startsWith("travel:")) {
-    travelThroughMenu(item.actionId.slice("travel:".length));
+  } else if (travelDestinations.has(item.actionId)) {
+    travelThroughMenu(travelDestinations.get(item.actionId));
   } else if (item.actionId === "media-captions") {
     mediaPreferences = updateMediaPreferences(mediaPreferences, {
       captions: cycleValue(MEDIA_CAPTION_MODES, mediaPreferences.captions)
@@ -988,6 +993,20 @@ async function transitionThroughPortal(portal) {
   } finally {
     world.transitioning = false;
   }
+}
+
+function readMovementIntent() {
+  const keyboardForward = Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown"));
+  const keyboardStrafe = Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
+  const touch = touchControlsVisible ? getJoystickVector(touchState) : { x: 0, y: 0, magnitude: 0 };
+  // semantic-input.js clampStick keeps combined keyboard + touch intent inside
+  // the unit circle so diagonals never move faster than straight lines.
+  const intent = clampStick(keyboardStrafe + touch.x, keyboardForward + touch.y, 0);
+  return {
+    forward: intent.y,
+    strafe: intent.x,
+    sprint: keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.magnitude >= .92
+  };
 }
 
 function updateMovement(delta) {
