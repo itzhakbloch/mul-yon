@@ -10,6 +10,11 @@ import {
   getNightLampElements,
   getNightLighting
 } from "./night-lighting.js";
+import {
+  getPortalThresholdElements,
+  getZoneBoundaryElements,
+  getZoneSignLabels
+} from "./zone-visuals.js";
 
 // Supporting surfaces shared by street geometry, entity grounding, and tests.
 // The textured sidewalk overlay is drawn at y=0.188; the asphalt sits at 0.02.
@@ -1148,6 +1153,35 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
   }
 
+  // Zone/portal paint and signposts come from zone-visuals.js. Paint quads are
+  // already lifted above the road/sidewalk surfaces, so they never z-fight.
+  function addZoneVisualElement(vertices, colors, element) {
+    if (element.kind === "paint") {
+      const color = element.color.map(channel => channel / 255);
+      for (const quad of element.quads) addQuad(vertices, colors, quad[0], quad[1], quad[2], quad[3], color);
+    } else if (element.kind === "sign") {
+      addPart(vertices, colors, element.post.position, element.post.size, element.post.color);
+      addPart(vertices, colors, element.board.position, element.board.size, element.board.color);
+      addPart(vertices, colors, element.face.position, element.face.size, element.face.color);
+    }
+  }
+
+  function collectZoneVisualElements(data) {
+    const elements = [];
+    const errors = [];
+    if (data.zones) {
+      const zoneVisuals = getZoneBoundaryElements(data.zones, { street: data.street });
+      if (zoneVisuals.ok) elements.push(...zoneVisuals.elements);
+      else errors.push(...zoneVisuals.errors);
+    }
+    if (data.portals?.length) {
+      const portalVisuals = getPortalThresholdElements(data.portals, { street: data.street });
+      if (portalVisuals.ok) elements.push(...portalVisuals.elements);
+      else errors.push(...portalVisuals.errors);
+    }
+    return { ok: errors.length === 0, errors, elements };
+  }
+
   function createBrickTexture() {
     const size = 512;
     const textureCanvas = document.createElement("canvas");
@@ -1322,14 +1356,15 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     return { buffer, count: config.count };
   }
 
-  function createWorldLabels(buildings, homes = [], portals = []) {
+  function createWorldLabels(buildings, homes = [], portals = [], extraLabels = []) {
     worldLabels.replaceChildren();
     const labelData = [
       ...buildings.map(building => addBuildingLabel(building, homes)),
       ...portals.map(portal => ({
         text: `${portal.label} · WALK THROUGH`,
         position: [portal.position[0], portal.height - .25, portal.position[1]]
-      }))
+      })),
+      ...extraLabels
     ].filter(Boolean);
     return labelData.map(data => {
       const label = document.createElement("span");
@@ -2449,6 +2484,11 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         for (const element of backdrop.elements) addBackdropElement(vertices, colors, element);
       }
 
+      const zoneVisuals = collectZoneVisualElements(data);
+      if (!zoneVisuals.ok) console.warn("Zone/portal visuals skipped:", zoneVisuals.errors[0]);
+      activeMotion = [0, 0];
+      for (const element of zoneVisuals.elements) addZoneVisualElement(vertices, colors, element);
+
       const staticPeople = (data.people || []).filter(p => !p.patrol);
       const patrolPeople = (data.people || []).filter(p => p.patrol);
       for (const person of staticPeople) addPersonMesh(vertices, colors, person, { patrol: false });
@@ -2528,7 +2568,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       world.patrolBuffer = patrol.buffer;
       world.patrolVertexCount = patrol.vertexCount;
 
-      world.labels = createWorldLabels(data.buildings, data.homes || [], portals);
+      world.labels = createWorldLabels(data.buildings, data.homes || [], portals, getZoneSignLabels(zoneVisuals.elements));
       world.exterior = {
         buffer: worldBuffer,
         vertexCount: worldVertexCount,
@@ -2597,7 +2637,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     },
 
     rebuildLabels(world) {
-      world.labels = createWorldLabels(world.data.buildings, world.data.homes || [], world.data.portals || []);
+      const zoneVisuals = collectZoneVisualElements(world.data);
+      world.labels = createWorldLabels(world.data.buildings, world.data.homes || [], world.data.portals || [], getZoneSignLabels(zoneVisuals.elements));
       world.exterior.labels = world.labels;
     },
 
