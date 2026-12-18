@@ -9,6 +9,15 @@ import { resolveWorldRegistry, validateWorldPortals } from "./world-registry.js"
 import { clampInspectRotation, resolvePropInspection } from "./prop-inspector.js";
 import { clampStick } from "./semantic-input.js";
 import {
+  MEDIA_CAPTION_MODES,
+  MEDIA_DISCLOSURE_LEVELS,
+  MEDIA_DUBBING_MODES,
+  createDefaultMediaPreferences,
+  describeMediaPreferences,
+  resetMediaPreferences,
+  updateMediaPreferences
+} from "./media-preferences.js";
+import {
   beginLookPointer,
   beginMovePointer,
   endTouchPointer,
@@ -72,6 +81,7 @@ let worldRegistryIndex = null;
 let worldRegistryManifests = [];
 let currentWorldPath = "";
 const registeredTravelIds = new Set();
+let mediaPreferences = createDefaultMediaPreferences();
 let previousFrame = 0;
 let dragging = false;
 let hadPointerLock = false;
@@ -264,7 +274,12 @@ const menuRegistry = createMenuRegistry([
     description: "Show the active zone and its rules.",
     actionId: "show-zone-rules",
     order: 40
-  }
+  },
+  { id: "media-captions", group: "world", label: "Media captions", description: "Cycle auto, on, or off.", actionId: "media-captions", order: 70 },
+  { id: "media-dubbing", group: "world", label: "Media dubbing", description: "Cycle auto, on, or off.", actionId: "media-dubbing", order: 71 },
+  { id: "media-speech-consent", group: "world", label: "Speech preview consent", description: "Toggle opt-in local speech.", actionId: "media-speech-consent", order: 72 },
+  { id: "media-disclosure", group: "world", label: "Adaptation disclosure", description: "Cycle summary or detailed.", actionId: "media-disclosure", order: 73 },
+  { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 }
 ]);
 
 function isMenuOpen() {
@@ -290,6 +305,11 @@ function openCompanionFromMenu() {
   companionUI.toggle();
 }
 
+function cycleValue(values, current) {
+  const index = values.indexOf(current);
+  return values[(index + 1) % values.length];
+}
+
 function handleMenuItem(item) {
   if (item.actionId === "toggle-companion") openCompanionFromMenu();
   else if (item.actionId === "lock-mouse") lockMouseFromMenu();
@@ -303,6 +323,29 @@ function handleMenuItem(item) {
     );
   } else if (item.actionId?.startsWith("travel:")) {
     travelThroughMenu(item.actionId.slice("travel:".length));
+  } else if (item.actionId === "media-captions") {
+    mediaPreferences = updateMediaPreferences(mediaPreferences, {
+      captions: cycleValue(MEDIA_CAPTION_MODES, mediaPreferences.captions)
+    });
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
+  } else if (item.actionId === "media-dubbing") {
+    mediaPreferences = updateMediaPreferences(mediaPreferences, {
+      dubbing: cycleValue(MEDIA_DUBBING_MODES, mediaPreferences.dubbing)
+    });
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
+  } else if (item.actionId === "media-speech-consent") {
+    mediaPreferences = updateMediaPreferences(mediaPreferences, {
+      speechSynthesisConsent: !mediaPreferences.speechSynthesisConsent
+    });
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
+  } else if (item.actionId === "media-disclosure") {
+    mediaPreferences = updateMediaPreferences(mediaPreferences, {
+      disclosureLevel: cycleValue(MEDIA_DISCLOSURE_LEVELS, mediaPreferences.disclosureLevel)
+    });
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
+  } else if (item.actionId === "media-reset") {
+    mediaPreferences = resetMediaPreferences();
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
   }
 }
 

@@ -1483,7 +1483,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
 
   function resizeCanvas() {
     // Automatic DPR cap plus the adaptive render scale from updateAdaptiveQuality().
-    const ratio = Math.max(.6, Math.min(window.devicePixelRatio || 1, 2) * renderQuality.scale);
+    const coarsePointer = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    const maxRatio = coarsePointer ? 1.5 : 2;
+    const ratio = Math.max(.6, Math.min(window.devicePixelRatio || 1, maxRatio) * renderQuality.scale);
     const width = Math.floor(canvas.clientWidth * ratio);
     const height = Math.floor(canvas.clientHeight * ratio);
     if (canvas.width !== width || canvas.height !== height) {

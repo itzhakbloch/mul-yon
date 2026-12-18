@@ -10,7 +10,7 @@
 * { box-sizing: border-box; }
 
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-body { min-width: 320px; }
+body { min-width: 320px; overscroll-behavior: none; }
 
 .world-shell {
   position: relative;
@@ -22,7 +22,7 @@ body { min-width: 320px; }
   background: radial-gradient(ellipse at 50% 46%, #34323a 0%, #1b1b23 47%, #111219 82%);
 }
 
-#world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+#world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .topbar, .bottombar {
   background: linear-gradient(#11121900, #111219e8); position: absolute; z-index: 2; left: 0; width: 100%; display: flex; align-items: center; }
 .topbar { top: 0; height: 78px; padding: 0 5.2vw; border-bottom: 1px solid #ffffff12; background: linear-gradient(#111219e8, #11121900); }
@@ -277,6 +277,7 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 }
 @media (pointer: coarse) {
   .world-shell { min-height: 0; height: 100vh; height: 100dvh; }
+  .topbar, .bottombar { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
   .menu-button { left: max(20px, env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 52px); }
   .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 240px); }
   .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 292px); }
