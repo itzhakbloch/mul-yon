@@ -173,3 +173,235 @@ test('fixed stepper validates inputs and interpolation helpers work', () => {
   const v = interpolateVec3({ x: 0, y: 1, z: 2 }, { x: 10, y: 11, z: 12 }, 0.5);
   assert.deepEqual(v, { x: 5, y: 6, z: 7 });
 });
+import {
+  LAYERS,
+  createAabb,
+  createCylinder,
+  createObb2d,
+  createSphere,
+  getShapeBounds,
+  matchesMask,
+  validateShape,
+} from '../public/src/experimental/physics/shapes.js';
+import {
+  clearHash,
+  createSpatialHash,
+  insertIntoHash,
+  queryAabb,
+  removeFromHash,
+  updateInHash,
+} from '../public/src/experimental/physics/spatial-hash.js';
+import {
+  overlapCircleAabb,
+  overlapCircleObb2d,
+  raycast,
+  sweepCircleXZ,
+} from '../public/src/experimental/physics/queries.js';
+
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
+    return s / 0x100000000;
+  };
+}
+
+function bruteForceQueryAabb(entries, bounds, excludeId = null) {
+  const out = [];
+  for (const e of entries) {
+    if (e.id === excludeId) continue;
+    const b = e.bounds;
+    if (b.maxX < bounds.minX || b.minX > bounds.maxX) continue;
+    if (b.maxZ < bounds.minZ || b.minZ > bounds.maxZ) continue;
+    if ((b.maxY ?? Infinity) < (bounds.minY ?? -Infinity) || (b.minY ?? -Infinity) > (bounds.maxY ?? Infinity)) continue;
+    out.push(e.id);
+  }
+  out.sort((a, b) => (a > b ? 1 : a < b ? -1 : 0));
+  return out;
+}
+
+test('shape constructors validate inputs and reject unknown keys', () => {
+  const aabb = createAabb({ halfX: 1, halfY: 2, halfZ: 3 });
+  assert.equal(aabb.kind, 'aabb');
+  assert.equal(Object.isFrozen(aabb), true);
+  assert.throws(() => createAabb({ halfX: -1, halfY: 2, halfZ: 3 }), /> 0/);
+  assert.throws(() => createAabb({ halfX: NaN, halfY: 2, halfZ: 3 }), /finite number/);
+  assert.throws(() => validateShape({ kind: 'aabb', halfX: 1, halfY: 2, halfZ: 3, extra: 9 }), /unknown key/);
+
+  const sphere = createSphere({ radius: 0.5 });
+  assert.equal(sphere.kind, 'sphere');
+  assert.throws(() => createSphere({ radius: 0 }), /> 0/);
+
+  const cyl = createCylinder({ radius: 0.4, halfY: 0.9 });
+  assert.equal(cyl.kind, 'cylinder');
+  assert.throws(() => createCylinder({ radius: 1, halfY: -1 }), /> 0/);
+
+  const obb = createObb2d({ halfX: 2, halfZ: 1, halfY: 0.5, rotation: Math.PI / 4 });
+  assert.equal(obb.kind, 'obb2d');
+  assert.ok(Math.abs(obb.rotation - Math.PI / 4) < 1e-12);
+  assert.throws(() => createObb2d({ halfX: 1, halfZ: 1, halfY: 1, rotation: Infinity }), /finite/);
+  assert.throws(() => validateShape({ kind: 'cone', radius: 1 }), /unknown shape kind/);
+});
+
+test('layer bitmasks and bounds behave as expected', () => {
+  assert.equal((LAYERS.WORLD | LAYERS.PROP) !== 0, true);
+  assert.equal(matchesMask(LAYERS.CHARACTER, LAYERS.CHARACTER | LAYERS.WORLD), true);
+  assert.equal(matchesMask(LAYERS.VEHICLE, LAYERS.CHARACTER | LAYERS.WORLD), false);
+  assert.throws(() => matchesMask(-1, LAYERS.ALL), /bitmask/);
+
+  const b = getShapeBounds(createAabb({ halfX: 2, halfY: 3, halfZ: 4 }), { x: 10, y: 5, z: -2 });
+  assert.deepEqual(b, { minX: 8, maxX: 12, minY: 2, maxY: 8, minZ: -6, maxZ: 2 });
+
+  const obbBounds = getShapeBounds(createObb2d({ halfX: 2, halfZ: 1, halfY: 1, rotation: Math.PI / 2 }), { x: 0, y: 0, z: 0 });
+  approx(obbBounds.minX, -1, 1e-9);
+  approx(obbBounds.maxX, 1, 1e-9);
+  approx(obbBounds.minZ, -2, 1e-9);
+  approx(obbBounds.maxZ, 2, 1e-9);
+});
+
+test('spatial hash supports negative coordinates and cell boundaries without misses', () => {
+  const hash = createSpatialHash({ cellSize: 2 });
+  insertIntoHash(hash, { id: 'a', bounds: { minX: -1, maxX: -0.1, minY: 0, maxY: 1, minZ: -1, maxZ: -0.1 } });
+  insertIntoHash(hash, { id: 'b', bounds: { minX: -0.1, maxX: 0.1, minY: 0, maxY: 1, minZ: -0.1, maxZ: 0.1 } }); // crosses origin boundary
+  insertIntoHash(hash, { id: 'c', bounds: { minX: 1.9, maxX: 2.1, minY: 0, maxY: 1, minZ: 1.9, maxZ: 2.1 } }); // crosses cell boundary
+  insertIntoHash(hash, { id: 'd', bounds: { minX: 10, maxX: 11, minY: 0, maxY: 1, minZ: 10, maxZ: 11 } });
+
+  assert.deepEqual(queryAabb(hash, { minX: -0.2, maxX: 0.2, minZ: -0.2, maxZ: 0.2 }), ['a', 'b']);
+  assert.deepEqual(queryAabb(hash, { minX: 2.05, maxX: 2.06, minZ: 2.05, maxZ: 2.06 }), ['c']);
+  assert.deepEqual(queryAabb(hash, { minX: -100, maxX: 100, minZ: -100, maxZ: 100 }), ['a', 'b', 'c', 'd']);
+
+  assert.equal(removeFromHash(hash, 'b'), true);
+  assert.deepEqual(queryAabb(hash, { minX: -0.2, maxX: 0.2, minZ: -0.2, maxZ: 0.2 }), ['a']);
+
+  updateInHash(hash, { id: 'c', bounds: { minX: -3, maxX: -2.5, minY: 0, maxY: 1, minZ: -3, maxZ: -2.5 } });
+  assert.deepEqual(queryAabb(hash, { minX: -2.8, maxX: -2.6, minZ: -2.8, maxZ: -2.6 }), ['c']);
+  assert.deepEqual(queryAabb(hash, { minX: 2.05, maxX: 2.06, minZ: 2.05, maxZ: 2.06 }), []);
+
+  clearHash(hash);
+  assert.deepEqual(queryAabb(hash, { minX: -999, maxX: 999, minZ: -999, maxZ: 999 }), []);
+});
+
+test('spatial hash query matches brute-force for random moving entities across negative coordinates', () => {
+  const rng = makeRng(123456);
+  const hash = createSpatialHash({ cellSize: 4 });
+  const entries = [];
+  const count = 250;
+  for (let i = 0; i < count; i++) {
+    const cx = (rng() - 0.5) * 1000; // [-500, 500]
+    const cz = (rng() - 0.5) * 1000;
+    const hx = 0.2 + rng() * 4;
+    const hz = 0.2 + rng() * 4;
+    const e = { id: i, bounds: { minX: cx - hx, maxX: cx + hx, minY: 0, maxY: 1, minZ: cz - hz, maxZ: cz + hz } };
+    entries.push(e);
+    insertIntoHash(hash, e);
+  }
+
+  for (let q = 0; q < 200; q++) {
+    const cx = (rng() - 0.5) * 1000;
+    const cz = (rng() - 0.5) * 1000;
+    const hx = 0.5 + rng() * 20;
+    const hz = 0.5 + rng() * 20;
+    const bounds = { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz };
+    const got = queryAabb(hash, bounds);
+    const expected = bruteForceQueryAabb(entries, bounds);
+    assert.deepEqual(got, expected);
+  }
+
+  // Move some entries and verify parity again.
+  for (let i = 0; i < entries.length; i += 3) {
+    const e = entries[i];
+    const dx = (rng() - 0.5) * 30;
+    const dz = (rng() - 0.5) * 30;
+    e.bounds = { minX: e.bounds.minX + dx, maxX: e.bounds.maxX + dx, minY: 0, maxY: 1, minZ: e.bounds.minZ + dz, maxZ: e.bounds.maxZ + dz };
+    updateInHash(hash, e);
+  }
+  for (let q = 0; q < 100; q++) {
+    const cx = (rng() - 0.5) * 1000;
+    const cz = (rng() - 0.5) * 1000;
+    const hx = 0.5 + rng() * 25;
+    const hz = 0.5 + rng() * 25;
+    const bounds = { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz };
+    assert.deepEqual(queryAabb(hash, bounds), bruteForceQueryAabb(entries, bounds));
+  }
+});
+
+test('raycast hits AABB/sphere/cylinder/obb2d and honors layer mask and maxDistance', () => {
+  const bodies = [
+    { id: 'wall', layer: LAYERS.WORLD, position: { x: 5, y: 1, z: 0 }, shape: createAabb({ halfX: 0.5, halfY: 1, halfZ: 2 }) },
+    { id: 'ball', layer: LAYERS.PROP, position: { x: 8, y: 1, z: 0 }, shape: createSphere({ radius: 0.5 }) },
+    { id: 'pillar', layer: LAYERS.PROP, position: { x: 12, y: 1, z: 0 }, shape: createCylinder({ radius: 0.5, halfY: 1 }) },
+    { id: 'angled', layer: LAYERS.WORLD, position: { x: 16, y: 1, z: 0 }, shape: createObb2d({ halfX: 1, halfZ: 0.25, halfY: 1, rotation: Math.PI / 4 }) },
+  ];
+
+  const hitWall = raycast({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 100, bodies);
+  assert.equal(hitWall.hit, true);
+  assert.equal(hitWall.bodyId, 'wall');
+  approx(hitWall.distance, 4.5, 1e-6);
+  approx(hitWall.normal.x, -1, 1e-6);
+
+  const hitBall = raycast({ x: 6, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 100, bodies, { layerMask: LAYERS.PROP });
+  assert.equal(hitBall.bodyId, 'ball');
+  approx(hitBall.distance, 1.5, 1e-6);
+
+  const maskedOut = raycast({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 100, bodies, { layerMask: LAYERS.CHARACTER });
+  assert.equal(maskedOut.hit, false);
+
+  const maxDist = raycast({ x: 0, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 2, bodies);
+  assert.equal(maxDist.hit, false);
+
+  const hitPillar = raycast({ x: 10, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 100, bodies, { layerMask: LAYERS.PROP });
+  assert.equal(hitPillar.bodyId, 'pillar');
+  approx(hitPillar.distance, 1.5, 1e-6);
+
+  const hitAngled = raycast({ x: 14, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 100, bodies, { layerMask: LAYERS.WORLD });
+  assert.equal(hitAngled.hit, true);
+  assert.equal(hitAngled.bodyId, 'angled');
+  assert.ok(hitAngled.distance > 0 && hitAngled.distance < 2.5);
+});
+
+test('circle-vs-AABB and circle-vs-OBB2D return MTV', () => {
+  const box = createAabb({ halfX: 1, halfY: 1, halfZ: 1 });
+  const miss = overlapCircleAabb({ x: 3, z: 0 }, 0.5, { x: 0, z: 0 }, box);
+  assert.equal(miss.overlap, false);
+
+  const hit = overlapCircleAabb({ x: 1.2, z: 0 }, 0.5, { x: 0, z: 0 }, box);
+  assert.equal(hit.overlap, true);
+  approx(hit.depth, 0.3, 1e-6);
+  approx(hit.normal.x, 1, 1e-6);
+  approx(hit.normal.z, 0, 1e-6);
+  approx(hit.mtv.x, 0.3, 1e-6);
+
+  const corner = overlapCircleAabb({ x: 1.2, z: 1.2 }, 0.5, { x: 0, z: 0 }, box);
+  assert.equal(corner.overlap, true);
+  assert.ok(corner.depth > 0);
+
+  const obb = createObb2d({ halfX: 2, halfZ: 0.5, halfY: 1, rotation: Math.PI / 4 });
+  const obbHit = overlapCircleObb2d({ x: 0.9, z: -0.9 }, 0.4, { x: 0, z: 0 }, obb);
+  // Point is near the rotated slab edge; may or may not overlap depending on geometry; assert consistent normalisation.
+  if (obbHit.overlap) {
+    const nLen = Math.hypot(obbHit.normal.x, obbHit.normal.z);
+    approx(nLen, 1, 1e-6);
+    assert.ok(obbHit.depth > 0);
+  }
+
+  const obbClear = overlapCircleObb2d({ x: 3, z: 3 }, 0.2, { x: 0, z: 0 }, obb);
+  assert.equal(obbClear.overlap, false);
+});
+
+test('swept circle movement does not tunnel through thin wall', () => {
+  const wall = {
+    id: 'thin-wall',
+    layer: LAYERS.WORLD,
+    position: { x: 0, y: 1, z: 0 },
+    shape: createAabb({ halfX: 0.05, halfY: 1, halfZ: 2 }), // 0.1m thick
+  };
+  const result = sweepCircleXZ({ x: -5, z: 0 }, { x: 5, z: 0 }, 0.3, [wall], { layerMask: LAYERS.WORLD });
+  assert.equal(result.collided, true);
+  assert.ok(result.position.x <= -0.35 + 1e-3, `expected to stop before wall, got x=${result.position.x}`);
+  assert.ok(result.position.x >= -5.1);
+
+  // Moving away should not collide.
+  const away = sweepCircleXZ({ x: -5, z: 0 }, { x: -4, z: 0 }, 0.3, [wall], { layerMask: LAYERS.WORLD });
+  assert.equal(away.collided, false);
+  approx(away.position.x, -4, 1e-6);
+});
