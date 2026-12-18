@@ -1160,7 +1160,7 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-Execute **Phase 659 — Live Wiring: `media-preferences.js` (647) & Cross-Device QA Pass**: expose viewer media preferences & adaptation disclosure toggle (`normalizeMediaPreferences`, `updateMediaPreferences`, `resetMediaPreferences`, `buildMediaAdaptationDisclosure`) cleanly inside `public/src/ui-menu.js` (`#menu-panel`), handle mobile orientation/resize cleanly in `public/styles.css` + `public/src/world-renderer.js`, audit pointer-lock (`#resume-look-button`) + touch fallback flows, and run a full smoke/regression checklist to leave GitHub Pages live-ready.
+The Rolling 10-Phase Backlog (650–659) is complete on this branch. Before starting new work, the Heavy/Architect tier must replenish it from the living roadmap (`AGENTS.md` §5/§7); Fast/Free tiers never invent phases.
 
 ### Rolling 10-Phase Backlog (Phases 650–659)
 
@@ -1175,7 +1175,7 @@ Fast/Free tiers execute non-renderer phases in order and never invent new phases
 7. **Phase 656 (DONE) — Live Wiring: `zone-rules.js` (643) & `storefront-hours.js` (645):** Connect live Brooklyn storefront opening-hours states (`open` / `closing-soon` / `closed` via `resolveStorefrontAvailability`) to storefront lights/signage in `public/src/world-renderer.js` and `#interaction-prompt` text, and surface active zone rules (`resolveWorldZone`, `describeZoneResolution`) cleanly via contextual feedback and `#menu-panel` / `public/src/ui-menu.js` (no permanent HUD clutter).
 8. **Phase 657 (DONE) — Live Wiring: `prop-inspector.js` (646):** Hook at least one real storefront/shelf prop to an interactive inspect view in `public/src/app.js` and `public/src/world-renderer.js` (mouse-first & touch drag rotation using `clampInspectRotation` clamp/snap rules, accessibility label/description from `resolvePropInspection`, and safe return to home anchor).
 9. **Phase 658 (DONE) — Live Wiring: `world-registry.js` (648):** Connect portal validation and resolved registry metadata (`resolveWorldRegistry`, `validateWorldPortals`, `validateWorldRegistry`) in `public/src/app.js` to the live portal/menu travel drawer inside `public/src/ui-menu.js` (`#menu-panel`), enforcing `real-world`/`era`/`fiction` realm separation and clear user-facing travel destinations.
-10. **Phase 659 — Live Wiring: `media-preferences.js` (647) & Cross-Device QA Pass:** Expose viewer media preferences & adaptation disclosure toggle (`normalizeMediaPreferences`, `updateMediaPreferences`, `resetMediaPreferences`, `buildMediaAdaptationDisclosure`) cleanly inside `public/src/ui-menu.js` (`#menu-panel`), handle mobile orientation/resize cleanly in `public/styles.css` + `public/src/world-renderer.js`, audit pointer-lock (`#resume-look-button`) + touch fallback flows, and run a full smoke/regression checklist to leave GitHub Pages live-ready.
+10. **Phase 659 (DONE) — Live Wiring: `media-preferences.js` (647) & Cross-Device QA Pass:** Expose viewer media preferences & adaptation disclosure toggle (`normalizeMediaPreferences`, `updateMediaPreferences`, `resetMediaPreferences`, `buildMediaAdaptationDisclosure`) cleanly inside `public/src/ui-menu.js` (`#menu-panel`), handle mobile orientation/resize cleanly in `public/styles.css` + `public/src/world-renderer.js`, audit pointer-lock (`#resume-look-button`) + touch fallback flows, and run a full smoke/regression checklist to leave GitHub Pages live-ready.
 
 
 ## License
