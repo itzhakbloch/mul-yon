@@ -256,6 +256,13 @@ function normalizeVector(vector) {
   return [vector[0] / length, vector[1] / length, vector[2] / length];
 }
 
+// Decorative storefront doors and hours signs must sit on the real doorway
+// when a walk-in home exists, otherwise on the building center.
+export function getStorefrontDoorZ(building, homes = []) {
+  const home = Array.isArray(homes) ? homes.find(candidate => candidate.buildingId === building?.id) : null;
+  return home ? home.doorCenterZ : (building?.position?.[1] ?? 0);
+}
+
 function perspective(fieldOfView, aspect, near, far) {
   const f = 1 / Math.tan(fieldOfView / 2);
   const range = 1 / (near - far);
@@ -524,7 +531,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addPart(vertices, colors, [face + direction * .095, y, z], [.16, height, .055], trim);
   }
 
-  function addBuilding(vertices, colors, textured, building) {
+  function addBuilding(vertices, colors, textured, building, homes = []) {
     const [centerX, centerZ] = building.position;
     const [width, height, depth] = building.size;
     const direction = building.side === "left" ? 1 : -1;
@@ -541,7 +548,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       addPart(vertices, colors, [facadeX + direction * .095, 3.55 + floor * 2.35, centerZ], [.13, .12, depth - .3], building.trim);
     }
 
-    const doorZ = centerZ - depth * .31;
+    const doorZ = getStorefrontDoorZ(building, homes);
     const doorWidth = building.type === "brownstone" ? 1.45 : 1.05;
     // Offset doorway recess, windows, sign, and awning cleanly past the brick facade plane (0.028) with staggered inner X planes.
     addPart(vertices, colors, [facadeX + direction * .105, 0, doorZ], [.12, 2.5, doorWidth], [38, 34, 30]);
@@ -590,7 +597,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         const z0 = centerZ + .65 - depth * .41;
         const z1 = centerZ + .65 + depth * .41;
         const uSpan = (depth * .82) / 1.2;
-        const frontX = facadeX + direction * .902;
+        const frontX = facadeX + direction * .915;
         addTexturedQuad(textured, "wood-awning|striped", [
           [frontX, 2.72, z0, 0, 0],
           [frontX, 2.72, z1, uSpan, 0],
@@ -599,10 +606,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         ]);
         const innerX = facadeX + direction * .081;
         addTexturedQuad(textured, "wood-awning|striped", [
-          [innerX, 2.719, z0, 0, 0],
-          [innerX, 2.719, z1, uSpan, 0],
-          [frontX, 2.719, z1, uSpan, .683],
-          [frontX, 2.719, z0, 0, .683]
+          [innerX, 2.705, z0, 0, 0],
+          [innerX, 2.705, z1, uSpan, 0],
+          [frontX, 2.705, z1, uSpan, .683],
+          [frontX, 2.705, z0, 0, .683]
         ]);
       }
       if (building.type === "diner") {
@@ -820,31 +827,34 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     const dash = [36, 33, 30];
     const trim = [126, 88, 55];
     const metal = [58, 54, 50];
-    const leather = [44, 38, 34];
     // Driver-relative interior in car-local space; the car faces -Z.
-    addPart(vertices, colors, [0, .9, -1.15], [1.5, .3, .26], dash);
-    addPart(vertices, colors, [0, 1.18, -1.3], [1.62, .07, .42], [28, 26, 24]);
-    addPart(vertices, colors, [0, 1.36, -1.3], [1.62, .08, .08], trim);
+    // Dashboard/lower bar stay below the y=1.16 eye line while the header sits
+    // well above it, leaving an unobstructed forward view.
+    addPart(vertices, colors, [0, .72, -1.15], [1.5, .26, .26], dash);
+    addPart(vertices, colors, [0, .98, -1.32], [1.62, .06, .42], [28, 26, 24]);
+    addPart(vertices, colors, [0, 1.0, -1.32], [1.62, .05, .06], [28, 26, 24]);
+    addPart(vertices, colors, [0, 1.5, -1.3], [1.62, .08, .08], trim);
     for (const side of [-1, 1]) {
-      addPart(vertices, colors, [side * .74, .92, -1.3], [.08, .82, .08], trim);
+      addPart(vertices, colors, [side * .74, .98, -1.3], [.08, .52, .08], trim);
       addPart(vertices, colors, [side * .84, .7, -.2], [.08, .5, 1.5], [30, 28, 26]);
     }
-    const wheelX = .35, wheelY = 1.0, wheelZ = -.72;
+    const wheelX = -.35, wheelY = .92, wheelZ = -.72;
     addPart(vertices, colors, [wheelX, wheelY, wheelZ - .13], [.05, .05, .24], metal);
     addPart(vertices, colors, [wheelX, wheelY - .02, -.56], [.06, .06, .18], metal);
-    addPart(vertices, colors, [.35, .48, .38], [.52, .14, .5], [52, 45, 40]);
-    addPart(vertices, colors, [.35, .62, .62], [.52, .42, .12], [52, 45, 40]);
+    addPart(vertices, colors, [-.35, .48, .38], [.52, .14, .5], [52, 45, 40]);
+    addPart(vertices, colors, [-.35, .62, .62], [.52, .42, .12], [52, 45, 40]);
   }
 
   function addInspectProp(vertices, colors) {
-    addPart(vertices, colors, [0, -.17, 0], [.62, .34, .5], [122, 84, 52]);
-    addPart(vertices, colors, [0, .17, 0], [.64, .04, .52], [88, 58, 36]);
+    // Built from local y=0 upward so world JSON y is the supporting surface.
+    addPart(vertices, colors, [0, 0, 0], [.62, .34, .5], [122, 84, 52]);
+    addPart(vertices, colors, [0, .34, 0], [.64, .04, .52], [88, 58, 36]);
     const sleeves = [
       [[142, 58, 52], -.16],
       [[52, 92, 118], 0],
       [[142, 128, 58], .16]
     ];
-    for (const [color, x] of sleeves) addPart(vertices, colors, [x, .02, 0], [.13, .3, .42], color);
+    for (const [color, x] of sleeves) addPart(vertices, colors, [x, .19, 0], [.13, .3, .42], color);
   }
 
   function composeModelMatrix(position, yaw, pitch) {
@@ -859,7 +869,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   }
 
   function addSteeringWheel(vertices, colors, angle) {
-    const wheelX = .35, wheelY = 1.0, wheelZ = -.72, wheelRadius = .19;
+    const wheelX = -.35, wheelY = .92, wheelZ = -.72, wheelRadius = .19;
     for (let index = 0; index < 14; index += 1) {
       const spoke = (index / 14) * Math.PI * 2 + angle;
       addPart(vertices, colors,
@@ -1688,7 +1698,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.enableVertexAttribArray(world.animation);
     gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
     gl.uniform3f(world.entityOffset, hero.position[0], hero.position[1], hero.position[2]);
-    gl.uniform1f(world.entityYaw, hero.yaw);
+    gl.uniform1f(world.entityYaw, -hero.yaw);
     gl.uniform1f(world.walkAmount, 0);
     gl.drawArrays(gl.TRIANGLES, 0, hero.vertexCount);
     gl.uniform3f(world.entityOffset, 0, 0, 0);
@@ -1708,7 +1718,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.enableVertexAttribArray(world.animation);
     gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
     gl.uniform3f(world.entityOffset, world.heroCar.position[0], world.heroCar.position[1], world.heroCar.position[2]);
-    gl.uniform1f(world.entityYaw, world.heroCar.yaw);
+    gl.uniform1f(world.entityYaw, -world.heroCar.yaw);
     gl.uniform1f(world.walkAmount, 0);
     gl.drawArrays(gl.TRIANGLES, 0, world.cockpit.vertexCount);
     const wheelAngle = world.driving?.steerAngle ?? 0;
@@ -1859,8 +1869,12 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.position);
+    gl.enableVertexAttribArray(world.normal);
     gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
     gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
     gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
     gl.drawArrays(gl.TRIANGLES, 0, smokeVertexCount);
     gl.depthMask(true);
@@ -2062,10 +2076,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         addPart(vertices, colors, [sidewalkX, 0, street.centerZ], [street.sidewalkWidth, .18, street.length], street.sidewalk);
         addPart(vertices, colors, [side * (roadHalf - .08), .08, street.centerZ], [.16, .2, street.length], street.curb);
         addTexturedQuad(textured, "sidewalk|default", [
-          [sidewalkX - street.sidewalkWidth / 2, .181, streetStart, 0, 0],
-          [sidewalkX - street.sidewalkWidth / 2, .181, streetEnd, 0, street.length / 2.5],
-          [sidewalkX + street.sidewalkWidth / 2, .181, streetEnd, street.sidewalkWidth / 2.5, street.length / 2.5],
-          [sidewalkX + street.sidewalkWidth / 2, .181, streetStart, street.sidewalkWidth / 2.5, 0]
+          [sidewalkX - street.sidewalkWidth / 2, .188, streetStart, 0, 0],
+          [sidewalkX - street.sidewalkWidth / 2, .188, streetEnd, 0, street.length / 2.5],
+          [sidewalkX + street.sidewalkWidth / 2, .188, streetEnd, street.sidewalkWidth / 2.5, street.length / 2.5],
+          [sidewalkX + street.sidewalkWidth / 2, .188, streetStart, street.sidewalkWidth / 2.5, 0]
         ]);
       }
       // Center lane band uses the lane variant; the crosswalk band stays centered on street.crosswalkAt.
@@ -2094,7 +2108,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
 
       const colliders = [];
       for (const building of data.buildings) {
-        addBuilding(vertices, colors, textured, building);
+        addBuilding(vertices, colors, textured, building, data.homes || []);
         const [centerX, centerZ] = building.position;
         const [width, , depth] = building.size;
         const minX = centerX - width / 2, maxX = centerX + width / 2;
@@ -2199,13 +2213,12 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         const schedule = world.storefrontHours.find(entry => entry.storefrontId === building.id);
         if (!schedule) continue;
         const direction = building.side === "left" ? 1 : -1;
-        const [centerX, centerZ] = building.position;
-        const depth = building.size[2];
+        const [centerX] = building.position;
         world.storefrontSigns.push({
           storefrontId: building.id,
           name: building.name,
           schedule,
-          position: [centerX + direction * (building.size[0] / 2 + .35), 2.45, centerZ - depth * .31]
+          position: [centerX + direction * (building.size[0] / 2 + .35), 2.45, getStorefrontDoorZ(building, data.homes || [])]
         });
       }
       world.storefrontSignBuffer = gl.createBuffer();
@@ -2220,6 +2233,14 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
           for (const propData of inspectDocument.props) {
             const mesh = buildEntityBuffer(addInspectProp);
             world.inspectProps.push({ prop: structuredClone(propData), buffer: mesh.buffer, vertexCount: mesh.vertexCount });
+            const home = propData.home.position;
+            const bounds = propData.inspect.bounds;
+            colliders.push({
+              minX: home.x - bounds.width / 2,
+              maxX: home.x + bounds.width / 2,
+              minZ: home.z - bounds.depth / 2,
+              maxZ: home.z + bounds.depth / 2
+            });
           }
         }
       }

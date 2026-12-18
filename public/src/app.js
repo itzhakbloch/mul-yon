@@ -385,6 +385,7 @@ function handlePointerLockBlocked() {
 function updateResumeLook() {
   const visible = Boolean(
     !touchMode &&
+    !world?.inspect?.active &&
     canvas.requestPointerLock &&
     shell.classList.contains("is-playing") &&
     document.pointerLockElement !== canvas &&
@@ -556,6 +557,7 @@ function beginPropInspect(prop) {
   world.inspect = { active: true, propId: inspection.propId, pitch: 0, yaw: 0, limits: inspection.rotationLimits };
   keys.clear();
   dragging = false;
+  document.exitPointerLock?.();
   showInteractionMessage(`${inspection.accessibility.label}: ${inspection.accessibility.description}`);
 }
 
@@ -668,7 +670,7 @@ function getDriverSeat(hero) {
   const yaw = hero.yaw;
   const rightX = Math.cos(yaw), rightZ = Math.sin(yaw);
   const forwardX = Math.sin(yaw), forwardZ = -Math.cos(yaw);
-  return [hero.position[0] + rightX * .35 - forwardX * .12, 1.16, hero.position[2] + rightZ * .35 - forwardZ * .12];
+  return [hero.position[0] - rightX * .35 - forwardX * .12, 1.16, hero.position[2] - rightZ * .35 - forwardZ * .12];
 }
 
 function isCarBlocked(x, z, yaw) {
@@ -741,11 +743,14 @@ function exitCar() {
   const hero = world?.heroCar;
   if (!hero || !world.driving?.active) return;
   const candidates = [
-    [hero.position[0] + 1.6, hero.position[2]],
-    [hero.position[0] - 1.6, hero.position[2]],
-    [hero.position[0], hero.position[2] + 2.6],
-    [hero.position[0], hero.position[2] - 2.6]
-  ];
+    [1.6, 0],
+    [-1.6, 0],
+    [0, 2.6],
+    [0, -2.6]
+  ].map(([localX, localZ]) => [
+    hero.position[0] + localX * Math.cos(hero.yaw) - localZ * Math.sin(hero.yaw),
+    hero.position[2] + localX * Math.sin(hero.yaw) + localZ * Math.cos(hero.yaw)
+  ]);
   const clear = candidates.find(([x, z]) => !isBlocked(x, z));
   if (!clear) {
     showInteractionMessage("No clear space to step out of the car.");
@@ -930,9 +935,9 @@ async function transitionThroughPortal(portal) {
   camera.velocity = [0, 0, 0];
   showInteractionMessage(`Walking to ${portal.label}...`);
   const previousWorld = world;
+  const previousWorldPath = currentWorldPath;
   try {
     await loadWorldRegistry();
-    const previousWorldPath = currentWorldPath;
     currentWorldPath = resolveWorldReference(portal.targetWorld);
     const target = resolveWorldUrl(portal.targetWorld);
     if (target.origin !== window.location.origin) throw new Error("World portals must load from this server.");
@@ -1021,6 +1026,7 @@ function updateMovement(delta) {
     camera.yaw = nextAngles.yaw;
     camera.pitch = nextAngles.pitch;
   }
+  if (world.inspect?.active) return;
   const intent = readMovementIntent();
   if (world.driving?.active) {
     updateDriving(delta, intent);
@@ -1148,6 +1154,9 @@ function leaveWorld() {
     world.driving = { active: false };
     world.walkingPose = null;
   }
+  if (world?.inspect?.active) {
+    world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, limits: null };
+  }
   if (world && world.activeHome) exitHome(false);
   keys.clear();
   dragging = false;
@@ -1270,7 +1279,7 @@ document.addEventListener("pointerlockchange", () => {
     hadPointerLock = true;
   } else if (hadPointerLock) {
     hadPointerLock = false;
-    if (shell.classList.contains("is-playing") && !companionUI.isOpen() && !isMenuOpen()) leaveWorld();
+    if (shell.classList.contains("is-playing") && !companionUI.isOpen() && !isMenuOpen() && !world?.inspect?.active) leaveWorld();
     else if (companionUI.isOpen() && (document.activeElement === canvas || document.activeElement === document.body)) {
       companionUI.focusRoster();
     }

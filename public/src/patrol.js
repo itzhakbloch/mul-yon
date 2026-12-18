@@ -175,6 +175,19 @@ export function buildPatrolObstacles(worldData) {
     });
   }
 
+  for (const prop of worldData.inspectableProps?.props || []) {
+    const home = prop?.home?.position;
+    const bounds = prop?.inspect?.bounds;
+    if (!home || !bounds) continue;
+    props.push({
+      kind: "inspectable",
+      minX: home.x - bounds.width / 2,
+      maxX: home.x + bounds.width / 2,
+      minZ: home.z - bounds.depth / 2,
+      maxZ: home.z + bounds.depth / 2
+    });
+  }
+
   for (const car of worldData.cars || []) {
     const [x, , z] = car.position;
     props.push({
@@ -306,6 +319,11 @@ function chooseTargetLaneX(person, obstacles, otherPatrols) {
     candidates.push(minX + ((maxX - minX) * i) / steps);
   }
   candidates.push(curbX);
+  // Shallow gutter detour: when a lamp/bench/citizen blocks the whole
+  // sidewalk, step just off the curb instead of walking through it.
+  for (let offset = .28; offset <= 1.12; offset += .28) {
+    candidates.push(curbX - person.laneBounds.side * offset);
+  }
   candidates.sort((a, b) => Math.abs(a - person.currentX) - Math.abs(b - person.currentX));
 
   for (const candidate of candidates) {
@@ -546,17 +564,26 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
     const nextZ = person.currentZ + step;
     const immediateClear = isLaneClearAtX(
       person.currentX,
-      Math.min(person.currentZ, nextZ) - person.radius * 0.6,
-      Math.max(person.currentZ, nextZ) + person.radius * 0.6,
+      Math.min(person.currentZ, nextZ) - person.radius,
+      Math.max(person.currentZ, nextZ) + person.radius,
       person.radius,
       obstacles,
       patrolStates,
       person.id
     );
-    if (!immediateClear && Math.abs(dx) > 0.01) {
+    if (!immediateClear && !person.restingApproach) {
       person.walkIntensity += (0.4 - person.walkIntensity) * Math.min(1, delta * 10);
+      person.stuckTimer += delta;
+      // Never walk through a blocker: give the detour a moment, then turn back.
+      if (person.stuckTimer > 1.5) {
+        person.direction *= -1;
+        person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
+        person.stuckTimer = 0;
+        person.pauseTimer = .4;
+      }
       continue;
     }
+    person.stuckTimer = 0;
 
     if (person.restingApproach) {
       const reachedRestZ = person.direction > 0 ? nextZ >= person.targetZ : nextZ <= person.targetZ;
