@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-
 import {
   EPSILON,
   assertFinite,
@@ -25,6 +24,40 @@ import {
   interpolateVec3,
   resetStepper,
 } from '../public/src/experimental/physics/step.js';
+import {
+  LAYERS,
+  createAabb,
+  createCylinder,
+  createObb2d,
+  createSphere,
+  getShapeBounds,
+  matchesMask,
+  validateShape,
+} from '../public/src/experimental/physics/shapes.js';
+import {
+  clearHash,
+  createSpatialHash,
+  insertIntoHash,
+  queryAabb,
+  removeFromHash,
+  updateInHash,
+} from '../public/src/experimental/physics/spatial-hash.js';
+import {
+  overlapCircleAabb,
+  overlapCircleObb2d,
+  raycast,
+  sweepCircleXZ,
+} from '../public/src/experimental/physics/queries.js';
+import {
+  addBody,
+  createCharacterState,
+  createWorld,
+  getBody,
+  removeBody,
+  stepCharacter,
+  stepWorld,
+} from '../public/src/experimental/physics/world.js';
+import { createVehicleState, stepVehicle, findSafeExitPoint } from '../public/src/experimental/physics/vehicle.js';
 
 function approx(actual, expected, epsilon = 1e-9, message = '') {
   assert.ok(Math.abs(actual - expected) <= epsilon, message || `expected ${actual} ~= ${expected} (±${epsilon})`);
@@ -173,30 +206,6 @@ test('fixed stepper validates inputs and interpolation helpers work', () => {
   const v = interpolateVec3({ x: 0, y: 1, z: 2 }, { x: 10, y: 11, z: 12 }, 0.5);
   assert.deepEqual(v, { x: 5, y: 6, z: 7 });
 });
-import {
-  LAYERS,
-  createAabb,
-  createCylinder,
-  createObb2d,
-  createSphere,
-  getShapeBounds,
-  matchesMask,
-  validateShape,
-} from '../public/src/experimental/physics/shapes.js';
-import {
-  clearHash,
-  createSpatialHash,
-  insertIntoHash,
-  queryAabb,
-  removeFromHash,
-  updateInHash,
-} from '../public/src/experimental/physics/spatial-hash.js';
-import {
-  overlapCircleAabb,
-  overlapCircleObb2d,
-  raycast,
-  sweepCircleXZ,
-} from '../public/src/experimental/physics/queries.js';
 
 function makeRng(seed) {
   let s = seed >>> 0;
@@ -405,15 +414,6 @@ test('swept circle movement does not tunnel through thin wall', () => {
   assert.equal(away.collided, false);
   approx(away.position.x, -4, 1e-6);
 });
-import {
-  addBody,
-  createCharacterState,
-  createWorld,
-  getBody,
-  removeBody,
-  stepCharacter,
-  stepWorld,
-} from '../public/src/experimental/physics/world.js';
 
 test('world creates, updates, removes bodies and steps deterministically', () => {
   const world = createWorld({ gravity: -10 });
@@ -576,5 +576,380 @@ test('zero-distance overlap does not produce NaN velocities or positions', () =>
     assert.ok(Number.isFinite(body.velocity.x));
     assert.ok(Number.isFinite(body.velocity.y));
     assert.ok(Number.isFinite(body.velocity.z));
+  }
+});
+
+function hashWorldSnapshot(world) {
+  const snap = JSON.stringify({
+    time: world.time,
+    stepCount: world.stepCount,
+    bodies: Array.from(world.bodies.values()).map((b) => ({
+      id: b.id,
+      x: b.position.x, y: b.position.y, z: b.position.z,
+      vx: b.velocity.x, vy: b.velocity.y, vz: b.velocity.z,
+      sleeping: b.sleeping, grounded: b.isGrounded,
+    })).sort((a, b) => String(a.id).localeCompare(String(b.id))),
+  });
+  // Small deterministic hash (FNV-1a 32-bit).
+  let h = 2166136261;
+  for (let i = 0; i < snap.length; i++) {
+    h ^= snap.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, '0');
+}
+
+test('determinism: identical scripted inputs for 1200 ticks produce bit-identical state', () => {
+  function runScript() {
+    const world = createWorld({ gravity: -20, sleepSpeed: 0.05, sleepTime: 0.4 });
+    addBody(world, { id: 'floor', kind: 'static', shape: createAabb({ halfX: 30, halfY: 1, halfZ: 30 }), position: { x: 0, y: -1, z: 0 }, layer: LAYERS.WORLD });
+    addBody(world, { id: 'wall', kind: 'static', shape: createAabb({ halfX: 0.2, halfY: 1, halfZ: 5 }), position: { x: 3, y: 1, z: 0 }, layer: LAYERS.WORLD });
+    addBody(world, { id: 'ball', kind: 'dynamic', shape: createSphere({ radius: 0.35 }), position: { x: -2, y: 4, z: 0 }, restitution: 0.6, friction: 0.2, layer: LAYERS.PROP });
+    addBody(world, { id: 'crate', kind: 'dynamic', shape: createCylinder({ radius: 0.4, halfY: 0.4 }), position: { x: 1, y: 3, z: 1 }, restitution: 0.2, friction: 0.5, layer: LAYERS.PROP });
+
+    const ch = createCharacterState({ id: 'p', position: { x: -5, y: 0.85, z: -2 }, radius: 0.3, height: 1.7 });
+    for (let i = 0; i < 1200; i++) {
+      const input = {
+        moveX: i < 300 ? 1 : i < 600 ? 0.5 : (i % 40 < 20 ? -1 : 1),
+        moveZ: i < 200 ? 0.2 : (i % 50 < 25 ? 1 : -0.5),
+        jumpPressed: i === 120 || i === 480 || i === 900,
+      };
+      stepCharacter(world, ch, input, 1 / 60, { maxSpeed: 4, stepHeight: 0.22, coyoteTime: 0.1, jumpBufferTime: 0.1 });
+      stepWorld(world, 1 / 60);
+    }
+    return {
+      hash: hashWorldSnapshot(world),
+      character: JSON.parse(JSON.stringify(ch)),
+      ball: JSON.parse(JSON.stringify(world.bodies.get('ball').position)),
+      crate: JSON.parse(JSON.stringify(world.bodies.get('crate').position)),
+      ballVel: JSON.parse(JSON.stringify(world.bodies.get('ball').velocity)),
+    };
+  }
+
+  const a = runScript();
+  const b = runScript();
+  assert.deepEqual(a, b);
+  assert.match(a.hash, /^[0-9a-f]{8}$/);
+});
+
+test('fuzzing: 10,000 ticks random actions produce no NaN/Infinity and bounded velocities', () => {
+  const rng = makeRng(0xC0FFEE);
+  const world = createWorld({ gravity: -20, sleepSpeed: 0.05, sleepTime: 0.5 });
+  addBody(world, { id: 'floor', kind: 'static', shape: createAabb({ halfX: 60, halfY: 1, halfZ: 60 }), position: { x: 0, y: -1, z: 0 }, layer: LAYERS.WORLD, restitution: 0.4 });
+  addBody(world, { id: 'thin', kind: 'static', shape: createAabb({ halfX: 0.05, halfY: 1, halfZ: 3 }), position: { x: 2, y: 1, z: 0 }, layer: LAYERS.WORLD });
+  addBody(world, { id: 'angled', kind: 'static', shape: createObb2d({ halfX: 2, halfZ: 0.4, halfY: 0.6, rotation: Math.PI / 5 }), position: { x: -4, y: 0.6, z: 3 }, layer: LAYERS.WORLD });
+
+  const dynamicIds = [];
+  for (let i = 0; i < 20; i++) {
+    const id = `d${i}`;
+    dynamicIds.push(id);
+    addBody(world, {
+      id,
+      kind: 'dynamic',
+      shape: rng() > 0.5 ? createSphere({ radius: 0.2 + rng() * 0.4 }) : createCylinder({ radius: 0.2 + rng() * 0.4, halfY: 0.2 + rng() * 0.4 }),
+      position: { x: (rng() - 0.5) * 10, y: 1 + rng() * 6, z: (rng() - 0.5) * 10 },
+      velocity: { x: (rng() - 0.5) * 30, y: (rng() - 0.5) * 10, z: (rng() - 0.5) * 30 },
+      restitution: rng(),
+      friction: rng(),
+      layer: LAYERS.PROP,
+    });
+  }
+
+  for (let t = 0; t < 10000; t++) {
+    // Random impulses / teleports / removals / spawns
+    if (t % 200 === 0 && dynamicIds.length < 35) {
+      const id = `s${t}`;
+      dynamicIds.push(id);
+      addBody(world, {
+        id,
+        kind: 'dynamic',
+        shape: createSphere({ radius: 0.25 + rng() * 0.2 }),
+        position: { x: (rng() - 0.5) * 8, y: 2 + rng() * 4, z: (rng() - 0.5) * 8 },
+        velocity: { x: (rng() - 0.5) * 20, y: (rng() - 0.5) * 10, z: (rng() - 0.5) * 20 },
+        restitution: rng(),
+        friction: rng(),
+        layer: LAYERS.PROP,
+      });
+    }
+    if (t % 350 === 0 && dynamicIds.length > 5) {
+      const idx = Math.floor(rng() * dynamicIds.length);
+      const id = dynamicIds.splice(idx, 1)[0];
+      removeBody(world, id);
+    }
+    if (t % 50 === 0) {
+      const id = dynamicIds[Math.floor(rng() * dynamicIds.length)];
+      const b = world.bodies.get(id);
+      if (b) {
+        b.velocity.x += (rng() - 0.5) * 10;
+        b.velocity.z += (rng() - 0.5) * 10;
+      }
+    }
+    // Occasionally force an exact overlap
+    if (t % 777 === 0 && dynamicIds.length >= 2) {
+      const a = world.bodies.get(dynamicIds[0]);
+      const b = world.bodies.get(dynamicIds[1]);
+      if (a && b) {
+        b.position.x = a.position.x;
+        b.position.y = a.position.y;
+        b.position.z = a.position.z;
+      }
+    }
+
+    const dt = t % 500 === 0 ? 0.1 : (t % 100 === 0 ? 0.033 : 1 / 60);
+    stepWorld(world, dt);
+
+    for (const body of world.bodies.values()) {
+      assert.ok(Number.isFinite(body.position.x), `NaN x at tick ${t} body ${body.id}`);
+      assert.ok(Number.isFinite(body.position.y), `NaN y at tick ${t} body ${body.id}`);
+      assert.ok(Number.isFinite(body.position.z), `NaN z at tick ${t} body ${body.id}`);
+      assert.ok(Number.isFinite(body.velocity.x), `NaN vx at tick ${t} body ${body.id}`);
+      assert.ok(Number.isFinite(body.velocity.y), `NaN vy at tick ${t} body ${body.id}`);
+      assert.ok(Number.isFinite(body.velocity.z), `NaN vz at tick ${t} body ${body.id}`);
+      assert.ok(Math.abs(body.velocity.x) <= 100);
+      assert.ok(Math.abs(body.velocity.y) <= 100);
+      assert.ok(Math.abs(body.velocity.z) <= 100);
+    }
+  }
+});
+
+test('anti-tunneling: high-speed actor does not pass through thin 0.1m wall', () => {
+  const thinWall = {
+    id: 'wall',
+    layer: LAYERS.WORLD,
+    position: { x: 0, y: 1, z: 0 },
+    shape: createAabb({ halfX: 0.05, halfY: 1, halfZ: 5 }),
+  };
+
+  // Sweep query (projectile/fast move)
+  const result = sweepCircleXZ({ x: -10, z: 0 }, { x: 10, z: 0 }, 0.25, [thinWall], { layerMask: LAYERS.WORLD });
+  assert.equal(result.collided, true);
+  assert.ok(result.position.x <= -0.3, `tunneled or did not stop: x=${result.position.x}`);
+
+  // Character movement at high speed
+  const world = createWorld({ gravity: 0 });
+  addBody(world, { id: 'wall', kind: 'static', shape: createAabb({ halfX: 0.05, halfY: 1, halfZ: 5 }), position: { x: 0, y: 1, z: 0 }, layer: LAYERS.WORLD });
+  const ch = createCharacterState({ id: 'p', position: { x: -5, y: 1, z: 0 }, radius: 0.25, height: 1.6 });
+  // Simulate a very fast move by stepping many times with large speed.
+  for (let i = 0; i < 20; i++) {
+    stepCharacter(world, ch, { moveX: 1, moveZ: 0 }, 1 / 60, { maxSpeed: 80, stepHeight: 0.1, gravity: 0, groundSnapDistance: 0.01 });
+  }
+  assert.ok(ch.position.x <= 0.0, `character tunneled: x=${ch.position.x}`);
+});
+
+test('corner/seam sliding: diagonal movement at T-junction and concave corner does not stick or tunnel', () => {
+  const world = createWorld({ gravity: -20 });
+  addBody(world, { id: 'floor', kind: 'static', shape: createAabb({ halfX: 20, halfY: 0.5, halfZ: 20 }), position: { x: 0, y: -0.5, z: 0 }, layer: LAYERS.WORLD });
+  // Concave corner (L shape): wallX blocks +z, wallZ blocks +x at the same corner.
+  addBody(world, { id: 'wallX', kind: 'static', shape: createAabb({ halfX: 3, halfY: 1.5, halfZ: 0.2 }), position: { x: 2, y: 1.5, z: 2 }, layer: LAYERS.WORLD });
+  addBody(world, { id: 'wallZ', kind: 'static', shape: createAabb({ halfX: 0.2, halfY: 1.5, halfZ: 2 }), position: { x: 4.8, y: 1.5, z: 0 }, layer: LAYERS.WORLD });
+
+  const ch = createCharacterState({ id: 'p', position: { x: 2, y: 0.85, z: 0.5 }, radius: 0.3, height: 1.7 });
+  for (let i = 0; i < 240; i++) {
+    stepCharacter(world, ch, { moveX: 1, moveZ: 1 }, 1 / 60, { maxSpeed: 3, stepHeight: 0.22 });
+    assert.ok(Number.isFinite(ch.position.x));
+    assert.ok(Number.isFinite(ch.position.z));
+  }
+  // Should slide along wallX then be blocked by wallZ; no tunneling.
+  assert.ok(ch.position.z < 1.8, `should not tunnel through wallX, z=${ch.position.z}`);
+  assert.ok(ch.position.x < 4.6, `should not tunnel through wallZ, x=${ch.position.x}`);
+  assert.ok(ch.position.x > 2.5, `should have slid along wallX, x=${ch.position.x}`);
+
+  // T-junction: vertical stem meets horizontal bar.
+  addBody(world, { id: 't1', kind: 'static', shape: createAabb({ halfX: 2, halfY: 1.5, halfZ: 0.2 }), position: { x: -5, y: 1.5, z: -2 }, layer: LAYERS.WORLD });
+  addBody(world, { id: 't2', kind: 'static', shape: createAabb({ halfX: 0.2, halfY: 1.5, halfZ: 1.5 }), position: { x: -4, y: 1.5, z: -3.7 }, layer: LAYERS.WORLD });
+
+  const ch2 = createCharacterState({ id: 'p2', position: { x: -6.5, y: 0.85, z: -3.5 }, radius: 0.3, height: 1.7 });
+  for (let i = 0; i < 240; i++) {
+    stepCharacter(world, ch2, { moveX: 1, moveZ: 1 }, 1 / 60, { maxSpeed: 3, stepHeight: 0.22 });
+    assert.ok(Number.isFinite(ch2.position.x));
+    assert.ok(Number.isFinite(ch2.position.z));
+  }
+  // Should not tunnel through T junction walls.
+  assert.ok(ch2.position.z < -1.5, `should not tunnel through T junction bar, z=${ch2.position.z}`);
+  assert.ok(ch2.position.x < -3.5, `should be blocked by stem or slide safely, x=${ch2.position.x}`);
+});
+test('energy discipline: bouncing ball with restitution 0.7 strictly loses mechanical energy and sleeps', () => {
+  const world = createWorld({ gravity: -20, sleepSpeed: 0.05, sleepTime: 0.3 });
+  addBody(world, { id: 'floor', kind: 'static', shape: createAabb({ halfX: 20, halfY: 1, halfZ: 20 }), position: { x: 0, y: -1, z: 0 }, layer: LAYERS.WORLD, restitution: 0.7 });
+  const ball = addBody(world, { id: 'ball', kind: 'dynamic', shape: createSphere({ radius: 0.25 }), position: { x: 0, y: 4, z: 0 }, restitution: 0.7, friction: 0.1, layer: LAYERS.PROP });
+
+  let previousPeakEnergy = Infinity;
+  let bouncePeaks = 0;
+  let lastVy = 0;
+  let peakYThisBounce = ball.position.y;
+
+  // Track energy at upward apexes.
+  for (let i = 0; i < 2400; i++) {
+    const beforeVy = ball.velocity.y;
+    stepWorld(world, 1 / 60);
+    // detect upward apex (vy crosses from positive to non-positive)
+    if (beforeVy > 0 && ball.velocity.y <= 0) {
+      const h = Math.max(0, ball.position.y - 0.25);
+      const v2 = ball.velocity.x * ball.velocity.x + ball.velocity.y * ball.velocity.y + ball.velocity.z * ball.velocity.z;
+      const energy = 0.5 * v2 + 20 * h; // per-mass mechanical energy proxy
+      if (bouncePeaks > 0) {
+        assert.ok(energy < previousPeakEnergy + 1e-3, `energy did not decay: ${energy} >= ${previousPeakEnergy} at bounce ${bouncePeaks}`);
+      }
+      previousPeakEnergy = energy;
+      bouncePeaks++;
+    }
+    lastVy = ball.velocity.y;
+    if (ball.sleeping) break;
+  }
+
+  assert.ok(bouncePeaks >= 2, `expected multiple bounces, got ${bouncePeaks}`);
+  assert.equal(ball.sleeping, true);
+  assert.ok(ball.position.y < 0.35);
+});
+
+test('spatial hash parity: 300 random moving entities across [-500,500] match brute-force 100%', () => {
+  const rng = makeRng(424242);
+  const hash = createSpatialHash({ cellSize: 5 });
+  const entries = [];
+  const n = 300;
+  for (let i = 0; i < n; i++) {
+    const cx = (rng() - 0.5) * 1000;
+    const cz = (rng() - 0.5) * 1000;
+    const hx = 0.2 + rng() * 3;
+    const hz = 0.2 + rng() * 3;
+    const e = { id: `e${i}`, bounds: { minX: cx - hx, maxX: cx + hx, minY: 0, maxY: 2, minZ: cz - hz, maxZ: cz + hz } };
+    entries.push(e);
+    insertIntoHash(hash, e);
+  }
+
+  // 100% parity over 400 queries
+  for (let q = 0; q < 400; q++) {
+    const cx = (rng() - 0.5) * 1000;
+    const cz = (rng() - 0.5) * 1000;
+    const hx = 0.5 + rng() * 30;
+    const hz = 0.5 + rng() * 30;
+    const bounds = { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz };
+    assert.deepEqual(queryAabb(hash, bounds), bruteForceQueryAabb(entries, bounds));
+  }
+
+  // Move entities and re-check
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    const dx = (rng() - 0.5) * 60;
+    const dz = (rng() - 0.5) * 60;
+    e.bounds = { minX: e.bounds.minX + dx, maxX: e.bounds.maxX + dx, minY: 0, maxY: 2, minZ: e.bounds.minZ + dz, maxZ: e.bounds.maxZ + dz };
+    updateInHash(hash, e);
+  }
+  for (let q = 0; q < 200; q++) {
+    const cx = (rng() - 0.5) * 1000;
+    const cz = (rng() - 0.5) * 1000;
+    const hx = 0.5 + rng() * 40;
+    const hz = 0.5 + rng() * 40;
+    const bounds = { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz };
+    assert.deepEqual(queryAabb(hash, bounds), bruteForceQueryAabb(entries, bounds));
+  }
+});
+
+test('vehicle invariants: accelerates, brakes, reverses, drifts, avoids wall, safe exit', () => {
+  const v = createVehicleState({ position: { x: 0, y: 0, z: 0 }, yaw: 0 });
+
+  // Accelerates to bounded top speed
+  for (let i = 0; i < 600; i++) stepVehicle(v, { throttle: 1 }, 1 / 60, { obstacles: [] });
+  assert.ok(v.speed > 10, `should accelerate, speed=${v.speed}`);
+  assert.ok(v.speed < 35, `should be bounded, speed=${v.speed}`);
+  const topSpeed = v.speed;
+  for (let i = 0; i < 300; i++) stepVehicle(v, { throttle: 1 }, 1 / 60, { obstacles: [] });
+  assert.ok(v.speed <= topSpeed + 1.0, 'speed should not grow unbounded');
+
+  // Brakes to stop
+  let minBrakeSpeed = Infinity;
+  for (let i = 0; i < 300; i++) { stepVehicle(v, { brake: 1 }, 1 / 60, { obstacles: [] }); minBrakeSpeed = Math.min(minBrakeSpeed, v.speed); }
+  assert.ok(minBrakeSpeed < 0.5, `should stop under braking, minSpeed=${minBrakeSpeed}`);
+
+  // Reverses cleanly (from stop, hold brake to engage reverse gear)
+  const rev = createVehicleState({ position: { x: 0, y: 0, z: 0 }, yaw: 0 });
+  for (let i = 0; i < 240; i++) stepVehicle(rev, { brake: 1 }, 1 / 60, { obstacles: [] });
+  assert.ok(rev.speed > 0.5, `should reverse, speed=${rev.speed}`);
+  const reverseState = worldToLocalForTest(rev);
+  assert.ok(reverseState.forward < -0.2, `should be moving backward, forward=${reverseState.forward}`);
+
+  // Drift: high speed turn with handbrake produces lateral slip
+  const drift = createVehicleState({ position: { x: 0, y: 0, z: 0 }, yaw: 0 });
+  for (let i = 0; i < 240; i++) stepVehicle(drift, { throttle: 1 }, 1 / 60, { obstacles: [] });
+  let sawLateral = 0;
+  for (let i = 0; i < 60; i++) {
+    const r = stepVehicle(drift, { throttle: 0.6, steer: 1, handbrake: 1 }, 1 / 60, { obstacles: [] });
+    sawLateral = Math.max(sawLateral, Math.abs(r.lateralSpeed));
+  }
+  assert.ok(sawLateral > 0.5, `expected lateral drift/slip, got ${sawLateral}`);
+
+  // Wall collision: does not clip through building wall
+  const wall = { id: 'building', kind: 'static', shape: createAabb({ halfX: 1, halfY: 2, halfZ: 10 }), position: { x: 20, y: 2, z: 0 }, layer: LAYERS.WORLD };
+  const car = createVehicleState({ position: { x: 0, y: 0, z: 0 }, yaw: 0 });
+  for (let i = 0; i < 600; i++) stepVehicle(car, { throttle: 1 }, 1 / 60, { obstacles: [wall] });
+  assert.ok(car.position.x < 19.5, `car clipped through wall, x=${car.position.x}`);
+
+  // Safe exit point avoids blocked door
+  const blocker = { id: 'blocker', shape: createAabb({ halfX: 0.5, halfY: 1, halfZ: 2 }), position: { x: car.position.x - (0.9 + 0.6), y: 1, z: car.position.z + 0.2 }, layer: LAYERS.PROP };
+  const exit = findSafeExitPoint(car, [blocker], { clearance: 0.6, radius: 0.3 });
+  assert.equal(exit.found, true);
+  assert.notEqual(exit.side, 'left');
+  assert.equal(exit.checked.some((c) => c.side === 'left' && c.blocked === true), true);
+});
+
+function worldToLocalForTest(state) {
+  const c = Math.cos(state.yaw);
+  const s = Math.sin(state.yaw);
+  return {
+    forward: state.velocity.x * c + state.velocity.z * s,
+    lateral: -state.velocity.x * s + state.velocity.z * c,
+  };
+}
+
+test('performance sanity: 200 active bodies stay well under 16ms/step in Node', () => {
+  const world = createWorld({ gravity: -20, sleepSpeed: 0.05, sleepTime: 0.5 });
+  addBody(world, { id: 'floor', kind: 'static', shape: createAabb({ halfX: 80, halfY: 1, halfZ: 80 }), position: { x: 0, y: -1, z: 0 }, layer: LAYERS.WORLD });
+  const rng = makeRng(99);
+  for (let i = 0; i < 200; i++) {
+    addBody(world, {
+      id: `b${i}`,
+      kind: 'dynamic',
+      shape: i % 2 === 0 ? createSphere({ radius: 0.2 + rng() * 0.3 }) : createCylinder({ radius: 0.2 + rng() * 0.3, halfY: 0.2 + rng() * 0.3 }),
+      position: { x: (rng() - 0.5) * 20, y: 1 + rng() * 10, z: (rng() - 0.5) * 20 },
+      velocity: { x: (rng() - 0.5) * 6, y: rng() * 2, z: (rng() - 0.5) * 6 },
+      restitution: 0.3,
+      friction: 0.4,
+      layer: LAYERS.PROP,
+    });
+  }
+
+  // warmup
+  for (let i = 0; i < 30; i++) stepWorld(world, 1 / 60);
+
+  const steps = 120;
+  const t0 = performance.now();
+  for (let i = 0; i < steps; i++) stepWorld(world, 1 / 60);
+  const t1 = performance.now();
+  const avgMs = (t1 - t0) / steps;
+  // Report via assertion message context (visible in test output on failure, but we also log).
+  console.log(`[physics-lab] avg ms/step (200 bodies): ${avgMs.toFixed(3)}ms`);
+  assert.ok(avgMs < 16, `too slow: ${avgMs.toFixed(3)}ms/step`);
+});
+
+test('pure module verification: no DOM/window/fetch/imports-from-outside', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const dir = path.resolve('public/src/experimental/physics');
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).sort();
+  assert.ok(files.length >= 6, `expected >= 6 modules, got ${files.join(', ')}`);
+  for (const file of files) {
+    const src = fs.readFileSync(path.join(dir, file), 'utf8');
+    assert.doesNotMatch(src, /\bwindow\b/, `${file} references window`);
+    assert.doesNotMatch(src, /\bdocument\b/, `${file} references document`);
+    assert.doesNotMatch(src, /\bfetch\s*\(/, `${file} references fetch`);
+    assert.doesNotMatch(src, /\bXMLHttpRequest\b/, `${file} references XMLHttpRequest`);
+    assert.doesNotMatch(src, /\blocalStorage\b/, `${file} references localStorage`);
+    // only relative imports (handle multi-line imports)
+    const fromLines = src.split(/\r?\n/).filter((l) => /\bfrom\s+['"]/.test(l) && /import|^\s*\} from/.test(l));
+    for (const line of fromLines) {
+      assert.match(line, /from\s+['"]\.\.?\//, `${file} has non-relative import: ${line.trim()}`);
+    }
+    // also ensure no dynamic import from URL
+    assert.doesNotMatch(src, /import\s*\(\s*['"]https?:/, `${file} has URL import`);
   }
 });
