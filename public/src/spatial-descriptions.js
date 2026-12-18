@@ -326,3 +326,380 @@ export function describeAvatarBilingually(avatar) {
     he: describeAvatarSpatially(avatar, { language: "he" })
   };
 }
+
+// ---- Locale-aware scene announcements (ported from fix/issue-5) ----
+// These helpers follow the module's success envelope while accepting either
+// `{ locale }` (the original announcement API) or `{ language }` (description
+// convention). Embedded display names stay bidi-isolated.
+
+export const SPATIAL_LOCALES = Object.freeze(["en", "he"]);
+export const SPATIAL_FALLBACK_LOCALE = "en";
+export const MAX_ANNOUNCEMENT_LENGTH = 320;
+
+const HEBREW_LANGUAGE_ALIASES = Object.freeze({ iw: "he" });
+const HEBREW_DELIVERY_LABELS = Object.freeze({
+  letter: "מכתב",
+  parcel: "חבילה",
+  freight: "מטען"
+});
+// Hebrew adjectives are keyed per trait so gender and number agree with the noun.
+const HEBREW_TRAIT_VARIANT_LABELS = Object.freeze({
+  horns: Object.freeze({ curved: "מעוקלות", straight: "ישרות", spiral: "מסתלסלות", short: "קצרות" }),
+  tail: Object.freeze({ long: "ארוך", short: "קצר", fluffy: "שעיר", tufted: "עם ציצית" }),
+  fangs: Object.freeze({ small: "קטנים", prominent: "בולטים" }),
+  ears: Object.freeze({ pointed: "מחודדות", round: "עגולות", long: "ארוכות" }),
+  wings: Object.freeze({ feather: "בעלות נוצות", membrane: "קרומיות", small: "קטנות" }),
+  claws: Object.freeze({ soft: "רכים", sharp: "חדים" }),
+  scales: Object.freeze({ fine: "עדינים", bold: "בולטים" }),
+  antlers: Object.freeze({ branching: "מסתעפות", simple: "פשוטות" }),
+  fins: Object.freeze({ dorsal: "גביים", side: "צדדיים" }),
+  whiskers: Object.freeze({ short: "קצרים", long: "ארוכים" })
+});
+const UNAVAILABLE_TEXT = Object.freeze({
+  en: Object.freeze({
+    storefront: "Storefront details unavailable.",
+    item: "Item details unavailable.",
+    avatar: "Avatar preview unavailable."
+  }),
+  he: Object.freeze({
+    storefront: "פרטי החנות אינם זמינים.",
+    item: "פרטי הפריט אינם זמינים.",
+    avatar: "תצוגה מקדימה של אווטאר אינה זמינה."
+  })
+});
+
+function cleanText(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function isFiniteNumber(value) {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function lowerFirst(text) {
+  return text ? text.charAt(0).toLowerCase() + text.slice(1) : "";
+}
+
+function humanizeId(value) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[-_]+/g, " ").trim().toLowerCase();
+}
+
+function ensureSentence(text) {
+  if (!text) return "";
+  return /[.!?׃]$/.test(text) ? text : `${text}.`;
+}
+
+function boundAnnouncement(text) {
+  if (text.length <= MAX_ANNOUNCEMENT_LENGTH) return text;
+  const cut = text
+    .slice(0, MAX_ANNOUNCEMENT_LENGTH - 1)
+    .replace(/\s+\S*$/, "")
+    .replace(/[.\s]+$/, "");
+  return `${cut}.`;
+}
+
+export function resolveSpatialLocale(locale) {
+  const requestedLocale = typeof locale === "string" ? locale.trim() : "";
+  const match = /^([A-Za-z]{2,3})(?:[-_].*)?$/.exec(requestedLocale);
+  const language = match ? match[1].toLowerCase() : "";
+  const normalized = HEBREW_LANGUAGE_ALIASES[language] || language;
+  const supported = SPATIAL_LANGUAGES.includes(normalized);
+  const resolved = supported ? normalized : SPATIAL_FALLBACK_LOCALE;
+  return {
+    requestedLocale,
+    locale: resolved,
+    languageTag: resolved,
+    direction: getSpatialTextDirection(resolved),
+    fallback: !supported
+  };
+}
+
+function resolveAnnouncementLocale(options) {
+  if (!isPlainObject(options)) return resolveSpatialLocale("en");
+  const requested = options.locale !== undefined ? options.locale : options.language;
+  return resolveSpatialLocale(requested === undefined ? "en" : requested);
+}
+
+function announcement(kind, resolved, text, errors = []) {
+  const ok = errors.length === 0;
+  return {
+    version: SPATIAL_DESCRIPTIONS_VERSION,
+    ok,
+    available: ok,
+    kind,
+    language: resolved.locale,
+    locale: resolved.locale,
+    requestedLocale: resolved.requestedLocale,
+    fallback: resolved.fallback,
+    direction: getSpatialTextDirection(resolved.locale),
+    text: ok ? boundAnnouncement(text) : text,
+    errors
+  };
+}
+
+function englishItemCount(count) {
+  if (count === 0) return "no items on the shelves";
+  if (count === 1) return "1 item on the shelf";
+  return `${count} items on the shelves`;
+}
+
+function hebrewItemCount(count) {
+  if (count === 0) return "אין פריטים על המדפים";
+  if (count === 1) return "פריט אחד על המדף";
+  return `${count} פריטים על המדפים`;
+}
+
+function englishTokenCount(count) {
+  return count === 1 ? "1 token" : `${count} tokens`;
+}
+
+function hebrewTokenCount(count) {
+  return count === 1 ? "אסימון אחד" : `${count} אסימונים`;
+}
+
+function validateStorefrontAnnouncementInput(storefront) {
+  const errors = [];
+  if (!isPlainObject(storefront)) return ["storefront: expected a plain object"];
+  if (!isBoundedText(storefront.name, 2, 60)) errors.push("storefront.name: expected 2-60 printable characters");
+  if ("description" in storefront && !isBoundedText(storefront.description, 0, 240)) {
+    errors.push("storefront.description: expected at most 240 printable characters");
+  }
+  if ("products" in storefront && !Array.isArray(storefront.products)) {
+    errors.push("storefront.products: expected an array");
+  } else if (Array.isArray(storefront.products) && storefront.products.length > 64) {
+    errors.push("storefront.products: at most 64 products are allowed");
+  }
+  return errors;
+}
+
+export function buildStorefrontEntryAnnouncement(storefront, options = {}) {
+  const resolved = resolveAnnouncementLocale(options);
+  const language = resolved.locale;
+  const errors = validateStorefrontAnnouncementInput(storefront);
+  if (errors.length) return announcement("storefront-entry", resolved, UNAVAILABLE_TEXT[language].storefront, errors);
+  const products = Array.isArray(storefront.products)
+    ? storefront.products.filter(product => isPlainObject(product))
+    : [];
+  const inStock = Math.min(
+    999999,
+    products.reduce(
+      (total, product) =>
+        total +
+        (isPlainObject(product.physical) && Number.isInteger(product.physical.inStock) && product.physical.inStock > 0
+          ? product.physical.inStock
+          : 0),
+      0
+    )
+  );
+  const name = isolate(cleanText(storefront.name));
+  const description = ensureSentence(cleanText(storefront.description));
+  const segments = language === "he" ? [`כניסה אל ${name}.`] : [`Entering ${name}.`];
+  if (description) segments.push(description);
+  segments.push(
+    language === "he"
+      ? `${hebrewItemCount(products.length)}, סה״כ במלאי: ${inStock}.`
+      : `${englishItemCount(products.length)}, ${inStock} in stock.`
+  );
+  return announcement("storefront-entry", resolved, segments.join(" "));
+}
+
+function validateItemAnnouncementInput(product) {
+  const errors = [];
+  if (!isPlainObject(product)) return ["product: expected a plain object"];
+  if (!isBoundedText(product.name, 2, 60)) errors.push("product.name: expected 2-60 printable characters");
+  if (
+    "tokenPrice" in product &&
+    (!Number.isInteger(product.tokenPrice) || product.tokenPrice < 0 || product.tokenPrice > 100000)
+  ) {
+    errors.push("product.tokenPrice: expected an integer from 0 to 100000");
+  }
+  if ("physical" in product && product.physical !== null && !isPlainObject(product.physical)) {
+    errors.push("product.physical: expected a plain object or null");
+  }
+  if (isPlainObject(product.physical)) {
+    const physical = product.physical;
+    if ("inStock" in physical && (!Number.isInteger(physical.inStock) || physical.inStock < 0 || physical.inStock > 999999)) {
+      errors.push("product.physical.inStock: expected an integer from 0 to 999999");
+    }
+    if ("weightGrams" in physical && (!Number.isInteger(physical.weightGrams) || physical.weightGrams < 1 || physical.weightGrams > 1000000)) {
+      errors.push("product.physical.weightGrams: expected an integer from 1 to 1000000");
+    }
+    if ("deliveryClass" in physical && !isBoundedText(physical.deliveryClass, 2, 40)) {
+      errors.push("product.physical.deliveryClass: expected 2-40 printable characters");
+    }
+    if ("shipsFrom" in physical && !isBoundedText(physical.shipsFrom, 2, 80)) {
+      errors.push("product.physical.shipsFrom: expected 2-80 printable characters");
+    }
+  }
+  return errors;
+}
+
+export function buildStorefrontItemAnnouncement(product, options = {}) {
+  const resolved = resolveAnnouncementLocale(options);
+  const language = resolved.locale;
+  const errors = validateItemAnnouncementInput(product);
+  if (errors.length) return announcement("storefront-item", resolved, UNAVAILABLE_TEXT[language].item, errors);
+  const segments = [ensureSentence(isolate(cleanText(product.name)))];
+  const hasPrice = Number.isInteger(product.tokenPrice) && product.tokenPrice >= 0;
+  const physical = isPlainObject(product.physical) ? product.physical : null;
+  const hasStock = Boolean(physical) && Number.isInteger(physical.inStock) && physical.inStock >= 0;
+  const hasShipping =
+    Boolean(physical) &&
+    typeof physical.deliveryClass === "string" &&
+    physical.deliveryClass.trim() !== "" &&
+    Number.isInteger(physical.weightGrams) &&
+    physical.weightGrams > 0 &&
+    typeof physical.shipsFrom === "string" &&
+    physical.shipsFrom.trim() !== "";
+  if (language === "he") {
+    if (hasPrice) segments.push(ensureSentence(`מחיר: ${hebrewTokenCount(product.tokenPrice)}`));
+    if (hasStock) {
+      if (physical.inStock === 0) segments.push("אזל מהמלאי.");
+      else if (physical.inStock <= 3) segments.push(ensureSentence(`מלאי נמוך: נותרו ${physical.inStock}`));
+      else segments.push(ensureSentence(`במלאי: ${physical.inStock}`));
+    } else {
+      segments.push("פרטי המלאי אינם זמינים.");
+    }
+    if (hasShipping) {
+      const deliveryClass = HEBREW_DELIVERY_LABELS[physical.deliveryClass] || humanizeId(physical.deliveryClass);
+      segments.push(
+        ensureSentence(
+          `משלוח: ${deliveryClass}, ${physical.weightGrams} גרם, נשלח מ-${isolate(cleanText(physical.shipsFrom))}`
+        )
+      );
+    } else {
+      segments.push("פרטי המשלוח אינם זמינים.");
+    }
+  } else {
+    if (hasPrice) segments.push(ensureSentence(`Price: ${englishTokenCount(product.tokenPrice)}`));
+    if (hasStock) {
+      if (physical.inStock === 0) segments.push("Out of stock.");
+      else if (physical.inStock <= 3) segments.push(ensureSentence(`Low stock: ${physical.inStock} left`));
+      else segments.push(ensureSentence(`In stock: ${physical.inStock}`));
+    } else {
+      segments.push("Stock details unavailable.");
+    }
+    if (hasShipping) {
+      const deliveryClass = humanizeId(physical.deliveryClass) || "standard";
+      segments.push(
+        ensureSentence(
+          `Shipping: ${deliveryClass}, ${physical.weightGrams} g, ships from ${cleanText(physical.shipsFrom)}`
+        )
+      );
+    } else {
+      segments.push("Shipping details unavailable.");
+    }
+  }
+  return announcement("storefront-item", resolved, segments.join(" "));
+}
+
+function englishTraitPhrase(trait) {
+  if (!isPlainObject(trait)) return "";
+  const traitId = cleanText(trait.traitId);
+  if (!traitId) return "";
+  const catalog = TRAIT_BY_ID.get(traitId);
+  const traitLabel = catalog ? lowerFirst(catalog.label) : humanizeId(traitId);
+  const variantLabel = humanizeId(trait.variantId);
+  return variantLabel ? `${variantLabel} ${traitLabel}` : traitLabel;
+}
+
+function hebrewTraitPhrase(trait) {
+  if (!isPlainObject(trait)) return "";
+  const traitId = cleanText(trait.traitId);
+  if (!traitId) return "";
+  const traitLabel = TRAIT_LABELS_HE[traitId];
+  const variantLabel = HEBREW_TRAIT_VARIANT_LABELS[traitId]?.[cleanText(trait.variantId)] || humanizeId(trait.variantId);
+  if (!traitLabel) {
+    const fallbackLabel = humanizeId(traitId);
+    return variantLabel ? `${variantLabel} ${fallbackLabel}` : fallbackLabel;
+  }
+  return variantLabel ? `${traitLabel} ${variantLabel}` : traitLabel;
+}
+
+function accessoryIdOf(accessory) {
+  if (typeof accessory === "string") return cleanText(accessory);
+  if (isPlainObject(accessory)) return cleanText(accessory.accessoryId);
+  return "";
+}
+
+function englishAccessoryLabel(accessoryId) {
+  return ACCESSORY_BY_ID.get(accessoryId)?.label ?? humanizeId(accessoryId);
+}
+
+function hebrewAccessoryLabel(accessoryId) {
+  return ACCESSORY_LABELS_HE[accessoryId] ?? humanizeId(accessoryId);
+}
+
+function validateAvatarPreviewInput(avatar) {
+  const errors = [];
+  if (!isPlainObject(avatar)) return ["avatar: expected a plain object"];
+  if ("displayName" in avatar && !isBoundedText(avatar.displayName, 0, 60)) {
+    errors.push("avatar.displayName: expected at most 60 printable characters");
+  }
+  if ("body" in avatar && !isPlainObject(avatar.body)) errors.push("avatar.body: expected a plain object");
+  if ("face" in avatar && !isPlainObject(avatar.face)) errors.push("avatar.face: expected a plain object");
+  if ("traits" in avatar && (!Array.isArray(avatar.traits) || avatar.traits.length > 16)) {
+    errors.push("avatar.traits: expected an array of at most 16 traits");
+  }
+  if ("accessories" in avatar && (!Array.isArray(avatar.accessories) || avatar.accessories.length > 8)) {
+    errors.push("avatar.accessories: expected an array of at most 8 accessories");
+  }
+  return errors;
+}
+
+export function buildAvatarPreviewAnnouncement(avatar, options = {}) {
+  const resolved = resolveAnnouncementLocale(options);
+  const language = resolved.locale;
+  const errors = validateAvatarPreviewInput(avatar);
+  if (errors.length) return announcement("avatar-preview", resolved, UNAVAILABLE_TEXT[language].avatar, errors);
+
+  const body = isPlainObject(avatar.body) ? avatar.body : {};
+  const face = isPlainObject(avatar.face) ? avatar.face : {};
+  const traits = Array.isArray(avatar.traits) ? avatar.traits : [];
+  const accessories = Array.isArray(avatar.accessories) ? avatar.accessories : [];
+  const rawName = cleanText(avatar.displayName);
+
+  let text;
+  if (language === "he") {
+    const name = isolate(rawName || "אווטאר ללא שם");
+    const details = [];
+    if (BUILD_LABELS[body.build]) details.push(`מבנה גוף ${BUILD_LABELS[body.build].he}`);
+    if (isFiniteNumber(body.heightMeters)) details.push(`גובה ${formatMeters(body.heightMeters, "he")}`);
+    if (isPlainObject(body.hair) && HAIR_LABELS[body.hair.styleId]) details.push(`שיער: ${HAIR_LABELS[body.hair.styleId].he}`);
+    if (FACE_SHAPE_LABELS[face.faceShape]) details.push(`פנים: ${FACE_SHAPE_LABELS[face.faceShape].he}`);
+    const segments = [
+      details.length
+        ? ensureSentence(`תצוגה מקדימה של אווטאר ${name}: ${details.join(", ")}`)
+        : ensureSentence(`תצוגה מקדימה של אווטאר ${name}`)
+    ];
+    const traitPhrases = traits.map(hebrewTraitPhrase).filter(Boolean);
+    segments.push(traitPhrases.length ? ensureSentence(`תכונות מיוחדות: ${traitPhrases.join(", ")}`) : "ללא תכונות מיוחדות.");
+    const accessoryLabels = accessories.map(accessoryIdOf).filter(Boolean).map(hebrewAccessoryLabel);
+    segments.push(accessoryLabels.length ? ensureSentence(`אביזרים: ${accessoryLabels.join(", ")}`) : "ללא אביזרים.");
+    text = segments.join(" ");
+  } else {
+    const name = isolate(rawName || "Unnamed avatar");
+    const details = [];
+    if (BUILD_LABELS[body.build]) details.push(`${BUILD_LABELS[body.build].en} build`);
+    if (isFiniteNumber(body.heightMeters)) details.push(`${formatMeters(body.heightMeters, "en")} tall`);
+    if (isPlainObject(body.hair) && HAIR_LABELS[body.hair.styleId]) details.push(`hair: ${HAIR_LABELS[body.hair.styleId].en}`);
+    if (FACE_SHAPE_LABELS[face.faceShape]) details.push(`face: ${FACE_SHAPE_LABELS[face.faceShape].en}`);
+    const segments = [
+      details.length
+        ? ensureSentence(`Previewing avatar ${name}: ${details.join(", ")}`)
+        : ensureSentence(`Previewing avatar ${name}`)
+    ];
+    const traitPhrases = traits.map(englishTraitPhrase).filter(Boolean);
+    segments.push(traitPhrases.length ? ensureSentence(`Custom traits: ${traitPhrases.join(", ")}`) : "No custom traits.");
+    const accessoryLabels = accessories.map(accessoryIdOf).filter(Boolean).map(englishAccessoryLabel);
+    segments.push(
+      accessoryLabels.length
+        ? ensureSentence(`${accessoryLabels.length === 1 ? "Accessory" : "Accessories"}: ${accessoryLabels.join(", ")}`)
+        : "No accessories."
+    );
+    text = segments.join(" ");
+  }
+  return announcement("avatar-preview", resolved, text);
+}
