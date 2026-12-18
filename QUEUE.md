@@ -39,7 +39,7 @@ Active sequential 10-phase Rolling Backlog for **Code 1** (`SubQ Savant 1.4 Free
 - **Verification:** `node --check public/src/street-backdrop.js public/src/world-renderer.js; node --test tests/street-backdrop.test.mjs tests/world-placement.test.mjs tests/*.test.mjs; git diff --check`
 
 ### Phase 661 — Logical: Local-Only Field Journal & Visited Landmarks Ledger
-- **Status:** `TODO`
+- **Status:** `DONE` (on `overnight/652-659`) — pure `public/src/field-journal.js` defines the versioned `mulyon.field-journal.v1` document (worlds, homes, newspapers, props), strict validation, forgiving parse recovery for malformed/partial/future data, idempotent per-world+target recording with monotonic encounter counts, summary/description helpers, deterministic export JSON, reset, and a never-throwing Storage adapter. `app.js` records discoveries on world load/travel, home entry, newspaper reading, and prop inspection, and registers Field Journal view/export/reset entries in `#menu-panel` (with a live count label) without touching the HUD layout. Covered by `tests/field-journal.test.mjs`.
 - **Target Files:** `public/src/field-journal.js` (new pure module), `public/src/app.js`, `tests/field-journal.test.mjs`
 - **Scope & Hygiene:** Pure versioned JSON schema (`mulyon.field-journal.v1`) with forgiving parse/recovery, idempotent recording of visited worlds, walked-in homes/interiors, read newspapers, and inspected props, plus summary counts and JSON export/reset helpers. Zero backend, zero raw PII/biometrics. Wire `localStorage` persistence and a `"Field Journal"` entry in `ui-menu.js` (`#menu-panel`) inside `app.js`.
 - **Acceptance Criteria:**

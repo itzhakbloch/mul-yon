@@ -10,6 +10,13 @@ import { resolvePropInspection } from "./prop-inspector.js";
 import { stepInspectRotation } from "./inspect-rotation.js";
 import { clampStick } from "./semantic-input.js";
 import {
+  createFieldJournalStorage,
+  exportFieldJournalJson,
+  getFieldJournalSummary,
+  recordFieldJournalEntry,
+  resetFieldJournal
+} from "./field-journal.js";
+import {
   MEDIA_CAPTION_MODES,
   MEDIA_DISCLOSURE_LEVELS,
   MEDIA_DUBBING_MODES,
@@ -84,6 +91,17 @@ let currentWorldPath = "";
 const registeredTravelIds = new Set();
 const travelDestinations = new Map();
 let mediaPreferences = createDefaultMediaPreferences();
+function getBrowserStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+const journalStorage = createFieldJournalStorage(getBrowserStorage());
+let fieldJournal = journalStorage.load().journal;
+let pendingJournalResetAt = 0;
+let fieldJournalMenuLabel = "";
 let previousFrame = 0;
 let dragging = false;
 let hadPointerLock = false;
@@ -281,6 +299,30 @@ let menuRegistry = createMenuRegistry([
     actionId: "show-zone-rules",
     order: 40
   },
+  {
+    id: "field-journal-view",
+    group: "world",
+    label: "Field Journal",
+    description: "Show what you have discovered so far.",
+    actionId: "field-journal-view",
+    order: 50
+  },
+  {
+    id: "field-journal-export",
+    group: "world",
+    label: "Export field journal",
+    description: "Download your local journal as JSON.",
+    actionId: "field-journal-export",
+    order: 51
+  },
+  {
+    id: "field-journal-reset",
+    group: "world",
+    label: "Reset field journal",
+    description: "Clear every logged discovery.",
+    actionId: "field-journal-reset",
+    order: 52
+  },
   { id: "media-captions", group: "world", label: "Media captions", description: "Cycle auto, on, or off.", actionId: "media-captions", order: 70 },
   { id: "media-dubbing", group: "world", label: "Media dubbing", description: "Cycle auto, on, or off.", actionId: "media-dubbing", order: 71 },
   { id: "media-speech-consent", group: "world", label: "Speech preview consent", description: "Toggle opt-in local speech.", actionId: "media-speech-consent", order: 72 },
@@ -316,6 +358,86 @@ function cycleValue(values, current) {
   return values[(index + 1) % values.length];
 }
 
+// ---- Field journal (local-only) ----
+function recordJournalEntry(kind, targetId, label, detail = "") {
+  if (!world?.data?.id) return;
+  const result = recordFieldJournalEntry(fieldJournal, {
+    kind,
+    worldId: world.data.id,
+    targetId,
+    label,
+    detail,
+    atMs: Date.now()
+  });
+  if (!result.ok || !result.recorded) return;
+  fieldJournal = result.journal;
+  journalStorage.save(fieldJournal);
+}
+
+function syncFieldJournalMenu() {
+  const summary = getFieldJournalSummary(fieldJournal);
+  const label = summary.entries ? `Field Journal · ${summary.entries} logged` : "Field Journal · empty";
+  if (label === fieldJournalMenuLabel) return;
+  fieldJournalMenuLabel = label;
+  const description = summary.total
+    ? `${summary.worlds} worlds · ${summary.homes} homes · ${summary.newspapers} newspapers · ${summary.props} props`
+    : "Explore, walk in, read, and inspect to fill it.";
+  try {
+    menuRegistry = menuRegistry.replace({
+      ...menuRegistry.getItem("field-journal-view"),
+      label: label.slice(0, 60),
+      description: description.slice(0, 160)
+    });
+  } catch {
+    // A missing journal entry must never break the menu or the world.
+  }
+}
+
+function exportFieldJournalDownload() {
+  const exported = exportFieldJournalJson(fieldJournal);
+  if (!exported.ok) {
+    showInteractionMessage("Could not export the field journal.");
+    return;
+  }
+  try {
+    const blob = new Blob([exported.json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "mulyon-field-journal.json";
+    anchor.style.display = "none";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showInteractionMessage("Field journal exported as mulyon-field-journal.json.");
+  } catch (error) {
+    showInteractionMessage(`Could not export the field journal: ${error.message}`);
+  }
+}
+
+function requestFieldJournalReset() {
+  const summary = getFieldJournalSummary(fieldJournal);
+  if (!summary.total) {
+    showInteractionMessage("Your field journal is already empty.");
+    return;
+  }
+  const now = Date.now();
+  if (now - pendingJournalResetAt <= 8000) {
+    pendingJournalResetAt = 0;
+    fieldJournal = resetFieldJournal();
+    const cleared = journalStorage.reset();
+    showInteractionMessage(
+      cleared.ok
+        ? `Field journal cleared (${summary.entries} entries).`
+        : `Field journal cleared for this tab; storage could not be updated: ${cleared.errors[0]}`
+    );
+  } else {
+    pendingJournalResetAt = now;
+    showInteractionMessage(`Choose Reset field journal again within 8 seconds to clear ${summary.entries} entries.`);
+  }
+}
+
 function handleMenuItem(item) {
   if (item.actionId === "toggle-companion") openCompanionFromMenu();
   else if (item.actionId === "lock-mouse") lockMouseFromMenu();
@@ -329,6 +451,15 @@ function handleMenuItem(item) {
     );
   } else if (travelDestinations.has(item.actionId)) {
     travelThroughMenu(travelDestinations.get(item.actionId));
+  } else if (item.actionId === "field-journal-view") {
+    const summary = getFieldJournalSummary(fieldJournal);
+    showInteractionMessage(summary.total
+      ? `${summary.worlds} worlds · ${summary.homes} homes · ${summary.newspapers} newspapers · ${summary.props} props · ${summary.entries} logged visits`
+      : "Field Journal is empty. Explore a world, walk into a home, read a newspaper, or inspect a prop to begin.");
+  } else if (item.actionId === "field-journal-export") {
+    exportFieldJournalDownload();
+  } else if (item.actionId === "field-journal-reset") {
+    requestFieldJournalReset();
   } else if (item.actionId === "media-captions") {
     mediaPreferences = updateMediaPreferences(mediaPreferences, {
       captions: cycleValue(MEDIA_CAPTION_MODES, mediaPreferences.captions)
@@ -412,6 +543,7 @@ resumeLookButton.addEventListener("click", () => {
 });
 
 function renderMenu() {
+  syncFieldJournalMenu();
   const sections = menuRegistry.getMenuSections(getMenuContext());
   menuSections.replaceChildren();
   for (const section of sections) {
@@ -564,6 +696,7 @@ function beginPropInspect(prop) {
   keys.clear();
   dragging = false;
   document.exitPointerLock?.();
+  recordJournalEntry("prop", inspection.propId, inspection.accessibility.label, inspection.accessibility.description);
   showInteractionMessage(`${inspection.accessibility.label}: ${inspection.accessibility.description}`);
 }
 
@@ -897,6 +1030,7 @@ function enterHome(home) {
     performance.now()
   );
   worldName.textContent = home.name;
+  recordJournalEntry("home", home.id, home.name);
   showInteractionMessage(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
 }
 
@@ -991,6 +1125,7 @@ async function transitionThroughPortal(portal) {
     world.name = data.name;
     world.lastSkyUpdate = -Infinity;
     worldName.textContent = data.name;
+    recordJournalEntry("world", data.id, data.name);
     showInteractionMessage(`Welcome to ${data.name}.`);
     validateLoadedPortals(data);
   } catch (error) {
@@ -1129,6 +1264,7 @@ const companionUI = createCompanionUI({
 function openNewspaper() {
   if (companionUI.isOpen()) companionUI.close();
   const paper = world.newspaper;
+  recordJournalEntry("newspaper", "newspaper", paper.masthead, paper.headline);
   document.querySelector("#paper-date").textContent = paper.date;
   document.querySelector("#paper-masthead").textContent = paper.masthead;
   document.querySelector("#paper-kicker").textContent = paper.kicker;
@@ -1395,6 +1531,7 @@ async function start() {
     camera.yaw = data.spawn.yaw;
     worldName.textContent = data.name;
     connectionLabel.textContent = "WORLD ONLINE";
+    recordJournalEntry("world", data.id, data.name);
     validateLoadedPortals(data);
     requestAnimationFrame(render);
   } catch (error) {

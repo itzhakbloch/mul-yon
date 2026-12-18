@@ -1160,14 +1160,14 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-Execute **Phase 661 — Local-Only Field Journal & Visited Landmarks Ledger** (second item in the Rolling 10-Phase Backlog `660`–`669` tracked in [`QUEUE.md`](./QUEUE.md); follow `AGENTS.md` §5/§7 strictly one phase at a time in numeric order).
+Execute **Phase 662 — Building-Gap Alley Dressing** (third item in the Rolling 10-Phase Backlog `660`–`669` tracked in [`QUEUE.md`](./QUEUE.md); follow `AGENTS.md` §5/§7 strictly one phase at a time in numeric order).
 
 ### Rolling 10-Phase Backlog (Phases 660–669)
 
 Previous backlog **650–659** is `DONE` on `overnight/652-659` (`2349bd7`). Detailed target files, acceptance criteria, and verification commands for **660–669** live in [`QUEUE.md`](./QUEUE.md). Keep all changes isolated from Code 2's `pillar/moderation` lane (`../wt-moderation`, `public/src/pillars/moderation/`, `tests/pillar-moderation.test.mjs`, `PROGRESS.md`) and keep `prop-inspector.js` `clampInspectRotation` untouched.
 
 1. **Phase 660 (DONE · Visual) — Street-End Skyline & Horizon Backdrop:** `public/src/street-backdrop.js` + `public/src/world-renderer.js` + `atlantic-ave.json` / `greenpoint.json` + `tests/street-backdrop.test.mjs`.
-2. **Phase 661 (TODO · Logical) — Local-Only Field Journal & Visited Landmarks Ledger:** `public/src/field-journal.js` + `public/src/app.js` + `tests/field-journal.test.mjs`.
+2. **Phase 661 (DONE · Logical) — Local-Only Field Journal & Visited Landmarks Ledger:** `public/src/field-journal.js` + `public/src/app.js` + `tests/field-journal.test.mjs`.
 3. **Phase 662 (TODO · Visual) — Building-Gap Alley Dressing:** `public/src/alley-dressing.js` + `public/src/world-renderer.js` + `tests/alley-dressing.test.mjs` + `tests/world-placement.test.mjs`.
 4. **Phase 663 (TODO · Logical) — Consent-Based Friendly Sparring Ring State Machine:** `public/src/sparring-ring.js` + `public/src/app.js` + `tests/sparring-ring.test.mjs`.
 5. **Phase 664 (TODO · Visual) — Dusk & Night Lighting Pass:** `public/src/night-lighting.js` + `public/src/world-renderer.js` + `tests/night-lighting.test.mjs`.
