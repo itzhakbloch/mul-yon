@@ -40,6 +40,8 @@ const vertexShaderSource = `
     position.y += dogBody * smoothstep(0.2, 0.8, a_position.y) * sin(u_time * 1.1 + a_animation.y) * 0.006;
     position.x += dogTail * sin(u_time * 3.2 + a_animation.y) * 0.085;
     position.y += dogTail * cos(u_time * 2.6 + a_animation.y) * 0.018;
+    float cloud = step(9.5, a_animation.x) * (1.0 - step(10.5, a_animation.x));
+    position.x += cloud * sin(u_time * 0.05 + a_animation.y) * 0.9;
     float stride = sin(u_time * 6.5 + a_animation.y) * u_walkAmount;
     float legSwing = clamp((0.75 - a_position.y) / 0.65, 0.0, 1.0);
     float armSwing = clamp((1.24 - a_position.y) / 0.45, 0.0, 1.0);
@@ -382,6 +384,27 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const corner = corners[index];
       layer.push(corner[0], corner[1], corner[2], corner[3], corner[4], tint[0], tint[1], tint[2], glow);
     }
+  }
+
+  function addCloud(vertices, colors, center, scale, phase) {
+    const puffs = [
+      [0, 0, 0, 1],
+      [-.72, .06, .18, .72],
+      [.68, .02, -.14, .78]
+    ];
+    activeMotion = [10, phase];
+    for (const [offsetX, offsetY, offsetZ, size] of puffs) {
+      addSphere(
+        vertices,
+        colors,
+        [center[0] + offsetX * scale, center[1] + offsetY * scale, center[2] + offsetZ * scale],
+        [scale * size, scale * size * .42, scale * size * .68],
+        [232, 235, 238],
+        6,
+        9
+      );
+    }
+    activeMotion = [0, 0];
   }
 
   function addSphere(vertices, colors, center, radii, color, latitudeSteps = 10, longitudeSteps = 14) {
@@ -1757,6 +1780,14 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         [roadHalf, .04, crosswalkStart + crosswalkDepth, street.width / 8, crosswalkDepth / 8],
         [roadHalf, .04, crosswalkStart, street.width / 8, 0]
       ]);
+      for (const [x, y, z, scale, phase] of [
+        [-24, 30, street.centerZ - 18, 3.4, .4],
+        [18, 33, street.centerZ + 12, 4.1, 1.7],
+        [-8, 36, street.centerZ + 34, 2.9, 3.1],
+        [30, 28, street.centerZ - 40, 3.2, 4.6]
+      ]) {
+        addCloud(vertices, colors, [x, y, z], scale, phase);
+      }
 
       const colliders = [];
       for (const building of data.buildings) {
