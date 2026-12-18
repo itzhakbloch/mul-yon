@@ -223,6 +223,8 @@ export function createPatrolStates(patrolPeople, worldData) {
       restSlot,
       resting: false,
       restingApproach: false,
+      restingExit: false,
+      stuckTimer: 0,
       offDuty: false
     };
   });
@@ -359,8 +361,8 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
     person.offDuty = false;
 
     if (person.resting) {
-      if (restDue) {
-        const slot = person.restSlot;
+      const slot = person.restSlot;
+      if (restDue && slot) {
         const settle = Math.min(1, delta * 10);
         person.currentX += (slot.x - person.currentX) * settle;
         person.currentZ += (slot.z - person.currentZ) * settle;
@@ -368,28 +370,89 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
         updateYawToward(person, slot.yaw, delta, 5);
         continue;
       }
-      // Rest window ended: step out toward the street side of the bench and resume the route.
+      // Rest window ended: step out smoothly (no teleport snap) toward the bench exit.
       person.resting = false;
-      person.currentX = person.restSlot.exitX;
-      person.currentZ = person.restSlot.z;
-      person.walkIntensity = 0;
-      const { startZ, endZ } = person;
-      if (Math.abs(person.currentZ - startZ) <= Math.abs(person.currentZ - endZ)) {
-        person.direction = endZ >= startZ ? 1 : -1;
-        person.targetZ = endZ;
-      } else {
-        person.direction = startZ >= endZ ? 1 : -1;
-        person.targetZ = startZ;
-      }
+      person.restingExit = Boolean(slot);
       person.pauseTimer = 0;
+      person.walkIntensity = 0;
+      person.stuckTimer = 0;
+      if (!slot) {
+        // No slot metadata; resume route from current position.
+        const { startZ, endZ } = person;
+        if (Math.abs(person.currentZ - startZ) <= Math.abs(person.currentZ - endZ)) {
+          person.direction = endZ >= startZ ? 1 : -1;
+          person.targetZ = endZ;
+        } else {
+          person.direction = startZ >= endZ ? 1 : -1;
+          person.targetZ = startZ;
+        }
+      }
+    }
+
+    if (person.restingExit) {
+      const slot = person.restSlot;
+      if (!slot || restDue) {
+        // Rest started again or slot missing: cancel exit.
+        person.restingExit = false;
+      } else {
+        const dx = slot.exitX - person.currentX;
+        const maxStep = 0.75 * delta;
+        if (Math.abs(dx) <= Math.max(0.02, maxStep)) {
+          person.currentX = slot.exitX;
+          person.currentZ = slot.z;
+          person.restingExit = false;
+          person.walkIntensity = 0;
+          person.stuckTimer = 0;
+          const { startZ, endZ } = person;
+          if (Math.abs(person.currentZ - startZ) <= Math.abs(person.currentZ - endZ)) {
+            person.direction = endZ >= startZ ? 1 : -1;
+            person.targetZ = endZ;
+          } else {
+            person.direction = startZ >= endZ ? 1 : -1;
+            person.targetZ = startZ;
+          }
+          person.pauseTimer = 0.1;
+          person.yaw = person.direction >= 0 ? 0 : Math.PI;
+        } else {
+          const nextX = person.currentX + Math.sign(dx) * maxStep;
+          const lateralClear = isLateralPathClear(
+            person.currentX, nextX, person.currentZ, person.radius, obstacles, patrolStates, person.id
+          );
+          if (lateralClear) {
+            person.currentX = nextX;
+            person.stuckTimer = 0;
+          } else {
+            person.stuckTimer += delta;
+            // If blocked too long, give up the smooth exit and resume from current position.
+            if (person.stuckTimer > 1.2) {
+              person.restingExit = false;
+              person.stuckTimer = 0;
+              const { startZ, endZ } = person;
+              if (Math.abs(person.currentZ - startZ) <= Math.abs(person.currentZ - endZ)) {
+                person.direction = endZ >= startZ ? 1 : -1;
+                person.targetZ = endZ;
+              } else {
+                person.direction = startZ >= endZ ? 1 : -1;
+                person.targetZ = startZ;
+              }
+            }
+          }
+          person.walkIntensity += ((lateralClear ? 0.45 : 0) - person.walkIntensity) * Math.min(1, delta * 10);
+          // Face the exit direction while stepping out.
+          const exitYaw = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
+          updateYawToward(person, exitYaw, delta, 6);
+        }
+        continue;
+      }
     }
 
     if (person.restingApproach && !restDue) {
       person.restingApproach = false;
+      person.stuckTimer = 0;
       person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
     }
 
-    if (restDue && !person.restingApproach) {
+    if (restDue && !person.restingApproach && !person.restingExit && person.restSlot) {
       const slot = person.restSlot;
       const sameSide = (slot.x < 0) === (person.currentX < 0);
       const nearSlot = sameSide &&
@@ -397,6 +460,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
         Math.abs(person.currentX - slot.x) <= 2.2;
       if (nearSlot) {
         person.restingApproach = true;
+        person.stuckTimer = 0;
         const dz = slot.z - person.currentZ;
         if (Math.abs(dz) > 0.04) person.direction = dz >= 0 ? 1 : -1;
         person.targetZ = slot.z;
@@ -406,22 +470,42 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
 
     if (person.restingApproach) {
       const slot = person.restSlot;
-      const dz = slot.z - person.currentZ;
-      if (Math.abs(dz) <= 0.07) {
-        person.currentZ = slot.z;
-        const dx = slot.x - person.currentX;
-        const maxStep = 0.75 * delta;
-        if (Math.abs(dx) <= Math.max(0.02, maxStep)) {
-          person.currentX = slot.x;
-          person.resting = true;
-          person.restingApproach = false;
-          person.walkIntensity = 0;
-        } else {
-          person.currentX += Math.sign(dx) * maxStep;
-          person.walkIntensity += (0.45 - person.walkIntensity) * Math.min(1, delta * 10);
+      if (!slot) {
+        person.restingApproach = false;
+      } else {
+        const dz = slot.z - person.currentZ;
+        if (Math.abs(dz) <= 0.07) {
+          person.currentZ = slot.z;
+          const dx = slot.x - person.currentX;
+          const maxStep = 0.75 * delta;
+          if (Math.abs(dx) <= Math.max(0.02, maxStep)) {
+            person.currentX = slot.x;
+            person.resting = true;
+            person.restingApproach = false;
+            person.walkIntensity = 0;
+            person.stuckTimer = 0;
+          } else {
+            const nextX = person.currentX + Math.sign(dx) * maxStep;
+            const lateralClear = isLateralPathClear(
+              person.currentX, nextX, person.currentZ, person.radius, obstacles, patrolStates, person.id
+            );
+            if (lateralClear) {
+              person.currentX = nextX;
+              person.stuckTimer = 0;
+            } else {
+              person.stuckTimer += delta;
+              if (person.stuckTimer > 1.2) {
+                // Give up approaching this bench; resume normal route.
+                person.restingApproach = false;
+                person.stuckTimer = 0;
+                person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
+              }
+            }
+            person.walkIntensity += ((lateralClear ? 0.45 : 0) - person.walkIntensity) * Math.min(1, delta * 10);
+          }
+          updateYawToward(person, slot.yaw, delta, 6);
+          continue;
         }
-        updateYawToward(person, slot.yaw, delta, 6);
-        continue;
       }
     }
 
@@ -489,13 +573,13 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
       person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
       person.pauseTimer = person.patrol.pauseAtEnds ?? 1.5;
       person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
+      person.yaw = normalizeAngle(person.yaw);
     } else {
       person.currentZ = nextZ;
       person.walkIntensity += (1 - person.walkIntensity) * Math.min(1, delta * 10);
+      const moveYaw = Math.atan2(dx * 0.45, person.direction);
+      const activeDiff = normalizeAngle(moveYaw - person.yaw);
+      person.yaw += activeDiff * Math.min(1, delta * 6);
     }
-
-    const moveYaw = Math.atan2(dx * 0.45, person.direction);
-    const activeDiff = normalizeAngle(moveYaw - person.yaw);
-    person.yaw += activeDiff * Math.min(1, delta * 6);
   }
 }
