@@ -14,6 +14,12 @@ import {
   getStorefrontDoorZ
 } from "../public/src/world-renderer.js";
 import { stepInspectRotation } from "../public/src/inspect-rotation.js";
+import {
+  ALLEY_MOUTH_X,
+  ALLEY_PROP_X,
+  ALLEY_SIDEWALK_EDGE,
+  getAlleyDressingElements
+} from "../public/src/alley-dressing.js";
 
 const PROP_REST_Y = 0.181;
 const PLAYER_RADIUS = 0.34;
@@ -326,5 +332,39 @@ test("NPC shoes rest on the sidewalk and legs, pelvis, and torso overlap", () =>
     assert.equal(getStreetSurfaceHeight(0, data.street), ASPHALT_TOP, `${id}: road center must use the asphalt top`);
     assert.equal(getStreetSurfaceHeight(data.street.width / 2, data.street), SIDEWALK_TOP, `${id}: curb edge must use the sidewalk top`);
     assert.equal(getStreetSurfaceHeight(data.street.width / 2 + data.street.sidewalkWidth, data.street), SIDEWALK_TOP);
+  }
+});
+
+test("alley dressing stays behind the sidewalk and clear of people, furniture, and patrol obstacles", () => {
+  const INTERIOR_TYPES = new Set(["crate", "crate-lid", "dumpster", "dumpster-lid", "trash-can"]);
+  const intersects = (box, other) =>
+    box.maxX > other.minX && box.minX < other.maxX && box.maxZ > other.minZ && box.minZ < other.maxZ;
+  for (const { id, data } of worlds) {
+    const result = getAlleyDressingElements(data.buildings, { homes: data.homes || [] });
+    assert.equal(result.ok, true, `${id}: ${result.errors.join("; ")}`);
+    assert.equal(result.gaps.length, data.buildings.filter(building => building.side === "left").length +
+      data.buildings.filter(building => building.side === "right").length - 2, `${id}: every 2m gap must be dressed`);
+    const obstacles = buildPatrolObstacles(data);
+    for (const element of result.elements) {
+      const [x, y, z] = element.position;
+      const [width, height, depth] = element.size;
+      const box = { minX: x - width / 2, maxX: x + width / 2, minY: y, maxY: y + height, minZ: z - depth / 2, maxZ: z + depth / 2 };
+      const nearestX = Math.min(Math.abs(box.minX), Math.abs(box.maxX));
+      assert.ok(nearestX >= ALLEY_SIDEWALK_EDGE + 0.1, `${id}: ${element.type} intrudes on the sidewalk`);
+      if (INTERIOR_TYPES.has(element.type)) {
+        assert.ok(nearestX >= ALLEY_PROP_X, `${id}: ${element.type} is not tucked behind ${ALLEY_PROP_X}`);
+      }
+      assert.ok(box.minY >= 0, `${id}: ${element.type} sinks below the ground`);
+      for (const doorway of obstacles.doorways) {
+        assert.ok(!intersects(box, doorway), `${id}: ${element.type} blocks doorway ${doorway.id}`);
+      }
+      for (const prop of obstacles.props) {
+        assert.ok(!intersects(box, prop), `${id}: ${element.type} clips ${prop.kind}`);
+      }
+    }
+    for (const gap of result.gaps) {
+      const fenceX = gap.xSign * ALLEY_MOUTH_X;
+      assert.ok(Math.abs(fenceX) - 0.06 >= ALLEY_SIDEWALK_EDGE, `${id}: fence collider ${gap.id} intrudes on the sidewalk`);
+    }
   }
 });
