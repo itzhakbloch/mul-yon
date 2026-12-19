@@ -57,8 +57,8 @@ export function getNightLighting(nightAmount) {
   return {
     nightAmount: round(amount),
     lights: round(lights),
-    lampPoolOpacity: round(0.26 * lights),
-    lampHaloOpacity: round(0.17 * lights),
+    lampPoolOpacity: round(0.32 * lights),
+    lampHaloOpacity: round(0.2 * lights),
     headlightOpacity: round(0.32 * lights),
     taillightOpacity: round(0.24 * lights),
     roadGlowOpacity: round(0.16 * lights),
@@ -134,11 +134,18 @@ export function getNightLampElements(lamps, lighting) {
   const halo = 1.15;
   for (const lamp of lamps) {
     const [headX, headY, headZ] = getLampHeadPosition(lamp);
+    const pool = groundQuad(headX, headZ, LAMP_POOL_Y, 3.4, 2.6);
+    elements.push({
+      kind: "lamp-pool-falloff",
+      color: [255, 198, 120],
+      opacity: round(normalized.values.lampPoolOpacity * .4),
+      quads: [pool]
+    });
     elements.push({
       kind: "lamp-pool",
       color: [255, 198, 120],
       opacity: normalized.values.lampPoolOpacity,
-      quads: [groundQuad(headX, headZ, LAMP_POOL_Y, 3.4, 2.6)]
+      quads: [scaleQuadAroundCenter(pool, .6)]
     });
     elements.push({
       kind: "lamp-halo",
@@ -180,8 +187,16 @@ export function transformCarLocalPoint(hero, localX, localZ) {
   };
 }
 
+function scaleQuadAroundCenter(quad, factor) {
+  const centerX = quad.reduce((total, point) => total + point[0], 0) / quad.length;
+  const centerZ = quad.reduce((total, point) => total + point[2], 0) / quad.length;
+  return quad.map(([x, y, z]) => [round(centerX + (x - centerX) * factor), y, round(centerZ + (z - centerZ) * factor)]);
+}
+
 /**
  * Headlight/taillight road glow for the hero car, rotated to match the car.
+ * Each light is a bright core plus a wider low-opacity falloff quad so the
+ * additive glow fades instead of ending on a hard rectangle edge.
  * Returns `{ ok, errors, elements }`.
  */
 export function getHeroCarLightElements(hero, lighting) {
@@ -237,9 +252,12 @@ export function getHeroCarLightElements(hero, lighting) {
     ok: true,
     errors: [],
     elements: [
-      { kind: "headlights", color: [255, 238, 196], opacity: normalized.values.headlightOpacity, quads: headlightQuads },
-      { kind: "road-glow", color: [255, 226, 170], opacity: normalized.values.roadGlowOpacity, quads: [roadGlow] },
-      { kind: "taillights", color: [214, 58, 42], opacity: normalized.values.taillightOpacity, quads: taillightQuads }
+      { kind: "headlights-falloff", color: [255, 238, 196], opacity: round(normalized.values.headlightOpacity * .4), quads: headlightQuads },
+      { kind: "headlights", color: [255, 238, 196], opacity: normalized.values.headlightOpacity, quads: headlightQuads.map(quad => scaleQuadAroundCenter(quad, .6)) },
+      { kind: "road-glow-falloff", color: [255, 226, 170], opacity: round(normalized.values.roadGlowOpacity * .4), quads: [roadGlow] },
+      { kind: "road-glow", color: [255, 226, 170], opacity: normalized.values.roadGlowOpacity, quads: [scaleQuadAroundCenter(roadGlow, .6)] },
+      { kind: "taillights-falloff", color: [214, 58, 42], opacity: round(normalized.values.taillightOpacity * .4), quads: taillightQuads },
+      { kind: "taillights", color: [214, 58, 42], opacity: normalized.values.taillightOpacity, quads: taillightQuads.map(quad => scaleQuadAroundCenter(quad, .6)) }
     ]
   };
 }

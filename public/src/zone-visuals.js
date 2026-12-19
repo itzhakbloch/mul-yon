@@ -21,15 +21,15 @@ const ID_PATTERN = /^[a-z0-9]+(?:[-:.][a-z0-9]+)*$/;
 const SIGN_LABEL_MAX = 40;
 
 const COLORS = Object.freeze({
-  safeStripe: [116, 156, 108],
-  ringStripe: [188, 106, 58],
-  arenaLine: [168, 138, 78],
-  portalPad: [198, 176, 124],
-  portalChevron: [112, 118, 110],
-  safeBoard: [58, 92, 66],
-  ringBoard: [130, 62, 40],
+  safeStripe: [148, 196, 132],
+  ringStripe: [226, 148, 74],
+  arenaLine: [206, 176, 104],
+  portalPad: [218, 196, 144],
+  portalChevron: [96, 102, 96],
+  safeBoard: [74, 118, 82],
+  ringBoard: [162, 82, 52],
   post: [54, 50, 45],
-  boardFace: [220, 212, 180]
+  boardFace: [232, 224, 196]
 });
 
 function isPlainObject(value) {

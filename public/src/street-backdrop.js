@@ -420,7 +420,7 @@ function buildBridgeElEnd(preset, layout, random, elements) {
   }
 
   // Elevated rail line crossing the avenue end: posts, stringers, and braces.
-  const trussZ = round(southZ + 2.2);
+  const trussZ = round(Math.min(southZ + 2.2, streetMin - 0.8));
   const trussHalfWidth = 26;
   elements.push({
     type: "truss-beam",
@@ -479,72 +479,78 @@ function buildWaterfrontEnd(preset, layout, random, elements) {
     ? layout.street.centerZ + layout.street.length / 2
     : bounds.maxZ;
 
-  const pierFront = -floorLimit + 2.2;
-  const waterZ = pierFront + 1.2;
+  // The avenue dead-ends at a railed pier edge, then open water, then the far
+  // bank. Anchoring the pier just past the street end keeps the waterfront
+  // readable from the block instead of collapsing into a distant dark band.
+  const pierZ = round(streetMin - 2.2);
+  const farBankZ = round(-(floorLimit - 2.5));
+  const waterHalfWidth = 16;
   elements.push({
     type: "water",
-    position: [0, 0.002, round(waterZ)],
-    size: [round((floorLimit - 10) * 2), 0.006, 5.2],
+    position: [0, 0.002, round(pierZ - 12.2)],
+    size: [waterHalfWidth * 2, 0.006, 24.4],
     color: [...preset.waterColor]
   });
   elements.push({
     type: "pier-deck",
-    position: [0, 0, round(pierFront - 0.4)],
-    size: [56, 0.55, 1.8],
+    position: [0, 0, pierZ],
+    size: [36, 0.55, 1.8],
     color: [...preset.pierColor]
   });
   elements.push({
     type: "railing",
-    position: [0, 0.55, round(pierFront + 0.5)],
-    size: [56, 0.1, 0.12],
+    position: [0, 0.55, round(pierZ + 0.8)],
+    size: [36, 0.1, 0.12],
     color: [...preset.railingColor]
   });
-  for (let x = -28; x <= 28; x += 4) {
+  for (let x = -16; x <= 16; x += 4) {
     elements.push({
       type: "railing",
-      position: [x, 0.55, round(pierFront + 0.5)],
+      position: [x, 0.55, round(pierZ + 0.8)],
       size: [0.12, 0.95, 0.12],
       color: [...preset.railingColor]
     });
     if (x % 8 === 0) {
       elements.push({
         type: "pier-post",
-        position: [x, 0, round(pierFront + 1.05)],
-        size: [0.4, 1.1, 0.4],
+        position: [x, 0, round(pierZ - 0.7)],
+        size: [0.4, 1.0, 0.4],
         color: [...preset.pierColor]
       });
     }
   }
   elements.push({
     type: "barge",
-    position: [-17, 0.04, round(waterZ + 0.6)],
+    position: [-9, 0.04, round(pierZ - 8)],
     size: [9, 1.1, 2.6],
     color: [40, 44, 46]
   });
   elements.push({
     type: "barge",
-    position: [20, 0.04, round(waterZ - 0.4)],
+    position: [10, 0.04, round(pierZ - 15)],
     size: [7, 0.8, 2.2],
     color: [38, 42, 44]
   });
 
-  for (const side of [-1, 1]) {
+  // Far bank warehouses across the water.
+  for (let x = -18; x <= 18; x += 9) {
+    const height = 5 + random() * 3;
     elements.push({
       type: "block",
-      position: [side * 20, 0, -62],
-      size: [7, 6.5, 12],
+      position: [x, 0, farBankZ],
+      size: [8.6, round(height), 4],
       color: [...preset.warehouseColor]
     });
     elements.push({
       type: "roof",
-      position: [side * 20, 6.3, -62],
-      size: [7.5, 0.28, 12.5],
+      position: [x, round(height - 0.2), farBankZ],
+      size: [9.1, 0.28, 4.5],
       color: [...preset.roofColor]
     });
-    if (side > 0) {
+    if (random() < 0.45) {
       elements.push({
         type: "water-tower",
-        position: [side * 19, 6.6, -59],
+        position: [x + 1.4, round(height), farBankZ + 1.5],
         size: [2.4, 3.6, 2.4],
         color: [...preset.towerColor],
         capColor: [...preset.capColor]

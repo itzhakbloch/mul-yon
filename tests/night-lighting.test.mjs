@@ -50,8 +50,8 @@ test("the night curve keeps daytime crisp and ramps lights monotonically", () =>
   assert.equal(day.headlightOpacity, 0);
   assert.equal(day.windowWarmth, 0.25);
   assert.equal(fullNight.lights, 1);
-  assert.equal(fullNight.lampPoolOpacity, 0.26);
-  assert.equal(fullNight.lampHaloOpacity, 0.17);
+  assert.equal(fullNight.lampPoolOpacity, 0.32);
+  assert.equal(fullNight.lampHaloOpacity, 0.2);
   assert.equal(fullNight.headlightOpacity, 0.32);
   assert.equal(fullNight.taillightOpacity, 0.24);
   assert.equal(fullNight.roadGlowOpacity, 0.16);
@@ -76,9 +76,11 @@ test("lamp pools and halos sit above the sidewalk at the shared lamp head", () =
   assert.deepEqual(head, [-5.9, LAMP_HEAD_HEIGHT, 7.1]);
   const result = getNightLampElements([lamp], fullNight);
   assert.equal(result.ok, true);
-  assert.equal(result.elements.length, 2);
+  assert.equal(result.elements.length, 3);
   const pool = result.elements.find(element => element.kind === "lamp-pool");
+  const poolFalloff = result.elements.find(element => element.kind === "lamp-pool-falloff");
   const halo = result.elements.find(element => element.kind === "lamp-halo");
+  assert.ok(poolFalloff.opacity < pool.opacity, "the pool edge must be dimmer than its core");
   assert.equal(pool.quads.length, 1);
   assert.equal(pool.quads[0].length, 4);
   for (const corner of pool.quads[0]) {
@@ -96,7 +98,15 @@ test("car lights are grounded above the asphalt and rotate with the car", () => 
   assert.ok(ROAD_GLOW_Y > ASPHALT_TOP, "road glow must clear the 0.02 asphalt");
   const result = getHeroCarLightElements(hero, fullNight);
   assert.equal(result.ok, true);
-  assert.deepEqual(result.elements.map(element => element.kind), ["headlights", "road-glow", "taillights"]);
+  assert.deepEqual(
+    result.elements.filter(element => !element.kind.endsWith("-falloff")).map(element => element.kind),
+    ["headlights", "road-glow", "taillights"]
+  );
+  for (const core of result.elements.filter(element => !element.kind.endsWith("-falloff"))) {
+    const falloff = result.elements.find(element => element.kind === `${core.kind}-falloff`);
+    assert.ok(falloff, `${core.kind} needs a falloff layer`);
+    assert.ok(falloff.opacity < core.opacity, "the falloff edge must be dimmer than the core");
+  }
   for (const element of result.elements) {
     for (const quad of element.quads) {
       for (const corner of quad) assert.equal(corner[1], ROAD_GLOW_Y);
@@ -122,7 +132,7 @@ test("both Brooklyn worlds light their street lamps at night", () => {
     assert.ok(lamps.length > 0);
     const result = getNightLampElements(lamps, fullNight);
     assert.equal(result.ok, true);
-    assert.equal(result.elements.length, lamps.length * 2);
+    assert.equal(result.elements.length, lamps.length * 3);
     assert.ok(result.elements.every(element => element.quads.every(quad => quad.length === 4)));
   }
 });
