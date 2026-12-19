@@ -1028,14 +1028,16 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     if (!identity) return;
     const bladeGreen = [32, 64, 50];
     const bladeEdge = [220, 214, 188];
+    const poleColor = [104, 104, 96];
     for (const side of [-1, 1]) {
       const x = side * 6.42;
       const z = 13;
-      addCylinder(vertices, colors, [x, SIDEWALK_TOP, z], [x, 4.05, z], .05, [58, 56, 52], 8);
-      addPart(vertices, colors, [x - side * .66, 3.62, z], [1.22, .22, .04], bladeGreen);
-      addPart(vertices, colors, [x - side * .66, 3.62, z - .026], [1.14, .13, .012], bladeEdge);
-      addPart(vertices, colors, [x, 3.86, z + .28], [.04, .22, 1.02], bladeGreen);
-      addPart(vertices, colors, [x - .026, 3.86, z + .28], [.012, .13, .94], bladeEdge);
+      addCylinder(vertices, colors, [x, SIDEWALK_TOP, z], [x, 4.05, z], .06, poleColor, 8);
+      addPart(vertices, colors, [x - side * .1, 3.48, z], [.2, .06, .06], poleColor);
+      addPart(vertices, colors, [x - side * .5, 3.55, z], [1.0, .2, .04], bladeGreen);
+      addPart(vertices, colors, [x - side * .5, 3.55, z - .026], [.92, .12, .012], bladeEdge);
+      addPart(vertices, colors, [x, 3.82, z + .25], [.04, .2, .95], bladeGreen);
+      addPart(vertices, colors, [x - .026, 3.82, z + .25], [.012, .12, .87], bladeEdge);
     }
   }
 
@@ -2369,7 +2371,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     candidates.sort((a, b) => a.distance - b.distance);
     const visible = [];
     for (const candidate of candidates) {
-      if (visible.length >= 5) break;
+      if (visible.length >= 7) break;
       const overlaps = visible.some(other =>
         candidate.bounds.left < other.bounds.right + 8 &&
         candidate.bounds.right + 8 > other.bounds.left &&
