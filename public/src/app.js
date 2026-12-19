@@ -143,6 +143,7 @@ let sparringRing = createSparringRingState();
 const ARCADE_STORE_KEY = "mulyon.arcade.store.v1";
 let arcadeSession = null;
 let arcadeDirty = false;
+let arcadeReturnFocus = null;
 let previousFrame = 0;
 let dragging = false;
 let hadPointerLock = false;
@@ -646,6 +647,7 @@ function openMenu() {
   if (isMenuOpen()) return;
   if (!newspaperPanel.hidden) closeNewspaper(false);
   if (!storefrontPanel.hidden) closeStorefrontCard(false);
+  if (!arcadePanel.hidden) closeArcadePanel();
   if (companionUI.isOpen()) companionUI.close(false);
   shouldRelockOnClose = document.pointerLockElement === canvas;
   menuReturnFocus = document.activeElement;
@@ -976,6 +978,7 @@ function openArcadeCabinet(cabinetId) {
   keys.clear();
   dragging = false;
   document.exitPointerLock?.();
+  arcadeReturnFocus = document.activeElement;
   arcadeDirty = true;
   renderArcadePanel();
   arcadeCanvas.focus();
@@ -991,6 +994,11 @@ function closeArcadePanel() {
     }
   }
   arcadePanel.hidden = true;
+  const returnTarget = arcadeReturnFocus instanceof HTMLElement && arcadeReturnFocus.isConnected && arcadeReturnFocus !== document.body
+    ? arcadeReturnFocus
+    : null;
+  arcadeReturnFocus = null;
+  returnTarget?.focus();
 }
 
 function toggleArcadePause() {
