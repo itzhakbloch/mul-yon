@@ -75,3 +75,10 @@ Both are pure (no DOM/WebGL/Node APIs) and deterministic given identical inputs.
 - `node --test tests/*.test.mjs` (full repo suite) — green at milestone commits.
 - `node bench/physics3d-bench.mjs` for 3D timing.
 - `git diff --check` clean.
+## Round 6 hardening notes (freeze)
+- `stepWorld3D(world, dt, options)` now supports `afterSolve(world, dt)` (optional, composable) in addition to `beforeSolve`. Use for post-contact constraint projection/limit passes.
+- CCD (`body.ccd=true`) remains opt-in, dynamic spheres only, against static planes/boxes; now uses bounded multi-sweep (max 3) to prevent post-bounce remaining-dt tunneling through a second thin wall. Capsule CCD remains out of scope.
+- Contact warm-start cache now stores point positions and uses nearest-position fallback (4cm) when featureId matching fails (improves box-box warm-start stability modestly; does not fully solve tall-stack sleep).
+- Sleeping-static fast path skips narrowphase for stable sleeping-dynamic vs static non-kinematic contacts (gravity-change wakes; wake-by-contact excluded) while preserving onStay/cache continuity.
+- Verified by `tests/physics-lab-3d-scenarios.test.mjs` (interior room props+raycast, curb traversal, door hinge impact clamp, CCD storefront glass bounce/impact event).
+- Recommendation: FREEZE standalone lab. Next step is a Mul-Yon opt-in adapter when gameplay wiring begins.

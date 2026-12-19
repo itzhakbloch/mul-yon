@@ -150,3 +150,47 @@
 
 - Diagnosis: warm-start cache matching works (99.96% hit, 90.79% exact featureId). No normal-sign flips. Main instability is **featureId-set churn** from Sutherland-Hodgman clipping intersection IDs (combined edge IDs like `bb:1+:i-+|i--|i--`) changing as boxes micro-rotate; ref-face prefix flips are low when warm-started (27) but non-zero. Disabling warm-start makes drift/jitter much worse (0.173m / 0.079 rad/s) confirming warm-start helps but cannot fully stabilize the clipped-manifold identity.
 - Decision: no single-line safe bug fix proven; no sleep-threshold hack applied; no code changes committed for this deliverable. Future fix direction: stable box-face vertex IDs across clipping (canonical incident-vertex ownership) or contact-id reduction for face-face box manifolds.
+
+## Round 6 (2026-12-19, Codex GPT-5 / Iceman) — Hardening & Freeze Pass
+
+### M1 — Viewer CDP verification (DONE)
+- Commit: `9a07f6f` `physics(viewer): verify and harden 3d diagnostic viewer`
+- Served repo on ephemeral port and loaded `tools/physics3d-viewer.html` in headless Chrome CDP.
+- Result: 0 page/console errors (only favicon 404), canvas rendered, all 4 presets exercised (5-box stack, hinged door+motor, CCD cannon, capsule curb+raycast), play/step/reset/nudge/toggle-CCD exercised, screenshots saved to `%TEMP%\physics-viewer-shots\`.
+- Small polish: fixed raycast miss handling (`hit:false`) and added `window.__physicsViewer` debug hook.
+
+### M2 — Hot-path allocation pooling (SAFE/PARTIAL)
+- Commit: `f005069` `physics(perf): reuse broadphase and solver scratch buffers`
+- Added `generatePairs3DInto` with reusable pair tuple pool + reusable seen Set.
+- Reused world scratch pair arrays/maps (`_pairScratch/_pairSeen/_contactCacheNext/_prevCollisionPairsScratch`).
+- Result: structural allocation reduction; benchmark in this noisy session showed no reliable active-chaos win (kept because safe). Active chaos remains allocation-dominated.
+
+### M3 — Sleeping-static fast path (DONE)
+- Commit: `564dd83` `physics(perf): fast-path stable sleeping static contacts`
+- Skips narrowphase for stable sleeping-dynamic vs static (non-kinematic) contacts when no awake-dynamic wake will occur and gravity unchanged; preserves cached contact + onStay continuity.
+- Wakes sleeping dynamics on gravity change.
+- Bench (same session): sleeping 50 mean 0.443 -> 0.255 ms, total phase 0.435 -> 0.247 ms; sleeping 150 mean 1.122 -> 0.548 ms, total 1.118 -> 0.542 ms (narrowphase 0.522 -> 0.107, solver 0.041 -> 0.004, events 0.261 -> 0.055). 100% sleeping preserved.
+
+### M4 — Box-box warm-start fallback (MODEST/KEPT)
+- Commit: `ee59ad9` `physics(solver): add nearest-position warm-start fallback`
+- Added nearest-position fallback (4cm) when featureId match fails; cache now stores contact point positions.
+- 5-box stack (warmStart=true): 100-600 before (stash baseline) cacheHit 0.9996 featureHit 0.9079 refFaceFlips 432 contactCountFlips 9 featureSetFlips 509 sleeping 0/5 maxDrift 0.02540 maxV 0.02461 maxAngVel 0.01495. After 100-600: cacheHit 0.9992 featureHit 0.9063 refFaceFlips 498 contactCountFlips 14 featureSetFlips 535 sleeping 1/5 maxDrift 0.02139 maxV 0.01881 maxAngVel 0.01510. After 100-1200: featureSetFlips 1291 sleeping 0/5 maxDrift 0.02069 maxV 0.02428 maxAngVel 0.04937.
+- Verdict: modest improvement, not a full fix. Full 5-box sleep still unresolved (feature/ref-face churn). No threshold hacks.
+
+### M5 — CCD/constraint hardening (DONE)
+- Commit: `ed303b8` `physics(hardening): add afterSolve hook and multi-sweep ccd`
+- Added `stepWorld3D` optional `afterSolve(world, dt)` hook (composable post-contact pass).
+- CCD: bounded multi-sweep (max 3) for dynamic spheres vs static planes/boxes; prevents post-bounce remaining-dt tunneling through a second thin wall.
+- Tests added: CCD two-wall corner multi-sweep; hinge impact with afterSolve pass (bounded, not worse than without).
+- Capsule CCD not added (kept sphere-only, documented).
+
+### M6 — Scenarios + freeze (DONE)
+- Added `tests/physics-lab-3d-scenarios.test.mjs` (4 Mul-Yon-shaped scenarios): interior room (12 props sleep + drop wakes + raycast pick), curb traversal (capsule across 0.168m curb), shop door hinge struck by prop (clamped/bounded), CCD ball vs thin storefront glass bounce + impact-speed event.
+- Added `FREEZE_CHECKLIST.md`; updated `INTEGRATION_NOTES.md`.
+
+## Final verification (Round 6)
+- `node --check` on all modified JS files: PASS
+- `node --test tests/physics-lab*.test.mjs`: 76 pass, 0 fail
+- `node --test tests/*.test.mjs`: 172 pass, 0 fail
+- `git diff --check`: clean
+- Freeze recommendation: freeze standalone lab; next step is Mul-Yon opt-in adapter only.
