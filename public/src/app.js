@@ -1682,6 +1682,8 @@ function openStorefrontCard(sign) {
     list.append(empty);
   }
   document.querySelector("#storefront-footer").textContent = card.footer;
+  keys.clear();
+  dragging = false;
   storefrontReturnFocus = document.activeElement;
   storefrontPanel.hidden = false;
   storefrontClose.focus();
@@ -1710,6 +1712,8 @@ const companionUI = createCompanionUI({
 
 function openNewspaper() {
   if (companionUI.isOpen()) companionUI.close();
+  keys.clear();
+  dragging = false;
   const paper = world.newspaper;
   recordJournalEntry("newspaper", "newspaper", paper.masthead, paper.headline);
   document.querySelector("#paper-date").textContent = paper.date;
