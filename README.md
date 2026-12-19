@@ -1160,7 +1160,7 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-The Rolling 10-Phase Backlog **660–669 is complete** on `overnight/652-659`. No Track A phase remains queued: the next session should audit the completed branch (full `node --test tests/*.test.mjs` plus a browser smoke pass), then replenish the Rolling 10-Phase Backlog with phases 670–679 in `QUEUE.md` / this section / `STATUS.json` (a Heavy/Architect-tier responsibility per `AGENTS.md` §5).
+The Rolling 10-Phase Backlog **660–669 is complete** on `overnight/652-659`, and the QA/visual/hardening audit of phases 652–669 is recorded in [`AUDIT_660_669.md`](./AUDIT_660_669.md). The branch is ready for human review and merge into `master`; **Phase 670 has not been started**. The next Heavy/Architect session should replenish the Rolling 10-Phase Backlog with phases 670–679 in `QUEUE.md` / this section / `STATUS.json` (per `AGENTS.md` §5).
 
 ### Rolling 10-Phase Backlog (Phases 660–669)
 
