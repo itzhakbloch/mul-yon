@@ -155,6 +155,7 @@ export function createWorld3D(options = {}) {
     _contactCacheNext: new Map(),
     _prevCollisionPairsScratch: new Map(),
     _eventsScratch: { onEnter: [], onStay: [], onExit: [] },
+    _lastGravity: null,
   };
 }
 
@@ -473,6 +474,16 @@ export function stepWorld3D(world, dt, options = {}) {
   // Optional constraint hook (e.g. constraints3d.stepConstraints3D). Kept explicit/composable.
   if (typeof options.beforeSolve === 'function') options.beforeSolve(world, dt);
 
+  // Detect gravity change (wake sleeping dynamics so they respond; disable resting fast path this tick).
+  const lg = world._lastGravity;
+  const gravityChanged = !lg || lg.x !== gravity.x || lg.y !== gravity.y || lg.z !== gravity.z;
+  if (gravityChanged) {
+    world._lastGravity = { x: gravity.x, y: gravity.y, z: gravity.z };
+    for (const body of world.bodies.values()) {
+      if (body.isSleeping && !body.isStatic && !body.isKinematic) { body.isSleeping = false; body.sleepTimer = 0; }
+    }
+  }
+
   // Broadphase (incremental: static bodies synced at add time; dynamic synced when awake/moved)
   const tBp0 = nowFn ? nowFn() : 0;
   const planes = [];
@@ -506,13 +517,38 @@ export function stepWorld3D(world, dt, options = {}) {
   // Narrowphase + build solver contacts
   const tNp0 = nowFn ? nowFn() : 0;
   const manifolds = [];
-  const newCache = new Map();
+  const carriedPairs = []; // sleeping-vs-static stable contacts preserved without narrowphase
+  // Pre-scan: sleeping dynamics that will be woken by an awake dynamic contact this tick must not be fast-pathed.
+  const wokenByContact = new Set();
+  for (const [idA, idB] of pairs) {
+    const a = world.bodies.get(idA); const b = world.bodies.get(idB);
+    if (!a || !b) continue;
+    const aDyn = !a.isStatic && !a.isKinematic;
+    const bDyn = !b.isStatic && !b.isKinematic;
+    if (aDyn && a.isSleeping && bDyn && !b.isSleeping) wokenByContact.add(a.id);
+    if (bDyn && b.isSleeping && aDyn && !a.isSleeping) wokenByContact.add(b.id);
+  }
   for (const [idA, idB] of pairs) {
     const a = world.bodies.get(idA);
     const b = world.bodies.get(idB);
     if (!a || !b) continue;
     if (a.isStatic && b.isStatic) continue;
     if (a.isSleeping && b.isSleeping) continue;
+    // Fast path: sleeping dynamic resting against a static (non-kinematic) body.
+    // Skip narrowphase/solver but preserve cached contact + onStay continuity.
+    // Do NOT fast-path if the sleeping body will be woken by another contact this tick.
+    const aRestingOnStatic = !gravityChanged && a.isSleeping && !a.isKinematic && b.isStatic && !b.isKinematic && !wokenByContact.has(a.id);
+    const bRestingOnStatic = !gravityChanged && b.isSleeping && !b.isKinematic && a.isStatic && !a.isKinematic && !wokenByContact.has(b.id);
+    if (aRestingOnStatic || bRestingOnStatic) {
+      const key = pairKey(a.id, b.id);
+      const prevPair = world.prevCollisionPairs.get(key);
+      const prevCache = world.contactCache.get(key);
+      if (prevPair && prevCache) {
+        carriedPairs.push({ key, prevPair, prevCache });
+        continue;
+      }
+      // No prior stable contact: fall through to establish contact normally.
+    }
     const m = detectContact(a, b);
     if (!m.touching || m.points.length === 0) continue;
     const key = pairKey(a.id, b.id);
@@ -723,6 +759,11 @@ export function stepWorld3D(world, dt, options = {}) {
     const prev = world.prevCollisionPairs.get(m.key);
     const peak = prev ? Math.max(prev.impactSpeed || 0, impactSpeed) : impactSpeed;
     nextPairs.set(m.key, { bodyA: m.a.id, bodyB: m.b.id, impactSpeed: peak });
+  }
+  // Preserve stable sleeping-vs-static contacts (no narrowphase/solver work this tick).
+  for (const c of carriedPairs) {
+    nextCache.set(c.key, c.prevCache);
+    nextPairs.set(c.key, c.prevPair);
   }
   const onEnter = [];
   const onStay = [];
