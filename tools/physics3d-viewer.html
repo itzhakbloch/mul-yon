@@ -229,7 +229,7 @@
         else if (body.shape.kind === 'capsule') drawCapsule(body, color);
       }
 
-      if (preset === 'curb' && lastRayHit) {
+      if (preset === 'curb' && lastRayHit && lastRayHit.hit) {
         drawPoint(lastRayHit.point, '#ff5', 4);
         line3(lastRayHit.point, vec3Add(lastRayHit.point, vec3Scale(lastRayHit.normal, 0.5)), '#ff5', 2);
       }
@@ -315,7 +315,7 @@
         lines.push(['Capsule vel.y', cap ? cap.velocity.y.toFixed(3) : '-']);
         lines.push(['Curb top (0.168m)', 'y=0.168']);
         lines.push(['Ray hit', lastRayHit ? `yes (${lastRayHit.bodyId})` : 'no', lastRayHit ? 'ok':'warn']);
-        if (lastRayHit) {
+        if (lastRayHit && lastRayHit.hit) {
           lines.push(['Hit distance', lastRayHit.distance.toFixed(3)+' m']);
           lines.push(['Hit normal', `${lastRayHit.normal.x.toFixed(2)}, ${lastRayHit.normal.y.toFixed(2)}, ${lastRayHit.normal.z.toFixed(2)}`]);
           lines.push(['Hit point', `${lastRayHit.point.x.toFixed(3)}, ${lastRayHit.point.y.toFixed(3)}, ${lastRayHit.point.z.toFixed(3)}`]);
@@ -416,8 +416,8 @@
       drawWorld();
       if (preset === 'curb' && world && world._rayOrigin) {
         const o = world._rayOrigin;
-        const end = lastRayHit ? lastRayHit.point : {x:o.x+3, y:o.y, z:o.z};
-        line3(o, end, lastRayHit ? '#ffe06a' : '#6a6a6a', 2);
+        const end = (lastRayHit && lastRayHit.hit) ? lastRayHit.point : {x:o.x+3, y:o.y, z:o.z};
+        line3(o, end, (lastRayHit && lastRayHit.hit) ? '#ffe06a' : '#6a6a6a', 2);
         drawPoint(o, '#ffe06a', 3);
       }
       updateHud();
@@ -483,6 +483,18 @@
     preset = presetEl.value;
     resetWorld();
     requestAnimationFrame(frame);
+
+    // Debug hook for manual/CDP smoke checks (no production dependency).
+    window.__physicsViewer = {
+      get world() { return world; },
+      get preset() { return preset; },
+      get tick() { return tick; },
+      doStep,
+      drawWorld,
+      updateHud,
+      resetWorld,
+      setPreset(v) { presetEl.value = v; preset = v; resetWorld(); },
+    };
   </script>
 </body>
 </html>
