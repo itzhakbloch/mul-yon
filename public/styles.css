@@ -325,6 +325,8 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
   .menu-button { left: max(20px, env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 52px); }
   .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 240px); }
   .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 292px); }
+  .arcade-dpad { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); }
+  .arcade-actions button, .arcade-close { min-height: 44px; }
 }
 @media (pointer: coarse) and (max-height: 520px) {
   .touch-stick { bottom: calc(env(safe-area-inset-bottom) + 64px); width: 104px; height: 104px; }
@@ -334,8 +336,13 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 }
 
 @media (max-width: 620px) {
-  .topbar { height: 66px; padding: 0 20px; }
-  .world-label { left: 53%; max-width: 36vw; }
+  .topbar { height: auto; min-height: 66px; padding: 9px 16px 7px; flex-wrap: wrap; row-gap: 2px; }
+  .brand { font-size: 12px; letter-spacing: .14em; }
+  .world-label { position: static; order: 3; width: 100%; max-width: none; transform: none; text-align: left; gap: 0; }
+  .world-label .eyebrow { display: none; }
+  .world-label strong { font-size: 11px; }
+  .time-display { margin-left: auto; }
+  .connection { margin-left: 12px; }
   .welcome-card { left: 8vw; width: 84vw; }
   .welcome-card h1 { font-size: clamp(46px, 13vw, 68px); }
   .interaction-prompt { bottom: 106px; max-width: calc(100vw - 40px); }

@@ -7,6 +7,7 @@ import {
   DRAIN_GRATE_TOP,
   MANHOLE_TOP,
   SIDEWALK_TOP,
+  clampLabelScreenX,
   getPersonAnatomy,
   getPersonCigarettePose,
   getPersonCigaretteTip,
@@ -462,4 +463,11 @@ test("street micro-details stay on the asphalt clear of cars, crosswalks, and do
   }
   assert.notDeepEqual(worlds[0].data.streetIdentity, worlds[1].data.streetIdentity, "neighborhoods must read differently");
   assert.notEqual(worlds[0].data.streetIdentity.awningAccent.join(","), worlds[1].data.streetIdentity.awningAccent.join(","));
+});
+test("projected world labels clamp fully inside the viewport", () => {
+  assert.equal(clampLabelScreenX(10, 100, 390), 54, "left edge keeps half the label plus a margin");
+  assert.equal(clampLabelScreenX(380, 100, 390), 336, "right edge keeps the label inside");
+  assert.equal(clampLabelScreenX(195, 100, 390), 195, "centered labels are untouched");
+  assert.equal(clampLabelScreenX(100, 145, 1280), 100, "wide viewports leave labels alone");
+  assert.equal(clampLabelScreenX(10, 400, 390), 204, "a label wider than the viewport stays centered");
 });

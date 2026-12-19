@@ -495,8 +495,14 @@ function packGeometry(vertices, colors, normals, animationData = []) {
   return packed;
 }
 
-function addBuildingLabel(building, homes) {
-  const direction = building.side === "left" ? 1 : -1;
+// Keep a projected world label fully inside the viewport on narrow screens.
+export function clampLabelScreenX(screenX, labelWidth, viewportWidth, margin = 4) {
+  const half = labelWidth / 2;
+  const maximum = Math.max(half + margin, viewportWidth - half - margin);
+  return Math.min(maximum, Math.max(half + margin, screenX));
+}
+
+function addBuildingLabel(building, homes) {  const direction = building.side === "left" ? 1 : -1;
   const facadeX = building.position[0] + direction * building.size[0] / 2;
   const home = homes.find(candidate => candidate.buildingId === building.id);
   if (home) {
@@ -2354,6 +2360,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         screenX,
         screenY,
         fontSize,
+        width,
+        height,
         bounds: { left: screenX - width / 2, right: screenX + width / 2, top: screenY - height / 2, bottom: screenY + height / 2 }
       });
     }
@@ -2369,7 +2377,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         candidate.bounds.bottom + 8 > other.bounds.top
       );
       if (overlaps) continue;
-      const { label, screenX, screenY, fontSize } = candidate;
+      const { label, screenY, fontSize, width } = candidate;
+      // Keep the label fully on screen on narrow viewports.
+      const screenX = clampLabelScreenX(candidate.screenX, width, canvas.clientWidth);
       label.element.hidden = false;
       label.element.style.left = `${screenX}px`;
       label.element.style.top = `${screenY}px`;
