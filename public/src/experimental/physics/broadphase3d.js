@@ -171,14 +171,21 @@ export function querySphere(bp, center, radius, options = {}) {
   return out;
 }
 
-export function generatePairs3D(bp, options = {}) {
+function _pairSort(a, b) {
+  return (a[0] > b[0] ? 1 : a[0] < b[0] ? -1 : (a[1] > b[1] ? 1 : a[1] < b[1] ? -1 : 0));
+}
+
+export function generatePairs3DInto(bp, out, seen, options = {}) {
   if (!bp || !(bp.cells instanceof Map)) throw new TypeError('bp must be a broadphase');
   const includeStaticStatic = options.includeStaticStatic ?? false;
   const includeSleepingPairs = options.includeSleepingPairs ?? false;
   const layerMask = options.layerMask ?? 0xffff;
   assertLayerBits(layerMask, 'layerMask');
-  const seen = new Set();
-  const out = [];
+  out.length = 0;
+  seen.clear();
+  // Reusable tuple pool on bp to avoid per-pair [lo,hi] allocation.
+  const pool = (bp._pairTuplePool ??= []);
+  let poolIdx = 0;
   for (const bucket of bp.cells.values()) {
     for (let i = 0; i < bucket.length; i++) {
       const idA = bucket[i];
@@ -198,12 +205,19 @@ export function generatePairs3D(bp, options = {}) {
         if (!includeSleepingPairs && a.isSleeping && b.isSleeping) continue;
         const ab = a.bounds, bb = b.bounds;
         if (ab.maxX < bb.minX || ab.minX > bb.maxX || ab.maxY < bb.minY || ab.minY > bb.maxY || ab.maxZ < bb.minZ || ab.minZ > bb.maxZ) continue;
-        out.push([lo, hi]);
+        let tuple = pool[poolIdx];
+        if (tuple) { tuple[0] = lo; tuple[1] = hi; } else { tuple = [lo, hi]; pool[poolIdx] = tuple; }
+        poolIdx++;
+        out.push(tuple);
       }
     }
   }
-  out.sort((p, q) => (p[0] > q[0] ? 1 : p[0] < q[0] ? -1 : (p[1] > q[1] ? 1 : p[1] < q[1] ? -1 : 0)));
+  out.sort(_pairSort);
   return out;
+}
+
+export function generatePairs3D(bp, options = {}) {
+  return generatePairs3DInto(bp, [], new Set(), options);
 }
 
 export function bruteForcePairs3D(entries, options = {}) {

@@ -14,7 +14,7 @@ import {
   mat3Scale, mat3Identity, inertiaBox, inertiaSphere, inertiaCapsuleY, invertInertiaMat3, worldInverseInertia,
   VEC3_ZERO,
 } from './math3d.js';
-import { createBroadphase3D, upsertBroadphaseEntry, removeBroadphaseEntry, generatePairs3D, clearBroadphase } from './broadphase3d.js';
+import { createBroadphase3D, upsertBroadphaseEntry, removeBroadphaseEntry, generatePairs3D, generatePairs3DInto, clearBroadphase } from './broadphase3d.js';
 import { collideSphereSphere, collideSpherePlane, collideSphereBox, collideBoxPlane, collideBoxBox, collideCapsulePlane, collideCapsuleSphere, collideCapsuleBox, collideCapsuleCapsule } from './narrowphase.js';
 
 const DEFAULT_GRAVITY = -9.81;
@@ -149,6 +149,12 @@ export function createWorld3D(options = {}) {
     prevCollisionPairs: new Map(), // pairKey -> {bodyA,bodyB,impactSpeed}
     lastEvents: { onEnter: [], onStay: [], onExit: [] },
     time: 0,
+    // Scratch buffers reused across steps (never exposed to callers).
+    _pairScratch: [],
+    _pairSeen: new Set(),
+    _contactCacheNext: new Map(),
+    _prevCollisionPairsScratch: new Map(),
+    _eventsScratch: { onEnter: [], onStay: [], onExit: [] },
   };
 }
 
@@ -475,7 +481,9 @@ export function stepWorld3D(world, dt, options = {}) {
     if (!body.isStatic && !body.isSleeping) syncBroadphase(world, body);
     else if (!world.broadphase.entries.has(body.id)) syncBroadphase(world, body);
   }
-  const pairs = generatePairs3D(world.broadphase, { includeStaticStatic: false, includeSleepingPairs: false });
+  const pairs = world._pairScratch || (world._pairScratch = []);
+  const pairSeen = world._pairSeen || (world._pairSeen = new Set());
+  generatePairs3DInto(world.broadphase, pairs, pairSeen, { includeStaticStatic: false, includeSleepingPairs: false });
   // Add plane-vs-body pairs explicitly.
   for (const plane of planes) {
     for (const body of world.bodies.values()) {
@@ -483,10 +491,16 @@ export function stepWorld3D(world, dt, options = {}) {
       if (body.shape.kind === 'plane') continue;
       if (plane.isStatic && body.isStatic) continue;
       if (plane.isSleeping && body.isSleeping) continue;
-      pairs.push(plane.id < body.id ? [plane.id, body.id] : [body.id, plane.id]);
+      const lo = plane.id < body.id ? plane.id : body.id;
+      const hi = plane.id < body.id ? body.id : plane.id;
+      // Reuse tuple objects from broadphase pool tail to reduce churn.
+      const pool = (world.broadphase._pairTuplePool ??= []);
+      let tuple = pool[pairs.length];
+      if (tuple) { tuple[0] = lo; tuple[1] = hi; } else { tuple = [lo, hi]; pool[pairs.length] = tuple; }
+      pairs.push(tuple);
     }
   }
-  pairs.sort((p, q) => (p[0] > q[0] ? 1 : p[0] < q[0] ? -1 : (p[1] > q[1] ? 1 : p[1] < q[1] ? -1 : 0)));
+  if (planes.length > 0) pairs.sort((p, q) => (p[0] > q[0] ? 1 : p[0] < q[0] ? -1 : (p[1] > q[1] ? 1 : p[1] < q[1] ? -1 : 0)));
   if (prof) prof.broadphase += nowFn() - tBp0;
 
   // Narrowphase + build solver contacts
@@ -689,10 +703,12 @@ export function stepWorld3D(world, dt, options = {}) {
   if (prof) prof.solver += nowFn() - tSol0;
   // Save cache
   const tEv0 = nowFn ? nowFn() : 0;
-  world.contactCache.clear();
-  const nextPairs = new Map();
+  const nextCache = world._contactCacheNext || (world._contactCacheNext = new Map());
+  nextCache.clear();
+  const nextPairs = world._prevCollisionPairsScratch || (world._prevCollisionPairsScratch = new Map());
+  nextPairs.clear();
   for (const m of manifolds) {
-    newCache.set(m.key, { points: m.points.map((p) => ({ featureId: p.featureId, nImpulse: p.nImpulse, tImpulse1: p.tImpulse1, tImpulse2: p.tImpulse2 })) });
+    nextCache.set(m.key, { points: m.points.map((p) => ({ featureId: p.featureId, nImpulse: p.nImpulse, tImpulse1: p.tImpulse1, tImpulse2: p.tImpulse2 })) });
     // compute impact speed (max closing speed along normal)
     let impactSpeed = 0;
     for (const p of m.points) {
@@ -718,9 +734,12 @@ export function stepWorld3D(world, dt, options = {}) {
   for (const [key, info] of world.prevCollisionPairs.entries()) {
     if (!nextPairs.has(key)) onExit.push({ key, bodyA: info.bodyA, bodyB: info.bodyB, impactSpeed: info.impactSpeed });
   }
+  // Swap maps to avoid per-step allocations while keeping returned/stored objects stable.
+  world._prevCollisionPairsScratch = world.prevCollisionPairs;
   world.prevCollisionPairs = nextPairs;
   world.lastEvents = { onEnter, onStay, onExit };
-  world.contactCache = newCache;
+  world._contactCacheNext = world.contactCache;
+  world.contactCache = nextCache;
   world.time += dt;
   if (prof) { prof.events += nowFn() - tEv0; prof.total += nowFn() - tTotal; }
   return { dt, time: world.time, bodies: world.bodies.size, contacts: manifolds.length, events: world.lastEvents, profile: prof };
