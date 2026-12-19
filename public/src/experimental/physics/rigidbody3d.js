@@ -556,7 +556,23 @@ export function stepWorld3D(world, dt, options = {}) {
     const points = m.points.map((p, i) => {
       const featureId = p.featureId ?? String(i);
       let warm = null;
-      if (prev && prev.points) warm = prev.points.find((pp) => pp.featureId === featureId) || prev.points[i] || null;
+      if (prev && prev.points) {
+        warm = prev.points.find((pp) => pp.featureId === featureId) || null;
+        if (!warm) {
+          // Nearest-position fallback for stable warm-start when box-box featureIds churn.
+          let bestD2 = 0.04 * 0.04; // 4cm
+          for (let j = 0; j < prev.points.length; j++) {
+            const pp = prev.points[j];
+            if (!pp.position) continue;
+            const dx = pp.position.x - p.position.x;
+            const dy = pp.position.y - p.position.y;
+            const dz = pp.position.z - p.position.z;
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < bestD2) { bestD2 = d2; warm = pp; }
+          }
+        }
+        if (!warm) warm = prev.points[i] || null;
+      }
       return {
         position: p.position,
         penetration: p.penetration,
@@ -744,7 +760,7 @@ export function stepWorld3D(world, dt, options = {}) {
   const nextPairs = world._prevCollisionPairsScratch || (world._prevCollisionPairsScratch = new Map());
   nextPairs.clear();
   for (const m of manifolds) {
-    nextCache.set(m.key, { points: m.points.map((p) => ({ featureId: p.featureId, nImpulse: p.nImpulse, tImpulse1: p.tImpulse1, tImpulse2: p.tImpulse2 })) });
+    nextCache.set(m.key, { points: m.points.map((p) => ({ featureId: p.featureId, nImpulse: p.nImpulse, tImpulse1: p.tImpulse1, tImpulse2: p.tImpulse2, position: { x: p.position.x, y: p.position.y, z: p.position.z } })) });
     // compute impact speed (max closing speed along normal)
     let impactSpeed = 0;
     for (const p of m.points) {
