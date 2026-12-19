@@ -82,3 +82,19 @@ test('CCD default-off does not change normal resting prop behavior', () => {
   assert.ok(ball.position.y >= 0.45 && ball.position.y <= 0.7, `y=${ball.position.y}`);
   assert.ok(Math.abs(ball.velocity.y) < 0.1, `vy=${ball.velocity.y}`);
 });
+
+test('CCD sphere bounces off two thin walls at a corner without tunneling (multi-sweep)', () => {
+  const world = createWorld3D({ gravity: { x: 0, y: 0, z: 0 } });
+  // Two thin walls forming an L/corner.
+  addBody3D(world, { id: 'w1', type: 'static', shape: { kind: 'box', halfX: 0.025, halfY: 1, halfZ: 1 }, position: { x: 0.5, y: 0, z: 0 } });
+  addBody3D(world, { id: 'w2', type: 'static', shape: { kind: 'box', halfX: 1, halfY: 1, halfZ: 0.025 }, position: { x: 0, y: 0, z: 0.5 } });
+  addBody3D(world, { id: 'ball', type: 'dynamic', shape: { kind: 'sphere', radius: 0.05 }, position: { x: 0, y: 0, z: 0.2 }, velocity: { x: 100, y: 0, z: 60 }, mass: 1, ccd: true, restitution: 1, friction: 0 });
+  stepWorld3D(world, 1 / 60);
+  const b = getBody3D(world, 'ball');
+  // Should not tunnel through either wall.
+  assert.ok(b.position.x < 0.5 - 0.025 - 0.04, `tunneled/passed wall1 x=${b.position.x}`);
+  assert.ok(b.position.z < 0.5 - 0.025 - 0.04, `tunneled/passed wall2 z=${b.position.z}`);
+  // Should have bounced back.
+  assert.ok(b.velocity.x < 0, `expected bounce in x, vx=${b.velocity.x}`);
+  assert.ok(b.velocity.z < 0, `expected bounce in z, vz=${b.velocity.z}`);
+});

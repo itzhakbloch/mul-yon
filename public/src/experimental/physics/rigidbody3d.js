@@ -411,17 +411,17 @@ function sweptSphereStaticBox(center, disp, radius, boxBody) {
   return { t: tmin, normal: worldN };
 }
 
-function applyCCD3D(world, body, dt) {
+function applyCCD3DSweep(world, body, dt) {
   // Opt-in CCD for dynamic spheres against static planes and static boxes.
-  if (!body.ccd || body.isStatic || body.isKinematic) return;
-  if (body.shape.kind !== 'sphere') return; // spheres first (documented scope)
+  // Returns hit fraction t in [0,1] if a hit was resolved, else null.
+  if (!body.ccd || body.isStatic || body.isKinematic) return null;
+  if (body.shape.kind !== 'sphere') return null; // spheres first (documented scope)
   const radius = body.shape.radius;
   const disp = vec3Scale(body.velocity, dt);
   const dispLen = vec3Len(disp);
-  if (dispLen <= 1e-9) return;
+  if (dispLen <= 1e-9) return null;
 
   let best = null; // { t, normal }
-  // Planes
   for (const other of world.bodies.values()) {
     if (other.id === body.id) continue;
     if (!other.isStatic) continue;
@@ -433,7 +433,7 @@ function applyCCD3D(world, body, dt) {
       if (hit && (!best || hit.t < best.t)) best = hit;
     }
   }
-  if (!best) return;
+  if (!best) return null;
 
   const slop = 1e-4;
   const tHit = Math.max(0, best.t - slop / Math.max(dispLen, 1e-9));
@@ -446,8 +446,7 @@ function applyCCD3D(world, body, dt) {
     const vTangent = vec3Sub(body.velocity, vNormal);
     body.velocity = vec3Add(vTangent, vec3Scale(best.normal, -vn * restitution));
   }
-  // Mark that we already consumed the displacement partially; store remaining factor.
-  body._ccdConsumedT = tHit;
+  return tHit;
 }
 
 export function stepWorld3D(world, dt, options = {}) {
@@ -706,20 +705,26 @@ export function stepWorld3D(world, dt, options = {}) {
     }
     let ccdHit = false;
     if (body.ccd && body.shape.kind === 'sphere') {
-      const before = { x: body.position.x, y: body.position.y, z: body.position.z };
-      const disp = vec3Scale(body.velocity, dt);
-      const dispLen = vec3Len(disp);
-      // Perform CCD sweep; applyCCD3D mutates position/velocity on hit.
-      const prevVx = body.velocity.x, prevVy = body.velocity.y, prevVz = body.velocity.z;
-      applyCCD3D(world, body, dt);
-      if (body._ccdConsumedT != null) {
-        ccdHit = true;
-        const tHit = body._ccdConsumedT;
-        delete body._ccdConsumedT;
-        // Integrate remaining time with post-impact velocity.
-        const rem = Math.max(0, 1 - tHit) * dt;
-        if (rem > 1e-9) body.position = vec3Add(body.position, vec3Scale(body.velocity, rem));
+      let remaining = dt;
+      let didSweep = false;
+      for (let sweep = 0; sweep < 3 && remaining > 1e-9; sweep++) {
+        const hitT = applyCCD3DSweep(world, body, remaining);
+        if (hitT == null) {
+          if (sweep === 0) { didSweep = false; break; } // no hit at all -> normal integration
+          body.position = vec3Add(body.position, vec3Scale(body.velocity, remaining));
+          remaining = 0;
+          didSweep = true;
+          break;
+        }
+        didSweep = true;
+        remaining = remaining * (1 - Math.max(0, Math.min(1, hitT)));
+        if (vec3LenSq(body.velocity) <= 1e-12) { remaining = 0; break; }
       }
+      if (didSweep && remaining > 1e-9) {
+        // Sweeps exhausted; advance remaining without further CCD to avoid infinite loop.
+        body.position = vec3Add(body.position, vec3Scale(body.velocity, remaining));
+      }
+      ccdHit = didSweep;
     }
     if (!ccdHit) {
       body.position = vec3Add(body.position, vec3Scale(body.velocity, dt));
@@ -753,6 +758,16 @@ export function stepWorld3D(world, dt, options = {}) {
   }
 
   if (prof) prof.solver += nowFn() - tSol0;
+
+  // Optional post-solve constraint pass (e.g. limit projection after contact impulses).
+  if (typeof options.afterSolve === 'function') {
+    options.afterSolve(world, dt);
+    for (const body of world.bodies.values()) {
+      if (body.shape.kind === 'plane') continue;
+      if (!body.isStatic && !body.isSleeping) syncBroadphase(world, body);
+    }
+  }
+
   // Save cache
   const tEv0 = nowFn ? nowFn() : 0;
   const nextCache = world._contactCacheNext || (world._contactCacheNext = new Map());

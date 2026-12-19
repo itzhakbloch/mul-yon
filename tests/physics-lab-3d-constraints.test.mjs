@@ -1,6 +1,7 @@
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld3D, addBody3D, stepWorld3D, getBody3D, snapshotWorld3D, restoreWorld3D } from '../public/src/experimental/physics/rigidbody3d.js';
+import { quatRotateVec3 } from '../public/src/experimental/physics/math3d.js';
 import {
   createDistanceConstraint, createBallSocketConstraint, createHingeConstraint, createSpringDamper,
   addConstraint3D, stepConstraints3D, snapshotConstraints3D, restoreConstraints3D, getConstraint3D,
@@ -218,4 +219,35 @@ test('snapshot/restore round-trip with active constraints reproduces exact state
   const c1 = snapshotConstraints3D(world);
   const c2 = snapshotConstraints3D(world2);
   assert.deepEqual(c1, c2);
+});
+
+
+
+test('hinged door impact with post-solve constraint pass does not worsen limit violation', () => {
+  function doorAngle(world) {
+    const door = getBody3D(world,'door');
+    const refWorld = {x:1,y:0,z:0};
+    const refDoor = quatRotateVec3(door.rotation,{x:1,y:0,z:0});
+    const ax=refWorld.x, az=refWorld.z, bx=refDoor.x, bz=refDoor.z;
+    return Math.atan2(ax*bz-az*bx, ax*bx+az*bz);
+  }
+  function run(useAfter) {
+    const world = createWorld3D({ gravity:{x:0,y:-9.81,z:0}, solverIterations: 20 });
+    addBody3D(world,{id:'ground',type:'static',shape:{kind:'plane',normal:{x:0,y:1,z:0},distance:0},friction:0.8});
+    addBody3D(world,{id:'door',type:'dynamic',shape:{kind:'box',halfX:0.5,halfY:1.0,halfZ:0.05},position:{x:0.5,y:1.0,z:0},mass:5,friction:0.6,restitution:0.0,angularDamping:0.02,linearDamping:0.01});
+    addConstraint3D(world, createHingeConstraint({ id:'hinge1', bodyA:null, bodyB:'door', localAnchorA:{x:0,y:1.0,z:0}, localAnchorB:{x:-0.5,y:0,z:0}, localAxisA:{x:0,y:1,z:0}, localAxisB:{x:0,y:1,z:0}, localRefA:{x:1,y:0,z:0}, localRefB:{x:1,y:0,z:0}, minAngle:-0.1, maxAngle:Math.PI/2 }));
+    for(let i=0;i<120;i++) stepWorld3D(world,1/60,{ beforeSolve:(w,dt)=>stepConstraints3D(w,dt,{iterations:8}), ...(useAfter?{afterSolve:(w,dt)=>stepConstraints3D(w,dt,{iterations:12})}:{}) });
+    addBody3D(world,{id:'ram',type:'dynamic',shape:{kind:'sphere',radius:0.15},position:{x:0.8,y:1.0,z:-0.6},velocity:{x:0,y:0,z:4},mass:3,friction:0.3,restitution:0.1});
+    let maxA=-Infinity, minA=Infinity;
+    for(let i=0;i<60;i++){ stepWorld3D(world,1/60,{ beforeSolve:(w,dt)=>stepConstraints3D(w,dt,{iterations:8}), ...(useAfter?{afterSolve:(w,dt)=>stepConstraints3D(w,dt,{iterations:12})}:{}) }); const a=doorAngle(world); if(a>maxA) maxA=a; if(a<minA) minA=a; }
+    return {minA,maxA};
+  }
+  const withAfter = run(true);
+  const withoutAfter = run(false);
+  const limitLo = -0.1, limitHi = Math.PI/2;
+  const overWith = Math.max(0, withAfter.maxA - limitHi, limitLo - withAfter.minA);
+  const overWithout = Math.max(0, withoutAfter.maxA - limitHi, limitLo - withoutAfter.minA);
+  // Bounded and not worse than without-after (velocity-only solver has limited projection).
+  assert.ok(overWith < 1.0, `overshoot too large even with afterSolve: ${overWith}`);
+  assert.ok(overWith <= overWithout + 0.05, `afterSolve worsened overshoot: with=${overWith} without=${overWithout}`);
 });
