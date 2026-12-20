@@ -207,7 +207,7 @@ function createPersonMesh(THREE, person, disposables, shared = {}) {
     envMapIntensity: 0.2
   });
   const accentMat = new THREE.MeshStandardMaterial({
-    color: mutedRgb(person.shirt, 0x7a4a40, { saturation: 0.8, value: 0.66 }),
+    color: mutedRgb(person.shirt, 0x7a4a40, { saturation: 0.72, value: 0.76 }),
     roughness: 0.9,
     metalness: 0
   });
@@ -217,7 +217,7 @@ function createPersonMesh(THREE, person, disposables, shared = {}) {
     const leg = new THREE.Group();
     leg.position.set(side * 0.085, 0.86, 0);
     const trouser = new THREE.Mesh(
-      geometry("person-leg", () => new THREE.CylinderGeometry(0.052, 0.078, 0.78, 6)),
+      geometry("person-leg", () => new THREE.CylinderGeometry(0.078, 0.052, 0.78, 8)),
       pantsMat
     );
     trouser.position.y = -0.39;
@@ -233,17 +233,17 @@ function createPersonMesh(THREE, person, disposables, shared = {}) {
 
   function buildArm(side) {
     const arm = new THREE.Group();
-    arm.position.set(side * 0.215, 1.355, 0);
+    arm.position.set(side * 0.205, 1.35, 0);
     const sleeve = new THREE.Mesh(
-      geometry("person-arm", () => new THREE.CylinderGeometry(0.048, 0.072, 0.58, 6)),
+      geometry("person-arm", () => new THREE.CylinderGeometry(0.068, 0.046, 0.56, 8)),
       shirtMat
     );
-    sleeve.position.y = -0.29;
+    sleeve.position.y = -0.28;
     const hand = new THREE.Mesh(
       geometry("person-hand", () => new THREE.SphereGeometry(0.055, 8, 6)),
       skinMat
     );
-    hand.position.y = -0.62;
+    hand.position.y = -0.59;
     sleeve.castShadow = true;
     arm.add(sleeve, hand);
     arm.rotation.z = -side * 0.055;
@@ -259,15 +259,17 @@ function createPersonMesh(THREE, person, disposables, shared = {}) {
     geometry("person-torso", () => {
       const profile = [
         new THREE.Vector2(0.0, 0),
-        new THREE.Vector2(0.17, 0),
-        new THREE.Vector2(0.205, 0.09),
-        new THREE.Vector2(0.172, 0.2),
-        new THREE.Vector2(0.18, 0.34),
-        new THREE.Vector2(0.215, 0.5),
-        new THREE.Vector2(0.2, 0.54),
-        new THREE.Vector2(0.0, 0.55)
+        new THREE.Vector2(0.165, 0),
+        new THREE.Vector2(0.19, 0.08),
+        new THREE.Vector2(0.168, 0.22),
+        new THREE.Vector2(0.185, 0.36),
+        new THREE.Vector2(0.21, 0.47),
+        new THREE.Vector2(0.185, 0.52),
+        new THREE.Vector2(0.12, 0.555),
+        new THREE.Vector2(0.055, 0.57),
+        new THREE.Vector2(0.0, 0.575)
       ];
-      const geo = new THREE.LatheGeometry(profile, 8);
+      const geo = new THREE.LatheGeometry(profile, 12);
       geo.scale(1, 1, 0.62);
       return geo;
     }),
@@ -300,10 +302,15 @@ function createPersonMesh(THREE, person, disposables, shared = {}) {
   head.castShadow = true;
 
   const hair = new THREE.Mesh(
-    geometry("person-hair", () => new THREE.SphereGeometry(0.137, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.46)),
+    geometry("person-hair", () => {
+      const geo = new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+      geo.scale(1.01, 1.08, 1.0);
+      return geo;
+    }),
     hairMat
   );
-  hair.position.y = 1.565;
+  hair.position.set(0, 1.565, 0.012);
+  hair.rotation.x = 0.24;
 
   const collar = new THREE.Mesh(
     geometry("person-collar", () => new THREE.TorusGeometry(0.088, 0.018, 6, 10)),
@@ -317,11 +324,11 @@ function createPersonMesh(THREE, person, disposables, shared = {}) {
   // Lapels / scarf / apron / bag add silhouette contrast without extra colliders.
   for (const side of [-1, 1]) {
     const lapel = new THREE.Mesh(
-      geometry("person-lapel", () => new THREE.BoxGeometry(0.075, 0.2, 0.02)),
+      geometry("person-lapel", () => new THREE.BoxGeometry(0.042, 0.16, 0.012)),
       accentMat
     );
-    lapel.position.set(side * 0.055, 1.22, -0.118);
-    lapel.rotation.z = side * -0.28;
+    lapel.position.set(side * 0.045, 1.24, -0.114);
+    lapel.rotation.z = side * -0.22;
     group.add(lapel);
   }
   if (person.apron) {
@@ -407,6 +414,14 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
     opacity: 0.88,
     envMapIntensity: 0.3
   });
+  const paneGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x101820,
+    metalness: 0.05,
+    roughness: 0.22,
+    transparent: true,
+    opacity: 0.88,
+    envMapIntensity: 0.3
+  });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc9cdd0, metalness: 0.9, roughness: 0.2, envMapIntensity: 1.1 });
   const rimMat = new THREE.MeshStandardMaterial({ color: 0x8f9498, metalness: 0.85, roughness: 0.3, envMapIntensity: 0.9 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.72, metalness: 0.15 });
@@ -437,18 +452,26 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   box(1.92, 0.03, 4.0, chromeMat, [0, 0.92, 0], null, false);
 
   // Greenhouse: tinted glass core, painted roof, and A/B/C pillars.
-  box(1.6, 0.42, 1.72, glassMat, [0, 1.12, 0.18], null, false);
-  box(1.58, 0.07, 1.72, paintMat, [0, 1.35, 0.18]);
+  const cockpitHiddenMeshes = [];
+  const glassCore = box(1.6, 0.42, 1.72, glassMat, [0, 1.12, 0.18], null, false);
+  const roofMesh = box(1.58, 0.07, 1.72, paintMat, [0, 1.35, 0.18]);
+  cockpitHiddenMeshes.push(glassCore, roofMesh);
   for (const sx of [-1, 1]) {
-    box(0.05, 0.46, 0.07, paintMat, [sx * 0.81, 1.14, -0.75], [0.5, 0, 0]);
-    box(0.05, 0.44, 0.06, paintMat, [sx * 0.81, 1.13, 0.18]);
-    box(0.05, 0.44, 0.07, paintMat, [sx * 0.81, 1.14, 1.02], [-0.46, 0, 0]);
+    cockpitHiddenMeshes.push(
+      box(0.05, 0.46, 0.07, paintMat, [sx * 0.81, 1.14, -0.75], [0.5, 0, 0]),
+      box(0.05, 0.44, 0.06, paintMat, [sx * 0.81, 1.13, 0.18]),
+      box(0.05, 0.44, 0.07, paintMat, [sx * 0.81, 1.14, 1.02], [-0.46, 0, 0])
+    );
   }
-  box(1.42, 0.44, 0.035, glassMat, [0, 1.14, -0.82], [0.5, 0, 0], false);
-  box(1.4, 0.4, 0.035, glassMat, [0, 1.14, 1.1], [-0.46, 0, 0], false);
+  cockpitHiddenMeshes.push(
+    box(1.42, 0.44, 0.035, paneGlassMat, [0, 1.14, -0.82], [0.5, 0, 0], false),
+    box(1.4, 0.4, 0.035, paneGlassMat, [0, 1.14, 1.1], [-0.46, 0, 0], false)
+  );
   for (const sx of [-1, 1]) {
-    box(0.03, 0.32, 0.7, glassMat, [sx * 0.795, 1.14, -0.34], null, false);
-    box(0.03, 0.3, 0.65, glassMat, [sx * 0.795, 1.13, 0.62], null, false);
+    cockpitHiddenMeshes.push(
+      box(0.03, 0.32, 0.7, paneGlassMat, [sx * 0.795, 1.14, -0.34], null, false),
+      box(0.03, 0.3, 0.65, paneGlassMat, [sx * 0.795, 1.13, 0.62], null, false)
+    );
 
     // Door seams, chrome side trim, handles, and mirrors.
     box(0.015, 0.5, 0.02, darkMat, [sx * 0.956, 0.62, -0.5], null, false);
@@ -510,10 +533,32 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   }
 
   // First-person cockpit steering wheel
-  const steeringWheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 18), darkMat);
+  const steeringWheel = new THREE.Group();
   steeringWheel.position.set(-0.35, 0.98, -0.55);
   steeringWheel.rotation.x = 0.25;
+  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 18), darkMat);
+  const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.028, 10), darkMat);
+  wheelHub.rotation.x = Math.PI / 2;
+  const wheelSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.024, 0.02), darkMat);
+  const wheelMarker = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.028), chromeMat);
+  wheelMarker.position.set(0, 0.17, 0);
+  steeringWheel.add(wheelRim, wheelHub, wheelSpoke, wheelMarker);
   steeringWheel.visible = false;
+
+  function setCockpitView(inFirstPerson) {
+    for (const mesh of cockpitHiddenMeshes) {
+      mesh.visible = !inFirstPerson;
+    }
+    if (inFirstPerson) {
+      paneGlassMat.color.setHex(0x88b4c8);
+      paneGlassMat.opacity = 0.16;
+      paneGlassMat.depthWrite = false;
+    } else {
+      paneGlassMat.color.setHex(0x101820);
+      paneGlassMat.opacity = 0.88;
+      paneGlassMat.depthWrite = true;
+    }
+  }
 
   const headLightSpot = new THREE.SpotLight(0xffe4ad, 0, 28, Math.PI / 5, 0.45, 1.3);
   headLightSpot.position.set(0, 0.72, -2.1);
@@ -530,7 +575,19 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   }
 
   group.add(steeringWheel, headLightSpot, spotTarget);
-  return { group, wheels, steeringWheel, headMat, tailMat, headLightSpot, spotTarget, paintMat };
+  return {
+    group,
+    wheels,
+    steeringWheel,
+    glassCore,
+    paneGlassMat,
+    setCockpitView,
+    headMat,
+    tailMat,
+    headLightSpot,
+    spotTarget,
+    paintMat
+  };
 }
 
 function createVinylCrateMesh(THREE, woodTex) {
@@ -1539,7 +1596,16 @@ export function createBrooklynSceneAdapter({
 
   const SIDEWALK_Y = 0.18;
   const ROAD_Y = 0.02;
-  const streetSurfaceY = x => (Math.abs(x) >= roadHalf ? SIDEWALK_Y : ROAD_Y);
+  const streetSurfaceY = x => {
+    const dist = Math.abs(x);
+    const gutterEdge = roadHalf - 0.34;
+    const curbEdge = roadHalf - 0.16;
+    if (dist <= gutterEdge) return ROAD_Y;
+    if (dist >= curbEdge) return SIDEWALK_Y;
+    const t = (dist - gutterEdge) / (curbEdge - gutterEdge);
+    const eased = t * t * (3 - 2 * t);
+    return ROAD_Y + (SIDEWALK_Y - ROAD_Y) * eased;
+  };
   let instancedPropCount = 0;
 
   // Shared soft contact AO for every grounded prop, car, and pedestrian.
@@ -1954,6 +2020,7 @@ export function createBrooklynSceneAdapter({
       contactShadowGeometry: contactShadowGeo
     });
     heroRig.group.position.set(heroCarData.position[0], 0, heroCarData.position[2]);
+    heroRig.group.rotation.y = -(heroCarData.yaw || 0);
     exteriorGroup.add(heroRig.group);
     assetLoader.loadOptionalGltf("hero-sedan").then(gltfRoot => {
       if (!gltfRoot || disposed || !heroRig) return;
@@ -1996,6 +2063,7 @@ export function createBrooklynSceneAdapter({
   const patrolRigs = patrolPeople.map(p => {
     const rig = createPersonMesh(THREE, p, disposables, personShared);
     rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
+    rig.group.rotation.y = (p.yaw ?? 0) + Math.PI;
     exteriorGroup.add(rig.group);
     return rig;
   });
@@ -2249,7 +2317,7 @@ export function createBrooklynSceneAdapter({
         physics.rotateInspectProp(-lookY * 0.35, -lookX * 0.35);
       }
     } else if (lookX || lookY) {
-      yaw -= lookX * 0.0025;
+      yaw += lookX * 0.0025;
       pitch = clamp(pitch - lookY * 0.0025, -1.35, 1.35);
     }
 
@@ -2268,7 +2336,8 @@ export function createBrooklynSceneAdapter({
         eyePos = carRes.driverSeat;
         if (heroRig) {
           heroRig.group.position.set(carRes.x, 0, carRes.z);
-          heroRig.group.rotation.y = carRes.yaw;
+          heroRig.group.rotation.y = -carRes.yaw;
+          heroRig.setCockpitView(cameraMode === "first-person");
           heroRig.steeringWheel.visible = cameraMode === "first-person";
           heroRig.steeringWheel.rotation.z = -carRes.steerAngle;
           const wheelSpin = carRes.speed * dt * 2.8;
@@ -2278,6 +2347,7 @@ export function createBrooklynSceneAdapter({
       }
     } else {
       if (heroRig) {
+        heroRig.setCockpitView(false);
         heroRig.steeringWheel.visible = false;
         heroRig.headLightSpot.intensity = headlightsOn && nightAmount > 0.25 ? nightAmount * 14 : 0;
       }
@@ -2327,7 +2397,7 @@ export function createBrooklynSceneAdapter({
       camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
       playerAvatar.group.visible = !drivingState.active;
       playerAvatar.group.position.set(eyePos[0], surfaceY, eyePos[2]);
-      playerAvatar.group.rotation.y = yaw;
+      playerAvatar.group.rotation.y = -yaw;
     } else {
       playerAvatar.group.visible = false;
       camera.position.set(eyePos[0], eyePos[1] + bob, eyePos[2]);
@@ -2363,8 +2433,9 @@ export function createBrooklynSceneAdapter({
         const p = patrolPeople[i];
         const rig = patrolRigs[i];
         rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
-        rig.group.rotation.y = p.yaw ?? 0;
-        const swing = p.resting || isReducedMotion ? 0 : Math.sin(simTime * 5.4 + i) * 0.34;
+        rig.group.rotation.y = (p.yaw ?? 0) + Math.PI;
+        const walkAmt = p.resting || p.offDuty || isReducedMotion ? 0 : clamp(p.walkIntensity ?? 1, 0, 1);
+        const swing = Math.sin(simTime * 5.4 + i) * 0.34 * walkAmt;
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
         rig.leftArm.rotation.x = -swing * 0.7;
