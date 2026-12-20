@@ -294,8 +294,8 @@ export function createConeMesh(options = {}) {
     if (capped) {
       appendOrientedTriangle(builder, [
         makeVertex([0, -half, 0], [0, -1, 0], [0.5, 0.5], color),
-        base0,
-        base1
+        makeVertex([Math.cos(a0) * radius, -half, Math.sin(a0) * radius], [0, -1, 0], [0.5 + Math.cos(a0) * 0.5, 0.5 + Math.sin(a0) * 0.5], color),
+        makeVertex([Math.cos(a1) * radius, -half, Math.sin(a1) * radius], [0, -1, 0], [0.5 + Math.cos(a1) * 0.5, 0.5 + Math.sin(a1) * 0.5], color)
       ], [0, -1, 0]);
     }
   }
@@ -310,26 +310,44 @@ export function createLatheMesh(options = {}) {
   const color = options.color ?? [1, 1, 1];
   const builder = createMeshBuilder(options.name ?? "lathe");
   if (profile.length < 2) return builder.build();
+  const segmentNormals = [];
+  for (let index = 0; index < profile.length - 1; index += 1) {
+    const dr = profile[index + 1][0] - profile[index][0];
+    const dy = profile[index + 1][1] - profile[index][1];
+    const magnitude = Math.hypot(dy, -dr);
+    segmentNormals.push(magnitude > 1e-12 ? [dy / magnitude, -dr / magnitude] : [0, 1]);
+  }
+  // Average adjacent segment normals so smooth profiles (spheres, capsules)
+  // get true per-vertex normals instead of per-chord facets.
+  const pointNormals = profile.map((_, index) => {
+    const previous = segmentNormals[index - 1];
+    const next = segmentNormals[index];
+    if (previous && next) {
+      const sum = [previous[0] + next[0], previous[1] + next[1]];
+      const magnitude = Math.hypot(sum[0], sum[1]);
+      return magnitude > 1e-12 ? [sum[0] / magnitude, sum[1] / magnitude] : next;
+    }
+    return next ?? previous ?? [0, 1];
+  });
   for (let index = 0; index < profile.length - 1; index += 1) {
     const [r0, y0] = profile[index];
     const [r1, y1] = profile[index + 1];
-    const dr = r1 - r0;
-    const dy = y1 - y0;
-    const normal2 = normalize3([dy, -dr, 0]);
+    const normal0 = pointNormals[index];
+    const normal1 = pointNormals[index + 1];
     const v0 = index / (profile.length - 1);
     const v1 = (index + 1) / (profile.length - 1);
     for (let segment = 0; segment < segments; segment += 1) {
       const a0 = (segment / segments) * Math.PI * 2;
       const a1 = ((segment + 1) / segments) * Math.PI * 2;
       const hint = normalize3([
-        Math.cos((a0 + a1) / 2) * normal2[0],
-        normal2[1],
-        Math.sin((a0 + a1) / 2) * normal2[0]
+        Math.cos((a0 + a1) / 2) * (normal0[0] + normal1[0]),
+        normal0[1] + normal1[1],
+        Math.sin((a0 + a1) / 2) * (normal0[0] + normal1[0])
       ]);
-      const ring0a = ringVertex(r0, y0, a0, normal2[0], normal2[1], color, segment / segments, v0);
-      const ring0b = ringVertex(r0, y0, a1, normal2[0], normal2[1], color, (segment + 1) / segments, v0);
-      const ring1a = ringVertex(r1, y1, a0, normal2[0], normal2[1], color, segment / segments, v1);
-      const ring1b = ringVertex(r1, y1, a1, normal2[0], normal2[1], color, (segment + 1) / segments, v1);
+      const ring0a = ringVertex(r0, y0, a0, r0 <= 1e-9 ? 0 : normal0[0], r0 <= 1e-9 ? (normal0[1] >= 0 ? 1 : -1) : normal0[1], color, segment / segments, v0);
+      const ring0b = ringVertex(r0, y0, a1, r0 <= 1e-9 ? 0 : normal0[0], r0 <= 1e-9 ? (normal0[1] >= 0 ? 1 : -1) : normal0[1], color, (segment + 1) / segments, v0);
+      const ring1a = ringVertex(r1, y1, a0, r1 <= 1e-9 ? 0 : normal1[0], r1 <= 1e-9 ? (normal1[1] >= 0 ? 1 : -1) : normal1[1], color, segment / segments, v1);
+      const ring1b = ringVertex(r1, y1, a1, r1 <= 1e-9 ? 0 : normal1[0], r1 <= 1e-9 ? (normal1[1] >= 0 ? 1 : -1) : normal1[1], color, (segment + 1) / segments, v1);
       if (r0 <= 1e-9 && r1 <= 1e-9) continue;
       if (r0 <= 1e-9) {
         appendOrientedTriangle(builder, [ring0a, ring1a, ring1b], hint);
