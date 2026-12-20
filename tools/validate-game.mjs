@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * Mul Yon drop-in game validator.
  * Usage: node tools/validate-game.mjs <path-to-game-dir-or-html>

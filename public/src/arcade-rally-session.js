@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Court Rally session bridge (arcade-rally.js).
  * Deterministic: no Math.random / Date.now / performance.now, no DOM, storage,
  * network, or timers. All time advances via injected dt / nowMs.

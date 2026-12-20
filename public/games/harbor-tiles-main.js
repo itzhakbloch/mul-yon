@@ -1,4 +1,4 @@
-﻿import {
+import {
   HARBOR_TICK_MS,
   createHarborSession,
   normalizeLeaderboardTag,
