@@ -114,6 +114,51 @@ test("validate-game: warns on trademarked names and missing back link", (t) => {
   assert.match(warnJoined, /back-to-games|#games/);
 });
 
+test("validate-game: allows only the W3C SVG xmlns namespace and an SVG icon data URI", (t) => {
+  const dir = makeTempDir(t);
+  write(path.join(dir, "launcher.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body>Games</body></html>");
+  const gameDir = path.join(dir, "games", "svg-friendly");
+  write(path.join(gameDir, "index.html"), `<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SVG Friendly</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+  <a href="../../launcher.html#games">Back to Games</a>
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"></circle></svg>
+</body>
+</html>`);
+  const res = validateGamePath(gameDir);
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+});
+
+test("validate-game: still rejects non-SVG namespaces, non-icon data URIs, and other data types", (t) => {
+  const dir = makeTempDir(t);
+  write(path.join(dir, "index.html"), `<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bad Data</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E">
+  <link rel="stylesheet" href="data:text/css,body%7Bcolor:red%7D">
+  <svg xmlns="http://www.w3.org/1999/xlink" viewBox="0 0 8 8"><use href="data:image/svg+xml,%3Csvg%3E%3C/svg%3E"></use></svg>
+</head>
+<body>
+  <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E" alt="not an icon">
+</body>
+</html>`);
+  const res = validateGamePath(dir);
+  assert.equal(res.ok, false);
+  const joined = res.errors.join("\n");
+  assert.match(joined, /data: URL found/);
+  assert.match(joined, /external URL: http:\/\/www\.w3\.org\/1999\/xlink/);
+});
+
 test("validate-game: validates the 3 new Mul Yon games as clean", () => {
   for (const name of ["court-rally.html", "signal-bastion.html", "harbor-tiles.html"]) {
     const target = path.resolve("public/games/" + name);

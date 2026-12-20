@@ -255,7 +255,6 @@ function renderHubGrid() {
         dataset: { moduleId: mod.id },
         attrs: { "aria-label": ariaLabel }
       }, [...createExtrudedSlabSides(), face]);
-      slab.addEventListener("click", () => navigate(mod.route));
     } else {
       slab = el("button", {
         className: "slab-3d is-disabled",
@@ -389,6 +388,20 @@ function render() {
 function wireEvents() {
   byId("brand-home")?.addEventListener("click", () => navigate("#hub"));
   byId("nav-home")?.addEventListener("click", () => navigate("#hub"));
+
+  // One delegated handler for every module slab: a click anywhere inside a
+  // slab (face, extruded side, footer text) opens its route, so a moving 3D
+  // projection can never strand a slab without a working click target.
+  byId("hub-grid")?.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (target.closest("a")) return; // real links keep their own navigation
+    const slab = target.closest("[data-module-id]");
+    if (!slab || slab.getAttribute("aria-disabled") === "true") return;
+    const moduleId = slab.dataset.moduleId;
+    const mod = listHubModules().find((entry) => entry.id === moduleId);
+    if (mod && mod.route) navigate(mod.route);
+  });
 
   byId("shops-open-first")?.addEventListener("click", () => {
     const panel = byId("shops-onboarding-panel");

@@ -26,6 +26,10 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
   let currentY = 0;
   let rafId = null;
   let disposed = false;
+  // A click only fires when press and release hit the same element. Freezing
+  // the camera while a pointer button is held keeps the 3D-projected slabs
+  // still under the cursor for the whole click instead of damping mid-press.
+  let pressed = false;
 
   function apply() {
     const rx = BASE_RX - currentY * MAX_RX_DELTA;
@@ -40,13 +44,13 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
   }
 
   function step() {
-    if (disposed) {
+    if (disposed || pressed) {
       rafId = null;
       return;
     }
     const dx = targetX - currentX;
     const dy = targetY - currentY;
-    if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) {
+    if (Math.abs(dx) < 0.02 && Math.abs(dy) < 0.02) {
       currentX = targetX;
       currentY = targetY;
       apply();
@@ -60,7 +64,7 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
   }
 
   function schedule() {
-    if (reducedMotion || disposed) return;
+    if (reducedMotion || disposed || pressed) return;
     if (rafId === null) {
       rafId = window.requestAnimationFrame(step);
     }
@@ -86,6 +90,20 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
     setTarget(0, 0);
   }
 
+  function onPointerDown() {
+    pressed = true;
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function onPointerUp() {
+    if (!pressed) return;
+    pressed = false;
+    schedule();
+  }
+
   function onMotionChange(event) {
     reducedMotion = Boolean(event && event.matches);
     if (reducedMotion) {
@@ -103,6 +121,9 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
 
   apply();
   window.addEventListener("pointermove", onPointerMove, { passive: true });
+  window.addEventListener("pointerdown", onPointerDown, { passive: true });
+  window.addEventListener("pointerup", onPointerUp, { passive: true });
+  window.addEventListener("pointercancel", onPointerUp, { passive: true });
   document.addEventListener("pointerleave", onPointerLeave);
   window.addEventListener("blur", onPointerLeave);
   if (reducedQuery && typeof reducedQuery.addEventListener === "function") {
@@ -121,6 +142,9 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
         rafId = null;
       }
       window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
       document.removeEventListener("pointerleave", onPointerLeave);
       window.removeEventListener("blur", onPointerLeave);
       if (reducedQuery && typeof reducedQuery.removeEventListener === "function") {

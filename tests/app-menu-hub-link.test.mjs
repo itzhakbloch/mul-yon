@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createInitialMenuRegistry, getLauncherHubHref } from "../public/src/app/ui-panels.js";
+import { createInitialMenuRegistry, getArcadeHubHref, getLauncherHubHref } from "../public/src/app/ui-panels.js";
 
 test("the menu registers a single Launcher Hub entry that navigates relatively", () => {
   const registry = createInitialMenuRegistry();
@@ -16,6 +16,22 @@ test("the menu registers a single Launcher Hub entry that navigates relatively",
   const worldSection = sections.find(section => section.group === "world");
   assert.ok(worldSection);
   assert.equal(worldSection.items.filter(entry => entry.actionId === "open-launcher-hub").length, 1);
+});
+
+test("the menu registers one Arcade Hub entry deep-linking to the Games subview", () => {
+  const registry = createInitialMenuRegistry();
+  const item = registry.getItem("arcade-hub");
+  assert.ok(item, "arcade-hub menu item must exist");
+  assert.equal(item.group, "world");
+  assert.equal(item.label, "Arcade Hub");
+  assert.equal(item.actionId, "open-arcade-hub");
+  assert.ok(item.description.length > 0 && item.description.length <= 160);
+
+  const sections = registry.getMenuSections({});
+  const worldSection = sections.find(section => section.group === "world");
+  assert.equal(worldSection.items.filter(entry => entry.actionId === "open-arcade-hub").length, 1);
+  assert.equal(getArcadeHubHref("https://example.github.io/mul-yon/public/index.html"),
+    "https://example.github.io/mul-yon/public/launcher.html#games");
 });
 
 test("the launcher href stays relative to the document base for subpath deployments", () => {
