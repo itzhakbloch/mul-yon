@@ -1,6 +1,8 @@
 # Contributor License Agreement (CLA) — Draft Template
 
 > **Status: Draft Template.** This document is a working project contributor agreement provided prior to commercial launch. A CLA helps reduce legal ambiguity and risk, though formal review by qualified IP/open-source counsel is required before accepting external Pull Requests or launching commercially; no draft template guarantees zero legal risk. If you do not agree to every term below, do not submit a Pull Request or contribution to this repository.
+>
+> **Scope: Track B core contributions only (draft).** Until counsel replaces this template, it covers core engine and shared-shell contributions. Independent creator modules, games, and worlds (**Track A**) are intended to use a **separate non-exclusive creator agreement** - see [`COMMERCIAL.md`](./COMMERCIAL.md) §3 and [`CONTRIBUTORS.md`](./CONTRIBUTORS.md). The "no revenue share" language in §1 describes core contributions and is not intended to describe Track A module terms.
 
 This Contributor License Agreement ("**Agreement**") applies to any code, documentation, world data, media schema, texture, 3D geometry, audio, or other material ("**Contribution**") you submit to **Mul-Yon (`מול-יון`)**, owned and maintained by **Itzhak Bloch** ("**Owner**").
 
