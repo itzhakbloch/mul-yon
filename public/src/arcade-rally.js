@@ -4,7 +4,7 @@
  * All randomness flows through an injected/owned mulberry32 PRNG state (uint32).
  *
  * Original theme: a glowing energy puck rallies between a player deflector and reactive
- * shield bumpers, clearing resonant prism nodes in a geometric arena. NOT Pong/Breakout.
+ * shield bumpers, clearing resonant prism nodes in a geometric arena. NOT legacy paddle-or-brick clones.
  */
 
 export const RALLY_VERSION = 1;
