@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en" dir="ltr" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#07111b">
+  <title>Mul-Yon</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Ccircle cx='18' cy='18' r='15.5' fill='%230e1318' stroke='%237ee0c6' stroke-width='1.5'/%3E%3Cpath d='M10.5 24.5V17.5A3.75 3.75 0 0 1 18 17.5V22M18 17.5A3.75 3.75 0 0 1 25.5 17.5V24.5' stroke='%237ee0c6' stroke-width='2.15' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='18' cy='10.4' r='1.75' fill='%23f2c166'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./launcher.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content" id="skip-link" data-i18n="nav.skipToContent">Skip to content</a>
+
+  <canvas id="starfield-far" class="starfield-canvas starfield-far" aria-hidden="true"></canvas>
+  <canvas id="starfield-mid" class="starfield-canvas starfield-mid" aria-hidden="true"></canvas>
+
+  <div class="hub-shell">
+    <header class="site-header" role="banner">
+      <button class="brand" id="brand-home" type="button" aria-label="Mul-Yon">
+        <svg class="brand-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" width="32" height="32" fill="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="mulyon-ring" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#7ee0c6" stop-opacity="0.85"/>
+              <stop offset="65%" stop-color="#7ee0c6" stop-opacity="0.35"/>
+              <stop offset="100%" stop-color="#f2c166" stop-opacity="0.75"/>
+            </linearGradient>
+            <linearGradient id="mulyon-arch" x1="9" y1="12" x2="27" y2="25" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#7ee0c6"/>
+              <stop offset="55%" stop-color="#d9f4ec"/>
+              <stop offset="100%" stop-color="#f2c166"/>
+            </linearGradient>
+          </defs>
+          <circle cx="18" cy="18" r="15.5" fill="rgba(14, 19, 24, 0.55)" stroke="url(#mulyon-ring)" stroke-width="1.35"/>
+          <path d="M10.5 24.5V17.5A3.75 3.75 0 0 1 18 17.5V22M18 17.5A3.75 3.75 0 0 1 25.5 17.5V24.5" stroke="url(#mulyon-arch)" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="18" cy="10.4" r="1.75" fill="#f2c166"/>
+        </svg>
+        <span>MUL-YON<span class="brand-dot">.</span></span>
+      </button>
+
+      <nav class="header-nav" aria-label="Main navigation" data-i18n-aria="a11y.mainNav">
+        <button class="slab-btn hidden" id="nav-home" type="button" data-i18n="action.backToHub">Back to Hub</button>
+      </nav>
+    </header>
+
+    <main id="main-content" class="hub-scene" tabindex="-1">
+      <div class="hub-rig" id="hub-rig">
+        <section class="hub-grid" id="hub-grid" aria-label="Modules" aria-live="polite"></section>
+
+        <section class="subview hidden" id="subview-shops" aria-label="Shops">
+          <div class="subview-panel">
+            <div class="panel-extrude-top" aria-hidden="true"></div>
+            <div class="panel-extrude-bottom" aria-hidden="true"></div>
+            <div class="panel-extrude-left" aria-hidden="true"></div>
+            <div class="panel-extrude-right" aria-hidden="true"></div>
+            <div class="panel-shadow" aria-hidden="true"></div>
+            <div class="panel-face">
+              <div class="subview-header">
+                <h1 class="subview-title" data-i18n="shops.heading">Shops</h1>
+              </div>
+              <div class="empty-block">
+                <p class="empty-message" id="shops-empty-message" data-i18n="shops.empty">No shops yet.</p>
+                <button class="slab-btn slab-btn-primary" id="shops-open-first" type="button" data-i18n="shops.openFirst">Open the first shop</button>
+              </div>
+              <div class="onboarding-panel hidden" id="shops-onboarding-panel" role="region" aria-labelledby="shops-onboarding-title">
+                <div class="onboarding-header">
+                  <h2 id="shops-onboarding-title" data-i18n="shops.onboardingTitle">Merchant onboarding</h2>
+                  <button class="icon-close" id="shops-onboarding-close" type="button" aria-label="Close" data-i18n-aria="a11y.close">×</button>
+                </div>
+                <p data-i18n="shops.onboardingBody">Merchant onboarding is not live yet. Shop creation will open here once storefronts launch. No personal or payment details are collected.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="subview hidden" id="subview-games" aria-label="Games">
+          <div class="subview-panel subview-panel--wide">
+            <div class="panel-extrude-top" aria-hidden="true"></div>
+            <div class="panel-extrude-bottom" aria-hidden="true"></div>
+            <div class="panel-extrude-left" aria-hidden="true"></div>
+            <div class="panel-extrude-right" aria-hidden="true"></div>
+            <div class="panel-shadow" aria-hidden="true"></div>
+            <div class="panel-face">
+              <div class="subview-header">
+                <h1 class="subview-title" data-i18n="games.heading">Games</h1>
+              </div>
+              <div class="games-grid" id="games-grid" aria-live="polite"></div>
+              <div class="scores-block" id="games-scores-panel">
+                <h2 class="scores-title" data-i18n="games.highScores">Local high scores</h2>
+                <div class="scores-list" id="games-scores-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="subview hidden" id="subview-maps" aria-label="Maps">
+          <div class="subview-panel">
+            <div class="panel-extrude-top" aria-hidden="true"></div>
+            <div class="panel-extrude-bottom" aria-hidden="true"></div>
+            <div class="panel-extrude-left" aria-hidden="true"></div>
+            <div class="panel-extrude-right" aria-hidden="true"></div>
+            <div class="panel-shadow" aria-hidden="true"></div>
+            <div class="panel-face">
+              <div class="subview-header">
+                <h1 class="subview-title" data-i18n="maps.heading">Maps</h1>
+              </div>
+              <div class="empty-block">
+                <p class="empty-message" id="maps-empty-message" data-i18n="maps.empty">No present-day real-world maps yet.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="subview hidden" id="subview-learning-zone" aria-label="Learning Zone">
+          <div class="subview-panel">
+            <div class="panel-extrude-top" aria-hidden="true"></div>
+            <div class="panel-extrude-bottom" aria-hidden="true"></div>
+            <div class="panel-extrude-left" aria-hidden="true"></div>
+            <div class="panel-extrude-right" aria-hidden="true"></div>
+            <div class="panel-shadow" aria-hidden="true"></div>
+            <div class="panel-face">
+              <div class="subview-header">
+                <h1 class="subview-title" data-i18n="learningZone.heading">Learning Zone</h1>
+              </div>
+              <div class="empty-block">
+                <p class="empty-message" id="learning-empty-message" data-i18n="learningZone.empty">No learning content yet.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="subview hidden" id="subview-media" aria-label="Media">
+          <div class="subview-panel">
+            <div class="panel-extrude-top" aria-hidden="true"></div>
+            <div class="panel-extrude-bottom" aria-hidden="true"></div>
+            <div class="panel-extrude-left" aria-hidden="true"></div>
+            <div class="panel-extrude-right" aria-hidden="true"></div>
+            <div class="panel-shadow" aria-hidden="true"></div>
+            <div class="panel-face">
+              <div class="subview-header">
+                <h1 class="subview-title" data-i18n="media.heading">Media</h1>
+              </div>
+              <div class="empty-block">
+                <p class="empty-message" id="media-empty-message" data-i18n="media.empty">No media yet.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="./src/hub-ui/main.js"></script>
+</body>
+</html>

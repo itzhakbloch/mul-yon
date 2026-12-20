@@ -27,6 +27,12 @@ function formatWorldDestination(worldId, realmType) {
   return `${realmType} · ${tail}`;
 }
 
+function isUnrenderedExpansionWorld(world) {
+  const worldId = String(world?.worldId ?? "");
+  const worldPath = String(world?.path ?? "");
+  return /:(?:ocean|deep-sea|space):/i.test(worldId) || /(?:^|\/)(?:ocean|deep-sea|space)\//i.test(worldPath);
+}
+
 function cycleValue(values, current) {
   const index = values.indexOf(current);
   return values[(index + 1) % values.length];
@@ -210,6 +216,7 @@ export function createUIPanels({
     if (!worldRegistryIndex?.ok) return;
     let order = 60;
     for (const world of worldRegistryIndex.worlds) {
+      if (isUnrenderedExpansionWorld(world)) continue;
       const itemId = `travel-${world.worldId
         .replace(/[^a-z0-9]+/gi, "-")
         .replace(/^-+|-+$/g, "")

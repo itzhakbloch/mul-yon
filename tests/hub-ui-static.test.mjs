@@ -1,0 +1,192 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+const root = process.cwd();
+
+function read(rel) {
+  return fs.readFileSync(path.join(root, rel), "utf8");
+}
+
+function exists(rel) {
+  return fs.existsSync(path.join(root, rel));
+}
+
+function stripAllowedNamespaces(text) {
+  return text
+    .replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, "")
+    .replace(/xmlns='http:\/\/www\.w3\.org\/2000\/svg'/g, "")
+    .replace(/xmlns="http:\/\/www\.w3\.org\/1999\/xlink"/g, "")
+    .replace(/http:\/\/www\.w3\.org\/2000\/svg/g, "SVG_NS")
+    .replace(/http:\/\/www\.w3\.org\/1999\/xlink/g, "XLINK_NS")
+    .replace(/http:\/\/www\.w3\.org\//g, "W3_NS_")
+    .replace(/"2000\/svg"/g, '"SVG_NS_TAIL"');
+}
+
+function listJsFiles(dirRel) {
+  const full = path.join(root, dirRel);
+  return fs.readdirSync(full)
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => `${dirRel}/${f}`);
+}
+
+test("launcher.html defaults to English LTR, reuses official mark, dual starfield, exact subviews", () => {
+  assert.ok(exists("public/launcher.html"));
+  assert.ok(exists("public/launcher.css"));
+  assert.ok(exists("public/src/hub-ui/main.js"));
+  assert.ok(exists("public/src/hub-ui/starfield-3d.js"));
+  assert.ok(exists("public/src/hub-ui/tilt-3d.js"));
+  assert.ok(exists("public/src/hub-ui/storage-safe.js"));
+
+  const html = read("public/launcher.html");
+  assert.match(html, /<html[^>]*lang="en"[^>]*dir="ltr"[^>]*translate="no"/i);
+  assert.match(html, /<meta[^>]*name="google"[^>]*content="notranslate"/i);
+  assert.match(html, /href="\.\/launcher\.css"/);
+  assert.match(html, /src="\.\/src\/hub-ui\/main\.js"/);
+  assert.match(html, /id="mulyon-ring"/);
+  assert.match(html, /id="mulyon-arch"/);
+  assert.match(html, /id="starfield-far"/);
+  assert.match(html, /id="starfield-mid"/);
+  assert.doesNotMatch(html, /id="lang-toggle"/);
+  assert.match(html, /id="hub-grid"/);
+  assert.match(html, /id="subview-shops"/);
+  assert.match(html, /id="subview-games"/);
+  assert.match(html, /id="subview-maps"/);
+  assert.match(html, /id="subview-learning-zone"/);
+  assert.match(html, /id="subview-media"/);
+  assert.doesNotMatch(html, /id="subview-events"/);
+  assert.doesNotMatch(html, /id="subview-education"/);
+  assert.doesNotMatch(html, /<footer\b/i);
+});
+
+test("standalone Grid Viper exists, imports real repo arcade-session, and has zero WebGL dependency", () => {
+  assert.ok(exists("public/games/grid-viper.html"));
+  assert.ok(exists("public/src/hub-ui/grid-viper-host.js"));
+
+  const html = read("public/games/grid-viper.html");
+  assert.match(html, /<html[^>]*lang="en"[^>]*dir="ltr"[^>]*translate="no"/i);
+  assert.match(html, /<meta[^>]*name="google"[^>]*content="notranslate"/i);
+  assert.doesNotMatch(html, /id="lang-toggle"/);
+  assert.match(html, /href="\.\.\/launcher\.css"/);
+  assert.match(html, /href="\.\.\/launcher\.html#games"/);
+  assert.match(html, /src="\.\.\/src\/hub-ui\/grid-viper-host\.js"/);
+  assert.match(html, /id="grid-viper-canvas"/);
+  assert.doesNotMatch(html, /index\.html/);
+  assert.doesNotMatch(html, /webgl/i);
+
+  const host = read("public/src/hub-ui/grid-viper-host.js");
+  assert.doesNotMatch(host, /lang-toggle/);
+  assert.doesNotMatch(read("public/src/hub-ui/main.js"), /lang-toggle/);
+  assert.match(host, /from\s+"\.\.\/arcade-session\.js"/);
+  assert.match(host, /from\s+"\.\.\/arcade-cabinets\.js"/);
+  assert.match(host, /getContext\("2d"\)/);
+  assert.doesNotMatch(host, /webgl|world-renderer|app\.js/i);
+});
+
+test("standalone Neon Alley exists, imports real repo arcade-maze-session, and has zero WebGL dependency", () => {
+  assert.ok(exists("public/games/neon-alley.html"));
+  assert.ok(exists("public/games/neon-alley-main.js"));
+  assert.ok(exists("public/games/neon-alley.css"));
+
+  const html = read("public/games/neon-alley.html");
+  assert.match(html, /<html[^>]*lang="en"[^>]*dir="ltr"[^>]*translate="no"/i);
+  assert.match(html, /<meta[^>]*name="google"[^>]*content="notranslate"/i);
+  assert.doesNotMatch(html, /id="lang-toggle"/);
+  assert.match(html, /href="\.\.\/launcher\.html#games"/);
+  assert.doesNotMatch(html, /index\.html/);
+  assert.doesNotMatch(html, /webgl/i);
+
+  const main = read("public/games/neon-alley-main.js");
+  assert.match(main, /from\s+"\.\.\/src\/arcade-maze-session\.js"/);
+  assert.match(main, /getContext\("2d"\)/);
+  assert.doesNotMatch(main, /webgl|world-renderer|app\.js/i);
+});
+
+test("launcher.css has balanced braces, extruded 3D slab sides, reduced-motion, mobile layout, no external URLs", () => {
+  const css = read("public/launcher.css");
+  let balance = 0;
+  for (const ch of css) {
+    if (ch === "{") balance += 1;
+    if (ch === "}") balance -= 1;
+    assert.ok(balance >= 0, "CSS brace balance went negative");
+  }
+  assert.equal(balance, 0, "CSS braces should be balanced");
+  assert.match(css, /perspective:/);
+  assert.match(css, /transform-style:\s*preserve-3d/);
+  for (const side of [".slab-side-top", ".slab-side-bottom", ".slab-side-left", ".slab-side-right"]) {
+    assert.ok(css.includes(side), `missing extruded face ${side}`);
+  }
+  assert.match(css, /prefers-reduced-motion/);
+  assert.match(css, /@media\s*\(max-width:\s*680px\)/);
+  assert.doesNotMatch(css, /https?:\/\//i);
+  assert.doesNotMatch(css, /@import/i);
+});
+
+test("strict English-only: zero Hebrew characters and zero forbidden patterns across Hub and standalone games", () => {
+  const gameFiles = fs.readdirSync(path.join(root, "public/games"))
+    .filter((f) => /\.(html|css|js)$/i.test(f))
+    .map((f) => `public/games/${f}`);
+  const codeFiles = [
+    "public/launcher.html",
+    "public/launcher.css",
+    ...gameFiles,
+    ...listJsFiles("public/src/hub"),
+    ...listJsFiles("public/src/hub-ui")
+  ];
+  const forbidden = [
+    /#events\b/i,
+    /subview-events/i,
+    /pillars\/events/i,
+    /family-friendly/i,
+    /open-world gateway/i,
+    /local demo only/i,
+    /Harbor Runner/i,
+    /Skyline Puzzle/i,
+    /\b1980\b/,
+    /\b1984\b/,
+    /Alpha Centauri/i,
+    /demo store/i,
+    /coming soon/i
+  ];
+  for (const rel of codeFiles) {
+    const content = read(rel);
+    assert.doesNotMatch(content, /[\u0590-\u05FF]/, `Hebrew character found in ${rel}`);
+    for (const pattern of forbidden) {
+      assert.doesNotMatch(content, pattern, `forbidden pattern ${pattern} found in ${rel}`);
+    }
+  }
+  assert.doesNotMatch(read("docs/HUB_AND_PILLARS_DESIGN.md"), /[\u0590-\u05FF]/, "Hebrew character found in docs/HUB_AND_PILLARS_DESIGN.md");
+});
+
+test("no innerHTML or external URLs across hub-ui and game host, and pure hub/ modules are deterministic", () => {
+  const uiFiles = listJsFiles("public/src/hub-ui");
+  for (const rel of uiFiles) {
+    const src = stripAllowedNamespaces(read(rel));
+    assert.doesNotMatch(src, /\binnerHTML\b/, `${rel} must not use innerHTML`);
+    assert.doesNotMatch(src, /https?:\/\//i, `${rel} must not contain external URLs`);
+  }
+
+  for (const rel of ["public/launcher.html", "public/games/grid-viper.html"]) {
+    const html = stripAllowedNamespaces(read(rel));
+    assert.doesNotMatch(html, /https?:\/\//i, `${rel} must not contain external URLs`);
+    assert.doesNotMatch(html, /fonts\.googleapis|cdn\.|unpkg|jsdelivr/i);
+  }
+
+  for (const rel of listJsFiles("public/src/hub")) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /\bMath\.random\b/, `${rel} must not call Math.random`);
+    assert.doesNotMatch(src, /\bDate\.now\b/, `${rel} must not call Date.now`);
+    assert.doesNotMatch(src, /\bperformance\.now\b/, `${rel} must not call performance.now`);
+  }
+});
+
+test("launcher local refs resolve to existing files", () => {
+  const html = read("public/launcher.html");
+  const refs = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(refs.length >= 2);
+  for (const ref of refs) {
+    const rel = ref.replace(/^\.\//, "public/");
+    assert.ok(exists(rel), `missing referenced file: ${ref} -> ${rel}`);
+  }
+});

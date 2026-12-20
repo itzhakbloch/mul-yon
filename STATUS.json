@@ -2,7 +2,7 @@
   "project": "מול-יון",
   "updatedAt": "2026-12-20",
   "phase": 16,
-  "state": "living-brooklyn-modular-renderer-and-companion-ui",
+  "state": "english-only-hub-standalone-games-expansions-and-modular-3d",
   "readme": "README.md",
   "completed": [
     "הקמת לקוח WebGL ללא תלות חיצונית והגשה מקומית לצד שרת MCP",
@@ -121,7 +121,15 @@
     "מימוש שלב 656 (Live Wiring: zone-rules & storefront-hours) — חיבור נתוני שעות פתיחה ואזורי עולם לתוך שני העולמות (storefrontHours ו-zones), חישוב מצב פתיחה חי כל 2 שניות ב-world-renderer.js דרך resolveStorefrontAvailability, שילוט אור דינמי מול כל חנות (ירוק/ענבר/אדום) עם buffer דינמי ומחיקתו ב-dispose, פרומפט הקשרי #interaction-prompt שמציג את שם החנות והמצב ומפרט בלחיצה, פידבק אזור בעת מעבר אזור דרך resolveWorldZone/describeZoneResolution ופריט 'Zone rules' בתפריט שנפתח דרך ui-menu. אין HUD קבוע.",
     "מימוש שלב 657 (Live Wiring: prop-inspector) — חפץ מדף אמיתי (ארגז תקליטים) בשני העולמות דרך inspectableProps מגורסז ומאומת, רינדור החפץ במקום הבית במסלול הראשי ובעת בדיקה כעותק מודלי מול המצלמה; אינטראקציה הקשרית INSPECT/PUT BACK דרך #interaction-prompt, סיבוב בגרירת עכבר ובג'ויסטיק המבט במובייל דרך clampInspectRotation (clamp + snap), הכרזת תווית/תיאור נגישות מ-resolvePropInspection והחזרה בטוחה לעוגן הבית. תוכנית inspect נפרדת עם מטריצת מודל (yaw+pitch) ומאגר החפץ נמחק ב-dispose.",
     "מימוש שלב 658 (Live Wiring: world-registry) — טעינת registry.json מורחבת לטעינת כל מניפסט realm ופתרון אינדקס עולמות דרך resolveWorldRegistry; רישום פריטי נסיעה דינמיים בתפריט (#menu-panel) לכל עולם פתור עם תווית realmType ויעד קריא, הסתרת העולם הנוכחי לפי worldPath, ונסיעה בלחיצה שממחזרת את transitionThroughPortal עם פורטל סינתטי; אימות פורטלים בכל טעינת עולם דרך validateWorldPortals מול מיפוי realmType של כל היעדים, ואזהרות קונסול/הודעה במקום קריסה. לא נשמר מצב נהיגה במעבר.",
-    "מימוש שלב 659 (Live Wiring: media-preferences & Cross-Device QA) — פריטי תפריט להעדפות מדיה (כתוביות, דיבוב, הסכמת דיבור, רמת גילוי ואיפוס) המחוברים ל-normalize/update/reset ולתיאור מצב; חידוד מובייל: cap DPR 1.5 במצב pointer: coarse, safe-area אופקי ל-topbar/bottombar, overscroll-behavior none והסרת tap highlight; אאודיט pointer-lock: #resume-look-button מוסתר במגע, כניסה למשחק בטאץ' לא מבקשת pointer lock, ושני הג'ויסטיקים ממשיכים לעבוד עם safe-area גם במסך נמוך."
+    "מימוש שלב 659 (Live Wiring: media-preferences & Cross-Device QA) — פריטי תפריט להעדפות מדיה (כתוביות, דיבוב, הסכמת דיבור, רמת גילוי ואיפוס) המחוברים ל-normalize/update/reset ולתיאור מצב; חידוד מובייל: cap DPR 1.5 במצב pointer: coarse, safe-area אופקי ל-topbar/bottombar, overscroll-behavior none והסרת tap highlight; אאודיט pointer-lock: #resume-look-button מוסתר במגע, כניסה למשחק בטאץ' לא מבקשת pointer lock, ושני הג'ויסטיקים ממשיכים לעבוד עם safe-area גם במסך נמוך.",
+    "Merged modular renderer split (public/src/renderer/* behind public/src/world-renderer.js) and app split (public/src/app/* behind public/src/app.js).",
+    "Merged frozen physics lab kernel (public/src/experimental/physics/) and opt-in public/src/core/physics-adapter.js.",
+    "Merged 11-world ocean/space expansion atlas (public/worlds/{real-world,fiction}/manifest.json, public/src/expansion-registry.js, and pure modules under public/src/{camera,vehicles,biomes,expansion-meshes,expansion-systems}/); WebGL ocean/space rendering pending.",
+    "Merged feat/hub-and-pillars (be2ceb5): 3D floating-slab Launcher Hub (public/launcher.html), standalone 2D Grid Viper (public/games/grid-viper.html), and spatial-audio pillar (public/src/pillars/spatial-audio/); events pillar removed/excluded per owner directive.",
+    "Merged feat/arcade-maze (55be19e): originalized Neon Alley (public/src/arcade-maze.js, public/src/arcade-maze-session.js, public/games/neon-alley.*) and registered Neon Alley alongside Grid Viper in public/src/hub/games-index.js.",
+    "Enforced strict English-only across Launcher Hub and standalone games (lang=en, dir=ltr, translate=no, meta google=notranslate, zero Hebrew characters, no language toggle, dead .lang-toggle and [dir=rtl] CSS removed).",
+    "Added safe travel-menu gate in public/src/app/ui-panels.js and public/src/app/world-travel.js so unrendered ocean, deep-sea, and space worlds are hidden from #menu-panel and refused before geometry building until WebGL passes land.",
+    "Synced README.md, ARCHITECTURE.md, QUEUE.md, public/src/pillars/QUEUE.md, docs/HUB_AND_PILLARS_DESIGN.md, docs/EXPANSIONS_DESIGN.md, public/src/pillars/spatial-audio/PROGRESS.md, and STATUS.json (80 test files, 553/553 tests passing)."
   ],
   "decisions": [
     "ES modules ו-WebGL 1 במקום מסגרת כבדה או שרשרת בנייה",
@@ -212,7 +220,10 @@
     "שלב 656: מצבי הפתיחה מחושבים במקום אחד (renderer) ונצרכים גם על ידי השילוט וגם על ידי ה-prompt, כדי שלא תהיה כפילות ולידציה; הזמן הוא Date.now() האמיתי בעוד אזור הזמן של כל חנות מגיע מהנתונים. השילוט הוא גאומטריה דינמית קטנה שנבנית מחדש רק כשמצב משתנה, וצבעיה מקודדים open/closing-soon/closed. אזורי העולם מוטמעים ב-world JSON ונבדקים כל פריים מול מיקום השחקן; הודעת אזור מוצגת רק במעבר אמיתי (לא בטעינה הראשונה) כדי לא לדרוס את הודעת הפתיחה, והתפריט מציג את המצב הנוכחי לפי דרישה.",
     "שלב 657: החפץ נבנה פעם אחת כמאגר ישות ומשמש גם לתצוגה בבית (entityOffset/entityYaw) וגם לתצוגת הבדיקה (תוכנית inspect עם u_model), כך שאין כפילות גאומטריה; סיבוב הבדיקה מוגבל ב-clampInspectRotation בדיוק כמו בסכמה, והחזרה אינה מזיזה את השחקן אלא רק סוגרת את התצוגה ומאפסת סיבוב. קלט המבט מנותב לסיבוב החפץ כשבדיקה פעילה (עכבר וג'ויסטיק), והכניסה לבדיקה דורשת מרחק תחום דרך resolvePropInspection.",
     "שלב 658: מניפסטים נטענים רק מ-registry.manifests ולא מניחושים, והאינדקס נשמר אחרי worldRegistry; פריטי הנסיעה נרשמים פעם אחת (Set של מזהים) ולא נכפלים בטעינה חוזרת, ומוסתרים כשהשחקן בעולם שלהם. מעבר realms מוצג במפורש בתווית realmType; פורטל לא תקין לא חוסם את טעינת העולם - נרשמת אזהרה בלבד. נסיעה מהתפריט דורשת יציאה מהרכב ומבטלת בדיקת חפץ פעילה.",
-    "שלב 659: העדפות המדיה נשארות מצב לקוח בזיכרון (ללא אחסון) ומשתמשות בפונקציות הטהורות של media-preferences.js; אין פריט תפריט דינמי - כל לחיצה מחזורית מציגה את המצב המלא בהודעה. ה-DPR מוגבל ל-1.5 במגע כדי לשמור על FPS, וממשיך להיות מוגבל על ידי renderQuality.scale; safe-area מוחל אופקית על פסים עליונים/תחתונים בלבד כדי לא לשבור את פריסת ה-HUD הקיימת."
+    "שלב 659: העדפות המדיה נשארות מצב לקוח בזיכרון (ללא אחסון) ומשתמשות בפונקציות הטהורות של media-preferences.js; אין פריט תפריט דינמי - כל לחיצה מחזורית מציגה את המצב המלא בהודעה. ה-DPR מוגבל ל-1.5 במגע כדי לשמור על FPS, וממשיך להיות מוגבל על ידי renderQuality.scale; safe-area מוחל אופקית על פסים עליונים/תחתונים בלבד כדי לא לשבור את פריסת ה-HUD הקיימת.",
+    "Launcher Hub (public/launcher.html) and standalone games (Grid Viper, Neon Alley) are strictly English-only (lang=en, dir=ltr, translate=no, no language toggle, zero Hebrew characters).",
+    "events pillar is removed/excluded per owner directive; education, moderation, home-editor, and spatial-audio pillars remain intact on master.",
+    "Unrendered ocean, deep-sea, and space expansion worlds are gated in public/src/app/ui-panels.js and public/src/app/world-travel.js until WebGL rendering passes are wired."
   ],
   "issuesResolved": [
     "שם המותג הוגדר כמול-יון לכל הממשק והשרת",
@@ -363,5 +374,5 @@
     "public/src/spatial-descriptions.js",
     "tests/spatial-descriptions.test.mjs"
   ],
-  "nextTask": "Phases 652-669 and visual polish 7c8d0a9 are merged into master (see AUDIT_660_669.md and DETOX_HANDOFF.md). Phase 670 is NOT started; the next Heavy/Architect session should replenish phases 670-679 in root QUEUE.md / README.md / STATUS.json (isolated pillars live separately in public/src/pillars/QUEUE.md)."
+  "nextTask": "Phases 652-669, renderer/app split, opt-in physics-adapter, 11-world expansions (travel-menu gated), English-only 3D Launcher Hub, standalone Grid Viper & Neon Alley, and spatial-audio pillar are integrated on master (80 test files, 553/553 passing; events pillar removed/excluded). Phase 670 is NOT started; the next Heavy/Architect session should replenish phases 670-679 in root QUEUE.md / README.md / STATUS.json or wire WebGL rendering for ocean/space worlds."
 }

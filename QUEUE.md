@@ -4,7 +4,7 @@ Active sequential 10-phase Rolling Backlog for **Code 1** (`SubQ Savant 1.4 Free
 
 > **Scope & Queue Separation:**
 > - **Root `QUEUE.md` (this file + `README.md` § `Immediate next task` + `STATUS.json`):** Tracks **main-app sequential phases only** (`660–669` merged to `master`; next `670–679` pending replenishment).
-> - **`public/src/pillars/QUEUE.md` (isolated pillars):** Tracks standalone `pillar/*` modules (`moderation`, `education`, `home-editor` all merged; `events` and `spatial-audio` open) separately from this file. Do NOT mix main-app phases and pillar milestones in the same queue.
+> - **`public/src/pillars/QUEUE.md` (isolated pillars):** Tracks standalone `pillar/*` modules (`moderation`, `education`, `home-editor`, and `spatial-audio` all merged on `master`; `events` removed/excluded per owner directive) separately from this file. Do NOT mix main-app phases and pillar milestones in the same queue.
 > - **Global invariants:** Static GitHub Pages relative paths only; PolyForm Noncommercial 1.0.0 compliant; zero third-party licensed dependencies or attribution additions; no raw PII/biometrics; no crypto/land speculation; preserve `real-world` / `era` / `fiction` realm separation; preserve Safe Zone vs Combat/PvP consent boundaries; keep `prop-inspector.js`'s pure `clampInspectRotation` contract untouched; defer major car cockpit / steering-wheel rework; keep `tests/world-placement.test.mjs` and all `tests/*.test.mjs` passing.
 
 ---

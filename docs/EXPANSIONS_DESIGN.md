@@ -1,6 +1,6 @@
 # Expansions Design Blueprint
 
-Pure-logic foundations for three expansions built in `wt-expansions`:
+Pure-logic foundations for three expansions:
 
 1. Swappable third-person / overhead floating camera rig + player avatar spec.
 2. Submarine diving biome with schooling fish, swaying flora, shipwrecks, and depth lighting.
@@ -10,6 +10,8 @@ Everything here is vanilla ESM with zero third-party dependencies, zero DOM/WebG
 `public/src/**`, and no `Math.random()`, `Date.now()`, or `performance.now()`. Simulations accept explicit
 `seed`, `dt`, and `t` values and replay exactly. The browser shell remains responsible for rendering,
 input events, persistence, and audio.
+
+> **Integration status on `master`:** All 11 ocean/space worlds, realm manifests (`public/worlds/real-world/manifest.json`, `public/worlds/fiction/manifest.json`), `public/src/world-validator.js`, and `public/src/expansion-registry.js` are merged on `master`. WebGL rendering passes for ocean/space worlds remain pending, and `#menu-panel` / `public/src/app/world-travel.js` gate ocean, deep-sea, and space entries until those passes land.
 
 ---
 
