@@ -15,15 +15,15 @@ Summary: 153 source/tool scripts, 91 test files, 47 web/data assets, 27 markdown
 
 ### `public/games`
 
-- `public/games/court-rally-main.js` (538 lines)
+- `public/games/court-rally-main.js` (602 lines)
   - imports: ../src/arcade-rally-session.js
-- `public/games/harbor-tiles-main.js` (447 lines)
+- `public/games/harbor-tiles-main.js` (508 lines)
   - imports: ../src/arcade-blocks-session.js, ../src/arcade-blocks.js
-- `public/games/neon-alley-main.js` (833 lines)
+- `public/games/neon-alley-main.js` (861 lines)
   - imports: ../src/arcade-maze-session.js
 - `public/games/play-host.js` (140 lines)
   - imports: ../src/hub/games-index.js
-- `public/games/signal-bastion-main.js` (392 lines)
+- `public/games/signal-bastion-main.js` (543 lines)
   - imports: ../src/arcade-bastion-session.js
 
 ### `public/src`
@@ -44,8 +44,8 @@ Summary: 153 source/tool scripts, 91 test files, 47 web/data assets, 27 markdown
   - exports: DIRS, DIR_VECTORS, GRID_SIZE, HARBOR_STATUS, HARBOR_VERSION, MAX_MOVES, MAX_STAGE, OPPOSITE, TILE_TYPES, connectionsFor, createHarborGame, getHarborSnapshot, hasPath, moveHarborCursor, nextRandom, parseHarborState (+10) | usedBy: 4
 - `public/src/arcade-cabinets.js` (425 lines) — Arcade cabinet registry and local high-score/token store
   - exports: ARCADE_CABINETS_VERSION, ARCADE_CONTROL_IDS, ARCADE_GAME_IDS, ARCADE_STORE_VERSION, ARCADE_TOKEN_REASONS, DEFAULT_LEADERBOARD_SIZE, DEFAULT_STARTER_TOKENS, MAX_ARCADE_CABINETS, MAX_ARCADE_SCORE, MAX_LEADERBOARD_SIZE, MAX_TOKEN_BALANCE, MAX_TOKEN_EVENTS, MAX_TOKEN_EVENT_AMOUNT, MAX_TOTAL_SCORES, applyArcadeTokenEvent, createArcadeScoreStore (+11) | usedBy: 5
-- `public/src/arcade-maze-session.js` (378 lines) — Pure headless session bridge for Neon Alley (arcade-maze.js)
-  - exports: DEFAULT_TOKEN_SPEND, LEADERBOARD_MAX, LEADERBOARD_TAG_MAX, MAX_DT_MS, MAZE_SESSION_MODES, MAZE_SESSION_VERSION, MAZE_TICK_MS, MIN_DT_MS, addLeaderboardEntry, createLeaderboardEntry, createMazeSession, getMazeSessionSnapshot, normalizeLeaderboardTag, parseLeaderboard, serializeLeaderboard, sortLeaderboard | imports: ./arcade-maze.js | usedBy: 2
+- `public/src/arcade-maze-session.js` (390 lines) — Pure headless session bridge for Neon Alley (arcade-maze.js)
+  - exports: DEFAULT_TOKEN_SPEND, LEADERBOARD_MAX, LEADERBOARD_TAG_MAX, MAX_DT_MS, MAZE_SESSION_MODES, MAZE_SESSION_VERSION, MAZE_TICK_MS, MAZE_TICK_MS_MIN, MIN_DT_MS, addLeaderboardEntry, createLeaderboardEntry, createMazeSession, getMazeSessionSnapshot, getMazeTickMs, normalizeLeaderboardTag, parseLeaderboard (+2) | imports: ./arcade-maze.js | usedBy: 2
 - `public/src/arcade-maze.js` (1154 lines) — Deterministic Neon Alley maze-chase state machine
   - exports: ARCADE_MAZE_VERSION, DEFAULT_MAZE_BOT_SPAWNS, DEFAULT_MAZE_LAYOUT, DEFAULT_MAZE_LIVES, DEFAULT_MAZE_PLAYER_SPAWN, DEFAULT_MAZE_SEED, DEFAULT_MAZE_WRAP_X, DEFAULT_MAZE_WRAP_Y, DEFAULT_POINTS_PER_BOT, DEFAULT_POINTS_PER_DOT, DEFAULT_POINTS_PER_POWER, DEFAULT_POWER_DURATION_TICKS, DEFAULT_RESPAWN_INVULNERABLE_TICKS, MAX_MAZE_HEIGHT, MAX_MAZE_LIVES, MAX_MAZE_SCORE (+29) | usedBy: 2
 - `public/src/arcade-rally-session.js` (404 lines) — Court Rally session bridge (arcade-rally.js)
@@ -249,7 +249,7 @@ Summary: 153 source/tool scripts, 91 test files, 47 web/data assets, 27 markdown
 
 ### `public/src/hub-ui`
 
-- `public/src/hub-ui/grid-viper-host.js` (457 lines)
+- `public/src/hub-ui/grid-viper-host.js` (501 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
 - `public/src/hub-ui/main.js` (449 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
@@ -380,19 +380,19 @@ Total: 15 vendored files across 2 libraries.
 - `public/assets/PROVENANCE.json` (6 lines)
 - `public/companions/personas.json` (200 lines)
 - `public/favicon.svg` (5 lines)
-- `public/games/court-rally.css` (147 lines)
+- `public/games/court-rally.css` (52 lines)
 - `public/games/court-rally.html` (112 lines)
 - `public/games/grid-viper.html` (92 lines)
-- `public/games/harbor-tiles.css` (155 lines)
+- `public/games/harbor-tiles.css` (52 lines)
 - `public/games/harbor-tiles.html` (103 lines)
-- `public/games/neon-alley.css` (397 lines)
+- `public/games/neon-alley.css` (153 lines)
 - `public/games/neon-alley.html` (117 lines)
 - `public/games/play.css` (30 lines)
 - `public/games/play.html` (36 lines)
-- `public/games/signal-bastion.css` (154 lines)
+- `public/games/signal-bastion.css` (88 lines)
 - `public/games/signal-bastion.html` (97 lines)
 - `public/index.html` (460 lines)
-- `public/launcher.css` (1178 lines)
+- `public/launcher.css` (1189 lines)
 - `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
 - `public/media/rights/theater-corner-rights.json` (25 lines)
@@ -443,7 +443,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/arcade-blocks.test.mjs` (217 lines)
 - `tests/arcade-cabinets.test.mjs` (380 lines)
 - `tests/arcade-games-pack-hygiene.test.mjs` (186 lines)
-- `tests/arcade-maze-session.test.mjs` (409 lines)
+- `tests/arcade-maze-session.test.mjs` (415 lines)
 - `tests/arcade-maze.test.mjs` (462 lines)
 - `tests/arcade-rally-session.test.mjs` (201 lines)
 - `tests/arcade-rally.test.mjs` (272 lines)

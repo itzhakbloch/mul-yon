@@ -1,5 +1,4 @@
 ﻿import {
-  MAZE_TICK_MS,
   addLeaderboardEntry,
   createMazeSession,
   normalizeLeaderboardTag,
@@ -507,37 +506,34 @@ function onScoreSignals(nextState) {
 // ----- Rendering -----
 
 const COLORS = {
-  bg: "#0f1118",
-  floorA: "#141722",
-  floorB: "#121520",
-  wall: "#2a2f3a",
-  wallEdge: "#7a6a4a",
-  wallEdgeSoft: "#c9a76b55",
-  node: "#f0c77b",
-  nodeGlow: "#f0c77b55",
+  bgTop: "#1a1438",
+  bgBottom: "#090a1a",
+  floorA: "#1a1f3a",
+  floorB: "#151a30",
+  wallTop: "#c84f7a",
+  wallTopHi: "#ff8fb0",
+  wallSide: "#6d1f45",
+  wallFront: "#4a1530",
+  wallInner: "#ffb3c966",
+  node: "#ffd36a",
+  nodeCore: "#fff4c2",
   beacon: "#ffe39a",
-  beaconGlow: "#ffd36a88",
-  player: "#7ee0c6",
-  playerCore: "#f0c77b",
-  botAmber: "#d86b62",
-  botCobalt: "#7a7fb0",
-  botRose: "#c98a5a",
-  botFlee: "#5aa7c9",
-  botEye: "#101218",
-  text: "#e8f0f3"
+  beaconRing: "#ffd36a",
+  player: "#66f0cf",
+  playerEdge: "#d6fff4",
+  playerCore: "#ffd36a",
+  botAmber: "#ff7a5c",
+  botCobalt: "#7ea2ff",
+  botRose: "#ff9a6a",
+  botFlee: "#5ad7ff",
+  botEye: "#120f1f",
+  text: "#eef4ff"
 };
 
-const BOT_COLORS = {
-  amber: COLORS.botAmber,
-  cobalt: COLORS.botCobalt,
-  rose: COLORS.botRose
-};
+const BOT_COLORS = { amber: COLORS.botAmber, cobalt: COLORS.botCobalt, rose: COLORS.botRose };
 
 function cellToPx(cell, tileSize, offsetX, offsetY) {
-  return {
-    x: offsetX + cell.x * tileSize + tileSize / 2,
-    y: offsetY + cell.y * tileSize + tileSize / 2
-  };
+  return { x: offsetX + cell.x * tileSize + tileSize / 2, y: offsetY + cell.y * tileSize + tileSize / 2 };
 }
 
 function drawRoundedRect(x, y, w, h, r) {
@@ -553,72 +549,99 @@ function drawRoundedRect(x, y, w, h, r) {
 
 function drawMaze(game, tileSize, offsetX, offsetY) {
   const { width, height } = game.grid;
-  // Floor
+  const bg = ctx.createLinearGradient(0, offsetY, 0, offsetY + height * tileSize);
+  bg.addColorStop(0, COLORS.bgTop);
+  bg.addColorStop(1, COLORS.bgBottom);
+  ctx.fillStyle = bg;
+  ctx.fillRect(offsetX, offsetY, width * tileSize, height * tileSize);
+
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const px = offsetX + x * tileSize;
       const py = offsetY + y * tileSize;
       ctx.fillStyle = ((x + y) % 2 === 0) ? COLORS.floorA : COLORS.floorB;
       ctx.fillRect(px, py, tileSize, tileSize);
+      ctx.fillStyle = "#ffffff06";
+      ctx.fillRect(px + 1, py + 1, tileSize - 2, 1);
     }
   }
-  // Walls
+
+  const depth = Math.max(3, Math.floor(tileSize * 0.22));
+  // Wall front/side faces first (extrusion)
   for (const wall of game.walls) {
     const px = offsetX + wall.x * tileSize;
     const py = offsetY + wall.y * tileSize;
-    ctx.fillStyle = COLORS.wall;
-    ctx.fillRect(px, py, tileSize, tileSize);
-    // Subtle warm-gold rim (architectural, not neon blue double line)
-    ctx.strokeStyle = COLORS.wallEdgeSoft;
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.fillRect(px + 2, py + depth + 2, tileSize - 2, tileSize - 2);
+    ctx.fillStyle = COLORS.wallFront;
+    ctx.fillRect(px, py + tileSize - depth, tileSize, depth);
+    ctx.fillStyle = COLORS.wallSide;
+    ctx.fillRect(px + tileSize - depth, py + depth, depth, tileSize - depth);
+  }
+  // Wall top faces
+  for (const wall of game.walls) {
+    const px = offsetX + wall.x * tileSize;
+    const py = offsetY + wall.y * tileSize;
+    const g = ctx.createLinearGradient(px, py, px, py + tileSize - depth);
+    g.addColorStop(0, COLORS.wallTopHi);
+    g.addColorStop(1, COLORS.wallTop);
+    ctx.fillStyle = g;
+    ctx.fillRect(px, py, tileSize, tileSize - depth);
+    ctx.strokeStyle = COLORS.wallInner;
     ctx.lineWidth = 1;
-    ctx.strokeRect(px + 0.5, py + 0.5, tileSize - 1, tileSize - 1);
-    // Inner corner accents (deterministic, based on position)
-    ctx.strokeStyle = COLORS.wallEdge;
-    ctx.lineWidth = 0.8;
-    const inset = 4;
-    ctx.beginPath();
-    ctx.moveTo(px + inset, py + inset + 4);
-    ctx.lineTo(px + inset, py + inset);
-    ctx.lineTo(px + inset + 4, py + inset);
-    ctx.stroke();
+    ctx.strokeRect(px + 0.5, py + 0.5, tileSize - 1, tileSize - depth - 1);
+    ctx.fillStyle = "#ffe3ee55";
+    ctx.fillRect(px + 2, py + 2, tileSize - 4, Math.max(2, Math.floor(tileSize * 0.18)));
   }
 }
 
 function drawNodes(game, tileSize, offsetX, offsetY, tick) {
-  // Relay nodes (small amber diamonds)
   for (const dot of game.dots) {
     const p = cellToPx(dot, tileSize, offsetX, offsetY);
-    const r = Math.max(2, tileSize * 0.1);
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = COLORS.node;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-    ctx.restore();
+    const r = Math.max(2.5, tileSize * 0.12);
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + r * 0.8, r * 1.1, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.2, p.x, p.y, r * 1.4);
+    g.addColorStop(0, COLORS.nodeCore);
+    g.addColorStop(1, COLORS.node);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
   }
-  // Overcharge beacons (larger glowing diamonds)
-  const pulse = reduceMotion ? 0 : (Math.sin(tick * 0.18) * 0.18 + 0.18);
+
+  const pulse = reduceMotion ? 0 : (Math.sin(tick * 0.18) * 0.5 + 0.5);
   for (const power of game.powers) {
     const p = cellToPx(power, tileSize, offsetX, offsetY);
-    const r = Math.max(4, tileSize * 0.22 + pulse * tileSize * 0.08);
-    if (!reduceMotion) {
-      ctx.save();
-      ctx.globalAlpha = 0.25;
-      ctx.fillStyle = COLORS.beaconGlow;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 1.8, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(Math.PI / 4);
-    ctx.fillStyle = COLORS.beacon;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-    ctx.strokeStyle = "#fff3c9";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-r, -r, r * 2, r * 2);
-    ctx.restore();
+    const r = Math.max(5, tileSize * 0.24 + pulse * tileSize * 0.03);
+    const glowR = r * (1.8 + pulse * 0.25);
+    const glow = ctx.createRadialGradient(p.x, p.y, r * 0.2, p.x, p.y, glowR);
+    glow.addColorStop(0, "rgba(255, 232, 140, 0.55)");
+    glow.addColorStop(1, "rgba(255, 211, 106, 0)");
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, glowR, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(0,0,0,0.28)";
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + r * 0.9, r * 1.1, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    const g = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.35, r * 0.2, p.x, p.y, r);
+    g.addColorStop(0, "#fff8cf");
+    g.addColorStop(1, COLORS.beacon);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = COLORS.beaconRing;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, r + 2, 0, Math.PI * 2);
+    ctx.stroke();
   }
 }
 
@@ -635,90 +658,95 @@ function directionAngle(dir) {
 function drawPlayer(game, tileSize, offsetX, offsetY, tick) {
   const p = cellToPx(game.player, tileSize, offsetX, offsetY);
   const angle = directionAngle(game.player.direction);
-  const size = tileSize * 0.38;
+  const size = tileSize * 0.4;
   const invuln = game.invulnerableTicksRemaining > 0;
   const blink = invuln && !reduceMotion && (Math.floor(tick / 2) % 2 === 0);
   if (blink) return;
+
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y + size * 0.75, size * 0.95, size * 0.45, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.rotate(angle);
-  // Courier rover: chevron/diamond arrow (NOT a yellow chomping circle)
+  const body = ctx.createLinearGradient(-size, -size, size * 0.6, size);
+  body.addColorStop(0, COLORS.playerEdge);
+  body.addColorStop(1, COLORS.player);
   ctx.beginPath();
-  ctx.moveTo(size, 0); // nose
-  ctx.lineTo(-size * 0.7, -size * 0.75);
-  ctx.lineTo(-size * 0.25, 0); // rear notch
-  ctx.lineTo(-size * 0.7, size * 0.75);
+  ctx.moveTo(size, 0);
+  ctx.lineTo(-size * 0.72, -size * 0.78);
+  ctx.quadraticCurveTo(-size * 0.15, 0, -size * 0.72, size * 0.78);
   ctx.closePath();
-  ctx.fillStyle = COLORS.player;
+  ctx.fillStyle = body;
   ctx.fill();
-  ctx.strokeStyle = "#b9fff0";
+  ctx.strokeStyle = "#ffffff88";
   ctx.lineWidth = 1.2;
   ctx.stroke();
-  // amber core
+
+  ctx.fillStyle = "#16352f";
+  ctx.beginPath();
+  ctx.arc(size * 0.12, -size * 0.2, size * 0.14, 0, Math.PI * 2);
+  ctx.arc(size * 0.12, size * 0.2, size * 0.14, 0, Math.PI * 2);
+  ctx.fill();
   ctx.fillStyle = COLORS.playerCore;
-  ctx.fillRect(-size * 0.15, -size * 0.15, size * 0.3, size * 0.3);
+  ctx.fillRect(-size * 0.2, -size * 0.16, size * 0.32, size * 0.32);
+  ctx.strokeStyle = "#fff3bf";
+  ctx.strokeRect(-size * 0.2, -size * 0.16, size * 0.32, size * 0.32);
   ctx.restore();
 }
 
 function drawBot(bot, game, tileSize, offsetX, offsetY, tick) {
   const p = cellToPx(bot, tileSize, offsetX, offsetY);
   const angle = directionAngle(bot.direction);
-  const size = tileSize * 0.36;
+  const size = tileSize * 0.38;
   const fleeing = game.powerTicksRemaining > 0;
   const baseColor = BOT_COLORS[bot.id] || COLORS.botAmber;
   const color = fleeing ? COLORS.botFlee : baseColor;
 
+  ctx.fillStyle = "rgba(0,0,0,0.26)";
+  ctx.beginPath();
+  ctx.ellipse(p.x, p.y + size * 0.8, size * 0.9, size * 0.42, 0, 0, Math.PI * 2);
+  ctx.fill();
+
   ctx.save();
   ctx.translate(p.x, p.y);
-  // Patrol bot: angular radar triangle (NOT a domed ghost)
   ctx.rotate(angle);
+  const body = ctx.createLinearGradient(-size, -size, size, size);
+  body.addColorStop(0, "#ffffff55");
+  body.addColorStop(0.2, color);
+  body.addColorStop(1, fleeing ? "#1f6f86" : "#3a1f2f");
   ctx.beginPath();
-  ctx.moveTo(size, 0); // forward point
-  ctx.lineTo(-size * 0.8, -size * 0.7);
-  ctx.lineTo(-size * 0.4, 0);
-  ctx.lineTo(-size * 0.8, size * 0.7);
+  ctx.moveTo(size, 0);
+  ctx.lineTo(-size * 0.75, -size * 0.72);
+  ctx.lineTo(-size * 0.35, 0);
+  ctx.lineTo(-size * 0.75, size * 0.72);
   ctx.closePath();
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.strokeStyle = fleeing ? "#d7f7ff" : "#ffffff55";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
 
-  if (fleeing) {
-    ctx.fillStyle = "#16323b";
-    ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-  } else {
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = "#ffffff33";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-
-  // "sensor slit" eye (original, not googly ghost pupils)
-  ctx.rotate(-angle); // eye faces screen for readability
+  ctx.rotate(-angle);
   ctx.fillStyle = COLORS.botEye;
-  ctx.fillRect(-size * 0.28, -size * 0.18, size * 0.56, size * 0.16);
-  ctx.fillStyle = fleeing ? "#9de3d0" : "#f4efe2";
-  ctx.fillRect(-size * 0.1 + (bot.direction === "left" ? -2 : bot.direction === "right" ? 2 : 0), -size * 0.16, size * 0.2, size * 0.1);
+  drawRoundedRect(-size * 0.34, -size * 0.2, size * 0.68, size * 0.22, 3);
+  ctx.fill();
+  ctx.fillStyle = fleeing ? "#b8f3ff" : "#fff5dc";
+  const pupilX = bot.direction === "left" ? -2 : bot.direction === "right" ? 2 : 0;
+  const pupilY = bot.direction === "up" ? -1 : bot.direction === "down" ? 1 : 0;
+  ctx.fillRect(-size * 0.1 + pupilX, -size * 0.16 + pupilY, size * 0.2, size * 0.12);
 
-  // small id pip for distinct motif
-  ctx.fillStyle = baseColor;
-  ctx.globalAlpha = fleeing ? 0.35 : 0.8;
-  ctx.fillRect(-2, size * 0.22, 4, 4);
-  ctx.restore();
-
-  // subtle scan arc when not fleeing and not reduced motion
   if (!fleeing && !reduceMotion) {
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(angle);
-    ctx.globalAlpha = 0.12;
-    ctx.strokeStyle = baseColor;
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.25;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.arc(size * 0.2, 0, size * 0.9, -0.5, 0.5);
+    ctx.arc(0, 0, size * 0.95, -0.45 + (tick % 20) * 0.01, 0.45 + (tick % 20) * 0.01);
     ctx.stroke();
-    ctx.restore();
   }
+  ctx.restore();
 }
 
 function resizeCanvas() {

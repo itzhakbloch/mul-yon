@@ -2,9 +2,9 @@
 
 const BASE_RX = 8.5;
 const BASE_RY = -7.0;
-const MAX_RX_DELTA = 7.0;
-const MAX_RY_DELTA = 10.5;
-const DAMPING = 0.095;
+const MAX_RX_DELTA = 3.5;
+const MAX_RY_DELTA = 5.0;
+const DAMPING = 0.085;
 
 export function mountCameraTilt({ stageEl, onParallax } = {}) {
   if (typeof window === "undefined" || !stageEl) {
