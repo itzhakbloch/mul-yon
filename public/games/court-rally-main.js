@@ -37,7 +37,7 @@ if (reduceMotionQuery && typeof reduceMotionQuery.addEventListener === "function
 let session = createRallySession({ seed: 1, tokenSpend: 0 });
 let lastFrameMs = null;
 let rafId = 0;
-let muted = false;
+let muted = true;
 let audioCtx = null;
 let lastMode = "ready";
 let lastScore = 0;
@@ -337,6 +337,7 @@ function bindUi() {
   muteToggle.addEventListener("click", () => {
     muted = !muted;
     muteToggle.setAttribute("aria-pressed", muted ? "true" : "false");
+    muteToggle.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound");
     muteToggle.textContent = muted ? "Sound: Off" : "Sound: On";
     if (!muted) getAudioContext();
   });

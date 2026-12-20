@@ -11,17 +11,24 @@ const frameWrap = document.getElementById("frame-wrap");
 
 function setStatus(text) { statusEl.textContent = text; }
 
-function isSafeRelativeGameTarget(target) {
-  if (typeof target !== "string") return false;
+function normalizeGameFrameTarget(target) {
+  if (typeof target !== "string") return null;
   const t = target.trim();
-  if (!t) return false;
-  if (t.includes("\\") || t.includes("\0")) return false;
-  if (t.startsWith("//") || t.startsWith("/") ) return false;
-  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t)) return false; // any scheme (http:, https:, data:, javascript:, etc.)
-  if (t.includes("..")) return false;
-  // Allow only ./<name>.html or ./<name>/index.html (simple, no query/fragment traversal tricks)
-  const ok = /^\.\/[a-z0-9][a-z0-9-]*(?:\.html|\/index\.html)$/.test(t);
-  return ok;
+  if (!t) return null;
+  if (t.includes("\\") || t.includes("\0") || t.includes("?") || t.includes("#")) return null;
+  if (t.startsWith("//") || t.startsWith("/")) return null;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t)) return null; // any scheme (http:, https:, data:, javascript:, etc.)
+  if (t.includes("..")) return null;
+  // Catalog entries use ./games/<name>.html relative to launcher.html; normalize to ./<name>.html for play.html.
+  const normalized = t.startsWith("./games/") ? `./${t.slice("./games/".length)}` : t;
+  // Allow only ./<name>.html or ./<name>/index.html and never allow framing play.html recursively.
+  if (normalized === "./play.html") return null;
+  if (!/^\.\/[a-z0-9][a-z0-9-]*(?:\.html|\/index\.html)$/.test(normalized)) return null;
+  return normalized;
+}
+
+function isSafeRelativeGameTarget(target) {
+  return normalizeGameFrameTarget(target) !== null;
 }
 
 function buildAllowlist() {
@@ -29,8 +36,9 @@ function buildAllowlist() {
   for (const game of listGames()) {
     if (!game || game.launchMode !== "standalone") continue;
     if (typeof game.id !== "string") continue;
-    if (isSafeRelativeGameTarget(game.entryTarget)) {
-      map.set(game.id, { id: game.id, title: game.titleEn || game.id, target: game.entryTarget });
+    const normalized = normalizeGameFrameTarget(game.entryTarget);
+    if (normalized) {
+      map.set(game.id, { id: game.id, title: game.titleEn || game.id, target: normalized });
     }
   }
   return map;
@@ -78,12 +86,11 @@ function resolveGame() {
   if (!catalogEntry || catalogEntry.launchMode !== "standalone") {
     return { ok: false, error: "Game is not available as a standalone launch." };
   }
-  // Re-validate the target from catalog (defense in depth).
-  if (!isSafeRelativeGameTarget(catalogEntry.entryTarget)) {
+  // Re-validate and normalize the target from catalog (defense in depth).
+  const target = normalizeGameFrameTarget(catalogEntry.entryTarget);
+  if (!target) {
     return { ok: false, error: "Game target failed safety validation." };
   }
-  // Ensure target resolves within games folder (no .. segments).
-  const target = catalogEntry.entryTarget;
   return { ok: true, entry: { id: catalogEntry.id, title: catalogEntry.titleEn || catalogEntry.id, target } };
 }
 
