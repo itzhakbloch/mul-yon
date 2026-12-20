@@ -35,16 +35,23 @@ This file defines mandatory engineering rules for every AI agent and contributor
   - `node --test tests/media-localization.test.mjs`
   - `node --check <modified .js files>` and JSON parse checks for modified `.json` files
   - `git diff --check`
+- **Temporary Artifacts & Test Cleanup:**
+  - Keep all ephemeral QA/CDP scripts, Chrome profiles, and screenshots strictly in `%TEMP%` (never inside the repository, no `.local-qa/`). Always delete them in `finally` blocks when done.
+  - Any unit test creating temporary directories (`fs.mkdtempSync` / `os.tmpdir()`) MUST remove them in `t.after(...)` or `try { ... } finally { fs.rmSync(dir, { recursive: true, force: true }); }`.
 - **Documentation Sync:**
-  - Update `ARCHITECTURE.md` whenever files are added, renamed, or split.
-  - Update `STATUS.json` and `README.md` on feature milestones with only verified completions, decisions, resolved issues, and the next task.
+  - Regenerate the repo map whenever files or exports change: `node tools/build-repo-map.mjs` and verify `node tools/build-repo-map.mjs --check`.
+  - Append completed phases/milestones and resolved historical issues to `docs/HISTORY.md` instead of bloating `README.md`, `ARCHITECTURE.md`, or `STATUS.json`.
+  - Keep `STATUS.json` (`nextTask`, `metrics`), `README.md` (`## Immediate next task`), and `ARCHITECTURE.md` (contracts/seams only) concise and strictly forward-looking.
 - **Atomic Git Commits:** Commit only the files belonging to the completed task; do not bundle unrelated untracked drafts into commits. Never commit secrets or credentials.
 
 ## 4. Task Continuity
 At the start of every session, read in order before making edits:
 1. `AGENTS.md` (this file)
-2. `ARCHITECTURE.md` (repo map, state shape, recent milestones, immediate next tasks)
-3. `README.md` (`## Current status` and `## Immediate next task`) and `STATUS.json` (`nextTask`)
+2. `STATUS.json` (lean live state, `metrics`, active `decisions`, `nextTask`)
+3. `docs/REPO_MAP.md` (auto-generated file, line-count, export, and import index)
+4. `QUEUE.md` (active main-lane queue) and `README.md` (`## Immediate next task`)
+
+**Do NOT read `docs/HISTORY.md` at session start** unless specifically investigating past phases or historical decisions.
 
 ## 5. Model-Tier Task Routing & Token-Efficiency Protocol
 
@@ -83,9 +90,9 @@ Whenever completing a Track A pure-logic phase builds the underlying data/logic 
 Every queued phase stays small, independently verifiable, and backward-compatible. If a phase proves too large, split it into sub-phases inside the queue rather than expanding it silently.
 
 ### Token & Context Efficiency Rules
-- **Targeted Reads Only:** Never scan the whole repository blindly. Read `AGENTS.md`, `ARCHITECTURE.md`, and `STATUS.json` (plus `README.md` `"Immediate next task"`) first, then open **only** the files needed for the active task.
-- **Fast Iteration, Full Gate:** Run targeted test files (`node --test tests/<file>.test.mjs` or `node --check <file>`) during iteration, and always run `node --test tests/*.test.mjs` before committing.
-- **Surgical Edits & Atomic Handoffs:** Make minimal, surgical edits, commit after every completed sub-task, and update `STATUS.json` (`nextTask`) and `README.md` (`## Immediate next task`) so the next session picks up seamlessly.
+- **Targeted Reads Only:** Never scan the whole repository blindly. Read `AGENTS.md`, `STATUS.json`, `docs/REPO_MAP.md`, and `QUEUE.md` (plus `README.md` `"Immediate next task"`) first, then open **only** the files needed for the active task. Do NOT load `docs/HISTORY.md` unless researching history.
+- **Fast Iteration, Full Gate:** Run targeted test files (`node --test tests/<file>.test.mjs` or `node --check <file>`) during iteration, and always run `node --test tests/*.test.mjs` and `node tools/build-repo-map.mjs --check` before committing.
+- **Surgical Edits & Atomic Handoffs:** Make minimal, surgical edits, append completed milestone summaries to `docs/HISTORY.md`, commit after every completed sub-task, and keep `STATUS.json` (`nextTask`) and `README.md` (`## Immediate next task`) crisp so the next session picks up seamlessly.
 
 ## 6. Routing Codes (`1` vs `2`)
 
