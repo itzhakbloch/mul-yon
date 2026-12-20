@@ -466,6 +466,7 @@ export function createWorldTravelController({
           portalLabel: normalized.label,
           realmGate: normalized.realmGate
         }));
+        actions.showBoardingCue?.(data.environment === "ocean" ? "submarine" : "spaceship");
         moduleRegistry.notifyWorldLoad(getModuleContext());
         return;
       }

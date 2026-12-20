@@ -19,6 +19,23 @@ function isTypingTarget(target) {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target?.isContentEditable);
 }
 
+/**
+ * Pure keyboard-to-vehicle intent mapping shared by the live input loop and
+ * regression tests. `keys` is any Set-like with `has(code)`.
+ * Ascend: Space / R · Dive: Shift / Q / Ctrl · Steer: A / D · Throttle: W / S
+ */
+export function readVehicleKeyIntent(keys) {
+  const has = code => Boolean(keys && typeof keys.has === "function" && keys.has(code));
+  return {
+    throttle: Number(has("KeyW") || has("ArrowUp")) - Number(has("KeyS") || has("ArrowDown")),
+    steer: Number(has("KeyD") || has("ArrowRight")) - Number(has("KeyA") || has("ArrowLeft")),
+    dive: Number(has("Space") || has("KeyR")) - Number(has("ShiftLeft") || has("ShiftRight") || has("KeyQ") || has("ControlLeft")),
+    roll: Number(has("KeyF")) - Number(has("KeyQ")),
+    brake: has("KeyX") || has("ShiftLeft") || has("ShiftRight") ? 1 : 0,
+    boost: has("Space") ? 1 : 0
+  };
+}
+
 export function createInputController({ dom, state, renderer, actions }) {
   const {
     canvas,
@@ -131,20 +148,15 @@ export function createInputController({ dom, state, renderer, actions }) {
 
     const touchMove = state.touchControlsVisible ? getJoystickVector(state.touchState) : { x: 0, y: 0, magnitude: 0 };
     const touchLook = state.touchControlsVisible ? getLookJoystickRates(state.touchState) : { yawRate: 0, pitchRate: 0 };
-    const keyThrottle = Number(state.keys.has("KeyW") || state.keys.has("ArrowUp")) - Number(state.keys.has("KeyS") || state.keys.has("ArrowDown"));
-    const keySteer = Number(state.keys.has("KeyD") || state.keys.has("ArrowRight")) - Number(state.keys.has("KeyA") || state.keys.has("ArrowLeft"));
-    const keyDive = Number(state.keys.has("Space") || state.keys.has("KeyR")) - Number(state.keys.has("ShiftLeft") || state.keys.has("ShiftRight") || state.keys.has("KeyQ") || state.keys.has("ControlLeft"));
-    const keyRoll = Number(state.keys.has("KeyF")) - Number(state.keys.has("KeyQ"));
-    const keyBrake = state.keys.has("KeyX") || state.keys.has("ShiftLeft") || state.keys.has("ShiftRight") ? 1 : 0;
-    const keyBoost = state.keys.has("Space") ? 1 : 0;
+    const keyIntent = readVehicleKeyIntent(state.keys);
 
     const normalized = normalizeControlInput({
-      throttle: keyThrottle + touchMove.y,
-      steer: keySteer + touchMove.x,
-      dive: keyDive,
-      roll: keyRoll,
-      brake: keyBrake,
-      boost: keyBoost,
+      throttle: keyIntent.throttle + touchMove.y,
+      steer: keyIntent.steer + touchMove.x,
+      dive: keyIntent.dive,
+      roll: keyIntent.roll,
+      brake: keyIntent.brake,
+      boost: keyIntent.boost,
       pitch: 0,
       yaw: 0
     }, { source: state.touchControlsVisible ? "touch" : "keyboard" });

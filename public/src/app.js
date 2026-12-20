@@ -179,6 +179,7 @@ Object.assign(actions, {
   focusCompanionRoster: () => companionUI.focusRoster(),
   showError: uiPanels.showError,
   showInteractionMessage: uiPanels.showInteractionMessage,
+  showBoardingCue: uiPanels.showBoardingCue,
   isMenuOpen: uiPanels.isMenuOpen,
   isAnyOverlayOpen: uiPanels.isAnyOverlayOpen,
   toggleHudVisibility: uiPanels.toggleHudVisibility,
