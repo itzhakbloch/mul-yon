@@ -3,6 +3,8 @@
 // Network I/O and rendering belong to the browser shell; this module only
 // validates provider descriptors, resolves the offline default, and performs
 // deterministic geo-anchor and slippy-tile coordinate math.
+// It also bridges tangent-plane east/north meters to Mul-Yon world XZ, where
+// north is -Z.
 
 export const MAP_PROVIDER_VERSION = 1;
 export const MAP_PROVIDER_KINDS = Object.freeze([
@@ -88,6 +90,11 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+// Keep serialized coordinates free of -0 so round-trips stay byte-stable.
+function normalizeSignedZero(value) {
+  return value === 0 ? 0 : value;
+}
+
 function isTileCoordinate(value, zoom) {
   const limit = 2 ** zoom;
   return Number.isInteger(value) && value >= 0 && value < limit;
@@ -160,6 +167,34 @@ export function geoPointFromLocalMeters(anchor, offset) {
     throw new Error("Local offset falls outside the supported geo range.");
   }
   return { latitude, longitude, altitudeMeters: normalized.altitudeMeters + y };
+}
+
+// Mul-Yon world space is Y-up and north runs along -Z. `localMetersFromAnchor`
+// reports tangent-plane offsets with x = east and z = north, so crossing into
+// world space keeps east on +X and flips north onto -Z.
+export function localMetersToWorldXZ(localMeters) {
+  if (!isPlainObject(localMeters)) throw new Error("Invalid local meters.");
+  const eastMeters = localMeters.eastMeters;
+  const northMeters = localMeters.northMeters;
+  if (!isFiniteNumber(eastMeters)) throw new Error("Invalid eastMeters.");
+  if (!isFiniteNumber(northMeters)) throw new Error("Invalid northMeters.");
+  return {
+    x: normalizeSignedZero(eastMeters),
+    z: normalizeSignedZero(-northMeters)
+  };
+}
+
+// Inverse of localMetersToWorldXZ: world XZ back to east/north meters.
+export function worldXZToLocalMeters(pos) {
+  if (!isPlainObject(pos)) throw new Error("Invalid world position.");
+  const x = pos.x;
+  const z = pos.z;
+  if (!isFiniteNumber(x)) throw new Error("Invalid world x.");
+  if (!isFiniteNumber(z)) throw new Error("Invalid world z.");
+  return {
+    eastMeters: normalizeSignedZero(x),
+    northMeters: normalizeSignedZero(-z)
+  };
 }
 
 export function lonLatToTile(latitude, longitude, zoom) {
