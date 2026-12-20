@@ -359,7 +359,7 @@ export function collideBoxBox(a, b) {
   let bestAxis = null;
   let bestIsA = true;
 
-  const testAxis = (axis, ownerIsA, feature) => {
+  const testAxis = (axis, ownerIsA, isEdge = false) => {
     const lenSq = vec3LenSq(axis);
     if (lenSq <= 1e-8) return true; // parallel/degenerate, skip
     const ax = scale(axis, 1 / Math.sqrt(lenSq));
@@ -370,15 +370,16 @@ export function collideBoxBox(a, b) {
     // orient axis from A to B
     let n = ax;
     if (dot(n, d) < 0) n = scale(n, -1);
-    if (o < minPen) { minPen = o; bestAxis = n; bestIsA = ownerIsA; }
+    const edgeBias = isEdge ? 1e-4 : 0;
+    if (o + edgeBias < minPen) { minPen = o; bestAxis = n; bestIsA = ownerIsA; }
     return true;
   };
 
-  for (let i = 0; i < 3; i++) if (!testAxis(axesA[i], true)) return noContact(a.id, b.id);
-  for (let i = 0; i < 3; i++) if (!testAxis(axesB[i], false)) return noContact(a.id, b.id);
+  for (let i = 0; i < 3; i++) if (!testAxis(axesA[i], true, false)) return noContact(a.id, b.id);
+  for (let i = 0; i < 3; i++) if (!testAxis(axesB[i], false, false)) return noContact(a.id, b.id);
   for (let i = 0; i < 3; i++) {
     for (let j = 0; j < 3; j++) {
-      if (!testAxis(vec3Cross(axesA[i], axesB[j]), true)) return noContact(a.id, b.id);
+      if (!testAxis(vec3Cross(axesA[i], axesB[j]), true, true)) return noContact(a.id, b.id);
     }
   }
 
@@ -414,8 +415,8 @@ export function collideBoxBox(a, b) {
   let poly = [
     { position: add(add(incCenter, scale(incA1, incH1)), scale(incA2, incH2)), featureId: 'i++' },
     { position: add(sub(incCenter, scale(incA1, incH1)), scale(incA2, incH2)), featureId: 'i-+' },
-    { position: sub(add(incCenter, scale(incA1, incH1)), scale(incA2, incH2)), featureId: 'i--' },
-    { position: sub(sub(incCenter, scale(incA1, incH1)), scale(incA2, incH2)), featureId: 'i+-' },
+    { position: sub(sub(incCenter, scale(incA1, incH1)), scale(incA2, incH2)), featureId: 'i--' },
+    { position: sub(add(incCenter, scale(incA1, incH1)), scale(incA2, incH2)), featureId: 'i+-' },
   ];
 
   // Reference face side planes
