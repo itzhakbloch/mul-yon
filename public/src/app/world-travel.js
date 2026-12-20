@@ -1,0 +1,384 @@
+import { resolveWorldRegistry, validateWorldPortals } from "../world-registry.js";
+import { validateWorldDocument } from "../world-validator.js";
+import { createSparringRingState } from "../sparring-ring.js";
+import {
+  DEFAULT_PORTAL_LATCH_CLEARANCE,
+  armTransitionGuard,
+  getHomeExteriorExitPose,
+  getHomeInteriorSpawnPose
+} from "../door-transitions.js";
+
+const WORLD_ROOT = "worlds/";
+
+export function createWorldTravelController({
+  dom,
+  state,
+  renderer,
+  moduleRegistry,
+  getModuleContext,
+  actions
+}) {
+  const { canvas, shell, welcomeCard, connectionLabel, worldName, arcadePanel, storefrontPanel } = dom;
+  let worldRegistry = null;
+  let worldRegistryIndex = null;
+
+  function worldRootUrl() {
+    // Relative to the document so GitHub Pages subpath deployments keep working.
+    return new URL(WORLD_ROOT, document.baseURI);
+  }
+
+  function worldUrl(relativePath) {
+    const normalized = String(relativePath).replace(/^\/+/, "").replace(/^worlds\//, "");
+    return new URL(normalized, worldRootUrl());
+  }
+
+  async function loadWorldRegistry() {
+    if (worldRegistry && worldRegistryIndex) return worldRegistry;
+    const response = await fetch(worldUrl("registry.json"));
+    if (!response.ok) throw new Error(`Could not load world registry (${response.status}).`);
+    const data = await response.json();
+    if (!data || data.version !== 1 || typeof data.aliases !== "object" || data.aliases === null) {
+      throw new Error("World registry is invalid.");
+    }
+    worldRegistry = data;
+    try {
+      const manifests = [];
+      for (const reference of data.manifests ?? []) {
+        const manifestResponse = await fetch(worldUrl(reference.path));
+        if (!manifestResponse.ok) {
+          throw new Error(`Could not load realm manifest ${reference.path} (${manifestResponse.status}).`);
+        }
+        manifests.push({ path: reference.path, manifest: await manifestResponse.json() });
+      }
+      worldRegistryIndex = resolveWorldRegistry({ registry: data, manifests });
+      if (!worldRegistryIndex.ok) console.warn("World registry index:", worldRegistryIndex.errors[0]);
+      actions.registerTravelMenu(worldRegistryIndex);
+    } catch (error) {
+      console.warn("World registry index unavailable.", error);
+    }
+    return data;
+  }
+
+  function validateLoadedPortals(data) {
+    if (!worldRegistryIndex?.ok) return;
+    const targetRealmTypes = {};
+    for (const entry of worldRegistryIndex.worlds) targetRealmTypes[entry.path] = entry.realmType;
+    const current = worldRegistryIndex.worlds.find(entry => entry.path === state.currentWorldPath);
+    const errors = validateWorldPortals(data.portals ?? [], {
+      realmType: current?.realmType ?? "",
+      targetRealmTypes
+    });
+    if (errors.length) {
+      console.warn("Portal validation:", errors);
+      actions.showInteractionMessage(`Portal warning: ${errors[0]}`);
+    }
+  }
+
+  function resolveWorldReference(reference) {
+    if (!worldRegistry) throw new Error("World registry is not loaded.");
+    if (typeof reference !== "string" || reference.trim() === "") throw new Error("World reference is missing.");
+    const ref = reference.trim();
+    const alias = Object.prototype.hasOwnProperty.call(worldRegistry.aliases, ref) ? worldRegistry.aliases[ref] : null;
+    const relativePath = typeof alias === "string" ? alias : ref;
+    const normalized = relativePath.replace(/^\/+/, "").replace(/^worlds\//, "");
+    if (!normalized.endsWith(".json")) {
+      throw new Error(`World reference "${ref}" must resolve to a JSON world file.`);
+    }
+    return normalized;
+  }
+
+  function resolveWorldUrl(reference) {
+    const target = worldUrl(resolveWorldReference(reference));
+    if (!target.href.startsWith(worldRootUrl().href)) {
+      throw new Error("World references must stay inside the worlds directory.");
+    }
+    return target;
+  }
+
+  function setActiveScene(scene, mode) {
+    if (mode === "interior" && state.world.exterior) {
+      for (const label of state.world.exterior.labels) label.element.hidden = true;
+    }
+    state.world.activeScene = scene;
+    state.world.mode = mode;
+    state.world.colliders = scene.colliders;
+    state.world.labels = scene.labels;
+    state.world.movementBounds = scene.movementBounds;
+  }
+
+  function isBlocked(x, z) {
+    const bounds = state.world.activeScene.movementBounds;
+    if (x < bounds.minX || x > bounds.maxX || z < bounds.minZ || z > bounds.maxZ) return true;
+    const radius = .34;
+    if (state.world.activeScene.colliders.some(collider =>
+      x > collider.minX - radius && x < collider.maxX + radius &&
+      z > collider.minZ - radius && z < collider.maxZ + radius
+    )) {
+      return true;
+    }
+    if (state.world.mode === "exterior" && state.world.patrolPeople) {
+      for (const person of state.world.patrolPeople) {
+        const nextDist = Math.hypot(x - person.currentX, z - person.currentZ);
+        const currDist = Math.hypot(state.camera.position[0] - person.currentX, state.camera.position[2] - person.currentZ);
+        if (nextDist < 0.46 && nextDist < currDist) return true;
+      }
+    }
+    return false;
+  }
+
+  function crossedHomeDoor(fromX, fromZ, toX, toZ) {
+    const deltaX = toX - fromX;
+    if (!deltaX) return null;
+    for (const home of state.world.homes) {
+      const movingInside = home.entryDirection < 0 ? deltaX < 0 : deltaX > 0;
+      if (!movingInside) continue;
+      const progress = (home.entryPlaneX - fromX) / deltaX;
+      if (progress < 0 || progress > 1) continue;
+      const zAtDoor = fromZ + (toZ - fromZ) * progress;
+      if (Math.abs(zAtDoor - home.doorCenterZ) <= home.doorwayWidth / 2 - .34) return home;
+    }
+    return null;
+  }
+
+  function crossedHomeExit(fromX, fromZ, toX, toZ) {
+    const home = state.world.activeHome;
+    if (!home || toZ <= fromZ) return false;
+    const plane = home.interior.exitPlaneZ;
+    if (fromZ >= plane || toZ < plane) return false;
+    const progress = (plane - fromZ) / (toZ - fromZ);
+    const xAtDoor = fromX + (toX - fromX) * progress;
+    return Math.abs(xAtDoor) <= home.doorwayWidth / 2 - .34;
+  }
+
+  function crossedWorldPortal(fromX, fromZ, toX, toZ) {
+    const deltaZ = toZ - fromZ;
+    if (!deltaZ) return null;
+    for (const portal of state.world.portals) {
+      const movingThrough = portal.direction < 0 ? deltaZ < 0 : deltaZ > 0;
+      if (!movingThrough) continue;
+      const progress = (portal.position[1] - fromZ) / deltaZ;
+      if (progress < 0 || progress > 1) continue;
+      const xAtPortal = fromX + (toX - fromX) * progress;
+      if (Math.abs(xAtPortal - portal.position[0]) <= portal.width / 2 - .34) return portal;
+    }
+    return null;
+  }
+
+  function enterHome(home) {
+    const exitPose = getHomeExteriorExitPose(home, { height: state.camera.position[1], isBlocked });
+    state.world.exteriorPosition = exitPose;
+    state.keys.clear();
+    state.world.activeHome = home;
+    setActiveScene(home.scene, "interior");
+    const interiorPose = getHomeInteriorSpawnPose(home);
+    state.camera.position = [...interiorPose.position];
+    state.camera.yaw = interiorPose.yaw;
+    state.camera.pitch = interiorPose.pitch;
+    state.camera.velocity = [0, 0, 0];
+    state.transitionGuard = armTransitionGuard(
+      state.transitionGuard,
+      {
+        mode: "interior",
+        triggerKind: "home-exit",
+        triggerId: home.id,
+        planeAxis: "z",
+        planeCoord: home.interior.exitPlaneZ,
+        crossCoord: 0,
+        crossHalfWidth: (home.doorwayWidth || 1.45) / 2
+      },
+      performance.now()
+    );
+    worldName.textContent = home.name;
+    actions.recordJournalEntry("home", home.id, home.name);
+    actions.showInteractionMessage(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
+  }
+
+  function exitHome(showMessage = true) {
+    const exitedHome = state.world.activeHome;
+    const savedPosition = state.world.exteriorPosition;
+    if (!savedPosition) return;
+    state.keys.clear();
+    state.world.activeHome = null;
+    state.world.exteriorPosition = null;
+    setActiveScene(state.world.exterior, "exterior");
+    const exitPose = exitedHome
+      ? getHomeExteriorExitPose(exitedHome, { height: savedPosition.position[1], isBlocked })
+      : savedPosition;
+    state.camera.position = [...exitPose.position];
+    state.camera.yaw = exitPose.yaw;
+    state.camera.pitch = exitPose.pitch ?? 0;
+    state.camera.velocity = [0, 0, 0];
+    if (exitedHome) {
+      state.transitionGuard = armTransitionGuard(
+        state.transitionGuard,
+        {
+          mode: "exterior",
+          triggerKind: "home-enter",
+          triggerId: exitedHome.id,
+          planeAxis: "x",
+          planeCoord: exitedHome.entryPlaneX,
+          crossCoord: exitedHome.doorCenterZ,
+          crossHalfWidth: (exitedHome.doorwayWidth || 1.45) / 2
+        },
+        performance.now()
+      );
+    }
+    worldName.textContent = state.world.name;
+    if (showMessage) actions.showInteractionMessage("You are back on the street.");
+  }
+
+  async function transitionThroughPortal(portal) {
+    if (state.world.transitioning) return;
+    state.world.transitioning = true;
+    state.keys.clear();
+    state.camera.velocity = [0, 0, 0];
+    actions.showInteractionMessage(`Walking to ${portal.label}...`);
+    const previousWorld = state.world;
+    const previousWorldPath = state.currentWorldPath;
+    try {
+      await loadWorldRegistry();
+      state.currentWorldPath = resolveWorldReference(portal.targetWorld);
+      const target = resolveWorldUrl(portal.targetWorld);
+      if (target.origin !== window.location.origin) throw new Error("World portals must load from this server.");
+      const response = await fetch(target.href);
+      if (!response.ok) throw new Error(`Could not load ${portal.label} (${response.status}).`);
+      const data = await response.json();
+      state.world = { ...previousWorld, transitioning: true };
+      renderer.buildWorldGeometry(state.world, data);
+      setActiveScene(state.world.exterior, "exterior");
+      renderer.disposeWorldResources(previousWorld, state.world);
+      const spawn = portal.targetSpawn || data.spawn.position;
+      state.camera.position = [...spawn];
+      state.camera.yaw = portal.targetYaw === undefined ? data.spawn.yaw : portal.targetYaw;
+      state.camera.pitch = 0;
+      state.camera.velocity = [0, 0, 0];
+      const nearbyReturnPortal = (state.world.portals || []).find(candidate =>
+        Math.abs(candidate.position[1] - state.camera.position[2]) < 6 &&
+        Math.abs(candidate.position[0] - state.camera.position[0]) <= candidate.width
+      );
+      state.transitionGuard = armTransitionGuard(
+        state.transitionGuard,
+        nearbyReturnPortal
+          ? {
+              mode: "exterior",
+              triggerKind: "portal",
+              triggerId: nearbyReturnPortal.id,
+              planeAxis: "z",
+              planeCoord: nearbyReturnPortal.position[1],
+              crossCoord: nearbyReturnPortal.position[0],
+              crossHalfWidth: nearbyReturnPortal.width / 2,
+              clearance: DEFAULT_PORTAL_LATCH_CLEARANCE
+            }
+          : {
+              mode: "exterior",
+              triggerKind: "portal",
+              triggerId: portal.id,
+              planeAxis: "z",
+              planeCoord: state.camera.position[2],
+              crossCoord: state.camera.position[0],
+              crossHalfWidth: 1,
+              clearance: DEFAULT_PORTAL_LATCH_CLEARANCE
+            },
+        performance.now()
+      );
+      state.world.name = data.name;
+      state.world.lastSkyUpdate = -Infinity;
+      worldName.textContent = data.name;
+      state.sparringRing = createSparringRingState();
+      actions.recordJournalEntry("world", data.id, data.name);
+      actions.showInteractionMessage(`Welcome to ${data.name}.`);
+      validateLoadedPortals(data);
+      const validation = validateWorldDocument(data);
+      if (!validation.ok) console.warn("World validation:", validation.errors[0]);
+      moduleRegistry.notifyWorldLoad(getModuleContext());
+    } catch (error) {
+      state.world = previousWorld;
+      state.currentWorldPath = previousWorldPath;
+      setActiveScene(state.world.activeScene, state.world.mode);
+      renderer.rebuildLabels(state.world);
+      state.camera.velocity = [0, 0, 0];
+      console.error("World portal transition failed.", error);
+      actions.showInteractionMessage(`Could not enter ${portal.label}: ${error.message}`);
+    } finally {
+      state.world.transitioning = false;
+    }
+  }
+
+  function travelThroughMenu(path) {
+    if (state.world?.driving?.active) {
+      actions.showInteractionMessage("Step out of the car before traveling.");
+      return;
+    }
+    if (state.world?.inspect?.active) actions.endPropInspect();
+    actions.closeMenu({ restoreFocus: false, relock: false });
+    transitionThroughPortal({ id: "menu-travel", label: "your destination", targetWorld: path });
+  }
+
+  function leaveWorld() {
+    if (actions.isMenuOpen()) actions.closeMenu({ restoreFocus: false, relock: false });
+    if (actions.isCompanionOpen()) actions.closeCompanion(false);
+    if (!storefrontPanel.hidden) actions.closeStorefrontCard(false);
+    if (!arcadePanel.hidden) actions.closeArcadePanel();
+    state.sparringRing = createSparringRingState();
+    if (state.world?.driving?.active) {
+      if (state.world.driving.savedColliders) state.world.activeScene.colliders = state.world.driving.savedColliders;
+      state.world.driving = { active: false };
+      state.world.walkingPose = null;
+    }
+    if (state.world?.inspect?.active) {
+      state.world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: null };
+    }
+    if (state.world && state.world.activeHome) exitHome(false);
+    state.keys.clear();
+    state.dragging = false;
+    shell.classList.remove("is-playing");
+    welcomeCard.classList.remove("is-hidden");
+    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    actions.resetTouchState();
+    actions.syncTouchControls();
+    actions.updateResumeLook();
+  }
+
+  async function loadInitialWorld(onReady) {
+    if (!renderer.isSupported()) {
+      actions.showError("This browser does not support WebGL. Try a current version of Chrome, Edge, or Firefox.");
+      return;
+    }
+
+    try {
+      await loadWorldRegistry();
+      state.currentWorldPath = resolveWorldReference("mulyon");
+      const response = await fetch(resolveWorldUrl("mulyon"));
+      if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
+      const data = await response.json();
+      state.world = renderer.createWorldPrograms(data.name);
+      renderer.buildWorldGeometry(state.world, data);
+      setActiveScene(state.world.exterior, "exterior");
+      state.camera.position = [...data.spawn.position];
+      state.camera.yaw = data.spawn.yaw;
+      worldName.textContent = data.name;
+      connectionLabel.textContent = "WORLD ONLINE";
+      actions.recordJournalEntry("world", data.id, data.name);
+      validateLoadedPortals(data);
+      const validation = validateWorldDocument(data);
+      if (!validation.ok) console.warn("World validation:", validation.errors[0]);
+      moduleRegistry.notifyWorldLoad(getModuleContext());
+      onReady();
+    } catch (error) {
+      actions.showError(`Unable to start the world: ${error.message}`);
+    }
+  }
+
+  return {
+    isBlocked,
+    crossedHomeDoor,
+    crossedHomeExit,
+    crossedWorldPortal,
+    enterHome,
+    exitHome,
+    transitionThroughPortal,
+    travelThroughMenu,
+    leaveWorld,
+    loadInitialWorld
+  };
+}
