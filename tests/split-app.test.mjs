@@ -13,6 +13,12 @@ import { createSparringRingState } from '../public/src/sparring-ring.js';
 import { resetTouchControls } from '../public/src/mobile-controls.js';
 import { createTransitionGuardState } from '../public/src/door-transitions.js';
 import { resolveWorldRegistry } from '../public/src/world-registry.js';
+import {
+  FIELD_JOURNAL_KEY,
+  createEmptyFieldJournal,
+  recordFieldJournalEntry,
+  serializeFieldJournal
+} from '../public/src/field-journal.js';
 
 const ROOT = process.cwd();
 
@@ -70,6 +76,7 @@ function withDomGlobals(fn) {
   const prevPerf = globalThis.performance;
   class FakeHTMLElement {}
   const body = new FakeHTMLElement();
+  const docListeners = new Map();
   const doc = {
     activeElement: body,
     body,
@@ -80,8 +87,9 @@ function withDomGlobals(fn) {
     createElement(tag) { return makeFakeElement('', tag.toUpperCase()); },
     querySelector() { return makeFakeElement(); },
     querySelectorAll() { return []; },
-    addEventListener() {}
+    addEventListener(type, fn) { docListeners.set(type, fn); }
   };
+  doc._listeners = docListeners;
   const win = {
     matchMedia: null,
     location: { origin: 'http://127.0.0.1' },
@@ -102,7 +110,7 @@ function withDomGlobals(fn) {
 }
 
 test('arcade-panel.js locates nearby cabinet, opens/spends token, handles Escape, and steps', () => {
-  withDomGlobals(() => {
+  withDomGlobals(({ doc }) => {
     const store = new Map();
     const arcadePanel = makeFakeElement('arcade-panel');
     const arcadeCanvas = makeFakeElement('arcade-canvas', 'CANVAS');
@@ -154,7 +162,15 @@ test('arcade-panel.js locates nearby cabinet, opens/spends token, handles Escape
     state.camera.position = [10, 1.65, 10];
     assert.equal(controller.getNearbyArcadeCabinet(), null);
 
+    // The dialog must already be open when pointer lock is released, so the
+    // async pointerlockchange handler never mistakes it for leaving the street.
+    let panelOpenAtUnlock = null;
+    doc.exitPointerLock = () => {
+      panelOpenAtUnlock = arcadePanel.hidden === false;
+      doc.pointerLockElement = null;
+    };
     controller.openArcadeCabinet('grid-viper');
+    assert.equal(panelOpenAtUnlock, true);
     assert.equal(arcadePanel.hidden, false);
     assert.equal(arcadeCanvas.focused, true);
     assert.ok(moduleRegistry.getActiveOverlays().includes('arcade'));
@@ -409,6 +425,248 @@ test('input-controller.js updates touch mode, resume look, and clamps movement a
     input.updateMovement(0.05);
     assert.ok(state.camera.position[2] >= -0.05);
     assert.equal(state.camera.velocity[2], 0);
+  });
+});
+
+test('diner arcade E: releasing pointer lock with the cabinet open keeps the intro hidden', () => {
+  withDomGlobals(({ doc }) => {
+    const dom = {
+      canvas: makeFakeElement('world', 'CANVAS'),
+      shell: makeFakeElement('shell'),
+      welcomeCard: makeFakeElement('welcome-card'),
+      enterButton: makeFakeElement('enter-button', 'BUTTON'),
+      newspaperPanel: makeFakeElement('newspaper-panel'),
+      storefrontPanel: makeFakeElement('storefront-panel'),
+      arcadePanel: makeFakeElement('arcade-panel'),
+      resumeLookButton: makeFakeElement('resume-look-button', 'BUTTON'),
+      touchControls: makeFakeElement('touch-controls'),
+      touchStick: makeFakeElement('touch-stick'),
+      touchStickThumb: makeFakeElement('touch-stick-thumb'),
+      touchLookStick: makeFakeElement('touch-look-stick'),
+      touchLookThumb: makeFakeElement('touch-look-thumb')
+    };
+    dom.canvas.requestPointerLock = () => Promise.resolve();
+    dom.shell.classList.add('is-playing');
+    doc.pointerLockElement = dom.canvas;
+    const state = {
+      activeEngine: 'webgl1',
+      camera: { position: [0, 1.65, 0], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
+      keys: new Set(),
+      dragging: false,
+      hadPointerLock: true,
+      touchState: resetTouchControls(),
+      touchMode: false,
+      touchControlsVisible: false,
+      transitionGuard: createTransitionGuardState(),
+      world: { mode: 'interior', transitioning: false, inspect: { active: false } }
+    };
+    let leftWorld = 0;
+    const input = createInputController({
+      dom,
+      state,
+      renderer: { isSupported: () => true, resizeCanvas() {} },
+      actions: {
+        isAnyOverlayOpen: () => !dom.arcadePanel.hidden,
+        isCompanionOpen: () => false,
+        isMenuOpen: () => false,
+        leaveWorld: () => { leftWorld += 1; },
+        focusCompanionRoster() {},
+        showInteractionMessage() {}
+      }
+    });
+    input.bindEvents();
+    const releasePointerLock = () => {
+      doc.pointerLockElement = null;
+      doc._listeners.get('pointerlockchange')();
+    };
+
+    // Pressing E at the cabinet claims the arcade overlay before unlocking.
+    dom.arcadePanel.hidden = false;
+    releasePointerLock();
+    assert.equal(leftWorld, 0, 'the arcade cabinet must not pause back to the intro titles');
+    assert.equal(dom.shell.classList.contains('is-playing'), true);
+
+    // A plain unlock with no overlay still returns to the intro as before.
+    dom.arcadePanel.hidden = true;
+    state.hadPointerLock = true;
+    doc.pointerLockElement = dom.canvas;
+    releasePointerLock();
+    assert.equal(leftWorld, 1);
+  });
+});
+
+test('ui-panels.js declutters the menu into a main view, Controls cheat sheet, and Advanced submenu', () => {
+  withDomGlobals(() => {
+    const dom = {
+      canvas: makeFakeElement('world', 'CANVAS'),
+      shell: makeFakeElement('shell'),
+      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
+      newspaperPanel: makeFakeElement('newspaper-panel'),
+      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
+      storefrontPanel: makeFakeElement('storefront-panel'),
+      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
+      arcadePanel: makeFakeElement('arcade-panel'),
+      interactionMessage: makeFakeElement('interaction-message'),
+      menuButton: makeFakeElement('menu-button', 'BUTTON'),
+      menuPanel: makeFakeElement('menu-panel'),
+      menuClose: makeFakeElement('menu-close', 'BUTTON'),
+      menuSections: makeFakeElement('menu-sections'),
+      connection: makeFakeElement('connection'),
+      connectionLabel: makeFakeElement('connection-label'),
+      errorMessage: makeFakeElement('error-message'),
+      coordinates: makeFakeElement('world-coordinates')
+    };
+    dom.canvas.requestPointerLock = () => Promise.resolve();
+    const state = {
+      camera: { position: [0, 1.65, 0] },
+      keys: new Set(),
+      dragging: false,
+      touchMode: false,
+      world: { data: { id: 'brooklyn-1984', street: {}, buildings: [] }, mode: 'exterior' }
+    };
+    const ui = createUIPanels({
+      dom,
+      state,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      getBrowserStorage: () => null,
+      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
+    });
+    ui.openMenu();
+
+    const findById = (node, id) => {
+      if (node?.id === id) return node;
+      for (const child of node?._children || []) {
+        const found = findById(child, id);
+        if (found) return found;
+      }
+      return null;
+    };
+    const collectIds = node => {
+      const ids = [];
+      (function walk(current) {
+        if (current?.dataset?.menuItemId) ids.push(current.dataset.menuItemId);
+        for (const child of current?._children || []) walk(child);
+      })(node);
+      return ids;
+    };
+
+    const mainIds = collectIds(dom.menuSections);
+    for (const id of ['launcher-hub', 'pointer-lock', 'companion-toggle', 'avatar-studio', 'spatial-audio-toggle', 'field-journal-view', 'zone-rules']) {
+      assert.ok(mainIds.includes(id), `main menu must include ${id}`);
+    }
+    assert.equal(mainIds.includes('pointer-free'), false, 'Keep cursor free is removed');
+    assert.equal(mainIds.includes('home-editor'), false, 'preview demos live in Advanced');
+    const findEntry = (node, id) => {
+      if (node?.dataset?.menuItemId === id) return node;
+      for (const child of node?._children || []) {
+        const found = findEntry(child, id);
+        if (found) return found;
+      }
+      return null;
+    };
+    const companionEntry = findEntry(dom.menuSections, 'companion-toggle');
+    assert.ok(companionEntry);
+    const companionCopy = companionEntry._children.find(child => child.className === 'menu-item-copy');
+    assert.equal(companionCopy._children[0].textContent, 'Companion');
+    assert.equal(companionCopy._children[1].textContent, 'Chat with your local guide and preferences.');
+
+    const controlsToggle = findById(dom.menuSections, 'menu-controls-toggle');
+    assert.ok(controlsToggle);
+    assert.equal(controlsToggle.getAttribute('aria-expanded'), 'false');
+    controlsToggle._listeners.get('click')();
+    assert.equal(controlsToggle.getAttribute('aria-expanded'), 'true');
+    const controlsPanel = findById(dom.menuSections, 'menu-controls');
+    assert.equal(controlsPanel.hidden, false);
+    assert.equal(controlsPanel._children.length, 8);
+
+    findById(dom.menuSections, 'menu-advanced-open')._listeners.get('click')();
+    const advancedIds = collectIds(dom.menuSections);
+    for (const id of [
+      'brooklyn-engine-toggle', 'field-journal-export', 'field-journal-reset',
+      'media-captions', 'media-dubbing', 'media-speech-consent', 'media-disclosure', 'media-reset',
+      'home-editor', 'education-study', 'moderation-safety', 'theater-screening'
+    ]) {
+      assert.ok(advancedIds.includes(id), `advanced view must include ${id}`);
+    }
+    assert.equal(advancedIds.includes('launcher-hub'), false);
+    assert.ok(findById(dom.menuSections, 'menu-advanced-back'));
+
+    findById(dom.menuSections, 'menu-advanced-back')._listeners.get('click')();
+    assert.ok(collectIds(dom.menuSections).includes('launcher-hub'));
+  });
+});
+
+test('ui-panels.js field journal copy pluralizes single discoveries', () => {
+  withDomGlobals(() => {
+    let journal = createEmptyFieldJournal();
+    for (const [kind, targetId] of [['world', 'brooklyn-1984'], ['home', 'marina-diner'], ['newspaper', 'bulletin'], ['prop', 'vinyl-crate']]) {
+      const recorded = recordFieldJournalEntry(journal, {
+        kind,
+        worldId: 'brooklyn-1984',
+        targetId,
+        label: targetId,
+        detail: '',
+        atMs: 1
+      });
+      assert.equal(recorded.ok, true);
+      journal = recorded.journal;
+    }
+    const raw = serializeFieldJournal(journal).json;
+    const storage = {
+      getItem: key => (key === FIELD_JOURNAL_KEY ? raw : null),
+      setItem() {},
+      removeItem() {}
+    };
+    const dom = {
+      canvas: makeFakeElement('world', 'CANVAS'),
+      shell: makeFakeElement('shell'),
+      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
+      newspaperPanel: makeFakeElement('newspaper-panel'),
+      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
+      storefrontPanel: makeFakeElement('storefront-panel'),
+      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
+      arcadePanel: makeFakeElement('arcade-panel'),
+      interactionMessage: makeFakeElement('interaction-message'),
+      menuButton: makeFakeElement('menu-button', 'BUTTON'),
+      menuPanel: makeFakeElement('menu-panel'),
+      menuClose: makeFakeElement('menu-close', 'BUTTON'),
+      menuSections: makeFakeElement('menu-sections'),
+      connection: makeFakeElement('connection'),
+      connectionLabel: makeFakeElement('connection-label'),
+      errorMessage: makeFakeElement('error-message'),
+      coordinates: makeFakeElement('world-coordinates')
+    };
+    const state = {
+      camera: { position: [0, 1.65, 0] },
+      keys: new Set(),
+      dragging: false,
+      touchMode: false,
+      world: { data: { id: 'brooklyn-1984' }, mode: 'exterior' }
+    };
+    const ui = createUIPanels({
+      dom,
+      state,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      getBrowserStorage: () => storage,
+      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
+    });
+    ui.openMenu();
+
+    const findEntry = (node, id) => {
+      if (node?.dataset?.menuItemId === id) return node;
+      for (const child of node?._children || []) {
+        const found = findEntry(child, id);
+        if (found) return found;
+      }
+      return null;
+    };
+    const journalEntry = findEntry(dom.menuSections, 'field-journal-view');
+    assert.ok(journalEntry);
+    const copy = journalEntry._children.find(child => child.className === 'menu-item-copy');
+    assert.equal(copy._children[0].textContent, 'Field Journal · 4 logged');
+    assert.equal(copy._children[1].textContent, '1 world · 1 home · 1 newspaper · 1 prop');
   });
 });
 

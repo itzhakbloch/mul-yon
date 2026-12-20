@@ -77,7 +77,7 @@ Summary: 152 source/tool scripts, 90 test files, 47 web/data assets, 27 markdown
 - `public/src/expansion-registry.js` (86 lines) — Pure registration adapter that mounts the ocean/space expansion modules onto
   - exports: EXPANSION_FEATURE_FLAG, EXPANSION_REGISTRY_VERSION, listExpansionModules, registerExpansionModules | imports: ./biomes/space-scene.js, ./biomes/transit-graph.js, ./biomes/underwater-scene.js, ./camera/camera-modes-extra.js, ./camera/camera-rig.js, ./camera/player-avatar-spec.js, ./expansion-systems/audio-cues.js, ./expansion-systems/discovery-missions.js, ./expansion-systems/vehicle-systems.js, ./vehicles/spaceship-controller.js, ./vehicles/submarine-controller.js, ./vehicles/vehicle-contract.js | usedBy: 2
 - `public/src/field-journal.js` (395 lines) — Pure, local-only field journal for Mul-Yon
-  - exports: FIELD_JOURNAL_KEY, FIELD_JOURNAL_KINDS, FIELD_JOURNAL_LIMITS, FIELD_JOURNAL_VERSION, MAX_FIELD_JOURNAL_COUNT, MAX_FIELD_JOURNAL_DETAIL, MAX_FIELD_JOURNAL_LABEL, createEmptyFieldJournal, createFieldJournalStorage, describeFieldJournal, exportFieldJournalJson, getFieldJournalSummary, parseFieldJournal, recordFieldJournalEntry, resetFieldJournal, serializeFieldJournal (+1) | usedBy: 2
+  - exports: FIELD_JOURNAL_KEY, FIELD_JOURNAL_KINDS, FIELD_JOURNAL_LIMITS, FIELD_JOURNAL_VERSION, MAX_FIELD_JOURNAL_COUNT, MAX_FIELD_JOURNAL_DETAIL, MAX_FIELD_JOURNAL_LABEL, createEmptyFieldJournal, createFieldJournalStorage, describeFieldJournal, exportFieldJournalJson, getFieldJournalSummary, parseFieldJournal, recordFieldJournalEntry, resetFieldJournal, serializeFieldJournal (+1) | usedBy: 3
 - `public/src/inspect-rotation.js` (30 lines)
   - exports: stepInspectRotation | imports: ./prop-inspector.js | usedBy: 3
 - `public/src/iris-verifier.js` (297 lines) — Mock IrisHash verifier and one-human-one-account duplicate-guard registry
@@ -151,7 +151,7 @@ Summary: 152 source/tool scripts, 90 test files, 47 web/data assets, 27 markdown
 
 ### `public/src/app`
 
-- `public/src/app/arcade-panel.js` (276 lines)
+- `public/src/app/arcade-panel.js` (279 lines)
   - exports: createArcadePanelController | imports: ../arcade-cabinets.js, ../arcade-session.js | usedBy: 2
 - `public/src/app/audio-bridge.js` (405 lines) — Browser-shell bridge between the spatial-audio pillar and a guarded WebAudio
   - exports: AUDIO_BRIDGE_VERSION, AUDIO_MASTER_GAIN, AUDIO_STATUS, buildAudioSnapshot, createAudioBridge, createAudioPillar, describeAudioStatus, findListenerZone | imports: ../pillars/spatial-audio/index.js | usedBy: 2
@@ -161,7 +161,7 @@ Summary: 152 source/tool scripts, 90 test files, 47 web/data assets, 27 markdown
   - exports: EDUCATION_PANEL_VERSION, EDUCATION_PROGRESS_KEY, STUDY_CURRICULUM, STUDY_HINT_PROMPT, STUDY_REALMS, advanceStudyPrompt, askStudyQuestion, completeStudyLesson, createEducationPanel, createEducationStudy, createStudyProgress, describeStudyLocale, describeStudyRealm, getEducationDomElements, listStudyLessons, loadStudyProgress (+4) | imports: ../pillars/education/index.js | usedBy: 2
 - `public/src/app/home-editor-panel.js` (515 lines) — Browser-shell adapter for the merged `home-editor` pillar (consumed read-only
   - exports: FURNITURE_CATALOG, HOME_EDITOR_DEFAULT_INTERIOR, HOME_EDITOR_DRAFT_KEY, HOME_EDITOR_PANEL_VERSION, HOME_EDITOR_VIEWBOX, HOME_EDITOR_WORLD_ID, createHomeEditorDraft, createHomeEditorPanel, describeDraftLocale, describeEditorMode, exportDraftJson, findFreeSpot, getEditorSpace, getFurnitureItem, getHomeEditorDomElements, getPlacementFootprint (+10) | imports: ../pillars/home-editor/index.js | usedBy: 2
-- `public/src/app/input-controller.js` (463 lines)
+- `public/src/app/input-controller.js` (468 lines)
   - exports: createInputController | imports: ../door-transitions.js, ../mobile-controls.js, ../semantic-input.js, ../vehicles/vehicle-contract.js | usedBy: 2
 - `public/src/app/interaction-anchors.js` (107 lines) — Pure adapter aligning world-interactions.js anchors with the browser
   - exports: INTERACTION_ANCHORS_VERSION, INTERACTION_REALM_TYPES, STOREFRONT_ANCHOR_RADIUS_METERS, STOREFRONT_BUILDING_TYPES, THEATER_ANCHOR_RADIUS_METERS, buildInteractionAnchorDocument, canonicalizeInteractionIdentity, resolveControllerAnchors | imports: ../world-interactions.js | usedBy: 1
@@ -171,7 +171,7 @@ Summary: 152 source/tool scripts, 90 test files, 47 web/data assets, 27 markdown
   - exports: MODERATION_PANEL_VERSION, MODERATION_PREVIEW_LABEL, MODERATION_SAMPLE_DAY_MS, MODERATION_SAMPLE_EVIDENCE, MODERATION_SAMPLE_HOUR_MS, MODERATION_SAMPLE_STATEMENT, createModerationPanel, createModerationPreview, decidePreviewAppeal, describeModerationLocale, describeModerationPreview, expirePreviewEnforcement, filePreviewAppeal, getModerationDomElements, summarizeModerationPreview | imports: ../pillars/moderation/index.js | usedBy: 2
 - `public/src/app/theater-panel.js` (422 lines) — Browser-shell adapter for the in-world Bijou screening room
   - exports: THEATER_DEFAULT_LOCALE, THEATER_MAX_STEP_MS, THEATER_PANEL_VERSION, buildTheaterTrackRequests, createTheaterPanel, createTheaterSession, describeTheaterSession, formatTheaterTime, getTheaterDomElements, getTheaterFixture, resolveTheaterAssetUrl, rightsManifestPathForId | imports: ../media-preferences.js, ../media-session.js | usedBy: 2
-- `public/src/app/ui-panels.js` (801 lines)
+- `public/src/app/ui-panels.js` (980 lines)
   - exports: createInitialMenuRegistry, createUIPanels, getLauncherHubHref | imports: ../field-journal.js, ../media-preferences.js, ../storefront-catalog.js, ../three/portal-normalizer.js, ../ui-menu.js, ../zone-rules.js | usedBy: 3
 - `public/src/app/world-travel.js` (719 lines)
   - exports: createWorldTravelController | imports: ../door-transitions.js, ../sparring-ring.js, ../three/portal-normalizer.js, ../world-registry.js, ../world-validator.js | usedBy: 4
@@ -403,7 +403,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/src/pillars/home-editor/pillar.json` (43 lines)
 - `public/src/pillars/moderation/pillar.json` (41 lines)
 - `public/src/pillars/spatial-audio/pillar.json` (27 lines)
-- `public/styles.css` (499 lines)
+- `public/styles.css` (514 lines)
 - `public/texture-preview.html` (212 lines)
 - `public/worlds/era/1980s/manifest.json` (26 lines)
 - `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` (551 lines)
@@ -497,7 +497,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/server-content-types.test.mjs` (37 lines)
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (464 lines)
-- `tests/split-app.test.mjs` (585 lines)
+- `tests/split-app.test.mjs` (843 lines)
 - `tests/split-renderer.test.mjs` (269 lines)
 - `tests/stage2b-seams.test.mjs` (218 lines)
 - `tests/storefront-catalog.test.mjs` (201 lines)
