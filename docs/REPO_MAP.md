@@ -331,10 +331,10 @@ Summary: 153 source/tool scripts, 90 test files, 47 web/data assets, 27 markdown
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
 - `public/src/three/brooklyn-look.js` (198 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
   - exports: BROOKLYN_LOOK_VERSION, getBrooklynAtmosphere, getDuskAmount, getLampGlow, getNightAmountForHour, getStarOpacity, getWindowGlow, resolveMaxAnisotropy | usedBy: 2
-- `public/src/three/brooklyn-pbr.js` (1181 lines) — Procedural PBR Canvas texture factory for Brooklyn (atlantic-ave & greenpoint)
-  - exports: createAwningStripeTexture, createBrooklynAsphaltTextures, createBrooklynBrickTextures, createBrooklynSidewalkTextures, createContactShadowTexture, createCrosswalkTexture, createDrainGrateTextures, createEdgeShadowTexture, createFoliageClusterTexture, createLaneStripeTexture, createManholeTextures, createSignboardTexture, createSkylineFacadeTextures, createStorefrontWindowTextures, createTreeBarkTextures, createWoodPlankTextures | usedBy: 2
-- `public/src/three/brooklyn-scene-adapter.js` (2610 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
-  - exports: createBrooklynSceneAdapter | imports: ../alley-dressing.js, ../camera/camera-rig.js, ../npc-greetings.js, ../patrol.js, ../storefront-hours.js, ../street-backdrop.js, ../zone-rules.js, ../zone-visuals.js, ./asset-loader.js, ./brooklyn-look.js, ./brooklyn-pbr.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js | usedBy: 2
+- `public/src/three/brooklyn-pbr.js` (1273 lines) — Procedural PBR Canvas texture factory for Brooklyn (atlantic-ave & greenpoint)
+  - exports: createAwningStripeTexture, createBrooklynAsphaltTextures, createBrooklynBrickTextures, createBrooklynSidewalkTextures, createContactShadowTexture, createCrosswalkTexture, createDrainGrateTextures, createEdgeShadowTexture, createFoliageClusterTexture, createLaneStripeTexture, createManholeTextures, createPersonFaceTexture, createSignboardTexture, createSkylineFacadeTextures, createStorefrontWindowTextures, createTreeBarkTextures (+1) | usedBy: 2
+- `public/src/three/brooklyn-scene-adapter.js` (2655 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
+  - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../alley-dressing.js, ../camera/camera-rig.js, ../npc-greetings.js, ../patrol.js, ../storefront-hours.js, ../street-backdrop.js, ../zone-rules.js, ../zone-visuals.js, ./asset-loader.js, ./brooklyn-look.js, ./brooklyn-pbr.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js | usedBy: 2
 - `public/src/three/disposal.js` (192 lines) — Deterministic disposal helpers, DPR clamping, and renderer memory snapshots
   - exports: TEXTURE_MATERIAL_KEYS, computeCappedDpr, disposeMaterial, disposeObject3D, disposeSceneResources, getMemorySnapshot | usedBy: 7
 - `public/src/three/ocean-scene-adapter.js` (1347 lines) — Realistic Three.js ocean vertical slice for real-world:ocean:harbor-reef-dive
@@ -508,7 +508,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/storefront.test.mjs` (250 lines)
 - `tests/street-backdrop.test.mjs` (227 lines)
 - `tests/three-stage2a.test.mjs` (357 lines)
-- `tests/three-stage2b-brooklyn.test.mjs` (517 lines)
+- `tests/three-stage2b-brooklyn.test.mjs` (560 lines)
 - `tests/ui-menu.test.mjs` (176 lines)
 - `tests/validate-game.test.mjs` (123 lines)
 - `tests/world-interactions.test.mjs` (272 lines)

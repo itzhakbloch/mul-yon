@@ -1089,6 +1089,98 @@ export function createContactShadowTexture(THREE, disposables) {
 }
 
 /**
+ * Matte stylized NPC face overlay. The canvas is white so the head material's
+ * skin color supplies the base tone; soft brows, dark eyes, nose hint, and a
+ * muted mouth sit around u=0.75, which is the sphere's -Z (forward) direction.
+ */
+export function createPersonFaceTexture(THREE, disposables) {
+  if (!hasCanvasSupport()) return null;
+  const size = 256;
+  const canvas = makeCanvas(size, size);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, size, size);
+
+  const cx = size * 0.75;
+  const cy = size * 0.55;
+
+  // Soft temple / cheek warmth.
+  const cheek = ctx.createRadialGradient(cx, cy + 10, 4, cx, cy + 10, 38);
+  cheek.addColorStop(0, "rgba(122,72,52,0.10)");
+  cheek.addColorStop(1, "rgba(122,72,52,0)");
+  ctx.fillStyle = cheek;
+  ctx.fillRect(cx - 44, cy - 20, 88, 80);
+
+  // Soft brows.
+  for (const side of [-1, 1]) {
+    const bx = cx + side * 13;
+    const brow = ctx.createLinearGradient(bx - 9, 0, bx + 9, 0);
+    brow.addColorStop(0, "rgba(46,32,24,0)");
+    brow.addColorStop(0.5, "rgba(46,32,24,0.62)");
+    brow.addColorStop(1, "rgba(46,32,24,0)");
+    ctx.fillStyle = brow;
+    ctx.beginPath();
+    ctx.ellipse(bx, cy - 12, 9, 2.2, side * -0.12, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Matte almond eyes with a faint warm iris (no glossy catchlights).
+  for (const side of [-1, 1]) {
+    const ex = cx + side * 13;
+    const ey = cy - 5;
+    ctx.fillStyle = "rgba(34,26,22,0.82)";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey, 5.2, 3.1, side * -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(112,74,44,0.5)";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey + 0.4, 2.4, 1.7, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(20,16,14,0.85)";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey + 0.4, 1.1, 1.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Nose bridge hint and soft nostril shadow.
+  const nose = ctx.createLinearGradient(cx, cy - 2, cx, cy + 14);
+  nose.addColorStop(0, "rgba(110,62,42,0.05)");
+  nose.addColorStop(0.6, "rgba(110,62,42,0.2)");
+  nose.addColorStop(1, "rgba(110,62,42,0)");
+  ctx.fillStyle = nose;
+  ctx.fillRect(cx - 3, cy - 2, 6, 16);
+  ctx.fillStyle = "rgba(88,44,32,0.28)";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 12, 4.6, 1.5, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Muted mouth line with a subtle lower-lip highlight.
+  ctx.fillStyle = "rgba(118,52,44,0.62)";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 21, 8.5, 2.4, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(70,30,26,0.5)";
+  ctx.fillRect(cx - 7, cy + 20.4, 14, 1.1);
+  ctx.fillStyle = "rgba(255,232,214,0.25)";
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 23.4, 5.6, 1.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Chin shade.
+  const chin = ctx.createRadialGradient(cx, cy + 30, 2, cx, cy + 30, 16);
+  chin.addColorStop(0, "rgba(110,64,46,0.12)");
+  chin.addColorStop(1, "rgba(110,64,46,0)");
+  ctx.fillStyle = chin;
+  ctx.fillRect(cx - 18, cy + 16, 36, 28);
+
+  return registerTexture(THREE, canvas, disposables, {
+    srgb: true,
+    wrapS: THREE.ClampToEdgeWrapping,
+    wrapT: THREE.ClampToEdgeWrapping
+  });
+}
+
+/**
  * One-directional soft shadow gradient (dark at u=0, transparent at u=1) used
  * for gutter darkening and the contact strip along building foundations.
  */
