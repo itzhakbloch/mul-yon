@@ -241,3 +241,52 @@ test("the panel refuses to open without a fixture or network support", async () 
   assert.equal((await offline.open()).ok, false);
   assert.equal(messages.length >= 1, true);
 });
+
+test("closing the theater panel returns focus to the explicit opener or falls back to menuButton", async () => {
+  const prevDoc = globalThis.document;
+  const fakeBody = { focus() { this.focused = true; }, isConnected: true, hidden: false, offsetParent: {}, focused: false };
+  globalThis.document = { activeElement: fakeBody, body: fakeBody, exitPointerLock() {} };
+  try {
+    const dom = makeTheaterDom();
+    dom.menuButton = makeFakeElement("menu-button");
+    dom.menuButton.offsetParent = {};
+    const byUrl = {
+      [`${baseHref}media/rights/theater-corner-rights.json`]: rightsManifest,
+      [`${baseHref}media/tracks/theater-original-en-us.json`]: originalTrack,
+      [`${baseHref}media/tracks/theater-regional-he-il.json`]: regionalTrack
+    };
+    const panel = createTheaterPanel({
+      dom,
+      state: { world: { data: atlantic }, keys: new Set(), dragging: false },
+      actions: {},
+      fetchImpl: async url => ({ ok: true, json: async () => structuredClone(byUrl[url]) }),
+      baseHref: () => baseHref
+    });
+
+    // When activeElement is body, close() falls back to menuButton.
+    await panel.open();
+    panel.close();
+    assert.equal(dom.menuButton.focused, true);
+    assert.equal(fakeBody.focused, false);
+
+    // When opened with an explicit visible opener, close() returns focus to it.
+    dom.menuButton.focused = false;
+    const opener = makeFakeElement("custom-opener");
+    opener.offsetParent = {};
+    await panel.open({ returnFocus: opener });
+    panel.close();
+    assert.equal(opener.focused, true);
+    assert.equal(dom.menuButton.focused, false);
+
+    // If the explicit opener becomes hidden before close(), fall back to menuButton.
+    opener.focused = false;
+    dom.menuButton.focused = false;
+    await panel.open({ returnFocus: opener });
+    opener.hidden = true;
+    panel.close();
+    assert.equal(opener.focused, false);
+    assert.equal(dom.menuButton.focused, true);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

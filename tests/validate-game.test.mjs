@@ -6,16 +6,18 @@ import path from "node:path";
 
 import { validateGamePath } from "../tools/validate-game.mjs";
 
-function makeTempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-game-"));
+function makeTempDir(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-game-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
 }
 function write(file, content) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, content, "utf8");
 }
 
-test("validate-game: clean mock game passes", () => {
-  const dir = makeTempDir();
+test("validate-game: clean mock game passes", (t) => {
+  const dir = makeTempDir(t);
   // Include a fake launcher at parent level so the back-link resolves.
   write(path.join(dir, "launcher.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Launcher</title></head><body>Games</body></html>");
   const gameDir = path.join(dir, "games", "orbit-hop");
@@ -41,8 +43,8 @@ test("validate-game: clean mock game passes", () => {
   assert.equal(res.errors.length, 0);
 });
 
-test("validate-game: flags external CDN, absolute path, eval, innerHTML, network APIs", () => {
-  const dir = makeTempDir();
+test("validate-game: flags external CDN, absolute path, eval, innerHTML, network APIs", (t) => {
+  const dir = makeTempDir(t);
   write(path.join(dir, "index.html"), `<!doctype html>
 <html lang="en">
 <head>
@@ -77,8 +79,8 @@ test("validate-game: flags external CDN, absolute path, eval, innerHTML, network
   assert.match(warnJoined, /network API/);
 });
 
-test("validate-game: missing lang and missing referenced file are errors", () => {
-  const dir = makeTempDir();
+test("validate-game: missing lang and missing referenced file are errors", (t) => {
+  const dir = makeTempDir(t);
   write(path.join(dir, "index.html"), `<!doctype html>
 <html>
 <head><meta charset="utf-8"></head>
@@ -93,8 +95,8 @@ test("validate-game: missing lang and missing referenced file are errors", () =>
   assert.match(joined, /missing referenced file/);
 });
 
-test("validate-game: warns on trademarked names and missing back link", () => {
-  const dir = makeTempDir();
+test("validate-game: warns on trademarked names and missing back link", (t) => {
+  const dir = makeTempDir(t);
   write(path.join(dir, "index.html"), `<!doctype html>
 <html lang="en" dir="ltr">
 <head>

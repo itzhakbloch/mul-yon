@@ -273,8 +273,21 @@ export function createTheaterPanel({
     frameHandle = requestAnimationFrame(tick);
   }
 
-  async function open() {
+  function isFocusableReturnTarget(el) {
+    return Boolean(
+      el &&
+      typeof el.focus === "function" &&
+      el.isConnected !== false &&
+      el.hidden !== true &&
+      el.offsetParent !== null &&
+      (typeof el.closest !== "function" || !el.closest("[hidden]")) &&
+      (typeof document === "undefined" || el !== document.body)
+    );
+  }
+
+  async function open({ returnFocus: explicitReturnFocus } = {}) {
     if (isOpen() || loading) return { ok: true, alreadyOpen: true };
+    const capturedFocus = explicitReturnFocus ?? (typeof document !== "undefined" ? document.activeElement : null);
     const fixture = getTheaterFixture(state.world?.data);
     if (!fixture) {
       actions.showInteractionMessage?.("No screening rights are posted in this world.");
@@ -302,7 +315,7 @@ export function createTheaterPanel({
       session = built.session;
       disclosure = built.disclosure;
       preferences = createDefaultMediaPreferences();
-      returnFocus = typeof document !== "undefined" ? document.activeElement : null;
+      returnFocus = capturedFocus;
       if (elements.theaterKicker) elements.theaterKicker.textContent = `Rights-cleared demo clip · ${fixture.name}`;
       if (elements.theaterTitle) elements.theaterTitle.textContent = rightsManifest.title ?? fixture.mediaId;
       if (elements.theaterVariant) elements.theaterVariant.value = THEATER_DEFAULT_LOCALE;
@@ -327,8 +340,13 @@ export function createTheaterPanel({
     stopLoop();
     if (session) session = pauseMediaSession(session);
     elements.theaterPanel.hidden = true;
-    if (restoreFocus && returnFocus && typeof returnFocus.focus === "function" && returnFocus.isConnected !== false) {
-      returnFocus.focus();
+    if (restoreFocus) {
+      const target = isFocusableReturnTarget(returnFocus)
+        ? returnFocus
+        : isFocusableReturnTarget(elements.menuButton)
+          ? elements.menuButton
+          : null;
+      target?.focus();
     }
     returnFocus = null;
   }
