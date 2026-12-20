@@ -361,6 +361,12 @@ function updateYawToward(person, targetYaw, delta, rate = 6) {
   person.yaw += diff * Math.min(1, delta * rate);
 }
 
+function targetZForDirection(person, direction) {
+  return direction >= 0
+    ? Math.max(person.startZ, person.endZ)
+    : Math.min(person.startZ, person.endZ);
+}
+
 export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, clockHour = 12) {
   if (!patrolStates || patrolStates.length === 0) return;
 
@@ -467,7 +473,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
     if (person.restingApproach && !restDue) {
       person.restingApproach = false;
       person.stuckTimer = 0;
-      person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
+      person.targetZ = targetZForDirection(person, person.direction);
     }
 
     if (restDue && !person.restingApproach && !person.restingExit && person.restSlot) {
@@ -516,7 +522,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
                 // Give up approaching this bench; resume normal route.
                 person.restingApproach = false;
                 person.stuckTimer = 0;
-                person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
+                person.targetZ = targetZForDirection(person, person.direction);
               }
             }
             person.walkIntensity += ((lateralClear ? 0.45 : 0) - person.walkIntensity) * Math.min(1, delta * 10);
@@ -547,10 +553,12 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
     const nextX = Math.abs(dx) <= maxLateralStep
       ? desiredX
       : person.currentX + Math.sign(dx) * maxLateralStep;
+    // Keep full circular clearance in Z (expandBox adds 0.06m, so 0.7 * radius
+    // + 0.06m = exact radius clearance around props when sliding laterally).
     if (isLaneClearAtX(
       nextX,
-      person.currentZ - person.radius * 0.5,
-      person.currentZ + person.radius * 0.5,
+      person.currentZ - person.radius * 0.7,
+      person.currentZ + person.radius * 0.7,
       person.radius,
       obstacles,
       patrolStates,
@@ -577,7 +585,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
       // Never walk through a blocker: give the detour a moment, then turn back.
       if (person.stuckTimer > 1.5) {
         person.direction *= -1;
-        person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
+        person.targetZ = targetZForDirection(person, person.direction);
         person.stuckTimer = 0;
         person.pauseTimer = .4;
       }
@@ -595,9 +603,11 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
     const reachedEnd = person.direction > 0 ? nextZ >= person.targetZ : nextZ <= person.targetZ;
 
     if (reachedEnd) {
-      person.currentZ = person.targetZ;
+      if (Math.abs(person.currentZ - person.targetZ) <= Math.abs(step) + 0.05) {
+        person.currentZ = person.targetZ;
+      }
       person.direction *= -1;
-      person.targetZ = person.direction > 0 ? person.endZ : person.startZ;
+      person.targetZ = targetZForDirection(person, person.direction);
       person.pauseTimer = person.patrol.pauseAtEnds ?? 1.5;
       person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
       person.yaw = normalizeAngle(person.yaw);

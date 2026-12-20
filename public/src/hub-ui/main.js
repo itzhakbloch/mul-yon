@@ -232,9 +232,9 @@ function renderHubGrid() {
 
     if (!isEnabled) {
       faceChildren.push(el("span", { className: "slab-badge slab-badge-muted", text: tr("status.comingSoon") }));
+    } else {
+      faceChildren.push(el("span", { className: isMultiverse ? "slab-footer slab-footer-links" : "slab-footer" }, footerChildren));
     }
-
-    faceChildren.push(el("span", { className: isMultiverse ? "slab-footer slab-footer-links" : "slab-footer" }, footerChildren));
 
     const face = el("span", { className: "slab-face-front" }, faceChildren);
     const ariaLabel = isEnabled
