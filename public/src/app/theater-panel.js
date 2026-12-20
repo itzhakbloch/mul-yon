@@ -207,8 +207,7 @@ export function createTheaterPanel({
   state,
   actions,
   fetchImpl = typeof fetch === "function" ? fetch.bind(globalThis) : null,
-  baseHref = () => (typeof document === "undefined" ? "http://localhost/" : document.baseURI),
-  now = () => (typeof performance === "undefined" ? 0 : performance.now())
+  baseHref = () => (typeof document === "undefined" ? "http://localhost/" : document.baseURI)
 } = {}) {
   const elements = dom ?? {};
   let session = null;
@@ -253,10 +252,10 @@ export function createTheaterPanel({
     }
   }
 
-  function tick() {
+  function tick(timestamp) {
     frameHandle = 0;
     if (!isOpen() || !session) return;
-    const stamp = now();
+    const stamp = Number.isFinite(timestamp) ? timestamp : lastFrameAt;
     const delta = lastFrameAt ? Math.min(Math.max(stamp - lastFrameAt, 0), THEATER_MAX_STEP_MS) : 0;
     lastFrameAt = stamp;
     if (delta > 0) session = advanceMediaSession(session, delta);
@@ -270,7 +269,7 @@ export function createTheaterPanel({
 
   function startLoop() {
     if (frameHandle || typeof requestAnimationFrame !== "function") return;
-    lastFrameAt = now();
+    lastFrameAt = 0;
     frameHandle = requestAnimationFrame(tick);
   }
 
