@@ -15,6 +15,7 @@ import { createInputController } from "./app/input-controller.js";
 import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
 import { createAudioBridge } from "./app/audio-bridge.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
+import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
 
 const dom = {
   canvas: document.querySelector("#world"),
@@ -54,7 +55,8 @@ const dom = {
   touchLookStick: document.querySelector("#touch-look-stick"),
   touchLookThumb: document.querySelector("#touch-look-thumb"),
   ...getTheaterDomElements(document),
-  ...getAvatarDomElements(document)
+  ...getAvatarDomElements(document),
+  ...getHomeEditorDomElements(document)
 };
 
 const renderer = createWorldRenderer({
@@ -138,6 +140,7 @@ const uiPanels = createUIPanels({ dom, state, moduleRegistry, getModuleContext, 
 const arcade = createArcadePanelController({ dom, state, moduleRegistry, getModuleContext, getBrowserStorage, actions });
 const theater = createTheaterPanel({ dom, state, actions });
 const avatarStudio = createAvatarPanel({ dom, actions, getBrowserStorage });
+const homeEditor = createHomeEditorPanel({ dom, state, actions, getBrowserStorage });
 const worldTravel = createWorldTravelController({ dom, state, renderer, moduleRegistry, getModuleContext, actions });
 const interactions = createInteractionController({ dom, state, moduleRegistry, getModuleContext, actions });
 const input = createInputController({ dom, state, renderer, actions });
@@ -181,6 +184,8 @@ Object.assign(actions, {
   closeTheaterPanel: theater.close,
   openAvatarPanel: avatarStudio.open,
   closeAvatarPanel: avatarStudio.close,
+  openHomeEditorPanel: homeEditor.open,
+  closeHomeEditorPanel: homeEditor.close,
   getNearbyArcadeCabinet: arcade.getNearbyArcadeCabinet,
   openArcadeCabinet: arcade.openArcadeCabinet,
   closeArcadePanel: arcade.closeArcadePanel,
@@ -243,6 +248,8 @@ arcade.bindEvents();
 theater.bindEvents();
 avatarStudio.initialize();
 avatarStudio.bindEvents();
+homeEditor.initialize();
+homeEditor.bindEvents();
 input.bindEvents();
 window.addEventListener("pagehide", () => {
   audioBridge.dispose();

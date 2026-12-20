@@ -354,6 +354,41 @@
           </div>
         </div>
       </section>
+      <section class="home-editor-panel" id="home-editor-panel" role="dialog" aria-modal="true" aria-labelledby="home-editor-title" hidden>
+        <header class="home-editor-header">
+          <div>
+            <span class="eyebrow" id="home-editor-mode">LOCAL-ONLY ROOM DRAFT · NO SHARED WORLD DATA</span>
+            <h2 id="home-editor-title">Home editor</h2>
+          </div>
+          <button class="home-editor-close" id="home-editor-close" type="button" aria-label="Close home editor">×</button>
+        </header>
+        <div class="home-editor-layout">
+          <svg class="home-editor-canvas" id="home-editor-canvas" viewBox="0 0 320 220" role="img" aria-labelledby="home-editor-title" aria-describedby="home-editor-status"></svg>
+          <div class="home-editor-controls">
+            <label class="home-editor-field" for="home-editor-catalog">Furniture
+              <select id="home-editor-catalog"></select>
+            </label>
+            <div class="home-editor-toolbar" id="home-editor-toolbar" role="group" aria-label="Room editing actions">
+              <button type="button" data-action="add">Add item</button>
+              <button type="button" data-action="left">Move left</button>
+              <button type="button" data-action="right">Move right</button>
+              <button type="button" data-action="forward">Move back</button>
+              <button type="button" data-action="back">Move front</button>
+              <button type="button" data-action="rotate">Rotate 45°</button>
+              <button type="button" data-action="remove">Remove</button>
+              <button type="button" data-action="undo">Undo</button>
+              <button type="button" data-action="redo">Redo</button>
+              <button type="button" data-action="export">Export JSON</button>
+              <button type="button" data-action="reset">Reset draft</button>
+            </div>
+            <label class="home-editor-field" for="home-editor-placement">Selected item
+              <select id="home-editor-placement"></select>
+            </label>
+            <p class="home-editor-status" id="home-editor-status" role="status" aria-live="polite"></p>
+            <pre class="home-editor-export" id="home-editor-export" hidden></pre>
+          </div>
+        </div>
+      </section>
       <div class="world-labels" id="world-labels" aria-hidden="true"></div>
       <div class="interaction-message" id="interaction-message" role="status" aria-live="polite"></div>
       <div class="crosshair" aria-hidden="true"></div>
