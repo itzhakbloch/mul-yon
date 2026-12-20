@@ -30,6 +30,7 @@ export function createBrooklynRuntime({
   actors,
   vehicles,
   streetProps,
+  entries,
   skyLighting,
   architecture,
   skyline,
@@ -230,6 +231,7 @@ export function createBrooklynRuntime({
     const mode = physics.getMode();
     actors.step({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
+    entries?.update?.(dt, runtime.simTime, reducedMotion);
     if (mode === "exterior") streetProps.animatePortalRings(runtime.simTime, reducedMotion);
 
     // Clock + dirty-checked atmosphere.
@@ -251,6 +253,7 @@ export function createBrooklynRuntime({
       vehicles.setAtmosphere(atmo);
       actors.setAtmosphere(atmo);
       skyline.setAtmosphere(atmo);
+      entries?.setAtmosphere?.(atmo);
     }
 
     architecture.refreshStorefrontStates(nowMs);

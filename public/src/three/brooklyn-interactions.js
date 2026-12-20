@@ -12,6 +12,7 @@ export function createBrooklynInteractions({
   storefrontStates = {},
   patrolPeople = [],
   normalizedPortals = [],
+  boardings = [],
   runtime,
   getClockPhase,
   syncSharedWorldState = () => {}
@@ -69,6 +70,30 @@ export function createBrooklynInteractions({
     }
 
     const pos = physics.getPlayerPosition();
+
+    // Diegetic vehicle entries: a moored submarine at the waterfront pier and
+    // a launch shuttle at the far end of the avenue. The prompt hands the
+    // existing portal pipeline a synthesized expansion portal descriptor.
+    for (const boarding of boardings) {
+      if (!boarding || !Array.isArray(boarding.position)) continue;
+      const distance = Math.hypot(pos[0] - boarding.position[0], pos[2] - boarding.position[1]);
+      if (distance > (boarding.radius ?? 4.5)) continue;
+      return {
+        id: boarding.id,
+        label: boarding.label,
+        keyHint: "E",
+        onTrigger: () => {
+          actions.transitionThroughPortal?.({
+            id: boarding.id,
+            label: boarding.label,
+            targetWorldId: boarding.targetWorldId,
+            position: [boarding.position[0], 0, boarding.position[1]],
+            realmGate: true
+          });
+        }
+      };
+    }
+
     const heroCar = physics.getHeroCar();
     if (heroCar && Math.hypot(pos[0] - heroCar.position[0], pos[2] - heroCar.position[2]) <= 3.4) {
       return {

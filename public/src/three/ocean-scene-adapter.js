@@ -610,6 +610,13 @@ export function createOceanSceneAdapter({ THREE, data, reducedMotion = false, ac
         vec3 col = mix(rimColor, skyColor, snell);
         float distFade = 1.0 - smoothstep(28.0, 130.0, dist);
         float alpha = mix(0.25, 0.55, snell) * distFade;
+        // Above the waterline (overhead camera at the surface) show a sunlit
+        // wave sheen instead of the underwater Snell window.
+        float above = smoothstep(-0.4, 0.8, cameraPosition.y);
+        vec3 topColor = vec3(0.16, 0.42, 0.5) + vec3(0.30, 0.30, 0.18) * shimmer;
+        topColor += vec3(0.10, 0.13, 0.12) * sin(vWorldPos.x * 0.35 + uTime * 0.9) * sin(vWorldPos.z * 0.28 - uTime * 0.7);
+        col = mix(col, topColor, above);
+        alpha = mix(alpha, 0.86, above);
         gl_FragColor = vec4(col, alpha);
       }
     `
@@ -1143,7 +1150,7 @@ export function createOceanSceneAdapter({ THREE, data, reducedMotion = false, ac
       {
         current: { x: 0, y: 0, z: 0 },
         minY: groundY + 1.4,
-        maxY: -1.4,
+        maxY: -0.5,
         safeZone: true
       },
       dt

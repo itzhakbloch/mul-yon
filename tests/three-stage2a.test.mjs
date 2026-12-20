@@ -116,6 +116,15 @@ test("portal-normalizer: normalizes Brooklyn 2D portals and expansion 3D realmGa
   // Malformed portal rejected cleanly
   assert.equal(normalizePortalEntry(null).ok, false);
   assert.equal(normalizePortalEntry({ id: "bad" }).ok, false);
+
+  // Re-normalizing an already-normalized portal is idempotent, so adapters can
+  // hand their normalized portal back to the travel pipeline (triggerPortal).
+  const roundTrip = normalizePortalEntry(rRes.portal, { sourceRealmType: "real-world" });
+  assert.equal(roundTrip.ok, true, JSON.stringify(roundTrip.errors));
+  assert.equal(roundTrip.portal.targetRef, "greenpoint-1984");
+  assert.deepEqual(roundTrip.portal.position3D, [0, -3, 95]);
+  assert.equal(roundTrip.portal.realmGate, true);
+
   const list = normalizePortalList([brooklynRaw, reefRaw, { bad: true }]);
   assert.equal(list.ok, false);
   assert.equal(list.portals.length, 2);

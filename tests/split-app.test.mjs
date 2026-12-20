@@ -890,13 +890,11 @@ test('travel menu gates unrendered ocean, deep-sea, and space worlds while keepi
     collect(dom.menuSections);
 
     assert.ok(menuIds.includes('travel-era-1980s-nyc-brooklyn-greenpoint'));
-    assert.ok(menuIds.includes('travel-real-world-ocean-harbor-reef-dive'));
-    assert.ok(menuIds.includes('travel-real-world-space-solar-orbit'));
+    // Ocean and space are boarded physically in the street, never menu-teleported.
+    assert.equal(menuIds.includes('travel-real-world-ocean-harbor-reef-dive'), false);
+    assert.equal(menuIds.includes('travel-real-world-space-solar-orbit'), false);
     for (const id of menuIds) {
-      if (id === 'travel-real-world-ocean-harbor-reef-dive' || id === 'travel-real-world-space-solar-orbit') {
-        continue;
-      }
-      assert.doesNotMatch(id, /^travel-.*(?:ocean|deep-sea|space)/i, `unexpected unrendered travel entry: ${id}`);
+      assert.doesNotMatch(id, /^travel-.*(?:ocean|deep-sea|space)/i, `unexpected travel entry: ${id}`);
     }
   });
 });
