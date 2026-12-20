@@ -2,15 +2,15 @@
   "project": "מול-יון",
   "updatedAt": "2026-12-20",
   "phase": 16,
-  "state": "stage2a-threejs-slices-merged",
+  "state": "stage2b-brooklyn-threejs-merged",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Stage 2A merged on master: locally vendored MIT Three.js 0.187.0 + cannon-es 0.20.0 with verbatim notices, public/assets/PROVENANCE.json license ledger, map-provider -Z north helpers, compact vendor repo-map summary, and Three.js ocean (harbor-reef-dive) / space (solar-orbit) vertical slices behind a selective travel gate. Stage 2B Brooklyn PBR/CC0/cannon-es upgrade is next.",
+  "summary": "Stage 2B merged on master (1d4087c): Brooklyn (atlantic-ave & greenpoint) now renders through the Three.js adapter with PBR materials, HDR/PMREM lighting, cannon-es physics, and CC0 glTF/HDRI asset provenance governance, while the WebGL 1 renderer stays as the default fallback until a human visual review of ?renderer=three passes. Stage 2A ocean/space slices remain live behind the selective travel gate.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
-    "testFiles": 88,
-    "passingTests": 589,
+    "testFiles": 90,
+    "passingTests": 609,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 13,
@@ -21,7 +21,8 @@
     "Maintenance pass: fixed %TEMP% leak in tests/validate-game.test.mjs, added deterministic tools/build-repo-map.mjs + docs/REPO_MAP.md + tests/build-repo-map.test.mjs, archived history to docs/HISTORY.md, and streamlined entry docs.",
     "Pre-launch legal & hygiene pass: added COMMERCIAL.md, clarified README.md revenue rights, hardened CLA.md/CONTRIBUTING.md/PR template drafts, deduplicated docs/HISTORY.md, archived 4 superseded root reports to docs/archive/, reconciled authoring/hub/plan/audit docs, and fixed UTF-8 BOM + archive grouping in tools/build-repo-map.mjs.",
     "Stage 1 realism pivot & cleanup: added CONTRIBUTORS.md, aligned free-first vision and credit-preserving/AI-symmetric legal drafts (LICENSE untouched), removed 34-file unwired frozen physics lab (recoverable at tag backup/pre-threejs-cleanup -> 85cab62), pivoted AGENTS.md/ARCHITECTURE.md to permissive local vendoring with frozen pillars, and wrote docs/THREE_JS_MIGRATION_PLAN.md (superseding docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md).",
-    "Stage 2A merged (34e3324, vendor/hygiene 8e87948): vendored Three.js 0.187.0 + cannon-es 0.20.0 (MIT, verbatim notices in THIRD_PARTY_LICENSES.md), added public/assets/PROVENANCE.json + license-guard test, map-provider -Z north helpers, compact public/vendor/ repo-map summary, lazy vendor importmap, selective travel gate unlocking only real-world:ocean:harbor-reef-dive and real-world:space:solar-orbit (9 expansion worlds remain gated), public/src/three/ adapters, and tests/three-stage2a.test.mjs."
+    "Stage 2A merged (34e3324, vendor/hygiene 8e87948): vendored Three.js 0.187.0 + cannon-es 0.20.0 (MIT, verbatim notices in THIRD_PARTY_LICENSES.md), added public/assets/PROVENANCE.json + license-guard test, map-provider -Z north helpers, compact public/vendor/ repo-map summary, lazy vendor importmap, selective travel gate unlocking only real-world:ocean:harbor-reef-dive and real-world:space:solar-orbit (9 expansion worlds remain gated), public/src/three/ adapters, and tests/three-stage2a.test.mjs.",
+    "Stage 2B merged (1d4087c): added the Three.js Brooklyn scene adapter with PBR materials and PMREM/HDR environment lighting, the cannon-es physics world, a glTF/HDRI asset loader with disposal registry, renderer-selection wiring (?renderer=three), CC0 provenance directory/sha256 validation, and tests/three-stage2b-brooklyn.test.mjs; the WebGL 1 renderer remains the default fallback until human visual review."
   ],
   "decisions": [
     "Permissive local-vendoring policy: allow locally vendored MIT/Apache-2.0/BSD/ISC/CC0-1.0 libraries and assets under public/vendor/ and public/assets/ (Three.js, cannon-es, CC0 glTF 2.0) — zero external CDNs, zero bundler, subpath-safe relative paths, zero GPL/AGPL/LGPL/CC-BY-NC. Stage 2A bundles only MIT Three.js 0.187.0 + cannon-es 0.20.0 under public/vendor/ with verbatim licenses and a PROVENANCE.json asset ledger.",
@@ -42,5 +43,5 @@
     "Removed 34 unwired frozen physics-lab files cleanly with permanent recovery tag backup/pre-threejs-cleanup.",
     "Cleared the stale Seam #1 3-way Brooklyn worldId note in ARCHITECTURE.md and docs/THREE_JS_MIGRATION_PLAN.md (sample-fixtures.js already uses era:1980s:nyc:brooklyn:*); regenerated docs/REPO_MAP.md after the Stage 2A merges and restored the strict live --check freshness test."
   ],
-  "nextTask": "Execute Stage 2B of docs/THREE_JS_MIGRATION_PLAN.md: upgrade Brooklyn (atlantic-ave, greenpoint) with PBR materials, CC0 glTF 2.0 props tracked in public/assets/PROVENANCE.json, HDR/PMREM lighting, and cannon-es physics while resolving the remaining ARCHITECTURE.md §7 seams; then run the Chrome CDP visual gate. Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md remains pending before external PRs or commercial launch."
+  "nextTask": "Complete the human Chrome visual review of the Stage 2B Brooklyn rendering via ?renderer=three on atlantic-ave and greenpoint before retiring the WebGL 1 fallback, then continue the migration plan. Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md remains pending before external PRs or commercial launch."
 }
