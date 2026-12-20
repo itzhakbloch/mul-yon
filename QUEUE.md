@@ -1,16 +1,26 @@
-# Mul-Yon Code 1 Queue (`670`–`679`)
+# Mul-Yon Main Queue — Stage 2A Active
 
-Active sequential 10-phase Rolling Backlog for **Code 1** (Main Lane), executing on branch `overnight/670-679` off `master` `ecfa573`. **Phases `660–669` are merged** (summaries in [`README.md`](./README.md); QA notes in [`docs/archive/AUDIT_660_669.md`](./docs/archive/AUDIT_660_669.md)).
-
-> **Scope & Queue Separation:**
-> - **Root `QUEUE.md` (this file + `README.md` § `Immediate next task` + `STATUS.json`):** Tracks **main-app sequential phases only**.
-> - **`public/src/pillars/QUEUE.md` (isolated pillars):** Tracks standalone `pillar/*` modules (`moderation`, `education`, `home-editor`, `spatial-audio` merged; `events` excluded per owner directive). Do NOT mix main-app phases and pillar milestones.
-> - **Global invariants:** Static GitHub Pages relative paths only; PolyForm Noncommercial 1.0.0 compliant; zero third-party licensed dependencies or attribution additions; no raw PII/biometrics; no crypto/land speculation; preserve `real-world` / `era` / `fiction` realm separation; preserve Safe Zone vs Combat/PvP consent boundaries; keep `prop-inspector.js`'s pure `clampInspectRotation` contract untouched; keep the HUD uncluttered (`#menu-panel` drawer driven); preserve every existing DOM ID and ARIA semantic; keep all `tests/*.test.mjs` passing.
-> - **Overnight rendering freeze:** `public/src/world-renderer.js`, `public/src/renderer/**`, physics, and hub files stay untouched until a human Chrome-CDP pass can eyeball them. This window wires DOM/CSS panels and pure adapters only.
+> **Active Next Action:** Execute **Stage 2A** in [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) — vendor `Three.js` + `cannon-es` locally under `public/vendor/` (logging exact versions and verbatim `LICENSE` files in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md)) and build realistic side-by-side vertical slices for `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit` before upgrading Brooklyn (Stage 2B).
+>
+> **Hard Freeze:** Zero new speculative pure-logic phases, zero new schemas, and zero new pillars until live 3D visual upgrades pass human browser verification. The `education`, `home-editor`, and `moderation` pillars are **FROZEN (bugfix-only)**. The unwired frozen physics lab was removed in Stage 1 (recoverable at Git tag `backup/pre-threejs-cleanup` → `85cab62`).
+>
+> **Completed Historical Queue (`670–679`):** Merged and verified on `master` (see [`docs/HISTORY.md`](./docs/HISTORY.md), [`docs/archive/AUDIT_660_669.md`](./docs/archive/AUDIT_660_669.md), and [`OVERNIGHT_670_679_REPORT.md`](./OVERNIGHT_670_679_REPORT.md)).
 
 ---
 
-## Execution Order (Browser-visible milestones first)
+## Active Queue (Stage 2 — Realistic 3D Migration)
+
+| Stage | Status | Scope | Reference |
+| --- | --- | --- | --- |
+| **Stage 1** | `DONE` | Vision/credit (`CONTRIBUTORS.md`), legal drafts (`CLA.md`, `COMMERCIAL.md`, `CONTRIBUTING.md`, PR template, `THIRD_PARTY_LICENSES.md`), permissive-vendoring policy, remove frozen physics lab (`backup/pre-threejs-cleanup`), write migration plan | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) |
+| **Stage 2A** | `NEXT` | Vendor `Three.js` + `cannon-es` locally under `public/vendor/`, add `public/src/three/` adapter, build realistic `harbor-reef-dive` & `solar-orbit` vertical slices side-by-side, verify `renderer.info` disposal & CDP `glError === 0` | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §2–§4 |
+| **Stage 2B** | `QUEUED` | Upgrade Brooklyn (`atlantic-ave`, `greenpoint`) with PBR materials, `CC0` glTF 2.0 props, HDR/PMREM lighting, `cannon-es` physics, and fix the 3 `ARCHITECTURE.md` §7 seams | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 |
+
+---
+
+## Historical Reference — Completed Queue (`670`–`679`, Archived)
+
+*(Retained concisely for traceability — zero active speculative pure-logic phases remain.)*
 
 | Phase | Track | Title | Primary Target Files | Depends On |
 | --- | --- | --- | --- | --- |
