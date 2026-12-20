@@ -6,6 +6,8 @@ import { createMenuRegistry } from "./ui-menu.js";
 import { createCarState, stepCarState } from "./car-controller.js";
 import { describeZoneResolution, resolveWorldZone } from "./zone-rules.js";
 import { resolveWorldRegistry, validateWorldPortals } from "./world-registry.js";
+import { validateWorldDocument } from "./world-validator.js";
+import { createModuleRegistry } from "./module-registry.js";
 import { resolvePropInspection } from "./prop-inspector.js";
 import { stepInspectRotation } from "./inspect-rotation.js";
 import { clampStick } from "./semantic-input.js";
@@ -140,6 +142,23 @@ let fieldJournal = journalStorage.load().journal;
 let pendingJournalResetAt = 0;
 let fieldJournalMenuLabel = "";
 let sparringRing = createSparringRingState();
+const moduleRegistry = createModuleRegistry({
+  onError: ({ moduleId, hook, error }) => console.warn(`Module ${moduleId} (${hook}) failed:`, error)
+});
+moduleRegistry.registerCameraRig({ id: "builtin-first-person", mode: "first-person", label: "First-person camera" });
+moduleRegistry.setActiveCameraRig("builtin-first-person", {});
+moduleRegistry.registerVehicleController({ id: "builtin-walk", mode: "walk", label: "Walk on foot" });
+moduleRegistry.registerVehicleController({ id: "builtin-car", mode: "car", label: "Drivable sedan" });
+moduleRegistry.setActiveVehicleController("builtin-walk", {});
+function getModuleContext() {
+  return {
+    world,
+    camera,
+    mode: world?.mode ?? "exterior",
+    currentWorldPath,
+    activeOverlays: moduleRegistry.getActiveOverlays()
+  };
+}
 const ARCADE_STORE_KEY = "mulyon.arcade.store.v1";
 let arcadeSession = null;
 let arcadeDirty = false;
@@ -654,6 +673,7 @@ function openMenu() {
   renderMenu();
   menuPanel.hidden = false;
   menuButton.setAttribute("aria-expanded", "true");
+  moduleRegistry.notifyOverlayOpen("menu", getModuleContext());
   keys.clear();
   dragging = false;
   if (document.pointerLockElement === canvas) document.exitPointerLock();
@@ -667,6 +687,7 @@ function closeMenu({ restoreFocus = true, relock = true } = {}) {
   const relockNow = relock && shouldRelockOnClose && newspaperPanel.hidden && storefrontPanel.hidden && arcadePanel.hidden && !companionUI.isOpen();
   menuPanel.hidden = true;
   menuButton.setAttribute("aria-expanded", "false");
+  moduleRegistry.notifyOverlayClose("menu", getModuleContext());
   if (restoreFocus) {
     const target =
       menuReturnFocus instanceof HTMLElement && menuReturnFocus.isConnected && menuReturnFocus.offsetParent !== null
@@ -863,7 +884,7 @@ function getNearbyInteraction() {
       onTrigger: () => talkToNearbyNpc(talkTarget)
     };
   }
-  return null;
+  return moduleRegistry.resolveInteraction(getModuleContext());
 }
 
 // ---- Ambient NPC greetings (lowest prompt priority) ----
@@ -975,6 +996,7 @@ function openArcadeCabinet(cabinetId) {
     arcadeSession = { ...arcadeSession, message: started.error };
   }
   arcadePanel.hidden = false;
+  moduleRegistry.notifyOverlayOpen("arcade", getModuleContext());
   keys.clear();
   dragging = false;
   document.exitPointerLock?.();
@@ -994,6 +1016,7 @@ function closeArcadePanel() {
     }
   }
   arcadePanel.hidden = true;
+  moduleRegistry.notifyOverlayClose("arcade", getModuleContext());
   const returnTarget = arcadeReturnFocus instanceof HTMLElement && arcadeReturnFocus.isConnected && arcadeReturnFocus !== document.body
     ? arcadeReturnFocus
     : null;
@@ -1250,6 +1273,7 @@ function enterCar() {
     blocked: false,
     savedColliders: world.activeScene.colliders
   };
+  moduleRegistry.setActiveVehicleController("builtin-car", getModuleContext());
   // The parked hero's own collider must not block the car once it is driven.
   world.activeScene.colliders = world.activeScene.colliders.filter(collider => collider !== hero.collider);
   keys.clear();
@@ -1285,6 +1309,7 @@ function exitCar() {
   if (world.driving.savedColliders) world.activeScene.colliders = world.driving.savedColliders;
   world.driving = { active: false };
   world.walkingPose = null;
+  moduleRegistry.setActiveVehicleController("builtin-walk", getModuleContext());
   camera.position = [clear[0], 1.65, clear[1]];
   camera.velocity = [0, 0, 0];
   showInteractionMessage("You step back onto the street.");
@@ -1512,6 +1537,9 @@ async function transitionThroughPortal(portal) {
     recordJournalEntry("world", data.id, data.name);
     showInteractionMessage(`Welcome to ${data.name}.`);
     validateLoadedPortals(data);
+    const validation = validateWorldDocument(data);
+    if (!validation.ok) console.warn("World validation:", validation.errors[0]);
+    moduleRegistry.notifyWorldLoad(getModuleContext());
   } catch (error) {
     world = previousWorld;
     currentWorldPath = previousWorldPath;
@@ -1623,6 +1651,7 @@ function render(time) {
   updateZoneFeedback();
   updateSparringRing(delta);
   updateArcade(delta);
+  moduleRegistry.tick(delta, getModuleContext());
   updateResumeLook();
   syncTouchControls();
   coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
@@ -1631,6 +1660,7 @@ function render(time) {
 
 function closeNewspaper(restoreFocus = true) {
   newspaperPanel.hidden = true;
+  moduleRegistry.notifyOverlayClose("newspaper", getModuleContext());
   if (restoreFocus !== false && returnFocus instanceof HTMLElement) returnFocus.focus();
 }
 
@@ -1686,12 +1716,14 @@ function openStorefrontCard(sign) {
   dragging = false;
   storefrontReturnFocus = document.activeElement;
   storefrontPanel.hidden = false;
+  moduleRegistry.notifyOverlayOpen("storefront", getModuleContext());
   storefrontClose.focus();
 }
 
 function closeStorefrontCard(restoreFocus = true) {
   if (storefrontPanel.hidden) return;
   storefrontPanel.hidden = true;
+  moduleRegistry.notifyOverlayClose("storefront", getModuleContext());
   if (restoreFocus !== false && storefrontReturnFocus instanceof HTMLElement) storefrontReturnFocus.focus();
   storefrontReturnFocus = null;
 }
@@ -1736,6 +1768,7 @@ function openNewspaper() {
   }
   returnFocus = document.activeElement;
   newspaperPanel.hidden = false;
+  moduleRegistry.notifyOverlayOpen("newspaper", getModuleContext());
   newspaperClose.focus();
 }
 
@@ -1899,6 +1932,7 @@ window.addEventListener("keydown", event => {
     else if (!storefrontPanel.hidden) closeStorefrontCard();
     else if (companionUI.isOpen()) companionUI.close();
     else if (isMenuOpen()) closeMenu({ relock: false });
+    else if (moduleRegistry.handleEscape(getModuleContext()).handled) { /* handled by module */ }
     else if (sparringRing.status === "prompt") {
       const declined = declineSparringConsent(sparringRing);
       if (declined.ok) {
@@ -1957,6 +1991,7 @@ document.addEventListener("visibilitychange", () => {
   keys.clear();
   resetTouchState();
 });
+window.addEventListener("pagehide", () => moduleRegistry.disposeAll(getModuleContext()));
 window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
 newspaperClose.addEventListener("click", () => closeNewspaper());
 storefrontClose.addEventListener("click", () => closeStorefrontCard());
@@ -2010,6 +2045,9 @@ async function start() {
     connectionLabel.textContent = "WORLD ONLINE";
     recordJournalEntry("world", data.id, data.name);
     validateLoadedPortals(data);
+    const validation = validateWorldDocument(data);
+    if (!validation.ok) console.warn("World validation:", validation.errors[0]);
+    moduleRegistry.notifyWorldLoad(getModuleContext());
     requestAnimationFrame(render);
   } catch (error) {
     showError(`Unable to start the world: ${error.message}`);
