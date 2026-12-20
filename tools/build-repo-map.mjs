@@ -309,7 +309,7 @@ export function checkRepoMap(rootDir = process.cwd()) {
   if (!fs.existsSync(outPath)) {
     return { ok: false, reason: `${OUTPUT_REL} is missing — run: node tools/build-repo-map.mjs`, outPath };
   }
-  const actual = fs.readFileSync(outPath, "utf8");
+  const actual = fs.readFileSync(outPath, "utf8").replace(/\r\n/g, "\n");
   if (actual !== expected) {
     return { ok: false, reason: `${OUTPUT_REL} is stale — run: node tools/build-repo-map.mjs`, outPath };
   }
