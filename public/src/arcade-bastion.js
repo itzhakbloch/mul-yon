@@ -4,7 +4,7 @@
  * All randomness flows through an injected/owned mulberry32 PRNG state (uint32).
  *
  * Original theme: defend 3 relay towers with a sliding deflector turret against
- * descending geometric telemetry shards. NOT Space Invaders/Galaga/Asteroids.
+ * descending geometric telemetry shards. NOT legacy fixed-shooter sprite clones.
  */
 
 export const BASTION_VERSION = 1;

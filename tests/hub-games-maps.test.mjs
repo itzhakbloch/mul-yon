@@ -29,13 +29,12 @@ import {
   parseWorldLists
 } from "../public/src/hub/maps-index.js";
 
-test("games index: contains ONLY genuinely playable standalone Grid Viper and Neon Alley", () => {
+test("games index: contains ONLY genuinely playable standalone arcade games (Grid Viper, Neon Alley, Court Rally, Signal Bastion, Harbor Tiles)", () => {
   const games = listGames();
   assert.deepEqual(validateGamesIndex(games), []);
-  assert.equal(games.length, 2);
-  assert.deepEqual(games.map((g) => g.id), ["grid-viper", "neon-alley"]);
+  assert.equal(games.length, 5);
+  assert.deepEqual(games.map((g) => g.id), ["grid-viper", "neon-alley", "court-rally", "signal-bastion", "harbor-tiles"]);
 
-  const [gv, na] = games;
   for (const game of games) {
     assert.equal(game.status, "ready");
     assert.equal(game.launchMode, "standalone");
@@ -48,9 +47,12 @@ test("games index: contains ONLY genuinely playable standalone Grid Viper and Ne
     assert.doesNotMatch(html, /index\.html/);
     assert.doesNotMatch(html, /webgl/i);
   }
-  assert.equal(gv.entryTarget, "./games/grid-viper.html");
-  assert.equal(na.entryTarget, "./games/neon-alley.html");
-  assert.equal(filterGames(games, { mode: "standalone" }).length, 2);
+  assert.equal(games[0].entryTarget, "./games/grid-viper.html");
+  assert.equal(games[1].entryTarget, "./games/neon-alley.html");
+  assert.equal(games[2].entryTarget, "./games/court-rally.html");
+  assert.equal(games[3].entryTarget, "./games/signal-bastion.html");
+  assert.equal(games[4].entryTarget, "./games/harbor-tiles.html");
+  assert.equal(filterGames(games, { mode: "standalone" }).length, 5);
   assert.equal(filterGames(games, { mode: "in-world" }).length, 0);
 });
 

@@ -4,7 +4,7 @@
  * All randomness flows through an injected/owned mulberry32 PRNG state (uint32).
  *
  * Original theme: rotate modular harbor signal tiles to link beacon nodes.
- * NOT Tetris/2048/Candy Crush.
+ * NOT legacy falling-block or match-three clones.
  */
 
 export const HARBOR_VERSION = 1;
