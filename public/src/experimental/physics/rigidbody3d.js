@@ -229,21 +229,55 @@ function detectContact(a, b) {
   return { bodyA: a.id, bodyB: b.id, normal: { x: 0, y: 1, z: 0 }, points: [], touching: false };
 }
 
-function applyImpulse(body, impulse, r) {
-  if (body.invMass <= 0) return;
-  body.velocity = vec3Add(body.velocity, vec3Scale(impulse, body.invMass));
-  const rot = mat3FromQuat(body.rotation);
-  const invIWorld = worldInverseInertia(rot, body.invInertiaLocal);
-  const angularDelta = mat3MultiplyVec3(invIWorld, vec3Cross(r, impulse));
-  body.angularVelocity = vec3Add(body.angularVelocity, angularDelta);
+const ZERO_INV_I = Object.freeze({ m00: 0, m01: 0, m02: 0, m10: 0, m11: 0, m12: 0, m20: 0, m21: 0, m22: 0 });
+
+function applyImpulseInPlace(body, invI, ix, iy, iz, rx, ry, rz) {
+  const im = body.invMass;
+  if (im <= 0) return;
+  body.velocity.x += ix * im;
+  body.velocity.y += iy * im;
+  body.velocity.z += iz * im;
+  const cx = ry * iz - rz * iy;
+  const cy = rz * ix - rx * iz;
+  const cz = rx * iy - ry * ix;
+  body.angularVelocity.x += invI.m00 * cx + invI.m01 * cy + invI.m02 * cz;
+  body.angularVelocity.y += invI.m10 * cx + invI.m11 * cy + invI.m12 * cz;
+  body.angularVelocity.z += invI.m20 * cx + invI.m21 * cy + invI.m22 * cz;
 }
 
-function worldInvInertia(body) {
-  if (body.invMass <= 0) return { m00:0,m01:0,m02:0,m10:0,m11:0,m12:0,m20:0,m21:0,m22:0 };
-  return worldInverseInertia(mat3FromQuat(body.rotation), body.invInertiaLocal);
+function effectiveMassScalar(invMassSum, invIA, rAx, rAy, rAz, invIB, rBx, rBy, rBz, ax, ay, az) {
+  let k = invMassSum;
+  // rnA = rA x axis
+  const rnAx = rAy * az - rAz * ay;
+  const rnAy = rAz * ax - rAx * az;
+  const rnAz = rAx * ay - rAy * ax;
+  // irnA = invIA * rnA
+  const iax = invIA.m00 * rnAx + invIA.m01 * rnAy + invIA.m02 * rnAz;
+  const iay = invIA.m10 * rnAx + invIA.m11 * rnAy + invIA.m12 * rnAz;
+  const iaz = invIA.m20 * rnAx + invIA.m21 * rnAy + invIA.m22 * rnAz;
+  // axis . (irnA x rA)
+  k += ax * (iay * rAz - iaz * rAy) + ay * (iaz * rAx - iax * rAz) + az * (iax * rAy - iay * rAx);
+  // rnB = rB x axis
+  const rnBx = rBy * az - rBz * ay;
+  const rnBy = rBz * ax - rBx * az;
+  const rnBz = rBx * ay - rBy * ax;
+  // irnB = invIB * rnB
+  const ibx = invIB.m00 * rnBx + invIB.m01 * rnBy + invIB.m02 * rnBz;
+  const iby = invIB.m10 * rnBx + invIB.m11 * rnBy + invIB.m12 * rnBz;
+  const ibz = invIB.m20 * rnBx + invIB.m21 * rnBy + invIB.m22 * rnBz;
+  k += ax * (iby * rBz - ibz * rBy) + ay * (ibz * rBx - ibx * rBz) + az * (ibx * rBy - iby * rBx);
+  return k;
 }
 
-function applyInvInertia(invI, v) { return mat3MultiplyVec3(invI, v); }
+function getWorldInvInertiaCached(cache, body) {
+  if (body.invMass <= 0 || body.isStatic || body.isKinematic) return ZERO_INV_I;
+  let invI = cache.get(body.id);
+  if (!invI) {
+    invI = worldInverseInertia(mat3FromQuat(body.rotation), body.invInertiaLocal);
+    cache.set(body.id, invI);
+  }
+  return invI;
+}
 
 function basisFromNormal(n) {
   // Build tangent basis t1,t2
@@ -598,81 +632,135 @@ export function stepWorld3D(world, dt, options = {}) {
     if (m.b.isSleeping && !m.a.isStatic && !m.a.isSleeping) wakeBody(m.b);
   }
 
-  // Warm start
+  // Precompute world inverse inertia once per awake dynamic body for this step.
+  const invICache = world._invIScratch || (world._invIScratch = new Map());
+  invICache.clear();
+
+  // Precompute per-manifold & per-point invariants once before warm-start & solve.
   for (const m of manifolds) {
-    const aAsleep = m.a.isStatic || m.a.isSleeping;
-    const bAsleep = m.b.isStatic || m.b.isSleeping;
-    if (aAsleep && bAsleep) continue;
+    const a = m.a, b = m.b;
+    const aAsleep = a.isStatic || a.isSleeping;
+    const bAsleep = b.isStatic || b.isSleeping;
+    m.skip = aAsleep && bAsleep;
+    if (m.skip) continue;
+    const invMassSum = a.invMass + b.invMass;
+    if (invMassSum <= 0) { m.skip = true; continue; }
+    m.invMassSum = invMassSum;
+    m.invIA = getWorldInvInertiaCached(invICache, a);
+    m.invIB = getWorldInvInertiaCached(invICache, b);
+    m.e = (a.restitution < 0.05 && b.restitution < 0.05) ? 0 : Math.min(a.restitution, b.restitution);
+    m.mu = Math.sqrt((a.friction || 0) * (b.friction || 0));
+    const nx = m.normal.x, ny = m.normal.y, nz = m.normal.z;
+    const t1x = m.t1.x, t1y = m.t1.y, t1z = m.t1.z;
+    const t2x = m.t2.x, t2y = m.t2.y, t2z = m.t2.z;
     for (const p of m.points) {
-      if (p.nImpulse === 0 && p.tImpulse1 === 0 && p.tImpulse2 === 0) continue;
-      const rA = vec3Sub(p.position, m.a.position);
-      const rB = vec3Sub(p.position, m.b.position);
-      const impulse = vec3Add(vec3Add(vec3Scale(m.normal, p.nImpulse), vec3Scale(m.t1, p.tImpulse1)), vec3Scale(m.t2, p.tImpulse2));
-      if (!aAsleep) applyImpulse(m.a, vec3Scale(impulse, -1), rA);
-      if (!bAsleep) applyImpulse(m.b, impulse, rB);
+      const rAx = p.position.x - a.position.x;
+      const rAy = p.position.y - a.position.y;
+      const rAz = p.position.z - a.position.z;
+      const rBx = p.position.x - b.position.x;
+      const rBy = p.position.y - b.position.y;
+      const rBz = p.position.z - b.position.z;
+      p.rAx = rAx; p.rAy = rAy; p.rAz = rAz;
+      p.rBx = rBx; p.rBy = rBy; p.rBz = rBz;
+      p.kN = effectiveMassScalar(invMassSum, m.invIA, rAx, rAy, rAz, m.invIB, rBx, rBy, rBz, nx, ny, nz);
+      p.kT1 = effectiveMassScalar(invMassSum, m.invIA, rAx, rAy, rAz, m.invIB, rBx, rBy, rBz, t1x, t1y, t1z);
+      p.kT2 = effectiveMassScalar(invMassSum, m.invIA, rAx, rAy, rAz, m.invIB, rBx, rBy, rBz, t2x, t2y, t2z);
     }
   }
 
-  // Solve
+  // Warm start
+  for (const m of manifolds) {
+    if (m.skip) continue;
+    const a = m.a, b = m.b;
+    const aAsleep = a.isStatic || a.isSleeping;
+    const bAsleep = b.isStatic || b.isSleeping;
+    const nx = m.normal.x, ny = m.normal.y, nz = m.normal.z;
+    const t1x = m.t1.x, t1y = m.t1.y, t1z = m.t1.z;
+    const t2x = m.t2.x, t2y = m.t2.y, t2z = m.t2.z;
+    for (const p of m.points) {
+      if (p.nImpulse === 0 && p.tImpulse1 === 0 && p.tImpulse2 === 0) continue;
+      const ix = nx * p.nImpulse + t1x * p.tImpulse1 + t2x * p.tImpulse2;
+      const iy = ny * p.nImpulse + t1y * p.tImpulse1 + t2y * p.tImpulse2;
+      const iz = nz * p.nImpulse + t1z * p.tImpulse1 + t2z * p.tImpulse2;
+      if (!aAsleep) applyImpulseInPlace(a, m.invIA, -ix, -iy, -iz, p.rAx, p.rAy, p.rAz);
+      if (!bAsleep) applyImpulseInPlace(b, m.invIB, ix, iy, iz, p.rBx, p.rBy, p.rBz);
+    }
+  }
+
+  // Solve (zero-allocation scalar inner loop)
   for (let iter = 0; iter < iterations; iter++) {
     for (const m of manifolds) {
+      if (m.skip) continue;
       const a = m.a, b = m.b;
-      if ((a.isStatic || a.isSleeping) && (b.isStatic || b.isSleeping)) continue;
-      const invMassSum = a.invMass + b.invMass;
-      if (invMassSum <= 0) continue;
-      const invIA = worldInvInertia(a);
-      const invIB = worldInvInertia(b);
-      const e = (a.restitution < 0.05 && b.restitution < 0.05) ? 0 : Math.min(a.restitution, b.restitution);
-      const mu = Math.sqrt((a.friction || 0) * (b.friction || 0));
+      const invIA = m.invIA, invIB = m.invIB;
+      const e = m.e, mu = m.mu;
+      const nx = m.normal.x, ny = m.normal.y, nz = m.normal.z;
+      const t1x = m.t1.x, t1y = m.t1.y, t1z = m.t1.z;
+      const t2x = m.t2.x, t2y = m.t2.y, t2z = m.t2.z;
+      const av = a.velocity, aw = a.angularVelocity;
+      const bv = b.velocity, bw = b.angularVelocity;
 
       for (const p of m.points) {
-        const rA = vec3Sub(p.position, a.position);
-        const rB = vec3Sub(p.position, b.position);
-        const vA = vec3Add(a.velocity, vec3Cross(a.angularVelocity, rA));
-        const vB = vec3Add(b.velocity, vec3Cross(b.angularVelocity, rB));
-        const relVel = vec3Sub(vB, vA);
-        const vn = vec3Dot(relVel, m.normal);
+        const rAx = p.rAx, rAy = p.rAy, rAz = p.rAz;
+        const rBx = p.rBx, rBy = p.rBy, rBz = p.rBz;
+        const rvx = (bv.x + (bw.y * rBz - bw.z * rBy)) - (av.x + (aw.y * rAz - aw.z * rAy));
+        const rvy = (bv.y + (bw.z * rBx - bw.x * rBz)) - (av.y + (aw.z * rAx - aw.x * rAz));
+        const rvz = (bv.z + (bw.x * rBy - bw.y * rBx)) - (av.z + (aw.x * rAy - aw.y * rAx));
+        const vn = rvx * nx + rvy * ny + rvz * nz;
 
         // Normal impulse
-        const rnA = vec3Cross(rA, m.normal);
-        const rnB = vec3Cross(rB, m.normal);
-        const kN = invMassSum + vec3Dot(m.normal, vec3Add(vec3Cross(applyInvInertia(invIA, rnA), rA), vec3Cross(applyInvInertia(invIB, rnB), rB)));
         let jn = 0;
-        if (kN > EPSILON) {
-          const bias = 0;
+        if (p.kN > EPSILON) {
           const restitution = (-vn > RESTITUTION_THRESHOLD) ? e * -vn : 0;
-          jn = (-(vn - restitution) + bias) / kN;
+          jn = -(vn - restitution) / p.kN;
         }
         const oldN = p.nImpulse;
-        p.nImpulse = Math.max(0, oldN + jn);
-        jn = p.nImpulse - oldN;
+        const newN = oldN + jn > 0 ? oldN + jn : 0;
+        p.nImpulse = newN;
+        jn = newN - oldN;
         if (jn !== 0) {
-          const impulseN = vec3Scale(m.normal, jn);
-          applyImpulse(a, vec3Scale(impulseN, -1), rA);
-          applyImpulse(b, impulseN, rB);
+          const ix = nx * jn, iy = ny * jn, iz = nz * jn;
+          applyImpulseInPlace(a, invIA, -ix, -iy, -iz, rAx, rAy, rAz);
+          applyImpulseInPlace(b, invIB, ix, iy, iz, rBx, rBy, rBz);
         }
 
-        // Recompute relative velocity for friction
-        const vA2 = vec3Add(a.velocity, vec3Cross(a.angularVelocity, rA));
-        const vB2 = vec3Add(b.velocity, vec3Cross(b.angularVelocity, rB));
-        const relVel2 = vec3Sub(vB2, vA2);
+        const maxF = mu * p.nImpulse;
 
-        // Tangent impulses (2 axes)
-        for (const [axisName, axis] of [['tImpulse1', m.t1], ['tImpulse2', m.t2]]) {
-          const vt = vec3Dot(relVel2, axis);
-          const rtA = vec3Cross(rA, axis);
-          const rtB = vec3Cross(rB, axis);
-          const kT = invMassSum + vec3Dot(axis, vec3Add(vec3Cross(applyInvInertia(invIA, rtA), rA), vec3Cross(applyInvInertia(invIB, rtB), rB)));
-          if (kT <= EPSILON) continue;
-          let jt = -vt / kT;
-          const maxF = mu * p.nImpulse;
-          const oldT = p[axisName];
-          p[axisName] = clamp(oldT + jt, -maxF, maxF);
-          jt = p[axisName] - oldT;
-          if (jt !== 0) {
-            const impulseT = vec3Scale(axis, jt);
-            applyImpulse(a, vec3Scale(impulseT, -1), rA);
-            applyImpulse(b, impulseT, rB);
+        // Tangent impulse axis 1
+        if (p.kT1 > EPSILON) {
+          const rvx2 = (bv.x + (bw.y * rBz - bw.z * rBy)) - (av.x + (aw.y * rAz - aw.z * rAy));
+          const rvy2 = (bv.y + (bw.z * rBx - bw.x * rBz)) - (av.y + (aw.z * rAx - aw.x * rAz));
+          const rvz2 = (bv.z + (bw.x * rBy - bw.y * rBx)) - (av.z + (aw.x * rAy - aw.y * rAx));
+          const vt1 = rvx2 * t1x + rvy2 * t1y + rvz2 * t1z;
+          const oldT1 = p.tImpulse1;
+          let cand1 = oldT1 - vt1 / p.kT1;
+          if (cand1 < -maxF) cand1 = -maxF;
+          else if (cand1 > maxF) cand1 = maxF;
+          p.tImpulse1 = cand1;
+          const jt1 = cand1 - oldT1;
+          if (jt1 !== 0) {
+            const ix = t1x * jt1, iy = t1y * jt1, iz = t1z * jt1;
+            applyImpulseInPlace(a, invIA, -ix, -iy, -iz, rAx, rAy, rAz);
+            applyImpulseInPlace(b, invIB, ix, iy, iz, rBx, rBy, rBz);
+          }
+        }
+
+        // Tangent impulse axis 2
+        if (p.kT2 > EPSILON) {
+          const rvx3 = (bv.x + (bw.y * rBz - bw.z * rBy)) - (av.x + (aw.y * rAz - aw.z * rAy));
+          const rvy3 = (bv.y + (bw.z * rBx - bw.x * rBz)) - (av.y + (aw.z * rAx - aw.x * rAz));
+          const rvz3 = (bv.z + (bw.x * rBy - bw.y * rBx)) - (av.z + (aw.x * rAy - aw.y * rAx));
+          const vt2 = rvx3 * t2x + rvy3 * t2y + rvz3 * t2z;
+          const oldT2 = p.tImpulse2;
+          let cand2 = oldT2 - vt2 / p.kT2;
+          if (cand2 < -maxF) cand2 = -maxF;
+          else if (cand2 > maxF) cand2 = maxF;
+          p.tImpulse2 = cand2;
+          const jt2 = cand2 - oldT2;
+          if (jt2 !== 0) {
+            const ix = t2x * jt2, iy = t2y * jt2, iz = t2z * jt2;
+            applyImpulseInPlace(a, invIA, -ix, -iy, -iz, rAx, rAy, rAz);
+            applyImpulseInPlace(b, invIB, ix, iy, iz, rBx, rBy, rBz);
           }
         }
       }
@@ -741,20 +829,61 @@ export function stepWorld3D(world, dt, options = {}) {
     };
     body.rotation = quatNormalize({ x: q.x + dq.x, y: q.y + dq.y, z: q.z + dq.z, w: q.w + dq.w });
 
-    // sleep check
+    // Update sleep timers; actual sleeping is committed per contact island below
+    // so stacked boxes do not play round-robin wake-tag when one finishes first.
     const speedSq = vec3LenSq(body.velocity) + vec3LenSq(body.angularVelocity) * 0.01;
     if (speedSq < world.sleepSpeed * world.sleepSpeed) {
       body.sleepTimer += dt;
-      if (body.sleepTimer >= world.sleepTime) {
-        body.isSleeping = true;
-        body.velocity = { x: 0, y: 0, z: 0 };
-        body.angularVelocity = { x: 0, y: 0, z: 0 };
-      }
     } else {
       body.sleepTimer = 0;
       body.isSleeping = false;
     }
     syncBroadphase(world, body);
+  }
+
+  // Contact-island sleep: connected awake dynamic bodies sleep together once
+  // every body in their manifold component satisfies sleepTimer >= sleepTime.
+  {
+    const sleepTime = world.sleepTime;
+    const adj = new Map();
+    for (const m of manifolds) {
+      const aDyn = !m.a.isStatic && !m.a.isKinematic && !m.a.isSleeping;
+      const bDyn = !m.b.isStatic && !m.b.isKinematic && !m.b.isSleeping;
+      if (!aDyn || !bDyn) continue;
+      let la = adj.get(m.a.id); if (!la) { la = []; adj.set(m.a.id, la); }
+      let lb = adj.get(m.b.id); if (!lb) { lb = []; adj.set(m.b.id, lb); }
+      la.push(m.b);
+      lb.push(m.a);
+    }
+    const visited = new Set();
+    for (const body of world.bodies.values()) {
+      if (body.isStatic || body.isKinematic || body.isSleeping || visited.has(body.id)) continue;
+      if (body.sleepTimer < sleepTime) continue;
+      const component = [body];
+      visited.add(body.id);
+      let allReady = true;
+      for (let i = 0; i < component.length; i++) {
+        const cur = component[i];
+        if (cur.sleepTimer < sleepTime) allReady = false;
+        const neighbors = adj.get(cur.id);
+        if (!neighbors) continue;
+        for (let j = 0; j < neighbors.length; j++) {
+          const nb = neighbors[j];
+          if (visited.has(nb.id)) continue;
+          visited.add(nb.id);
+          component.push(nb);
+        }
+      }
+      if (allReady) {
+        for (let i = 0; i < component.length; i++) {
+          const b = component[i];
+          b.isSleeping = true;
+          b.velocity.x = 0; b.velocity.y = 0; b.velocity.z = 0;
+          b.angularVelocity.x = 0; b.angularVelocity.y = 0; b.angularVelocity.z = 0;
+          syncBroadphase(world, b);
+        }
+      }
+    }
   }
 
   if (prof) prof.solver += nowFn() - tSol0;

@@ -62,15 +62,40 @@ export function upsertBroadphaseEntry(bp, entry) {
   if (!bp || !(bp.cells instanceof Map)) throw new TypeError('bp must be a broadphase');
   if (!entry || typeof entry !== 'object') throw new TypeError('entry must be an object');
   const id = normalizeId(entry.id);
-  removeBroadphaseEntry(bp, id);
   const bounds = normalizeBounds(entry.bounds ?? entry);
   const layer = entry.layer ?? 0xffff;
   assertLayerBits(layer, 'layer');
   const isStatic = !!entry.isStatic;
   const isSleeping = !!entry.isSleeping;
+  const prev = bp.entries.get(id);
+  if (prev) {
+    const minCx = cellIndex(bounds.minX, bp.cellSize);
+    const maxCx = cellIndex(bounds.maxX, bp.cellSize);
+    const minCy = cellIndex(bounds.minY, bp.cellSize);
+    const maxCy = cellIndex(bounds.maxY, bp.cellSize);
+    const minCz = cellIndex(bounds.minZ, bp.cellSize);
+    const maxCz = cellIndex(bounds.maxZ, bp.cellSize);
+    const count = (maxCx - minCx + 1) * (maxCy - minCy + 1) * (maxCz - minCz + 1);
+    const isGlobal = !Number.isFinite(count) || count > MAX_CELLS_PER_ENTRY;
+    if (
+      prev._global === isGlobal &&
+      prev.minCx === minCx && prev.maxCx === maxCx &&
+      prev.minCy === minCy && prev.maxCy === maxCy &&
+      prev.minCz === minCz && prev.maxCz === maxCz
+    ) {
+      prev.bounds.minX = bounds.minX; prev.bounds.minY = bounds.minY; prev.bounds.minZ = bounds.minZ;
+      prev.bounds.maxX = bounds.maxX; prev.bounds.maxY = bounds.maxY; prev.bounds.maxZ = bounds.maxZ;
+      prev.layer = layer;
+      prev.isStatic = isStatic;
+      prev.isSleeping = isSleeping;
+      return id;
+    }
+    removeBroadphaseEntry(bp, id);
+  }
   const rec = { id, bounds, layer, isStatic, isSleeping };
-  const { keys, minCx, maxCx, minCy, maxCy, minCz, maxCz } = entryKeys(rec, bp.cellSize);
+  const { keys, minCx, maxCx, minCy, maxCy, minCz, maxCz, global } = entryKeys(rec, bp.cellSize);
   rec.minCx = minCx; rec.maxCx = maxCx; rec.minCy = minCy; rec.maxCy = maxCy; rec.minCz = minCz; rec.maxCz = maxCz;
+  rec._global = global;
   rec._keys = keys;
   for (const key of keys) {
     let bucket = bp.cells.get(key);
