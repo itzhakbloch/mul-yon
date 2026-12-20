@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 
 import {
   listGames,
@@ -27,19 +29,28 @@ import {
   parseWorldLists
 } from "../public/src/hub/maps-index.js";
 
-test("games index: contains ONLY genuinely playable standalone Grid Viper", () => {
+test("games index: contains ONLY genuinely playable standalone Grid Viper and Neon Alley", () => {
   const games = listGames();
   assert.deepEqual(validateGamesIndex(games), []);
-  assert.equal(games.length, 1);
-  const gv = games[0];
-  assert.equal(gv.id, "grid-viper");
-  assert.equal(gv.status, "ready");
-  assert.equal(gv.launchMode, "standalone");
-  assert.deepEqual(gv.launchModes, ["standalone"]);
+  assert.equal(games.length, 2);
+  assert.deepEqual(games.map((g) => g.id), ["grid-viper", "neon-alley"]);
+
+  const [gv, na] = games;
+  for (const game of games) {
+    assert.equal(game.status, "ready");
+    assert.equal(game.launchMode, "standalone");
+    assert.deepEqual(game.launchModes, ["standalone"]);
+    assert.equal(game.worldEntryRoute, null);
+    assert.equal(game.supportsLocalHighScores, true);
+    const targetPath = path.join(process.cwd(), game.entryTarget.replace(/^\.\//, "public/"));
+    assert.ok(fs.existsSync(targetPath), `missing target file: ${targetPath}`);
+    const html = fs.readFileSync(targetPath, "utf8");
+    assert.doesNotMatch(html, /index\.html/);
+    assert.doesNotMatch(html, /webgl/i);
+  }
   assert.equal(gv.entryTarget, "./games/grid-viper.html");
-  assert.equal(gv.worldEntryRoute, null);
-  assert.equal(gv.supportsLocalHighScores, true);
-  assert.equal(filterGames(games, { mode: "standalone" }).length, 1);
+  assert.equal(na.entryTarget, "./games/neon-alley.html");
+  assert.equal(filterGames(games, { mode: "standalone" }).length, 2);
   assert.equal(filterGames(games, { mode: "in-world" }).length, 0);
 });
 
