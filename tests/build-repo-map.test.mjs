@@ -21,15 +21,6 @@ function writeFile(filePath, content) {
   fs.writeFileSync(filePath, content, "utf8");
 }
 
-function extractMappedPaths(map) {
-  const paths = new Set();
-  for (const line of map.split("\n")) {
-    const match = line.match(/^- `([^`]+)`/);
-    if (match) paths.add(match[1]);
-  }
-  return paths;
-}
-
 function countFilesOnDisk(absDir) {
   let count = 0;
   for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
@@ -55,17 +46,15 @@ test("build-repo-map output is deterministic, LF-only, and free of timestamps", 
   assert.doesNotMatch(first, /\b20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}/, "output must not embed ISO timestamps");
 });
 
-test("committed docs/REPO_MAP.md stays structurally current while its regeneration is deferred", () => {
-  // This branch intentionally does not regenerate docs/REPO_MAP.md: the map is
-  // regenerated once after the Stage 2 branches merge. The --check gate itself
-  // is still proven by the temp-fixture tests (fresh passes, stale fails); here
-  // we only require that the committed map never lists removed or renamed paths.
-  const committed = fs.readFileSync(path.join(ROOT, "docs/REPO_MAP.md"), "utf8").replace(/\r\n/g, "\n");
-  const generatedPaths = extractMappedPaths(buildRepoMap(ROOT));
-  const stalePaths = [...extractMappedPaths(committed)].filter((rel) => !generatedPaths.has(rel));
-  assert.deepEqual(stalePaths, [], "docs/REPO_MAP.md must not list paths that no longer exist");
-  assert.ok(committed.includes("## Source & Tools"));
-  assert.ok(committed.includes("## Tests (`tests/`)"));
+test("build-repo-map --check passes against committed docs/REPO_MAP.md", () => {
+  const result = checkRepoMap(ROOT);
+  assert.equal(result.ok, true, result.reason);
+
+  const cli = spawnSync(process.execPath, ["tools/build-repo-map.mjs", "--check"], {
+    cwd: ROOT,
+    encoding: "utf8"
+  });
+  assert.equal(cli.status, 0, cli.stderr || cli.stdout);
 });
 
 test("build-repo-map --check fails on stale fixture and passes once regenerated", (t) => {

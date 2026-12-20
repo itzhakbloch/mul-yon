@@ -139,7 +139,7 @@ Start **only** after Stage 2A passes visual review in Chrome:
 - **`CC0` glTF 2.0 Props:** Replace blocky street lamps, benches, trees, hydrants, and vehicles incrementally with provenance-verified `CC0` glTF assets.
 - **`cannon-es` Physics:** Player capsule controller, drivable sedan chassis, and physical inspectable props (preserving `public/src/prop-inspector.js` and `clampInspectRotation` contracts untouched).
 - **Mandatory Seam Fixes (from `ARCHITECTURE.md` §7):**
-  1. **3-way Brooklyn `worldId` mismatch:** Reconcile `brooklyn-1984` (`atlantic-ave.json`) vs `era:1980s:nyc:brooklyn:atlantic-ave` (`era/1980s/manifest.json`) vs `real-world:us:nyc:brooklyn:atlantic-ave` (`sample-fixtures.js`); gate real-world storefronts/tiles strictly to `real-world` realms.
+  1. **Brooklyn canonical `worldId` reconciliation:** Resolve lookups through `era:1980s:nyc:brooklyn:atlantic-ave` (`era/1980s/manifest.json`, already used by `sample-fixtures.js`) instead of the legacy `"id": "brooklyn-1984"` in `atlantic-ave.json`; gate real-world storefronts/tiles strictly to `real-world` realms.
   2. **North-axis mismatch:** Align `map-provider.js` `+northMeters` explicitly with the renderer's `-Z` north axis (keeping street vs interior coordinate spaces strictly isolated).
   3. **Portal schema normalization:** Add a pure normalizer mapping expansion portals (`targetWorldId`, 3D `[x, y, z]`, `realmGate: true`) and Brooklyn portals (`targetWorld`, 2D `[x, z]`, `targetRealmType`) into one validated contract before unlocking cross-realm portals.
 

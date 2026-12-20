@@ -2,28 +2,29 @@
   "project": "מול-יון",
   "updatedAt": "2026-12-20",
   "phase": 16,
-  "state": "stage1-realism-pivot-ready",
+  "state": "stage2a-threejs-slices-merged",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Stage 1 complete: credit-first legal drafts, permissive local-vendoring policy (Three.js + cannon-es + CC0), frozen pillars, unwired physics lab removed (recoverable at backup/pre-threejs-cleanup), and Stage 2 migration blueprint ready.",
+  "summary": "Stage 2A merged on master: locally vendored MIT Three.js 0.187.0 + cannon-es 0.20.0 with verbatim notices, public/assets/PROVENANCE.json license ledger, map-provider -Z north helpers, compact vendor repo-map summary, and Three.js ocean (harbor-reef-dive) / space (solar-orbit) vertical slices behind a selective travel gate. Stage 2B Brooklyn PBR/CC0/cannon-es upgrade is next.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
-    "testFiles": 86,
-    "passingTests": 570,
+    "testFiles": 88,
+    "passingTests": 589,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 13,
-    "gatedExpansionWorlds": 11
+    "gatedExpansionWorlds": 9
   },
   "completed": [
     "Baseline through Phases 670-679, standalone arcade pack (5 games + sandboxed play.html + tools/validate-game.mjs), and 4 merged pillars (education, home-editor, moderation, spatial-audio) verified on master; full history archived in docs/HISTORY.md.",
     "Maintenance pass: fixed %TEMP% leak in tests/validate-game.test.mjs, added deterministic tools/build-repo-map.mjs + docs/REPO_MAP.md + tests/build-repo-map.test.mjs, archived history to docs/HISTORY.md, and streamlined entry docs.",
     "Pre-launch legal & hygiene pass: added COMMERCIAL.md, clarified README.md revenue rights, hardened CLA.md/CONTRIBUTING.md/PR template drafts, deduplicated docs/HISTORY.md, archived 4 superseded root reports to docs/archive/, reconciled authoring/hub/plan/audit docs, and fixed UTF-8 BOM + archive grouping in tools/build-repo-map.mjs.",
-    "Stage 1 realism pivot & cleanup: added CONTRIBUTORS.md, aligned free-first vision and credit-preserving/AI-symmetric legal drafts (LICENSE untouched), removed 34-file unwired frozen physics lab (recoverable at tag backup/pre-threejs-cleanup -> 85cab62), pivoted AGENTS.md/ARCHITECTURE.md to permissive local vendoring with frozen pillars, and wrote docs/THREE_JS_MIGRATION_PLAN.md (superseding docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md)."
+    "Stage 1 realism pivot & cleanup: added CONTRIBUTORS.md, aligned free-first vision and credit-preserving/AI-symmetric legal drafts (LICENSE untouched), removed 34-file unwired frozen physics lab (recoverable at tag backup/pre-threejs-cleanup -> 85cab62), pivoted AGENTS.md/ARCHITECTURE.md to permissive local vendoring with frozen pillars, and wrote docs/THREE_JS_MIGRATION_PLAN.md (superseding docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md).",
+    "Stage 2A merged (34e3324, vendor/hygiene 8e87948): vendored Three.js 0.187.0 + cannon-es 0.20.0 (MIT, verbatim notices in THIRD_PARTY_LICENSES.md), added public/assets/PROVENANCE.json + license-guard test, map-provider -Z north helpers, compact public/vendor/ repo-map summary, lazy vendor importmap, selective travel gate unlocking only real-world:ocean:harbor-reef-dive and real-world:space:solar-orbit (9 expansion worlds remain gated), public/src/three/ adapters, and tests/three-stage2a.test.mjs."
   ],
   "decisions": [
-    "Permissive local-vendoring policy: allow locally vendored MIT/Apache-2.0/BSD/ISC/CC0-1.0 libraries and assets under public/vendor/ and public/assets/ (Three.js, cannon-es, CC0 glTF 2.0) starting in Stage 2 — zero external CDNs, zero bundler, subpath-safe relative paths, zero GPL/AGPL/LGPL/CC-BY-NC. Zero third-party binaries are bundled yet in Stage 1.",
+    "Permissive local-vendoring policy: allow locally vendored MIT/Apache-2.0/BSD/ISC/CC0-1.0 libraries and assets under public/vendor/ and public/assets/ (Three.js, cannon-es, CC0 glTF 2.0) — zero external CDNs, zero bundler, subpath-safe relative paths, zero GPL/AGPL/LGPL/CC-BY-NC. Stage 2A bundles only MIT Three.js 0.187.0 + cannon-es 0.20.0 under public/vendor/ with verbatim licenses and a PROVENANCE.json asset ledger.",
     "Hard freeze on speculative schemas and pillars: education, home-editor, and moderation are FROZEN (bugfix-only) until live 3D visual upgrades pass human Chrome verification.",
     "Frozen unwired physics lab (34 files) removed cleanly; permanently recoverable at annotated Git tag backup/pre-threejs-cleanup (85cab62).",
     "Fair contributor attribution: accepted external worlds, games, assets, and code PRs receive visible public credit in CONTRIBUTORS.md (chosen public name or GitHub handle, no real name/email required).",
@@ -32,13 +33,14 @@
     "Companion state mutations flow exclusively through companion-proposals.js preview + explicit confirmation + canonicalLedger validation + role=note memory audit logs.",
     "Media localization defaults to deny unless an approved opt-in rights manifest matches locale and adaptation kind; protected story facts/names stay intact.",
     "Launcher Hub (public/launcher.html) and all 5 standalone games are strictly English-only (lang=en, dir=ltr, translate=no, zero Hebrew, zero WebGL, no language toggle).",
-    "events pillar is removed/excluded per owner directive; unrendered ocean, deep-sea, and space expansion worlds stay gated in ui-panels.js and world-travel.js until Stage 2A Three.js vertical slices pass CDP glError === 0.",
+    "events pillar is removed/excluded per owner directive; Stage 2A unlocks only real-world:ocean:harbor-reef-dive and real-world:space:solar-orbit via portal-normalizer.js while the other 9 expansion worlds stay gated pending human browser verification.",
     "All ephemeral QA/CDP scripts, profiles, and screenshots live strictly in %TEMP% (never in-repo) and are cleaned up in finally/t.after; full historical phase decisions live in docs/HISTORY.md."
   ],
   "issuesResolved": [
     "All historical resolved issues through Phase 679 are archived in docs/HISTORY.md.",
     "Fixed %TEMP% directory leak in tests/validate-game.test.mjs (cleanup via t.after).",
-    "Removed 34 unwired frozen physics-lab files cleanly with permanent recovery tag backup/pre-threejs-cleanup."
+    "Removed 34 unwired frozen physics-lab files cleanly with permanent recovery tag backup/pre-threejs-cleanup.",
+    "Cleared the stale Seam #1 3-way Brooklyn worldId note in ARCHITECTURE.md and docs/THREE_JS_MIGRATION_PLAN.md (sample-fixtures.js already uses era:1980s:nyc:brooklyn:*); regenerated docs/REPO_MAP.md after the Stage 2A merges and restored the strict live --check freshness test."
   ],
-  "nextTask": "Execute Stage 2A of docs/THREE_JS_MIGRATION_PLAN.md: vendor Three.js + cannon-es locally under public/vendor/ (logging exact versions and verbatim LICENSE files in THIRD_PARTY_LICENSES.md) and build realistic side-by-side vertical slices for real-world:ocean:harbor-reef-dive and real-world:space:solar-orbit before upgrading Brooklyn (Stage 2B). Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md remains pending before external PRs or commercial launch."
+  "nextTask": "Execute Stage 2B of docs/THREE_JS_MIGRATION_PLAN.md: upgrade Brooklyn (atlantic-ave, greenpoint) with PBR materials, CC0 glTF 2.0 props tracked in public/assets/PROVENANCE.json, HDR/PMREM lighting, and cannon-es physics while resolving the remaining ARCHITECTURE.md §7 seams; then run the Chrome CDP visual gate. Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md remains pending before external PRs or commercial launch."
 }
