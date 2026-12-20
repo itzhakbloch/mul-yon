@@ -535,7 +535,12 @@ test('travel menu gates unrendered ocean, deep-sea, and space worlds while keepi
     collect(dom.menuSections);
 
     assert.ok(menuIds.includes('travel-era-1980s-nyc-brooklyn-greenpoint'));
+    assert.ok(menuIds.includes('travel-real-world-ocean-harbor-reef-dive'));
+    assert.ok(menuIds.includes('travel-real-world-space-solar-orbit'));
     for (const id of menuIds) {
+      if (id === 'travel-real-world-ocean-harbor-reef-dive' || id === 'travel-real-world-space-solar-orbit') {
+        continue;
+      }
       assert.doesNotMatch(id, /^travel-.*(?:ocean|deep-sea|space)/i, `unexpected unrendered travel entry: ${id}`);
     }
   });
@@ -567,13 +572,14 @@ test('world-travel.js refuses menu travel to unrendered ocean and space paths be
       }
     });
 
-    travel.travelThroughMenu('real-world/ocean/harbor-reef-dive.json');
+    travel.travelThroughMenu('real-world/ocean/coral-atoll-lagoon.json');
+    travel.travelThroughMenu('real-world/space/lunar-base.json');
     travel.travelThroughMenu('fiction/space/kepler-outpost.json');
     travel.travelThroughMenu('fiction/deep-sea/abyssal-trench.json');
 
-    assert.equal(messages.length, 3);
+    assert.equal(messages.length, 4);
     assert.equal(closed, 0);
     assert.equal(built, 0);
-    for (const msg of messages) assert.match(msg, /ocean and space/i);
+    for (const msg of messages) assert.match(msg, /coming soon/i);
   });
 });
