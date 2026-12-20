@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "id": "amber-nebula-relay",
+  "worldId": "fiction:space:amber-nebula-relay",
+  "name": "Amber Nebula Relay",
+  "description": "A deep-space relay spire inside an amber nebula, threaded by an asteroid ring corridor and warp gates to the Kepler frontier.",
+  "realm": "fiction",
+  "environment": "space",
+  "safeZone": true,
+  "dimensions": { "radius": 60000, "verticalRange": 16000 },
+  "spawn": { "position": [0, 0, 0], "yaw": 0 },
+  "starfield": { "seed": 3401, "count": 850, "radius": 5000 },
+  "nebula": { "palette": [[40, 18, 8], [120, 64, 24], [220, 140, 60], [96, 40, 80]] },
+  "asteroidRing": { "innerRadius": 6000, "outerRadius": 9000, "density": 0.4, "seed": 3402 },
+  "orbitalBodies": [
+    {
+      "id": "amber-primary",
+      "kind": "star",
+      "mu": 130000000000,
+      "radius": 12000,
+      "orbit": { "semiMajorAxis": 0, "eccentricity": 0.01, "periodSeconds": 864000, "phaseAtEpoch": 0.9, "inclination": 0.12 }
+    }
+  ],
+  "stations": [
+    { "id": "amber-relay-spire", "kind": "station", "orbitRadius": 2200, "periodSeconds": 6400, "phaseAtEpoch": 2, "inclination": 0.3, "realm": "fiction", "color": [255, 194, 120] }
+  ],
+  "warpCorridors": [
+    { "id": "warp-amber-kepler", "fromWorldId": "amber-nebula-relay", "toWorldId": "kepler-outpost", "seed": 94, "durationSeconds": 7 }
+  ],
+  "portals": [
+    {
+      "id": "amber-to-kepler",
+      "label": "Kepler gate",
+      "position": [0, 0, 3000],
+      "targetWorldId": "kepler-outpost",
+      "realmGate": false,
+      "fuelCost": 2,
+      "travelSeconds": 80
+    }
+  ]
+}

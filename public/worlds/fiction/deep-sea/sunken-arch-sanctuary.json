@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "id": "sunken-arch-sanctuary",
+  "worldId": "fiction:deep-sea:sunken-arch-sanctuary",
+  "name": "Sunken Arch Sanctuary",
+  "description": "A quiet underwater stone colonnade wrapped in giant kelp caverns and bioluminescent lanterns, kept as a safe exploration sanctuary.",
+  "realm": "fiction",
+  "environment": "ocean",
+  "biome": "bioluminescent-sanctuary",
+  "safeZone": true,
+  "safePockets": ["sanctuary-dive-dock", "sanctuary-colonnade"],
+  "dimensions": { "width": 240, "depth": 240, "maxDepth": 100 },
+  "spawn": { "position": [0, -30, 0], "yaw": 0 },
+  "seafloor": { "seed": 4401, "baseDepth": 80, "amplitude": 12, "resolution": 52 },
+  "lighting": { "surfaceTint": [40, 110, 120], "caustics": false },
+  "submarineDock": {
+    "id": "sanctuary-dive-dock",
+    "position": [0, -6, 40],
+    "radius": 5,
+    "surfacePortal": { "targetWorldId": "abyssal-trench" }
+  },
+  "portals": [
+    {
+      "id": "sanctuary-trench-gate",
+      "label": "Trench gate",
+      "position": [0, -8, 100],
+      "targetWorldId": "abyssal-trench",
+      "realmGate": false,
+      "fuelCost": 1,
+      "travelSeconds": 50
+    }
+  ],
+  "wrecks": [
+    { "id": "sanctuary-pilgrim-wreck", "seed": 6101, "style": "wooden-hull", "position": [-70, -50], "heading": 2.8, "clearance": 8 }
+  ],
+  "flora": { "seed": 9901, "count": 80, "kinds": ["glow-weed", "vent-tube", "coral-fan"], "minSpacing": 3 },
+  "fishSchools": [
+    { "id": "sanctuary-lantern-school", "species": "deep-lantern", "count": 24, "seed": 61, "position": [-20, -40, 10] },
+    { "id": "sanctuary-shrimp-cloud", "species": "vent-shrimp", "count": 12, "seed": 62, "position": [30, -60, -20] }
+  ],
+  "vents": [
+    { "id": "sanctuary-vent-a", "position": [-30, -60], "rate": 9, "riseHeight": 12 },
+    { "id": "sanctuary-vent-b", "position": [40, 20], "rate": 7, "riseHeight": 9 }
+  ],
+  "structures": [
+    { "id": "sanctuary-colonnade", "kind": "stone-colonnade", "label": "Sunken colonnade", "position": [40, -30, 40], "radius": 8 },
+    { "id": "sanctuary-lantern-grove", "kind": "lantern-grove", "label": "Lantern grove", "position": [-50, -20, 60], "radius": 6 }
+  ],
+  "pressureZones": [
+    { "id": "sanctuary-pressure-a", "minDepth": 50, "maxDepth": 100, "warning": "Pressure rising · lanterns dim" }
+  ]
+}

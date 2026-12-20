@@ -17,8 +17,14 @@ function normalizeEdge(edge) {
     to: typeof input.to === "string" ? input.to : "",
     portalId: typeof input.portalId === "string" ? input.portalId : null,
     bidirectional: input.bidirectional !== false,
-    requiresPortalHop: input.requiresPortalHop === true
+    requiresPortalHop: input.requiresPortalHop === true,
+    fuelCost: isFinite(input.fuelCost) && input.fuelCost >= 0 ? input.fuelCost : 1,
+    travelSeconds: isFinite(input.travelSeconds) && input.travelSeconds > 0 ? input.travelSeconds : 60
   };
+}
+
+function isFinite(value) {
+  return typeof value === "number" && Number.isFinite(value);
 }
 
 export function createTransitGraph(spec = {}) {
@@ -85,6 +91,8 @@ export function validateTransitGraph(graph) {
     pairs.add(pair);
     if (typeof edge.bidirectional !== "boolean") errors.push(`graph.edges[${index}].bidirectional: boolean required`);
     if (typeof edge.requiresPortalHop !== "boolean") errors.push(`graph.edges[${index}].requiresPortalHop: boolean required`);
+    if (!isFinite(edge.fuelCost) || edge.fuelCost < 0) errors.push(`graph.edges[${index}].fuelCost: non-negative number required`);
+    if (!isFinite(edge.travelSeconds) || edge.travelSeconds <= 0) errors.push(`graph.edges[${index}].travelSeconds: positive number required`);
     if (edge.portalId !== null) {
       if (typeof edge.portalId !== "string" || !idPattern.test(edge.portalId)) errors.push(`graph.edges[${index}].portalId: invalid`);
       else if (portalIds.has(edge.portalId)) errors.push(`graph.edges[${index}].portalId: duplicate "${edge.portalId}"`);
@@ -164,7 +172,9 @@ export function resolveTransitRoute(graph, fromId, toId, options = {}) {
         to: neighbor.id,
         portalId: neighbor.edge.portalId,
         requiresPortalHop: neighbor.edge.requiresPortalHop,
-        crossesRealm: check.crossesRealm
+        crossesRealm: check.crossesRealm,
+        fuelCost: neighbor.edge.fuelCost,
+        travelSeconds: neighbor.edge.travelSeconds
       };
       if (neighbor.id === toId) {
         const hops = [...cursor.hops, hop];
@@ -192,6 +202,48 @@ export function resolveTransitRoute(graph, fromId, toId, options = {}) {
     to: toId,
     hops: [],
     realms: []
+  };
+}
+
+/**
+ * Shortest-hop path (BFS) plus fuel/time estimates. Cross-realm hops still
+ * require `options.explicitPortalHop === true`.
+ */
+export function findTransitPath(graph, fromId, toId, options = {}) {
+  const route = resolveTransitRoute(graph, fromId, toId, options);
+  if (!route.ok) {
+    return {
+      ok: false,
+      reason: route.reason,
+      path: [],
+      hops: [],
+      realms: [],
+      crossesRealm: false,
+      fuelCost: 0,
+      travelSeconds: 0
+    };
+  }
+  const hops = route.hops.map(hop => ({ ...hop }));
+  return {
+    ok: true,
+    reason: null,
+    path: [route.from, ...hops.map(hop => hop.to)],
+    hops,
+    realms: [...route.realms],
+    crossesRealm: route.crossesRealm,
+    fuelCost: hops.reduce((sum, hop) => sum + hop.fuelCost, 0),
+    travelSeconds: hops.reduce((sum, hop) => sum + hop.travelSeconds, 0)
+  };
+}
+
+export function estimateTransitFuel(graph, fromId, toId, options = {}) {
+  const path = findTransitPath(graph, fromId, toId, options);
+  return {
+    ok: path.ok,
+    reason: path.reason,
+    hops: path.hops.length,
+    fuelCost: path.fuelCost,
+    travelSeconds: path.travelSeconds
   };
 }
 

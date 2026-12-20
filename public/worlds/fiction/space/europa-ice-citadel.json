@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "id": "europa-ice-citadel",
+  "worldId": "fiction:space:europa-ice-citadel",
+  "name": "Europa Ice Citadel",
+  "description": "A sub-glacial fissure station beneath Europa's ice ridges, with a transit hub linking the fictional outer-system relays.",
+  "realm": "fiction",
+  "environment": "space",
+  "safeZone": true,
+  "dimensions": { "radius": 25000, "verticalRange": 10000 },
+  "spawn": { "position": [0, 2, 0], "yaw": 0 },
+  "gravity": { "surfaceAcceleration": 1.31 },
+  "starfield": { "seed": 3301, "count": 600, "radius": 3500 },
+  "orbitalBodies": [
+    {
+      "id": "europa",
+      "kind": "moon",
+      "mu": 3202.7,
+      "radius": 1560.8,
+      "orbit": { "semiMajorAxis": 0, "eccentricity": 0.009, "periodSeconds": 306876, "phaseAtEpoch": 0.3, "inclination": 0.47 }
+    }
+  ],
+  "stations": [
+    { "id": "europa-ice-relay", "kind": "station", "orbitRadius": 1200, "periodSeconds": 4200, "phaseAtEpoch": 1.4, "inclination": 0.15, "realm": "fiction", "color": [198, 232, 255] }
+  ],
+  "warpCorridors": [
+    { "id": "warp-europa-kepler", "fromWorldId": "europa-ice-citadel", "toWorldId": "kepler-outpost", "seed": 93, "durationSeconds": 8 }
+  ],
+  "portals": [
+    {
+      "id": "europa-to-kepler",
+      "label": "Kepler relay",
+      "position": [0, 0, 1800],
+      "targetWorldId": "kepler-outpost",
+      "realmGate": false,
+      "fuelCost": 2,
+      "travelSeconds": 100
+    }
+  ],
+  "surface": {
+    "style": "ice-ridge",
+    "seed": 6601,
+    "size": 600,
+    "amplitude": 10,
+    "landingPads": [
+      { "id": "europa-ice-pad", "position": [0, 0], "radius": 20, "outpostId": "europa-citadel" }
+    ],
+    "scatter": { "rocks": 20, "vents": 4, "beacons": 2 }
+  },
+  "structures": [
+    { "id": "europa-citadel", "kind": "sub-glacial-citadel", "label": "Ice citadel", "position": [30, 0, 30], "radius": 9 },
+    { "id": "europa-fissure-hub", "kind": "transit-hub", "label": "Fissure transit hub", "position": [-120, 0, -80], "radius": 8 }
+  ]
+}
