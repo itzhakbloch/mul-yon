@@ -12,6 +12,7 @@ import { createUIPanels } from "./app/ui-panels.js";
 import { createWorldTravelController } from "./app/world-travel.js";
 import { createInteractionController } from "./app/interaction-controller.js";
 import { createInputController } from "./app/input-controller.js";
+import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
 
 const dom = {
   canvas: document.querySelector("#world"),
@@ -49,7 +50,8 @@ const dom = {
   touchStick: document.querySelector("#touch-stick"),
   touchStickThumb: document.querySelector("#touch-stick-thumb"),
   touchLookStick: document.querySelector("#touch-look-stick"),
-  touchLookThumb: document.querySelector("#touch-look-thumb")
+  touchLookThumb: document.querySelector("#touch-look-thumb"),
+  ...getTheaterDomElements(document)
 };
 
 const renderer = createWorldRenderer({
@@ -130,6 +132,7 @@ const actions = {};
 
 const uiPanels = createUIPanels({ dom, state, moduleRegistry, getModuleContext, getBrowserStorage, actions });
 const arcade = createArcadePanelController({ dom, state, moduleRegistry, getModuleContext, getBrowserStorage, actions });
+const theater = createTheaterPanel({ dom, state, actions });
 const worldTravel = createWorldTravelController({ dom, state, renderer, moduleRegistry, getModuleContext, actions });
 const interactions = createInteractionController({ dom, state, moduleRegistry, getModuleContext, actions });
 const input = createInputController({ dom, state, renderer, actions });
@@ -169,6 +172,8 @@ Object.assign(actions, {
   closeStorefrontCard: uiPanels.closeStorefrontCard,
   openNewspaper: uiPanels.openNewspaper,
   closeNewspaper: uiPanels.closeNewspaper,
+  openTheaterPanel: theater.open,
+  closeTheaterPanel: theater.close,
   getNearbyArcadeCabinet: arcade.getNearbyArcadeCabinet,
   openArcadeCabinet: arcade.openArcadeCabinet,
   closeArcadePanel: arcade.closeArcadePanel,
@@ -222,6 +227,7 @@ function render(time) {
 
 uiPanels.bindEvents();
 arcade.bindEvents();
+theater.bindEvents();
 input.bindEvents();
 window.addEventListener("pagehide", () => moduleRegistry.disposeAll(getModuleContext()));
 
