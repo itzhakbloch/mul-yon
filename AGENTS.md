@@ -1,6 +1,6 @@
 # AGENTS.md — Persistent Repository Instructions
 
-This file defines mandatory engineering rules for every AI agent and contributor working in `Mul-Yon` (`מול-יון`).
+This file defines mandatory engineering rules for every AI agent and contributor working in `Mul-Yon` (Multi-Universe).
 
 ## 1. Architecture Principles
 - **Strict Pure-Logic / UI Separation:** Keep simulation, validation, state machines, and schema logic in pure, platform-neutral ES modules with **zero** DOM, `window`, `document`, `localStorage`, network, or WebGL dependencies:
@@ -14,8 +14,8 @@ This file defines mandatory engineering rules for every AI agent and contributor
   - `public/src/iris-verifier.js`, `public/src/avatar-builder.js` (mock one-human-one-account IrisHash registry, unrestricted expressive avatar schema)
 - **Fractal World Registry:** World data is sharded by realm under `public/worlds/<realmType>/...` (for example `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`). `public/worlds/registry.json` is a lightweight root index of realm manifests plus backward-compatible aliases; realm manifests register world ids, relative paths, `realmType`, `parentId`, and venue slots. Never dump a new world JSON at the `public/worlds/` root. Real-world geography lives only under `real-world/<country>/<city>/<district>/<street>.json`; imagined places live under `fiction/<universe>/<region>/<zone>/<area>.json` or a typed `era` realm. Portal targets stay inside the worlds tree and must work under GitHub Pages subpaths.
 - **Self-Contained Pillars Contract:** Every new functional pillar or future product vision (for example `pillars/arcade/`, `pillars/education/`, `pillars/multiplayer/`, `pillars/home-editor/`, `pillars/spatial-audio/`) MUST be built as a self-contained plugin folder under `public/src/pillars/<domain>/` with its own declarative `pillar.json` manifest, isolated state, unit tests, and a uniform lifecycle adapter (`init`, `update`, `dispose`). Never bloat `app.js` with pillar internals and never couple a pillar directly to a sibling pillar; `app.js` only mounts, updates, and disposes pillars through the lifecycle contract, and shared primitives belong in `public/src/core/`.
-- **Rendering & Browser Shell Layer:** Browser rendering, DOM wiring, `localStorage` persistence, and `StorageEvent` sync are separated cleanly across `public/src/world-renderer.js` (WebGL 1 shaders, textures, geometry builders, lighting, labels), `public/src/companion-ui.js` (companion DOM, chat, memory, accessibility, proposals UI), `public/src/app.js` (lean orchestrator for startup, input/movement, portals/interiors, and `requestAnimationFrame` wiring), `public/index.html`, and `public/styles.css`. Keep this DAG acyclic (`world-renderer.js` → `patrol.js`; `companion-ui.js` → pure companion modules; `app.js` wires both).
-- **Permissive Local-Vendoring Policy:** Commercial-safe, permissive open-source libraries and assets (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `CC0-1.0`; plus `zlib`/`Unlicense` where applicable) may be vendored locally under `public/vendor/` (e.g., `Three.js`, `cannon-es`) and `public/assets/` (with `public/assets/PROVENANCE.json` enforcing `path`, `source`, `author`, `license`, `url`, `verifiedDate`). Still **zero** external runtime CDNs, **zero** bundler required, subpath-safe relative paths only, **zero** `GPL`/`AGPL`/`LGPL`/`CC-BY-NC`/editorial-only/unlicensed material, and every bundled file verified against its real `LICENSE` file and logged in `THIRD_PARTY_LICENSES.md` (vendoring begins in Stage 2; none bundled yet). Pure simulation modules stay Node-runnable (`node --test`).
+- **Rendering & Browser Shell Layer:** Browser rendering, DOM wiring, `localStorage` persistence, and `StorageEvent` sync are separated cleanly across `public/src/world-renderer.js` (WebGL 1 shaders, textures, geometry builders, lighting, labels), `public/src/three/` (side-by-side Three.js scene adapters, `cannon-es` physics wrapper, asset loader, disposal registry), `public/src/companion-ui.js` (companion DOM, chat, memory, accessibility, proposals UI), `public/src/app.js` plus `public/src/app/*` controllers (lean orchestrator for startup, input/movement, portals/interiors, panels, and `requestAnimationFrame` wiring), `public/index.html`, and `public/styles.css`. Keep this DAG acyclic (`world-renderer.js` → `patrol.js`; `companion-ui.js` → pure companion modules; `app.js` wires both).
+- **Permissive Local-Vendoring Policy:** Commercial-safe, permissive open-source libraries and assets (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `CC0-1.0`; plus `zlib`/`Unlicense` where applicable) may be vendored locally under `public/vendor/` (e.g., `Three.js`, `cannon-es`) and `public/assets/` (with `public/assets/PROVENANCE.json` enforcing `path`, `source`, `author`, `license`, `url`, `verifiedDate`). Still **zero** external runtime CDNs, **zero** bundler required, subpath-safe relative paths only, **zero** `GPL`/`AGPL`/`LGPL`/`CC-BY-NC`/editorial-only/unlicensed material, and every bundled file verified against its real `LICENSE` file and logged in `THIRD_PARTY_LICENSES.md`. Three.js `0.187.0` and cannon-es `0.20.0` are vendored under `public/vendor/` (`MIT`, Stage 2A). Pure simulation modules stay Node-runnable (`node --test`).
 - **Hard Freeze on Speculative Schemas & Pillars:** Do **not** add new multi-hundred-line pure schemas, new pillars, or overnight pure-logic sprints until live 3D visual experiences ship and pass human browser verification. The `education`, `home-editor`, and `moderation` pillars are **FROZEN (bugfix-only)**.
 - **Contributor Attribution Rule:** Every accepted external world JSON, standalone game, original/`CC0` asset, and code PR receives visible public credit in `CONTRIBUTORS.md` (and optional `author`/`credits` metadata) using the contributor's chosen public name or GitHub handle.
 
@@ -128,3 +128,59 @@ Simultaneous agents MUST stay inside their assigned lane paths. Only the Integra
 - **Lane 3 (`pillar/<domain>`):** `public/src/pillars/<domain>/**` and `tests/pillar-<domain>.test.mjs` ONLY.
 - **Lane 4 (`feat/arcade-maze`):** `public/src/arcade-maze.js` (+ new pure arcade modules) and `tests/arcade-*.test.mjs` ONLY.
 - **Protected contracts (do not alter casually):** `public/src/prop-inspector.js` and `public/src/inspect-rotation.js` (`clampInspectRotation`).
+
+## 8. Code Size Budgets & Split-Before-Grow
+
+- **Line budget:** Target **~300-600 lines** per logic, UI, or adapter module. Treat **~800 lines** as a warning line: do not add major features to a file above it without a split plan. Files above ~1000 lines are hard-stop candidates for new features until split.
+- **Split by responsibility, not by line count:** scene assembly vs. materials vs. physics vs. HUD wiring vs. pure state machine should be separate modules with focused tests. Keep pure logic out of adapter/UI files.
+- **Current oversized files to break down first** (verified 2026-12-20, before adding features):
+  - `public/src/three/brooklyn-scene-adapter.js` - 2726 lines (highest priority: split scene assembly, materials, and per-frame updates).
+  - `public/src/companion-ui.js` - 1440 lines.
+  - `public/src/three/ocean-scene-adapter.js` - 1347 lines.
+  - `public/src/three/brooklyn-pbr.js` - 1273 lines.
+  - `public/src/arcade-maze.js` - 1154 lines.
+  - `public/src/pillars/education/schema.js` - 1123 lines (frozen pillar: bugfix-only).
+  - `public/src/three/physics-world.js` - 996 lines.
+  - `public/src/app/ui-panels.js` - 980 lines.
+  - `public/src/procedural-textures.js` - 969 lines.
+  - `public/src/companion.js` - 927 lines.
+  - `public/src/pillars/home-editor/schema.js` - 887 lines (frozen pillar: bugfix-only).
+  - `public/src/expansion-meshes/mesh-core.js` - 850 lines.
+  - `public/src/companion-proposals.js` - 818 lines.
+- **Split rule:** move code into a new module only when it can be tested independently and the move reduces the original file's responsibility. Update imports, tests, and `docs/REPO_MAP.md` in the same commit.
+
+## 9. Delete Before Adding
+
+- **Deletion-first:** First simplify, deduplicate, or delete dead code, unused uniforms/branches, stale comments, and superseded helpers. Only then add new code. Prefer removing a workaround over layering another one on top.
+- **Net line delta is mandatory:** Every task summary reports `+insertions / -deletions` (from `git diff --stat` or `git show --stat`). A feature that adds 300 lines while deleting 400 is better than one that adds 100.
+- **No commented-out code, no dead flags, no orphan files:** Git history is the archive. Remove unused exports and files, and let `node tools/build-repo-map.mjs --check` catch orphans.
+- **Rule of three for abstractions:** Do not introduce a new helper, wrapper, or schema for one or two call sites unless it deletes more code than it adds.
+
+## 10. Runtime Performance & Anti-Smear
+
+- **Zero per-frame garbage:** No array cloning (`[...items]`), sorting, object/spread allocation, string building, regex compilation, or texture upload inside `requestAnimationFrame` loops. Precompute sorted lists, colors, and layout data once per world or per state change. Explicitly banned anti-pattern: `[...lamps].sort(...)` every frame.
+- **Dirty-check and throttle:** Update sky, fog, lights, shader uniforms, HUD text, and DOM labels only when their inputs change. Throttle expensive UI/DOM writes (for example storefront status checks) instead of recomputing every frame.
+- **Pause hidden work:** When an opaque/full overlay or modal dialog covers the canvas (`#menu-panel`, companion, theater, avatar, home editor, education, moderation), stop the 3D update/render step. Do not simulate or draw underneath a fully covered viewport.
+- **No expensive CSS/Canvas effects:** Avoid `backdrop-filter: blur`, heavy CSS 3D rotation over large text panels, and Canvas 2D `shadowBlur`. Prefer flat colors, borders, gradients, and pre-rendered sprites.
+- **Preserve quality caps:** Keep DPR caps (1.5 on coarse pointer, 2.0 desktop), shadow-map caps, fixed-timestep simulation with clamped `dt`, and graceful quality scaling. Reuse geometry/material/`InstancedMesh` instead of rebuilding per frame.
+- **Deterministic disposal:** Dispose geometries, materials, textures, render targets, and physics bodies on world exit. Assert `geometries -> 0` and flat texture counts against baseline after round-trip travel.
+
+## 11. Hygiene & Asset Governance
+
+- **English-only UI/code:** Zero Hebrew characters in UI copy, comments, and new docs. The deliberate exceptions are the bilingual accessibility helper (`public/src/spatial-descriptions.js`), rights-cleared Hebrew media tracks, and the historical archive (`docs/HISTORY.md`).
+- **Zero external runtime URLs/CDNs, zero root-absolute paths:** Everything resolves relatively for GitHub Pages subpaths.
+- **Zero `innerHTML`:** Build DOM with `createElement`, `textContent`, and attributes.
+- **Zero `transmission > 0`:** Do not use `MeshPhysicalMaterial` transmission (expensive refraction); fake glass with opacity/emissive/additive layers.
+- **Asset ledger:** Every file under `public/assets/` must be listed in `public/assets/PROVENANCE.json` with `kind`, relative `path`, `source`, `author`, `license`, credential-free `url`, `verifiedDate`, and a lowercase-hex `sha256` that matches the file. No unlisted binaries, no forbidden licenses.
+- **Disposal invariants:** Scene exit must return geometry/texture counts to baseline; no leaked render targets, PMREM environments, physics bodies, event listeners, or timers.
+
+## 12. Verification & Repo Sync Gates
+
+Run from the repo root before committing:
+
+1. `node --check <modified .js/.mjs files>` and JSON parse checks for modified `.json` files.
+2. `node tools/build-repo-map.mjs --check` (regenerate with `node tools/build-repo-map.mjs` when files or exports change).
+3. `node --test tests/*.test.mjs` - full suite must be 100% green. Verified baseline on `master` (`d20bbdb`, 2026-12-20): **91 test files, 623 passing tests, 0 failures.** Never regress the baseline; update it only with a verified run.
+4. `git diff --check` - zero whitespace errors.
+
+When closing a milestone, update `STATUS.json` (`nextTask`, `metrics`), `QUEUE.md`, and `README.md` (`## Immediate next task`) in the same commit, and append the milestone to `docs/HISTORY.md`. Never run `git push`, `git gc`, or `git worktree *` unless the user explicitly asks.
