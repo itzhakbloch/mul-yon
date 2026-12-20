@@ -247,22 +247,40 @@ function updatePatrol(delta) {
   );
 }
 
+// Dialogs that fully cover the street: freeze the 3D step after the last frame
+// while they are open, then resume immediately on close. Side drawers (menu,
+// companion) stay live so the world remains continuous behind them.
+const HEAVY_OVERLAY_KEYS = ["arcadePanel", "newspaperPanel", "storefrontPanel", "theaterPanel", "avatarPanel", "homeEditorPanel", "educationPanel", "moderationPanel"];
+
+function isHeavyOverlayOpen() {
+  for (const key of HEAVY_OVERLAY_KEYS) {
+    if (dom[key]?.hidden === false) return true;
+  }
+  return false;
+}
+
 function render(time) {
   if (!state.world) return;
   const delta = Math.min((time - state.previousFrame) / 1000 || 0, .05);
   state.previousFrame = time;
   if (state.activeEngine === "three" && state.threeEngine) {
-    const intent = uiPanels.isAnyOverlayOpen()
+    const overlayOpen = uiPanels.isAnyOverlayOpen();
+    const intent = overlayOpen
       ? { throttle: 0, steer: 0, dive: 0, roll: 0, brake: 0, boost: 0, sprint: false, lookX: 0, lookY: 0, overlayOpen: true }
       : input.readThreeControlIntent();
-    state.threeEngine.update(delta, time, intent);
-    const diag = state.threeEngine.getDiagnostics();
-    if (Array.isArray(diag.position)) {
-      state.camera.position = [...diag.position];
+    // A hidden tab or a full-cover dialog skips only the heavy 3D step: the
+    // last rendered frame stays on the canvas and the loop keeps servicing the
+    // arcade, audio, and UI until the overlay closes or the tab returns.
+    if (!document.hidden && !isHeavyOverlayOpen()) {
+      state.threeEngine.update(delta, time, intent);
+      const diag = state.threeEngine.getDiagnostics();
+      if (Array.isArray(diag.position)) {
+        state.camera.position = [...diag.position];
+      }
+      if (typeof diag.yaw === "number") state.camera.yaw = diag.yaw;
+      if (typeof diag.pitch === "number") state.camera.pitch = diag.pitch;
     }
-    if (typeof diag.yaw === "number") state.camera.yaw = diag.yaw;
-    if (typeof diag.pitch === "number") state.camera.pitch = diag.pitch;
-    const prompt = dom.shell.classList.contains("is-playing") && !uiPanels.isAnyOverlayOpen()
+    const prompt = dom.shell.classList.contains("is-playing") && !overlayOpen
       ? state.threeEngine.getNearbyPrompt()
       : null;
     uiPanels.setInteractionPrompt(prompt);
