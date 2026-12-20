@@ -21,6 +21,22 @@ const GAMES = Object.freeze([
     tags: Object.freeze(["arcade", "snake", "standalone"]),
     supportsLocalHighScores: true,
     highScoreCap: 10
+  }),
+  Object.freeze({
+    id: "neon-alley",
+    titleHe: "Neon Alley",
+    titleEn: "Neon Alley",
+    descriptionHe: "Deterministic 2D maze-chase courier run — launches directly in 2D.",
+    descriptionEn: "Deterministic 2D maze-chase courier run — launches directly in 2D.",
+    status: "ready",
+    launchMode: "standalone",
+    launchModes: Object.freeze(["standalone"]),
+    route: "#games/neon-alley",
+    entryTarget: "./games/neon-alley.html",
+    worldEntryRoute: null,
+    tags: Object.freeze(["arcade", "maze", "standalone"]),
+    supportsLocalHighScores: true,
+    highScoreCap: 10
   })
 ]);
 
