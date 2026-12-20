@@ -4,36 +4,103 @@ This file tracks all third-party code, libraries, engines, fonts, textures, 3D m
 
 ## Current Status
 
-**Zero third-party runtime dependencies are bundled in this commit — 100% first-party code and procedural assets.**
+**Two permissively licensed libraries are now bundled locally under `public/vendor/` (both `MIT`) for the Stage 2 3D vertical slice. All remaining runtime code is first-party and all remaining assets are procedural; there are still no CDN imports, no `package.json`, and no `node_modules/`.**
 
 Verified on disk:
-- No `package.json`, `node_modules/`, `public/vendor/`, CDN script imports, or external npm dependencies exist; `server.js` uses Node.js built-in modules (`http`, `fs`, `path`, `crypto`) and tests use `node:test` / `node:assert`.
-- No third-party fonts, image textures, 3D models, or audio assets exist; browser rendering currently uses procedural WebGL 1 meshes/textures (`public/src/world-renderer.js`) and inline first-party SVGs (`public/index.html`).
+- `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
+- `public/vendor/cannon-es/` — `cannon-es` **`0.20.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/cannon-es/VERSION_META.json`.
+- No third-party fonts, image textures, 3D models, or audio assets are bundled yet; browser rendering still uses procedural WebGL 1 meshes/textures (`public/src/world-renderer.js`) and inline first-party SVGs (`public/index.html`).
+- `public/assets/PROVENANCE.json` is the machine-checked ledger for future `CC0-1.0` glTF 2.0 / PBR assets; it currently ships with an empty `assets` array.
 - *(CI tooling note only: `.github/workflows/main.yml` invokes standard GitHub-maintained deployment actions `actions/checkout@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` during GitHub Pages builds; none are bundled into runtime application code.)*
 
-## Approved Permissive License Policy & Stage 2 Vendoring Table
+## Approved Permissive License Policy
 
 - **Allowed licenses (commercial-safe, locally vendored):** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `CC0-1.0` (plus `zlib` / `Unlicense` where applicable).
 - **Strictly forbidden:** `GPL`, `AGPL`, `LGPL`, `CC-BY-NC`, editorial-only, noncommercial-only, unlicensed/"anonymous" code or assets, and royalty or revenue-sharing engines.
-- **Stage 2 target slots (NOT yet downloaded or bundled in this repository):**
+- **Vendoring rules:** no external runtime CDNs, no bundler required, subpath-safe relative paths only, and every bundled package keeps its own `LICENSE` file next to a `VERSION_META.json` recording `name`, `version`, `license`, and `homepage`.
+
+## Bundled Third-Party Code (Verified on Disk)
+
+| Name | Type (`code`/`engine`/`font`/`texture`/`model`/`audio`) | Bundled Path | Version | License | Notice / Attribution Requirement | Commercial-Use Safe? |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Three.js` | `engine` | `public/vendor/three/` | **`0.187.0`** | **`MIT`** (verbatim text in § Verbatim Third-Party Notices) | Preserve the verbatim `LICENSE` file and the `Copyright © 2010-2026 three.js authors` notice; keep `VERSION_META.json` in sync on every upgrade | Yes — `MIT` |
+| `cannon-es` | `code` | `public/vendor/cannon-es/` | **`0.20.0`** | **`MIT`** (verbatim text in § Verbatim Third-Party Notices) | Preserve the verbatim `LICENSE` file and the `Copyright (c) 2015 cannon.js Authors` notice; keep `VERSION_META.json` in sync on every upgrade | Yes — `MIT` |
+
+Bundled file inventory (15 files total; summarized automatically by `node tools/build-repo-map.mjs` under `## Vendored Third-Party Libraries`):
+
+- `public/vendor/three/` (12 files) — `LICENSE`, `VERSION_META.json`, `build/three.core.js`, `build/three.module.js`, and `examples/jsm/` modules `environments/RoomEnvironment.js`, `loaders/GLTFLoader.js`, `loaders/HDRLoader.js`, `loaders/RGBELoader.js`, `objects/Sky.js`, `objects/Water.js`, `utils/BufferGeometryUtils.js`, `utils/SkeletonUtils.js`.
+- `public/vendor/cannon-es/` (3 files) — `cannon-es.js`, `LICENSE`, `VERSION_META.json`.
+
+### Deprecated loader note (`RGBELoader` → `HDRLoader`)
+
+`public/vendor/three/examples/jsm/loaders/RGBELoader.js` is marked **`@deprecated, r180`** upstream. It survives only as a thin subclass that logs a deprecation warning and delegates to `HDRLoader`; both files ship under `public/vendor/three/` in the bundled `0.187.0` tree.
+
+- New code **must** import `HDRLoader.js` from `public/vendor/three/examples/jsm/loaders/HDRLoader.js`.
+- `RGBELoader.js` may be deleted as soon as no call site imports it; until then it stays in the inventory above so the bundled file count matches disk.
+
+## Planned Third-Party Assets (Not Yet Bundled)
 
 | Name | Type (`code`/`engine`/`font`/`texture`/`model`/`audio`) | Target Path | Version / License Status | Notice / Attribution Requirement | Commercial-Use Safe? |
 | --- | --- | --- | --- | --- | --- |
-| `Three.js` | `engine` | `public/vendor/three/` | **`PLANNED — verify exact version and package LICENSE file when vendoring in Stage 2`** (expected `MIT`) | Preserve verbatim `LICENSE` file and copyright notice in § Verbatim Third-Party Notices | Pending Stage 2 verification |
-| `cannon-es` | `code` | `public/vendor/cannon-es/` | **`PLANNED — verify exact version and package LICENSE file when vendoring in Stage 2`** (expected `MIT`) | Preserve verbatim `LICENSE` file and copyright notice in § Verbatim Third-Party Notices | Pending Stage 2 verification |
-| `CC0 glTF 2.0 & PBR Assets` | `model` / `texture` / `hdri` | `public/assets/` | **`PLANNED — verify exact version and package LICENSE file when vendoring in Stage 2`** (`CC0-1.0`) | Record `path`, `source`, `author`, `license`, `url`, `verifiedDate` in `public/assets/PROVENANCE.json` | Pending Stage 2 verification |
-
-## Registry Template (For Future Bundled Additions)
-
-| Name | Type (`code`/`engine`/`font`/`texture`/`model`/`audio`) | Version / Source | License | Notice / Attribution Requirement | Commercial-Use Safe? | Added In |
-| --- | --- | --- | --- | --- | --- | --- |
-| *(None bundled yet)* | — | — | — | — | — | — |
+| `CC0 glTF 2.0 & PBR Assets` | `model` / `texture` / `hdri` | `public/assets/` | **PLANNED** — tracked in `public/assets/PROVENANCE.json` (`CC0-1.0`) | Record `id`, `path`, `source`, `author`, `license`, `url`, `verifiedDate` for every asset in `public/assets/PROVENANCE.json`; paths stay relative to `public/assets/` | Pending Stage 2 asset verification |
 
 ## Preservation & Attribution Rules
 
 1. **Verbatim Notices:** Whenever an `Apache-2.0`, `MIT`, `zlib`, `BSD-2-Clause`, `BSD-3-Clause`, or `ISC` dependency is added, preserve its copyright notice and any `Apache-2.0` `NOTICE` text verbatim in a dedicated section below before committing.
 2. **Visible Attribution (`CC-BY`, etc.):** Any asset or component requiring visible user-facing credit (such as `CC-BY-4.0`) must be explicitly flagged in **Notice / Attribution Requirement** above and wired into an accessible credits view before release.
+3. **Version Drift:** Any upgrade must update the version in this file, the bundled `VERSION_META.json`, and the verbatim notice below in the same commit.
 
 ## Verbatim Third-Party Notices
 
-*(None yet.)*
+### `Three.js` `0.187.0` — `MIT` — `public/vendor/three/LICENSE`
+
+```text
+The MIT License
+
+Copyright © 2010-2026 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+### `cannon-es` `0.20.0` — `MIT` — `public/vendor/cannon-es/LICENSE`
+
+```text
+/*
+ * Copyright (c) 2015 cannon.js Authors
+ *
+ * Permission is hereby granted, free of charge, to any person
+ * obtaining a copy of this software and associated documentation
+ * files (the "Software"), to deal in the Software without
+ * restriction, including without limitation the rights to use, copy,
+ * modify, merge, publish, distribute, sublicense, and/or sell copies
+ * of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be
+ * included in all copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ * EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+ * MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+ * NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+ * LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+ * OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+ * WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+ */
+```
