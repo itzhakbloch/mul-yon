@@ -1,6 +1,6 @@
 // Arcade submarine controller with ballast, hydrodynamic drag, sonar, and
 // soft crush-depth feedback. Pure and platform-neutral: no DOM, WebGL,
-// storage, or network access. Deterministic: no wall clock, no Math.random.
+// storage, or network access. Deterministic: no wall clock or global RNG.
 
 export const SUBMARINE_CONTROLLER_VERSION = 1;
 
