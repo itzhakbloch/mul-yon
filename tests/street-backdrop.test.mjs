@@ -153,6 +153,11 @@ test("bridge-el and waterfront-pier produce distinct period silhouettes", () => 
   assert.ok(greenpoint.has("water") && greenpoint.has("pier-deck"), "waterfront-pier must end at a pier edge");
   assert.ok(greenpoint.has("railing") && greenpoint.has("pier-post"), "waterfront-pier needs a railed pier edge");
   assert.ok(!greenpoint.has("truss-post"), "waterfront-pier must not reuse the elevated-rail silhouette");
+  assert.ok(
+    greenpoint.has("marker-lamp") && greenpoint.has("window-speck") && greenpoint.has("horizon-glow"),
+    "waterfront-pier needs its night markers"
+  );
+  assert.ok(!atlantic.has("marker-lamp"), "bridge-el is inland and has no waterfront markers");
   for (const types of [atlantic, greenpoint]) {
     assert.ok(types.has("block") && types.has("roof") && types.has("water-tower"));
   }
