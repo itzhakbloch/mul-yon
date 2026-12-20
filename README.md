@@ -93,7 +93,7 @@ Phases `670–679` and the standalone arcade pack are integrated and verified on
 - [`docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md`](./docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md) — Ocean/Space WebGL vertical-slice implementation plan
 - [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) — Duplicated helpers, legacy docs, and orphan audit (report only)
 - [`docs/WORLD_AUTHORING.md`](./docs/WORLD_AUTHORING.md) · [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md) · [`docs/EXPANSIONS_DESIGN.md`](./docs/EXPANSIONS_DESIGN.md) · [`docs/HUB_AND_PILLARS_DESIGN.md`](./docs/HUB_AND_PILLARS_DESIGN.md)
-- [`docs/HISTORY.md`](./docs/HISTORY.md) — Archived roadmap & completed milestones *(read only when researching history)*
+- [`docs/HISTORY.md`](./docs/HISTORY.md) & `docs/archive/` — Archived roadmap, completed milestones, and 4 superseded root reports *(archive only — skip at session start)*
 
 ## License
 

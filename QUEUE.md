@@ -1,6 +1,6 @@
 # Mul-Yon Code 1 Queue (`670`–`679`)
 
-Active sequential 10-phase Rolling Backlog for **Code 1** (Main Lane), executing on branch `overnight/670-679` off `master` `ecfa573`. **Phases `660–669` are merged** (summaries in [`README.md`](./README.md); QA notes in [`AUDIT_660_669.md`](./AUDIT_660_669.md)).
+Active sequential 10-phase Rolling Backlog for **Code 1** (Main Lane), executing on branch `overnight/670-679` off `master` `ecfa573`. **Phases `660–669` are merged** (summaries in [`README.md`](./README.md); QA notes in [`docs/archive/AUDIT_660_669.md`](./docs/archive/AUDIT_660_669.md)).
 
 > **Scope & Queue Separation:**
 > - **Root `QUEUE.md` (this file + `README.md` § `Immediate next task` + `STATUS.json`):** Tracks **main-app sequential phases only**.
@@ -61,7 +61,7 @@ Final verification on the branch: **89 test files, 601/601 tests passing**, 99-m
 ### Phase 671 — Data: Complete Storefront Hours & Window Cards Across Brooklyn/Greenpoint
 - **Status:** `DONE` (see the execution log above)
 - **Target Files:** `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json`, `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`, `public/src/storefront-catalog.js`, `tests/storefront-hours.test.mjs`, `tests/storefront-catalog.test.mjs`, `tests/world-placement.test.mjs`, `tests/companion.test.mjs`
-- **Scope & Hygiene:** Post period-appropriate `storefrontHours` for the shops still missing schedules (per `AUDIT_660_669.md`: 7 shops) and add read-only window cards for the remaining unposted shops in both Brooklyn worlds. Keep `homes` counts, `movementBounds`, doorways, patrol paths, and every existing storefront/catalog entry untouched.
+- **Scope & Hygiene:** Post period-appropriate `storefrontHours` for the shops still missing schedules (per `docs/archive/AUDIT_660_669.md`: 7 shops) and add read-only window cards for the remaining unposted shops in both Brooklyn worlds. Keep `homes` counts, `movementBounds`, doorways, patrol paths, and every existing storefront/catalog entry untouched.
 - **Acceptance Criteria:**
   1. Every storefront in both Brooklyn worlds resolves an availability state (no `unposted` fallbacks left).
   2. Catalogs remain read-only printed-price strings: zero commerce, crypto, payment, or PII.
