@@ -282,6 +282,159 @@
         <p class="arcade-leaderboard" id="arcade-leaderboard"></p>
         <p class="arcade-hint">Arrows/WASD steer · P pause · R restart · Esc exit</p>
       </section>
+      <section class="theater-panel" id="theater-panel" role="dialog" aria-modal="true" aria-labelledby="theater-title" hidden>
+        <header class="theater-header">
+          <div>
+            <span class="eyebrow" id="theater-kicker">Rights-cleared demo clip · The Bijou Screening Room</span>
+            <h2 id="theater-title">Screening room</h2>
+          </div>
+          <button class="theater-close" id="theater-close" type="button" aria-label="Close the screening room">×</button>
+        </header>
+        <div class="theater-screen" aria-hidden="true"><span class="theater-curtain"></span></div>
+        <p class="theater-caption" id="theater-caption" lang="en-US" dir="ltr">…</p>
+        <div class="theater-controls">
+          <button id="theater-play" type="button">Play</button>
+          <label class="theater-seek-label" for="theater-seek">Timeline</label>
+          <input id="theater-seek" type="range" min="0" max="0" step="50" value="0">
+          <span class="theater-time" id="theater-time">0:00 / 0:00</span>
+        </div>
+        <div class="theater-options">
+          <label class="theater-variant-label" for="theater-variant">Caption variant
+            <select id="theater-variant">
+              <option value="en-US" selected>English original (en-US)</option>
+              <option value="he-IL">Hebrew adaptation (he-IL)</option>
+            </select>
+          </label>
+          <label class="theater-speech-toggle" for="theater-speech">
+            <input id="theater-speech" type="checkbox">
+            <span>Speech preview (opt-in)</span>
+          </label>
+        </div>
+        <p class="theater-status" id="theater-status" role="status" aria-live="polite"></p>
+        <p class="theater-disclosure" id="theater-disclosure"></p>
+        <p class="theater-note">Demo rights-cleared clip. Captions follow the cue language; all controls stay in English.</p>
+      </section>
+      <section class="avatar-panel" id="avatar-panel" role="dialog" aria-modal="true" aria-labelledby="avatar-title" hidden>
+        <header class="avatar-header">
+          <div>
+            <span class="eyebrow">LOCAL AVATAR STUDIO · SVG PREVIEW</span>
+            <h2 id="avatar-title">Avatar studio</h2>
+          </div>
+          <button class="avatar-close" id="avatar-close" type="button" aria-label="Close avatar studio">×</button>
+        </header>
+        <div class="avatar-layout">
+          <svg class="avatar-preview" id="avatar-preview" viewBox="0 0 160 220" role="img" aria-labelledby="avatar-title" aria-describedby="avatar-description"></svg>
+          <div class="avatar-controls">
+            <label class="avatar-field" for="avatar-preset">Preset
+              <select id="avatar-preset"></select>
+            </label>
+            <label class="avatar-field" for="avatar-build">Build
+              <select id="avatar-build"></select>
+            </label>
+            <label class="avatar-field" for="avatar-height">Height
+              <input id="avatar-height" type="range" min="0.9" max="2.4" step="0.01" value="1.72">
+            </label>
+            <label class="avatar-field" for="avatar-face-shape">Face shape
+              <select id="avatar-face-shape"></select>
+            </label>
+            <label class="avatar-field" for="avatar-eye-shape">Eye shape
+              <select id="avatar-eye-shape"></select>
+            </label>
+            <fieldset class="avatar-group">
+              <legend>Expressive traits</legend>
+              <div class="avatar-chip-list" id="avatar-trait-list"></div>
+            </fieldset>
+            <fieldset class="avatar-group">
+              <legend>Accessories</legend>
+              <div class="avatar-chip-list" id="avatar-accessory-list"></div>
+            </fieldset>
+            <button class="avatar-reset" id="avatar-reset" type="button">Reset to preset</button>
+            <p class="avatar-description" id="avatar-description" aria-live="polite"></p>
+            <p class="avatar-status" id="avatar-status" role="status"></p>
+          </div>
+        </div>
+      </section>
+      <section class="home-editor-panel" id="home-editor-panel" role="dialog" aria-modal="true" aria-labelledby="home-editor-title" hidden>
+        <header class="home-editor-header">
+          <div>
+            <span class="eyebrow" id="home-editor-mode">LOCAL-ONLY ROOM DRAFT · NO SHARED WORLD DATA</span>
+            <h2 id="home-editor-title">Home editor</h2>
+          </div>
+          <button class="home-editor-close" id="home-editor-close" type="button" aria-label="Close home editor">×</button>
+        </header>
+        <div class="home-editor-layout">
+          <svg class="home-editor-canvas" id="home-editor-canvas" viewBox="0 0 320 220" role="img" aria-labelledby="home-editor-title" aria-describedby="home-editor-status"></svg>
+          <div class="home-editor-controls">
+            <label class="home-editor-field" for="home-editor-catalog">Furniture
+              <select id="home-editor-catalog"></select>
+            </label>
+            <div class="home-editor-toolbar" id="home-editor-toolbar" role="group" aria-label="Room editing actions">
+              <button type="button" data-action="add">Add item</button>
+              <button type="button" data-action="left">Move left</button>
+              <button type="button" data-action="right">Move right</button>
+              <button type="button" data-action="forward">Move back</button>
+              <button type="button" data-action="back">Move front</button>
+              <button type="button" data-action="rotate">Rotate 45°</button>
+              <button type="button" data-action="remove">Remove</button>
+              <button type="button" data-action="undo">Undo</button>
+              <button type="button" data-action="redo">Redo</button>
+              <button type="button" data-action="export">Export JSON</button>
+              <button type="button" data-action="reset">Reset draft</button>
+            </div>
+            <label class="home-editor-field" for="home-editor-placement">Selected item
+              <select id="home-editor-placement"></select>
+            </label>
+            <p class="home-editor-status" id="home-editor-status" role="status" aria-live="polite"></p>
+            <pre class="home-editor-export" id="home-editor-export" hidden></pre>
+          </div>
+        </div>
+      </section>
+      <section class="education-panel" id="education-panel" role="dialog" aria-modal="true" aria-labelledby="education-title" hidden>
+        <header class="education-header">
+          <div>
+            <span class="eyebrow">LIVING CAMPUS · LOCAL STUDY DESK</span>
+            <h2 id="education-title">Study desk</h2>
+          </div>
+          <button class="education-close" id="education-close" type="button" aria-label="Close study desk">×</button>
+        </header>
+        <p class="education-course" id="education-course">Study desk</p>
+        <p class="education-realm" id="education-realm">No lesson selected</p>
+        <label class="education-field" for="education-lesson-list">Lesson
+          <select id="education-lesson-list"></select>
+        </label>
+        <p class="education-prompt" id="education-prompt" aria-live="polite"></p>
+        <p class="education-turns" id="education-turns" role="status" aria-live="polite"></p>
+        <div class="education-actions">
+          <button id="education-start" type="button">Start session</button>
+          <button id="education-ask" type="button">Ask question</button>
+          <button id="education-hint" type="button">Offer hint</button>
+          <button id="education-next" type="button">Next prompt</button>
+          <button id="education-complete" type="button">Mark lesson complete</button>
+        </div>
+        <p class="education-progress" id="education-progress"></p>
+        <p class="education-status" id="education-status" role="status"></p>
+      </section>
+      <section class="moderation-panel" id="moderation-panel" role="dialog" aria-modal="true" aria-labelledby="moderation-title" hidden>
+        <header class="moderation-header">
+          <div>
+            <span class="eyebrow">SAFETY &amp; APPEALS · ISOLATED PREVIEW</span>
+            <h2 id="moderation-title">Safety &amp; appeals</h2>
+          </div>
+          <button class="moderation-close" id="moderation-close" type="button" aria-label="Close safety and appeals">×</button>
+        </header>
+        <p class="moderation-notice" id="moderation-notice" role="note">Local transparency preview — no server or account data</p>
+        <p class="moderation-enforcement" id="moderation-enforcement"></p>
+        <p class="moderation-expiry" id="moderation-expiry"></p>
+        <p class="moderation-evidence" id="moderation-evidence"></p>
+        <p class="moderation-appeal" id="moderation-appeal"></p>
+        <div class="moderation-actions">
+          <button id="moderation-appeal-submit" type="button">Submit sample appeal</button>
+          <button id="moderation-appeal-uphold" type="button">Uphold appeal</button>
+          <button id="moderation-appeal-overturn" type="button">Overturn appeal</button>
+          <button id="moderation-expire" type="button">Run expiry pass</button>
+        </div>
+        <p class="moderation-status" id="moderation-status" role="status" aria-live="polite"></p>
+      </section>
       <div class="world-labels" id="world-labels" aria-hidden="true"></div>
       <div class="interaction-message" id="interaction-message" role="status" aria-live="polite"></div>
       <div class="crosshair" aria-hidden="true"></div>

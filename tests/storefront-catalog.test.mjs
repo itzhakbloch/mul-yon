@@ -158,6 +158,26 @@ test("an invalid schedule degrades to an unposted card instead of throwing", () 
   assert.match(result.card.statusLine, /Hours are unavailable/);
 });
 
+test("every Brooklyn storefront posts a schedule and a window card", () => {
+  const shops = [];
+  for (const [world, data] of [["atlantic", atlantic], ["greenpoint", greenpoint]]) {
+    const ids = data.buildings
+      .filter(building => building.type === "store" || building.type === "diner")
+      .map(building => building.id);
+    assert.ok(ids.length > 0, `${world} has shops`);
+    for (const id of ids) {
+      const schedule = data.storefrontHours.storefronts.find(entry => entry.storefrontId === id);
+      assert.ok(schedule, `${world}/${id} is missing storefrontHours`);
+      assert.ok(STOREFRONT_CATALOGS[id], `${world}/${id} is missing a window card`);
+      const built = buildStorefrontCard({ storefrontId: id, name: id, schedule, nowMs: TUESDAY_NOON_ISH });
+      assert.equal(built.ok, true, `${world}/${id}: ${built.errors.join("; ")}`);
+      assert.notEqual(built.card.state, "unposted", `${world}/${id} should resolve an availability state`);
+      shops.push(`${world}/${id}`);
+    }
+  }
+  assert.equal(new Set(shops).size, 14);
+});
+
 test("catalog validation rejects malformed documents", () => {
   const valid = getStorefrontCatalog("marina-diner");
   const cases = [
