@@ -231,14 +231,18 @@ function drawCanvas() {
 
   const width = canvas.width;
   const height = canvas.height;
-  ctx.fillStyle = "#0c1012";
+  const bg = ctx.createLinearGradient(0, 0, 0, height);
+  bg.addColorStop(0, "#f2c78a");
+  bg.addColorStop(0.55, "#d8a46a");
+  bg.addColorStop(1, "#8a5a3a");
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, width, height);
 
   const game = state.session?.game;
   if (!game) {
-    ctx.font = "15px 'DM Mono', Consolas, monospace";
+    ctx.font = "700 18px 'DM Sans', system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = "#5e7a6d";
+    ctx.fillStyle = "#5a3a1e";
     ctx.fillText("GRID VIPER", width / 2, height / 2);
     return;
   }
@@ -249,73 +253,113 @@ function drawCanvas() {
   const originX = Math.floor((width - boardW) / 2);
   const originY = Math.floor((height - boardH) / 2);
 
-  // Playfield base
-  ctx.fillStyle = "#10181a";
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.fillRect(originX + 6, originY + 8, boardW, boardH);
+  ctx.fillStyle = "#6a3f2a";
+  ctx.fillRect(originX - 4, originY + boardH, boardW + 8, 10);
+  ctx.fillStyle = "#8a5638";
+  ctx.fillRect(originX - 4, originY - 4, boardW + 8, boardH + 8);
+
+  const field = ctx.createLinearGradient(originX, originY, originX, originY + boardH);
+  field.addColorStop(0, "#2f7a63");
+  field.addColorStop(1, "#1f5a48");
+  ctx.fillStyle = field;
   ctx.fillRect(originX, originY, boardW, boardH);
 
-  // Crisp subtle grid lines
-  ctx.strokeStyle = "#162326";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let gx = 1; gx < game.grid.width; gx += 1) {
-    const px = originX + gx * cell + 0.5;
-    ctx.moveTo(px, originY);
-    ctx.lineTo(px, originY + boardH);
+  for (let gy = 0; gy < game.grid.height; gy += 1) {
+    for (let gx = 0; gx < game.grid.width; gx += 1) {
+      const px = originX + gx * cell;
+      const py = originY + gy * cell;
+      ctx.fillStyle = ((gx + gy) % 2 === 0) ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
+      ctx.fillRect(px, py, cell, cell);
+      ctx.fillStyle = "rgba(255,255,255,0.05)";
+      ctx.fillRect(px + 1, py + 1, cell - 2, 1);
+    }
   }
-  for (let gy = 1; gy < game.grid.height; gy += 1) {
-    const py = originY + gy * cell + 0.5;
-    ctx.moveTo(originX, py);
-    ctx.lineTo(originX + boardW, py);
-  }
-  ctx.stroke();
+  ctx.strokeStyle = "#f3d39a";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(originX - 1, originY - 1, boardW + 2, boardH + 2);
 
-  // Outer frame
-  ctx.strokeStyle = "#2c4a3c";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(originX - 0.5, originY - 0.5, boardW + 1, boardH + 1);
-
-  // Food
+  // Food (amber fruit)
   if (game.food) {
-    const fx = originX + game.food.x * cell;
-    const fy = originY + game.food.y * cell;
-    ctx.fillStyle = "#e9b96e";
-    ctx.fillRect(fx + 2, fy + 2, cell - 4, cell - 4);
-    ctx.fillStyle = "#fff1cc";
-    ctx.fillRect(fx + 4, fy + 4, Math.max(2, Math.floor((cell - 8) * 0.45)), Math.max(2, Math.floor((cell - 8) * 0.45)));
+    const cx = originX + game.food.x * cell + cell / 2;
+    const cy = originY + game.food.y * cell + cell / 2;
+    const r = Math.max(4, cell * 0.34);
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + r * 0.55, r * 0.9, r * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.2, cx, cy, r);
+    g.addColorStop(0, "#fff6bf");
+    g.addColorStop(0.45, "#ffcc5a");
+    g.addColorStop(1, "#d9781f");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#fff0a8";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#7a4a1a";
+    ctx.fillRect(cx - 1, cy - r - 2, 2, 4);
+    ctx.fillStyle = "#7fd06a";
+    ctx.beginPath();
+    ctx.ellipse(cx + 3, cy - r - 1, 3, 1.5, 0.5, 0, Math.PI * 2);
+    ctx.fill();
   }
 
-  // Snake segments
+  // Snake segments (beveled)
   game.snake.forEach((segment, index) => {
     const sx = originX + segment.x * cell;
     const sy = originY + segment.y * cell;
-    ctx.fillStyle = index === 0 ? "#b8f0d8" : index % 2 ? "#5fa77f" : "#7bc79a";
-    ctx.fillRect(sx + 1, sy + 1, cell - 2, cell - 2);
+    const inset = 1.5;
+    const w = cell - inset * 2;
+    const h = cell - inset * 2;
+    const sideH = Math.max(2, cell * 0.18);
+    ctx.fillStyle = "rgba(0,0,0,0.18)";
+    ctx.fillRect(sx + inset + 2, sy + inset + 3, w, h);
+    ctx.fillStyle = index === 0 ? "#2f8f6f" : "#1f6a52";
+    ctx.fillRect(sx + inset, sy + inset + h - sideH, w, sideH);
+    const top = ctx.createLinearGradient(sx, sy, sx, sy + h);
+    if (index === 0) { top.addColorStop(0, "#cffff0"); top.addColorStop(1, "#5fd6a8"); }
+    else if (index % 2) { top.addColorStop(0, "#8fe8bf"); top.addColorStop(1, "#3fa87a"); }
+    else { top.addColorStop(0, "#a8f0cf"); top.addColorStop(1, "#4fbe90"); }
+    ctx.fillStyle = top;
+    ctx.fillRect(sx + inset, sy + inset, w, h - sideH);
+    ctx.strokeStyle = "rgba(255,255,255,0.45)";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(sx + inset + 0.5, sy + inset + 0.5, w - 1, h - sideH - 1);
     if (index === 0) {
       const vec = DIRECTION_VECTORS[game.direction] || DIRECTION_VECTORS.right;
-      ctx.fillStyle = "#0c201e";
-      const eyeSize = Math.max(2, Math.floor(cell * 0.16));
-      const cx = sx + cell / 2 + vec.x * (cell * 0.2);
-      const cy = sy + cell / 2 + vec.y * (cell * 0.2);
-      ctx.fillRect(Math.round(cx - eyeSize / 2), Math.round(cy - eyeSize / 2), eyeSize, eyeSize);
+      const ex = sx + cell / 2 + vec.x * (cell * 0.18);
+      const ey = sy + cell / 2 + vec.y * (cell * 0.18);
+      const sideX = -vec.y;
+      const sideY = vec.x;
+      const r = Math.max(1.8, cell * 0.1);
+      ctx.fillStyle = "#1a3a2f";
+      ctx.beginPath(); ctx.arc(ex + sideX * cell * 0.16, ey + sideY * cell * 0.16, r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex - sideX * cell * 0.16, ey - sideY * cell * 0.16, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#fff7cf";
+      ctx.beginPath(); ctx.arc(ex + sideX * cell * 0.16 - r * 0.25, ey + sideY * cell * 0.16 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex - sideX * cell * 0.16 - r * 0.25, ey - sideY * cell * 0.16 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
     }
   });
 
   // Pause / end overlay
   if (game.status !== "running") {
-    const bandY = originY + Math.floor(boardH / 2) - 28;
-    ctx.fillStyle = "rgba(12, 16, 18, 0.84)";
-    ctx.fillRect(originX, bandY, boardW, 56);
-    ctx.strokeStyle = "#2c4a3c";
-    ctx.strokeRect(originX, bandY, boardW, 56);
-    ctx.font = "600 17px 'DM Mono', Consolas, monospace";
+    const bandY = originY + Math.floor(boardH / 2) - 30;
+    ctx.fillStyle = "rgba(42, 24, 12, 0.72)";
+    ctx.fillRect(originX, bandY, boardW, 60);
+    ctx.fillStyle = "rgba(255, 243, 210, 0.12)";
+    ctx.fillRect(originX, bandY, boardW, 2);
+    ctx.strokeStyle = "#f3d39a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(originX + 1, bandY + 1, boardW - 2, 58);
+    ctx.font = "800 20px 'DM Sans', system-ui, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillStyle = "#e9d9a8";
-    const label = game.status === "paused"
-      ? tr("games.status.paused")
-      : game.status === "won"
-        ? tr("games.status.won")
-        : tr("games.status.gameOver");
-    ctx.fillText(label, width / 2, bandY + 34);
+    ctx.fillStyle = "#fff3cf";
+    const label = game.status === "paused" ? tr("games.status.paused") : game.status === "won" ? tr("games.status.won") : tr("games.status.gameOver");
+    ctx.fillText(label, width / 2, bandY + 38);
   }
 }
 

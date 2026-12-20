@@ -8,10 +8,12 @@ import {
   MAZE_SESSION_MODES,
   MAZE_SESSION_VERSION,
   MAZE_TICK_MS,
+  MAZE_TICK_MS_MIN,
   MAX_DT_MS,
   addLeaderboardEntry,
   createLeaderboardEntry,
   createMazeSession,
+  getMazeTickMs,
   normalizeLeaderboardTag,
   parseLeaderboard,
   serializeLeaderboard,
@@ -36,9 +38,13 @@ function playScript(seed, inputs) {
 test("session constants and default state", () => {
   assert.equal(MAZE_SESSION_VERSION, 1);
   assert.deepEqual([...MAZE_SESSION_MODES], ["ready", "playing", "paused", "gameover", "won"]);
-  assert.equal(MAZE_TICK_MS, 125);
+  assert.equal(MAZE_TICK_MS, 180);
+  assert.equal(MAZE_TICK_MS_MIN, 135);
   assert.equal(MAX_DT_MS, 250);
   assert.equal(LEADERBOARD_MAX, 10);
+  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 0 }), 180);
+  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 100 }), 135);
+  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 50 }), 158);
 
   const session = createMazeSession({ seed: 42, tokenSpend: 0 });
   const st = session.getState();
@@ -89,7 +95,7 @@ test("clamped dt prevents tunneling / spiral on extreme spike", () => {
   const result = session.step(5000); // extreme lag spike
   assert.equal(result.ok, true);
   assert.equal(result.dtMs, MAX_DT_MS);
-  // At 125ms per tick and MAX_DT_MS 250, at most 2 ticks should run.
+  // At 180ms base tick and MAX_DT_MS 250, at most 1 tick should run at game start.
   assert.equal(result.ticks <= 2, true);
   const after = session.getState();
   assert.equal(after.elapsedMs, MAX_DT_MS);

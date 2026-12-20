@@ -20,7 +20,8 @@ import {
 
 export const MAZE_SESSION_VERSION = 1;
 export const MAZE_SESSION_MODES = Object.freeze(["ready", "playing", "paused", "gameover", "won"]);
-export const MAZE_TICK_MS = 125; // 8 ticks/sec, fixed deterministic step
+export const MAZE_TICK_MS = 180; // base: 5.56 ticks/sec, readable starting pace
+export const MAZE_TICK_MS_MIN = 135; // gentle ramp floor as the board clears
 export const MAX_DT_MS = 250; // clamp lag spikes (prevents tunneling/spiral)
 export const MIN_DT_MS = 0;
 export const DEFAULT_TOKEN_SPEND = 0;
@@ -28,6 +29,14 @@ export const LEADERBOARD_MAX = 10;
 export const LEADERBOARD_TAG_MAX = 3;
 const TAG_PATTERN = /^[A-Z0-9]{1,3}$/;
 const LEADERBOARD_ENTRY_KEYS = new Set(["tag", "score", "elapsedMs", "seed", "won"]);
+
+export function getMazeTickMs(gameOrSnapshot) {
+  const total = Number.isInteger(gameOrSnapshot?.totalDots) && gameOrSnapshot.totalDots > 0 ? gameOrSnapshot.totalDots : 0;
+  const eaten = Number.isInteger(gameOrSnapshot?.dotsEaten) ? gameOrSnapshot.dotsEaten : 0;
+  if (total <= 0) return MAZE_TICK_MS;
+  const progress = Math.max(0, Math.min(1, eaten / total));
+  return Math.round(MAZE_TICK_MS - (MAZE_TICK_MS - MAZE_TICK_MS_MIN) * progress);
+}
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -326,8 +335,9 @@ export function createMazeSession(options = {}) {
     state.accumulatorMs += clamped;
     let ticks = 0;
     let lastResult = null;
-    while (state.accumulatorMs >= MAZE_TICK_MS && state.game.status === "running") {
-      state.accumulatorMs -= MAZE_TICK_MS;
+    let tickMs = getMazeTickMs(state.game);
+    while (state.accumulatorMs >= tickMs && state.game.status === "running") {
+      state.accumulatorMs -= tickMs;
       const result = stepMazeGame(state.game);
       if (!result.ok) {
         // Should not happen for a valid running game; stop safely.
@@ -340,6 +350,7 @@ export function createMazeSession(options = {}) {
       ticks += 1;
       lastResult = result;
       if (state.game.status !== "running") break;
+      tickMs = getMazeTickMs(state.game);
     }
     syncMode();
     return {
@@ -348,6 +359,7 @@ export function createMazeSession(options = {}) {
       error: "",
       ticks,
       dtMs: clamped,
+      tickMs,
       state: snapshot()
     };
   }
