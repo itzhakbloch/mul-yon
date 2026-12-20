@@ -34,6 +34,11 @@ export function getLauncherHubHref(baseHref = "http://localhost/") {
   return new URL("launcher.html", baseHref).href;
 }
 
+// Deep link straight into the launcher's Games subview.
+export function getArcadeHubHref(baseHref = "http://localhost/") {
+  return new URL("launcher.html#games", baseHref).href;
+}
+
 function isUnrenderedExpansionWorld(world) {
   return isExpansionWorld(world) && !isRenderableExpansionWorld(world);
 }
@@ -174,6 +179,14 @@ export function createInitialMenuRegistry() {
       description: "Return to the standalone Mul-Yon launcher.",
       actionId: "open-launcher-hub",
       order: 95
+    },
+    {
+      id: "arcade-hub",
+      group: "world",
+      label: "Arcade Hub",
+      description: "Jump straight to the standalone games.",
+      actionId: "open-arcade-hub",
+      order: 96
     }
   ]);
 }
@@ -183,6 +196,7 @@ export function createInitialMenuRegistry() {
 // everyday Menu, the Controls cheat sheet, and the Advanced submenu.
 const MAIN_MENU_ITEM_IDS = Object.freeze([
   "launcher-hub",
+  "arcade-hub",
   "pointer-lock",
   "companion-toggle",
   "avatar-studio",
@@ -567,6 +581,9 @@ export function createUIPanels({
     } else if (item.actionId === "open-launcher-hub") {
       closeMenu({ restoreFocus: false, relock: false });
       window.location.assign(getLauncherHubHref(document.baseURI));
+    } else if (item.actionId === "open-arcade-hub") {
+      closeMenu({ restoreFocus: false, relock: false });
+      window.location.assign(getArcadeHubHref(document.baseURI));
     }
   }
 

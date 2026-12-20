@@ -27,9 +27,8 @@ body { min-width: 320px; overscroll-behavior: none; }
   background: linear-gradient(#11121900, #111219e8); position: absolute; z-index: 2; left: 0; width: 100%; display: flex; align-items: center; }
 .topbar { top: 0; height: 78px; padding: 0 5.2vw; border-bottom: 1px solid #ffffff12; background: linear-gradient(#111219e8, #11121900); }
 .brand { display: flex; align-items: center; gap: 10px; color: #e8f0f3; font-size: 13px; font-weight: 700; letter-spacing: .18em; text-decoration: none; }
-.brand-mark { display: block; width: 32px; height: 32px; flex: 0 0 auto; transition: filter .25s ease, transform .25s ease; }
+.brand-mark { display: block; width: 96px; height: 55px; flex: 0 0 auto; transition: filter .25s ease, transform .25s ease; }
 .brand:hover .brand-mark, .brand:focus-visible .brand-mark { filter: drop-shadow(0 0 7px #7ee0c666) brightness(1.08); transform: scale(1.03); }
-.brand-dot { color: #7ee0c6; }
 .world-label { position: absolute; left: 50%; display: grid; gap: 4px; max-width: clamp(180px, 34vw, 400px); transform: translateX(-50%); text-align: center; }
 .eyebrow { color: #83a3ad; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .19em; }
 .world-label strong { color: #edf5f4; font-size: 12px; font-weight: 500; letter-spacing: .025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -349,6 +348,7 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 @media (max-width: 620px) {
   .topbar { height: auto; min-height: 66px; padding: 9px 16px 7px; flex-wrap: wrap; row-gap: 2px; }
   .brand { font-size: 12px; letter-spacing: .14em; }
+  .brand-mark { width: 78px; height: 45px; }
   .world-label { position: static; order: 3; width: 100%; max-width: none; transform: none; text-align: left; gap: 0; }
   .world-label .eyebrow { display: none; }
   .world-label strong { font-size: 11px; }

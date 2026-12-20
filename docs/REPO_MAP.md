@@ -171,8 +171,8 @@ Summary: 163 source/tool scripts, 91 test files, 47 web/data assets, 28 markdown
   - exports: MODERATION_PANEL_VERSION, MODERATION_PREVIEW_LABEL, MODERATION_SAMPLE_DAY_MS, MODERATION_SAMPLE_EVIDENCE, MODERATION_SAMPLE_HOUR_MS, MODERATION_SAMPLE_STATEMENT, createModerationPanel, createModerationPreview, decidePreviewAppeal, describeModerationLocale, describeModerationPreview, expirePreviewEnforcement, filePreviewAppeal, getModerationDomElements, summarizeModerationPreview | imports: ../pillars/moderation/index.js | usedBy: 2
 - `public/src/app/theater-panel.js` (422 lines) — Browser-shell adapter for the in-world Bijou screening room
   - exports: THEATER_DEFAULT_LOCALE, THEATER_MAX_STEP_MS, THEATER_PANEL_VERSION, buildTheaterTrackRequests, createTheaterPanel, createTheaterSession, describeTheaterSession, formatTheaterTime, getTheaterDomElements, getTheaterFixture, resolveTheaterAssetUrl, rightsManifestPathForId | imports: ../media-preferences.js, ../media-session.js | usedBy: 2
-- `public/src/app/ui-panels.js` (980 lines)
-  - exports: createInitialMenuRegistry, createUIPanels, getLauncherHubHref | imports: ../field-journal.js, ../media-preferences.js, ../storefront-catalog.js, ../three/portal-normalizer.js, ../ui-menu.js, ../zone-rules.js | usedBy: 3
+- `public/src/app/ui-panels.js` (997 lines)
+  - exports: createInitialMenuRegistry, createUIPanels, getArcadeHubHref, getLauncherHubHref | imports: ../field-journal.js, ../media-preferences.js, ../storefront-catalog.js, ../three/portal-normalizer.js, ../ui-menu.js, ../zone-rules.js | usedBy: 3
 - `public/src/app/world-travel.js` (719 lines)
   - exports: createWorldTravelController | imports: ../door-transitions.js, ../sparring-ring.js, ../three/portal-normalizer.js, ../world-registry.js, ../world-validator.js | usedBy: 4
 
@@ -251,13 +251,13 @@ Summary: 163 source/tool scripts, 91 test files, 47 web/data assets, 28 markdown
 
 - `public/src/hub-ui/grid-viper-host.js` (501 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
-- `public/src/hub-ui/main.js` (449 lines)
+- `public/src/hub-ui/main.js` (462 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
 - `public/src/hub-ui/starfield-3d.js` (197 lines) — Dual-layer crisp pinpoint starfield renderer (no blurry blobs, no external assets)
   - exports: mountDualStarfield | usedBy: 2
 - `public/src/hub-ui/storage-safe.js` (60 lines)
   - exports: getBrowserStorage, loadJson, safeGetItem, safeRemoveItem, safeSetItem, saveJson | usedBy: 2
-- `public/src/hub-ui/tilt-3d.js` (131 lines) — Damped pointer-driven 3D camera parallax controller for the Launcher Hub stage
+- `public/src/hub-ui/tilt-3d.js` (155 lines) — Damped pointer-driven 3D camera parallax controller for the Launcher Hub stage
   - exports: mountCameraTilt | usedBy: 1
 
 ### `public/src/pillars/education`
@@ -383,7 +383,7 @@ Summary: 163 source/tool scripts, 91 test files, 47 web/data assets, 28 markdown
 
 - `tools/build-repo-map.mjs` (443 lines) — Deterministic, zero-dependency repository map generator for Mul-Yon
   - exports: buildRepoMap, checkRepoMap, writeRepoMap | usedBy: 1
-- `tools/validate-game.mjs` (277 lines) — Mul Yon drop-in game validator
+- `tools/validate-game.mjs` (307 lines) — Mul Yon drop-in game validator
   - exports: validateGamePath | usedBy: 1
 
 ## Vendored Third-Party Libraries
@@ -411,8 +411,8 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/play.html` (36 lines)
 - `public/games/signal-bastion.css` (88 lines)
 - `public/games/signal-bastion.html` (97 lines)
-- `public/index.html` (460 lines)
-- `public/launcher.css` (1189 lines)
+- `public/index.html` (614 lines)
+- `public/launcher.css` (1191 lines)
 - `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
 - `public/media/rights/theater-corner-rights.json` (25 lines)
@@ -453,9 +453,9 @@ Total: 15 vendored files across 2 libraries.
 - `tests/app-avatar-panel.test.mjs` (221 lines)
 - `tests/app-education-panel.test.mjs` (184 lines)
 - `tests/app-home-editor-panel.test.mjs` (229 lines)
-- `tests/app-menu-hub-link.test.mjs` (37 lines)
+- `tests/app-menu-hub-link.test.mjs` (53 lines)
 - `tests/app-moderation-panel.test.mjs` (148 lines)
-- `tests/app-panels-hygiene.test.mjs` (179 lines)
+- `tests/app-panels-hygiene.test.mjs` (197 lines)
 - `tests/app-theater-panel.test.mjs` (292 lines)
 - `tests/arcade-bastion-session.test.mjs` (81 lines)
 - `tests/arcade-bastion.test.mjs` (177 lines)
@@ -499,7 +499,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/hub-media.test.mjs` (43 lines)
 - `tests/hub-pillars-integration.test.mjs` (104 lines)
 - `tests/hub-shops.test.mjs` (138 lines)
-- `tests/hub-ui-static.test.mjs` (197 lines)
+- `tests/hub-ui-static.test.mjs` (227 lines)
 - `tests/iris-verifier.test.mjs` (200 lines)
 - `tests/map-provider.test.mjs` (291 lines)
 - `tests/media-localization.test.mjs` (1323 lines)
@@ -531,7 +531,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/three-stage2a.test.mjs` (357 lines)
 - `tests/three-stage2b-brooklyn.test.mjs` (606 lines)
 - `tests/ui-menu.test.mjs` (176 lines)
-- `tests/validate-game.test.mjs` (123 lines)
+- `tests/validate-game.test.mjs` (168 lines)
 - `tests/world-interactions.test.mjs` (272 lines)
 - `tests/world-placement.test.mjs` (473 lines)
 - `tests/world-registry.test.mjs` (269 lines)

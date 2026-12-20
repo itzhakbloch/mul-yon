@@ -186,6 +186,36 @@ test("no innerHTML or external URLs across hub-ui and game host, and pure hub/ m
   }
 });
 
+test("launcher slab click surface stays hit-testable and the tilt camera never captures clicks", () => {
+  const css = read("public/launcher.css");
+  const ruleBody = (selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = css.match(new RegExp(`(?:^|\\n)\\s*${escaped}[^{]*\\{([^}]*)\\}`));
+    return match ? match[1] : "";
+  };
+
+  // Decorative extruded layers must never intercept a slab click.
+  for (const sel of [".slab-side-top", ".slab-side-bottom", ".slab-side-left", ".slab-side-right", ".slab-shadow"]) {
+    assert.match(ruleBody(sel), /pointer-events:\s*none/, `${sel} must stay pointer-events: none`);
+  }
+  // The visible face is the click surface: explicit pointer-events, no backface culling.
+  const face = ruleBody(".slab-face-front");
+  assert.match(face, /pointer-events:\s*auto/);
+  assert.doesNotMatch(face, /backface-visibility:\s*hidden/);
+
+  // The tilt camera only reads pointer motion; it never cancels or synthesizes clicks.
+  const tilt = read("public/src/hub-ui/tilt-3d.js");
+  assert.doesNotMatch(tilt, /preventDefault|stopPropagation|stopImmediatePropagation/);
+  assert.doesNotMatch(tilt, /\.click\s*\(/);
+  assert.match(tilt, /pointerdown/);
+  assert.match(tilt, /pointerup/);
+
+  // One delegated click handler on the grid, not per-slab listeners that can be stranded.
+  const main = read("public/src/hub-ui/main.js");
+  assert.match(main, /byId\("hub-grid"\)\?\.addEventListener\("click"/);
+  assert.doesNotMatch(main, /slab\.addEventListener\("click"/);
+});
+
 test("launcher local refs resolve to existing files", () => {
   const html = read("public/launcher.html");
   const refs = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);
