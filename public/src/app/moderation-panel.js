@@ -201,11 +201,24 @@ export function createModerationPanel({ dom, actions, now = () => 0 }) {
     render();
   }
 
-  function open() {
+  function isFocusableReturnTarget(el) {
+    return Boolean(
+      el &&
+      typeof el.focus === "function" &&
+      el.isConnected !== false &&
+      el.hidden !== true &&
+      el.offsetParent !== null &&
+      (typeof el.closest !== "function" || !el.closest("[hidden]")) &&
+      (typeof document === "undefined" || el !== document.body)
+    );
+  }
+
+  function open({ returnFocus: explicitReturnFocus } = {}) {
+    const capturedFocus = explicitReturnFocus ?? (typeof document !== "undefined" ? document.activeElement : null);
     const created = createModerationPreview({ now: nextNow() });
     pillar = created.pillar;
     enforcementId = created.enforcementId;
-    returnFocus = typeof document !== "undefined" ? document.activeElement : null;
+    returnFocus = capturedFocus;
     render();
     setStatus(created.ok ? "Sample enforcement loaded. Nothing leaves this page." : created.error);
     if (elements.moderationPanel) elements.moderationPanel.hidden = false;
@@ -216,8 +229,13 @@ export function createModerationPanel({ dom, actions, now = () => 0 }) {
   function close({ restoreFocus = true } = {}) {
     if (!isOpen()) return;
     elements.moderationPanel.hidden = true;
-    if (restoreFocus && returnFocus && typeof returnFocus.focus === "function" && returnFocus.isConnected !== false) {
-      returnFocus.focus();
+    if (restoreFocus) {
+      const target = isFocusableReturnTarget(returnFocus)
+        ? returnFocus
+        : isFocusableReturnTarget(elements.menuButton)
+          ? elements.menuButton
+          : null;
+      target?.focus();
     }
     returnFocus = null;
   }

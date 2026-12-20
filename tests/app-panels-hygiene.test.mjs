@@ -156,3 +156,24 @@ test("new browser modules stay relative, deterministic, and free of innerHTML or
   assert.doesNotMatch(styles, /url\(\s*["']?\//, "no root-absolute CSS assets");
   assert.doesNotMatch(styles, /@import/, "no CSS imports");
 });
+
+test("menu-launched dialogs pass menuButton focus handoff and fall back cleanly from body/hidden openers", () => {
+  const uiPanelsSource = repoFile("public/src/app/ui-panels.js");
+  assert.match(uiPanelsSource, /function openDialogFromMenu\(openAction\)/);
+  assert.match(uiPanelsSource, /openAction\?\.\(\{\s*returnFocus:\s*menuButton\s*\}\)/);
+  for (const action of [
+    "openAvatarPanel",
+    "openHomeEditorPanel",
+    "openEducationPanel",
+    "openModerationPanel",
+    "openTheaterPanel"
+  ]) {
+    assert.match(uiPanelsSource, new RegExp(`openDialogFromMenu\\(actions\\.${action}\\)`), `${action} must use openDialogFromMenu`);
+  }
+  for (const panel of PANELS) {
+    const source = repoFile(panel.module);
+    assert.match(source, /explicitReturnFocus/, `${panel.module} must accept explicit returnFocus`);
+    assert.match(source, /elements\.menuButton/, `${panel.module} must fall back to menuButton`);
+    assert.match(source, /document\.body/, `${panel.module} must not return focus to document.body`);
+  }
+});

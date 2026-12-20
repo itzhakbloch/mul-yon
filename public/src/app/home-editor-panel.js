@@ -383,7 +383,20 @@ export function createHomeEditorPanel({ dom, state, actions, getBrowserStorage, 
     return true;
   }
 
-  function open() {
+  function isFocusableReturnTarget(el) {
+    return Boolean(
+      el &&
+      typeof el.focus === "function" &&
+      el.isConnected !== false &&
+      el.hidden !== true &&
+      el.offsetParent !== null &&
+      (typeof el.closest !== "function" || !el.closest("[hidden]")) &&
+      (typeof document === "undefined" || el !== document.body)
+    );
+  }
+
+  function open({ returnFocus: explicitReturnFocus } = {}) {
+    const capturedFocus = explicitReturnFocus ?? (typeof document !== "undefined" ? document.activeElement : null);
     const loaded = loadDraft(getBrowserStorage?.());
     if (loaded.ok) {
       pillar = loaded.pillar;
@@ -394,7 +407,7 @@ export function createHomeEditorPanel({ dom, state, actions, getBrowserStorage, 
       spaceId = created.spaceId;
     }
     selectedPlacementId = getEditorSpace(pillar, spaceId)?.placements[0]?.placementId ?? null;
-    returnFocus = typeof document !== "undefined" ? document.activeElement : null;
+    returnFocus = capturedFocus;
     render();
     persist();
     if (elements.homeEditorPanel) elements.homeEditorPanel.hidden = false;
@@ -405,8 +418,13 @@ export function createHomeEditorPanel({ dom, state, actions, getBrowserStorage, 
   function close({ restoreFocus = true } = {}) {
     if (!isOpen()) return;
     elements.homeEditorPanel.hidden = true;
-    if (restoreFocus && returnFocus && typeof returnFocus.focus === "function" && returnFocus.isConnected !== false) {
-      returnFocus.focus();
+    if (restoreFocus) {
+      const target = isFocusableReturnTarget(returnFocus)
+        ? returnFocus
+        : isFocusableReturnTarget(elements.menuButton)
+          ? elements.menuButton
+          : null;
+      target?.focus();
     }
     returnFocus = null;
   }

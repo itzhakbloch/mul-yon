@@ -360,10 +360,23 @@ export function createAvatarPanel({ dom, actions, getBrowserStorage }) {
     render();
   }
 
-  function open() {
+  function isFocusableReturnTarget(el) {
+    return Boolean(
+      el &&
+      typeof el.focus === "function" &&
+      el.isConnected !== false &&
+      el.hidden !== true &&
+      el.offsetParent !== null &&
+      (typeof el.closest !== "function" || !el.closest("[hidden]")) &&
+      (typeof document === "undefined" || el !== document.body)
+    );
+  }
+
+  function open({ returnFocus: explicitReturnFocus } = {}) {
+    const capturedFocus = explicitReturnFocus ?? (typeof document !== "undefined" ? document.activeElement : null);
     const stored = loadStoredAvatar(getBrowserStorage?.());
     if (stored.ok) avatar = stored.avatar;
-    returnFocus = typeof document !== "undefined" ? document.activeElement : null;
+    returnFocus = capturedFocus;
     render();
     if (elements.avatarPanel) elements.avatarPanel.hidden = false;
     elements.avatarClose?.focus();
@@ -373,8 +386,13 @@ export function createAvatarPanel({ dom, actions, getBrowserStorage }) {
   function close({ restoreFocus = true } = {}) {
     if (!isOpen()) return;
     elements.avatarPanel.hidden = true;
-    if (restoreFocus && returnFocus && typeof returnFocus.focus === "function" && returnFocus.isConnected !== false) {
-      returnFocus.focus();
+    if (restoreFocus) {
+      const target = isFocusableReturnTarget(returnFocus)
+        ? returnFocus
+        : isFocusableReturnTarget(elements.menuButton)
+          ? elements.menuButton
+          : null;
+      target?.focus();
     }
     returnFocus = null;
   }
