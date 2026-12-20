@@ -1453,3 +1453,10 @@ The Rolling 10-Phase Backlog **670–679** (`overnight/670-679`) and the 3-game 
 - **Static 3D-framed menu, Controls/Advanced submenus, and diner `E` fix (`d0e3816`, 6 files, +556/-96; merged via `db968b7`):** Added the static 3D-framed menu, a `Controls` cheat sheet, an `Advanced` submenu, and fixed the diner `E` arcade trigger.
 - **Playtest core-bug fixes (`f2743eb`, 11 files, +506/-81; merged via `d20bbdb`):** Fixed the Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, the patrol teleport bug, disabled card footers, and raised 3D bezels.
 - **Verified baseline after these merges:** 91 test files, 623/623 tests passing, `docs/REPO_MAP.md` up to date, `git diff --check` clean (verified during the 2026-12-20 docs sync).
+
+## 10. Brooklyn Split/Perf and Arcade Canvas 2.5D Merges (2026-12-20)
+
+- **Renderer decomposition, per-frame budget & backdrop-blur removal (`c8771a8`, 15 files, +3137/-2544; merged via `bfe812e`):** Split `public/src/three/brooklyn-scene-adapter.js` into focused modules (`brooklyn-actors`, `brooklyn-architecture`, `brooklyn-common`, `brooklyn-interactions`, `brooklyn-runtime`, `brooklyn-sky-lighting`, `brooklyn-skyline`, `brooklyn-street`, `brooklyn-street-props`, `brooklyn-vehicles`), removed per-frame allocations, and dropped `backdrop-filter: blur`.
+- **Arcade Canvas 2.5D visual upgrade (`bf0206a`, 14 files, +966/-1097; merged via `3236cf0`):** Vibrant, distinct Canvas 2.5D themes for all 5 standalone games, a slower `Neon Alley` starting speed, consistent extruded Hub 3D framing, and updated arcade session coverage.
+- **Verified baseline after both merges:** 91 test files, 625/625 tests passing, `docs/REPO_MAP.md` up to date, `git diff --check` clean.
+- **Creator-facing docs draft:** Added `docs/BUILD_A_MODULE.md` and Track A draft principles in `COMMERCIAL.md` §3, `CONTRIBUTORS.md`, and `README.md`, with a Track B scope note in `CLA.md`. Every term is non-binding pending formal legal counsel review.
