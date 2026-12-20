@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "id": "solar-orbit",
+  "worldId": "real-world:space:solar-orbit",
+  "name": "Earth–Moon Solar Orbit Hub",
+  "description": "A scientific orbital station in the Earth–Moon system with transit portals to the lunar base and the Earth launchpad.",
+  "realm": "real-world",
+  "environment": "space",
+  "safeZone": true,
+  "dimensions": { "radius": 50000, "verticalRange": 20000 },
+  "spawn": { "position": [0, 0, 0], "yaw": 0 },
+  "starfield": { "seed": 1001, "count": 700, "radius": 4000 },
+  "orbitalBodies": [
+    {
+      "id": "earth",
+      "kind": "planet",
+      "mu": 398600.4418,
+      "radius": 6371,
+      "orbit": { "semiMajorAxis": 0, "eccentricity": 0, "periodSeconds": 31557600, "phaseAtEpoch": 0, "inclination": 0 }
+    },
+    {
+      "id": "moon",
+      "kind": "moon",
+      "parentId": "earth",
+      "mu": 4902.8001,
+      "radius": 1737.4,
+      "orbit": { "semiMajorAxis": 20000, "eccentricity": 0.0549, "periodSeconds": 2360591, "phaseAtEpoch": 1.2, "inclination": 0.089 }
+    }
+  ],
+  "stations": [
+    {
+      "id": "orbital-station-alpha",
+      "kind": "station",
+      "orbitRadius": 1200,
+      "periodSeconds": 5400,
+      "phaseAtEpoch": 0.2,
+      "inclination": 0.05,
+      "realm": "real-world",
+      "color": [214, 232, 255]
+    }
+  ],
+  "warpCorridors": [
+    { "id": "warp-lunar-corridor", "fromWorldId": "solar-orbit", "toWorldId": "lunar-base", "seed": 77, "durationSeconds": 6 },
+    { "id": "warp-earth-return", "fromWorldId": "solar-orbit", "toWorldId": "earth-launchpad", "seed": 78, "durationSeconds": 5 }
+  ],
+  "portals": [
+    { "id": "solar-to-lunar", "label": "Lunar transfer", "position": [0, 0, 1800], "targetWorldId": "lunar-base", "realmGate": false },
+    { "id": "solar-to-launchpad", "label": "Earth launchpad", "position": [0, 0, -1800], "targetWorldId": "earth-launchpad", "realmGate": false }
+  ]
+}
