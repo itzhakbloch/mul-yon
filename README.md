@@ -1222,20 +1222,20 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-The Rolling 10-Phase Backlog **670–679** is defined in root [`QUEUE.md`](./QUEUE.md) and is being executed on `overnight/670-679` (branched from `master` `ecfa573`) as browser-visible milestones: queue/MIME/hub-link hygiene, complete Brooklyn storefront hours, and live accessible DOM panels for the theater screening room, spatial audio, avatar studio, home editor, education, moderation, interaction anchors, and the morning report. The previous backlog **660–669** is merged. Isolated pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
+The Rolling 10-Phase Backlog **670–679** is **DONE on `overnight/670-679`** (branched from `master` `ecfa573`; **89 test files, 601/601 passing**). `master` stays untouched until the owner reviews [`OVERNIGHT_670_679_REPORT.md`](./OVERNIGHT_670_679_REPORT.md) and runs `git merge --no-ff overnight/670-679`. The work adds accessible DOM panels for the theater screening room, spatial audio, avatar studio, home editor, education, and moderation, plus complete Brooklyn storefront hours, a Launcher Hub menu link, server MIME hygiene, and a pure street/interior anchor resolver. No WebGL/shader files were touched. The previous backlog **660–669** is merged. Isolated pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
 
 ### Rolling 10-Phase Backlog (Phases 670–679)
 
-1. **Phase 670 (Browser) — Queue replenishment, server MIME hygiene, and Launcher Hub menu link:** `server-content-types.js` + `public/src/app/ui-panels.js`.
-2. **Phase 671 (Data) — Complete storefront hours & window cards across Brooklyn/Greenpoint:** `atlantic-ave.json` + `greenpoint.json` + `storefront-catalog.js`.
-3. **Phase 672 (Browser) — Live theater screening room panel:** `public/src/app/theater-panel.js` + `media-session.js` + `media-preferences.js`.
-4. **Phase 673 (Browser) — Spatial-audio WebAudio bridge, muted by default:** `public/src/app/audio-bridge.js` + `pillars/spatial-audio/`.
-5. **Phase 674 (Browser) — Expressive avatar studio panel:** `public/src/app/avatar-panel.js` + `avatar-builder.js` + `spatial-descriptions.js`.
-6. **Phase 675 (Browser) — Home-editor blueprint room editor panel:** `public/src/app/home-editor-panel.js` + `pillars/home-editor/`.
-7. **Phase 676 (Browser) — Education living campus study panel:** `public/src/app/education-panel.js` + `pillars/education/`.
-8. **Phase 677 (Browser) — Moderation transparency & appeals panel:** `public/src/app/moderation-panel.js` + `pillars/moderation/`.
-9. **Phase 678 (Browser) — Interaction anchors + accessibility/mobile hygiene audit:** `public/src/app/interaction-anchors.js`.
-10. **Phase 679 (Docs) — Documentation sync, governance note, and overnight report:** `OVERNIGHT_670_679_REPORT.md`.
+1. **Phase 670 (DONE · `96d49d0`) — Queue replenishment, server MIME hygiene, and Launcher Hub menu link:** `server-content-types.js` + `public/src/app/ui-panels.js`.
+2. **Phase 671 (DONE · `3432e82`) — Complete storefront hours & window cards across Brooklyn/Greenpoint:** `atlantic-ave.json` + `greenpoint.json` + `storefront-catalog.js`.
+3. **Phase 672 (DONE · `3cf2b10`) — Live theater screening room panel:** `public/src/app/theater-panel.js` + `media-session.js` + `media-preferences.js`.
+4. **Phase 673 (DONE · `324b043`) — Spatial-audio WebAudio bridge, muted by default:** `public/src/app/audio-bridge.js` + `pillars/spatial-audio/`.
+5. **Phase 674 (DONE · `c5ff288`) — Expressive avatar studio panel:** `public/src/app/avatar-panel.js` + `avatar-builder.js` + `spatial-descriptions.js`.
+6. **Phase 675 (DONE · `1a434bb`) — Home-editor blueprint room editor panel:** `public/src/app/home-editor-panel.js` + `pillars/home-editor/`.
+7. **Phase 676 (DONE · `43321d7`) — Education living campus study panel:** `public/src/app/education-panel.js` + `pillars/education/`.
+8. **Phase 677 (DONE · `15a3d73`) — Moderation transparency & appeals panel:** `public/src/app/moderation-panel.js` + `pillars/moderation/`.
+9. **Phase 678 (DONE · `4ca6bad`) — Interaction anchors + accessibility/mobile hygiene audit:** `public/src/app/interaction-anchors.js`.
+10. **Phase 679 (DONE · final docs commit) — Documentation sync, governance note, and overnight report:** `OVERNIGHT_670_679_REPORT.md`.
 
 
 ## License

@@ -374,5 +374,5 @@
     "public/src/spatial-descriptions.js",
     "tests/spatial-descriptions.test.mjs"
   ],
-  "nextTask": "Phases 670-679 are queued for browser-visible integration on branch overnight/670-679 (branched from master ecfa573): Launcher Hub menu link and server MIME hygiene, complete Brooklyn storefront hours, and live accessible panels for theater screening (media-session/media-preferences), spatial audio (muted by default), avatar studio, home editor, education, moderation transparency, interaction anchors, and the overnight report. WebGL rendering stays frozen until a human Chrome-CDP pass; events pillar remains removed/excluded."
+  "nextTask": "Phases 670-679 are complete on branch overnight/670-679 (branched from master ecfa573; 89 test files, 601/601 passing, zero import cycles): Launcher Hub menu link and server MIME hygiene, complete Brooklyn storefront hours, and live accessible browser-shell adapters for theater screening (media-session/media-preferences), spatial audio (muted by default), avatar studio, home editor, education, moderation transparency, plus the pure street/interior interaction anchor resolver and panel hygiene audit. master stays at ecfa573 until the owner reviews OVERNIGHT_670_679_REPORT.md and merges the branch. No WebGL/shader files were touched; events pillar remains removed/excluded."
 }
