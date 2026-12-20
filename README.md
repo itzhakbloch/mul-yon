@@ -205,37 +205,70 @@ This is an architectural direction, not a claim that the prototype currently sha
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   └── workflows/
 │       └── main.yml
-├── tests/
+├── docs/
+│   ├── EXPANSIONS_DESIGN.md      # Ocean/space expansion design and integration status
+│   ├── HUB_AND_PILLARS_DESIGN.md # English-only Launcher Hub, standalone games, and pillars
+│   ├── WORLD_AUTHORING.md        # Declarative world authoring guide
+│   └── physics-lab/              # Frozen physics kernel notes and verification logs
+├── tests/                        # 80 Node test files (553 passing tests)
 │   ├── account-store.test.mjs
+│   ├── alley-dressing.test.mjs
 │   ├── arcade-cabinets.test.mjs
+│   ├── arcade-maze-session.test.mjs
+│   ├── arcade-maze.test.mjs
+│   ├── arcade-session.test.mjs
 │   ├── arcade-snake.test.mjs
 │   ├── avatar-builder.test.mjs
+│   ├── car-controller.test.mjs
 │   ├── companion.test.mjs
 │   ├── door-transitions.test.mjs
+│   ├── expansions-*.test.mjs     # 17 expansion simulation, mesh, world & integration tests
+│   ├── field-journal.test.mjs
+│   ├── hub-*.test.mjs            # 6 Hub registry, router, English-only & static tests
 │   ├── iris-verifier.test.mjs
 │   ├── map-provider.test.mjs
 │   ├── media-localization.test.mjs
 │   ├── media-preferences.test.mjs
 │   ├── mobile-controls.test.mjs
+│   ├── module-registry.test.mjs
+│   ├── night-lighting.test.mjs
+│   ├── npc-greetings.test.mjs
+│   ├── physics-*.test.mjs        # 12 physics lab and opt-in bridge adapter tests
 │   ├── pillar-education.test.mjs
 │   ├── pillar-home-editor.test.mjs
 │   ├── pillar-moderation.test.mjs
+│   ├── pillar-spatial-audio.test.mjs
 │   ├── procedural-textures.test.mjs
 │   ├── prop-inspector.test.mjs
 │   ├── sample-fixtures.test.mjs
 │   ├── semantic-input.test.mjs
+│   ├── sparring-ring.test.mjs
 │   ├── spatial-descriptions.test.mjs
+│   ├── split-app.test.mjs
+│   ├── split-renderer.test.mjs
+│   ├── storefront-catalog.test.mjs
 │   ├── storefront-hours.test.mjs
 │   ├── storefront-shipping.test.mjs
 │   ├── storefront.test.mjs
+│   ├── street-backdrop.test.mjs
 │   ├── ui-menu.test.mjs
 │   ├── world-interactions.test.mjs
+│   ├── world-placement.test.mjs
 │   ├── world-registry.test.mjs
-│   └── zone-rules.test.mjs
+│   ├── world-validator.test.mjs
+│   ├── zone-rules.test.mjs
+│   └── zone-visuals.test.mjs
 └── public/
-    ├── index.html                # Browser shell, HUD, controls, dialogs
+    ├── launcher.html             # English-only 3D floating-slab Launcher Hub (6 modules)
+    ├── launcher.css              # Extruded 3D slab styles and starfield layout
+    ├── index.html                # 3D Multiverse shell, HUD, controls, dialogs
     ├── styles.css                # Interface and overlays
     ├── texture-preview.html      # Standalone procedural-texture preview page
+    ├── games/
+    │   ├── grid-viper.html       # Standalone direct-play 2D Grid Viper (zero WebGL)
+    │   ├── neon-alley.html       # Standalone direct-play 2D Neon Alley (zero WebGL)
+    │   ├── neon-alley.css        # Standalone Neon Alley styles
+    │   └── neon-alley-main.js    # Standalone Neon Alley 2D canvas loop and input
     ├── companions/
     │   └── personas.json         # Versioned original companion persona catalog
     ├── media/
@@ -249,8 +282,12 @@ This is an architectural direction, not a claim that the prototype currently sha
     │       ├── theater-original-en-us.json    # Original en-US theater clip track
     │       └── theater-regional-he-il.json    # Hebrew/Israel regional adaptation track for the theater clip
     ├── src/
-    │   ├── app.js                # Lean orchestrator: startup, input, movement, portals, loop wiring
-    │   ├── world-renderer.js     # WebGL 1 shaders, textures, mesh builders, buffers, lighting, labels
+    │   ├── app.js                # Lean orchestrator delegating to public/src/app/*
+    │   ├── app/                  # 5 controllers (arcade-panel, input, interaction, ui-panels, world-travel)
+    │   ├── world-renderer.js     # WebGL 1 facade delegating to public/src/renderer/*
+    │   ├── renderer/             # 7 WebGL shader, geometry, interior, actor, lighting & scene modules
+    │   ├── hub/                  # 8 pure Hub modules (registry, router, English-only i18n, games/shops/maps/media, commerce)
+    │   ├── hub-ui/               # 5 Hub UI modules (main, grid-viper-host, starfield-3d, tilt-3d, storage-safe)
     │   ├── procedural-textures.js # DOM-free procedural Canvas texture recipes and cache registry
     │   ├── companion-ui.js       # Companion panel DOM, chat/memory/import-export, a11y, proposals UI
     │   ├── companion.js          # Platform-neutral persona validation, adapter, memory, hints
@@ -272,50 +309,60 @@ This is an architectural direction, not a claim that the prototype currently sha
     │   ├── storefront.js         # DOM-free phygital storefront catalog and order-proposal bridge
     │   ├── storefront-shipping.js # DOM-free shipping policy and delivery-window quotes
     │   ├── storefront-hours.js   # DOM-free opening-hours and time-zone availability evaluator
+    │   ├── storefront-catalog.js # Read-only 1984 storefront window cards
     │   ├── sample-fixtures.js    # Detached sample storefront and avatar fixtures
     │   ├── map-provider.js       # DOM-free pluggable map-provider contract and tile math
     │   ├── spatial-descriptions.js # Bilingual LTR/RTL screen-reader spatial descriptions
     │   ├── world-interactions.js # World-to-storefront/theater proximity router
     │   ├── world-registry.js     # DOM-free registry, manifest, and portal validation
+    │   ├── world-validator.js    # Street, ocean, and space world document validator
+    │   ├── module-registry.js    # Lifecycle and extension-point registry
+    │   ├── expansion-registry.js # Feature-flagged descriptors for the 12 expansion modules
     │   ├── zone-rules.js         # Safe/combat zone evaluator and arena consent rules
+    │   ├── zone-visuals.js       # Painted zone/portal boundary geometry helper
+    │   ├── sparring-ring.js      # Consent-first friendly sparring ring state machine
+    │   ├── street-backdrop.js    # Deterministic street-end skyline layout
+    │   ├── alley-dressing.js     # Deterministic 2m building-gap alley dressing
+    │   ├── night-lighting.js     # Dusk/night lighting curve and lamp/car quad layout
+    │   ├── npc-greetings.js      # Deterministic zero-PII ambient NPC greetings
+    │   ├── field-journal.js      # Local-only discovered landmarks journal
     │   ├── arcade-cabinets.js    # Arcade cabinet registry and local high-score/token store
     │   ├── arcade-snake.js       # Deterministic Snake mini-game state machine
+    │   ├── arcade-session.js     # Grid Viper cabinet session loop
+    │   ├── arcade-maze.js        # Deterministic Neon Alley maze-chase state machine
+    │   ├── arcade-maze-session.js # Fixed-timestep Neon Alley session and leaderboard
     │   ├── prop-inspector.js     # Inspectable prop/shelf metadata and rotation limits
+    │   ├── inspect-rotation.js   # Continuous un-snapped pitch/yaw accumulator
     │   ├── semantic-input.js     # Keyboard/touch/gamepad/XR bindings and deadzone resolution
     │   ├── mobile-controls.js    # Multi-touch joystick/look pointer state
+    │   ├── car-controller.js     # Minimalist arcade car physics
     │   ├── ui-menu.js            # Modular menu registry and drawer rendering contract
     │   ├── door-transitions.js   # Door/portal pose and transition guards
     │   ├── patrol.js             # Platform-agnostic patrol NPC simulation and obstacle steering
-    │   ├── core/                 # Shared engine primitives (.gitkeep scaffold)
+    │   ├── camera/               # Expansion camera rig, extra modes, and avatar spec (3 modules)
+    │   ├── vehicles/             # Expansion vehicle contract, submarine, and spaceship (3 modules)
+    │   ├── biomes/               # Expansion RNG, ocean/space scenes, orbits & transit graph (8 modules)
+    │   ├── expansion-meshes/     # CPU-side ocean/space/vehicle meshes & shaders (6 modules)
+    │   ├── expansion-systems/    # Expansion vehicle systems, discovery & audio cues (3 modules)
+    │   ├── experimental/physics/ # Frozen zero-dependency 2D/3D physics kernel lab
+    │   ├── core/
+    │   │   └── physics-adapter.js # Opt-in rigid-body/collider/raycast adapter over physics lab
     │   └── pillars/
     │       ├── QUEUE.md
-    │       ├── education/
-    │       │   ├── pillar.json
-    │       │   ├── schema.js
-    │       │   ├── engine.js
-    │       │   ├── index.js
-    │       │   ├── locale.js
-    │       │   ├── shared.js
-    │       │   ├── socratic.js
-    │       │   └── PROGRESS.md
-    │       ├── home-editor/
-    │       │   ├── pillar.json
-    │       │   ├── schema.js
-    │       │   ├── engine.js
-    │       │   ├── index.js
-    │       │   ├── locale.js
-    │       │   └── PROGRESS.md
-    │       └── moderation/
-    │           ├── pillar.json
-    │           ├── schema.js
-    │           ├── engine.js
-    │           ├── index.js
-    │           ├── locale.js
-    │           └── PROGRESS.md
+    │       ├── education/        # Living campuses & Socratic tutoring pillar (merged)
+    │       ├── home-editor/      # Personal spaces & undo/redo pillar (merged)
+    │       ├── moderation/       # Proportional timed moderation pillar (merged)
+    │       └── spatial-audio/    # Spatial soundscapes & attenuation pillar (merged)
     └── worlds/
         ├── registry.json         # Sharded root index + backward-compatible aliases
-        ├── real-world/           # <country>/<city>/<district>/<street>.json (scaffold)
-        ├── fiction/              # <universe>/<region>/<zone>/<area>.json (scaffold)
+        ├── real-world/
+        │   ├── manifest.json     # Real-world manifest (6 ocean/space worlds; WebGL gated)
+        │   ├── ocean/            # harbor-reef-dive.json, coral-atoll-lagoon.json
+        │   └── space/            # solar-orbit, lunar-base, mars-jezero-outpost, saturn-ring-station
+        ├── fiction/
+        │   ├── manifest.json     # Fiction manifest (5 deep-sea/space worlds; WebGL gated)
+        │   ├── deep-sea/         # abyssal-trench.json, sunken-arch-sanctuary.json
+        │   └── space/            # kepler-outpost, europa-ice-citadel, amber-nebula-relay
         └── era/
             └── 1980s/
                 ├── manifest.json
