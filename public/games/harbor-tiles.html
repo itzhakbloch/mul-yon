@@ -1,0 +1,102 @@
+﻿<!doctype html>
+<html lang="en" dir="ltr" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Harbor Tiles — Mul Yon Arcade</title>
+  <meta name="description" content="Harbor Tiles: an original deterministic signal-route puzzle. Rotate and swap modular tiles to connect harbor beacon nodes.">
+  <link rel="stylesheet" href="./harbor-tiles.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <a class="back-link" href="../launcher.html#games" aria-label="Back to games launcher">← Games</a>
+      <div class="brand" aria-label="Harbor Tiles">
+        <span class="brand-mark" aria-hidden="true">▣</span>
+        <span class="brand-name">HARBOR<span class="brand-accent">TILES</span></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="mute-toggle" class="ghost-btn" type="button" aria-pressed="false" aria-label="Mute sound">Sound: On</button>
+      </div>
+    </header>
+    <main class="main">
+      <section class="game-panel" aria-label="Harbor Tiles game">
+        <div class="hud" aria-label="Game status">
+          <div class="hud-item"><span class="hud-label">Score</span><strong id="hud-score" class="hud-value">0</strong></div>
+          <div class="hud-item"><span class="hud-label">Moves</span><strong id="hud-moves" class="hud-value">0</strong></div>
+          <div class="hud-item"><span class="hud-label">Par</span><strong id="hud-par" class="hud-value">0</strong></div>
+          <div class="hud-item"><span class="hud-label">Mode</span><strong id="hud-mode" class="hud-value">Ready</strong></div>
+        </div>
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="game-canvas" width="560" height="560" aria-label="Harbor Tiles board. Rotate and swap tiles to connect the beacons." role="img"></canvas>
+          <div id="overlay" class="overlay" aria-live="polite">
+            <p id="overlay-title" class="overlay-title">HARBOR TILES</p>
+            <p id="overlay-sub" class="overlay-sub">Rotate and swap modular tiles to link the harbor beacons before moves run out.</p>
+            <button id="play-btn" class="primary-btn" type="button">Start Puzzle</button>
+          </div>
+        </div>
+        <p id="status-line" class="status-line" aria-live="polite">Press Start Puzzle or Enter to begin.</p>
+        <div class="touch-controls" id="touch-controls" aria-label="Touch controls">
+          <div class="touch-row">
+            <button class="touch-btn" type="button" data-action="up" aria-label="Move cursor up">▲</button>
+          </div>
+          <div class="touch-row">
+            <button class="touch-btn" type="button" data-action="left" aria-label="Move cursor left">◀</button>
+            <button class="touch-btn touch-btn-center" type="button" data-action="rotate" aria-label="Rotate tile">ROT</button>
+            <button class="touch-btn" type="button" data-action="right" aria-label="Move cursor right">▶</button>
+          </div>
+          <div class="touch-row">
+            <button class="touch-btn" type="button" data-action="down" aria-label="Move cursor down">▼</button>
+          </div>
+          <div class="touch-row">
+            <button class="touch-btn touch-btn-wide" type="button" data-action="swap" aria-label="Swap mode">SWAP</button>
+            <button class="touch-btn touch-btn-wide" type="button" data-action="undo" aria-label="Undo">UNDO</button>
+          </div>
+        </div>
+        <div class="controls-hint">
+          <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+          <span><kbd>Enter</kbd> / <kbd>Space</kbd> rotate</span>
+          <span><kbd>X</kbd> swap mode</span>
+          <span><kbd>U</kbd> undo</span>
+          <span><kbd>R</kbd> restart</span>
+        </div>
+      </section>
+      <aside class="side-panel" aria-label="Run info and scores">
+        <div class="card">
+          <h2 class="card-title">How to play</h2>
+          <ul class="how-list">
+            <li><span class="swatch swatch-beacon" aria-hidden="true"></span>Beacons — connect start to end.</li>
+            <li><span class="swatch swatch-tile" aria-hidden="true"></span>Tiles — rotate to align routes.</li>
+            <li><span class="swatch swatch-flow" aria-hidden="true"></span>Flow — connected path glows.</li>
+            <li><span class="swatch swatch-swap" aria-hidden="true"></span>Swap — exchange adjacent tiles.</li>
+          </ul>
+          <p class="card-note">Original Harbor Tiles theme. No external assets. Deterministic fixed-step simulation.</p>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Local scores</h2>
+            <button id="clear-scores" class="ghost-btn ghost-btn-small" type="button">Clear</button>
+          </div>
+          <form id="score-form" class="score-form">
+            <label class="score-label" for="score-tag">Tag (3 chars)</label>
+            <div class="score-row">
+              <input id="score-tag" class="score-input" name="tag" type="text" maxlength="3" autocomplete="off" spellcheck="false" placeholder="AAA" inputmode="text">
+              <button id="save-score" class="ghost-btn" type="submit">Save</button>
+            </div>
+          </form>
+          <ol id="score-list" class="score-list" aria-label="Top local scores"></ol>
+          <p id="score-empty" class="score-empty">No runs saved yet.</p>
+        </div>
+      </aside>
+    </main>
+    <footer class="footer">
+      <span>Harbor Tiles — original Mul Yon arcade prototype</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <span>Deterministic · Local-only scores · No PII</span>
+    </footer>
+  </div>
+  <script type="module" src="./harbor-tiles-main.js"></script>
+</body>
+</html>
