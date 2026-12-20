@@ -111,3 +111,11 @@ Each session starts by choosing exactly one lane from the user's routing code. N
   - **Mandatory `THIRD_PARTY_LICENSES.md` update:** Any agent that adds, updates, or copies ANY third-party library, engine, font, texture, model, audio, or snippet MUST update `THIRD_PARTY_LICENSES.md` in the same commit with verbatim license/copyright notices or Apache-2.0 `NOTICE` text where required, and explicitly flag visible-attribution assets (such as `CC-BY`).
   - **No secrets or PII:** Never commit API keys, credentials, secrets, `.env` files, or real user PII to the repository (`public/` is deployed publicly to GitHub Pages).
 - **Mobile & UI invariant:** Preserve zero permanent floating HUD clutter, the modular Menu drawer (`public/src/ui-menu.js`, `#menu-panel`), mouse-first clicks, pointer-lock release/re-lock fallback (`#resume-look-button`), and contextual proximity prompts (`#interaction-prompt`). Mobile touch controls must appear only on touch / `pointer: coarse` devices so desktop stays visually clean.
+
+### Parallel Lane File-Ownership Table
+Simultaneous agents MUST stay inside their assigned lane paths. Only the Integration Lead on `master` edits `public/src/app.js`, `public/src/world-renderer.js`, `public/index.html`, `public/styles.css`, `QUEUE.md`, `STATUS.json`, `README.md`, `ARCHITECTURE.md`, `AGENTS.md`, or `public/src/pillars/QUEUE.md`:
+- **Lane 1 (`feat/expansions-cam-sub-space`):** expansion camera/vehicle/ocean/space modules, `public/worlds/fiction/**`, expansion tests.
+- **Lane 2 (`feat/physics-bridge`):** `public/src/experimental/physics/**`, `public/src/core/physics-adapter.js` (or `public/src/physics-bridge.js`), `tests/physics-*.test.mjs`, `bench/**`, `tools/physics3d-viewer.html`, `docs/physics-lab/**`.
+- **Lane 3 (`pillar/<domain>`):** `public/src/pillars/<domain>/**` and `tests/pillar-<domain>.test.mjs` ONLY.
+- **Lane 4 (`feat/arcade-maze`):** `public/src/arcade-maze.js` (+ new pure arcade modules) and `tests/arcade-*.test.mjs` ONLY.
+- **Protected contracts (do not alter casually):** `public/src/prop-inspector.js` and `public/src/inspect-rotation.js` (`clampInspectRotation`).
