@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+/**
+ * Mul Yon drop-in game validator.
+ * Usage: node tools/validate-game.mjs <path-to-game-dir-or-html>
+ *
+ * Zero dependencies. Audits a standalone game folder/file for Mul Yon safety,
+ * portability (GitHub Pages subpath-safe relative paths), and hygiene rules.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const TRADEMARK_NAMES = [
+  "pac-man", "pacman", "tetris", "pong", "galaga", "space invaders",
+  "breakout", "candy crush", "asteroids", "donkey kong", "frogger",
+  "centipede", "defender", "dig dug", "q*bert", "street fighter",
+  "super mario", "sonic the hedgehog"
+];
+
+const NETWORK_PATTERNS = [
+  { re: /\bfetch\s*\(/g, label: "fetch()" },
+  { re: /\bXMLHttpRequest\b/g, label: "XMLHttpRequest" },
+  { re: /\bnavigator\.sendBeacon\s*\(/g, label: "navigator.sendBeacon()" },
+  { re: /\bWebSocket\b/g, label: "WebSocket" },
+  { re: /\bEventSource\b/g, label: "EventSource" }
+];
+
+function isHtml(file) { return /\.html?$/i.test(file); }
+function isCss(file) { return /\.css$/i.test(file); }
+function isJs(file) { return /\.(?:m?js)$/i.test(file); }
+function isTextAsset(file) { return isHtml(file) || isCss(file) || isJs(file) || /\.(?:json|txt|md|svg)$/i.test(file); }
+
+function walkFiles(dir) {
+  const out = [];
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full));
+    else if (entry.isFile()) out.push(full);
+  }
+  return out.sort();
+}
+
+function readText(file) {
+  return fs.readFileSync(file, "utf8");
+}
+
+function lineForIndex(text, index) {
+  let line = 1;
+  for (let i = 0; i < index && i < text.length; i += 1) if (text[i] === "\n") line += 1;
+  return line;
+}
+
+function collectRefsFromHtml(html) {
+  const refs = [];
+  const patterns = [
+    /\bsrc\s*=\s*["']([^"']+)["']/gi,
+    /\bhref\s*=\s*["']([^"']+)["']/gi,
+    /\bdata\s*=\s*["']([^"']+)["']/gi,
+    /\bposter\s*=\s*["']([^"']+)["']/gi
+  ];
+  for (const re of patterns) {
+    let m;
+    while ((m = re.exec(html)) !== null) refs.push({ value: m[1], index: m.index });
+  }
+  // srcset (basic)
+  const srcsetRe = /\bsrcset\s*=\s*["']([^"']+)["']/gi;
+  let sm;
+  while ((sm = srcsetRe.exec(html)) !== null) {
+    const parts = sm[1].split(",").map((s) => s.trim().split(/\s+/)[0]).filter(Boolean);
+    for (const p of parts) refs.push({ value: p, index: sm.index });
+  }
+  return refs;
+}
+
+function collectRefsFromCss(css) {
+  const refs = [];
+  const re = /url\(\s*["']?([^"')]+)["']?\s*\)/gi;
+  let m;
+  while ((m = re.exec(css)) !== null) refs.push({ value: m[1], index: m.index });
+  // @import "..."
+  const imp = /@import\s+["']([^"']+)["']/gi;
+  let im;
+  while ((im = imp.exec(css)) !== null) refs.push({ value: im[1], index: im.index });
+  return refs;
+}
+
+function isExternalUrl(value) {
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value)) return true; // scheme:
+  if (value.startsWith("//")) return true;
+  return false;
+}
+
+function isIgnorableRef(value) {
+  if (!value) return true;
+  const v = value.trim();
+  if (!v) return true;
+  if (v.startsWith("#")) return true;
+  if (v.startsWith("mailto:") || v.startsWith("tel:")) return true;
+  if (v.startsWith("data:")) return true; // flagged separately
+  if (v.startsWith("blob:")) return true;
+  return false;
+}
+
+function normalizeRef(value) {
+  return value.trim().split("#")[0].split("?")[0];
+}
+
+function checkRelativeRef(ref, sourceFile, text, errors, warnings) {
+  const raw = ref.value.trim();
+  if (raw.startsWith("data:")) {
+    errors.push(`${sourceFile}:${lineForIndex(text, ref.index)} data: URL found (embed assets locally instead)`);
+    return;
+  }
+  if (isIgnorableRef(raw)) return;
+  if (isExternalUrl(raw)) {
+    errors.push(`${sourceFile}:${lineForIndex(text, ref.index)} external URL reference: ${raw}`);
+    return;
+  }
+  if (raw.startsWith("/")) {
+    errors.push(`${sourceFile}:${lineForIndex(text, ref.index)} absolute path breaks GitHub Pages subpaths: ${raw}`);
+    return;
+  }
+  const clean = normalizeRef(raw);
+  if (!clean) return;
+  const baseDir = path.dirname(sourceFile);
+  const resolved = path.resolve(baseDir, clean);
+  if (clean.includes("..")) {
+    if (!fs.existsSync(resolved)) {
+      errors.push(`${sourceFile}:${lineForIndex(text, ref.index)} missing referenced file (parent traversal): ${raw}`);
+    } else {
+      warnings.push(`${sourceFile}:${lineForIndex(text, ref.index)} parent traversal reference (relative, but drop-in folders should be self-contained): ${raw}`);
+    }
+    return;
+  }
+  if (!fs.existsSync(resolved)) {
+    errors.push(`${sourceFile}:${lineForIndex(text, ref.index)} missing referenced file: ${raw}`);
+  }
+}
+
+function scanTextForIssues(relFile, text, errors, warnings) {
+  // External URLs in code/text (beyond refs we already parse)
+  const urlRe = /https?:\/\/[^\s"'`<>)]+/gi;
+  let m;
+  while ((m = urlRe.exec(text)) !== null) {
+    errors.push(`${relFile}:${lineForIndex(text, m.index)} external URL: ${m[0]}`);
+  }
+
+  // eval / new Function
+  const evalRe = /\beval\s*\(/g;
+  while ((m = evalRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden eval()`);
+  const fnRe = /\bnew\s+Function\s*\(/g;
+  while ((m = fnRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden new Function()`);
+
+  // innerHTML assignment / usage
+  const innerRe = /\.\s*innerHTML\s*(?:=|\+=)/g;
+  while ((m = innerRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} unsafe innerHTML assignment`);
+  const innerSet = /\binnerHTML\b/g;
+  // also warn on any innerHTML mention (including reads) to be strict
+  while ((m = innerSet.exec(text)) !== null) {
+    // avoid double reporting assignments (already reported)
+    // just warn once per line context by checking if already an error at same line
+    const line = lineForIndex(text, m.index);
+    const already = errors.some((e) => e.startsWith(`${relFile}:${line} unsafe innerHTML assignment`));
+    if (!already) warnings.push(`${relFile}:${line} innerHTML usage detected (prefer textContent/createElement)`);
+  }
+
+  // document.write
+  const dwRe = /\bdocument\.write(?:ln)?\s*\(/g;
+  while ((m = dwRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden document.write()`);
+
+  // network / tracker / PII-ish APIs
+  for (const { re, label } of NETWORK_PATTERNS) {
+    re.lastIndex = 0;
+    while ((m = re.exec(text)) !== null) warnings.push(`${relFile}:${lineForIndex(text, m.index)} network API ${label} detected (standalone games should be offline/local-only)`);
+  }
+
+  // cookie/localStorage fingerprinty? not forbidden but localStorage is used by our games; only warn on cookie.
+  const cookieRe = /\bdocument\.cookie\b/g;
+  while ((m = cookieRe.exec(text)) !== null) warnings.push(`${relFile}:${lineForIndex(text, m.index)} document.cookie usage detected (avoid PII/tracking)`);
+
+  // trademark names
+  const lower = text.toLowerCase();
+  for (const name of TRADEMARK_NAMES) {
+    const idx = lower.indexOf(name);
+    if (idx !== -1) warnings.push(`${relFile}:${lineForIndex(text, idx)} potential trademarked name "${name}" detected (use an original name)`);
+  }
+}
+
+export function validateGamePath(targetPath) {
+  const errors = [];
+  const warnings = [];
+  const filesChecked = [];
+
+  if (typeof targetPath !== "string" || !targetPath.trim()) {
+    return { ok: false, errors: ["target: expected a non-empty path"], warnings: [], filesChecked: [] };
+  }
+  const abs = path.resolve(targetPath);
+  if (!fs.existsSync(abs)) {
+    return { ok: false, errors: [`target: path not found: ${abs}`], warnings: [], filesChecked: [] };
+  }
+
+  const stat = fs.statSync(abs);
+  let rootDir;
+  let htmlFiles = [];
+  if (stat.isDirectory()) {
+    rootDir = abs;
+    const files = walkFiles(abs);
+    htmlFiles = files.filter(isHtml);
+    if (htmlFiles.length === 0) errors.push("target: no .html file found in directory");
+  } else if (stat.isFile()) {
+    if (!isHtml(abs)) {
+      return { ok: false, errors: ["target: expected a .html file or a directory containing one"], warnings: [], filesChecked: [] };
+    }
+    rootDir = path.dirname(abs);
+    htmlFiles = [abs];
+  } else {
+    return { ok: false, errors: ["target: unsupported path type"], warnings: [], filesChecked: [] };
+  }
+
+  // Pick entry html: index.html if present, else the single html, else first.
+  let entryHtml = htmlFiles.find((f) => path.basename(f).toLowerCase() === "index.html") || htmlFiles[0];
+
+  // Check all text files in scope.
+  const scopeFiles = stat.isDirectory() ? walkFiles(rootDir) : htmlFiles;
+  for (const file of scopeFiles) {
+    const rel = path.relative(rootDir, file).replace(/\\/g, "/");
+    filesChecked.push(rel);
+    if (!isTextAsset(file)) continue;
+    let text;
+    try { text = readText(file); } catch { errors.push(`${rel}: could not read file`); continue; }
+
+    scanTextForIssues(rel, text, errors, warnings);
+
+    if (isHtml(file)) {
+      if (!/lang\s*=\s*["']en["']/i.test(text)) errors.push(`${rel}: missing lang="en" on <html>`);
+      if (!/name\s*=\s*["']viewport["']/i.test(text)) warnings.push(`${rel}: missing mobile viewport meta tag`);
+      if (!/meta\s+name\s*=\s*["']google["']\s+content\s*=\s*["']notranslate["']/i.test(text)) warnings.push(`${rel}: missing google notranslate meta`);
+      if (!/launcher\.html#games|href\s*=\s*["'][^"']*#games["']/i.test(text)) warnings.push(`${rel}: missing Back-to-Games launcher link (#games)`);
+      // Check refs
+      for (const ref of collectRefsFromHtml(text)) checkRelativeRef(ref, file, text, errors, warnings);
+      // Inline script/style external refs already caught by URL scan; also check src/href absence of http covered.
+    } else if (isCss(file)) {
+      for (const ref of collectRefsFromCss(text)) checkRelativeRef(ref, file, text, errors, warnings);
+    }
+  }
+
+  // If multiple html files, just warn (not error).
+  if (htmlFiles.length > 1) warnings.push(`multiple HTML files found (${htmlFiles.length}); validated all, entry assumed: ${path.relative(rootDir, entryHtml).replace(/\\/g, "/")}`);
+
+  // Deduplicate
+  const uniq = (arr) => [...new Set(arr)];
+  const outErrors = uniq(errors);
+  const outWarnings = uniq(warnings);
+  return { ok: outErrors.length === 0, errors: outErrors, warnings: outWarnings, filesChecked };
+}
+
+function main(argv) {
+  const target = argv[2];
+  if (!target) {
+    console.error("Usage: node tools/validate-game.mjs <path-to-game-dir-or-html>");
+    process.exit(2);
+  }
+  const result = validateGamePath(target);
+  const summary = {
+    ok: result.ok,
+    target: path.resolve(target),
+    filesChecked: result.filesChecked.length,
+    errors: result.errors,
+    warnings: result.warnings
+  };
+  console.log(JSON.stringify(summary, null, 2));
+  if (!result.ok) process.exit(1);
+}
+
+const isDirect = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirect) main(process.argv);
