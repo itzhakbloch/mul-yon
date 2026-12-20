@@ -191,10 +191,35 @@ function renderHubGrid() {
   clear(grid);
 
   const modules = listHubModules();
+  const enabledModuleIds = new Set(["multiverse", "games"]);
+
   modules.forEach((mod, idx) => {
     const indexLabel = String(idx + 1).padStart(2, "0");
-    const ctaLabel = mod.id === "multiverse" ? tr("action.launch") : tr("action.open");
-    const face = el("span", { className: "slab-face-front" }, [
+    const isEnabled = enabledModuleIds.has(mod.id);
+    const isMultiverse = mod.id === "multiverse";
+    const ctaLabel = isMultiverse ? tr("action.launch") : tr("action.open");
+
+    const footerChildren = isMultiverse
+      ? [
+          el("a", {
+            className: "slab-link slab-link-primary",
+            href: mod.entryTarget,
+            dataset: { launch: "world" },
+            text: tr("action.launch")
+          }),
+          el("a", {
+            className: "slab-link slab-link-secondary",
+            href: "./index.html?renderer=three",
+            dataset: { launch: "world-three-preview" },
+            text: "Three.js Preview"
+          })
+        ]
+      : [
+          el("span", { text: ctaLabel }),
+          el("span", { className: "slab-arrow", text: "↗", attrs: { "aria-hidden": "true" } })
+        ];
+
+    const faceChildren = [
       el("span", { className: "slab-top-row" }, [
         el("span", { className: "slab-icon" }, [makeIcon(mod.iconKey)]),
         el("span", { className: "slab-index", text: indexLabel })
@@ -202,31 +227,42 @@ function renderHubGrid() {
       el("span", { className: "slab-copy" }, [
         el("h2", { className: "slab-title", text: tr(mod.titleKey) }),
         el("p", { className: "slab-subtitle", text: tr(mod.subtitleKey) })
-      ]),
-      el("span", { className: "slab-footer" }, [
-        el("span", { text: ctaLabel }),
-        el("span", { className: "slab-arrow", text: "↗", attrs: { "aria-hidden": "true" } })
       ])
-    ]);
+    ];
 
-    const ariaLabel = `${tr(mod.titleKey)} — ${tr(mod.subtitleKey)}`;
-    const isDirectLink = mod.id === "multiverse";
-    const slab = isDirectLink
-      ? el("a", {
-          className: "slab-3d",
-          href: mod.entryTarget,
-          dataset: { moduleId: mod.id },
-          attrs: { "aria-label": ariaLabel }
-        }, [...createExtrudedSlabSides(), face])
-      : el("button", {
-          className: "slab-3d",
-          type: "button",
-          dataset: { moduleId: mod.id },
-          attrs: { "aria-label": ariaLabel }
-        }, [...createExtrudedSlabSides(), face]);
+    if (!isEnabled) {
+      faceChildren.push(el("span", { className: "slab-badge slab-badge-muted", text: tr("status.comingSoon") }));
+    }
 
-    if (!isDirectLink) {
+    faceChildren.push(el("span", { className: isMultiverse ? "slab-footer slab-footer-links" : "slab-footer" }, footerChildren));
+
+    const face = el("span", { className: "slab-face-front" }, faceChildren);
+    const ariaLabel = isEnabled
+      ? `${tr(mod.titleKey)} — ${tr(mod.subtitleKey)}`
+      : `${tr(mod.titleKey)} — ${tr(mod.subtitleKey)} — ${tr("status.comingSoon")}`;
+
+    let slab;
+    if (isMultiverse) {
+      slab = el("div", {
+        className: "slab-3d slab-3d--actions",
+        dataset: { moduleId: mod.id },
+        attrs: { "role": "group", "aria-label": ariaLabel }
+      }, [...createExtrudedSlabSides(), face]);
+    } else if (isEnabled) {
+      slab = el("button", {
+        className: "slab-3d",
+        type: "button",
+        dataset: { moduleId: mod.id },
+        attrs: { "aria-label": ariaLabel }
+      }, [...createExtrudedSlabSides(), face]);
       slab.addEventListener("click", () => navigate(mod.route));
+    } else {
+      slab = el("button", {
+        className: "slab-3d is-disabled",
+        type: "button",
+        dataset: { moduleId: mod.id },
+        attrs: { "aria-label": ariaLabel, "aria-disabled": "true", "disabled": "" }
+      }, [...createExtrudedSlabSides(), face]);
     }
 
     grid.appendChild(slab);

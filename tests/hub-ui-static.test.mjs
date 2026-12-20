@@ -31,7 +31,7 @@ function listJsFiles(dirRel) {
     .map((f) => `${dirRel}/${f}`);
 }
 
-test("launcher.html defaults to English LTR, reuses official mark, dual starfield, exact subviews", () => {
+test("launcher.html defaults to English LTR, ships the Town-to-Orbit M brand mark, dual starfield, exact subviews", () => {
   assert.ok(exists("public/launcher.html"));
   assert.ok(exists("public/launcher.css"));
   assert.ok(exists("public/src/hub-ui/main.js"));
@@ -44,8 +44,14 @@ test("launcher.html defaults to English LTR, reuses official mark, dual starfiel
   assert.match(html, /<meta[^>]*name="google"[^>]*content="notranslate"/i);
   assert.match(html, /href="\.\/launcher\.css"/);
   assert.match(html, /src="\.\/src\/hub-ui\/main\.js"/);
-  assert.match(html, /id="mulyon-ring"/);
-  assert.match(html, /id="mulyon-arch"/);
+  assert.match(html, /class="brand-mark"/);
+  assert.match(html, /id="brownstone-left"/);
+  assert.match(html, /id="brownstone-right"/);
+  assert.match(html, /id="portal-v"/);
+  assert.match(html, /id="wordmark"/);
+  assert.match(html, />MUL-YON</);
+  assert.doesNotMatch(html, /town-to-orbit/i);
+  assert.doesNotMatch(html, /slogan|tagline/i);
   assert.match(html, /id="starfield-far"/);
   assert.match(html, /id="starfield-mid"/);
   assert.doesNotMatch(html, /id="lang-toggle"/);
@@ -146,8 +152,7 @@ test("strict English-only: zero Hebrew characters and zero forbidden patterns ac
     /\b1980\b/,
     /\b1984\b/,
     /Alpha Centauri/i,
-    /demo store/i,
-    /coming soon/i
+    /demo store/i
   ];
   for (const rel of codeFiles) {
     const content = read(rel);
