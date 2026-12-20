@@ -1,53 +1,26 @@
-export const GAMES_INDEX_VERSION = 1;
+import { isSafeRelativeHref } from "./hub-router.js";
+
+export const GAMES_INDEX_VERSION = 2;
 
 export const GAME_LAUNCH_MODES = Object.freeze(["standalone", "in-world"]);
-export const GAME_STATUSES = Object.freeze(["ready", "preview", "planned"]);
+export const GAME_STATUSES = Object.freeze(["ready", "preview"]);
 
 const GAMES = Object.freeze([
   Object.freeze({
     id: "grid-viper",
     titleHe: "גריד וייפר",
     titleEn: "Grid Viper",
-    descriptionHe: "משחק ארקייד מקורי בסגנון נחש — מהיר, נקי וממכר.",
-    descriptionEn: "An original snake-style arcade game — fast, clean, and catchy.",
+    descriptionHe: "משחק נחש קלאסי בהפעלה ישירה על המסך.",
+    descriptionEn: "Classic deterministic grid snake — launches directly in 2D.",
     status: "ready",
-    launchModes: Object.freeze(["in-world"]),
+    launchMode: "standalone",
+    launchModes: Object.freeze(["standalone"]),
     route: "#games/grid-viper",
-    worldEntryRoute: "./index.html?world=atlantic-ave",
-    tags: Object.freeze(["arcade", "reflex", "original"]),
-    supportsLocalHighScores: true,
-    highScoreCap: 10,
-    isDemo: false
-  }),
-  Object.freeze({
-    id: "harbor-runner",
-    titleHe: "רץ הנמל",
-    titleEn: "Harbor Runner",
-    descriptionHe: "ריצת מסלול קצרה לאורך המזח (בקרוב).",
-    descriptionEn: "A short lane-run along the harbor (coming soon).",
-    status: "planned",
-    launchModes: Object.freeze(["standalone"]),
-    route: "#games/harbor-runner",
+    entryTarget: "./games/grid-viper.html",
     worldEntryRoute: null,
-    tags: Object.freeze(["runner", "casual"]),
+    tags: Object.freeze(["arcade", "snake", "standalone"]),
     supportsLocalHighScores: true,
-    highScoreCap: 10,
-    isDemo: false
-  }),
-  Object.freeze({
-    id: "skyline-puzzle",
-    titleHe: "פאזל קו הרקיע",
-    titleEn: "Skyline Puzzle",
-    descriptionHe: "פאזל הרכבת שכונה רגוע (בקרוב).",
-    descriptionEn: "A calm neighborhood-assembly puzzle (coming soon).",
-    status: "planned",
-    launchModes: Object.freeze(["standalone"]),
-    route: "#games/skyline-puzzle",
-    worldEntryRoute: null,
-    tags: Object.freeze(["puzzle", "calm"]),
-    supportsLocalHighScores: false,
-    highScoreCap: 10,
-    isDemo: false
+    highScoreCap: 10
   })
 ]);
 
@@ -59,14 +32,22 @@ function normalizeText(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
+function cloneGame(game) {
+  return {
+    ...game,
+    launchModes: Array.isArray(game.launchModes) ? [...game.launchModes] : [],
+    tags: Array.isArray(game.tags) ? [...game.tags] : []
+  };
+}
+
 export function listGames() {
-  return GAMES.map((g) => ({ ...g, launchModes: [...g.launchModes], tags: [...g.tags] }));
+  return GAMES.map(cloneGame);
 }
 
 export function getGameById(id) {
   if (typeof id !== "string") return null;
   const found = GAMES.find((g) => g.id === id);
-  return found ? { ...found, launchModes: [...found.launchModes], tags: [...found.tags] } : null;
+  return found ? cloneGame(found) : null;
 }
 
 export function filterGames(games, query = {}) {
@@ -84,7 +65,7 @@ export function filterGames(games, query = {}) {
       if (!hay.includes(text)) return false;
     }
     return true;
-  }).map((g) => ({ ...g, launchModes: Array.isArray(g.launchModes) ? [...g.launchModes] : [], tags: Array.isArray(g.tags) ? [...g.tags] : [] }));
+  }).map(cloneGame);
 }
 
 export function validateGameEntry(game) {
@@ -96,6 +77,19 @@ export function validateGameEntry(game) {
   if (!GAME_STATUSES.includes(game.status)) errors.push("game.status: invalid");
   if (!Array.isArray(game.launchModes) || game.launchModes.length === 0 || game.launchModes.some((m) => !GAME_LAUNCH_MODES.includes(m))) {
     errors.push("game.launchModes: invalid");
+  }
+  if (game.launchMode !== undefined && !GAME_LAUNCH_MODES.includes(game.launchMode)) {
+    errors.push("game.launchMode: invalid");
+  }
+  if (game.launchMode === "standalone") {
+    if (typeof game.entryTarget !== "string" || !isSafeRelativeHref(game.entryTarget) || game.entryTarget.startsWith("#")) {
+      errors.push("game.entryTarget: standalone games require a safe relative page path");
+    } else if (/index\.html(\?|$|#)/.test(game.entryTarget)) {
+      errors.push("game.entryTarget: standalone games must not redirect to index.html");
+    }
+    if (game.worldEntryRoute !== null && game.worldEntryRoute !== undefined) {
+      errors.push("game.worldEntryRoute: standalone games must not link to the 3D world");
+    }
   }
   if (typeof game.supportsLocalHighScores !== "boolean") errors.push("game.supportsLocalHighScores: boolean required");
   if (!Number.isInteger(game.highScoreCap) || game.highScoreCap < 1 || game.highScoreCap > 100) errors.push("game.highScoreCap: invalid");
@@ -135,7 +129,6 @@ export function validateScoreEntry(entry) {
   if (!Number.isInteger(entry.score) || entry.score < 0 || entry.score > 1000000) errors.push("score.score: invalid");
   if (typeof entry.nickname !== "string" || !NICKNAME_PATTERN.test(entry.nickname)) errors.push("score.nickname: invalid");
   if (!Number.isInteger(entry.achievedAtMs) || entry.achievedAtMs < 0) errors.push("score.achievedAtMs: invalid");
-  // PII guard
   for (const bad of ["email", "phone", "address", "fullName", "realName"]) {
     if (bad in entry) errors.push(`score.${bad}: forbidden field`);
   }
@@ -144,7 +137,7 @@ export function validateScoreEntry(entry) {
 
 function compareScores(a, b) {
   if (b.score !== a.score) return b.score - a.score;
-  if (a.achievedAtMs !== b.achievedAtMs) return a.achievedAtMs - b.achievedAtMs; // earlier first on tie
+  if (a.achievedAtMs !== b.achievedAtMs) return a.achievedAtMs - b.achievedAtMs;
   if (a.nickname < b.nickname) return -1;
   if (a.nickname > b.nickname) return 1;
   return 0;
@@ -152,6 +145,11 @@ function compareScores(a, b) {
 
 export function createEmptyScoreBoard() {
   return Object.freeze({ version: 1, entries: Object.freeze([]) });
+}
+
+function cloneBoard(board) {
+  const base = isPlainObject(board) && Array.isArray(board.entries) ? board.entries : [];
+  return { version: 1, entries: base.map((e) => ({ ...e })) };
 }
 
 export function recordHighScore(board, entry, options = {}) {
@@ -173,7 +171,6 @@ export function recordHighScore(board, entry, options = {}) {
 
   const next = cloneBoard(board);
   next.entries.push(normalized);
-  // keep only this game's cap (plus other games untouched)
   const byGame = new Map();
   for (const e of next.entries) {
     const list = byGame.get(e.gameId) || [];
@@ -181,10 +178,9 @@ export function recordHighScore(board, entry, options = {}) {
     byGame.set(e.gameId, list);
   }
   const merged = [];
-  for (const [gid, list] of byGame.entries()) {
+  for (const [, list] of byGame.entries()) {
     list.sort(compareScores);
-    const limit = gid === normalized.gameId ? cap : cap;
-    merged.push(...list.slice(0, limit));
+    merged.push(...list.slice(0, cap));
   }
   merged.sort((a, b) => (a.gameId < b.gameId ? -1 : a.gameId > b.gameId ? 1 : compareScores(a, b)));
   next.entries = merged;
@@ -192,11 +188,6 @@ export function recordHighScore(board, entry, options = {}) {
     e.score === normalized.score && e.achievedAtMs === normalized.achievedAtMs && e.nickname === normalized.nickname
   );
   return { ok: true, error: null, rank: rank >= 0 ? rank + 1 : null, board: next };
-}
-
-function cloneBoard(board) {
-  const base = isPlainObject(board) && Array.isArray(board.entries) ? board.entries : [];
-  return { version: 1, entries: base.map((e) => ({ ...e })) };
 }
 
 export function getHighScores(board, gameId, limit = 10) {

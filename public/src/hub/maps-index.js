@@ -1,52 +1,14 @@
 import { buildWorldLaunchHref, isKnownWorldId, normalizeWorldId } from "./hub-router.js";
 
-export const MAPS_INDEX_VERSION = 1;
+export const MAPS_INDEX_VERSION = 2;
 
-export const REALM_TYPES = Object.freeze(["real-world", "era", "fiction"]);
-export const MAP_STATUSES = Object.freeze(["ready", "preview", "planned"]);
+// Maps are reserved strictly for present-day real-world maps.
+export const REALM_TYPES = Object.freeze(["real-world"]);
+export const MAP_STATUSES = Object.freeze(["ready", "preview"]);
+export const MIN_PRESENT_DAY_YEAR = 2020;
+export const MAX_PRESENT_DAY_YEAR = 2100;
 
-const WORLDS = Object.freeze([
-  Object.freeze({
-    key: "atlantic-ave",
-    worldId: "brooklyn-1984",
-    manifestWorldId: "era:1980s:nyc:brooklyn:atlantic-ave",
-    alias: "mulyon",
-    nameHe: "שדרת אטלנטיק, ברוקלין · אוקטובר 1984",
-    nameEn: "Atlantic Avenue, Brooklyn · October 1984",
-    name: "Brooklyn, October 1984",
-    realmType: "era",
-    era: "1980s",
-    city: "New York City",
-    district: "Brooklyn",
-    street: "Atlantic Avenue",
-    environment: "urban-street",
-    safeZone: true,
-    status: "ready",
-    launchWorldId: "atlantic-ave",
-    sourcePath: "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json",
-    tags: Object.freeze(["brooklyn", "atlantic-ave", "1980s", "street"])
-  }),
-  Object.freeze({
-    key: "greenpoint",
-    worldId: "greenpoint-1984",
-    manifestWorldId: "era:1980s:nyc:brooklyn:greenpoint",
-    alias: "greenpoint-1984",
-    nameHe: "שדרת גרינפוינט, ברוקלין · אוקטובר 1984",
-    nameEn: "Greenpoint Avenue, Brooklyn · October 1984",
-    name: "Greenpoint Avenue, Brooklyn · October 1984",
-    realmType: "era",
-    era: "1980s",
-    city: "New York City",
-    district: "Brooklyn",
-    street: "Greenpoint Avenue",
-    environment: "waterfront-street",
-    safeZone: true,
-    status: "ready",
-    launchWorldId: "greenpoint",
-    sourcePath: "public/worlds/era/1980s/nyc/brooklyn/greenpoint.json",
-    tags: Object.freeze(["brooklyn", "greenpoint", "1980s", "waterfront"])
-  })
-]);
+const MAPS = Object.freeze([]);
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -56,14 +18,19 @@ function normalizeText(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-export function listWorldAtlasEntries() {
-  return WORLDS.map((w) => ({ ...w, tags: [...w.tags] }));
+function cloneEntry(entry) {
+  return { ...entry, tags: Array.isArray(entry.tags) ? [...entry.tags] : [] };
 }
 
-export function getWorldAtlasEntry(key) {
+export function listWorldAtlasEntries(entries = MAPS) {
+  return (Array.isArray(entries) ? entries : MAPS).map(cloneEntry);
+}
+
+export function getWorldAtlasEntry(key, entries = MAPS) {
   if (typeof key !== "string") return null;
-  const found = WORLDS.find((w) => w.key === key || w.launchWorldId === key || w.worldId === key);
-  return found ? { ...found, tags: [...found.tags] } : null;
+  const list = Array.isArray(entries) ? entries : MAPS;
+  const found = list.find((w) => w && (w.key === key || w.launchWorldId === key || w.worldId === key));
+  return found ? cloneEntry(found) : null;
 }
 
 export function validateAtlasEntry(entry) {
@@ -71,20 +38,24 @@ export function validateAtlasEntry(entry) {
   if (!isPlainObject(entry)) return ["entry: expected plain object"];
   if (typeof entry.key !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(entry.key)) errors.push("entry.key: invalid");
   if (typeof entry.worldId !== "string" || !entry.worldId) errors.push("entry.worldId: required");
-  if (!REALM_TYPES.includes(entry.realmType)) errors.push("entry.realmType: invalid");
+  if (entry.realmType !== "real-world") errors.push("entry.realmType: only real-world present-day maps are allowed");
+  if (entry.period !== "present-day") errors.push("entry.period: must be present-day");
+  if (entry.era !== undefined && entry.era !== "present-day") errors.push("entry.era: historical eras are not allowed in Maps");
+  if (entry.year !== undefined) {
+    if (!Number.isInteger(entry.year) || entry.year < MIN_PRESENT_DAY_YEAR || entry.year > MAX_PRESENT_DAY_YEAR) {
+      errors.push(`entry.year: must be an integer between ${MIN_PRESENT_DAY_YEAR} and ${MAX_PRESENT_DAY_YEAR}`);
+    }
+  }
   if (!MAP_STATUSES.includes(entry.status)) errors.push("entry.status: invalid");
   if (typeof entry.environment !== "string" || !entry.environment) errors.push("entry.environment: required");
   if (typeof entry.safeZone !== "boolean") errors.push("entry.safeZone: boolean required");
-  if (typeof entry.launchWorldId !== "string" || !isKnownWorldId(entry.launchWorldId)) {
-    errors.push("entry.launchWorldId: must be a known safe world id");
-  }
-  if (typeof entry.sourcePath !== "string" || !entry.sourcePath.startsWith("public/worlds/")) {
-    errors.push("entry.sourcePath: must be under public/worlds/");
+  if (typeof entry.sourcePath !== "string" || !entry.sourcePath.startsWith("public/worlds/real-world/")) {
+    errors.push("entry.sourcePath: must be under public/worlds/real-world/");
   }
   return errors;
 }
 
-export function validateMapsIndex(entries = WORLDS) {
+export function validateMapsIndex(entries = MAPS) {
   const errors = [];
   if (!Array.isArray(entries)) return ["atlas: expected array"];
   const seenKeys = new Set();
@@ -102,7 +73,7 @@ export function validateMapsIndex(entries = WORLDS) {
   return errors;
 }
 
-export function filterWorldAtlas(entries, query = {}) {
+export function filterWorldAtlas(entries = MAPS, query = {}) {
   const list = Array.isArray(entries) ? entries : listWorldAtlasEntries();
   const realm = typeof query.realm === "string" ? query.realm : "all";
   const environment = typeof query.environment === "string" ? query.environment : "all";
@@ -111,33 +82,33 @@ export function filterWorldAtlas(entries, query = {}) {
   const text = normalizeText(query.text);
   return list.filter((e) => {
     if (!isPlainObject(e)) return false;
+    if (e.realmType !== "real-world") return false;
     if (realm !== "all" && e.realmType !== realm) return false;
     if (environment !== "all" && e.environment !== environment) return false;
     if (status !== "all" && e.status !== status) return false;
     if (safeZoneOnly && e.safeZone !== true) return false;
     if (text) {
-      const hay = [e.key, e.worldId, e.nameHe, e.nameEn, e.name, e.city, e.district, e.street, e.era, e.realmType, e.environment, ...(Array.isArray(e.tags) ? e.tags : [])]
+      const hay = [e.key, e.worldId, e.nameHe, e.nameEn, e.name, e.city, e.district, e.street, e.realmType, e.environment, ...(Array.isArray(e.tags) ? e.tags : [])]
         .map(normalizeText).join(" ");
       if (!hay.includes(text)) return false;
     }
     return true;
-  }).map((e) => ({ ...e, tags: Array.isArray(e.tags) ? [...e.tags] : [] }));
+  }).map(cloneEntry);
 }
 
-export function buildAtlasLaunchHref(entryKeyOrWorldId, base = "./index.html") {
-  const entry = getWorldAtlasEntry(entryKeyOrWorldId);
-  if (entry) return buildWorldLaunchHref(entry.launchWorldId, { base });
-  // allow direct known id
+export function buildAtlasLaunchHref(entryKeyOrWorldId, base = "./index.html", entries = MAPS) {
+  const entry = getWorldAtlasEntry(entryKeyOrWorldId, entries);
+  if (entry && entry.launchWorldId) return buildWorldLaunchHref(entry.launchWorldId, { base });
   const normalized = normalizeWorldId(entryKeyOrWorldId);
   if (normalized && isKnownWorldId(normalized)) return buildWorldLaunchHref(normalized, { base });
   return { ok: false, error: "unknown-world", href: "./index.html" };
 }
 
-export function groupAtlasByRealm(entries = WORLDS) {
-  const out = { "real-world": [], era: [], fiction: [] };
+export function groupAtlasByRealm(entries = MAPS) {
+  const out = { "real-world": [] };
   for (const entry of Array.isArray(entries) ? entries : []) {
-    if (isPlainObject(entry) && REALM_TYPES.includes(entry.realmType)) {
-      out[entry.realmType].push({ ...entry, tags: Array.isArray(entry.tags) ? [...entry.tags] : [] });
+    if (isPlainObject(entry) && entry.realmType === "real-world") {
+      out["real-world"].push(cloneEntry(entry));
     }
   }
   return out;
@@ -161,30 +132,26 @@ function cloneLists(state) {
   };
 }
 
-function isAllowedWorldKey(key) {
-  return getWorldAtlasEntry(key) !== null;
-}
-
-export function recordRecentWorld(state, worldKey) {
+export function recordRecentWorld(state, worldKey, entries = MAPS) {
   const next = cloneLists(state);
-  if (!isAllowedWorldKey(worldKey)) return { ok: false, error: "unknown-world", state: next };
-  const key = getWorldAtlasEntry(worldKey).key;
-  next.recent = [key, ...next.recent.filter((x) => x !== key)].slice(0, MAX_RECENT_WORLDS);
+  const found = getWorldAtlasEntry(worldKey, entries);
+  if (!found) return { ok: false, error: "unknown-world", state: next };
+  next.recent = [found.key, ...next.recent.filter((x) => x !== found.key)].slice(0, MAX_RECENT_WORLDS);
   return { ok: true, error: null, state: next };
 }
 
-export function toggleWorldBookmark(state, worldKey) {
+export function toggleWorldBookmark(state, worldKey, entries = MAPS) {
   const next = cloneLists(state);
-  if (!isAllowedWorldKey(worldKey)) return { ok: false, error: "unknown-world", state: next };
-  const key = getWorldAtlasEntry(worldKey).key;
-  const idx = next.bookmarks.indexOf(key);
+  const found = getWorldAtlasEntry(worldKey, entries);
+  if (!found) return { ok: false, error: "unknown-world", state: next };
+  const idx = next.bookmarks.indexOf(found.key);
   let active;
   if (idx >= 0) {
     next.bookmarks.splice(idx, 1);
     active = false;
   } else {
     if (next.bookmarks.length >= MAX_BOOKMARKED_WORLDS) return { ok: false, error: "bookmark-limit", state: next };
-    next.bookmarks.push(key);
+    next.bookmarks.push(found.key);
     next.bookmarks.sort();
     active = true;
   }
@@ -195,14 +162,14 @@ export function serializeWorldLists(state) {
   return JSON.stringify(cloneLists(state));
 }
 
-export function parseWorldLists(raw) {
+export function parseWorldLists(raw, entries = MAPS) {
   if (typeof raw !== "string" || !raw.trim()) return cloneLists(createEmptyWorldLists());
   try {
     const data = JSON.parse(raw);
     const next = cloneLists(data);
-    next.recent = next.recent.filter((k) => isAllowedWorldKey(k)).map((k) => getWorldAtlasEntry(k).key);
+    next.recent = next.recent.map((k) => getWorldAtlasEntry(k, entries)).filter(Boolean).map((e) => e.key);
     next.recent = [...new Set(next.recent)].slice(0, MAX_RECENT_WORLDS);
-    next.bookmarks = next.bookmarks.filter((k) => isAllowedWorldKey(k)).map((k) => getWorldAtlasEntry(k).key);
+    next.bookmarks = next.bookmarks.map((k) => getWorldAtlasEntry(k, entries)).filter(Boolean).map((e) => e.key);
     next.bookmarks = [...new Set(next.bookmarks)].slice(0, MAX_BOOKMARKED_WORLDS).sort();
     return next;
   } catch {

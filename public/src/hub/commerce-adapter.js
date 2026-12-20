@@ -1,7 +1,7 @@
-import { listDemoProducts, getProductById, SHOPS_CURRENCY } from "./shops-catalog.js";
+import { listShopProducts, getProductById, SHOPS_CURRENCY } from "./shops-catalog.js";
 
 export const COMMERCE_ADAPTER_VERSION = 1;
-export const COMMERCE_PROVIDER_DEMO = "demo";
+export const COMMERCE_PROVIDER_DEFAULT = "unconfigured";
 
 const FORBIDDEN_FIELDS = new Set([
   "creditCard", "cardNumber", "cvv", "cvc", "pan", "expiry", "expiration",
@@ -48,8 +48,9 @@ function makeId(prefix, counter) {
   return `${prefix}-${String(counter).padStart(6, "0")}`;
 }
 
-export function createDemoCommerceAdapter(options = {}) {
-  const provider = COMMERCE_PROVIDER_DEMO;
+export function createCommerceAdapter(options = {}) {
+  const provider = typeof options.provider === "string" && options.provider ? options.provider : COMMERCE_PROVIDER_DEFAULT;
+  const products = listShopProducts(Array.isArray(options.products) ? options.products : []);
   const clockStart = Number.isInteger(options.nowMs) && options.nowMs >= 0 ? options.nowMs : 1700000000000;
   let nowMs = clockStart;
   let orderCounter = 0;
@@ -58,7 +59,6 @@ export function createDemoCommerceAdapter(options = {}) {
   const refunds = new Map();
 
   function now() {
-    // deterministic: advance by 1ms per call when no external clock injected per-call
     const value = nowMs;
     nowMs += 1;
     return value;
@@ -69,14 +69,14 @@ export function createDemoCommerceAdapter(options = {}) {
   }
 
   function listProducts() {
-    return { ok: true, provider, products: listDemoProducts() };
+    return { ok: true, provider, products: listShopProducts(products) };
   }
 
   function getInventory(productId) {
     if (typeof productId !== "string" || !productId) {
       return { ok: false, error: "invalid-product-id" };
     }
-    const product = getProductById(productId);
+    const product = getProductById(productId, products);
     if (!product) return { ok: false, error: "unknown-product" };
     return {
       ok: true,
@@ -84,8 +84,7 @@ export function createDemoCommerceAdapter(options = {}) {
       inventory: {
         productId: product.id,
         available: product.available === true,
-        stock: product.available === true ? 999 : 0,
-        isDemo: true
+        stock: product.available === true ? 999 : 0
       }
     };
   }
@@ -106,7 +105,7 @@ export function createDemoCommerceAdapter(options = {}) {
       const { productId, quantity } = item;
       if (typeof productId !== "string") return { ok: false, error: "invalid-product-id" };
       if (!isSafeQuantity(quantity)) return { ok: false, error: "invalid-quantity" };
-      const product = getProductById(productId);
+      const product = getProductById(productId, products);
       if (!product) return { ok: false, error: "unknown-product" };
       if (product.available !== true) return { ok: false, error: "product-unavailable" };
       if (!isSafeMinorUnits(product.priceMinor)) return { ok: false, error: "invalid-price" };
@@ -119,16 +118,15 @@ export function createDemoCommerceAdapter(options = {}) {
       normalized.push({ productId, quantity, unitPriceMinor: product.priceMinor, lineTotalMinor: lineTotal });
     }
     orderCounter += 1;
-    const orderId = makeId("demo-order", orderCounter);
+    const orderId = makeId("order-intent", orderCounter);
     const createdAtMs = resolveNow(input.nowMs);
     const order = {
       orderId,
       provider,
-      status: "pending-demo",
+      status: "pending",
       currency: SHOPS_CURRENCY,
       totalMinor,
       items: normalized,
-      isDemo: true,
       createdAtMs
     };
     orders.set(orderId, order);
@@ -154,14 +152,13 @@ export function createDemoCommerceAdapter(options = {}) {
     if (!isSafeMinorUnits(amountMinor) || amountMinor < 1) return { ok: false, error: "invalid-amount" };
     if (amountMinor > order.totalMinor) return { ok: false, error: "refund-exceeds-total" };
     refundCounter += 1;
-    const refundId = makeId("demo-refund", refundCounter);
+    const refundId = makeId("refund", refundCounter);
     const refund = {
       refundId,
       orderId,
       amountMinor,
       currency: SHOPS_CURRENCY,
-      status: "demo-refunded",
-      isDemo: true,
+      status: "refunded",
       createdAtMs: resolveNow(input.nowMs)
     };
     refunds.set(refundId, refund);
@@ -179,14 +176,16 @@ export function createDemoCommerceAdapter(options = {}) {
   });
 }
 
+export const createDemoCommerceAdapter = createCommerceAdapter;
+
 export function getCommerceAdapterContract() {
   return Object.freeze({
     version: COMMERCE_ADAPTER_VERSION,
     methods: Object.freeze(["listProducts", "getInventory", "createCheckoutIntent", "verifyOrderStatus", "refundOrder"]),
     notes: Object.freeze([
-      "Demo adapter only. No real charges.",
+      "Provider-agnostic commerce contract; no live merchant backend is configured yet.",
       "Server-side payment provider credentials must never be stored in static client files.",
-      "PII/payment-card fields are rejected."
+      "PII and payment-card fields are rejected."
     ])
   });
 }

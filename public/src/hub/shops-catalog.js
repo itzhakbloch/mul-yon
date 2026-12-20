@@ -1,89 +1,17 @@
-export const SHOPS_CATALOG_VERSION = 1;
+export const SHOPS_CATALOG_VERSION = 2;
 export const SHOPS_CURRENCY = "ILS";
 export const SHOPS_MAX_QUANTITY = 99;
 export const SHOPS_MAX_CART_ITEMS = 50;
 
 export const SHOP_CATEGORIES = Object.freeze(["all", "apparel", "art", "souvenirs", "digital"]);
 
-const DEMO_PRODUCTS = Object.freeze([
-  Object.freeze({
-    id: "my-cap-classic",
-    titleHe: "כובע מול-יון קלאסי",
-    titleEn: "Mul-Yon Classic Cap",
-    category: "apparel",
-    priceMinor: 6900,
-    currency: SHOPS_CURRENCY,
-    available: true,
-    isDemo: true,
-    tags: Object.freeze(["hat", "classic"]),
-    imageKey: "cap"
-  }),
-  Object.freeze({
-    id: "my-tee-brooklyn",
-    titleHe: "חולצת ברוקלין 1980s",
-    titleEn: "Brooklyn 1980s Tee",
-    category: "apparel",
-    priceMinor: 8900,
-    currency: SHOPS_CURRENCY,
-    available: true,
-    isDemo: true,
-    tags: Object.freeze(["shirt", "brooklyn"]),
-    imageKey: "tee"
-  }),
-  Object.freeze({
-    id: "my-poster-atlantic",
-    titleHe: "פוסטר אטלנטיק אווניו",
-    titleEn: "Atlantic Avenue Poster",
-    category: "art",
-    priceMinor: 3500,
-    currency: SHOPS_CURRENCY,
-    available: true,
-    isDemo: true,
-    tags: Object.freeze(["poster", "atlantic-ave"]),
-    imageKey: "poster"
-  }),
-  Object.freeze({
-    id: "my-sticker-pack",
-    titleHe: "חבילת מדבקות שכונה",
-    titleEn: "Neighborhood Sticker Pack",
-    category: "souvenirs",
-    priceMinor: 1200,
-    currency: SHOPS_CURRENCY,
-    available: true,
-    isDemo: true,
-    tags: Object.freeze(["stickers"]),
-    imageKey: "stickers"
-  }),
-  Object.freeze({
-    id: "my-map-print-greenpoint",
-    titleHe: "הדפס מפת גרינפוינט",
-    titleEn: "Greenpoint Map Print",
-    category: "art",
-    priceMinor: 4200,
-    currency: SHOPS_CURRENCY,
-    available: true,
-    isDemo: true,
-    tags: Object.freeze(["map", "greenpoint"]),
-    imageKey: "map"
-  }),
-  Object.freeze({
-    id: "my-digital-postcard",
-    titleHe: "גלויה דיגיטלית (דמו)",
-    titleEn: "Digital Postcard (Demo)",
-    category: "digital",
-    priceMinor: 0,
-    currency: SHOPS_CURRENCY,
-    available: true,
-    isDemo: true,
-    tags: Object.freeze(["digital", "postcard"]),
-    imageKey: "postcard"
-  })
-]);
+// No shops or products are seeded yet. Merchants will populate this through a future backend boundary.
+const DEFAULT_PRODUCTS = Object.freeze([]);
 
 const FORBIDDEN_PRODUCT_FIELDS = new Set([
   "creditCard", "cardNumber", "cvv", "cvc", "pan", "expiry", "expiration",
   "ssn", "socialSecurity", "password", "secret", "email", "phone", "address",
-  "fullName", "realName", "birthDate", "dob"
+  "fullName", "realName", "birthDate", "dob", "bankAccount", "iban", "swift"
 ]);
 
 function isPlainObject(value) {
@@ -102,14 +30,23 @@ function normalizeText(value) {
   return typeof value === "string" ? value.trim().toLowerCase() : "";
 }
 
-export function listDemoProducts() {
-  return DEMO_PRODUCTS.map((p) => ({ ...p, tags: [...p.tags] }));
+function cloneProduct(product) {
+  return { ...product, tags: Array.isArray(product.tags) ? [...product.tags] : [] };
 }
 
-export function getProductById(productId) {
+export function listShopProducts(products = DEFAULT_PRODUCTS) {
+  return (Array.isArray(products) ? products : DEFAULT_PRODUCTS).map(cloneProduct);
+}
+
+export function listDemoProducts(products = DEFAULT_PRODUCTS) {
+  return listShopProducts(products);
+}
+
+export function getProductById(productId, products = DEFAULT_PRODUCTS) {
   if (typeof productId !== "string") return null;
-  const found = DEMO_PRODUCTS.find((p) => p.id === productId);
-  return found ? { ...found, tags: [...found.tags] } : null;
+  const list = Array.isArray(products) ? products : DEFAULT_PRODUCTS;
+  const found = list.find((p) => p && p.id === productId);
+  return found ? cloneProduct(found) : null;
 }
 
 export function validateProduct(product) {
@@ -127,11 +64,10 @@ export function validateProduct(product) {
   if (!isSafeMinorUnits(product.priceMinor)) errors.push("product.priceMinor: must be safe integer minor units");
   if (product.currency !== SHOPS_CURRENCY) errors.push("product.currency: unsupported");
   if (typeof product.available !== "boolean") errors.push("product.available: boolean required");
-  if (product.isDemo !== true) errors.push("product.isDemo: demo catalog must be explicitly flagged");
   return errors;
 }
 
-export function validateCatalog(products = DEMO_PRODUCTS) {
+export function validateCatalog(products = DEFAULT_PRODUCTS) {
   const errors = [];
   if (!Array.isArray(products)) return ["catalog: expected array"];
   const seen = new Set();
@@ -146,8 +82,8 @@ export function validateCatalog(products = DEMO_PRODUCTS) {
   return errors;
 }
 
-export function filterProducts(products, query = {}) {
-  const list = Array.isArray(products) ? products : listDemoProducts();
+export function filterProducts(products = DEFAULT_PRODUCTS, query = {}) {
+  const list = Array.isArray(products) ? products : listShopProducts();
   const q = normalizeText(query.text);
   const category = typeof query.category === "string" ? query.category : "all";
   const availableOnly = query.availableOnly === true;
@@ -168,7 +104,7 @@ export function filterProducts(products, query = {}) {
       if (!hay.includes(q)) return false;
     }
     return true;
-  }).map((p) => ({ ...p, tags: Array.isArray(p.tags) ? [...p.tags] : [] }));
+  }).map(cloneProduct);
 }
 
 export function createEmptyCart() {
@@ -190,22 +126,22 @@ export function getCartItemCount(cart) {
   return total;
 }
 
-export function getCartTotalMinor(cart, products = DEMO_PRODUCTS) {
+export function getCartTotalMinor(cart, products = DEFAULT_PRODUCTS) {
   const base = isPlainObject(cart) && Array.isArray(cart.items) ? cart.items : [];
+  const catalog = Array.isArray(products) ? products : [];
   let total = 0;
   for (const item of base) {
     if (!isPlainObject(item)) continue;
-    const product = (Array.isArray(products) ? products : []).find((p) => p && p.id === item.productId);
+    const product = catalog.find((p) => p && p.id === item.productId);
     if (!product || !isSafeMinorUnits(product.priceMinor) || !isSafeQuantity(item.quantity)) continue;
-    // integer minor-units math only
     total += product.priceMinor * item.quantity;
     if (!Number.isSafeInteger(total) || total > 100000000) return 100000000;
   }
   return total;
 }
 
-export function addToCart(cart, productId, quantity = 1) {
-  if (typeof productId !== "string" || !getProductById(productId)) {
+export function addToCart(cart, productId, quantity = 1, products = DEFAULT_PRODUCTS) {
+  if (typeof productId !== "string" || !getProductById(productId, products)) {
     return { ok: false, error: "unknown-product", cart: cloneCart(cart) };
   }
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > SHOPS_MAX_QUANTITY) {
@@ -252,8 +188,8 @@ export function createEmptyWishlist() {
   return Object.freeze({ version: 1, productIds: Object.freeze([]) });
 }
 
-export function toggleWishlist(wishlist, productId) {
-  if (typeof productId !== "string" || !getProductById(productId)) {
+export function toggleWishlist(wishlist, productId, products = DEFAULT_PRODUCTS) {
+  if (typeof productId !== "string" || !getProductById(productId, products)) {
     const base = isPlainObject(wishlist) && Array.isArray(wishlist.productIds) ? wishlist.productIds : [];
     return { ok: false, error: "unknown-product", wishlist: { version: 1, productIds: [...base] } };
   }
@@ -269,17 +205,16 @@ export function serializeCart(cart) {
   return JSON.stringify(cloneCart(cart));
 }
 
-export function parseCart(raw) {
+export function parseCart(raw, products = DEFAULT_PRODUCTS) {
   if (typeof raw !== "string" || !raw.trim()) return cloneCart(createEmptyCart());
   try {
     const data = JSON.parse(raw);
     if (!isPlainObject(data) || !Array.isArray(data.items)) return cloneCart(createEmptyCart());
-    const next = createEmptyCart();
     const cart = { version: 1, currency: SHOPS_CURRENCY, items: [] };
     for (const item of data.items) {
       if (!isPlainObject(item) || typeof item.productId !== "string") continue;
       if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > SHOPS_MAX_QUANTITY) continue;
-      if (!getProductById(item.productId)) continue;
+      if (!getProductById(item.productId, products)) continue;
       if (cart.items.find((x) => x.productId === item.productId)) continue;
       cart.items.push({ productId: item.productId, quantity: item.quantity });
       if (cart.items.length >= SHOPS_MAX_CART_ITEMS) break;
