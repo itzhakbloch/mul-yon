@@ -1,0 +1,115 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Neon Alley — Mul Yon Arcade</title>
+  <meta name="description" content="Neon Alley: an original deterministic maze-chase courier run. Guide the rover, collect relay nodes, avoid patrol bots.">
+  <link rel="stylesheet" href="./neon-alley.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <a class="back-link" href="../launcher.html#games" aria-label="Back to games launcher">← Games</a>
+      <div class="brand" aria-label="Neon Alley">
+        <span class="brand-mark" aria-hidden="true">◇</span>
+        <span class="brand-name">NEON<span class="brand-accent">ALLEY</span></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="mute-toggle" class="ghost-btn" type="button" aria-pressed="false" aria-label="Mute sound">Sound: On</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="game-panel" aria-label="Neon Alley game">
+        <div class="hud" aria-label="Game status">
+          <div class="hud-item">
+            <span class="hud-label">Score</span>
+            <strong id="hud-score" class="hud-value">0</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Lives</span>
+            <strong id="hud-lives" class="hud-value">3</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Relays</span>
+            <strong id="hud-relays" class="hud-value">0</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Mode</span>
+            <strong id="hud-mode" class="hud-value">Ready</strong>
+          </div>
+        </div>
+
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="game-canvas" width="608" height="416" aria-label="Neon Alley maze. Courier rover collects relay nodes while avoiding patrol bots." role="img"></canvas>
+          <div id="overlay" class="overlay" aria-live="polite">
+            <p id="overlay-title" class="overlay-title">NEON ALLEY</p>
+            <p id="overlay-sub" class="overlay-sub">Guide the courier rover. Collect every relay node. Avoid patrol bots.</p>
+            <button id="play-btn" class="primary-btn" type="button">Start Run</button>
+          </div>
+        </div>
+
+        <p id="status-line" class="status-line" aria-live="polite">Press Start Run or Arrow/WASD to begin.</p>
+
+        <div class="touch-controls" id="touch-controls" aria-label="Touch controls">
+          <div class="touch-row">
+            <button class="touch-btn" type="button" data-dir="up" aria-label="Move up">▲</button>
+          </div>
+          <div class="touch-row">
+            <button class="touch-btn" type="button" data-dir="left" aria-label="Move left">◀</button>
+            <button class="touch-btn touch-btn-center" type="button" data-action="pause" aria-label="Pause or resume">⏯</button>
+            <button class="touch-btn" type="button" data-dir="right" aria-label="Move right">▶</button>
+          </div>
+          <div class="touch-row">
+            <button class="touch-btn" type="button" data-dir="down" aria-label="Move down">▼</button>
+          </div>
+        </div>
+
+        <div class="controls-hint">
+          <span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> / <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+          <span><kbd>P</kbd> / <kbd>Space</kbd> pause</span>
+          <span><kbd>R</kbd> restart</span>
+        </div>
+      </section>
+
+      <aside class="side-panel" aria-label="Run info and scores">
+        <div class="card">
+          <h2 class="card-title">How to run</h2>
+          <ul class="how-list">
+            <li><span class="swatch swatch-player" aria-hidden="true"></span>Courier rover — you.</li>
+            <li><span class="swatch swatch-node" aria-hidden="true"></span>Relay nodes — collect all to win.</li>
+            <li><span class="swatch swatch-beacon" aria-hidden="true"></span>Overcharge beacon — briefly scramble patrols.</li>
+            <li><span class="swatch swatch-bot" aria-hidden="true"></span>Patrol bots — avoid, or intercept while overcharged.</li>
+          </ul>
+          <p class="card-note">Original Neon Alley theme. No external assets. Deterministic fixed-step simulation.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Local scores</h2>
+            <button id="clear-scores" class="ghost-btn ghost-btn-small" type="button">Clear</button>
+          </div>
+          <form id="score-form" class="score-form">
+            <label class="score-label" for="score-tag">Tag (3 chars)</label>
+            <div class="score-row">
+              <input id="score-tag" class="score-input" name="tag" type="text" maxlength="3" autocomplete="off" spellcheck="false" placeholder="AAA" inputmode="text">
+              <button id="save-score" class="ghost-btn" type="submit">Save</button>
+            </div>
+          </form>
+          <ol id="score-list" class="score-list" aria-label="Top local scores"></ol>
+          <p id="score-empty" class="score-empty">No runs saved yet.</p>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>Neon Alley — original Mul Yon arcade prototype</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <span>Deterministic · Local-only scores · No PII</span>
+    </footer>
+  </div>
+  <script type="module" src="./neon-alley-main.js"></script>
+</body>
+</html>

@@ -1,7 +1,9 @@
 ﻿// Deterministic Neon Alley maze-chase state machine.
 // Pure and platform-neutral: no DOM, canvas, timers, storage, network, or
 // randomness beyond the seeded PRNG state carried inside the game state.
-// Original, non-trademarked theme/name: "Neon Alley" (lantern runner in neon corridors).
+// Original, non-trademarked theme/name: "Neon Alley" (courier rover in neon alleys).
+// Player = courier rover/chevron drone; pursuers = patrol bots; collectibles = relay
+// nodes / overcharge beacons. No trademarked maze-chase trade dress.
 
 export const ARCADE_MAZE_VERSION = 1;
 export const MAZE_STATUSES = Object.freeze(["ready", "running", "paused", "won", "lost", "exited"]);
@@ -60,6 +62,33 @@ export const DEFAULT_MAZE_BOT_SPAWNS = Object.freeze([
   Object.freeze({ id: "amber", x: 6, y: 5, direction: "left", homeX: 6, homeY: 5 }),
   Object.freeze({ id: "cobalt", x: 7, y: 5, direction: "up", homeX: 7, homeY: 5 }),
   Object.freeze({ id: "rose", x: 8, y: 5, direction: "right", homeX: 8, homeY: 5 })
+]);
+
+// Original standalone "Neon Alley" layout (19x13). Different proportions and
+// corridor structure from the 1980 arcade board: no central ghost-house box,
+// no side wrap tunnel, no double-line blue walls, asymmetrical-feeling patrol
+// routes around open courtyard blocks.
+export const NEON_ALLEY_LAYOUT = Object.freeze([
+  "###################",
+  "#o....#.....#....o#",
+  "#.###.#.###.#.###.#",
+  "#.#.............#.#",
+  "#.#.##.##.##.##.#.#",
+  "#......#...#......#",
+  "#.####...#...####.#",
+  "#......#...#......#",
+  "#.#.##.##.##.##.#.#",
+  "#.#.............#.#",
+  "#.###.#.###.#.###.#",
+  "#o....#.....#....o#",
+  "###################"
+]);
+
+export const NEON_ALLEY_PLAYER_SPAWN = Object.freeze({ x: 9, y: 9, direction: "left" });
+export const NEON_ALLEY_BOT_SPAWNS = Object.freeze([
+  Object.freeze({ id: "amber", x: 2, y: 1, direction: "right", homeX: 2, homeY: 1 }),
+  Object.freeze({ id: "cobalt", x: 16, y: 1, direction: "left", homeX: 16, homeY: 1 }),
+  Object.freeze({ id: "rose", x: 9, y: 5, direction: "up", homeX: 9, homeY: 5 })
 ]);
 
 const CREATE_OPTION_KEYS = new Set([
