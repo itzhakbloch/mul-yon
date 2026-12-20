@@ -10,7 +10,7 @@ Verified on disk:
 - `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
 - `public/vendor/cannon-es/` — `cannon-es` **`0.20.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/cannon-es/VERSION_META.json`.
 - No third-party fonts, image textures, 3D models, or audio assets are bundled yet; browser rendering still uses procedural WebGL 1 meshes/textures (`public/src/world-renderer.js`) and inline first-party SVGs (`public/index.html`).
-- `public/assets/PROVENANCE.json` is the machine-checked ledger for future `CC0-1.0` glTF 2.0 / PBR assets; it currently ships with an empty `assets` array.
+- `public/assets/PROVENANCE.json` is the machine-checked ledger for future `CC0-1.0` glTF 2.0 / PBR assets; it currently ships with an empty `assets` array and tracked `models/`, `textures/`, and `hdri/` placeholder directories.
 - *(CI tooling note only: `.github/workflows/main.yml` invokes standard GitHub-maintained deployment actions `actions/checkout@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` during GitHub Pages builds; none are bundled into runtime application code.)*
 
 ## Approved Permissive License Policy
@@ -42,7 +42,7 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 
 | Name | Type (`code`/`engine`/`font`/`texture`/`model`/`audio`) | Target Path | Version / License Status | Notice / Attribution Requirement | Commercial-Use Safe? |
 | --- | --- | --- | --- | --- | --- |
-| `CC0 glTF 2.0 & PBR Assets` | `model` / `texture` / `hdri` | `public/assets/` | **PLANNED** — tracked in `public/assets/PROVENANCE.json` (`CC0-1.0`) | Record `id`, `path`, `source`, `author`, `license`, `url`, `verifiedDate` for every asset in `public/assets/PROVENANCE.json`; paths stay relative to `public/assets/` | Pending Stage 2 asset verification |
+| `CC0 glTF 2.0 & PBR Assets` | `model` / `texture` / `hdri` | `public/assets/` | **PLANNED** — tracked in `public/assets/PROVENANCE.json` (`CC0-1.0`) | Record `id`, `kind`, `path`, `source`, `author`, `license`, `url`, `verifiedDate`, `sha256` for every asset in `public/assets/PROVENANCE.json`; paths stay relative to `public/assets/` and each `kind` (`model`, `texture`, `hdri`) must match its directory | Pending Stage 2 asset verification |
 
 ## Preservation & Attribution Rules
 

@@ -52,19 +52,26 @@ Every file placed under `public/assets/` must have an entry validating:
 
 ```json
 {
-  "version": 1,
+  "schemaVersion": 1,
+  "allowedLicenses": ["CC0-1.0", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"],
+  "forbiddenLicenses": ["GPL", "AGPL", "LGPL", "CC-BY-NC", "editorial-only", "unlicensed"],
   "assets": [
     {
+      "id": "<kebab-case-id>",
+      "kind": "model",
       "path": "models/<name>.glb",
       "source": "<repository or creator site name>",
       "author": "<public creator name>",
       "license": "CC0-1.0",
       "url": "https://<verified-source-page>",
-      "verifiedDate": "YYYY-MM-DD"
+      "verifiedDate": "YYYY-MM-DD",
+      "sha256": "<64 lowercase hex characters>"
     }
   ]
 }
 ```
+
+`kind` selects the directory and extension: `model` → `models/` (`.glb`, `.gltf`), `texture` → `textures/` (`.png`, `.jpg`, `.jpeg`, `.webp`, `.ktx2`), and `hdri` → `hdri/` (`.hdr`, `.exr`). Copyleft and non-commercial license families (`GPL`, `AGPL`, `LGPL`, `CC-BY-NC`) are rejected even when written as a more specific SPDX identifier.
 
 ### Subpath-Safe Module Loading
 
