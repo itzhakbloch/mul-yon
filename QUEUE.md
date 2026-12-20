@@ -1,6 +1,6 @@
-# Mul-Yon Main Queue — Stage 2A Active
+# Mul-Yon Main Queue — Stage 2B Active (Stage 2A Merged)
 
-> **Active Next Action:** Execute **Stage 2A** in [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) — vendor `Three.js` + `cannon-es` locally under `public/vendor/` (logging exact versions and verbatim `LICENSE` files in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md)) and build realistic side-by-side vertical slices for `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit` before upgrading Brooklyn (Stage 2B).
+> **Active Next Action:** Execute **Stage 2B** in [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 — upgrade Brooklyn (`atlantic-ave`, `greenpoint`) with PBR materials, `CC0` glTF 2.0 props tracked in [`public/assets/PROVENANCE.json`](./public/assets/PROVENANCE.json), HDR/PMREM lighting, and `cannon-es` physics, resolving the remaining `ARCHITECTURE.md` §7 seams. **Stage 2A is merged on `master`** (`34e3324`; vendor/hygiene `8e87948`): locally vendored `Three.js 0.187.0` + `cannon-es 0.20.0` (`MIT`, verbatim notices in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md)) and the `harbor-reef-dive` / `solar-orbit` vertical slices, with human browser verification of those slices still pending.
 >
 > **Hard Freeze:** Zero new speculative pure-logic phases, zero new schemas, and zero new pillars until live 3D visual upgrades pass human browser verification. The `education`, `home-editor`, and `moderation` pillars are **FROZEN (bugfix-only)**. The unwired frozen physics lab was removed in Stage 1 (recoverable at Git tag `backup/pre-threejs-cleanup` → `85cab62`).
 >
@@ -13,8 +13,8 @@
 | Stage | Status | Scope | Reference |
 | --- | --- | --- | --- |
 | **Stage 1** | `DONE` | Vision/credit (`CONTRIBUTORS.md`), legal drafts (`CLA.md`, `COMMERCIAL.md`, `CONTRIBUTING.md`, PR template, `THIRD_PARTY_LICENSES.md`), permissive-vendoring policy, remove frozen physics lab (`backup/pre-threejs-cleanup`), write migration plan | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) |
-| **Stage 2A** | `NEXT` | Vendor `Three.js` + `cannon-es` locally under `public/vendor/`, add `public/src/three/` adapter, build realistic `harbor-reef-dive` & `solar-orbit` vertical slices side-by-side, verify `renderer.info` disposal & CDP `glError === 0` | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §2–§4 |
-| **Stage 2B** | `QUEUED` | Upgrade Brooklyn (`atlantic-ave`, `greenpoint`) with PBR materials, `CC0` glTF 2.0 props, HDR/PMREM lighting, `cannon-es` physics, and fix the 3 `ARCHITECTURE.md` §7 seams | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 |
+| **Stage 2A** | `DONE (merged)` | Vendored `Three.js 0.187.0` + `cannon-es 0.20.0` locally (`MIT`, verbatim notices), added `public/assets/PROVENANCE.json`, added `public/src/three/` adapters (`three-engine`, `ocean-scene-adapter`, `space-scene-adapter`, `procedural-pbr`, `portal-normalizer`, `disposal`), and shipped realistic `harbor-reef-dive` & `solar-orbit` vertical slices; merged on `master` at `34e3324` / `8e87948`, selective gate unlocks only those 2 worlds (9 expansion worlds stay gated) | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §2–§4 |
+| **Stage 2B** | `NEXT` | Upgrade Brooklyn (`atlantic-ave`, `greenpoint`) with PBR materials, `CC0` glTF 2.0 props via `public/assets/PROVENANCE.json`, HDR/PMREM lighting, `cannon-es` physics, and fix the remaining `ARCHITECTURE.md` §7 seams | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 |
 
 ---
 
