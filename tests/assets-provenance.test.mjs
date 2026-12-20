@@ -1,10 +1,12 @@
 // License-guard tests for public/assets/PROVENANCE.json.
 // Pure, zero-dependency Node test: reads the live ledger, validates its schema,
 // and proves the validator rejects forbidden licenses, unknown licenses,
-// traversal paths, non-https URLs, malformed dates, and incomplete entries.
+// traversal paths, non-https URLs, malformed dates, incomplete entries,
+// kind/directory mismatches, and malformed sha256 checksums.
 // Asset `path` values are relative to `public/assets/` (see docs/THREE_JS_MIGRATION_PLAN.md).
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -15,10 +17,24 @@ const MANIFEST_PATH = path.join(ASSETS_DIR, "PROVENANCE.json");
 const SCHEMA_VERSION = 1;
 const REQUIRED_ALLOWED_LICENSES = ["CC0-1.0", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"];
 const REQUIRED_FORBIDDEN_LICENSES = ["GPL", "AGPL", "LGPL", "CC-BY-NC", "editorial-only", "unlicensed"];
-const REQUIRED_ASSET_FIELDS = ["id", "path", "source", "author", "license", "url", "verifiedDate"];
+const REQUIRED_ASSET_FIELDS = ["id", "kind", "path", "source", "author", "license", "url", "verifiedDate", "sha256"];
+
+// Every approved asset kind owns one directory and a small extension allowlist.
+// Brooklyn props are glTF 2.0 models plus PBR texture sets and HDRI environments.
+const ASSET_KINDS = {
+  model: { directory: "models/", extensions: [".glb", ".gltf"] },
+  texture: { directory: "textures/", extensions: [".png", ".jpg", ".jpeg", ".webp", ".ktx2"] },
+  hdri: { directory: "hdri/", extensions: [".hdr", ".exr"] }
+};
+
+// Copyleft and non-commercial families stay forbidden even when a contributor
+// writes a more specific SPDX identifier such as "GPL-3.0-only".
+const FORBIDDEN_LICENSE_PREFIXES = ["GPL", "AGPL", "LGPL", "CC-BY-NC"];
+const FORBIDDEN_EXACT_LICENSES = ["editorial-only", "unlicensed"];
 
 const ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LICENSE_TOKEN = /^[A-Za-z0-9][A-Za-z0-9.+-]*$/;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const ABSOLUTE_PATH_PATTERN = /^[a-z][a-z0-9+.-]*:/i;
@@ -53,6 +69,20 @@ function validateLicenseList(list, label, errors) {
   }
 }
 
+function isForbiddenLicense(license, forbidden) {
+  if (forbidden.has(license)) return true;
+  if (FORBIDDEN_EXACT_LICENSES.includes(license)) return true;
+  return FORBIDDEN_LICENSE_PREFIXES.some((prefix) => license.startsWith(prefix));
+}
+
+function validateAssetKind(kind, label, errors) {
+  if (typeof kind !== "string" || !Object.hasOwn(ASSET_KINDS, kind)) {
+    errors.push(`${label}: expected one of ${Object.keys(ASSET_KINDS).join(", ")}`);
+    return null;
+  }
+  return ASSET_KINDS[kind];
+}
+
 function validateAssetPath(assetPath, label, errors) {
   if (typeof assetPath !== "string" || assetPath.length === 0 || assetPath.length > 200) {
     errors.push(`${label}: expected a 1-200 character path relative to public/assets/`);
@@ -69,6 +99,19 @@ function validateAssetPath(assetPath, label, errors) {
   if (!/\.[a-z0-9]+$/i.test(assetPath)) errors.push(`${label}: expected a file extension`);
 }
 
+function validateAssetLocation(asset, kindSpec, label, errors) {
+  if (!kindSpec || typeof asset.path !== "string" || CONTROL_CHARS.test(asset.path)) return;
+  if (!asset.path.startsWith(kindSpec.directory)) {
+    errors.push(`${label}: must live under ${kindSpec.directory} for kind "${asset.kind}"`);
+  }
+  const extension = path.posix.extname(asset.path).toLowerCase();
+  if (!kindSpec.extensions.includes(extension)) {
+    errors.push(
+      `${label}: unsupported extension "${extension || "(none)"}" for kind "${asset.kind}" (expected ${kindSpec.extensions.join(", ")})`
+    );
+  }
+}
+
 function validateAssetUrl(url, label, errors) {
   if (typeof url !== "string" || !url.startsWith("https://")) {
     errors.push(`${label}: expected an https URL`);
@@ -83,6 +126,12 @@ function validateAssetUrl(url, label, errors) {
   }
   if (parsed.protocol !== "https:") errors.push(`${label}: expected an https URL`);
   if (parsed.username || parsed.password) errors.push(`${label}: must not embed credentials`);
+}
+
+function validateSha256(value, label, errors) {
+  if (typeof value !== "string" || !SHA256_PATTERN.test(value)) {
+    errors.push(`${label}: expected 64 lowercase hexadecimal characters`);
+  }
 }
 
 function validateVerifiedDate(value, label, errors) {
@@ -148,10 +197,14 @@ function validateProvenance(manifest) {
       seenIds.add(asset.id);
     }
 
+    const kindSpec = validateAssetKind(asset.kind, `${label}.kind`, errors);
     validateAssetPath(asset.path, `${label}.path`, errors);
+    validateAssetLocation(asset, kindSpec, `${label}.path`, errors);
     if (typeof asset.path === "string") {
-      if (seenPaths.has(asset.path)) errors.push(`${label}.path: duplicate path "${asset.path}"`);
-      seenPaths.add(asset.path);
+      // Windows and macOS checkouts are case-insensitive, so compare path keys lowercased.
+      const pathKey = asset.path.toLowerCase();
+      if (seenPaths.has(pathKey)) errors.push(`${label}.path: duplicate path "${asset.path}"`);
+      seenPaths.add(pathKey);
     }
 
     if (!isPrintableText(asset.source, 2, 200)) errors.push(`${label}.source: expected 2-200 printable characters`);
@@ -159,7 +212,7 @@ function validateProvenance(manifest) {
 
     if (typeof asset.license !== "string" || !LICENSE_TOKEN.test(asset.license)) {
       errors.push(`${label}.license: expected a license identifier`);
-    } else if (forbidden.has(asset.license)) {
+    } else if (isForbiddenLicense(asset.license, forbidden)) {
       errors.push(`${label}.license: forbidden license "${asset.license}"`);
     } else if (!allowed.has(asset.license)) {
       errors.push(`${label}.license: unknown license "${asset.license}"`);
@@ -167,6 +220,7 @@ function validateProvenance(manifest) {
 
     validateAssetUrl(asset.url, `${label}.url`, errors);
     validateVerifiedDate(asset.verifiedDate, `${label}.verifiedDate`, errors);
+    validateSha256(asset.sha256, `${label}.sha256`, errors);
   });
 
   return errors;
@@ -176,23 +230,41 @@ function readLiveManifest() {
   return JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
 }
 
+function assetEntry(overrides = {}) {
+  return {
+    id: "sample-crate",
+    kind: "model",
+    path: "models/sample-crate.glb",
+    source: "Example CC0 Studio",
+    author: "Example Author",
+    license: "CC0-1.0",
+    url: "https://example.com/cc0/sample-crate",
+    verifiedDate: "2024-01-31",
+    sha256: "0123456789abcdef".repeat(4),
+    ...overrides
+  };
+}
+
 function validManifest() {
   return {
     schemaVersion: SCHEMA_VERSION,
     allowedLicenses: [...REQUIRED_ALLOWED_LICENSES],
     forbiddenLicenses: [...REQUIRED_FORBIDDEN_LICENSES],
-    assets: [
-      {
-        id: "sample-crate",
-        path: "models/sample-crate.glb",
-        source: "Example CC0 Studio",
-        author: "Example Author",
-        license: "CC0-1.0",
-        url: "https://example.com/cc0/sample-crate",
-        verifiedDate: "2024-01-31"
-      }
-    ]
+    assets: [assetEntry()]
   };
+}
+
+function walkAssetFiles(directory, relative = "") {
+  const files = [];
+  for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+    const relativePath = relative ? `${relative}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      files.push(...walkAssetFiles(path.join(directory, entry.name), relativePath));
+    } else if (entry.isFile() && entry.name !== ".gitkeep" && relativePath !== "PROVENANCE.json") {
+      files.push(relativePath);
+    }
+  }
+  return files.sort();
 }
 
 test("live PROVENANCE.json parses, declares schemaVersion 1, and validates", () => {
@@ -216,6 +288,22 @@ test("live PROVENANCE.json lists every approved license and every forbidden lice
   }
 });
 
+test("asset directories models/, textures/, and hdri/ exist under public/assets/", () => {
+  for (const kind of Object.keys(ASSET_KINDS)) {
+    const directory = path.join(ASSETS_DIR, ASSET_KINDS[kind].directory.replace(/\/$/, ""));
+    assert.equal(fs.existsSync(directory), true, `missing asset directory for ${kind}: ${directory}`);
+    assert.equal(fs.statSync(directory).isDirectory(), true, `${directory} must be a directory`);
+  }
+});
+
+test("every file under public/assets/ is the manifest, a .gitkeep placeholder, or a listed asset", () => {
+  const manifest = readLiveManifest();
+  const listed = new Set(manifest.assets.map((asset) => asset.path));
+  for (const file of walkAssetFiles(ASSETS_DIR)) {
+    assert.equal(listed.has(file), true, `unlisted asset file: ${file}`);
+  }
+});
+
 test("live PROVENANCE.json entries point at files that exist under public/assets/", () => {
   const manifest = readLiveManifest();
   for (const asset of manifest.assets) {
@@ -226,6 +314,15 @@ test("live PROVENANCE.json entries point at files that exist under public/assets
       `asset ${asset.id} must resolve inside public/assets/`
     );
     assert.equal(fs.existsSync(absolute), true, `asset ${asset.id} is missing on disk: ${asset.path}`);
+  }
+});
+
+test("live PROVENANCE.json entries match their recorded sha256 checksums", () => {
+  const manifest = readLiveManifest();
+  for (const asset of manifest.assets) {
+    const bytes = fs.readFileSync(path.join(ASSETS_DIR, asset.path));
+    const digest = crypto.createHash("sha256").update(bytes).digest("hex");
+    assert.equal(digest, asset.sha256, `asset ${asset.id} checksum mismatch`);
   }
 });
 
@@ -266,6 +363,38 @@ test("asset entries require every documented field", () => {
   assert.ok(validateProvenance(unknownAssetField).some((error) => /credits: unknown field/.test(error)));
 });
 
+test("glTF 2.0 models, PBR textures, and HDRI environments validate per kind", () => {
+  const manifest = validManifest();
+  manifest.assets = [
+    assetEntry({ id: "brick-facade", kind: "model", path: "models/brick-facade.glb" }),
+    assetEntry({ id: "street-lamp", kind: "model", path: "models/street-lamp.gltf" }),
+    assetEntry({ id: "brick-albedo", kind: "texture", path: "textures/brick-albedo.png" }),
+    assetEntry({ id: "brick-normal", kind: "texture", path: "textures/brick-normal.jpg" }),
+    assetEntry({ id: "brick-roughness", kind: "texture", path: "textures/brick-roughness.ktx2" }),
+    assetEntry({ id: "golden-hour", kind: "hdri", path: "hdri/golden-hour.hdr" }),
+    assetEntry({ id: "night-sky", kind: "hdri", path: "hdri/night-sky.exr" })
+  ];
+  assert.deepEqual(validateProvenance(manifest), []);
+});
+
+test("asset kind must match its directory and file extension", () => {
+  const wrongDirectory = validManifest();
+  wrongDirectory.assets[0] = assetEntry({ kind: "texture", path: "models/brick.png" });
+  assert.ok(validateProvenance(wrongDirectory).some((error) => /must live under textures\//.test(error)));
+
+  const wrongExtension = validManifest();
+  wrongExtension.assets[0] = assetEntry({ kind: "model", path: "models/brick.png" });
+  assert.ok(validateProvenance(wrongExtension).some((error) => /unsupported extension/.test(error)));
+
+  const hdriAsModel = validManifest();
+  hdriAsModel.assets[0] = assetEntry({ kind: "model", path: "hdri/golden-hour.hdr" });
+  assert.ok(validateProvenance(hdriAsModel).some((error) => /must live under models\//.test(error)));
+
+  const unknownKind = validManifest();
+  unknownKind.assets[0] = assetEntry({ kind: "audio", path: "models/sample-crate.glb" });
+  assert.ok(validateProvenance(unknownKind).some((error) => /kind: expected one of/.test(error)));
+});
+
 test("asset paths must stay relative to public/assets/", () => {
   for (const badPath of ["/models/crate.glb", "models\\crate.glb", "../crate.glb", "models/../../crate.glb", "C:/assets/crate.glb", "https://example.com/crate.glb", "models/./crate.glb", "models/crate?raw=1"]) {
     const manifest = validManifest();
@@ -278,11 +407,15 @@ test("asset paths must stay relative to public/assets/", () => {
   }
 
   const duplicatePath = validManifest();
-  duplicatePath.assets.push({ ...duplicatePath.assets[0], id: "sample-crate-copy" });
+  duplicatePath.assets.push(assetEntry({ id: "sample-crate-copy" }));
   assert.ok(validateProvenance(duplicatePath).some((error) => /duplicate path/.test(error)));
 
+  const duplicatePathCaseInsensitive = validManifest();
+  duplicatePathCaseInsensitive.assets.push(assetEntry({ id: "sample-crate-copy", path: "models/Sample-Crate.GLB" }));
+  assert.ok(validateProvenance(duplicatePathCaseInsensitive).some((error) => /duplicate path/.test(error)));
+
   const duplicateId = validManifest();
-  duplicateId.assets.push({ ...duplicateId.assets[0], path: "models/sample-crate-copy.glb" });
+  duplicateId.assets.push(assetEntry({ path: "models/sample-crate-copy.glb" }));
   assert.ok(validateProvenance(duplicateId).some((error) => /duplicate id/.test(error)));
 });
 
@@ -297,7 +430,7 @@ test("forbidden and unknown licenses are rejected while approved licenses pass",
     );
   }
 
-  for (const unknownLicense of ["CC-BY-4.0", "CC-BY-NC-SA-4.0", "WTFPL", "Proprietary", ""]) {
+  for (const unknownLicense of ["CC-BY-4.0", "WTFPL", "Proprietary", ""]) {
     const manifest = validManifest();
     manifest.assets[0].license = unknownLicense;
     assert.ok(
@@ -310,6 +443,35 @@ test("forbidden and unknown licenses are rejected while approved licenses pass",
     const manifest = validManifest();
     manifest.assets[0].license = allowedLicense;
     assert.deepEqual(validateProvenance(manifest), [], `license ${allowedLicense} must be accepted`);
+  }
+});
+
+test("forbidden license families are rejected by prefix, not only by exact token", () => {
+  for (const forbiddenLicense of ["GPL-3.0-only", "GPL-2.0-or-later", "AGPL-3.0-only", "LGPL-2.1-only", "CC-BY-NC-4.0", "CC-BY-NC-SA-4.0"]) {
+    const manifest = validManifest();
+    manifest.assets[0].license = forbiddenLicense;
+    assert.ok(
+      validateProvenance(manifest).some((error) => /forbidden license/.test(error)),
+      `license ${forbiddenLicense} must be rejected as a forbidden family`
+    );
+  }
+});
+
+test("sha256 checksums must be 64 lowercase hexadecimal characters", () => {
+  const validChecksums = ["a".repeat(64), "0123456789abcdef".repeat(4)];
+  for (const checksum of validChecksums) {
+    const manifest = validManifest();
+    manifest.assets[0].sha256 = checksum;
+    assert.deepEqual(validateProvenance(manifest), [], `checksum ${checksum} must be accepted`);
+  }
+
+  for (const badChecksum of ["", "A".repeat(64), "g".repeat(64), "a".repeat(63), "a".repeat(65), 123]) {
+    const manifest = validManifest();
+    manifest.assets[0].sha256 = badChecksum;
+    assert.ok(
+      validateProvenance(manifest).some((error) => /sha256:/.test(error)),
+      `checksum ${String(badChecksum) || "(empty)"} must be rejected`
+    );
   }
 });
 
@@ -334,4 +496,4 @@ test("asset urls must be credential-free https and dates must be real and not in
   assert.ok(validateProvenance(missingAuthor).some((error) => /author:/.test(error)));
 });
 
-console.log("Assets provenance tests OK: schema, required fields, relative paths, license guard, https urls, and verified dates.");
+console.log("Assets provenance tests OK: schema, kinds, checksums, relative paths, license guard, https urls, and verified dates.");
