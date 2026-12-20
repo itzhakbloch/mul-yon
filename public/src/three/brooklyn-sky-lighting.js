@@ -1,0 +1,283 @@
+// Brooklyn sky dome, PMREM environment, sun/hemisphere lights, night starfield,
+// pooled street-lamp point lights, and the dirty-checked atmosphere ramp.
+// Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
+
+import { getBrooklynAtmosphere } from "./brooklyn-look.js";
+import { rgbToHex } from "./brooklyn-common.js";
+
+const LAMP_LIGHT_COUNT = 4;
+const ATMOSPHERE_NIGHT_EPSILON = 0.002;
+const ATMOSPHERE_PHASE_EPSILON = 0.001;
+const LAMP_MOVE_EPSILON_SQ = 0.0625;
+const LAMP_GLOW_EPSILON = 0.01;
+
+export function createSkyLighting({
+  THREE,
+  scene,
+  renderer = null,
+  assetLoader = null,
+  Sky = null,
+  data,
+  initialNightAmount = 0,
+  isCoarsePointer = false
+} = {}) {
+  const initialAtmosphere = getBrooklynAtmosphere(initialNightAmount);
+  const fogColor = new THREE.Color(rgbToHex(initialAtmosphere.fogColor, 0x7a8a96));
+  scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0068 + initialNightAmount * 0.0038);
+  scene.background = fogColor.clone();
+
+  // Calm PMREM environment bake. The un-tonemapped Sky shader can easily flood
+  // MeshStandardMaterial with white bounce, so the bake itself is subdued and
+  // scene.environmentIntensity is throttled on every atmosphere change.
+  const sunDirection = new THREE.Vector3(0.42, 0.55, -0.72).normalize();
+  let envRenderTarget = null;
+  const proceduralEnv = assetLoader?.buildProceduralSkyEnvironment?.({
+    Sky,
+    sunDirection,
+    turbidity: 3.2,
+    rayleigh: 1.3,
+    mieCoefficient: 0.0035,
+    mieDirectionalG: 0.76
+  });
+  if (proceduralEnv) {
+    scene.environment = proceduralEnv.envMap;
+    envRenderTarget = proceduralEnv.renderTarget;
+  }
+  scene.environmentIntensity = initialAtmosphere.environmentIntensity;
+
+  // Full sky dome
+  let skyMesh = null;
+  if (Sky) {
+    skyMesh = new Sky();
+    skyMesh.scale.setScalar(420);
+    const u = skyMesh.material.uniforms;
+    u.turbidity.value = initialAtmosphere.skyUniforms.turbidity;
+    u.rayleigh.value = initialAtmosphere.skyUniforms.rayleigh;
+    u.mieCoefficient.value = initialAtmosphere.skyUniforms.mieCoefficient;
+    u.mieDirectionalG.value = initialAtmosphere.skyUniforms.mieDirectionalG;
+    if (u.cloudCoverage) u.cloudCoverage.value = initialAtmosphere.skyUniforms.cloudCoverage;
+    if (u.showSunDisc) u.showSunDisc.value = initialAtmosphere.skyUniforms.sunDisc;
+    u.sunPosition.value.copy(sunDirection).multiplyScalar(400);
+    scene.add(skyMesh);
+  }
+
+  // Lighting: warm directional sun with soft shadows + subtle hemisphere fill.
+  const sunLight = new THREE.DirectionalLight(
+    rgbToHex(initialAtmosphere.sunColor, 0xfff0d6),
+    initialAtmosphere.sunIntensity
+  );
+  sunLight.position.set(28, 42, -46);
+  sunLight.castShadow = true;
+  const shadowSize = isCoarsePointer ? 1024 : 2048;
+  sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+  sunLight.shadow.camera.near = 2;
+  sunLight.shadow.camera.far = 140;
+  sunLight.shadow.camera.left = -28;
+  sunLight.shadow.camera.right = 28;
+  sunLight.shadow.camera.top = 56;
+  sunLight.shadow.camera.bottom = -56;
+  sunLight.shadow.bias = -0.0005;
+  sunLight.shadow.normalBias = 0.03;
+  scene.add(sunLight);
+
+  const hemiLight = new THREE.HemisphereLight(
+    rgbToHex(initialAtmosphere.hemiSkyColor, 0xbcd6ee),
+    rgbToHex(initialAtmosphere.hemiGroundColor, 0x6b5a46),
+    initialAtmosphere.hemiIntensity
+  );
+  scene.add(hemiLight);
+
+  // Night starfield (strictly gated by the atmosphere curve; never visible by day)
+  const starConfig = data?.starField || { count: 600, seed: 1984, radius: 140, baseHeight: 3, minElevation: 0.18, maxElevation: 1.42 };
+  const starCount = Math.min(900, starConfig.count || 600);
+  const starPositions = new Float32Array(starCount * 3);
+  let starSeed = (starConfig.seed || 1984) >>> 0;
+  const nextRand = () => {
+    starSeed = (1664525 * starSeed + 1013904223) >>> 0;
+    return starSeed / 4294967296;
+  };
+  for (let i = 0; i < starCount; i += 1) {
+    const az = nextRand() * Math.PI * 2;
+    const el = (starConfig.minElevation ?? 0.18) + nextRand() * ((starConfig.maxElevation ?? 1.42) - (starConfig.minElevation ?? 0.18));
+    const rad = (starConfig.radius ?? 140) + nextRand() * 20;
+    const horiz = Math.cos(el) * rad;
+    starPositions[i * 3] = Math.sin(az) * horiz;
+    starPositions[i * 3 + 1] = Math.sin(el) * rad + (starConfig.baseHeight ?? 3);
+    starPositions[i * 3 + 2] = -Math.cos(az) * horiz;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute("position", new THREE.BufferAttribute(starPositions, 3));
+  const starMat = new THREE.PointsMaterial({
+    color: rgbToHex(starConfig.color, 0xffeacc),
+    size: Math.max(1, starConfig.minSize ? starConfig.minSize * 0.45 : 1.2),
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    fog: false
+  });
+  const starField = new THREE.Points(starGeo, starMat);
+  starField.visible = false;
+  scene.add(starField);
+
+  // Pooled warm street-lamp point lights. Only the nearest lamps to the player
+  // are lit, and the selection buffer is reused so no array is allocated per frame.
+  const lampPointLights = [];
+  let lampList = [];
+  const nearestLamps = new Array(LAMP_LIGHT_COUNT).fill(null);
+  const nearestDistSq = new Array(LAMP_LIGHT_COUNT).fill(Infinity);
+  const lampCache = { x: Infinity, z: Infinity, mode: "", nightOn: false, glow: -1, lampCount: -1 };
+
+  function selectNearestLamps(px, pz) {
+    for (let i = 0; i < LAMP_LIGHT_COUNT; i += 1) {
+      nearestLamps[i] = null;
+      nearestDistSq[i] = Infinity;
+    }
+    for (let l = 0; l < lampList.length; l += 1) {
+      const lamp = lampList[l];
+      const dx = lamp.position[0] - px;
+      const dz = lamp.position[2] - pz;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= nearestDistSq[LAMP_LIGHT_COUNT - 1]) continue;
+      let slot = LAMP_LIGHT_COUNT - 1;
+      while (slot > 0 && d2 < nearestDistSq[slot - 1]) {
+        nearestDistSq[slot] = nearestDistSq[slot - 1];
+        nearestLamps[slot] = nearestLamps[slot - 1];
+        slot -= 1;
+      }
+      nearestDistSq[slot] = d2;
+      nearestLamps[slot] = lamp;
+    }
+  }
+
+  function setLampPositions(list) {
+    lampList = Array.isArray(list) ? list : [];
+    const count = Math.min(LAMP_LIGHT_COUNT, lampList.length);
+    for (const light of lampPointLights) scene.remove(light);
+    lampPointLights.length = 0;
+    for (let i = 0; i < count; i += 1) {
+      const pl = new THREE.PointLight(0xffb85f, 0, 20, 1.6);
+      scene.add(pl);
+      lampPointLights.push(pl);
+    }
+    lampCache.lampCount = -1;
+  }
+
+  function updateLampLights(playerPosition, mode, nightAmount) {
+    const nightOn = mode === "exterior" && nightAmount >= 0.18;
+    const px = playerPosition?.[0] ?? 0;
+    const pz = playerPosition?.[2] ?? 0;
+    const glow = currentAtmosphere?.lampGlow ?? 0;
+    const movedSq = (px - lampCache.x) * (px - lampCache.x) + (pz - lampCache.z) * (pz - lampCache.z);
+    if (
+      movedSq <= LAMP_MOVE_EPSILON_SQ &&
+      mode === lampCache.mode &&
+      nightOn === lampCache.nightOn &&
+      Math.abs(glow - lampCache.glow) <= LAMP_GLOW_EPSILON &&
+      lampList.length === lampCache.lampCount
+    ) {
+      return;
+    }
+    lampCache.x = px;
+    lampCache.z = pz;
+    lampCache.mode = mode;
+    lampCache.nightOn = nightOn;
+    lampCache.glow = glow;
+    lampCache.lampCount = lampList.length;
+    selectNearestLamps(px, pz);
+    for (let i = 0; i < lampPointLights.length; i += 1) {
+      const light = lampPointLights[i];
+      const lamp = nearestLamps[i];
+      if (!lamp || !nightOn) {
+        light.intensity = 0;
+        continue;
+      }
+      const inward = lamp.position[0] < 0 ? 1 : -1;
+      light.position.set(lamp.position[0] + inward * 1.05, 4.85, lamp.position[2]);
+      light.intensity = glow * 8;
+    }
+  }
+
+  let currentAtmosphere = initialAtmosphere;
+  const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false };
+
+  function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime }) {
+    // Solar arc: elevation from the atmosphere curve, azimuth drifting with the clock.
+    const azimuth = Math.cos(clockPhase * Math.PI * 2) * 0.9 - 0.2;
+    const elevation = atmo.sunElevation;
+    const cosEl = Math.cos(elevation);
+    sunDirection.set(Math.sin(azimuth) * cosEl, Math.sin(elevation), -Math.cos(azimuth) * cosEl).normalize();
+
+    if (skyMesh) {
+      skyMesh.visible = mode === "exterior";
+      const u = skyMesh.material.uniforms;
+      u.sunPosition.value.copy(sunDirection).multiplyScalar(400);
+      u.turbidity.value = atmo.skyUniforms.turbidity;
+      u.rayleigh.value = atmo.skyUniforms.rayleigh;
+      u.mieCoefficient.value = atmo.skyUniforms.mieCoefficient;
+      u.mieDirectionalG.value = atmo.skyUniforms.mieDirectionalG;
+      if (u.cloudCoverage) u.cloudCoverage.value = atmo.skyUniforms.cloudCoverage;
+      if (u.showSunDisc) u.showSunDisc.value = atmo.skyUniforms.sunDisc;
+      if (u.time) u.time.value = reducedMotion ? 0 : simTime;
+    }
+
+    // Directional light stays shadow-stable above the horizon; at night it
+    // becomes a cool moon fill from the opposite azimuth.
+    const nightAmount = atmo.nightAmount;
+    const lightElevation = Math.max(0.16, Math.abs(elevation));
+    const lightAzimuth = nightAmount > 0.78 ? azimuth + Math.PI : azimuth;
+    const cosL = Math.cos(lightElevation);
+    sunLight.position
+      .set(Math.sin(lightAzimuth) * cosL, Math.sin(lightElevation), -Math.cos(lightAzimuth) * cosL)
+      .multiplyScalar(68);
+    sunLight.intensity = atmo.sunIntensity;
+    sunLight.color.setHex(rgbToHex(atmo.sunColor, 0xfff0d6));
+
+    hemiLight.intensity = atmo.hemiIntensity;
+    hemiLight.color.setHex(rgbToHex(atmo.hemiSkyColor, 0xbcd6ee));
+    hemiLight.groundColor.setHex(rgbToHex(atmo.hemiGroundColor, 0x6b5a46));
+
+    fogColor.setHex(rgbToHex(atmo.fogColor, 0x7a8a96));
+    scene.fog.color.copy(fogColor);
+    scene.fog.density = 0.0068 + nightAmount * 0.0038;
+    scene.background.copy(fogColor);
+    scene.environmentIntensity = atmo.environmentIntensity;
+    if (renderer) renderer.toneMappingExposure = atmo.exposure;
+
+    // Stars are strictly night-only so a bright sky can never show specks.
+    starMat.opacity = atmo.starOpacity;
+    starField.visible = atmo.starOpacity > 0.02 && mode === "exterior";
+  }
+
+  /**
+   * Advance the atmosphere visuals. Returns the freshly computed atmosphere only
+   * when the dirty check crossed an epsilon (or on the first frame), else null.
+   */
+  function update({ clockPhase, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null } = {}) {
+    const atmosphereChanged =
+      !Number.isFinite(applied.night) ||
+      Math.abs(nightAmount - applied.night) > ATMOSPHERE_NIGHT_EPSILON ||
+      Math.abs(clockPhase - applied.phase) > ATMOSPHERE_PHASE_EPSILON ||
+      mode !== applied.mode ||
+      reducedMotion !== applied.reducedMotion;
+    let changedAtmosphere = null;
+    if (atmosphereChanged) {
+      applied.night = nightAmount;
+      applied.phase = clockPhase;
+      applied.mode = mode;
+      applied.reducedMotion = reducedMotion;
+      currentAtmosphere = getBrooklynAtmosphere(nightAmount);
+      applyAtmosphere(currentAtmosphere, { clockPhase, mode, reducedMotion, simTime });
+      changedAtmosphere = currentAtmosphere;
+    }
+    updateLampLights(playerPosition, mode, nightAmount);
+    return changedAtmosphere;
+  }
+
+  return {
+    shadowSize,
+    envRenderTarget,
+    setLampPositions,
+    update
+  };
+}
