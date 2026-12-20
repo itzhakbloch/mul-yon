@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "id": "saturn-ring-station",
+  "worldId": "real-world:space:saturn-ring-station",
+  "name": "Saturn Ring Station",
+  "description": "An orbital observatory parked near Saturn's icy ring plane, with docking rings and transit portals between the outer system and the lunar hub.",
+  "realm": "real-world",
+  "environment": "space",
+  "safeZone": true,
+  "dimensions": { "radius": 80000, "verticalRange": 20000 },
+  "spawn": { "position": [0, 0, 0], "yaw": 0 },
+  "starfield": { "seed": 3201, "count": 650, "radius": 4500 },
+  "ringSystem": { "innerRadius": 6200, "outerRadius": 7800, "tilt": 0.47, "bands": 6, "palette": ["ice", "dust", "amber"] },
+  "orbitalBodies": [
+    {
+      "id": "saturn",
+      "kind": "planet",
+      "mu": 37931208,
+      "radius": 58232,
+      "orbit": { "semiMajorAxis": 0, "eccentricity": 0.0565, "periodSeconds": 929596608, "phaseAtEpoch": 1.1, "inclination": 0.04 }
+    },
+    {
+      "id": "titan",
+      "kind": "moon",
+      "parentId": "saturn",
+      "mu": 8978.14,
+      "radius": 2574.7,
+      "orbit": { "semiMajorAxis": 60000, "eccentricity": 0.0288, "periodSeconds": 1377648, "phaseAtEpoch": 2.4, "inclination": 0.05 }
+    }
+  ],
+  "stations": [
+    { "id": "saturn-ring-observatory", "kind": "station", "orbitRadius": 3000, "periodSeconds": 7800, "phaseAtEpoch": 0.6, "inclination": 0.02, "realm": "real-world", "color": [226, 236, 246] }
+  ],
+  "warpCorridors": [
+    { "id": "warp-saturn-solar", "fromWorldId": "saturn-ring-station", "toWorldId": "solar-orbit", "seed": 92, "durationSeconds": 9 }
+  ],
+  "portals": [
+    {
+      "id": "saturn-to-solar",
+      "label": "Solar orbit transfer",
+      "position": [0, 0, 2500],
+      "targetWorldId": "solar-orbit",
+      "realmGate": false,
+      "fuelCost": 3,
+      "travelSeconds": 140
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "realmType": "fiction",
+  "realmId": "fiction:imagined",
+  "label": "Fiction",
+  "worlds": [
+    {
+      "worldId": "fiction:deep-sea:abyssal-trench",
+      "parentId": "fiction:imagined:deep-sea",
+      "realmType": "fiction",
+      "path": "deep-sea/abyssal-trench.json",
+      "venues": []
+    },
+    {
+      "worldId": "fiction:deep-sea:sunken-arch-sanctuary",
+      "parentId": "fiction:imagined:deep-sea",
+      "realmType": "fiction",
+      "path": "deep-sea/sunken-arch-sanctuary.json",
+      "venues": []
+    },
+    {
+      "worldId": "fiction:space:kepler-outpost",
+      "parentId": "fiction:imagined:space",
+      "realmType": "fiction",
+      "path": "space/kepler-outpost.json",
+      "venues": []
+    },
+    {
+      "worldId": "fiction:space:europa-ice-citadel",
+      "parentId": "fiction:imagined:space",
+      "realmType": "fiction",
+      "path": "space/europa-ice-citadel.json",
+      "venues": []
+    },
+    {
+      "worldId": "fiction:space:amber-nebula-relay",
+      "parentId": "fiction:imagined:space",
+      "realmType": "fiction",
+      "path": "space/amber-nebula-relay.json",
+      "venues": []
+    }
+  ]
+}

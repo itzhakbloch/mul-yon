@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "realmType": "real-world",
+  "realmId": "real-world:earth",
+  "label": "Earth",
+  "worlds": [
+    {
+      "worldId": "real-world:ocean:harbor-reef-dive",
+      "parentId": "real-world:earth:ocean",
+      "realmType": "real-world",
+      "path": "ocean/harbor-reef-dive.json",
+      "venues": []
+    },
+    {
+      "worldId": "real-world:ocean:coral-atoll-lagoon",
+      "parentId": "real-world:earth:ocean",
+      "realmType": "real-world",
+      "path": "ocean/coral-atoll-lagoon.json",
+      "venues": []
+    },
+    {
+      "worldId": "real-world:space:solar-orbit",
+      "parentId": "real-world:earth:space",
+      "realmType": "real-world",
+      "path": "space/solar-orbit.json",
+      "venues": []
+    },
+    {
+      "worldId": "real-world:space:lunar-base",
+      "parentId": "real-world:earth:space",
+      "realmType": "real-world",
+      "path": "space/lunar-base.json",
+      "venues": []
+    },
+    {
+      "worldId": "real-world:space:mars-jezero-outpost",
+      "parentId": "real-world:earth:space",
+      "realmType": "real-world",
+      "path": "space/mars-jezero-outpost.json",
+      "venues": []
+    },
+    {
+      "worldId": "real-world:space:saturn-ring-station",
+      "parentId": "real-world:earth:space",
+      "realmType": "real-world",
+      "path": "space/saturn-ring-station.json",
+      "venues": []
+    }
+  ]
+}
