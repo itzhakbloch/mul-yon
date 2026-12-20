@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 /**
  * Deterministic, zero-dependency repository map generator for Mul-Yon.
+ * Bundled libraries under `public/vendor/` are summarized (name, file count,
+ * version, license, LICENSE presence) instead of having their internals parsed.
  * Usage:
  *   node tools/build-repo-map.mjs          # writes docs/REPO_MAP.md
  *   node tools/build-repo-map.mjs --check  # verifies docs/REPO_MAP.md is up to date
@@ -13,6 +15,8 @@ const OUTPUT_REL = "docs/REPO_MAP.md";
 const CODE_EXTS = new Set([".js", ".mjs"]);
 const ASSET_EXTS = new Set([".html", ".css", ".svg", ".json"]);
 const SKIP_DIRS = new Set([".git", "node_modules", ".local-qa"]);
+const VENDOR_DIR = "public/vendor";
+const VERSION_META_FILE = "VERSION_META.json";
 const MAX_SUMMARY_LEN = 110;
 const MAX_EXPORTS_SHOWN = 16;
 
@@ -43,6 +47,7 @@ function walkDir(rootDir, relDir, exts, out) {
   for (const entry of entries) {
     if (SKIP_DIRS.has(entry.name)) continue;
     const childRel = relDir ? `${relDir}/${entry.name}` : entry.name;
+    if (isVendorPath(childRel)) continue;
     if (entry.isDirectory()) {
       walkDir(rootDir, childRel, exts, out);
     } else if (entry.isFile()) {
@@ -51,6 +56,10 @@ function walkDir(rootDir, relDir, exts, out) {
       if (exts.has(ext)) out.push(toPosix(childRel));
     }
   }
+}
+
+function isVendorPath(relPath) {
+  return relPath === VENDOR_DIR || relPath.startsWith(`${VENDOR_DIR}/`);
 }
 
 function collectFiles(rootDir) {
@@ -187,6 +196,78 @@ function groupDir(relPath) {
   return dir === "." ? "(root)" : dir;
 }
 
+function countVendorFiles(absDir) {
+  let count = 0;
+  for (const entry of fs.readdirSync(absDir, { withFileTypes: true })) {
+    if (entry.name === ".gitkeep") continue;
+    if (entry.isDirectory()) count += countVendorFiles(path.join(absDir, entry.name));
+    else if (entry.isFile()) count += 1;
+  }
+  return count;
+}
+
+function readVendorMeta(absDir) {
+  const metaPath = path.join(absDir, VERSION_META_FILE);
+  if (!fs.existsSync(metaPath)) return null;
+  try {
+    const parsed = JSON.parse(stripBom(fs.readFileSync(metaPath, "utf8")));
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function readMetaText(meta, key) {
+  const value = meta ? meta[key] : null;
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function collectVendorLibraries(rootDir) {
+  const absVendor = path.join(rootDir, VENDOR_DIR);
+  if (!fs.existsSync(absVendor)) return [];
+  const entries = fs.readdirSync(absVendor, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && !SKIP_DIRS.has(entry.name))
+    .sort((a, b) => lexCompare(a.name, b.name));
+  return entries.map((entry) => {
+    const absLib = path.join(absVendor, entry.name);
+    const meta = readVendorMeta(absLib);
+    return {
+      rel: `${VENDOR_DIR}/${entry.name}`,
+      files: countVendorFiles(absLib),
+      version: readMetaText(meta, "version"),
+      license: readMetaText(meta, "license"),
+      hasLicense: fs.existsSync(path.join(absLib, "LICENSE"))
+    };
+  });
+}
+
+function formatVendorSection(libraries) {
+  if (libraries.length === 0) return [];
+  const totalFiles = libraries.reduce((total, lib) => total + lib.files, 0);
+  const out = [
+    "## Vendored Third-Party Libraries",
+    "",
+    "> `public/vendor/` is summarized only: bundled library internals are excluded from the export/import index.",
+    ""
+  ];
+  for (const lib of libraries) {
+    const meta = [
+      `${lib.files} ${lib.files === 1 ? "file" : "files"}`,
+      `version \`${lib.version ?? "unknown"}\``,
+      `license \`${lib.license ?? "unknown"}\``,
+      lib.hasLicense ? "`LICENSE` present" : "`LICENSE` missing"
+    ];
+    out.push(`- \`${lib.rel}\` — ${meta.join(", ")}`);
+  }
+  out.push(
+    "",
+    `Total: ${totalFiles} vendored ${totalFiles === 1 ? "file" : "files"} across ${libraries.length} ${libraries.length === 1 ? "library" : "libraries"}.`,
+    ""
+  );
+  return out;
+}
+
 function formatCodeSection(title, entries, usedByCounts) {
   if (entries.length === 0) return [];
   const sorted = [...entries].sort((a, b) => {
@@ -240,6 +321,7 @@ function formatCompactList(title, entries) {
 export function buildRepoMap(rootDir = process.cwd()) {
   const absRoot = path.resolve(rootDir);
   const { codeFiles, assetFiles, docFiles } = collectFiles(absRoot);
+  const vendorLibraries = collectVendorLibraries(absRoot);
 
   const codeEntries = codeFiles.map((rel) => {
     const text = stripBom(fs.readFileSync(path.join(absRoot, rel), "utf8"));
@@ -289,6 +371,7 @@ export function buildRepoMap(rootDir = process.cwd()) {
   ];
 
   lines.push(...formatCodeSection("Source & Tools", sourceCode, usedByCounts));
+  lines.push(...formatVendorSection(vendorLibraries));
   lines.push(...formatCompactList("Web & Data Assets (`public/`, `tools/`)", assetEntries));
   lines.push(...formatCompactList("Tests (`tests/`)", testCode));
 
