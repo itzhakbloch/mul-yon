@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "id": "mars-jezero-outpost",
+  "worldId": "real-world:space:mars-jezero-outpost",
+  "name": "Mars Jezero Outpost",
+  "description": "A dust-mesa crater basin on Mars with 3.72 m/s² gravity, a solar farm, flat landing pads, and a rover garage anchor.",
+  "realm": "real-world",
+  "environment": "space",
+  "safeZone": true,
+  "dimensions": { "radius": 15000, "verticalRange": 6000 },
+  "spawn": { "position": [0, 2, 0], "yaw": 0 },
+  "gravity": { "surfaceAcceleration": 3.72 },
+  "starfield": { "seed": 3101, "count": 420, "radius": 2500 },
+  "orbitalBodies": [
+    {
+      "id": "mars",
+      "kind": "planet",
+      "mu": 42828.37,
+      "radius": 3389.5,
+      "orbit": { "semiMajorAxis": 0, "eccentricity": 0.0934, "periodSeconds": 59355072, "phaseAtEpoch": 0.7, "inclination": 0.03 }
+    }
+  ],
+  "stations": [
+    { "id": "mars-relay-beacon", "kind": "beacon", "orbitRadius": 700, "periodSeconds": 2900, "phaseAtEpoch": 0.9, "inclination": 0.1, "realm": "real-world" }
+  ],
+  "warpCorridors": [
+    { "id": "warp-mars-solar", "fromWorldId": "mars-jezero-outpost", "toWorldId": "solar-orbit", "seed": 91, "durationSeconds": 7 }
+  ],
+  "portals": [
+    {
+      "id": "mars-to-solar",
+      "label": "Orbital transfer",
+      "position": [0, 0, 1500],
+      "targetWorldId": "solar-orbit",
+      "realmGate": false,
+      "fuelCost": 2,
+      "travelSeconds": 90
+    }
+  ],
+  "surface": {
+    "style": "dust-mesa",
+    "seed": 5401,
+    "size": 700,
+    "amplitude": 9,
+    "landingPads": [
+      { "id": "jezero-pad-alpha", "position": [0, 0], "radius": 24, "outpostId": "jezero-hab" },
+      { "id": "jezero-pad-beta", "position": [180, -120], "radius": 18, "outpostId": "jezero-rover-garage" }
+    ],
+    "scatter": { "rocks": 30, "vents": 5, "beacons": 3 }
+  },
+  "structures": [
+    { "id": "jezero-hab", "kind": "habitat-dome", "label": "Jezero habitat", "position": [40, 0, 40], "radius": 9 },
+    { "id": "jezero-rover-garage", "kind": "rover-garage", "label": "Rover garage", "position": [230, 0, -120], "radius": 7 },
+    { "id": "jezero-solar-farm", "kind": "solar-farm", "label": "Solar farm", "position": [-120, 0, -60], "radius": 12 }
+  ]
+}

@@ -23,7 +23,10 @@ const rootRegistry = readJson("../public/worlds/registry.json");
 const eraManifest = readJson("../public/worlds/era/1980s/manifest.json");
 const atlanticWorld = readJson("../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");
 const greenpointWorld = readJson("../public/worlds/era/1980s/nyc/brooklyn/greenpoint.json");
-const manifestsInput = [{ path: "era/1980s/manifest.json", manifest: eraManifest }];
+const manifestsInput = rootRegistry.manifests.map(entry => ({
+  path: entry.path,
+  manifest: readJson(`../public/worlds/${entry.path}`)
+}));
 const worldsInput = [
   { path: "era/1980s/nyc/brooklyn/atlantic-ave.json", document: atlanticWorld },
   { path: "era/1980s/nyc/brooklyn/greenpoint.json", document: greenpointWorld }
@@ -194,11 +197,13 @@ assert.ok(
 const resolution = resolveWorldRegistry({ registry: rootRegistry, manifests: manifestsInput });
 assert.equal(resolution.ok, true);
 assert.deepEqual(resolution.errors, []);
-assert.equal(resolution.worlds.length, 2);
+assert.equal(resolution.worlds.length, 13);
 assert.deepEqual(
-  resolution.worlds.map(world => world.worldId).sort(),
+  resolution.worlds.filter(world => world.realmType === "era").map(world => world.worldId).sort(),
   ["era:1980s:nyc:brooklyn:atlantic-ave", "era:1980s:nyc:brooklyn:greenpoint"]
 );
+assert.equal(resolution.worlds.filter(world => world.realmType === "real-world").length, 6);
+assert.equal(resolution.worlds.filter(world => world.realmType === "fiction").length, 5);
 assert.deepEqual(resolution.aliases.mulyon, {
   path: "era/1980s/nyc/brooklyn/atlantic-ave.json",
   worldId: "era:1980s:nyc:brooklyn:atlantic-ave"
@@ -253,7 +258,7 @@ for (const mutate of [
 }
 
 // ---- Description ----
-assert.ok(describeWorldRegistry(resolution).includes("2 world(s)"));
+assert.ok(describeWorldRegistry(resolution).includes("13 world(s)"));
 assert.ok(describeWorldRegistry(resolution).includes("2 alias(es)"));
 assert.ok(describeWorldRegistry(resolution).includes("era 2"));
 assert.ok(describeWorldRegistry(missingManifest).includes("unavailable"));

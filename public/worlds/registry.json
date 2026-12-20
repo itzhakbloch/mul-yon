@@ -1,7 +1,9 @@
 {
   "version": 1,
   "manifests": [
-    { "realmType": "era", "path": "era/1980s/manifest.json" }
+    { "realmType": "era", "path": "era/1980s/manifest.json" },
+    { "realmType": "real-world", "path": "real-world/manifest.json" },
+    { "realmType": "fiction", "path": "fiction/manifest.json" }
   ],
   "aliases": {
     "mulyon": "era/1980s/nyc/brooklyn/atlantic-ave.json",

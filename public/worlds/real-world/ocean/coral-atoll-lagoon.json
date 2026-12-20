@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "id": "coral-atoll-lagoon",
+  "worldId": "real-world:ocean:coral-atoll-lagoon",
+  "name": "Coral Atoll Lagoon",
+  "description": "A shallow sunlit reef terrace inside a coral atoll: a lagoon pass, two grounded wrecks, and a marine science buoy.",
+  "realm": "real-world",
+  "environment": "ocean",
+  "biome": "coral-atoll-lagoon",
+  "safeZone": true,
+  "safePockets": ["atoll-dive-dock", "atoll-science-buoy"],
+  "dimensions": { "width": 200, "depth": 200, "maxDepth": 26 },
+  "spawn": { "position": [0, -4, 0], "yaw": 0 },
+  "seafloor": { "seed": 3001, "baseDepth": 20, "amplitude": 4, "resolution": 40 },
+  "lighting": { "surfaceTint": [104, 214, 212], "caustics": true },
+  "submarineDock": {
+    "id": "atoll-dive-dock",
+    "position": [0, -2, 20],
+    "radius": 4,
+    "surfacePortal": { "targetWorldId": "harbor-reef-dive" }
+  },
+  "portals": [
+    {
+      "id": "atoll-lagoon-pass",
+      "label": "Lagoon pass to the harbor",
+      "position": [0, -3, 70],
+      "targetWorldId": "harbor-reef-dive",
+      "realmGate": false,
+      "fuelCost": 1,
+      "travelSeconds": 45
+    }
+  ],
+  "wrecks": [
+    { "id": "atoll-sloop", "seed": 4101, "style": "wooden-hull", "position": [-55, -32], "heading": 1.1, "clearance": 8 },
+    { "id": "atoll-barge", "seed": 4102, "style": "steel-freighter", "position": [52, -38], "heading": 4.2, "clearance": 8 }
+  ],
+  "flora": { "seed": 6101, "count": 60, "kinds": ["coral-fan", "coral-brain", "sea-grass"], "minSpacing": 2.5 },
+  "fishSchools": [
+    { "id": "atoll-parrot-school", "species": "reef-parrot", "count": 16, "seed": 51, "position": [-20, -6, 10] },
+    { "id": "atoll-sardine-school", "species": "reef-silver", "count": 22, "seed": 52, "position": [25, -8, -20] }
+  ],
+  "vents": [
+    { "id": "atoll-vent-1", "position": [30, -70], "rate": 4, "riseHeight": 5 }
+  ],
+  "structures": [
+    { "id": "atoll-science-buoy", "kind": "science-buoy", "label": "Marine science buoy", "position": [-40, -2, 50], "radius": 3 }
+  ],
+  "pressureZones": [
+    { "id": "atoll-lagoon-pressure", "minDepth": 14, "maxDepth": 26, "warning": "Lagoon pass · depth rising" }
+  ]
+}

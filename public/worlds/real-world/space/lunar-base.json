@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "lunar-base",
+  "worldId": "real-world:space:lunar-base",
+  "name": "Lunar Base",
+  "description": "A cratered lunar outpost under 1.62 m/s² gravity with flat landing pads, an observation dome, and a safe-zone perimeter.",
+  "realm": "real-world",
+  "environment": "space",
+  "safeZone": true,
+  "dimensions": { "radius": 20000, "verticalRange": 8000 },
+  "spawn": { "position": [0, 2, 0], "yaw": 0 },
+  "gravity": { "surfaceAcceleration": 1.62 },
+  "starfield": { "seed": 1002, "count": 500, "radius": 3000 },
+  "orbitalBodies": [
+    {
+      "id": "moon",
+      "kind": "moon",
+      "mu": 4902.8001,
+      "radius": 1737.4,
+      "orbit": { "semiMajorAxis": 0, "eccentricity": 0, "periodSeconds": 2360591, "phaseAtEpoch": 0, "inclination": 0 }
+    }
+  ],
+  "stations": [
+    { "id": "lunar-beacon-1", "kind": "beacon", "orbitRadius": 800, "periodSeconds": 3200, "phaseAtEpoch": 1.1, "inclination": 0.2, "realm": "real-world" }
+  ],
+  "warpCorridors": [
+    { "id": "warp-solar-return", "fromWorldId": "lunar-base", "toWorldId": "solar-orbit", "seed": 79, "durationSeconds": 6 }
+  ],
+  "portals": [
+    { "id": "lunar-to-solar", "label": "Orbital transfer", "position": [0, 0, 900], "targetWorldId": "solar-orbit", "realmGate": false }
+  ],
+  "surface": {
+    "style": "cratered-moon",
+    "seed": 4401,
+    "size": 600,
+    "amplitude": 7,
+    "craters": 16,
+    "landingPads": [
+      { "id": "lunar-pad-alpha", "position": [0, 0], "radius": 22, "outpostId": "lunar-observation-dome" }
+    ],
+    "scatter": { "rocks": 26, "vents": 2, "beacons": 3 }
+  },
+  "structures": [
+    { "id": "lunar-observation-dome", "kind": "observation-dome", "label": "Observation dome", "position": [30, 0, 30], "radius": 10 }
+  ]
+}
