@@ -1,0 +1,387 @@
+import { clampStick } from "../semantic-input.js";
+import {
+  beginLookPointer,
+  beginMovePointer,
+  endTouchPointer,
+  getJoystickThumbOffset,
+  getJoystickVector,
+  getLookJoystickRates,
+  getLookJoystickThumbOffset,
+  moveTouchPointer,
+  resetTouchControls,
+  stepLookAngles
+} from "../mobile-controls.js";
+import { isTransitionAllowed, stepTransitionGuard } from "../door-transitions.js";
+
+function isTypingTarget(target) {
+  const tag = target?.tagName;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || Boolean(target?.isContentEditable);
+}
+
+export function createInputController({ dom, state, renderer, actions }) {
+  const {
+    canvas,
+    shell,
+    welcomeCard,
+    enterButton,
+    newspaperPanel,
+    storefrontPanel,
+    arcadePanel,
+    resumeLookButton,
+    touchControls,
+    touchStick,
+    touchStickThumb,
+    touchLookStick,
+    touchLookThumb
+  } = dom;
+
+  const coarsePointerQuery = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
+  let resumeLookVisible = false;
+
+  // Re-lock helper. Must be called synchronously from a user gesture (click/keydown).
+  function lockPointer() {
+    if (state.touchMode || !canvas.requestPointerLock) return false;
+    if (actions.isAnyOverlayOpen()) return false;
+    if (!shell.classList.contains("is-playing")) {
+      shell.classList.add("is-playing");
+      welcomeCard.classList.add("is-hidden");
+    }
+    canvas.focus();
+    if (document.pointerLockElement === canvas) return true;
+    try {
+      const result = canvas.requestPointerLock();
+      if (result && typeof result.catch === "function") {
+        result.catch(handlePointerLockBlocked);
+      }
+    } catch {
+      handlePointerLockBlocked();
+      return false;
+    }
+    return true;
+  }
+
+  function handlePointerLockBlocked() {
+    actions.showInteractionMessage("Mouse lock was blocked. Use Resume look to try again.");
+    updateResumeLook();
+    if (!resumeLookButton.hidden) resumeLookButton.focus();
+  }
+
+  function updateResumeLook() {
+    const visible = Boolean(
+      !state.touchMode &&
+      !state.world?.inspect?.active &&
+      canvas.requestPointerLock &&
+      shell.classList.contains("is-playing") &&
+      document.pointerLockElement !== canvas &&
+      !actions.isAnyOverlayOpen()
+    );
+    if (visible === resumeLookVisible) return;
+    resumeLookVisible = visible;
+    resumeLookButton.hidden = !visible;
+  }
+
+  function changeLook(deltaX, deltaY) {
+    state.camera.yaw -= deltaX * .0025;
+    state.camera.pitch = Math.max(-1.35, Math.min(1.35, state.camera.pitch - deltaY * .0025));
+  }
+
+  // ---- Mobile touch controls (coarse pointers only) ----
+  function detectTouchMode() {
+    state.touchMode = coarsePointerQuery ? coarsePointerQuery.matches : navigator.maxTouchPoints > 0;
+  }
+
+  function updateTouchStickVisual() {
+    const moveOffset = getJoystickThumbOffset(state.touchState);
+    touchStickThumb.style.transform = `translate(-50%, -50%) translate(${moveOffset.x}px, ${moveOffset.y}px)`;
+    const lookOffset = getLookJoystickThumbOffset(state.touchState);
+    touchLookThumb.style.transform = `translate(-50%, -50%) translate(${lookOffset.x}px, ${lookOffset.y}px)`;
+  }
+
+  function resetTouchState() {
+    state.touchState = resetTouchControls();
+    updateTouchStickVisual();
+  }
+
+  function syncTouchControls() {
+    const shouldShow = Boolean(
+      state.touchMode &&
+      shell.classList.contains("is-playing") &&
+      document.pointerLockElement !== canvas &&
+      !actions.isAnyOverlayOpen()
+    );
+    if (shouldShow === state.touchControlsVisible) return;
+    state.touchControlsVisible = shouldShow;
+    touchControls.hidden = !shouldShow;
+    if (!shouldShow) resetTouchState();
+  }
+
+  function readMovementIntent() {
+    const keyboardForward = Number(state.keys.has("KeyW") || state.keys.has("ArrowUp")) - Number(state.keys.has("KeyS") || state.keys.has("ArrowDown"));
+    const keyboardStrafe = Number(state.keys.has("KeyD") || state.keys.has("ArrowRight")) - Number(state.keys.has("KeyA") || state.keys.has("ArrowLeft"));
+    const touch = state.touchControlsVisible ? getJoystickVector(state.touchState) : { x: 0, y: 0, magnitude: 0 };
+    // semantic-input.js clampStick keeps combined keyboard + touch intent inside
+    // the unit circle so diagonals never move faster than straight lines.
+    const intent = clampStick(keyboardStrafe + touch.x, keyboardForward + touch.y, 0);
+    return {
+      forward: intent.y,
+      strafe: intent.x,
+      sprint: state.keys.has("ShiftLeft") || state.keys.has("ShiftRight") || touch.magnitude >= .92
+    };
+  }
+
+  function updateMovement(delta) {
+    if (state.world.transitioning) return;
+    if (state.world.inspect?.active) {
+      const rates = getLookJoystickRates(state.touchState);
+      if (rates.yawRate || rates.pitchRate) {
+        actions.applyInspectRotation(rates.pitchRate * delta * 57.2958, -rates.yawRate * delta * 57.2958);
+      }
+    } else if (state.touchControlsVisible) {
+      const nextAngles = stepLookAngles(state.camera, state.touchState, delta);
+      state.camera.yaw = nextAngles.yaw;
+      state.camera.pitch = nextAngles.pitch;
+    }
+    if (state.world.inspect?.active) return;
+    const intent = readMovementIntent();
+    if (state.world.driving?.active) {
+      actions.updateDriving(delta, intent);
+      return;
+    }
+    const nowMs = performance.now();
+    state.transitionGuard = stepTransitionGuard(state.transitionGuard, {
+      mode: state.world.mode,
+      position: state.camera.position
+    });
+    const forward = intent.forward;
+    const strafe = intent.strafe;
+    const speed = intent.sprint ? 8 : 4;
+    const targetX = (Math.sin(state.camera.yaw) * forward + Math.cos(state.camera.yaw) * strafe) * speed;
+    const targetZ = (-Math.cos(state.camera.yaw) * forward + Math.sin(state.camera.yaw) * strafe) * speed;
+    const smoothing = 1 - Math.exp(-12 * delta);
+    state.camera.velocity[0] += (targetX - state.camera.velocity[0]) * smoothing;
+    state.camera.velocity[2] += (targetZ - state.camera.velocity[2]) * smoothing;
+    const nextX = state.camera.position[0] + state.camera.velocity[0] * delta;
+    const nextZ = state.camera.position[2] + state.camera.velocity[2] * delta;
+    if (state.world.mode === "exterior") {
+      const home = actions.crossedHomeDoor(state.camera.position[0], state.camera.position[2], nextX, nextZ);
+      if (home && isTransitionAllowed(state.transitionGuard, { mode: "exterior", triggerKind: "home-enter", triggerId: home.id, position: state.camera.position }, nowMs)) {
+        const progress = (home.entryPlaneX - state.camera.position[0]) / (nextX - state.camera.position[0]);
+        state.camera.position[0] = home.entryPlaneX;
+        state.camera.position[2] += (nextZ - state.camera.position[2]) * progress;
+        actions.enterHome(home);
+        return;
+      }
+      const portal = actions.crossedWorldPortal(state.camera.position[0], state.camera.position[2], nextX, nextZ);
+      if (portal && isTransitionAllowed(state.transitionGuard, { mode: "exterior", triggerKind: "portal", triggerId: portal.id, position: state.camera.position }, nowMs)) {
+        const progress = (portal.position[1] - state.camera.position[2]) / (nextZ - state.camera.position[2]);
+        state.camera.position[2] = portal.position[1];
+        state.camera.position[0] += (nextX - state.camera.position[0]) * progress;
+        actions.transitionThroughPortal(portal);
+        return;
+      }
+    } else if (actions.crossedHomeExit(state.camera.position[0], state.camera.position[2], nextX, nextZ)) {
+      if (isTransitionAllowed(state.transitionGuard, { mode: "interior", triggerKind: "home-exit", triggerId: state.world.activeHome.id, position: state.camera.position }, nowMs)) {
+        const plane = state.world.activeHome.interior.exitPlaneZ;
+        const progress = (plane - state.camera.position[2]) / (nextZ - state.camera.position[2]);
+        state.camera.position[2] = plane;
+        state.camera.position[0] += (nextX - state.camera.position[0]) * progress;
+        actions.exitHome();
+        return;
+      }
+    }
+    if (!actions.isBlocked(nextX, state.camera.position[2])) state.camera.position[0] = nextX;
+    else state.camera.velocity[0] = 0;
+    if (!actions.isBlocked(state.camera.position[0], nextZ)) state.camera.position[2] = nextZ;
+    else state.camera.velocity[2] = 0;
+  }
+
+  function bindEvents() {
+    document.addEventListener("pointerlockerror", handlePointerLockBlocked);
+    resumeLookButton.addEventListener("click", () => {
+      if (!lockPointer()) updateResumeLook();
+    });
+
+    touchStick.addEventListener("pointerdown", event => {
+      if (touchControls.hidden) return;
+      event.preventDefault();
+      const rect = touchStick.getBoundingClientRect();
+      state.touchState = beginMovePointer(state.touchState, {
+        pointerId: event.pointerId,
+        originX: rect.left + rect.width / 2,
+        originY: rect.top + rect.height / 2,
+        x: event.clientX,
+        y: event.clientY
+      });
+      touchStick.setPointerCapture?.(event.pointerId);
+      updateTouchStickVisual();
+    });
+
+    touchStick.addEventListener("pointermove", event => {
+      const result = moveTouchPointer(state.touchState, { pointerId: event.pointerId, x: event.clientX, y: event.clientY });
+      state.touchState = result.state;
+      updateTouchStickVisual();
+    });
+
+    touchLookStick.addEventListener("pointerdown", event => {
+      if (touchControls.hidden) return;
+      event.preventDefault();
+      const rect = touchLookStick.getBoundingClientRect();
+      state.touchState = beginLookPointer(state.touchState, {
+        pointerId: event.pointerId,
+        originX: rect.left + rect.width / 2,
+        originY: rect.top + rect.height / 2,
+        x: event.clientX,
+        y: event.clientY
+      });
+      touchLookStick.setPointerCapture?.(event.pointerId);
+      updateTouchStickVisual();
+    });
+
+    touchLookStick.addEventListener("pointermove", event => {
+      const result = moveTouchPointer(state.touchState, { pointerId: event.pointerId, x: event.clientX, y: event.clientY });
+      state.touchState = result.state;
+      updateTouchStickVisual();
+    });
+
+    for (const element of [touchStick, touchLookStick]) {
+      for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+        element.addEventListener(type, event => {
+          state.touchState = endTouchPointer(state.touchState, event.pointerId);
+          updateTouchStickVisual();
+        });
+      }
+      element.addEventListener("contextmenu", event => event.preventDefault());
+    }
+
+    canvas.addEventListener("pointerdown", event => {
+      if (event.pointerType === "touch") return;
+      if (actions.isAnyOverlayOpen()) return;
+      state.dragging = true;
+      state.previousPointer = [event.clientX, event.clientY];
+    });
+    window.addEventListener("pointermove", event => {
+      if (!state.dragging || document.pointerLockElement === canvas) return;
+      const deltaX = event.clientX - state.previousPointer[0];
+      const deltaY = event.clientY - state.previousPointer[1];
+      if (state.world?.inspect?.active) actions.applyInspectRotation(-deltaY * .35, -deltaX * .35);
+      else changeLook(deltaX, deltaY);
+      state.previousPointer = [event.clientX, event.clientY];
+    });
+    window.addEventListener("pointerup", () => { state.dragging = false; });
+    window.addEventListener("pointercancel", () => { state.dragging = false; });
+
+    document.addEventListener("pointerlockchange", () => {
+      state.dragging = false;
+      if (document.pointerLockElement === canvas) {
+        state.hadPointerLock = true;
+      } else if (state.hadPointerLock) {
+        state.hadPointerLock = false;
+        if (shell.classList.contains("is-playing") && !actions.isCompanionOpen() && !actions.isMenuOpen() && !state.world?.inspect?.active) {
+          actions.leaveWorld();
+        } else if (actions.isCompanionOpen() && (document.activeElement === canvas || document.activeElement === document.body)) {
+          actions.focusCompanionRoster();
+        }
+      }
+      updateResumeLook();
+    });
+    document.addEventListener("mousemove", event => {
+      if (document.pointerLockElement === canvas) changeLook(event.movementX, event.movementY);
+    });
+
+    window.addEventListener("keydown", event => {
+      if (!arcadePanel.hidden) {
+        actions.handleArcadeKey(event);
+        return;
+      }
+      if (event.code === "Escape") {
+        actions.handleEscape();
+        return;
+      }
+      if (isTypingTarget(event.target)) return;
+      if (!newspaperPanel.hidden || !storefrontPanel.hidden) return;
+      if (event.code === "KeyM") {
+        if (!event.repeat) {
+          event.preventDefault();
+          actions.toggleMenu();
+        }
+        return;
+      }
+      if (event.code === "KeyC") {
+        if (!event.repeat) {
+          event.preventDefault();
+          if (actions.isMenuOpen()) actions.openCompanionFromMenu();
+          else actions.toggleCompanion();
+        }
+        return;
+      }
+      if (event.code === "KeyH") {
+        if (!event.repeat) {
+          event.preventDefault();
+          actions.toggleHudVisibility();
+        }
+        return;
+      }
+      if (actions.isCompanionOpen() || actions.isMenuOpen()) return;
+      if (event.code === "KeyE" && !event.repeat) {
+        const currentInteraction = actions.getCurrentInteraction();
+        if (!currentInteraction) return;
+        event.preventDefault();
+        currentInteraction.onTrigger();
+        return;
+      }
+      if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(event.code)) {
+        event.preventDefault();
+        state.keys.add(event.code);
+      }
+    });
+    window.addEventListener("keyup", event => state.keys.delete(event.code));
+    window.addEventListener("blur", () => {
+      state.keys.clear();
+      resetTouchState();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) return;
+      state.keys.clear();
+      resetTouchState();
+    });
+    window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
+
+    enterButton.addEventListener("click", async () => {
+      if (actions.isMenuOpen()) actions.closeMenu({ restoreFocus: false, relock: false });
+      if (actions.isCompanionOpen()) actions.closeCompanion(false);
+      shell.classList.add("is-playing");
+      welcomeCard.classList.add("is-hidden");
+      canvas.focus();
+      if (state.touchMode) {
+        syncTouchControls();
+        return;
+      }
+      if (!document.pointerLockElement && canvas.requestPointerLock) {
+        try {
+          await canvas.requestPointerLock();
+        } catch (error) {
+          actions.showInteractionMessage("Pointer lock is unavailable - drag the canvas to look around.");
+          console.warn("Pointer lock is unavailable; drag the canvas to look around.", error);
+        }
+      } else if (!canvas.requestPointerLock) {
+        actions.showInteractionMessage("Pointer lock is unavailable - drag the canvas to look around.");
+      }
+    });
+
+    coarsePointerQuery?.addEventListener?.("change", () => {
+      detectTouchMode();
+      updateResumeLook();
+      syncTouchControls();
+    });
+  }
+
+  return {
+    lockPointer,
+    updateResumeLook,
+    detectTouchMode,
+    resetTouchState,
+    syncTouchControls,
+    updateMovement,
+    bindEvents
+  };
+}
