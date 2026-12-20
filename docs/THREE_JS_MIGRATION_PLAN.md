@@ -1,6 +1,6 @@
 # Three.js & Realistic 3D Migration Plan
 
-> **Status:** Planning blueprint for **Stage 2** (zero runtime code modified and zero binaries vendored in Stage 1).
+> **Status:** Stage 2A and Stage 2B are merged on `master` (`34e3324`/`8e87948`, `1d4087c`) with `Three.js 0.187.0` and `cannon-es 0.20.0` vendored under `public/vendor/`; this document remains the blueprint for the remaining migration work.
 > **Supersedes:** [`docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md`](./NEXT_PHASE_OCEAN_SPACE_PLAN.md) (do **not** wire raw WebGL 1 ocean/space shaders).
 > **Recovery Baseline:** Pre-cleanup repository snapshot tagged at `backup/pre-threejs-cleanup` (`85cab62`).
 
@@ -10,8 +10,8 @@
 
 | Component | Target Role | Why Chosen | License Gate |
 | --- | --- | --- | --- |
-| **Three.js** | Realistic PBR rendering (`MeshStandardMaterial`, `MeshPhysicalMaterial`), HDR/PMREM IBL, real PCF shadow maps, glTF 2.0 (`GLTFLoader`), custom water/atmosphere `ShaderMaterial`, ACES filmic tone mapping | Mature pure-ESM runtime with zero bundler required, deep ecosystem, and strong maintainability for both human and AI-assisted development | Expected `MIT` — **verify exact pinned version & real `LICENSE` file in Stage 2** |
-| **cannon-es** | Lightweight 3D rigid-body physics (player capsule, vehicles, inspectable props, collision rays) | Pure-JS ESM — zero WASM MIME/subpath issues on GitHub Pages; kept behind a thin adapter (`public/src/three/physics-world.js`) so `Rapier` remains swappable later if profiling warrants it | Expected `MIT` — **verify exact pinned version & real `LICENSE` file in Stage 2** |
+| **Three.js** | Realistic PBR rendering (`MeshStandardMaterial`, `MeshPhysicalMaterial`), HDR/PMREM IBL, real PCF shadow maps, glTF 2.0 (`GLTFLoader`), custom water/atmosphere `ShaderMaterial`, ACES filmic tone mapping | Mature pure-ESM runtime with zero bundler required, deep ecosystem, and strong maintainability for both human and AI-assisted development | `MIT` — verified `0.187.0` vendored under `public/vendor/three/` with its verbatim `LICENSE` |
+| **cannon-es** | Lightweight 3D rigid-body physics (player capsule, vehicles, inspectable props, collision rays) | Pure-JS ESM — zero WASM MIME/subpath issues on GitHub Pages; kept behind a thin adapter (`public/src/three/physics-world.js`) so `Rapier` remains swappable later if profiling warrants it | `MIT` — verified `0.20.0` vendored under `public/vendor/cannon-es/` with its verbatim `LICENSE` |
 | **`CC0` glTF 2.0 & PBR Textures** | Props, street furniture, vehicles, trees, shipwrecks, seafloor/planet PBR maps, golden-hour HDRI | Commercial-safe public-domain assets with zero attribution traps or editorial-only restrictions | **`CC0-1.0` strictly** — every asset logged in `public/assets/PROVENANCE.json` |
 
 **Hard rules preserved:** zero external runtime CDNs, zero bundler/build chain required, subpath-safe relative paths (`./` / `../`) compatible with GitHub Pages, zero `GPL`/`AGPL`/`LGPL`/`CC-BY-NC`/editorial-only/unlicensed code or assets, and zero `innerHTML` with dynamic data. Every vendored package's exact version and verbatim `LICENSE` text must be recorded in [`../THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md) in the Stage 2 commit that downloads it.
@@ -20,7 +20,7 @@
 
 ## 2. Subpath-Safe Local Vendoring Layout (`public/vendor/` & `public/assets/`)
 
-Do **not** populate these directories until Stage 2 begins:
+These directories are populated since Stage 2A (vendored `Three.js` and `cannon-es` plus tracked asset folders); keep this layout:
 
 ```text
 public/
@@ -140,7 +140,7 @@ All other 9 expansion worlds stay gated until Stage 2A passes human visual revie
 
 ## 5. Stage 2B — Realistic Brooklyn Upgrade (`atlantic-ave` & `greenpoint`)
 
-Start **only** after Stage 2A passes visual review in Chrome:
+Status: merged at `1d4087c` (look-dev `f71e260`, playtest fixes `d20bbdb`). The WebGL 1 renderer remains the default fallback until human visual review of `?renderer=three` passes:
 
 - **Materials & Lighting:** PBR brick, asphalt, sidewalk, painted trim, and reflective/emissive window materials; directional golden-hour sun with real shadow maps; HDR sky + `PMREMGenerator` environment lighting.
 - **`CC0` glTF 2.0 Props:** Replace blocky street lamps, benches, trees, hydrants, and vehicles incrementally with provenance-verified `CC0` glTF assets.
