@@ -22,6 +22,7 @@ const EN = Object.freeze({
   "module.media.subtitle": "Audio, video & channels",
   "status.ready": "Ready",
   "status.preview": "Preview",
+  "status.comingSoon": "Coming soon",
   "action.open": "Open",
   "action.launch": "Enter",
   "action.backToHub": "Back to Hub",

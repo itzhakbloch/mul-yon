@@ -135,7 +135,8 @@ svg {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  height: 78px;
+  min-height: 128px;
+  padding: 8px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   background: linear-gradient(180deg, rgba(11, 13, 18, 0.72), rgba(11, 13, 18, 0));
 }
@@ -159,16 +160,29 @@ svg {
 }
 
 .brand-mark {
-  width: 32px;
-  height: 32px;
+  width: 188px;
+  height: 108px;
   flex: 0 0 auto;
   transition: filter 220ms ease, transform 220ms ease;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.42));
+  animation: brand-float 7.5s ease-in-out infinite;
+  transform-origin: center bottom;
 }
 
 .brand:hover .brand-mark,
 .brand:focus-visible .brand-mark {
-  filter: drop-shadow(0 0 8px rgba(126, 224, 198, 0.45)) brightness(1.08);
-  transform: scale(1.04);
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.5)) drop-shadow(0 0 10px rgba(242, 193, 102, 0.2)) brightness(1.04);
+  animation-play-state: paused;
+  transform: translateY(-2px) scale(1.01);
+}
+
+@keyframes brand-float {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-4px) rotate(-0.35deg);
+  }
 }
 
 .brand-dot {
@@ -535,6 +549,97 @@ svg {
 
 .slab-3d:hover .slab-arrow {
   transform: translateX(3px);
+}
+
+.slab-3d.is-disabled {
+  --slab-accent: #8a949b;
+  --slab-accent-edge: rgba(138, 148, 155, 0.28);
+  filter: grayscale(0.92) brightness(0.68);
+  opacity: 0.74;
+  cursor: default;
+  animation-play-state: paused;
+}
+
+.slab-3d.is-disabled:hover,
+.slab-3d.is-disabled:focus-visible,
+.slab-3d.is-disabled:active {
+  transform: translateZ(var(--slab-z));
+  animation-play-state: paused;
+}
+
+.slab-3d.is-disabled .slab-shadow {
+  opacity: 0.45;
+}
+
+.slab-3d.is-disabled .slab-title,
+.slab-3d.is-disabled .slab-subtitle,
+.slab-3d.is-disabled .slab-footer,
+.slab-3d.is-disabled .slab-icon {
+  color: #9aa3a8;
+  border-color: rgba(138, 148, 155, 0.24);
+}
+
+.slab-badge {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  padding: 4px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  font: 500 9px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.slab-badge-muted {
+  color: #b6bfc4;
+  background: rgba(120, 128, 136, 0.16);
+  border-color: rgba(154, 163, 170, 0.28);
+}
+
+.slab-footer-links {
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.slab-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  text-decoration: none;
+  font: 500 9px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.slab-link-primary {
+  border-color: var(--mint-bright);
+  background: rgba(126, 224, 198, 0.12);
+  color: var(--mint-bright);
+}
+
+.slab-link-primary:hover,
+.slab-link-primary:focus-visible {
+  background: rgba(126, 224, 198, 0.2);
+  color: #c9f5ea;
+}
+
+.slab-link-secondary {
+  border-color: rgba(242, 193, 102, 0.42);
+  background: rgba(242, 193, 102, 0.08);
+  color: var(--gold-soft);
+}
+
+.slab-link-secondary:hover,
+.slab-link-secondary:focus-visible {
+  background: rgba(242, 193, 102, 0.16);
+  color: #f7dca8;
 }
 
 /* ---- Subviews (extruded opaque 3D panels) ---- */
@@ -985,7 +1090,13 @@ svg {
   }
 
   .site-header {
-    height: 68px;
+    min-height: 96px;
+    height: auto;
+  }
+
+  .brand-mark {
+    width: 148px;
+    height: 84px;
   }
 
   .hub-scene {
