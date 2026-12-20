@@ -9,7 +9,7 @@ This file tracks all third-party code, libraries, engines, fonts, textures, 3D m
 Verified on disk:
 - `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
 - `public/vendor/cannon-es/` — `cannon-es` **`0.20.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/cannon-es/VERSION_META.json`.
-- No third-party fonts, image textures, 3D models, or audio assets are bundled yet; browser rendering still uses procedural WebGL 1 meshes/textures (`public/src/world-renderer.js`) and inline first-party SVGs (`public/index.html`).
+- No third-party fonts, image textures, 3D models, or audio assets are bundled yet; browser rendering runs the WebGL 1 renderer (`public/src/world-renderer.js`) as the default and a side-by-side Three.js renderer (`?renderer=three`, `public/src/three/`), with procedural meshes/textures and inline first-party SVGs (`public/index.html`).
 - `public/assets/PROVENANCE.json` is the machine-checked ledger for future `CC0-1.0` glTF 2.0 / PBR assets; it currently ships with an empty `assets` array and tracked `models/`, `textures/`, and `hdri/` placeholder directories.
 - *(CI tooling note only: `.github/workflows/main.yml` invokes standard GitHub-maintained deployment actions `actions/checkout@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` during GitHub Pages builds; none are bundled into runtime application code.)*
 

@@ -1445,3 +1445,11 @@ The Rolling 10-Phase Backlog **670–679** (`overnight/670-679`) and the 3-game 
 ## 8. Stage 2B Brooklyn Three.js Upgrade Merged (2026-12-20)
 
 - **Stage 2B merge (`1d4087c`):** Upgraded Brooklyn (`atlantic-ave`, `greenpoint`) with a Three.js Brooklyn scene adapter (PBR materials, PMREM/HDR lighting), `cannon-es` physics, a glTF/HDRI asset loader with disposal registry, `?renderer=three` selection, and `CC0` provenance validation in `public/assets/PROVENANCE.json`; the WebGL 1 renderer stays as the default fallback until human visual review. Verified: 90 test files, 609/609 tests passing, `docs/REPO_MAP.md` up to date, `git diff --check` clean.
+
+## 9. Playtest, Hub Polish & Renderer Look-Dev Merged (2026-12-20)
+
+- **Stage 2B Brooklyn look-dev plus NPC faces, window-sill z-fighting, and Greenpoint glow fixes (`76ffd84`, `014095f`; merged via `f71e260`):** Realism overhaul of the Three.js Brooklyn scene adapter and PBR materials, stylized NPC faces, and rendering defect fixes. `76ffd84` changed 6 files (+2586/-569); `014095f` changed 4 files (+232/-52).
+- **Town-to-Orbit M logo, launcher-first entry, and disabled unfinished Hub modules (`9f3f458`, 7 files, +382/-58; merged via `237110d`):** Added the 3D M brand mark, made the launcher the first entry point, and greyed out unfinished Hub modules.
+- **Static 3D-framed menu, Controls/Advanced submenus, and diner `E` fix (`d0e3816`, 6 files, +556/-96; merged via `db968b7`):** Added the static 3D-framed menu, a `Controls` cheat sheet, an `Advanced` submenu, and fixed the diner `E` arcade trigger.
+- **Playtest core-bug fixes (`f2743eb`, 11 files, +506/-81; merged via `d20bbdb`):** Fixed the Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, the patrol teleport bug, disabled card footers, and raised 3D bezels.
+- **Verified baseline after these merges:** 91 test files, 623/623 tests passing, `docs/REPO_MAP.md` up to date, `git diff --check` clean (verified during the 2026-12-20 docs sync).

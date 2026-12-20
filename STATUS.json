@@ -1,16 +1,16 @@
 {
-  "project": "מול-יון",
+  "project": "Mul-Yon",
   "updatedAt": "2026-12-20",
   "phase": 16,
-  "state": "stage2b-brooklyn-threejs-merged",
+  "state": "playtest-core-fixes-docs-synced",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Stage 2B merged on master (1d4087c): Brooklyn (atlantic-ave & greenpoint) now renders through the Three.js adapter with PBR materials, HDR/PMREM lighting, cannon-es physics, and CC0 glTF/HDRI asset provenance governance, while the WebGL 1 renderer stays as the default fallback until a human visual review of ?renderer=three passes. Stage 2A ocean/space slices remain live behind the selective travel gate.",
+  "summary": "Playtest core bugs are fixed on master (d20bbdb) after the Stage 2B Brooklyn look-dev pass (f71e260: 76ffd84, 014095f) and the Hub/Menu polish merges (237110d, db968b7). Brooklyn renders through the Three.js adapter (?renderer=three) with PBR materials, HDR/PMREM lighting, cannon-es physics, and CC0 provenance governance, while the WebGL 1 renderer stays the default fallback until a human visual review passes. Verified baseline: 91 test files, 623 passing tests.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
-    "testFiles": 90,
-    "passingTests": 609,
+    "testFiles": 91,
+    "passingTests": 623,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 13,
@@ -22,10 +22,13 @@
     "Pre-launch legal & hygiene pass: added COMMERCIAL.md, clarified README.md revenue rights, hardened CLA.md/CONTRIBUTING.md/PR template drafts, deduplicated docs/HISTORY.md, archived 4 superseded root reports to docs/archive/, reconciled authoring/hub/plan/audit docs, and fixed UTF-8 BOM + archive grouping in tools/build-repo-map.mjs.",
     "Stage 1 realism pivot & cleanup: added CONTRIBUTORS.md, aligned free-first vision and credit-preserving/AI-symmetric legal drafts (LICENSE untouched), removed 34-file unwired frozen physics lab (recoverable at tag backup/pre-threejs-cleanup -> 85cab62), pivoted AGENTS.md/ARCHITECTURE.md to permissive local vendoring with frozen pillars, and wrote docs/THREE_JS_MIGRATION_PLAN.md (superseding docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md).",
     "Stage 2A merged (34e3324, vendor/hygiene 8e87948): vendored Three.js 0.187.0 + cannon-es 0.20.0 (MIT, verbatim notices in THIRD_PARTY_LICENSES.md), added public/assets/PROVENANCE.json + license-guard test, map-provider -Z north helpers, compact public/vendor/ repo-map summary, lazy vendor importmap, selective travel gate unlocking only real-world:ocean:harbor-reef-dive and real-world:space:solar-orbit (9 expansion worlds remain gated), public/src/three/ adapters, and tests/three-stage2a.test.mjs.",
-    "Stage 2B merged (1d4087c): added the Three.js Brooklyn scene adapter with PBR materials and PMREM/HDR environment lighting, the cannon-es physics world, a glTF/HDRI asset loader with disposal registry, renderer-selection wiring (?renderer=three), CC0 provenance directory/sha256 validation, and tests/three-stage2b-brooklyn.test.mjs; the WebGL 1 renderer remains the default fallback until human visual review."
+    "Stage 2B merged (1d4087c): added the Three.js Brooklyn scene adapter with PBR materials and PMREM/HDR environment lighting, the cannon-es physics world, a glTF/HDRI asset loader with disposal registry, renderer-selection wiring (?renderer=three), CC0 provenance directory/sha256 validation, and tests/three-stage2b-brooklyn.test.mjs; the WebGL 1 renderer remains the default fallback until human visual review.",
+    "Stage 2B look-dev merged (f71e260: 76ffd84, 014095f): Brooklyn Three.js realism overhaul, stylized NPC faces, window-sill z-fighting elimination, and Greenpoint glow fix.",
+    "Hub and menu polish merged (237110d, db968b7): Town-to-Orbit M 3D logo, launcher-first entry, greyed-out unfinished Hub modules, static 3D-framed menu with Controls and Advanced submenus, and diner E arcade trigger fix.",
+    "Playtest core-bug fix merged (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport fix, disabled card footers, and raised 3D bezels."
   ],
   "decisions": [
-    "Permissive local-vendoring policy: allow locally vendored MIT/Apache-2.0/BSD/ISC/CC0-1.0 libraries and assets under public/vendor/ and public/assets/ (Three.js, cannon-es, CC0 glTF 2.0) — zero external CDNs, zero bundler, subpath-safe relative paths, zero GPL/AGPL/LGPL/CC-BY-NC. Stage 2A bundles only MIT Three.js 0.187.0 + cannon-es 0.20.0 under public/vendor/ with verbatim licenses and a PROVENANCE.json asset ledger.",
+    "Permissive local-vendoring policy: allow locally vendored MIT/Apache-2.0/BSD/ISC/CC0-1.0 libraries and assets under public/vendor/ and public/assets/ (Three.js, cannon-es, CC0 glTF 2.0) - zero external CDNs, zero bundler, subpath-safe relative paths, zero GPL/AGPL/LGPL/CC-BY-NC. Three.js 0.187.0 + cannon-es 0.20.0 are vendored under public/vendor/ with verbatim licenses and a PROVENANCE.json asset ledger.",
     "Hard freeze on speculative schemas and pillars: education, home-editor, and moderation are FROZEN (bugfix-only) until live 3D visual upgrades pass human Chrome verification.",
     "Frozen unwired physics lab (34 files) removed cleanly; permanently recoverable at annotated Git tag backup/pre-threejs-cleanup (85cab62).",
     "Fair contributor attribution: accepted external worlds, games, assets, and code PRs receive visible public credit in CONTRIBUTORS.md (chosen public name or GitHub handle, no real name/email required).",
@@ -35,13 +38,16 @@
     "Media localization defaults to deny unless an approved opt-in rights manifest matches locale and adaptation kind; protected story facts/names stay intact.",
     "Launcher Hub (public/launcher.html) and all 5 standalone games are strictly English-only (lang=en, dir=ltr, translate=no, zero Hebrew, zero WebGL, no language toggle).",
     "events pillar is removed/excluded per owner directive; Stage 2A unlocks only real-world:ocean:harbor-reef-dive and real-world:space:solar-orbit via portal-normalizer.js while the other 9 expansion worlds stay gated pending human browser verification.",
-    "All ephemeral QA/CDP scripts, profiles, and screenshots live strictly in %TEMP% (never in-repo) and are cleaned up in finally/t.after; full historical phase decisions live in docs/HISTORY.md."
+    "All ephemeral QA/CDP scripts, profiles, and screenshots live strictly in %TEMP% (never in-repo) and are cleaned up in finally/t.after; full historical phase decisions live in docs/HISTORY.md.",
+    "Code-size and runtime guardrails are mandatory for every agent (AGENTS.md sections 8-12): 300-600 line module target, split before growing past ~800 lines, delete before adding, zero per-frame allocations/sorts/texture uploads, dirty-checked uniforms, paused 3D under full overlays, and no backdrop blur or Canvas shadowBlur."
   ],
   "issuesResolved": [
     "All historical resolved issues through Phase 679 are archived in docs/HISTORY.md.",
     "Fixed %TEMP% directory leak in tests/validate-game.test.mjs (cleanup via t.after).",
     "Removed 34 unwired frozen physics-lab files cleanly with permanent recovery tag backup/pre-threejs-cleanup.",
-    "Cleared the stale Seam #1 3-way Brooklyn worldId note in ARCHITECTURE.md and docs/THREE_JS_MIGRATION_PLAN.md (sample-fixtures.js already uses era:1980s:nyc:brooklyn:*); regenerated docs/REPO_MAP.md after the Stage 2A merges and restored the strict live --check freshness test."
+    "Cleared the stale Seam #1 3-way Brooklyn worldId note in ARCHITECTURE.md and docs/THREE_JS_MIGRATION_PLAN.md (sample-fixtures.js already uses era:1980s:nyc:brooklyn:*); regenerated docs/REPO_MAP.md after the Stage 2A merges and restored the strict live --check freshness test.",
+    "Fixed Brooklyn look-dev regressions on master: window-sill z-fighting, Greenpoint glow, and missing stylized NPC faces (f71e260: 76ffd84, 014095f).",
+    "Fixed playtest core bugs on master (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport, disabled card footers, and raised 3D bezels."
   ],
-  "nextTask": "Complete the human Chrome visual review of the Stage 2B Brooklyn rendering via ?renderer=three on atlantic-ave and greenpoint before retiring the WebGL 1 fallback, then continue the migration plan. Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md remains pending before external PRs or commercial launch."
+  "nextTask": "1) Split public/src/three/brooklyn-scene-adapter.js into focused modules and remove redundant per-frame work (no per-frame [...lamps].sort(...), dirty-check sky/fog/uniforms, pause 3D update/render under a full overlay). 2) Upgrade the 5 standalone arcade games to vibrant distinct Canvas 2.5D themes (zero WebGL, no shadowBlur), slow the starting speed of Neon Alley, and apply extruded 3D framing to Hub subviews/cards. 3) Run human visual verification on desktop/mobile and plan the Classic WebGL 1 'How It Started' module. Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md remains pending before external PRs or commercial launch."
 }

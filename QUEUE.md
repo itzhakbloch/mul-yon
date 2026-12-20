@@ -1,6 +1,6 @@
-# Mul-Yon Main Queue — Stage 2B Merged (Human Visual Review Pending)
+# Mul-Yon Main Queue - Post-Playtest Follow-ups
 
-> **Active Next Action:** Run the **human Chrome visual review** of the merged **Stage 2B** Brooklyn upgrade via `?renderer=three` on `atlantic-ave` and `greenpoint` before retiring the WebGL 1 fallback. **Stage 2B is merged on `master`** (`1d4087c`): Three.js Brooklyn PBR/PMREM adapter, `cannon-es` physics, glTF/HDRI asset loader, and `CC0` provenance validation in [`public/assets/PROVENANCE.json`](./public/assets/PROVENANCE.json); the WebGL 1 renderer remains the default fallback until the review passes. **Stage 2A remains merged** (`34e3324`; vendor/hygiene `8e87948`) with `Three.js 0.187.0` + `cannon-es 0.20.0` (`MIT`, verbatim notices in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md)) and the `harbor-reef-dive` / `solar-orbit` vertical slices.
+> **Active Next Action:** Work the post-playtest queue below: renderer decomposition and per-frame budget, arcade 2.5D visual themes, then human visual verification. **Stage 2B is merged on `master`** (`1d4087c`, look-dev `f71e260`, playtest fixes `d20bbdb`): Three.js Brooklyn PBR/PMREM adapter, `cannon-es` physics, glTF/HDRI asset loader, and `CC0` provenance validation in [`public/assets/PROVENANCE.json`](./public/assets/PROVENANCE.json); the WebGL 1 renderer remains the default fallback until the review passes. **Stage 2A remains merged** (`34e3324`; vendor/hygiene `8e87948`) with `Three.js 0.187.0` + `cannon-es 0.20.0` (`MIT`, verbatim notices in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md)) and the `harbor-reef-dive` / `solar-orbit` vertical slices.
 >
 > **Hard Freeze:** Zero new speculative pure-logic phases, zero new schemas, and zero new pillars until live 3D visual upgrades pass human browser verification. The `education`, `home-editor`, and `moderation` pillars are **FROZEN (bugfix-only)**. The unwired frozen physics lab was removed in Stage 1 (recoverable at Git tag `backup/pre-threejs-cleanup` → `85cab62`).
 >
@@ -8,13 +8,23 @@
 
 ---
 
-## Active Queue (Stage 2 — Realistic 3D Migration)
+## Active Queue (Post-Playtest)
+
+| # | Status | Task | Primary Target Files | Done When |
+| --- | --- | --- | --- | --- |
+| **1** | `OPEN` | Split the Brooklyn adapter and cut per-frame work | `public/src/three/brooklyn-scene-adapter.js` (+ new focused modules), `tests/three-stage2b-brooklyn.test.mjs` | The adapter is split by responsibility; no per-frame `[...lamps].sort(...)`; sky/fog/uniform updates are dirty-checked; 3D update/render pauses while a full overlay covers the canvas; suite stays green |
+| **2** | `OPEN` | Arcade 2.5D themes, Neon Alley speed, Hub framing | `public/games/*`, `public/src/arcade-*.js`, `public/launcher.css`, `public/src/hub-ui/*` | The 5 standalone games have vibrant, distinct Canvas 2.5D themes (zero WebGL, no `shadowBlur`); Neon Alley starts slower; Hub subviews/cards share consistent extruded 3D framing |
+| **3** | `OPEN` | Human verification + Classic module plan | Browser QA notes, `docs/THREE_JS_MIGRATION_PLAN.md` | Desktop/mobile visual pass is recorded; the Classic WebGL 1 "How It Started" module is scoped (plan only, no code) |
+
+---
+
+## Reference Queue (Stage 2 - Realistic 3D Migration)
 
 | Stage | Status | Scope | Reference |
 | --- | --- | --- | --- |
 | **Stage 1** | `DONE` | Vision/credit (`CONTRIBUTORS.md`), legal drafts (`CLA.md`, `COMMERCIAL.md`, `CONTRIBUTING.md`, PR template, `THIRD_PARTY_LICENSES.md`), permissive-vendoring policy, remove frozen physics lab (`backup/pre-threejs-cleanup`), write migration plan | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) |
 | **Stage 2A** | `DONE (merged)` | Vendored `Three.js 0.187.0` + `cannon-es 0.20.0` locally (`MIT`, verbatim notices), added `public/assets/PROVENANCE.json`, added `public/src/three/` adapters (`three-engine`, `ocean-scene-adapter`, `space-scene-adapter`, `procedural-pbr`, `portal-normalizer`, `disposal`), and shipped realistic `harbor-reef-dive` & `solar-orbit` vertical slices; merged on `master` at `34e3324` / `8e87948`, selective gate unlocks only those 2 worlds (9 expansion worlds stay gated) | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §2–§4 |
-| **Stage 2B** | `DONE (merged)` | Upgraded Brooklyn (`atlantic-ave`, `greenpoint`) with Three.js PBR materials, HDR/PMREM lighting, `CC0` glTF/HDRI asset loading, `cannon-es` physics, and provenance validation; merged on `master` at `1d4087c`. WebGL 1 fallback retained until human visual review of `?renderer=three` | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 |
+| **Stage 2B** | `DONE (merged + playtest fixes)` | Upgraded Brooklyn (`atlantic-ave`, `greenpoint`) with Three.js PBR materials, HDR/PMREM lighting, `CC0` glTF/HDRI asset loading, `cannon-es` physics, and provenance validation; merged on `master` at `1d4087c`, followed by look-dev `f71e260` and playtest fixes `d20bbdb`. WebGL 1 fallback retained until human visual review of `?renderer=three` | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 |
 
 ---
 
