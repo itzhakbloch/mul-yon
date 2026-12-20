@@ -17,7 +17,7 @@ Mul-Yon (מול-יון, “Multi-Universe”) is an open, modular, browser-based
 
 ## Core Philosophy & Invariants
 
-- **Presence over gaming, phygital over pure virtual:** No pay-to-win, no speculative virtual land, no manipulative ad loops, no gambling/wager loops.
+- **Presence over gaming, phygital over pure virtual:** No pay-to-win, no speculative virtual land, no manipulative ad loops, no gambling/wager loops. The Licensor reserves the right to operate commercial features and revenue streams (including merchant/service commissions, commercial licensing, clearly labeled non-manipulative ads in designated placements, and rights-cleared commercial media/classic-game collaborations) — see [`COMMERCIAL.md`](./COMMERCIAL.md).
 - **Strict realm separation:** Every world is typed as `real-world` (contemporary Earth geography/anchors/physical delivery), `era` (labeled historical reconstructions such as 1980s Brooklyn), or `fiction` (imagined settings). Cross-realm travel is always explicit and gated.
 - **One-Human-One-Account identity (roadmap):** Staged around privacy-preserving IrisHash / ZK uniqueness proofs with zero raw biometric storage (`public/src/iris-verifier.js` mock verifier today).
 - **Unrestricted expressive avatars:** Realistic presets or fantastical custom traits (`horns`, `tail`, `fangs`, `wings`, etc.) validated cleanly via `public/src/avatar-builder.js`.
@@ -103,4 +103,4 @@ Mul-Yon is licensed under the **PolyForm Noncommercial License 1.0.0** (`LICENSE
 
 Use is permitted for noncommercial, personal, educational, and public research purposes in accordance with the license terms. Commercial use requires a separate written license from the Licensor (**Itzhak Bloch**).
 
-For contributor workflow, legal terms, and third-party dependency tracking, see [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CLA.md`](./CLA.md) *(draft template)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
+For commercial use notice, contributor workflow, legal terms, and third-party dependency tracking, see [`COMMERCIAL.md`](./COMMERCIAL.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CLA.md`](./CLA.md) *(draft template)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
