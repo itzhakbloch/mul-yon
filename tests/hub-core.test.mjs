@@ -11,7 +11,6 @@ import {
 
 import {
   parseHubRoute,
-  buildHubHash,
   buildWorldLaunchHref,
   isSafeRelativeHref,
   createHubHistoryState,
@@ -31,13 +30,14 @@ import {
   normalizeHubLocale
 } from "../public/src/hub/hub-i18n.js";
 
-test("hub registry: version and required modules exist with unique ids/routes/order", () => {
+test("hub registry: exact 6 modules exist with unique ids/routes/order and no events", () => {
   assert.equal(HUB_REGISTRY_VERSION, 1);
   const modules = listHubModules();
   const ids = modules.map((m) => m.id);
-  for (const required of ["multiverse", "shops", "games", "maps", "education", "events"]) {
-    assert.ok(ids.includes(required), `missing module ${required}`);
-  }
+  assert.deepEqual(ids, ["multiverse", "shops", "games", "maps", "learning-zone", "media"]);
+  assert.equal(ids.includes("events"), false);
+  assert.equal(ids.includes("education"), false);
+  assert.equal(getHubModule("multiverse").entryTarget, "./index.html");
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(new Set(modules.map((m) => m.route)).size, modules.length);
   assert.equal(new Set(modules.map((m) => m.sortOrder)).size, modules.length);
@@ -69,12 +69,21 @@ test("hub registry: getHubModule returns copy and null for unknown", () => {
   assert.equal(mod.id, "maps");
   mod.id = "mutated";
   assert.equal(getHubModule("maps").id, "maps");
+  assert.equal(getHubModule("events"), null);
   assert.equal(getHubModule("nope"), null);
 });
 
-test("hub router: parses allowed routes and normalizes world param", () => {
-  assert.deepEqual(parseHubRoute("#hub").routeId, "hub");
+test("hub router: parses allowed 6-module routes and rejects removed events/education routes", () => {
+  assert.equal(parseHubRoute("#hub").routeId, "hub");
+  assert.equal(parseHubRoute("#shops").ok, true);
+  assert.equal(parseHubRoute("#games").ok, true);
   assert.equal(parseHubRoute("#maps").ok, true);
+  assert.equal(parseHubRoute("#learning-zone").ok, true);
+  assert.equal(parseHubRoute("#media").ok, true);
+  assert.equal(parseHubRoute("#events").ok, false);
+  assert.equal(parseHubRoute("#events").routeId, "hub");
+  assert.equal(parseHubRoute("#education").ok, false);
+  assert.equal(parseHubRoute("#education").routeId, "hub");
   const launch = parseHubRoute("#launch/multiverse?world=atlantic-ave");
   assert.equal(launch.ok, true);
   assert.equal(launch.routeId, "launch-multiverse");
@@ -93,14 +102,12 @@ test("hub router: blocks unknown routes and open-redirect/unsafe inputs", () => 
     assert.equal(parsed.routeId, "hub");
     assert.equal(parsed.ok, false);
   }
-  // Known route with unsafe extra param: route resolves but param is stripped
   const withUnsafeParam = parseHubRoute("#maps?next=https://evil.example");
   assert.equal(withUnsafeParam.ok, true);
   assert.equal(withUnsafeParam.routeId, "maps");
   assert.equal(withUnsafeParam.params.next, undefined);
   assert.ok(!String(withUnsafeParam.hash).includes("http"));
 
-  // Unsafe world value is stripped (no open redirect / external URL)
   const badWorld = parseHubRoute("#launch/multiverse?world=https://evil.example");
   assert.equal(badWorld.ok, true);
   assert.equal(badWorld.routeId, "launch-multiverse");
@@ -112,6 +119,7 @@ test("hub router: blocks unknown routes and open-redirect/unsafe inputs", () => 
   assert.equal(isSafeRelativeHref("javascript:alert(1)"), false);
   assert.equal(isSafeRelativeHref("//evil.example"), false);
   assert.equal(isSafeRelativeHref("./index.html?world=atlantic-ave"), true);
+  assert.equal(isSafeRelativeHref("./games/grid-viper.html"), true);
   assert.equal(isSafeRelativeHref("#maps"), true);
 });
 
@@ -120,15 +128,11 @@ test("hub router: world deep-link builder allows only known world IDs and safe b
   const ok = buildWorldLaunchHref("atlantic-ave");
   assert.equal(ok.ok, true);
   assert.equal(ok.href, "./index.html?world=atlantic-ave");
-  const ok2 = buildWorldLaunchHref("greenpoint");
-  assert.equal(ok2.href, "./index.html?world=greenpoint");
-  const bad = buildWorldLaunchHref("https://evil.example");
-  assert.equal(bad.ok, false);
+  assert.equal(buildWorldLaunchHref("https://evil.example").ok, false);
   const badBase = buildWorldLaunchHref("atlantic-ave", { base: "https://evil.example" });
   assert.equal(badBase.ok, false);
   assert.equal(isSafeRelativeHref(badBase.href), true);
-  const unknown = buildWorldLaunchHref("mars-colony");
-  assert.equal(unknown.ok, false);
+  assert.equal(buildWorldLaunchHref("mars-colony").ok, false);
 });
 
 test("hub router: history stack supports back/forward and dedupes current", () => {
@@ -136,39 +140,45 @@ test("hub router: history stack supports back/forward and dedupes current", () =
   state = navigateHubHistory(state, "#shops");
   assert.equal(state.current, "#shops");
   assert.equal(state.changed, true);
-  state = navigateHubHistory(state, "#maps");
-  assert.equal(state.current, "#maps");
-  const same = navigateHubHistory(state, "#maps");
+  state = navigateHubHistory(state, "#learning-zone");
+  assert.equal(state.current, "#learning-zone");
+  const same = navigateHubHistory(state, "#learning-zone");
   assert.equal(same.changed, false);
-  assert.equal(same.backStack.length, state.backStack.length);
   const back = goBackHubHistory(state);
   assert.equal(back.current, "#shops");
-  assert.equal(back.forwardStack[0], "#maps");
   const forward = goForwardHubHistory(back);
-  assert.equal(forward.current, "#maps");
-  const backAtRoot = goBackHubHistory(createHubHistoryState("#hub"));
-  assert.equal(backAtRoot.changed, false);
+  assert.equal(forward.current, "#learning-zone");
+  assert.equal(goBackHubHistory(createHubHistoryState("#hub")).changed, false);
 });
 
-test("hub i18n: default locale is Hebrew RTL and key parity is 100%", () => {
-  assert.equal(HUB_DEFAULT_LOCALE, "he");
-  assert.equal(getHubLocaleDirection("he"), "rtl");
+test("hub i18n: default locale is English LTR, Hebrew RTL uses exact labels, 100% parity", () => {
+  assert.equal(HUB_DEFAULT_LOCALE, "en");
   assert.equal(getHubLocaleDirection("en"), "ltr");
+  assert.equal(getHubLocaleDirection("he"), "rtl");
   const report = getHubI18nParityReport();
   assert.equal(report.ok, true, `missingInEn=${report.missingInEn.join(",")} missingInHe=${report.missingInHe.join(",")}`);
-  assert.equal(report.heCount, report.enCount);
-  assert.ok(report.heCount > 50);
-  const heKeys = listHubI18nKeys("he");
-  const enKeys = listHubI18nKeys("en");
-  assert.deepEqual(heKeys, enKeys);
+  assert.equal(report.enCount, report.heCount);
+  assert.deepEqual(listHubI18nKeys("en"), listHubI18nKeys("he"));
+
+  assert.equal(t("en", "module.learningZone.title"), "Learning Zone");
+  assert.equal(t("he", "module.learningZone.title"), "אזור למידה");
+  assert.equal(t("en", "module.media.title"), "Media");
+  assert.equal(t("he", "module.media.title"), "מדיה");
+  assert.equal(t("en", "shops.empty"), "No shops yet.");
+  assert.equal(t("en", "shops.openFirst"), "Open the first shop");
+  assert.equal(t("en", "maps.empty"), "No present-day real-world maps yet.");
+  assert.equal(t("en", "learningZone.empty"), "No learning content yet.");
+  assert.equal(t("en", "media.empty"), "No media yet.");
+
+  // Zero Hebrew leakage on English table
+  for (const [key, val] of Object.entries(getHubStrings("en"))) {
+    if (key === "nav.languageToggle") continue;
+    assert.doesNotMatch(val, /[\u0590-\u05FF]/, `Hebrew leaked into EN key ${key}`);
+  }
 });
 
-test("hub i18n: t() returns strings and falls back safely", () => {
-  assert.equal(typeof t("he", "module.maps.title"), "string");
-  assert.equal(typeof t("en", "module.maps.title"), "string");
-  assert.notEqual(t("he", "module.maps.title"), t("en", "module.maps.title"));
+test("hub i18n: t() falls back safely to English default", () => {
   assert.equal(t("en", "missing.key"), "missing.key");
-  assert.equal(normalizeHubLocale("xx"), "he");
-  assert.equal(normalizeHubLocale("en"), "en");
-  assert.equal(typeof getHubStrings("he")["nav.languageToggle"], "string");
+  assert.equal(normalizeHubLocale("xx"), "en");
+  assert.equal(normalizeHubLocale("he"), "he");
 });

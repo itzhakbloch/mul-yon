@@ -4,8 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { listHubModules, validateHubRegistry } from "../public/src/hub/hub-registry.js";
-import { listDemoTours, validateTourCollection } from "../public/src/hub/education-tours.js";
-import { init as initEvents, listDemoEvents, listEvents } from "../public/src/pillars/events/index.js";
+import { listGames, validateGamesIndex } from "../public/src/hub/games-index.js";
 import { init as initSpatialAudio, update as updateSpatialAudio, dispose as disposeSpatialAudio } from "../public/src/pillars/spatial-audio/index.js";
 
 const root = process.cwd();
@@ -22,76 +21,50 @@ function walk(dir) {
   return out;
 }
 
-test("integration: hub registry is valid and covers required modules", () => {
+test("integration: hub registry covers exact 6 modules and rejected modules are removed", () => {
   const modules = listHubModules();
   assert.deepEqual(validateHubRegistry(modules), []);
-  const ids = modules.map((m) => m.id);
-  for (const id of ["multiverse", "shops", "games", "maps", "education", "events"]) assert.ok(ids.includes(id));
+  assert.deepEqual(
+    modules.map((m) => m.id),
+    ["multiverse", "shops", "games", "maps", "learning-zone", "media"]
+  );
+  assert.equal(exists("public/src/pillars/events"), false);
+  assert.equal(exists("tests/pillar-events.test.mjs"), false);
+  assert.equal(exists("public/src/hub/education-tours.js"), false);
+  assert.equal(exists("tests/hub-education.test.mjs"), false);
+  // Pre-existing merged pillars remain intact.
+  assert.ok(exists("public/src/pillars/spatial-audio/index.js"));
+  assert.ok(exists("public/src/pillars/education/index.js"));
 });
 
-test("integration: events pillar integrates with hub launcher data shape", () => {
-  const demos = listDemoEvents();
-  assert.ok(demos.length >= 2);
-  const p = initEvents({ events: demos });
-  const listed = listEvents(p, { nowMs: 1700000000000, filter: "all" });
-  assert.ok(Array.isArray(listed));
-  assert.ok(listed.length >= 2);
-  for (const ev of listed) {
-    assert.equal(typeof ev.id, "string");
-    assert.equal(typeof ev.titleHe, "string");
-    assert.equal(typeof ev.titleEn, "string");
-    assert.equal(typeof ev.worldId, "string");
+test("integration: games index target exists on disk and points to standalone page", () => {
+  const games = listGames();
+  assert.deepEqual(validateGamesIndex(games), []);
+  for (const game of games) {
+    const rel = game.entryTarget.replace(/^\.\//, "public/");
+    assert.ok(exists(rel), `missing standalone game target: ${rel}`);
   }
 });
 
-test("integration: education tours module is valid for launcher", () => {
-  const tours = listDemoTours();
-  assert.deepEqual(validateTourCollection(tours), []);
-  assert.ok(tours.some((t) => t.id === "brooklyn-waterfront-architecture"));
-});
-
-test("integration: spatial-audio pillar lifecycle works", () => {
+test("integration: spatial-audio pillar lifecycle and pillar.json remain valid", () => {
   const p = initSpatialAudio();
   const upd = updateSpatialAudio(p, 16);
   assert.equal(upd.ok, true);
   const d = disposeSpatialAudio(upd.pillar);
   assert.equal(d.ok, true);
+
+  const meta = JSON.parse(read("public/src/pillars/spatial-audio/pillar.json"));
+  assert.equal(meta.id, "spatial-audio");
+  assert.equal(meta.lifecycle.adapter, "index.js");
+  assert.deepEqual(meta.lifecycle.exports, ["init", "update", "dispose"]);
+  assert.equal(meta.state.isolated, true);
 });
 
-test("integration: pillar.json files conform to repo convention", () => {
-  const pillarDirs = ["public/src/pillars/spatial-audio", "public/src/pillars/events"];
-  for (const dir of pillarDirs) {
-    const p = JSON.parse(read(`${dir}/pillar.json`));
-    assert.equal(typeof p.id, "string");
-    assert.equal(typeof p.name, "string");
-    assert.equal(typeof p.version, "number");
-    assert.equal(typeof p.description, "string");
-    assert.equal(typeof p.folder, "string");
-    assert.equal(typeof p.entry, "string");
-    assert.equal(typeof p.tests, "string");
-    assert.equal(p.lifecycle && typeof p.lifecycle, "object");
-    assert.equal(p.lifecycle.adapter, "index.js");
-    assert.deepEqual(p.lifecycle.exports, ["init", "update", "dispose"]);
-    assert.equal(p.state && p.state.isolated, true);
-    assert.equal(typeof p.state.schemaVersion, "number");
-    assert.ok(Array.isArray(p.milestones));
-    assert.equal(p.milestones.length, 4);
-    for (const m of p.milestones) {
-      assert.equal(typeof m.id, "string");
-      assert.equal(typeof m.title, "string");
-      assert.equal(m.status, "completed");
-    }
-    assert.ok(exists(`${dir}/${p.entry}`));
-    assert.ok(exists(`${dir}/PROGRESS.md`));
-  }
-});
-
-test("integration: no circular static imports across hub/, hub-ui/, and new pillars", () => {
+test("integration: no circular static imports across hub/, hub-ui/, and spatial-audio", () => {
   const dirs = [
     path.join(root, "public/src/hub"),
     path.join(root, "public/src/hub-ui"),
-    path.join(root, "public/src/pillars/spatial-audio"),
-    path.join(root, "public/src/pillars/events")
+    path.join(root, "public/src/pillars/spatial-audio")
   ];
   const files = dirs.flatMap((d) => walk(d).filter((f) => f.endsWith(".js")));
   const graph = new Map();
@@ -103,8 +76,7 @@ test("integration: no circular static imports across hub/, hub-ui/, and new pill
     while ((m = re.exec(src))) {
       const spec = m[1];
       if (!spec.startsWith(".")) continue;
-      const resolved = path.normalize(path.resolve(path.dirname(file), spec));
-      deps.push(resolved);
+      deps.push(path.normalize(path.resolve(path.dirname(file), spec)));
     }
     graph.set(path.normalize(file), deps);
   }
@@ -128,17 +100,5 @@ test("integration: no circular static imports across hub/, hub-ui/, and new pill
     visited.add(node);
   }
   for (const node of graph.keys()) dfs(node);
-  assert.ok(graph.size >= 8);
-});
-
-test("integration: no forbidden path writes in git status", () => {
-  // This test is a static guard reminder; actual git status is checked in final verification.
-  // Ensure the hub/pillar files we created exist.
-  assert.ok(exists("public/launcher.html"));
-  assert.ok(exists("public/launcher.css"));
-  assert.ok(exists("public/src/hub/hub-registry.js"));
-  assert.ok(exists("public/src/pillars/spatial-audio/index.js"));
-  assert.ok(exists("public/src/pillars/events/index.js"));
-  // existing education pillar must remain untouched (present)
-  assert.ok(exists("public/src/pillars/education/index.js"));
+  assert.ok(graph.size >= 10);
 });

@@ -1,95 +1,39 @@
-# Hub & Pillars Design (Overnight Build)
+# Mul-Yon Hub & Pillars Design
 
-Branch: `feat/hub-and-pillars` (based on `ecd076c`)
+Branch: `feat/hub-and-pillars`
 
-## Scope delivered
+## Host Visual Identity Reused (Read-Only)
+The Launcher Hub and standalone `Grid Viper` page inherit Mul-Yon's existing design system directly from `public/index.html` and `public/styles.css` (without modifying either file):
+- **Brand mark & favicon**: Circular gradient seal (`mulyon-ring`, `mulyon-arch`, crown dot `#f2c166`) and `MUL-YON.` wordmark (`#e8f0f3`, `#7ee0c6` dot).
+- **Palette**: Deep slate/void backdrop (`#07111b`, `#0b0d12`, `#111219`, `#1b1b23`, `#34323a`), mint-teal accents (`#7ee0c6`, `#9de3d0`, `#8edbc3`), warm gold accents (`#f2c166`, `#f0c77b`), and arcade screen colors (`#0c1012`, `#10181a`, `#2c4a3c`, `#b8f0d8`, `#7bc79a`, `#5fa77f`, `#e9b96e`).
+- **Typography**: `"DM Sans", "Segoe UI", system-ui, sans-serif` and `"DM Mono", Consolas, monospace` (zero external fonts/CDNs).
 
-1. **Standalone Launcher Hub** (`public/launcher.html`, `public/launcher.css`, `public/src/hub/**`, `public/src/hub-ui/**`)
-2. **Spatial Audio pillar** (`public/src/pillars/spatial-audio/**`) — complete M1-M4 pure module
-3. **Events pillar** (`public/src/pillars/events/**`) — complete M1-M4 pure module
-4. **Education tours/quiz module for launcher** (`public/src/hub/education-tours.js`) — pure, deterministic, no PII
+## Architecture
 
-### Guardrail note (H7 blocker)
-`public/src/pillars/education/` already exists on this branch as a merged pillar (queue status: MERGED, different schema/engine scope). The task requested creating `public/src/pillars/education/**` (NEW) but also required **no edits to any existing pillar/test**. To avoid overwriting merged pillar work, I did **not** modify `public/src/pillars/education/**`. Instead I added `public/src/hub/education-tours.js` + `tests/hub-education.test.mjs` to provide the requested guided-tour/quiz content for the launcher in an allowed path. The existing education pillar remains untouched.
+### 1. Exact 6 Hub Modules (English LTR Default, Optional Hebrew RTL Toggle)
+Default locale is `en` (`dir="ltr"`). Clicking `EN / עברית` switches to `he` (`dir="rtl"`):
+1. **Multiverse 3D** (`./index.html`) — direct link to the 3D world.
+2. **Shops** (`#shops`) — empty state `"No shops yet."` + single action button `"Open the first shop"` (explains merchant onboarding is not live yet; zero fake items, zero PII/payment fields).
+3. **Games** (`#games`) — lists only genuinely playable standalone games (`Grid Viper` → `./games/grid-viper.html`).
+4. **Maps** (`#maps`) — reserved strictly for present-day real-world maps (`"No present-day real-world maps yet."`); validator rejects `era`, `fiction`, and historical years.
+5. **Learning Zone** / **`אזור למידה`** (`#learning-zone`) — empty state `"No learning content yet."`.
+6. **Media** / **`מדיה`** (`#media`) — empty state `"No media yet."`.
 
-## Module map
+### 2. True 3D Floating Opaque Slabs & Dual-Layer Starfield
+- `public/launcher.css`: CSS `perspective` + `transform-style: preserve-3d` with extruded opaque front/top/bottom/left/right faces (`18px–26px` depth), staggered `translateZ`, soft detached spatial shadows, gentle idle bobbing, and full `prefers-reduced-motion: reduce` support.
+- `public/src/hub-ui/starfield-3d.js`: two crisp pinpoint 2D `<canvas>` starfield layers (far layer behind the slabs, sparse translucent mid-plane drifting between depth tiers; zero blurry blobs).
+- `public/src/hub-ui/tilt-3d.js`: damped pointer-driven 3D camera parallax controlling `--cam-rx` / `--cam-ry` and starfield parallax offsets.
 
-### Hub (pure data/routing)
-- `public/src/hub/hub-registry.js`
-  - `listHubModules()`, `getHubModule(id)`, `validateHubRegistry()`, `validateHubModule()`
-  - Declarative catalog: `multiverse`, `shops`, `games`, `maps`, `education`, `events` (id, titleKey, subtitleKey, status, route, entryTarget, iconKey, realmAware, featureFlag, requiresWebGL, sortOrder). Relative paths only.
-- `public/src/hub/hub-router.js`
-  - `parseHubRoute(hash)`, `buildHubHash(routeId, params)`, `buildWorldLaunchHref(worldId, {base})`, `isSafeRelativeHref(href)`
-  - `createHubHistoryState()`, `navigateHubHistory()`, `goBackHubHistory()`, `goForwardHubHistory()`
-  - Allowlist routes: `#hub #shops #games #maps #education #events #launch/multiverse?world=...`
-  - Blocks schemes/open redirects/absolute URLs; sanitizes params; known worlds: `atlantic-ave`, `greenpoint`.
-- `public/src/hub/hub-i18n.js`
-  - `HUB_DEFAULT_LOCALE='he'`, `getHubLocaleDirection()`, `t(locale,key)`, `getHubI18nParityReport()`
-  - Full HE/EN key parity (RTL default, LTR toggle).
-- `public/src/hub/shops-catalog.js`
-  - Demo catalog (`isDemo: true`), `filterProducts()`, cart reducer (`addToCart/updateCartQuantity/removeFromCart/getCartTotalMinor`), wishlist toggle, JSON round-trip.
-  - Integer minor-units (ILS agorot) only; rejects non-integer/negative/NaN/overflow quantities.
-- `public/src/hub/commerce-adapter.js`
-  - `createDemoCommerceAdapter({nowMs})` implementing `listProducts/getInventory/createCheckoutIntent/verifyOrderStatus/refundOrder`.
-  - Rejects forbidden PII/payment fields and invalid amounts. Demo only, no real charges.
-- `public/src/hub/games-index.js`
-  - Declarative game directory (Grid Viper ready/in-world + planned clean mini-games), local high-score schema (`recordHighScore/getHighScores`), non-PII nickname tag, deterministic tie-breaking, bounded cap.
-- `public/src/hub/maps-index.js`
-  - World atlas from real `public/worlds/**` metadata (Atlantic Ave `brooklyn-1984`, Greenpoint `greenpoint-1984`, era realm). Safe launch href builder, realm/env/safe-zone/status filters, recent/bookmark LRU reducer with JSON round-trip.
-- `public/src/hub/education-tours.js`
-  - 4 grounded bilingual tours (`brooklyn-waterfront-architecture`, `harbor-marine-science`, `orbital-mechanics-basics`, `everyday-street-physics`), tour progress state machine, multiple-choice + numeric-tolerance quiz evaluator, JSON round-trip, PII rejection.
+### 3. Standalone Direct-Play `Grid Viper` (Zero WebGL / Zero 3D World Boot)
+- `public/games/grid-viper.html` + `public/src/hub-ui/grid-viper-host.js` import the existing pure game engine (`public/src/arcade-session.js` and `public/src/arcade-cabinets.js`, which wrap `public/src/arcade-snake.js`) directly inside a dedicated 2D `<canvas>` viewport.
+- Supports Arrows/WASD keyboard and touch D-pad controls, live score, best score, pause/resume (`P`/`Space`), restart (`R`), local non-PII high score persistence (`storage-safe.js`), and Back-to-Hub (`../launcher.html#games` / `Esc`).
 
-### Hub UI (DOM only, no innerHTML for dynamic data)
-- `public/launcher.html` — standalone entry portal (RTL default). Sections: hub grid, shops, games, maps, education, events.
-- `public/launcher.css` — dark/warm architectural theme, responsive (desktop/tablet/mobile), reduced-motion, no external fonts/imports.
-- `public/src/hub-ui/storage-safe.js` — safe localStorage wrapper (quota/private-mode safe).
-- `public/src/hub-ui/main.js` — renders hub, routes, locale toggle, shops cart, games/maps/events/education views. Uses safe DOM APIs (`textContent`/`createElement`); optional dynamic import wiring for pillars with demo fallback.
+### 4. Kept Infrastructure & Removed Modules
+- **Kept intact**: `public/src/pillars/spatial-audio/**` (+ `tests/pillar-spatial-audio.test.mjs`), pre-existing merged `public/src/pillars/education/**`, `public/src/hub/hub-router.js` safe routing, `public/src/hub/commerce-adapter.js` provider-agnostic contract, and `public/src/hub-ui/storage-safe.js`.
+- **Removed**: `public/src/pillars/events/**`, `tests/pillar-events.test.mjs`, `public/src/hub/education-tours.js`, `tests/hub-education.test.mjs`, all `events` routes/i18n/UI references, all fake demo products, fake games (`Harbor Runner`, `Skyline Puzzle`), historical/fiction map entries, and marketing slogans.
 
-### Pillars (pure, no DOM/WebAudio/network/PII)
-- `public/src/pillars/spatial-audio/` (`init/update/dispose`)
-  - `schema.js`: buses (`master/ambience/sfx/ui/spatial`), emitter/zone/listener validation, zone kinds (`street, interior-room, waterfront, underwater, space-cockpit, vacuum`).
-  - `attenuation.js`: distance attenuation (`linear/inverse-clamped/exponential`), stereo pan, Doppler clamp (0.5..2), occlusion lowpass, underwater muffling, hard vacuum exterior silencing.
-  - `soundscape-mixer.js`: deterministic voice limiter/priority stealing, bus mix/mute, smooth gain ramping, day/dusk/night ambient bed levels.
-  - `index.js`: `init, update, dispose, registerEmitter, removeEmitter, setListener, registerZone, setBus, setSoundscape, getRenderPlan`.
-- `public/src/pillars/events/` (`init/update/dispose`)
-  - `schema.js`: event records (HE/EN, realm, worldId, safe-zone required, start/end epoch ms, recurrence, capacity, category enum), PII rejection.
-  - `scheduler.js`: active/upcoming/past classifier, overlap detector, bounded recurrence expansion, UTC formatting, RFC-5545 `.ics` export (escaped text, CRLF).
-  - `rsvp-store.js`: anonymous opaque-token RSVP/bookmark, capacity clamp, waitlist FIFO promotion, JSON round-trip, PII rejection.
-  - `index.js`: `init/update/dispose`, `listDemoEvents`, `listEvents`, `getActiveEvents/getUpcomingEvents`, `toggleRsvp`, `exportEventIcs`, `getConflicts`, `createEventsPillar`.
-
-## Morning switchover (minimal, keeps `index.html` untouched)
-`index.html` remains the 3D Multiverse entry. To make the launcher the default landing page:
-1. Add a small `public/index-redirect.html` or rename strategy **only in a follow-up commit on master** (do not do this on feature branch): simplest safe option is to update the Pages entrypoint config or add `public/home.html` alias and set Pages to serve `launcher.html` as root. **No change to `index.html` required.**
-2. Alternatively add one line in `index.html` top-level nav linking to `./launcher.html` (and launcher already links back to `./index.html?world=...`).
-3. Recommended: keep `index.html` as 3D world and make `launcher.html` the repo/Pages landing page by swapping the Pages publish target or adding a tiny root `index.html` that links/redirects to `./launcher.html` while preserving the existing 3D file renamed to `world.html` — **only with explicit owner approval**.
-
-## Future server-side payment provider plug-in (NO credentials in static client)
-- Plug point: `public/src/hub/commerce-adapter.js` exports `createDemoCommerceAdapter()` with the provider-agnostic interface (`listProducts`, `getInventory`, `createCheckoutIntent`, `verifyOrderStatus`, `refundOrder`).
-- A real provider adapter must implement the same interface and be selected by a server-side/config boundary.
-- **Never store API keys, secrets, payment credentials, or webhook secrets in `public/` static files.** Real checkout must be created/verified by a server endpoint; client only receives opaque order/intent IDs.
-- The current demo adapter is explicitly `isDemo: true` and returns demo statuses only.
-
-## Honest visual checks (human browser)
-1. Open `public/launcher.html` locally (static server) at desktop `1280x720`: hub grid shows 6 modules (Shops/Games/Maps/Multiverse 3D/Learning/Events), Hebrew RTL default, dark warm theme.
-2. Click `English` toggle: layout flips to LTR and strings switch; toggle back to Hebrew.
-3. Open Shops: search/filter, add demo items to cart, quantity +/- , total updates in integer ILS; checkout shows demo order id only.
-4. Open Maps: filter by realm (Era/Real-world/Fiction), open Atlantic Ave / Greenpoint deep links to `./index.html?world=...`.
-5. Open Events: RSVP toggles locally, Export ICS downloads a `.ics` file.
-6. Open Education: 4 grounded tours render; Start shows detail panel.
-7. Mobile viewport `390x844`: cards stack to single column, controls remain tappable, no horizontal overflow.
-8. Keyboard: Tab reaches cards/buttons, Enter/Space activates, Escape returns to Hub.
-9. Reduced-motion: with OS reduced-motion enabled, transitions are minimized.
-
-## Verification (H9)
-- `node --check` on every new `.js` file: PASS
-- `JSON.parse` on every new `.json` (`pillar.json`): PASS
-- Determinism scan (no Math.random/Date.now/performance.now in `public/src/hub/` and `public/src/pillars/`): PASS
-- `node --test tests/*.test.mjs`: PASS (see final report)
-- `git diff --check`: PASS
-- `git status`: only allowed paths / clean after commit
-
-## Notes / follow-ups
-- Wire `launcher.html` as default landing only after owner decision (keep `index.html` as 3D entry).
-- Wire `events` pillar live data into launcher by replacing demo fallback when pillar API stabilizes.
-- Existing merged `education` pillar remains authoritative; hub `education-tours.js` is a launcher-content adapter and can be reconciled with pillar API in a follow-up.
-- No third-party deps/assets added; no `THIRD_PARTY_LICENSES.md` update required.
+## Verification
+- `node --check` on all `.js` files in `public/src/hub/` and `public/src/hub-ui/`
+- `node --test tests/*.test.mjs`
+- `git diff --check`
+- Headless Chrome CDP screenshots (`1280x720` and `390x844`) saved under `%TEMP%\mulyon-launcher-3d\`, verifying 0 console/page errors, 3D slab parallax, direct standalone `Grid Viper` execution with live key input and tick advancement, empty Shops/Learning Zone views, Hebrew RTL toggle, and mobile layout with zero horizontal overflow.

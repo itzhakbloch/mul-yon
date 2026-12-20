@@ -5,11 +5,11 @@ export const HUB_MODULE_IDS = Object.freeze([
   "shops",
   "games",
   "maps",
-  "education",
-  "events"
+  "learning-zone",
+  "media"
 ]);
 
-export const HUB_MODULE_STATUSES = Object.freeze(["ready", "preview", "planned"]);
+export const HUB_MODULE_STATUSES = Object.freeze(["ready", "preview"]);
 
 const MODULES = Object.freeze([
   Object.freeze({
@@ -23,20 +23,22 @@ const MODULES = Object.freeze([
     realmAware: true,
     featureFlag: null,
     requiresWebGL: true,
-    sortOrder: 10
+    sortOrder: 10,
+    depthTier: 2
   }),
   Object.freeze({
     id: "shops",
     titleKey: "module.shops.title",
     subtitleKey: "module.shops.subtitle",
-    status: "preview",
+    status: "ready",
     route: "#shops",
     entryTarget: "#shops",
     iconKey: "shops",
     realmAware: false,
     featureFlag: "hub.shops",
     requiresWebGL: false,
-    sortOrder: 20
+    sortOrder: 20,
+    depthTier: 1
   }),
   Object.freeze({
     id: "games",
@@ -49,7 +51,8 @@ const MODULES = Object.freeze([
     realmAware: false,
     featureFlag: "hub.games",
     requiresWebGL: false,
-    sortOrder: 30
+    sortOrder: 30,
+    depthTier: 3
   }),
   Object.freeze({
     id: "maps",
@@ -62,33 +65,36 @@ const MODULES = Object.freeze([
     realmAware: true,
     featureFlag: "hub.maps",
     requiresWebGL: false,
-    sortOrder: 40
+    sortOrder: 40,
+    depthTier: 2
   }),
   Object.freeze({
-    id: "education",
-    titleKey: "module.education.title",
-    subtitleKey: "module.education.subtitle",
+    id: "learning-zone",
+    titleKey: "module.learningZone.title",
+    subtitleKey: "module.learningZone.subtitle",
     status: "ready",
-    route: "#education",
-    entryTarget: "#education",
-    iconKey: "education",
-    realmAware: true,
-    featureFlag: "hub.education",
+    route: "#learning-zone",
+    entryTarget: "#learning-zone",
+    iconKey: "learning-zone",
+    realmAware: false,
+    featureFlag: "hub.learning-zone",
     requiresWebGL: false,
-    sortOrder: 50
+    sortOrder: 50,
+    depthTier: 1
   }),
   Object.freeze({
-    id: "events",
-    titleKey: "module.events.title",
-    subtitleKey: "module.events.subtitle",
+    id: "media",
+    titleKey: "module.media.title",
+    subtitleKey: "module.media.subtitle",
     status: "ready",
-    route: "#events",
-    entryTarget: "#events",
-    iconKey: "events",
-    realmAware: true,
-    featureFlag: "hub.events",
+    route: "#media",
+    entryTarget: "#media",
+    iconKey: "media",
+    realmAware: false,
+    featureFlag: "hub.media",
     requiresWebGL: false,
-    sortOrder: 60
+    sortOrder: 60,
+    depthTier: 3
   })
 ]);
 
@@ -100,7 +106,6 @@ function isRelativePath(value) {
   if (typeof value !== "string" || !value) return false;
   if (value.startsWith("#")) return true;
   if (value.startsWith("./") || value.startsWith("../")) return true;
-  // allow simple relative file names like index.html?...
   if (/^[a-zA-Z0-9._/-]+(\?[a-zA-Z0-9._=&%-]*)?$/.test(value) && !value.includes(":")) return true;
   return false;
 }
@@ -129,7 +134,6 @@ export function validateHubModule(module) {
   }
   if (typeof module.requiresWebGL !== "boolean") errors.push("module.requiresWebGL: expected boolean");
   if (!Number.isInteger(module.sortOrder)) errors.push("module.sortOrder: expected integer");
-  // no absolute/external URLs
   for (const field of ["route", "entryTarget"]) {
     const v = module[field];
     if (typeof v === "string" && (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(v) || v.startsWith("//"))) {
@@ -161,10 +165,8 @@ export function validateHubRegistry(modules = MODULES) {
   return errors;
 }
 
-export function listHubModules(options = {}) {
-  const includePlanned = options.includePlanned !== false;
-  const modules = MODULES.filter((mod) => includePlanned || mod.status !== "planned");
-  return modules
+export function listHubModules() {
+  return MODULES
     .slice()
     .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((mod) => ({ ...mod }));

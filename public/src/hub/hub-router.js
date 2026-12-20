@@ -5,8 +5,8 @@ export const HUB_ROUTE_IDS = Object.freeze([
   "shops",
   "games",
   "maps",
-  "education",
-  "events",
+  "learning-zone",
+  "media",
   "launch-multiverse"
 ]);
 
@@ -17,8 +17,8 @@ const ROUTE_ALLOWLIST = new Map([
   ["shops", { id: "shops", path: "shops", moduleId: "shops" }],
   ["games", { id: "games", path: "games", moduleId: "games" }],
   ["maps", { id: "maps", path: "maps", moduleId: "maps" }],
-  ["education", { id: "education", path: "education", moduleId: "education" }],
-  ["events", { id: "events", path: "events", moduleId: "events" }],
+  ["learning-zone", { id: "learning-zone", path: "learning-zone", moduleId: "learning-zone" }],
+  ["media", { id: "media", path: "media", moduleId: "media" }],
   ["launch/multiverse", { id: "launch-multiverse", path: "launch/multiverse", moduleId: "multiverse" }]
 ]);
 

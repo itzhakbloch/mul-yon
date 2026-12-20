@@ -16,6 +16,7 @@ function exists(rel) {
 function stripAllowedNamespaces(text) {
   return text
     .replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, "")
+    .replace(/xmlns='http:\/\/www\.w3\.org\/2000\/svg'/g, "")
     .replace(/xmlns="http:\/\/www\.w3\.org\/1999\/xlink"/g, "")
     .replace(/http:\/\/www\.w3\.org\/2000\/svg/g, "SVG_NS")
     .replace(/http:\/\/www\.w3\.org\/1999\/xlink/g, "XLINK_NS")
@@ -23,42 +24,62 @@ function stripAllowedNamespaces(text) {
     .replace(/"2000\/svg"/g, '"SVG_NS_TAIL"');
 }
 
-test("launcher.html exists and references local relative assets", () => {
+function listJsFiles(dirRel) {
+  const full = path.join(root, dirRel);
+  return fs.readdirSync(full)
+    .filter((f) => f.endsWith(".js"))
+    .map((f) => `${dirRel}/${f}`);
+}
+
+test("launcher.html defaults to English LTR, reuses official mark, dual starfield, exact subviews", () => {
   assert.ok(exists("public/launcher.html"));
   assert.ok(exists("public/launcher.css"));
   assert.ok(exists("public/src/hub-ui/main.js"));
+  assert.ok(exists("public/src/hub-ui/starfield-3d.js"));
+  assert.ok(exists("public/src/hub-ui/tilt-3d.js"));
   assert.ok(exists("public/src/hub-ui/storage-safe.js"));
 
   const html = read("public/launcher.html");
-  assert.match(html, /<html[^>]*lang="he"[^>]*dir="rtl"/i);
+  assert.match(html, /<html[^>]*lang="en"[^>]*dir="ltr"/i);
   assert.match(html, /href="\.\/launcher\.css"/);
   assert.match(html, /src="\.\/src\/hub-ui\/main\.js"/);
+  assert.match(html, /id="mulyon-ring"/);
+  assert.match(html, /id="mulyon-arch"/);
+  assert.match(html, /id="starfield-far"/);
+  assert.match(html, /id="starfield-mid"/);
   assert.match(html, /id="lang-toggle"/);
   assert.match(html, /id="hub-grid"/);
   assert.match(html, /id="subview-shops"/);
   assert.match(html, /id="subview-games"/);
   assert.match(html, /id="subview-maps"/);
-  assert.match(html, /id="subview-education"/);
-  assert.match(html, /id="subview-events"/);
+  assert.match(html, /id="subview-learning-zone"/);
+  assert.match(html, /id="subview-media"/);
+  assert.doesNotMatch(html, /id="subview-events"/);
+  assert.doesNotMatch(html, /id="subview-education"/);
+  assert.doesNotMatch(html, /<footer\b/i);
 });
 
-test("launcher.html has no external URL/CDN references", () => {
-  const html = stripAllowedNamespaces(read("public/launcher.html"));
-  assert.doesNotMatch(html, /https?:\/\//i);
-  assert.doesNotMatch(html, /src="\/\//);
-  assert.doesNotMatch(html, /href="\/\//);
-  assert.doesNotMatch(html, /fonts\.googleapis|cdn\.|unpkg|jsdelivr/i);
+test("standalone Grid Viper exists, imports real repo arcade-session, and has zero WebGL dependency", () => {
+  assert.ok(exists("public/games/grid-viper.html"));
+  assert.ok(exists("public/src/hub-ui/grid-viper-host.js"));
+
+  const html = read("public/games/grid-viper.html");
+  assert.match(html, /<html[^>]*lang="en"[^>]*dir="ltr"/i);
+  assert.match(html, /href="\.\.\/launcher\.css"/);
+  assert.match(html, /href="\.\.\/launcher\.html#games"/);
+  assert.match(html, /src="\.\.\/src\/hub-ui\/grid-viper-host\.js"/);
+  assert.match(html, /id="grid-viper-canvas"/);
+  assert.doesNotMatch(html, /index\.html/);
+  assert.doesNotMatch(html, /webgl/i);
+
+  const host = read("public/src/hub-ui/grid-viper-host.js");
+  assert.match(host, /from\s+"\.\.\/arcade-session\.js"/);
+  assert.match(host, /from\s+"\.\.\/arcade-cabinets\.js"/);
+  assert.match(host, /getContext\("2d"\)/);
+  assert.doesNotMatch(host, /webgl|world-renderer|app\.js/i);
 });
 
-test("hub-ui JS has no innerHTML usage and no external URLs", () => {
-  for (const rel of ["public/src/hub-ui/main.js", "public/src/hub-ui/storage-safe.js"]) {
-    const src = stripAllowedNamespaces(read(rel));
-    assert.doesNotMatch(src, /\binnerHTML\b/, `${rel} must not use innerHTML`);
-    assert.doesNotMatch(src, /https?:\/\//i, `${rel} must not contain external URLs`);
-  }
-});
-
-test("launcher.css has balanced braces, RTL/LTR support, mobile media query, and reduced-motion", () => {
+test("launcher.css has balanced braces, extruded 3D slab sides, reduced-motion, mobile layout, no external URLs", () => {
   const css = read("public/launcher.css");
   let balance = 0;
   for (const ch of css) {
@@ -67,13 +88,78 @@ test("launcher.css has balanced braces, RTL/LTR support, mobile media query, and
     assert.ok(balance >= 0, "CSS brace balance went negative");
   }
   assert.equal(balance, 0, "CSS braces should be balanced");
+  assert.match(css, /perspective:/);
+  assert.match(css, /transform-style:\s*preserve-3d/);
+  for (const side of [".slab-side-top", ".slab-side-bottom", ".slab-side-left", ".slab-side-right"]) {
+    assert.ok(css.includes(side), `missing extruded face ${side}`);
+  }
   assert.match(css, /prefers-reduced-motion/);
-  assert.match(css, /@media\s*\(max-width:\s*700px\)/);
-  assert.match(css, /@media\s*\(max-width:\s*420px\)/);
+  assert.match(css, /@media\s*\(max-width:\s*680px\)/);
   assert.doesNotMatch(css, /https?:\/\//i);
   assert.doesNotMatch(css, /@import/i);
-  // RTL/LTR readiness: uses logical properties or direction-agnostic layout
-  assert.match(css, /margin-inline-start|inline|direction|text-align:\s*inherit/i);
+});
+
+test("zero forbidden slogans, demo products, fake games, historical maps, or events references", () => {
+  const files = [
+    "public/launcher.html",
+    "public/launcher.css",
+    "public/games/grid-viper.html",
+    ...listJsFiles("public/src/hub"),
+    ...listJsFiles("public/src/hub-ui")
+  ];
+  const forbidden = [
+    /#events\b/i,
+    /subview-events/i,
+    /pillars\/events/i,
+    /family-friendly/i,
+    /נקייה למשפחה/,
+    /שער כניסה/,
+    /open-world gateway/i,
+    /local demo only/i,
+    /הדגמה מקומית בלבד/,
+    /Harbor Runner/i,
+    /Skyline Puzzle/i,
+    /רץ הנמל/,
+    /פאזל קו הרקיע/,
+    /\b1980\b/,
+    /\b1984\b/,
+    /Alpha Centauri/i,
+    /demo store/i,
+    /חנות דמו/,
+    /פוסטר/,
+    /חולצת/,
+    /כובע/,
+    /coming soon/i,
+    /בקרוב/
+  ];
+  for (const rel of files) {
+    const content = read(rel);
+    for (const pattern of forbidden) {
+      assert.doesNotMatch(content, pattern, `forbidden pattern ${pattern} found in ${rel}`);
+    }
+  }
+});
+
+test("no innerHTML or external URLs across hub-ui and game host, and pure hub/ modules are deterministic", () => {
+  const uiFiles = listJsFiles("public/src/hub-ui");
+  for (const rel of uiFiles) {
+    const src = stripAllowedNamespaces(read(rel));
+    assert.doesNotMatch(src, /\binnerHTML\b/, `${rel} must not use innerHTML`);
+    assert.doesNotMatch(src, /https?:\/\//i, `${rel} must not contain external URLs`);
+  }
+
+  for (const rel of ["public/launcher.html", "public/games/grid-viper.html"]) {
+    const html = stripAllowedNamespaces(read(rel));
+    assert.doesNotMatch(html, /https?:\/\//i, `${rel} must not contain external URLs`);
+    assert.doesNotMatch(html, /fonts\.googleapis|cdn\.|unpkg|jsdelivr/i);
+  }
+
+  for (const rel of listJsFiles("public/src/hub")) {
+    const src = read(rel);
+    assert.doesNotMatch(src, /\bMath\.random\b/, `${rel} must not call Math.random`);
+    assert.doesNotMatch(src, /\bDate\.now\b/, `${rel} must not call Date.now`);
+    assert.doesNotMatch(src, /\bperformance\.now\b/, `${rel} must not call performance.now`);
+  }
 });
 
 test("launcher local refs resolve to existing files", () => {
