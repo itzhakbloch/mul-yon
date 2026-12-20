@@ -2,16 +2,11 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { getContentType } = require("./server-content-types.js");
 
 const ROOT = __dirname;
 const PUBLIC_ROOT = path.join(ROOT, "public");
 const PORT = Number(process.env.PORT || 3456);
-const CONTENT_TYPES = {
-  ".css": "text/css; charset=utf-8",
-  ".html": "text/html; charset=utf-8",
-  ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8"
-};
 
 const TOOLS = [
   {
@@ -155,7 +150,7 @@ function serveStatic(req, res) {
     }
 
     res.writeHead(200, {
-      "Content-Type": CONTENT_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream",
+      "Content-Type": getContentType(filePath),
       "Cache-Control": "no-cache"
     });
     if (req.method === "HEAD") return res.end();

@@ -27,6 +27,12 @@ function formatWorldDestination(worldId, realmType) {
   return `${realmType} · ${tail}`;
 }
 
+// Relative to the document (never root-absolute) so GitHub Pages subpaths and
+// local static serving both resolve the standalone launcher hub correctly.
+export function getLauncherHubHref(baseHref = "http://localhost/") {
+  return new URL("launcher.html", baseHref).href;
+}
+
 function isUnrenderedExpansionWorld(world) {
   const worldId = String(world?.worldId ?? "");
   const worldPath = String(world?.path ?? "");
@@ -38,7 +44,7 @@ function cycleValue(values, current) {
   return values[(index + 1) % values.length];
 }
 
-function createInitialMenuRegistry() {
+export function createInitialMenuRegistry() {
   // Only real, working entries are registered today. Future modules can register
   // their own items (see public/src/ui-menu.js) and map their actionId here.
   return createMenuRegistry([
@@ -113,7 +119,15 @@ function createInitialMenuRegistry() {
     { id: "media-dubbing", group: "world", label: "Media dubbing", description: "Cycle auto, on, or off.", actionId: "media-dubbing", order: 71 },
     { id: "media-speech-consent", group: "world", label: "Speech preview consent", description: "Toggle opt-in local speech.", actionId: "media-speech-consent", order: 72 },
     { id: "media-disclosure", group: "world", label: "Adaptation disclosure", description: "Cycle summary or detailed.", actionId: "media-disclosure", order: 73 },
-    { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 }
+    { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 },
+    {
+      id: "launcher-hub",
+      group: "world",
+      label: "Launcher Hub",
+      description: "Return to the standalone Mul-Yon launcher.",
+      actionId: "open-launcher-hub",
+      order: 95
+    }
   ]);
 }
 
@@ -379,6 +393,9 @@ export function createUIPanels({
     } else if (item.actionId === "media-reset") {
       mediaPreferences = resetMediaPreferences();
       showInteractionMessage(describeMediaPreferences(mediaPreferences));
+    } else if (item.actionId === "open-launcher-hub") {
+      closeMenu({ restoreFocus: false, relock: false });
+      window.location.assign(getLauncherHubHref(document.baseURI));
     }
   }
 

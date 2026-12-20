@@ -374,5 +374,5 @@
     "public/src/spatial-descriptions.js",
     "tests/spatial-descriptions.test.mjs"
   ],
-  "nextTask": "Phases 652-669, renderer/app split, opt-in physics-adapter, 11-world expansions (travel-menu gated), English-only 3D Launcher Hub, standalone Grid Viper & Neon Alley, and spatial-audio pillar are integrated on master (80 test files, 553/553 passing; events pillar removed/excluded). Phase 670 is NOT started; the next Heavy/Architect session should replenish phases 670-679 in root QUEUE.md / README.md / STATUS.json or wire WebGL rendering for ocean/space worlds."
+  "nextTask": "Phases 670-679 are queued for browser-visible integration on branch overnight/670-679 (branched from master ecfa573): Launcher Hub menu link and server MIME hygiene, complete Brooklyn storefront hours, and live accessible panels for theater screening (media-session/media-preferences), spatial audio (muted by default), avatar studio, home editor, education, moderation transparency, interaction anchors, and the overnight report. WebGL rendering stays frozen until a human Chrome-CDP pass; events pillar remains removed/excluded."
 }
