@@ -1,4 +1,4 @@
-﻿import { buildWorldLaunchHref, isKnownWorldId, normalizeWorldId } from "./hub-router.js";
+import { buildWorldLaunchHref, isKnownWorldId, normalizeWorldId } from "./hub-router.js";
 
 export const MAPS_INDEX_VERSION = 1;
 

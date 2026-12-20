@@ -1,4 +1,4 @@
-﻿export const HUB_REGISTRY_VERSION = 1;
+export const HUB_REGISTRY_VERSION = 1;
 
 export const HUB_MODULE_IDS = Object.freeze([
   "multiverse",

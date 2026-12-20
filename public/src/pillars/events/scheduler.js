@@ -1,4 +1,4 @@
-﻿import { MAX_RECURRENCE_COUNT, MAX_RECURRENCE_HORIZON_DAYS, validateEventRecord } from "./schema.js";
+import { MAX_RECURRENCE_COUNT, MAX_RECURRENCE_HORIZON_DAYS, validateEventRecord } from "./schema.js";
 
 function isFiniteNum(v) { return typeof v === "number" && Number.isFinite(v); }
 function isPlainObject(v) { return Boolean(v) && typeof v === "object" && !Array.isArray(v); }

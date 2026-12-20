@@ -1,4 +1,4 @@
-﻿export const EDUCATION_TOURS_VERSION = 1;
+export const EDUCATION_TOURS_VERSION = 1;
 
 export const TOUR_REALMS = Object.freeze(["real-world", "era", "fiction"]);
 export const CHECKPOINT_TYPES = Object.freeze(["observe", "action", "quiz"]);

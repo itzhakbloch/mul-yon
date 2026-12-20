@@ -1,4 +1,4 @@
-﻿# Events Pillar Progress
+# Events Pillar Progress
 
 - Status: complete (M1-M4)
 - Branch/worktree: `feat/hub-and-pillars`

@@ -1,4 +1,4 @@
-﻿export const HUB_I18N_VERSION = 1;
+export const HUB_I18N_VERSION = 1;
 export const HUB_DEFAULT_LOCALE = "he";
 export const HUB_LOCALES = Object.freeze(["he", "en"]);
 

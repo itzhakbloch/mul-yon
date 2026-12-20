@@ -1,4 +1,4 @@
-﻿export const HUB_ROUTE_VERSION = 1;
+export const HUB_ROUTE_VERSION = 1;
 
 export const HUB_ROUTE_IDS = Object.freeze([
   "hub",

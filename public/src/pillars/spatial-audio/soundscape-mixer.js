@@ -1,4 +1,4 @@
-﻿import { AUDIO_BUSES, MAX_VOICES, clamp, createDefaultBuses, validateBuses } from "./schema.js";
+import { AUDIO_BUSES, MAX_VOICES, clamp, createDefaultBuses, validateBuses } from "./schema.js";
 import { computeEmitterGain } from "./attenuation.js";
 
 function isFiniteNum(v) { return typeof v === "number" && Number.isFinite(v); }

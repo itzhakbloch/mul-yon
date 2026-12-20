@@ -1,4 +1,4 @@
-﻿export function safeGetItem(storage, key) {
+export function safeGetItem(storage, key) {
   try {
     if (!storage || typeof storage.getItem !== "function") return null;
     return storage.getItem(key);

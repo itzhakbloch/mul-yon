@@ -1,4 +1,4 @@
-﻿export const SPATIAL_AUDIO_SCHEMA_VERSION = 1;
+export const SPATIAL_AUDIO_SCHEMA_VERSION = 1;
 
 export const AUDIO_BUSES = Object.freeze(["master", "ambience", "sfx", "ui", "spatial"]);
 export const ATTENUATION_MODELS = Object.freeze(["linear", "inverse-clamped", "exponential"]);

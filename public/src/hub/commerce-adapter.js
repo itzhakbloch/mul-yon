@@ -1,4 +1,4 @@
-﻿import { listDemoProducts, getProductById, SHOPS_CURRENCY } from "./shops-catalog.js";
+import { listDemoProducts, getProductById, SHOPS_CURRENCY } from "./shops-catalog.js";
 
 export const COMMERCE_ADAPTER_VERSION = 1;
 export const COMMERCE_PROVIDER_DEMO = "demo";

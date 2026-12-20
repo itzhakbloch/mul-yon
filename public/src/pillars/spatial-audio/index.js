@@ -1,4 +1,4 @@
-﻿import {
+import {
   SPATIAL_AUDIO_SCHEMA_VERSION,
   MAX_EMITTERS,
   MAX_ZONES,
