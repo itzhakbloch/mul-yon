@@ -297,9 +297,24 @@ function saveCurrentScore() {
 }
 
 // ----- Rendering -----
-const COLORS = { bg: "#0f1118", grid: "#171a22", tile: "#1a1f2a", tileEdge: "#ffffff18", route: "#7ee0c6", routeDim: "#5a7a74", flow: "#7ee0c6", flowWin: "#f0c77b", cursor: "#f0c77b", anchor: "#9de3d0", start: "#f0c77b", end: "#7ee0c6", fixed: "#2a2f3a" };
+const COLORS = {
+  waterTop: "#5fd3d8",
+  waterBottom: "#0f6a7a",
+  board: "#b89a72",
+  boardDark: "#7a5a3a",
+  tile: "#d8c39a",
+  tileFixed: "#c7ad7f",
+  tileEdge: "#7a5a3a",
+  route: "#8f7a5a",
+  flow: "#5fe7ff",
+  flowWin: "#ffd36a",
+  cursor: "#fff0a8",
+  anchor: "#7ff0d6",
+  start: "#ffd36a",
+  end: "#7ff0d6"
+};
 
-function clear() { ctx.fillStyle = COLORS.bg; ctx.fillRect(0, 0, canvas.width, canvas.height); }
+function clear() { ctx.clearRect(0, 0, canvas.width, canvas.height); }
 
 function boardMetrics(snap) {
   const size = snap.size; const pad = 40; const boardSize = canvas.width - pad * 2; const cell = boardSize / size;
@@ -308,13 +323,34 @@ function boardMetrics(snap) {
 
 function drawBoard(snap) {
   const { size, pad, cell } = boardMetrics(snap);
-  // board background
-  ctx.fillStyle = COLORS.grid;
-  ctx.fillRect(pad - 6, pad - 6, cell * size + 12, cell * size + 12);
-  ctx.strokeStyle = "#83d8c033"; ctx.lineWidth = 2;
-  ctx.strokeRect(pad - 6, pad - 6, cell * size + 12, cell * size + 12);
+  const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  bg.addColorStop(0, COLORS.waterTop);
+  bg.addColorStop(1, COLORS.waterBottom);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // compute flow path for glow
+  // subtle water bands
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = 1;
+  for (let y = 18; y < canvas.height; y += 22) {
+    ctx.beginPath();
+    ctx.moveTo(0, y + (y % 44 === 0 ? 2 : 0));
+    ctx.quadraticCurveTo(canvas.width * 0.5, y - 4, canvas.width, y + 1);
+    ctx.stroke();
+  }
+
+  // board slab
+  ctx.fillStyle = "rgba(0,0,0,0.2)";
+  ctx.fillRect(pad - 2, pad + 6, cell * size + 16, cell * size + 14);
+  const board = ctx.createLinearGradient(pad, pad, pad, pad + cell * size);
+  board.addColorStop(0, "#d7b98a");
+  board.addColorStop(1, "#a77f57");
+  ctx.fillStyle = board;
+  ctx.fillRect(pad - 8, pad - 8, cell * size + 16, cell * size + 16);
+  ctx.strokeStyle = "#f2deb055";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(pad - 7, pad - 7, cell * size + 14, cell * size + 14);
+
   const flowSet = computeFlowSet(snap);
 
   for (let y = 0; y < size; y += 1) {
@@ -327,41 +363,68 @@ function drawBoard(snap) {
       const inFlow = flowSet.has(`${x},${y}`);
       const isStart = snap.start.x === x && snap.start.y === y;
       const isEnd = snap.end.x === x && snap.end.y === y;
+      const depth = 5;
 
-      // tile base
-      ctx.fillStyle = tile.fixed ? COLORS.fixed : COLORS.tile;
-      ctx.fillRect(px + 2, py + 2, cell - 4, cell - 4);
-      ctx.strokeStyle = isAnchor ? COLORS.anchor : (isCursor ? COLORS.cursor : COLORS.tileEdge);
-      ctx.lineWidth = (isCursor || isAnchor) ? 2 : 1;
-      ctx.strokeRect(px + 2.5, py + 2.5, cell - 5, cell - 5);
+      // tile shadow/side/top
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.fillRect(px + 4, py + 6, cell - 6, cell - 6);
+      ctx.fillStyle = "#8a6848";
+      ctx.fillRect(px + 2, py + cell - depth - 2, cell - 4, depth);
+      const tg = ctx.createLinearGradient(px, py, px, py + cell);
+      tg.addColorStop(0, tile.fixed ? "#ead7ae" : "#efdcb8");
+      tg.addColorStop(1, tile.fixed ? COLORS.tileFixed : COLORS.tile);
+      ctx.fillStyle = tg;
+      ctx.fillRect(px + 2, py + 2, cell - 4, cell - 4 - depth);
+      ctx.strokeStyle = isAnchor ? COLORS.anchor : (isCursor ? COLORS.cursor : "#8a6a4a88");
+      ctx.lineWidth = (isCursor || isAnchor) ? 2.5 : 1;
+      ctx.strokeRect(px + 2.5, py + 2.5, cell - 5, cell - 5 - depth);
 
-      // connectors
+      // pipe groove
       const conns = connectionsFor(tile.type, tile.rotation);
       const cx = px + cell / 2;
-      const cy = py + cell / 2;
+      const cy = py + (cell - depth) / 2 + 1;
       const arm = cell * 0.34;
-      const thickness = Math.max(8, cell * 0.14);
+      const thickness = Math.max(9, cell * 0.16);
       const connected = inFlow;
-      ctx.strokeStyle = connected ? (snap.connected ? COLORS.flowWin : COLORS.flow) : COLORS.routeDim;
-      ctx.lineWidth = thickness;
-      ctx.lineCap = "round";
       const dirs = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] };
+      // groove
+      ctx.strokeStyle = "#7a6248";
+      ctx.lineWidth = thickness + 4;
+      ctx.lineCap = "round";
       for (const [dir, [dx, dy]] of Object.entries(dirs)) {
         if (!conns[dir]) continue;
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + dx * arm, cy + dy * arm);
-        ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * arm, cy + dy * arm); ctx.stroke();
+      }
+      // water / pipe
+      ctx.strokeStyle = connected ? (snap.connected ? COLORS.flowWin : COLORS.flow) : "#b9a07a";
+      ctx.lineWidth = thickness;
+      for (const [dir, [dx, dy]] of Object.entries(dirs)) {
+        if (!conns[dir]) continue;
+        ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + dx * arm, cy + dy * arm); ctx.stroke();
+      }
+      // sheen
+      if (connected) {
+        ctx.strokeStyle = "rgba(255,255,255,0.55)";
+        ctx.lineWidth = Math.max(2, thickness * 0.25);
+        for (const [dir, [dx, dy]] of Object.entries(dirs)) {
+          if (!conns[dir]) continue;
+          ctx.beginPath(); ctx.moveTo(cx + dx * 2, cy + dy * 2 - 1); ctx.lineTo(cx + dx * (arm - 2), cy + dy * (arm - 2) - 1); ctx.stroke();
+        }
       }
       // center node
-      ctx.fillStyle = connected ? (snap.connected ? COLORS.flowWin : COLORS.flow) : "#8ea4aa";
-      ctx.beginPath(); ctx.arc(cx, cy, thickness * 0.55, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = connected ? (snap.connected ? COLORS.flowWin : COLORS.flow) : "#cdb28a";
+      ctx.beginPath(); ctx.arc(cx, cy, thickness * 0.58, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "#7a6248";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
 
-      // start/end markers
       if (isStart || isEnd) {
         ctx.fillStyle = isStart ? COLORS.start : COLORS.end;
-        ctx.beginPath(); ctx.arc(cx, cy, thickness * 0.9, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#0f1118";
+        ctx.beginPath(); ctx.arc(cx, cy, thickness * 0.95, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#6a4a2a";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = "#5a3a10";
         ctx.font = `bold ${Math.floor(cell * 0.22)}px "DM Sans", sans-serif`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(isStart ? "S" : "E", cx, cy + 0.5);
@@ -369,19 +432,17 @@ function drawBoard(snap) {
     }
   }
 
-  // start/end edge labels
-  ctx.fillStyle = "#f0c77b";
-  ctx.font = '10px "DM Mono", monospace';
+  ctx.fillStyle = "#fff0bf";
+  ctx.font = '700 11px "DM Mono", monospace';
   ctx.textAlign = "right"; ctx.textBaseline = "middle";
   ctx.fillText("IN", pad - 10, pad + snap.start.y * cell + cell / 2);
   ctx.textAlign = "left";
-  ctx.fillStyle = "#7ee0c6";
+  ctx.fillStyle = "#bff8ff";
   ctx.fillText("OUT", pad + cell * size + 10, pad + snap.end.y * cell + cell / 2);
 
-  // swap mode hint
   if (swapMode) {
-    ctx.fillStyle = "#9de3d0";
-    ctx.font = '11px "DM Mono", monospace';
+    ctx.fillStyle = "#fff0bf";
+    ctx.font = '700 12px "DM Mono", monospace';
     ctx.textAlign = "center";
     ctx.fillText("SWAP MODE", canvas.width / 2, canvas.height - 12);
   }
@@ -421,7 +482,7 @@ function drawFrame() {
   clear();
   if (snap) drawBoard(snap);
   if (!reduceMotion && flashMs > 0) {
-    ctx.fillStyle = `rgba(240, 199, 123, ${clamp(flashMs / 180, 0, 0.18)})`;
+    ctx.fillStyle = `rgba(255, 211, 106, ${clamp(flashMs / 180, 0, 0.18)})`;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
 }

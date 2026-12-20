@@ -552,10 +552,10 @@ svg {
 }
 
 .slab-3d.is-disabled {
-  --slab-accent: #8a949b;
-  --slab-accent-edge: rgba(138, 148, 155, 0.28);
-  filter: grayscale(0.92) brightness(0.68);
-  opacity: 0.74;
+  --slab-accent: #a4aeb6;
+  --slab-accent-edge: rgba(164, 174, 182, 0.44);
+  filter: grayscale(0.82) brightness(0.76);
+  opacity: 0.84;
   cursor: default;
   animation-play-state: paused;
 }
@@ -571,12 +571,17 @@ svg {
   opacity: 0.45;
 }
 
+.slab-3d.is-disabled .slab-face-front {
+  border-color: rgba(164, 174, 182, 0.38);
+  box-shadow: inset 0 0 0 1px rgba(164, 174, 182, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
 .slab-3d.is-disabled .slab-title,
 .slab-3d.is-disabled .slab-subtitle,
 .slab-3d.is-disabled .slab-footer,
 .slab-3d.is-disabled .slab-icon {
-  color: #9aa3a8;
-  border-color: rgba(138, 148, 155, 0.24);
+  color: #b2bcc2;
+  border-color: rgba(164, 174, 182, 0.3);
 }
 
 .slab-badge {
@@ -592,9 +597,9 @@ svg {
 }
 
 .slab-badge-muted {
-  color: #b6bfc4;
-  background: rgba(120, 128, 136, 0.16);
-  border-color: rgba(154, 163, 170, 0.28);
+  color: #c8d0d4;
+  background: rgba(120, 128, 136, 0.2);
+  border-color: rgba(176, 186, 194, 0.4);
 }
 
 .slab-footer-links {
@@ -828,14 +833,18 @@ svg {
 }
 
 .game-card {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
   padding: 20px 22px;
-  border: 1px solid rgba(157, 227, 208, 0.34);
-  border-radius: 4px;
-  background: rgba(12, 16, 18, 0.82);
+  border: 1px solid rgba(157, 227, 208, 0.42);
+  border-bottom: 5px solid #0a3a34;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #1a3a42 0%, #11262c 100%);
+  box-shadow: 0 8px 0 rgba(0,0,0,0.28), 0 18px 28px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.14);
+  transform: translateY(0);
 }
 
 .game-card-info {
@@ -927,12 +936,14 @@ svg {
 .gv-cabinet {
   width: min(560px, 100%);
   padding: 16px 20px 14px;
-  border: 1.5px solid var(--arcade-border);
-  border-radius: 8px;
-  background: linear-gradient(180deg, #12181c 0%, var(--arcade-bg) 100%);
+  border: 2px solid #f0c98a66;
+  border-bottom-width: 6px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #8a5638 0%, #5a3524 100%);
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.72),
-    inset 0 1px 0 rgba(157, 227, 208, 0.16);
+    0 16px 0 rgba(0,0,0,0.25),
+    0 28px 60px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 232, 180, 0.28);
   font-family: var(--font-mono);
 }
 
