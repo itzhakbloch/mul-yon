@@ -96,3 +96,40 @@ test("docs/REPO_MAP.md covers key source, expansion, game, and pillar directorie
   }
   assert.equal(map.includes("public/src/pillars/events/"), false, "events pillar must remain absent");
 });
+
+test("build-repo-map strips UTF-8 BOM before extracting imports and groups archive docs", (t) => {
+  const dir = makeTempFixture(t);
+  writeFile(path.join(dir, "public/src/lib.js"), "\uFEFFexport const ANSWER = 42;\n");
+  writeFile(
+    path.join(dir, "public/src/entry.js"),
+    "\uFEFFimport {\n  ANSWER\n} from \"./lib.js\";\nexport function run() { return ANSWER; }\n"
+  );
+  writeFile(path.join(dir, "docs/GUIDE.md"), "# Guide\n");
+  writeFile(path.join(dir, "docs/HISTORY.md"), "# History\n");
+  writeFile(path.join(dir, "docs/archive/OLD.md"), "# Old\n");
+  writeFile(path.join(dir, "public/src/pillars/QUEUE.md"), "# Pillar Queue\n");
+
+  const map = buildRepoMap(dir);
+  assert.match(map, /- `public\/src\/entry\.js`[\s\S]*?imports: \.\/lib\.js/);
+  assert.match(map, /- `public\/src\/pillars\/QUEUE\.md`/);
+
+  const archiveIdx = map.indexOf("### Archive (skip at session start)");
+  assert.ok(archiveIdx > 0, "expected Archive subsection in Documentation Index");
+  assert.ok(map.indexOf("docs/GUIDE.md") < archiveIdx, "active docs must appear before Archive subsection");
+  assert.ok(map.indexOf("docs/HISTORY.md") > archiveIdx, "docs/HISTORY.md must be under Archive subsection");
+  assert.ok(map.indexOf("docs/archive/OLD.md") > archiveIdx, "docs/archive/ docs must be under Archive subsection");
+});
+
+test("docs/REPO_MAP.md tracks neon-alley-main.js import, pillar queue, and archive grouping", () => {
+  const map = fs.readFileSync(path.join(ROOT, "docs/REPO_MAP.md"), "utf8");
+  assert.match(map, /- `public\/games\/neon-alley-main\.js`[\s\S]*?imports: \.\.\/src\/arcade-maze-session\.js/);
+  assert.ok(map.includes("`public/src/pillars/QUEUE.md`"), "expected pillar queue in Documentation Index");
+
+  const archiveIdx = map.indexOf("### Archive (skip at session start)");
+  assert.ok(archiveIdx > 0, "expected Archive subsection in docs/REPO_MAP.md");
+  assert.ok(map.indexOf("`docs/HISTORY.md`") > archiveIdx);
+  assert.ok(map.indexOf("`docs/archive/AUDIT_660_669.md`") > archiveIdx);
+  assert.ok(map.indexOf("`docs/archive/DETOX_HANDOFF.md`") > archiveIdx);
+  assert.ok(map.indexOf("`docs/archive/OVERNIGHT_REPORT.md`") > archiveIdx);
+  assert.ok(map.indexOf("`docs/archive/PROMPTS.md`") > archiveIdx);
+});

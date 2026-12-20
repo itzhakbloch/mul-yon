@@ -69,7 +69,3 @@ node tools/validate-game.mjs public/games/<id>
 node --test tests/*.test.mjs
 git diff --check
 ```
-
-## Morning note (blockers)
-
-- No blockers logged for the G1-G10 standalone arcade pack build.

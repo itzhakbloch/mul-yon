@@ -31,6 +31,10 @@ function countLines(text) {
   return normalized.endsWith("\n") ? lines.length - 1 : lines.length;
 }
 
+function stripBom(text) {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
 function walkDir(rootDir, relDir, exts, out) {
   const absDir = path.join(rootDir, relDir);
   if (!fs.existsSync(absDir)) return;
@@ -67,6 +71,7 @@ function collectFiles(rootDir) {
 
   walkDir(rootDir, "public", CODE_EXTS, codeFiles);
   walkDir(rootDir, "public", ASSET_EXTS, assetFiles);
+  walkDir(rootDir, "public/src/pillars", new Set([".md"]), docFiles);
   walkDir(rootDir, "tools", new Set([".js", ".mjs"]), codeFiles);
   walkDir(rootDir, "tools", new Set([".html"]), assetFiles);
   walkDir(rootDir, "tests", CODE_EXTS, codeFiles);
@@ -107,7 +112,7 @@ function cleanSummaryLine(raw) {
 }
 
 function extractSummary(text) {
-  const normalized = text.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  const normalized = stripBom(text).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
   const lines = normalized.split("\n");
   let idx = 0;
   if (lines[0]?.startsWith("#!")) idx = 1;
@@ -134,14 +139,15 @@ function extractSummary(text) {
 }
 
 function extractExports(text) {
+  const clean = stripBom(text);
   const names = new Set();
   const declRe = /^[ \t]*export[ \t]+(?:async[ \t]+)?(?:function\*?|const|let|var|class)[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)/gm;
   let m;
-  while ((m = declRe.exec(text)) !== null) {
+  while ((m = declRe.exec(clean)) !== null) {
     names.add(m[1]);
   }
   const blockRe = /^[ \t]*export[ \t]*\{([^}]+)\}/gm;
-  while ((m = blockRe.exec(text)) !== null) {
+  while ((m = blockRe.exec(clean)) !== null) {
     const parts = m[1].split(",");
     for (const part of parts) {
       const cleaned = part.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/, "").trim();
@@ -154,17 +160,18 @@ function extractExports(text) {
       }
     }
   }
-  if (/^[ \t]*export[ \t]+default\b/m.test(text)) {
+  if (/^[ \t]*export[ \t]+default\b/m.test(clean)) {
     names.add("default");
   }
   return [...names].sort(lexCompare);
 }
 
 function extractRelativeImports(text) {
+  const clean = stripBom(text);
   const deps = new Set();
   const re = /(?:^|[\n;])[ \t]*(?:import|export)[ \t]+(?:[\s\S]*?[ \t]+from[ \t]+)?["'](\.[^"']+)["']/g;
   let m;
-  while ((m = re.exec(text)) !== null) {
+  while ((m = re.exec(clean)) !== null) {
     deps.add(m[1]);
   }
   return [...deps].sort(lexCompare);
@@ -235,7 +242,7 @@ export function buildRepoMap(rootDir = process.cwd()) {
   const { codeFiles, assetFiles, docFiles } = collectFiles(absRoot);
 
   const codeEntries = codeFiles.map((rel) => {
-    const text = fs.readFileSync(path.join(absRoot, rel), "utf8");
+    const text = stripBom(fs.readFileSync(path.join(absRoot, rel), "utf8"));
     return {
       rel,
       lines: countLines(text),
@@ -285,9 +292,19 @@ export function buildRepoMap(rootDir = process.cwd()) {
   lines.push(...formatCompactList("Web & Data Assets (`public/`, `tools/`)", assetEntries));
   lines.push(...formatCompactList("Tests (`tests/`)", testCode));
 
+  const isArchiveDoc = (rel) => rel === "docs/HISTORY.md" || rel.startsWith("docs/archive/");
+  const activeDocs = docEntries.filter((doc) => !isArchiveDoc(doc.rel));
+  const archiveDocs = docEntries.filter((doc) => isArchiveDoc(doc.rel));
+
   lines.push("## Documentation Index", "");
-  for (const doc of docEntries) {
+  for (const doc of activeDocs) {
     lines.push(`- \`${doc.rel}\` (${doc.lines} lines)`);
+  }
+  if (archiveDocs.length > 0) {
+    lines.push("", "### Archive (skip at session start)", "");
+    for (const doc of archiveDocs) {
+      lines.push(`- \`${doc.rel}\` (${doc.lines} lines)`);
+    }
   }
   lines.push("");
 

@@ -1,8 +1,6 @@
-# Contributing to Mul-Yon (מול-יון)
+# Contributing to Mul-Yon
 
-ברוכים הבאים! תודה שאתם מתעניינים בתרומה לפרויקט מול-יון. אנא קראו את `AGENTS.md` ואת `ARCHITECTURE.md` לפני שמתחילים, והריצו את בדיקות הפרויקט לפני פתיחת Pull Request.
-
-Welcome! Thanks for your interest in contributing to Mul-Yon. This guide explains the expected workflow. Please read it together with `AGENTS.md` and `ARCHITECTURE.md`, which define the project's engineering rules and architecture.
+Welcome! Thanks for your interest in contributing to Mul-Yon. This guide explains the expected workflow. Please read it together with `AGENTS.md`, `ARCHITECTURE.md`, and [`COMMERCIAL.md`](./COMMERCIAL.md), which define the project's engineering rules, architecture, and future commercial notice.
 
 ## 1. Before you start
 
@@ -57,14 +55,18 @@ Please describe in your pull request what you changed, what you tested (includin
 - [ ] One focused change per pull request matching an open issue.
 - [ ] `node --test tests/*.test.mjs` passes and `git diff --check` reports no whitespace errors.
 - [ ] Documentation (`README.md`, `STATUS.json`, `ARCHITECTURE.md`) is updated only for verified milestones.
-- [ ] Any added permissive/public-domain third-party code or asset is logged in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
-- [ ] No unlicensed code, `GPL`/`AGPL` copyleft, `CC-BY-NC` assets, copyrighted IP/brands/likenesses, secrets, or PII are included.
-- [ ] [`CLA.md`](./CLA.md) is reviewed and explicitly accepted before merge (see PR checklist in [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md)).
+- [ ] Any added permissive/public-domain third-party code or asset is logged in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) (current baseline: zero third-party runtime dependencies).
+- [ ] No unlicensed code, `GPL`/`AGPL`/unapproved `LGPL` copyleft, `CC-BY-NC` assets, unlicensed trademarks/brands/clone assets, copyrighted IP/likenesses, secrets, or PII are included.
+- [ ] Employer, client, or academic authority clearance is confirmed (no conflicting ownership claim).
+- [ ] AI-assistance disclosure completed (`Yes` / `No` + brief note if `Yes`, reviewed to confirm no unlicensed third-party material).
+- [ ] [`CLA.md`](./CLA.md) is reviewed and explicitly accepted via **both** the checkbox in [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) and the PR comment `"I have read and agree to the Mul-Yon CLA (CLA.md)."` before merge.
 
-## 7. Legal Terms & Prohibited Material (Summary of `CLA.md`)
+## 7. Legal Terms & Prohibited Material (Summary of `CLA.md` & `COMMERCIAL.md`)
 
-Please review [`CLA.md`](./CLA.md) (draft pending formal legal review) and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) together with [`AGENTS.md`](./AGENTS.md) before submitting:
+Please review [`COMMERCIAL.md`](./COMMERCIAL.md), [`CLA.md`](./CLA.md) *(draft template pending formal legal review)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) together with [`AGENTS.md`](./AGENTS.md) before submitting so you understand upfront that Mul-Yon may become commercial:
 
-- **Unpaid contribution & zero profit share:** All contributions are voluntary and unpaid. Contributing grants **no ownership, equity, partnership, revenue share, or royalties** even if Mul-Yon or a derived version becomes commercial/profitable in the future.
+- **Unpaid contribution & zero profit share:** All contributions are voluntary and unpaid. Contributing grants **no ownership, equity, partnership, revenue share, or royalties** even if Mul-Yon or a derived version becomes commercial/profitable in the future (see [`COMMERCIAL.md`](./COMMERCIAL.md)).
 - **Commercial relicensing license:** By submitting a Pull Request and accepting [`CLA.md`](./CLA.md), you grant the repository owner (**Itzhak Bloch**) a **perpetual, worldwide, non-exclusive, royalty-free, irrevocable license** to use, modify, distribute, sublicense, and relicense your contribution — including under commercial or proprietary terms — without further compensation or approval. You retain copyright in your own original contribution.
-- **Strictly prohibited:** Unlicensed ("anonymous") third-party code, `GPL`/`AGPL` copyleft code, `CC-BY-NC` or noncommercial-only assets, copyrighted brands/IP/likenesses, and committed API keys, secrets, `.env` files, or real-user personal data (PII).
+- **Auditable acceptance record:** External Pull Requests cannot be merged without **both** the PR template checkbox and an explicit PR comment reading `"I have read and agree to the Mul-Yon CLA (CLA.md)."`.
+- **Employer authority & AI disclosure:** Confirm that no employer, client, or institution claims ownership of your submission, and disclose any material AI-generated or AI-assisted portions with confirmation that you reviewed the output for unlicensed third-party material.
+- **Strictly prohibited:** Unlicensed ("anonymous") third-party code, `GPL`/`AGPL`/unapproved `LGPL` copyleft code, `CC-BY-NC` or noncommercial-only assets, unlicensed trademarks/brands/clone assets, copyrighted IP/likenesses, and committed API keys, secrets, `.env` files, or real-user personal data (PII).
