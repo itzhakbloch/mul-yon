@@ -1160,7 +1160,7 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-The Rolling 10-Phase Backlog **660–669 is complete** on `overnight/652-659`, and the QA/visual/hardening audit of phases 652–669 is recorded in [`AUDIT_660_669.md`](./AUDIT_660_669.md). The branch is ready for human review and merge into `master`; **Phase 670 has not been started**. The next Heavy/Architect session should replenish the Rolling 10-Phase Backlog with phases 670–679 in `QUEUE.md` / this section / `STATUS.json` (per `AGENTS.md` §5).
+The Rolling 10-Phase Backlog **660–669** (plus visual polish `7c8d0a9` and QA audit [`AUDIT_660_669.md`](./AUDIT_660_669.md)) is **merged into `master`**. **Phase 670 has not been started.** The next Heavy/Architect session should replenish the Rolling 10-Phase Backlog with phases `670–679` in root [`QUEUE.md`](./QUEUE.md) / this section / `STATUS.json` (per `AGENTS.md` §5). Isolated pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
 
 ### Rolling 10-Phase Backlog (Phases 660–669)
 
