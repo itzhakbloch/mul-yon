@@ -20,7 +20,7 @@ export function createInteractionController({
   getModuleContext,
   actions
 }) {
-  const { shell, newspaperPanel, storefrontPanel, arcadePanel } = dom;
+  const { shell, newspaperPanel, storefrontPanel, arcadePanel, theaterPanel } = dom;
 
   function applyInspectRotation(pitchDeltaDegrees, yawDeltaDegrees) {
     if (!state.world?.inspect?.active || !state.world.inspect.limits) return;
@@ -350,6 +350,15 @@ export function createInteractionController({
       return { id: "exit-car", label: "STEP OUT OF THE CAR", keyHint: "E", onTrigger: exitCar };
     }
     if (state.world.mode !== "exterior") {
+      const activeHome = state.world.activeHome;
+      if (activeHome?.mediaFixture) {
+        return {
+          id: `theater-${activeHome.id}`,
+          label: "WATCH THE BIJOU SCREENING",
+          keyHint: "E",
+          onTrigger: () => actions.openTheaterPanel?.()
+        };
+      }
       const cabinet = actions.getNearbyArcadeCabinet();
       if (!cabinet) return null;
       return {
@@ -422,7 +431,8 @@ export function createInteractionController({
   }
 
   function handleEscape() {
-    if (state.world?.inspect?.active) endPropInspect();
+    if (theaterPanel?.hidden === false) actions.closeTheaterPanel?.();
+    else if (state.world?.inspect?.active) endPropInspect();
     else if (!newspaperPanel.hidden) actions.closeNewspaper();
     else if (!storefrontPanel.hidden) actions.closeStorefrontCard();
     else if (actions.isCompanionOpen()) actions.closeCompanion();

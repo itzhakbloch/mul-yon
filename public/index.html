@@ -282,6 +282,38 @@
         <p class="arcade-leaderboard" id="arcade-leaderboard"></p>
         <p class="arcade-hint">Arrows/WASD steer · P pause · R restart · Esc exit</p>
       </section>
+      <section class="theater-panel" id="theater-panel" role="dialog" aria-modal="true" aria-labelledby="theater-title" hidden>
+        <header class="theater-header">
+          <div>
+            <span class="eyebrow" id="theater-kicker">Rights-cleared demo clip · The Bijou Screening Room</span>
+            <h2 id="theater-title">Screening room</h2>
+          </div>
+          <button class="theater-close" id="theater-close" type="button" aria-label="Close the screening room">×</button>
+        </header>
+        <div class="theater-screen" aria-hidden="true"><span class="theater-curtain"></span></div>
+        <p class="theater-caption" id="theater-caption" lang="en-US" dir="ltr">…</p>
+        <div class="theater-controls">
+          <button id="theater-play" type="button">Play</button>
+          <label class="theater-seek-label" for="theater-seek">Timeline</label>
+          <input id="theater-seek" type="range" min="0" max="0" step="50" value="0">
+          <span class="theater-time" id="theater-time">0:00 / 0:00</span>
+        </div>
+        <div class="theater-options">
+          <label class="theater-variant-label" for="theater-variant">Caption variant
+            <select id="theater-variant">
+              <option value="en-US" selected>English original (en-US)</option>
+              <option value="he-IL">Hebrew adaptation (he-IL)</option>
+            </select>
+          </label>
+          <label class="theater-speech-toggle" for="theater-speech">
+            <input id="theater-speech" type="checkbox">
+            <span>Speech preview (opt-in)</span>
+          </label>
+        </div>
+        <p class="theater-status" id="theater-status" role="status" aria-live="polite"></p>
+        <p class="theater-disclosure" id="theater-disclosure"></p>
+        <p class="theater-note">Demo rights-cleared clip. Captions follow the cue language; all controls stay in English.</p>
+      </section>
       <div class="world-labels" id="world-labels" aria-hidden="true"></div>
       <div class="interaction-message" id="interaction-message" role="status" aria-live="polite"></div>
       <div class="crosshair" aria-hidden="true"></div>

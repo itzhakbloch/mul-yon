@@ -121,6 +121,14 @@ export function createInitialMenuRegistry() {
     { id: "media-disclosure", group: "world", label: "Adaptation disclosure", description: "Cycle summary or detailed.", actionId: "media-disclosure", order: 73 },
     { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 },
     {
+      id: "theater-screening",
+      group: "world",
+      label: "Screening room",
+      description: "Watch the rights-cleared Bijou demo clip.",
+      actionId: "open-theater-panel",
+      order: 80
+    },
+    {
       id: "launcher-hub",
       group: "world",
       label: "Launcher Hub",
@@ -393,6 +401,9 @@ export function createUIPanels({
     } else if (item.actionId === "media-reset") {
       mediaPreferences = resetMediaPreferences();
       showInteractionMessage(describeMediaPreferences(mediaPreferences));
+    } else if (item.actionId === "open-theater-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openTheaterPanel?.();
     } else if (item.actionId === "open-launcher-hub") {
       closeMenu({ restoreFocus: false, relock: false });
       window.location.assign(getLauncherHubHref(document.baseURI));
