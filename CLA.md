@@ -1,6 +1,6 @@
 # Contributor License Agreement (CLA) — Draft Template
 
-> **Status: Draft Template.** This document is a working project contributor agreement provided prior to commercial launch and pending formal legal counsel review. If you do not agree to every term below, do not submit a Pull Request or contribution to this repository.
+> **Status: Draft Template.** This document is a working project contributor agreement provided prior to commercial launch. A CLA helps reduce legal ambiguity and risk, though formal review by qualified IP/open-source counsel is required before accepting external Pull Requests or launching commercially; no draft template guarantees zero legal risk. If you do not agree to every term below, do not submit a Pull Request or contribution to this repository.
 
 This Contributor License Agreement ("**Agreement**") applies to any code, documentation, world data, media schema, texture, 3D geometry, audio, or other material ("**Contribution**") you submit to **Mul-Yon (`מול-יון`)**, owned and maintained by **Itzhak Bloch** ("**Owner**").
 
@@ -19,9 +19,10 @@ Subject to the terms of this Agreement, you grant the Owner (**Itzhak Bloch**) a
 
 You retain ownership of your underlying copyright in your original Contribution and remain free to use your own original code elsewhere.
 
-## 3. Moral Rights
+## 3. Attribution & Practical Maintenance Consent
 
-To the maximum extent permitted by applicable law, you consent to the Owner's modification, adaptation, translation, removal, and attribution adjustments of your Contribution, and you waive (or agree not to assert) any moral rights that would impede the use, relicensing, distribution, or commercialization of your Contribution as part of Mul-Yon or derivative works.
+- **Public credit preserved:** For accepted Contributions, the Owner intends to preserve reasonable public credit in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) (and optional `author` / `credits` fields on contributed worlds or games) using your chosen public display name or GitHub handle. You are never required to provide a legal name or email address.
+- **Narrow operational consent:** To the extent permitted by applicable law, you consent solely to practical operational maintenance of your Contribution — editing, refactoring, formatting, translating, adapting, relocating, relicensing, or removing buggy or deprecated code or assets — so routine project maintenance and future licensing are not blocked, and you agree not to assert moral rights in a way that blocks those operational actions. There is no intent to erase legitimate contributor credit.
 
 ## 4. Contributor Warranties & Prohibited Submissions
 
@@ -30,15 +31,17 @@ By submitting a Contribution, you represent and warrant that:
 1. **Originality & Authority:** The Contribution is your own original creation, or you hold documented rights and a compatible permissive license sufficient to grant the license above;
 2. **Employer / Third-Party Authority:** You have full authority to submit the Contribution and grant the rights in this Agreement, and no employer, client, academic institution, or prior agreement claims ownership of the Contribution or conflicts with this grant;
 3. **No Infringement:** The Contribution does not infringe any third party's copyrights, patents, trademarks, trade secrets, privacy rights, or publicity/likeness rights;
-4. **AI-Assisted Contributions:** If any material portion of the Contribution was generated or substantially assisted by AI tools, you must disclose this in the Pull Request and warrant that you reviewed the output and, to the best of your knowledge, it does not reproduce unlicensed third-party works or violate applicable tool or license terms *(note: copyrightability of raw AI-generated output varies by jurisdiction)*; and
+4. **AI-Assisted Contributions (Transparent Workflow Symmetry):** Mul-Yon's maintainer also uses AI coding agents under human review, so disclosing AI assistance is **not** a ban or double standard — it exists solely for provenance clarity and to help catch accidentally copied unlicensed third-party material. If any material portion of your Contribution was generated or substantially assisted by AI tools, disclose this in the Pull Request and confirm that you reviewed the output and, to the best of your knowledge, it does not reproduce unlicensed third-party works or violate applicable tool or license terms *(note: copyrightability of raw AI-generated output varies by jurisdiction)*; and
 5. **License & Security Compliance:** The Contribution does **not** introduce:
    - Unlicensed ("anonymous") third-party code or assets;
-   - `GPL`, `AGPL`, or unauthorized `LGPL` copyleft code;
+   - `GPL`, `AGPL`, or `LGPL` copyleft code;
    - `CC-BY-NC`, editorial-only, or noncommercial-only assets;
    - Unlicensed third-party brands, trademarks, copyrighted media, clone assets, or real-person likenesses; or
    - API keys, credentials, secrets, `.env` files, or personal data (PII).
 
 Any permitted third-party component included in a Contribution must be logged cleanly in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) in the same submission.
+
+**Provided "AS IS":** Except for the express originality, authority, and compliance warranties above, you provide your Contribution on an `"AS IS"` basis, without warranties of merchantability, fitness for a particular purpose, or uninterrupted operation.
 
 ## 5. No Obligation to Merge or Retain
 
