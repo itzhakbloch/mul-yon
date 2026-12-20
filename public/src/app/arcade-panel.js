@@ -164,8 +164,11 @@ export function createArcadePanelController({
     moduleRegistry.notifyOverlayOpen("arcade", getModuleContext());
     state.keys.clear();
     state.dragging = false;
-    document.exitPointerLock?.();
+    // Claim the overlay and capture focus BEFORE releasing pointer lock: the
+    // async pointerlockchange handler must see the open arcade dialog and keep
+    // the street session (intro hidden) instead of pausing back to the titles.
     arcadeReturnFocus = document.activeElement;
+    document.exitPointerLock?.();
     arcadeDirty = true;
     renderArcadePanel();
     arcadeCanvas.focus();
