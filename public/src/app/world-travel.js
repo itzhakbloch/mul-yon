@@ -7,6 +7,15 @@ import {
   getHomeExteriorExitPose,
   getHomeInteriorSpawnPose
 } from "../door-transitions.js";
+import {
+  UNSUPPORTED_WORLD_TOAST,
+  formatRealmGateNotice,
+  isExpansionWorld,
+  isRenderableExpansionWorld,
+  normalizePortalEntry,
+  normalizePortalList,
+  resolveTravelTarget
+} from "../three/portal-normalizer.js";
 
 const WORLD_ROOT = "worlds/";
 
@@ -227,32 +236,144 @@ export function createWorldTravelController({
     if (showMessage) actions.showInteractionMessage("You are back on the street.");
   }
 
+  async function ensureThreeEngine() {
+    if (state.threeEngine) return state.threeEngine;
+    const mod = await import("../three/three-engine.js");
+    const engine = mod.createThreeEngine({ shell, actions });
+    state.threeEngine = engine;
+    state.threeCanvas = engine.getCanvas();
+    return engine;
+  }
+
+  function announceRealmGate(text) {
+    actions.showInteractionMessage(text);
+    if (dom.realmGateNotice) {
+      dom.realmGateNotice.textContent = text;
+    }
+  }
+
+  function getCurrentRealmType() {
+    if (state.world?.data?.realm) return state.world.data.realm;
+    const current = worldRegistryIndex?.worlds?.find(entry => entry.path === state.currentWorldPath);
+    return current?.realmType ?? "era";
+  }
+
   async function transitionThroughPortal(portal) {
-    if (state.world.transitioning) return;
+    if (state.world?.transitioning) return;
+    const sourceRealmType = getCurrentRealmType();
+    const targetRealmTypes = {};
+    if (worldRegistryIndex?.ok) {
+      for (const entry of worldRegistryIndex.worlds) targetRealmTypes[entry.path] = entry.realmType;
+    }
+    const normalizedResult = normalizePortalEntry(portal, { sourceRealmType, targetRealmTypes });
+    if (!normalizedResult.ok) {
+      actions.showInteractionMessage(UNSUPPORTED_WORLD_TOAST);
+      return;
+    }
+    const normalized = normalizedResult.portal;
+
     state.world.transitioning = true;
     state.keys.clear();
     state.camera.velocity = [0, 0, 0];
-    actions.showInteractionMessage(`Walking to ${portal.label}...`);
+    actions.releaseVehicleControls?.("blur");
+    actions.showInteractionMessage(`Traveling to ${normalized.label}...`);
     const previousWorld = state.world;
     const previousWorldPath = state.currentWorldPath;
+    const previousEngine = state.activeEngine || "webgl1";
     try {
       await loadWorldRegistry();
-      state.currentWorldPath = resolveWorldReference(portal.targetWorld);
-      const target = resolveWorldUrl(portal.targetWorld);
+      const resolved = resolveTravelTarget(normalized.targetRef, {
+        registry: worldRegistry,
+        registryIndex: worldRegistryIndex
+      });
+      if (resolved.status !== "ok" || !resolved.path) {
+        actions.showInteractionMessage(resolved.reason || UNSUPPORTED_WORLD_TOAST);
+        return;
+      }
+
+      const target = resolveWorldUrl(resolved.path);
       if (target.origin !== window.location.origin) throw new Error("World portals must load from this server.");
       const response = await fetch(target.href);
-      if (!response.ok) throw new Error(`Could not load ${portal.label} (${response.status}).`);
+      if (!response.ok) throw new Error(`Could not load ${normalized.label} (${response.status}).`);
       const data = await response.json();
+
       if (data?.environment === "ocean" || data?.environment === "space") {
-        throw new Error(`${data.name || portal.label} (${data.environment}) is not yet available in the 3D renderer.`);
+        if (!isRenderableExpansionWorld(data)) {
+          actions.showInteractionMessage(UNSUPPORTED_WORLD_TOAST);
+          return;
+        }
+        const threeEngine = await ensureThreeEngine();
+        if (!threeEngine.isSupported()) {
+          const fallback = `3D renderer unavailable (${threeEngine.getInitError() || "WebGL unsupported"}). Staying in ${previousWorld.name}.`;
+          actions.showInteractionMessage(fallback);
+          return;
+        }
+        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+        actions.resetTouchState?.();
+        if (dom.worldLabels) dom.worldLabels.hidden = true;
+        canvas.hidden = true;
+        canvas.style.display = "none";
+
+        threeEngine.loadWorld(data);
+        state.activeEngine = "three";
+        state.currentWorldPath = resolved.path;
+        state.world = {
+          engine: "three",
+          environment: data.environment,
+          data,
+          name: data.name,
+          mode: "exterior",
+          transitioning: false,
+          portals: normalizePortalList(data.portals ?? [], {
+            sourceRealmType: data.realm ?? resolved.realmType ?? "real-world",
+            targetRealmTypes
+          }).portals
+        };
+        if (Array.isArray(data.spawn?.position)) {
+          state.camera.position = [...data.spawn.position];
+        }
+        state.camera.velocity = [0, 0, 0];
+        worldName.textContent = data.name;
+        if (dom.timeOfDayLabel) {
+          dom.timeOfDayLabel.textContent = data.environment === "space" ? "ORBIT" : "REEF";
+        }
+        connectionLabel.textContent = "WORLD ONLINE";
+        actions.recordJournalEntry("world", data.id, data.name);
+        announceRealmGate(formatRealmGateNotice({
+          fromRealm: sourceRealmType,
+          toRealm: data.realm ?? resolved.realmType ?? "real-world",
+          targetName: data.name,
+          portalLabel: normalized.label,
+          realmGate: normalized.realmGate
+        }));
+        moduleRegistry.notifyWorldLoad(getModuleContext());
+        return;
       }
-      state.world = { ...previousWorld, transitioning: true };
+
+      // Returning to (or traveling between) Brooklyn WebGL 1 street worlds.
+      const comingFromThree = previousEngine === "three" || previousWorld?.engine === "three";
+      if (comingFromThree) {
+        state.threeEngine?.unloadScene();
+        state.activeEngine = "webgl1";
+        canvas.hidden = false;
+        canvas.style.display = "block";
+        if (dom.worldLabels) dom.worldLabels.hidden = false;
+        renderer.resizeCanvas?.();
+      }
+      state.currentWorldPath = resolved.path;
+      const baseWorld = comingFromThree
+        ? (state.webgl1World || renderer.createWorldPrograms(data.name))
+        : previousWorld;
+      state.world = { ...baseWorld, engine: "webgl1", transitioning: true };
       renderer.buildWorldGeometry(state.world, data);
       setActiveScene(state.world.exterior, "exterior");
-      renderer.disposeWorldResources(previousWorld, state.world);
-      const spawn = portal.targetSpawn || data.spawn.position;
+      state.webgl1World = state.world;
+      if (!comingFromThree) {
+        renderer.disposeWorldResources(previousWorld, state.world);
+      }
+      const spawn = normalized.targetSpawn || data.spawn.position;
       state.camera.position = [...spawn];
-      state.camera.yaw = portal.targetYaw === undefined ? data.spawn.yaw : portal.targetYaw;
+      state.camera.yaw = normalized.targetYaw === undefined ? data.spawn.yaw : normalized.targetYaw;
       state.camera.pitch = 0;
       state.camera.velocity = [0, 0, 0];
       const nearbyReturnPortal = (state.world.portals || []).find(candidate =>
@@ -275,7 +396,7 @@ export function createWorldTravelController({
           : {
               mode: "exterior",
               triggerKind: "portal",
-              triggerId: portal.id,
+              triggerId: normalized.id,
               planeAxis: "z",
               planeCoord: state.camera.position[2],
               crossCoord: state.camera.position[0],
@@ -287,9 +408,16 @@ export function createWorldTravelController({
       state.world.name = data.name;
       state.world.lastSkyUpdate = -Infinity;
       worldName.textContent = data.name;
+      connectionLabel.textContent = "WORLD ONLINE";
       state.sparringRing = createSparringRingState();
       actions.recordJournalEntry("world", data.id, data.name);
-      actions.showInteractionMessage(`Welcome to ${data.name}.`);
+      announceRealmGate(formatRealmGateNotice({
+        fromRealm: sourceRealmType,
+        toRealm: data.realmType ?? resolved.realmType ?? "era",
+        targetName: data.name,
+        portalLabel: normalized.label,
+        realmGate: normalized.realmGate || comingFromThree
+      }));
       validateLoadedPortals(data);
       const validation = validateWorldDocument(data);
       if (!validation.ok) console.warn("World validation:", validation.errors[0]);
@@ -297,19 +425,29 @@ export function createWorldTravelController({
     } catch (error) {
       state.world = previousWorld;
       state.currentWorldPath = previousWorldPath;
-      setActiveScene(state.world.activeScene, state.world.mode);
-      renderer.rebuildLabels(state.world);
+      state.activeEngine = previousEngine;
+      if (previousEngine === "three") {
+        canvas.hidden = true;
+        canvas.style.display = "none";
+        if (dom.worldLabels) dom.worldLabels.hidden = true;
+      } else {
+        canvas.hidden = false;
+        canvas.style.display = "block";
+        if (dom.worldLabels) dom.worldLabels.hidden = false;
+        if (state.world?.activeScene) setActiveScene(state.world.activeScene, state.world.mode);
+        renderer.rebuildLabels?.(state.world);
+      }
       state.camera.velocity = [0, 0, 0];
       console.error("World portal transition failed.", error);
-      actions.showInteractionMessage(`Could not enter ${portal.label}: ${error.message}`);
+      actions.showInteractionMessage(`Could not enter ${normalized.label}: ${error.message}`);
     } finally {
-      state.world.transitioning = false;
+      if (state.world) state.world.transitioning = false;
     }
   }
 
   function travelThroughMenu(path) {
-    if (/(?:^|\/)(?:ocean|deep-sea|space)\//i.test(String(path ?? ""))) {
-      actions.showInteractionMessage("Ocean and space 3D rendering is not yet wired.");
+    if (isExpansionWorld(path) && !isRenderableExpansionWorld(path)) {
+      actions.showInteractionMessage(UNSUPPORTED_WORLD_TOAST);
       return;
     }
     if (state.world?.driving?.active) {
@@ -338,9 +476,13 @@ export function createWorldTravelController({
     if (state.world && state.world.activeHome) exitHome(false);
     state.keys.clear();
     state.dragging = false;
+    actions.releaseVehicleControls?.("blur");
     shell.classList.remove("is-playing");
     welcomeCard.classList.remove("is-hidden");
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    const locked = document.pointerLockElement;
+    if (locked === canvas || (state.threeCanvas && locked === state.threeCanvas)) {
+      document.exitPointerLock();
+    }
     actions.resetTouchState();
     actions.syncTouchControls();
     actions.updateResumeLook();
@@ -359,6 +501,8 @@ export function createWorldTravelController({
       if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
       const data = await response.json();
       state.world = renderer.createWorldPrograms(data.name);
+      state.webgl1World = state.world;
+      state.activeEngine = "webgl1";
       renderer.buildWorldGeometry(state.world, data);
       setActiveScene(state.world.exterior, "exterior");
       state.camera.position = [...data.spawn.position];
