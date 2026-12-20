@@ -58,7 +58,6 @@ export function validateProduct(product) {
   if (typeof product.id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(product.id)) {
     errors.push("product.id: invalid");
   }
-  if (typeof product.titleHe !== "string" || !product.titleHe.trim()) errors.push("product.titleHe: required");
   if (typeof product.titleEn !== "string" || !product.titleEn.trim()) errors.push("product.titleEn: required");
   if (!SHOP_CATEGORIES.includes(product.category) || product.category === "all") errors.push("product.category: invalid");
   if (!isSafeMinorUnits(product.priceMinor)) errors.push("product.priceMinor: must be safe integer minor units");
@@ -98,7 +97,7 @@ export function filterProducts(products = DEFAULT_PRODUCTS, query = {}) {
     if (priceBand === "high" && !(p.priceMinor > 15000)) return false;
     if (q) {
       const hay = [
-        p.id, p.titleHe, p.titleEn, p.category,
+        p.id, p.titleEn, p.category,
         ...(Array.isArray(p.tags) ? p.tags : [])
       ].map(normalizeText).join(" ");
       if (!hay.includes(q)) return false;

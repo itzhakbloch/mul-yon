@@ -22,15 +22,12 @@ import {
 } from "../hub/games-index.js";
 import {
   HUB_DEFAULT_LOCALE,
-  getHubLocaleDirection,
-  normalizeHubLocale,
   t
 } from "../hub/hub-i18n.js";
-import { getBrowserStorage, loadJson, saveJson } from "./storage-safe.js";
+import { getBrowserStorage } from "./storage-safe.js";
 import { mountDualStarfield } from "./starfield-3d.js";
 
 const STORAGE = getBrowserStorage("local");
-const LOCALE_KEY = "mulyon.hub.locale.v1";
 const ARCADE_STORE_KEY = "mulyon.arcade.store.v1";
 const HUB_SCORES_KEY = "mulyon.hub.scores.v1";
 
@@ -53,7 +50,6 @@ const DIRECTION_VECTORS = Object.freeze({
 });
 
 const state = {
-  locale: normalizeHubLocale(loadJson(STORAGE, LOCALE_KEY, HUB_DEFAULT_LOCALE)),
   session: null,
   hubScores: parseScoreBoard(""),
   rafId: null,
@@ -66,7 +62,7 @@ function byId(id) {
 }
 
 function tr(key) {
-  return t(state.locale, key);
+  return t(HUB_DEFAULT_LOCALE, key);
 }
 
 function loadArcadeStore() {
@@ -119,8 +115,9 @@ function saveHubScore(score, achievedAtMs) {
 }
 
 function applyLocale() {
-  document.documentElement.lang = state.locale;
-  document.documentElement.dir = getHubLocaleDirection(state.locale);
+  document.documentElement.lang = "en";
+  document.documentElement.dir = "ltr";
+  document.documentElement.setAttribute("translate", "no");
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     const key = node.getAttribute("data-i18n");
     if (key) node.textContent = tr(key);
@@ -129,8 +126,6 @@ function applyLocale() {
     const key = node.getAttribute("data-i18n-aria");
     if (key) node.setAttribute("aria-label", tr(key));
   });
-  const langBtn = byId("lang-toggle");
-  if (langBtn) langBtn.textContent = tr("nav.languageToggle");
   renderUI();
 }
 
@@ -429,11 +424,6 @@ function init() {
   const midCanvas = byId("starfield-mid");
   const stars = mountDualStarfield({ farCanvas, midCanvas });
 
-  byId("lang-toggle")?.addEventListener("click", () => {
-    state.locale = state.locale === "en" ? "he" : "en";
-    saveJson(STORAGE, LOCALE_KEY, state.locale);
-    applyLocale();
-  });
   byId("gv-pause")?.addEventListener("click", togglePause);
   byId("gv-restart")?.addEventListener("click", restartRun);
   byId("gv-back")?.addEventListener("click", () => {

@@ -57,7 +57,6 @@ test("games index: contains ONLY genuinely playable standalone Grid Viper and Ne
 test("games index: validator rejects standalone game redirecting to 3D world index.html", () => {
   const bad = validateGameEntry({
     id: "bad-game",
-    titleHe: "בדיקה",
     titleEn: "Bad",
     status: "ready",
     launchMode: "standalone",
@@ -97,7 +96,6 @@ test("maps index: empty by default and strictly reserved for present-day real-wo
     key: "present-sample",
     worldId: "present-sample-id",
     nameEn: "Present Day Sample",
-    nameHe: "דוגמה עכשווית",
     realmType: "real-world",
     period: "present-day",
     year: 2026,

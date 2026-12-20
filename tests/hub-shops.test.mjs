@@ -28,7 +28,6 @@ import {
 const SAMPLE_PRODUCTS = Object.freeze([
   Object.freeze({
     id: "sample-item-a",
-    titleHe: "פריט בדיקה א",
     titleEn: "Sample Item A",
     category: "art",
     priceMinor: 2500,
@@ -38,7 +37,6 @@ const SAMPLE_PRODUCTS = Object.freeze([
   }),
   Object.freeze({
     id: "sample-item-b",
-    titleHe: "פריט בדיקה ב",
     titleEn: "Sample Item B",
     category: "digital",
     priceMinor: 0,

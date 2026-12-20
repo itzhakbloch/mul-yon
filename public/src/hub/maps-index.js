@@ -88,7 +88,7 @@ export function filterWorldAtlas(entries = MAPS, query = {}) {
     if (status !== "all" && e.status !== status) return false;
     if (safeZoneOnly && e.safeZone !== true) return false;
     if (text) {
-      const hay = [e.key, e.worldId, e.nameHe, e.nameEn, e.name, e.city, e.district, e.street, e.realmType, e.environment, ...(Array.isArray(e.tags) ? e.tags : [])]
+      const hay = [e.key, e.worldId, e.nameEn, e.name, e.city, e.district, e.street, e.realmType, e.environment, ...(Array.isArray(e.tags) ? e.tags : [])]
         .map(normalizeText).join(" ");
       if (!hay.includes(text)) return false;
     }

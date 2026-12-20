@@ -22,9 +22,9 @@ import {
 
 import {
   HUB_DEFAULT_LOCALE,
+  HUB_LOCALES,
   getHubStrings,
   getHubLocaleDirection,
-  getHubI18nParityReport,
   listHubI18nKeys,
   t,
   normalizeHubLocale
@@ -151,34 +151,31 @@ test("hub router: history stack supports back/forward and dedupes current", () =
   assert.equal(goBackHubHistory(createHubHistoryState("#hub")).changed, false);
 });
 
-test("hub i18n: default locale is English LTR, Hebrew RTL uses exact labels, 100% parity", () => {
+test("hub i18n: strict English-only LTR with zero Hebrew and no language toggle keys", () => {
   assert.equal(HUB_DEFAULT_LOCALE, "en");
+  assert.deepEqual(HUB_LOCALES, ["en"]);
   assert.equal(getHubLocaleDirection("en"), "ltr");
-  assert.equal(getHubLocaleDirection("he"), "rtl");
-  const report = getHubI18nParityReport();
-  assert.equal(report.ok, true, `missingInEn=${report.missingInEn.join(",")} missingInHe=${report.missingInHe.join(",")}`);
-  assert.equal(report.enCount, report.heCount);
-  assert.deepEqual(listHubI18nKeys("en"), listHubI18nKeys("he"));
+  assert.equal(getHubLocaleDirection("he"), "ltr");
+  const keys = listHubI18nKeys("en");
+  assert.equal(keys.includes("nav.languageToggle"), false);
+  assert.equal(keys.includes("nav.language"), false);
+  assert.equal(keys.includes("a11y.languageSwitch"), false);
 
   assert.equal(t("en", "module.learningZone.title"), "Learning Zone");
-  assert.equal(t("he", "module.learningZone.title"), "אזור למידה");
   assert.equal(t("en", "module.media.title"), "Media");
-  assert.equal(t("he", "module.media.title"), "מדיה");
   assert.equal(t("en", "shops.empty"), "No shops yet.");
   assert.equal(t("en", "shops.openFirst"), "Open the first shop");
   assert.equal(t("en", "maps.empty"), "No present-day real-world maps yet.");
   assert.equal(t("en", "learningZone.empty"), "No learning content yet.");
   assert.equal(t("en", "media.empty"), "No media yet.");
 
-  // Zero Hebrew leakage on English table
   for (const [key, val] of Object.entries(getHubStrings("en"))) {
-    if (key === "nav.languageToggle") continue;
-    assert.doesNotMatch(val, /[\u0590-\u05FF]/, `Hebrew leaked into EN key ${key}`);
+    assert.doesNotMatch(val, /[\u0590-\u05FF]/, `Hebrew found in EN key ${key}`);
   }
 });
 
-test("hub i18n: t() falls back safely to English default", () => {
+test("hub i18n: normalizeHubLocale always returns en and t() falls back cleanly", () => {
   assert.equal(t("en", "missing.key"), "missing.key");
   assert.equal(normalizeHubLocale("xx"), "en");
-  assert.equal(normalizeHubLocale("he"), "he");
+  assert.equal(normalizeHubLocale("he"), "en");
 });
