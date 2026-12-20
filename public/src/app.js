@@ -17,6 +17,7 @@ import { createAudioBridge } from "./app/audio-bridge.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
 import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
+import { createModerationPanel, getModerationDomElements } from "./app/moderation-panel.js";
 
 const dom = {
   canvas: document.querySelector("#world"),
@@ -58,7 +59,8 @@ const dom = {
   ...getTheaterDomElements(document),
   ...getAvatarDomElements(document),
   ...getHomeEditorDomElements(document),
-  ...getEducationDomElements(document)
+  ...getEducationDomElements(document),
+  ...getModerationDomElements(document)
 };
 
 const renderer = createWorldRenderer({
@@ -144,6 +146,7 @@ const theater = createTheaterPanel({ dom, state, actions });
 const avatarStudio = createAvatarPanel({ dom, actions, getBrowserStorage });
 const homeEditor = createHomeEditorPanel({ dom, state, actions, getBrowserStorage });
 const studyDesk = createEducationPanel({ dom, actions, getBrowserStorage });
+const moderation = createModerationPanel({ dom, actions });
 const worldTravel = createWorldTravelController({ dom, state, renderer, moduleRegistry, getModuleContext, actions });
 const interactions = createInteractionController({ dom, state, moduleRegistry, getModuleContext, actions });
 const input = createInputController({ dom, state, renderer, actions });
@@ -191,6 +194,8 @@ Object.assign(actions, {
   closeHomeEditorPanel: homeEditor.close,
   openEducationPanel: studyDesk.open,
   closeEducationPanel: studyDesk.close,
+  openModerationPanel: moderation.open,
+  closeModerationPanel: moderation.close,
   getNearbyArcadeCabinet: arcade.getNearbyArcadeCabinet,
   openArcadeCabinet: arcade.openArcadeCabinet,
   closeArcadePanel: arcade.closeArcadePanel,
@@ -256,6 +261,7 @@ avatarStudio.bindEvents();
 homeEditor.initialize();
 homeEditor.bindEvents();
 studyDesk.bindEvents();
+moderation.bindEvents();
 input.bindEvents();
 window.addEventListener("pagehide", () => {
   audioBridge.dispose();
