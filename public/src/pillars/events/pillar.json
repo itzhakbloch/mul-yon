@@ -1,0 +1,27 @@
+﻿{
+  "id": "events",
+  "name": "Live Events, Venue Scheduling & Screening Rights Engine",
+  "version": 1,
+  "description": "Deterministic community events with safe-zone enforcement, recurrence expansion, anonymous local RSVP, and RFC-5545 ICS export.",
+  "folder": "public/src/pillars/events",
+  "entry": "index.js",
+  "schemaModule": "schema.js",
+  "schedulerModule": "scheduler.js",
+  "rsvpModule": "rsvp-store.js",
+  "tests": "tests/pillar-events.test.mjs",
+  "lifecycle": {
+    "adapter": "index.js",
+    "exports": ["init", "update", "dispose"]
+  },
+  "state": {
+    "isolated": true,
+    "schemaVersion": 1
+  },
+  "status": "complete",
+  "milestones": [
+    { "id": "M1", "title": "pillar.json + PROGRESS.md + core schemas/validators", "status": "completed" },
+    { "id": "M2", "title": "Primary pure logic/state machines", "status": "completed" },
+    { "id": "M3", "title": "Edge cases, recovery, limits, localization hooks", "status": "completed" },
+    { "id": "M4", "title": "Full init/update/dispose lifecycle adapter + comprehensive unit tests", "status": "completed" }
+  ]
+}
