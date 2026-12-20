@@ -121,6 +121,14 @@ export function createInitialMenuRegistry() {
     { id: "media-disclosure", group: "world", label: "Adaptation disclosure", description: "Cycle summary or detailed.", actionId: "media-disclosure", order: 73 },
     { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 },
     {
+      id: "spatial-audio-toggle",
+      group: "world",
+      label: "Spatial audio · Off",
+      description: "Enable the opt-in procedural soundscape.",
+      actionId: "toggle-spatial-audio",
+      order: 76
+    },
+    {
       id: "theater-screening",
       group: "world",
       label: "Screening room",
@@ -172,6 +180,7 @@ export function createUIPanels({
   let fieldJournal = journalStorage.load().journal;
   let pendingJournalResetAt = 0;
   let fieldJournalMenuLabel = "";
+  let spatialAudioMenuLabel = "";
   let menuRegistry = createInitialMenuRegistry();
   const registeredTravelIds = new Set();
   const travelDestinations = new Map();
@@ -299,6 +308,22 @@ export function createUIPanels({
     }
   }
 
+  function syncSpatialAudioMenu() {
+    const menuState = actions.getSpatialAudioMenuState?.();
+    if (!menuState || typeof menuState.label !== "string") return;
+    if (menuState.label === spatialAudioMenuLabel) return;
+    spatialAudioMenuLabel = menuState.label;
+    try {
+      menuRegistry = menuRegistry.replace({
+        ...menuRegistry.getItem("spatial-audio-toggle"),
+        label: menuState.label.slice(0, 60),
+        description: String(menuState.description ?? "").slice(0, 160)
+      });
+    } catch {
+      // A missing audio entry must never break the menu or the world.
+    }
+  }
+
   function exportFieldJournalDownload() {
     const exported = exportFieldJournalJson(fieldJournal);
     if (!exported.ok) {
@@ -401,6 +426,10 @@ export function createUIPanels({
     } else if (item.actionId === "media-reset") {
       mediaPreferences = resetMediaPreferences();
       showInteractionMessage(describeMediaPreferences(mediaPreferences));
+    } else if (item.actionId === "toggle-spatial-audio") {
+      const message = actions.toggleSpatialAudio?.();
+      if (typeof message === "string") showInteractionMessage(message);
+      syncSpatialAudioMenu();
     } else if (item.actionId === "open-theater-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openTheaterPanel?.();
@@ -412,6 +441,7 @@ export function createUIPanels({
 
   function renderMenu() {
     syncFieldJournalMenu();
+    syncSpatialAudioMenu();
     const sections = menuRegistry.getMenuSections(getMenuContext());
     menuSections.replaceChildren();
     for (const section of sections) {

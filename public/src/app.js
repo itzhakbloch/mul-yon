@@ -13,6 +13,7 @@ import { createWorldTravelController } from "./app/world-travel.js";
 import { createInteractionController } from "./app/interaction-controller.js";
 import { createInputController } from "./app/input-controller.js";
 import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
+import { createAudioBridge } from "./app/audio-bridge.js";
 
 const dom = {
   canvas: document.querySelector("#world"),
@@ -99,6 +100,7 @@ moduleRegistry.registerVehicleController({ id: "builtin-walk", mode: "walk", lab
 moduleRegistry.registerVehicleController({ id: "builtin-car", mode: "car", label: "Drivable sedan" });
 moduleRegistry.setActiveVehicleController("builtin-walk", {});
 registerExpansionModules(moduleRegistry);
+const audioBridge = createAudioBridge({ state });
 
 function getModuleContext() {
   return {
@@ -186,7 +188,12 @@ Object.assign(actions, {
   exitHome: worldTravel.exitHome,
   transitionThroughPortal: worldTravel.transitionThroughPortal,
   travelThroughMenu: worldTravel.travelThroughMenu,
-  leaveWorld: worldTravel.leaveWorld,
+  leaveWorld: () => {
+    audioBridge.dispose();
+    worldTravel.leaveWorld();
+  },
+  toggleSpatialAudio: audioBridge.toggle,
+  getSpatialAudioMenuState: audioBridge.getMenuState,
   applyInspectRotation: interactions.applyInspectRotation,
   endPropInspect: interactions.endPropInspect,
   updateDriving: interactions.updateDriving,
@@ -218,6 +225,7 @@ function render(time) {
   interactions.updateZoneFeedback();
   interactions.updateSparringRing(delta);
   arcade.updateArcade(delta);
+  audioBridge.update(delta);
   moduleRegistry.tick(delta, getModuleContext());
   input.updateResumeLook();
   input.syncTouchControls();
@@ -229,7 +237,10 @@ uiPanels.bindEvents();
 arcade.bindEvents();
 theater.bindEvents();
 input.bindEvents();
-window.addEventListener("pagehide", () => moduleRegistry.disposeAll(getModuleContext()));
+window.addEventListener("pagehide", () => {
+  audioBridge.dispose();
+  moduleRegistry.disposeAll(getModuleContext());
+});
 
 companionUI.initialize();
 input.detectTouchMode();
