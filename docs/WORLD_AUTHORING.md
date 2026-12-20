@@ -6,9 +6,9 @@ Mul-Yon worlds are declarative JSON documents organized under `public/worlds/<re
 
 Never place new world JSON files directly at `public/worlds/`. Choose the matching realm directory:
 
-- `public/worlds/real-world/<country>/<city>/<district>/<street>.json` — real geography (only realm allowed to carry real addresses or map tile providers).
+- `public/worlds/real-world/<country>/<city>/<district>/<street>.json` — real geography (only realm allowed to carry real addresses or map tile providers), plus real-world expansion scenes under `public/worlds/real-world/ocean/*.json` and `public/worlds/real-world/space/*.json` (for example `harbor-reef-dive.json` and `solar-orbit.json`).
 - `public/worlds/era/<era>/<region>/<city>/<area>.json` — historical/period reconstructions (for example `era/1980s/nyc/brooklyn/atlantic-ave.json`).
-- `public/worlds/fiction/<universe>/<region>/<zone>/<area>.json` — original imagined places, including `ocean` and `space` scenes.
+- `public/worlds/fiction/<universe>/<region>/<zone>/<area>.json` — original imagined places, including fictional `deep-sea/` and `space/` expansion scenes.
 
 ## 2. Declarative Registration
 
@@ -25,9 +25,14 @@ Never place new world JSON files directly at `public/worlds/`. Choose the matchi
    ```
 3. If creating a new realm manifest, register it in `public/worlds/registry.json` (`manifests[]`). Cross-realm portals must declare `targetRealmType`.
 
-## 3. Minimal Templates
+## 3. Validator Branches & Minimal Templates
 
-### Street World (`sceneKind: "street"`)
+`validateWorldDocument(doc, options)` in `public/src/world-validator.js` has **two distinct schema branches**:
+
+1. **Standard worlds (`street`, `interior-hub`, `open`)** — documents without `environment: "ocean" | "space"`. Use **`realmType`** (`"era" | "real-world" | "fiction"`) and **`sceneKind`** (`"street" | "interior-hub" | "open"`; `"ocean"` and `"space"` are also accepted as `sceneKind` values for simple non-expansion documents).
+2. **Ocean & Space expansion worlds (`environment: "ocean"` or `"space"`)** — `validateWorldDocument` dispatches directly to `validateUnderwaterWorld` (`public/src/biomes/underwater-scene.js`) or `validateSpaceWorld` (`public/src/biomes/space-scene.js`). These documents use **`realm`** (`"real-world"` or `"fiction"`, matching the `worldId` prefix) and **`environment`** (`"ocean"` or `"space"`) instead of `realmType` / `sceneKind` (an optional `realmType` is also validated when present), plus `version: 1`, `id`, `worldId`, `safeZone` (boolean), `name`, `dimensions`, `spawn`, and 3D `portals` (`targetWorldId`, `[x, y, z]`).
+
+### Street World (`realmType` + `sceneKind: "street"`)
 Required: `id`, `name`, `description`, `spawn`, `movementBounds`, `floor`, `street`. Optional: `buildings`, `homes`, `portals`, `cars`, `streetFurniture`, `people`, `animals`, `zones`, `storefrontHours`, `inspectableProps`, `backdrop`.
 
 ```json
@@ -44,19 +49,72 @@ Required: `id`, `name`, `description`, `spawn`, `movementBounds`, `floor`, `stre
 }
 ```
 
-### Non-Street World (`sceneKind: "ocean"` or `"space"`)
-Non-street worlds omit `street`, `buildings`, `cars`, and `streetFurniture`, and may add `minY` / `maxY` on `movementBounds` for 3D motion:
+### Ocean Expansion World (`realm` + `environment: "ocean"`)
+Validated via `validateUnderwaterWorld` (see `public/worlds/real-world/ocean/harbor-reef-dive.json`). Requires `version: 1`, `id`, `worldId` (`<realm>:...`), `realm` (`"real-world"` or `"fiction"`), `environment: "ocean"`, `safeZone`, `name`, `dimensions` (`width`, `depth`, `maxDepth`), `seafloor` (`seed`, `baseDepth`, `amplitude`), `spawn`, `submarineDock` (with `surfacePortal.targetWorldId`), `flora` (`seed`, `count`), and at least one entry in `portals` (`targetWorldId`, 3D `[x, y, z]`):
 
 ```json
 {
+  "version": 1,
   "id": "kelp-bay",
-  "realmType": "fiction",
-  "sceneKind": "ocean",
+  "worldId": "fiction:deep-sea:kelp-bay",
+  "realm": "fiction",
+  "environment": "ocean",
+  "safeZone": true,
   "name": "Kelp Bay Basin",
-  "description": "An original fictional underwater basin for future submarine exploration.",
+  "description": "An original fictional underwater basin for submarine exploration.",
+  "dimensions": { "width": 200, "depth": 200, "maxDepth": 60 },
+  "seafloor": { "seed": 4201, "baseDepth": 40, "amplitude": 6, "resolution": 48 },
   "spawn": { "position": [0, -8, 0], "yaw": 0 },
-  "movementBounds": { "minX": -80, "maxX": 80, "minY": -60, "maxY": -1, "minZ": -80, "maxZ": 80 },
-  "floor": { "size": 160, "height": -60, "color": [10, 26, 38] }
+  "submarineDock": {
+    "id": "kelp-dock",
+    "position": [0, -2, 30],
+    "radius": 5,
+    "surfacePortal": { "targetWorldId": "greenpoint-1984" }
+  },
+  "flora": { "seed": 4202, "count": 40, "kinds": ["kelp", "coral-fan"], "minSpacing": 3 },
+  "portals": [
+    {
+      "id": "kelp-surface-return",
+      "label": "Surface return ladder",
+      "position": [0, -3, 70],
+      "targetWorldId": "greenpoint-1984",
+      "realmGate": true
+    }
+  ]
+}
+```
+
+### Space Expansion World (`realm` + `environment: "space"`)
+Validated via `validateSpaceWorld` (see `public/worlds/real-world/space/solar-orbit.json`). Requires `version: 1`, `id`, `worldId` (`<realm>:...`), `realm` (`"real-world"` or `"fiction"`), `environment: "space"`, `safeZone`, `name`, `dimensions` (`radius`, `verticalRange`), `spawn`, `starfield` (`seed`, `count`, `radius`), `orbitalBodies`, `warpCorridors`, and at least one entry in `portals` (`targetWorldId`, 3D `[x, y, z]`):
+
+```json
+{
+  "version": 1,
+  "id": "relay-orbit",
+  "worldId": "fiction:space:relay-orbit",
+  "realm": "fiction",
+  "environment": "space",
+  "safeZone": true,
+  "name": "Relay Orbit",
+  "description": "A minimal fictional orbital relay station for spacecraft transit.",
+  "dimensions": { "radius": 50000, "verticalRange": 20000 },
+  "spawn": { "position": [0, 0, 0], "yaw": 0 },
+  "starfield": { "seed": 1001, "count": 500, "radius": 4000 },
+  "orbitalBodies": [
+    {
+      "id": "primary-body",
+      "kind": "planet",
+      "mu": 398600.4418,
+      "radius": 6371,
+      "orbit": { "semiMajorAxis": 0, "eccentricity": 0, "periodSeconds": 31557600, "phaseAtEpoch": 0, "inclination": 0 }
+    }
+  ],
+  "warpCorridors": [
+    { "id": "warp-to-solar-orbit", "fromWorldId": "relay-orbit", "toWorldId": "solar-orbit", "seed": 77, "durationSeconds": 6 }
+  ],
+  "portals": [
+    { "id": "relay-to-solar-orbit", "label": "Solar orbit transfer", "position": [0, 0, 1800], "targetWorldId": "solar-orbit", "realmGate": true }
+  ]
 }
 ```
 

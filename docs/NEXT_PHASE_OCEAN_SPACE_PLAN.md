@@ -39,9 +39,9 @@ Compile lazily when entering the first `"ocean"` world (zero startup cost for Br
 1. `UNDERWATER_FOG_VERTEX` / `UNDERWATER_FOG_FRAGMENT`:
    - Uniforms: `uProjection`, `uView`, `uModel`, `uWaterColor`, `uSunColor`, `uFogDensity`, `uLightLevel`, `uCausticIntensity`.
    - Drives seafloor (`buildTerrainMesh`), shipwrecks (`buildShipwreckMesh` — `harbor-tugboat`, `harbor-freighter`), dive dock/shack, and fish bodies (`buildFishBodyMesh`).
-2. `FLORA_SWAY_VERTEX` / `FLORA_SWAY_FRAGMENT`:
-   - Requires **`aSwayWeight`** float attribute alongside `aPosition`, `aNormal`, `aUv`.
-   - Derive `aSwayWeight` deterministically from `uv.y` (`0` at holdfast, `1` at tip) when uploading `buildKelpFrondMesh` / `buildCoralClusterMesh` in `underwater-pass.js`.
+   - `FLORA_SWAY_VERTEX` / `FLORA_SWAY_FRAGMENT`:
+     - Requires **`aSwayWeight`** float attribute alongside `aPosition`, `aNormal`, `aUv`.
+     - Upload the per-vertex `mesh.swayWeights` `Float32Array` directly when present (`buildKelpFrondMesh` in `public/src/expansion-meshes/underwater-meshes.js` already computes `Math.pow(clamp(y / maxY, 0, 1), 1.4)`). Fall back to deriving `aSwayWeight` deterministically from `uv.y` (`0` at holdfast, `1` at tip) only when a mesh omits `swayWeights` (for example `buildCoralClusterMesh`).
 3. `CAUSTIC_OVERLAY_VERTEX` / `CAUSTIC_OVERLAY_FRAGMENT`:
    - Blended overlay pass over seafloor/surface plane (`gl.enable(gl.BLEND)`, `SRC_ALPHA`/`ONE_MINUS_SRC_ALPHA`, `depthMask(false)`, then restore `depthMask(true)` and `gl.disable(gl.BLEND)`).
 4. `SONAR_SWEEP_VERTEX` / `SONAR_SWEEP_FRAGMENT`:
@@ -96,7 +96,7 @@ Compile lazily when entering the first `"space"` world:
 
 - Add a pure `normalizePortalEntry(portal, worldRegistryIndex)` helper in `public/src/app/world-travel.js` (or `world-registry.js` in a dedicated commit) that maps `targetWorldId` → canonical registry `path` + `realmType`, supports both 2D and 3D proximity checks, and refuses un-gated cross-realm hops.
 - Preserve strict `realmType` separation: `harbor-reef-dive` (`real-world:ocean`) ↔ `greenpoint-1984` (`era:1980s`) carries `realmGate: true` and must display an explicit labeled transition notice.
-- Portals inside `solar-orbit.json` targeting still-gated worlds (`lunar-base`, `earth-launchpad`) must show a clean `"Coming soon — world not yet enabled in 3D renderer"` toast instead of breaking or triggering a 404.
+- Portals inside `solar-orbit.json` targeting `lunar-base` (still-gated expansion world) or `earth-launchpad` (external hub not in the 11 shipped expansion worlds) must stay gracefully refused during vertical slice 1 with a clean `"Coming soon — world not yet enabled in 3D renderer"` toast instead of breaking or triggering a 404.
 
 ---
 

@@ -17,7 +17,7 @@ Mul-Yon (מול-יון, “Multi-Universe”) is an open, modular, browser-based
 
 ## Core Philosophy & Invariants
 
-- **Presence over gaming, phygital over pure virtual:** No pay-to-win, no speculative virtual land, no manipulative ad loops, no gambling/wager loops.
+- **Presence over gaming, phygital over pure virtual:** No pay-to-win, no speculative virtual land, no manipulative ad loops, no gambling/wager loops. The Licensor reserves the right to operate commercial features and revenue streams (including merchant/service commissions, commercial licensing, clearly labeled non-manipulative ads in designated placements, and rights-cleared commercial media/classic-game collaborations) — see [`COMMERCIAL.md`](./COMMERCIAL.md).
 - **Strict realm separation:** Every world is typed as `real-world` (contemporary Earth geography/anchors/physical delivery), `era` (labeled historical reconstructions such as 1980s Brooklyn), or `fiction` (imagined settings). Cross-realm travel is always explicit and gated.
 - **One-Human-One-Account identity (roadmap):** Staged around privacy-preserving IrisHash / ZK uniqueness proofs with zero raw biometric storage (`public/src/iris-verifier.js` mock verifier today).
 - **Unrestricted expressive avatars:** Realistic presets or fantastical custom traits (`horns`, `tail`, `fangs`, `wings`, etc.) validated cleanly via `public/src/avatar-builder.js`.
@@ -93,7 +93,7 @@ Phases `670–679` and the standalone arcade pack are integrated and verified on
 - [`docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md`](./docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md) — Ocean/Space WebGL vertical-slice implementation plan
 - [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) — Duplicated helpers, legacy docs, and orphan audit (report only)
 - [`docs/WORLD_AUTHORING.md`](./docs/WORLD_AUTHORING.md) · [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md) · [`docs/EXPANSIONS_DESIGN.md`](./docs/EXPANSIONS_DESIGN.md) · [`docs/HUB_AND_PILLARS_DESIGN.md`](./docs/HUB_AND_PILLARS_DESIGN.md)
-- [`docs/HISTORY.md`](./docs/HISTORY.md) — Archived roadmap & completed milestones *(read only when researching history)*
+- [`docs/HISTORY.md`](./docs/HISTORY.md) & `docs/archive/` — Archived roadmap, completed milestones, and 4 superseded root reports *(archive only — skip at session start)*
 
 ## License
 
@@ -103,4 +103,4 @@ Mul-Yon is licensed under the **PolyForm Noncommercial License 1.0.0** (`LICENSE
 
 Use is permitted for noncommercial, personal, educational, and public research purposes in accordance with the license terms. Commercial use requires a separate written license from the Licensor (**Itzhak Bloch**).
 
-For contributor workflow, legal terms, and third-party dependency tracking, see [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CLA.md`](./CLA.md) *(draft template)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
+For commercial use notice, contributor workflow, legal terms, and third-party dependency tracking, see [`COMMERCIAL.md`](./COMMERCIAL.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CLA.md`](./CLA.md) *(draft template)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).

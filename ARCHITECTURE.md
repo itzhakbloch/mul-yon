@@ -55,7 +55,7 @@ Completed milestones (`Phases 1–679`, modular splits, expansions atlas integra
 
 1. **Baseline on `master`:** Phases `650–679` and the standalone arcade pack (`Court Rally`, `Signal Bastion`, `Harbor Tiles`, `play.html`, `tools/validate-game.mjs`) are merged and verified. Main-app queues live in [`QUEUE.md`](./QUEUE.md); pillar governance lives in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
 2. **Next Major Phase — Ocean/Space WebGL Vertical Slices:** Execute [`docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md`](./docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md) for `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit` first, keeping the remaining 9 worlds gated until CDP `glError === 0` passes.
-3. **Cleanup Audit Decisions:** Review [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) for owner decisions on legacy reports (`PROMPTS.md`, `OVERNIGHT_REPORT.md`, etc.) and optional future deduplication of pure-validation helpers.
+3. **Cleanup Audit Decisions:** The 4 superseded root reports (`PROMPTS.md`, `OVERNIGHT_REPORT.md`, `DETOX_HANDOFF.md`, `AUDIT_660_669.md`) are archived under `docs/archive/`; see [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) for the deferred pure-validation helper deduplication note and pending `OVERNIGHT_670_679_REPORT.md` / Governance hold review.
 4. **Deferred Tracks:** Phase 649 (`public/src/local-vault.js`) remains deferred to future security work. The physics lab kernel (`public/src/experimental/physics/`) remains inert/opt-in behind `public/src/core/physics-adapter.js`. Future arcade additions remain strictly non-gambling, rights-cleared originals.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)

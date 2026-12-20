@@ -1,6 +1,6 @@
 # Mul-Yon Hub & Pillars Design
 
-Integrated on `master` via `feat/hub-and-pillars` and `feat/arcade-maze`.
+Integrated on `master` via `feat/hub-and-pillars`, `feat/arcade-maze`, and `feat/standalone-arcade-pack`.
 
 ## Host Visual Identity Reused (Read-Only)
 The Launcher Hub and standalone `Grid Viper` page inherit Mul-Yon's existing design system directly from `public/index.html` and `public/styles.css` (without modifying either file):
@@ -38,6 +38,7 @@ The Hub and standalone games are strictly English-only (`lang="en"`, `dir="ltr"`
 
 ## Verification
 - `node --check` on all `.js` files in `public/src/hub/`, `public/src/hub-ui/`, and `public/games/`
+- `node tools/validate-game.mjs` on standalone drop-in games (`public/games/court-rally.html`, `public/games/signal-bastion.html`, `public/games/harbor-tiles.html`)
 - `node --test tests/*.test.mjs`
 - `git diff --check`
-- Headless Chrome CDP screenshots (`1280x720`) verifying 0 console/page/HTTP errors, 6 floating 3D slabs, dual starfield canvases, Games sub-view listing both `Grid Viper` and `Neon Alley`, direct standalone execution with live key input and zero WebGL, strict English-only output (`lang="en"`, `dir="ltr"`, no language toggle), and clean `public/index.html` boot.
+- Headless Chrome CDP screenshots (`1280x720`) verifying 0 console/page/HTTP errors, 6 floating 3D slabs, dual starfield canvases, Games sub-view listing all 5 standalone games (`Grid Viper`, `Neon Alley`, `Court Rally`, `Signal Bastion`, `Harbor Tiles`), sandboxed loader `public/games/play.html` (`sandbox="allow-scripts"` only), direct standalone execution with live key input and zero WebGL, strict English-only output (`lang="en"`, `dir="ltr"`, no language toggle), and clean `public/index.html` boot.

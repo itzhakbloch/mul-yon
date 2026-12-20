@@ -2,13 +2,13 @@
   "project": "מול-יון",
   "updatedAt": "2026-12-20",
   "phase": 16,
-  "state": "maintenance-docs-repomap-and-ocean-space-plan",
+  "state": "prelaunch-legal-hygiene-synced",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
     "testFiles": 98,
-    "passingTests": 659,
+    "passingTests": 661,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 13,
@@ -16,7 +16,8 @@
   },
   "completed": [
     "Baseline through Phases 670-679, standalone arcade pack (5 games + sandboxed play.html + tools/validate-game.mjs), and 4 merged pillars (education, home-editor, moderation, spatial-audio) verified on master; full history archived in docs/HISTORY.md.",
-    "Maintenance pass: fixed %TEMP% leak in tests/validate-game.test.mjs, added deterministic tools/build-repo-map.mjs + docs/REPO_MAP.md + tests/build-repo-map.test.mjs, archived history to docs/HISTORY.md, and streamlined entry docs."
+    "Maintenance pass: fixed %TEMP% leak in tests/validate-game.test.mjs, added deterministic tools/build-repo-map.mjs + docs/REPO_MAP.md + tests/build-repo-map.test.mjs, archived history to docs/HISTORY.md, and streamlined entry docs.",
+    "Pre-launch legal & hygiene pass: added COMMERCIAL.md, clarified README.md revenue rights, hardened CLA.md/CONTRIBUTING.md/PR template drafts, deduplicated docs/HISTORY.md, archived 4 superseded root reports to docs/archive/, reconciled authoring/hub/plan/audit docs, and fixed UTF-8 BOM + archive grouping in tools/build-repo-map.mjs."
   ],
   "decisions": [
     "Vanilla ES modules, semantic HTML/CSS, custom WebGL 1 renderer, and Node.js built-ins only; zero unapproved frameworks, build chains, or third-party runtime dependencies.",
@@ -33,5 +34,5 @@
     "All historical resolved issues through Phase 679 are archived in docs/HISTORY.md.",
     "Fixed %TEMP% directory leak in tests/validate-game.test.mjs (cleanup via t.after)."
   ],
-  "nextTask": "Review docs/CLEANUP_AUDIT.md owner decisions (legacy docs and duplicated pure-validation helpers) and execute docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md starting with the harbor-reef-dive and solar-orbit WebGL vertical slices (keeping the other 9 expansion worlds gated until verified). Governance hold on new pillars remains in public/src/pillars/QUEUE.md until owner screenshot review; events pillar stays removed/excluded."
+  "nextTask": "Execute docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md starting with the harbor-reef-dive and solar-orbit WebGL vertical slices (keeping the other 9 expansion worlds gated until verified). Formal legal counsel review of CLA.md/COMMERCIAL.md pending before external PRs or monetization; deferred docs/CLEANUP_AUDIT.md §1 helper dedup and public/src/pillars/QUEUE.md Governance hold remain open."
 }
