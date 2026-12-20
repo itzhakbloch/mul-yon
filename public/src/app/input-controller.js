@@ -331,7 +331,12 @@ export function createInputController({ dom, state, renderer, actions }) {
         state.hadPointerLock = true;
       } else if (state.hadPointerLock) {
         state.hadPointerLock = false;
-        if (shell.classList.contains("is-playing") && !actions.isCompanionOpen() && !actions.isMenuOpen() && !state.world?.inspect?.active) {
+        // Opening a panel (arcade cabinet, screening room, prop inspect, ...)
+        // intentionally releases pointer lock. Only treat the exit as leaving
+        // the street when no overlay claimed it first, otherwise the intro
+        // titles would reappear on top of the just-opened panel.
+        const overlayOpen = Boolean(actions.isAnyOverlayOpen?.());
+        if (shell.classList.contains("is-playing") && !overlayOpen && !state.world?.inspect?.active) {
           actions.leaveWorld();
         } else if (actions.isCompanionOpen() && (document.activeElement === activeCanvas || document.activeElement === document.body)) {
           actions.focusCompanionRoster();

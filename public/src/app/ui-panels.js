@@ -50,16 +50,16 @@ export function createInitialMenuRegistry() {
     { id: "help-move", group: "help", label: "Move", hint: "WASD / Arrows", order: 10 },
     { id: "help-look", group: "help", label: "Look around", hint: "Mouse", order: 20 },
     { id: "help-sprint", group: "help", label: "Move faster", hint: "Shift", order: 30 },
-    { id: "help-interact", group: "help", label: "Interact with something nearby", hint: "E", order: 40 },
-    { id: "help-doorways", group: "help", label: "Enter or leave a building", hint: "Walk through the doorway", order: 50 },
-    { id: "help-companion", group: "help", label: "Open your companion", hint: "C", order: 60 },
-    { id: "help-menu", group: "help", label: "Open or close this menu", hint: "M", order: 70 },
-    { id: "help-escape", group: "help", label: "Close a panel or return to the intro", hint: "Esc", order: 80 },
+    { id: "help-interact", group: "help", label: "Interact", hint: "E", order: 40 },
+    { id: "help-doorways", group: "help", label: "Enter/leave building", hint: "Doorway", order: 50 },
+    { id: "help-companion", group: "help", label: "Companion", hint: "C", order: 60 },
+    { id: "help-menu", group: "help", label: "Menu", hint: "M", order: 70 },
+    { id: "help-escape", group: "help", label: "Close/Intro", hint: "Esc", order: 80 },
     {
       id: "companion-toggle",
       group: "world",
       label: "Companion",
-      description: "Chat, memory, accessibility, and the practice ledger.",
+      description: "Chat with your local guide and preferences.",
       hint: "C",
       actionId: "toggle-companion",
       order: 10
@@ -67,19 +67,10 @@ export function createInitialMenuRegistry() {
     {
       id: "pointer-lock",
       group: "world",
-      label: "Lock mouse (Resume look)",
+      label: "Resume",
       description: "Close the menu and restore mouse look right away.",
       actionId: "lock-mouse",
       order: 20,
-      when: context => context.pointerLockAvailable
-    },
-    {
-      id: "pointer-free",
-      group: "world",
-      label: "Keep cursor free",
-      description: "Close the menu without locking the mouse.",
-      actionId: "keep-cursor-free",
-      order: 30,
       when: context => context.pointerLockAvailable
     },
     {
@@ -187,6 +178,53 @@ export function createInitialMenuRegistry() {
   ]);
 }
 
+// Menu views are presentation-only: every entry stays in the registry above so
+// existing action ids and handlers keep working when an item moves between the
+// everyday Menu, the Controls cheat sheet, and the Advanced submenu.
+const MAIN_MENU_ITEM_IDS = Object.freeze([
+  "launcher-hub",
+  "pointer-lock",
+  "companion-toggle",
+  "avatar-studio",
+  "spatial-audio-toggle",
+  "field-journal-view",
+  "zone-rules"
+]);
+
+const CONTROL_HELP_ITEM_IDS = Object.freeze([
+  "help-move",
+  "help-look",
+  "help-sprint",
+  "help-interact",
+  "help-doorways",
+  "help-companion",
+  "help-menu",
+  "help-escape"
+]);
+
+const ADVANCED_MENU_SECTIONS = Object.freeze([
+  Object.freeze({
+    id: "developer-data",
+    label: "Developer & Local Data",
+    itemIds: Object.freeze(["brooklyn-engine-toggle", "field-journal-export", "field-journal-reset"])
+  }),
+  Object.freeze({
+    id: "media-accessibility",
+    label: "Media & Accessibility",
+    itemIds: Object.freeze(["media-captions", "media-dubbing", "media-speech-consent", "media-disclosure", "media-reset"])
+  }),
+  Object.freeze({
+    id: "previews-demos",
+    label: "Frozen Previews & Demos",
+    itemIds: Object.freeze(["home-editor", "education-study", "moderation-safety", "theater-screening"])
+  })
+]);
+
+function formatCount(count, singular) {
+  const value = Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : 0;
+  return `${value} ${singular}${value === 1 ? "" : "s"}`;
+}
+
 export function createUIPanels({
   dom,
   state,
@@ -223,6 +261,8 @@ export function createUIPanels({
   let spatialAudioMenuLabel = "";
   let brooklynEngineMenuLabel = "";
   let menuRegistry = createInitialMenuRegistry();
+  let menuView = "menu";
+  let controlsExpanded = false;
   const registeredTravelIds = new Set();
   const travelDestinations = new Map();
 
@@ -351,7 +391,7 @@ export function createUIPanels({
     if (label === fieldJournalMenuLabel) return;
     fieldJournalMenuLabel = label;
     const description = summary.total
-      ? `${summary.worlds} worlds · ${summary.homes} homes · ${summary.newspapers} newspapers · ${summary.props} props`
+      ? `${formatCount(summary.worlds, "world")} · ${formatCount(summary.homes, "home")} · ${formatCount(summary.newspapers, "newspaper")} · ${formatCount(summary.props, "prop")}`
       : "Explore, walk in, read, and inspect to fill it.";
     try {
       menuRegistry = menuRegistry.replace({
@@ -462,10 +502,7 @@ export function createUIPanels({
   function handleMenuItem(item) {
     if (item.actionId === "toggle-companion") openCompanionFromMenu();
     else if (item.actionId === "lock-mouse") lockMouseFromMenu();
-    else if (item.actionId === "keep-cursor-free") {
-      shouldRelockOnClose = false;
-      closeMenu();
-    } else if (item.actionId === "show-zone-rules") {
+    else if (item.actionId === "show-zone-rules") {
       closeMenu({ restoreFocus: false, relock: false });
       showInteractionMessage(
         state.world?.currentZone ? describeZoneResolution(state.world.currentZone) : "No zone rules are active here."
@@ -475,7 +512,7 @@ export function createUIPanels({
     } else if (item.actionId === "field-journal-view") {
       const summary = getFieldJournalSummary(fieldJournal);
       showInteractionMessage(summary.total
-        ? `${summary.worlds} worlds · ${summary.homes} homes · ${summary.newspapers} newspapers · ${summary.props} props · ${summary.entries} logged visits`
+        ? `${formatCount(summary.worlds, "world")} · ${formatCount(summary.homes, "home")} · ${formatCount(summary.newspapers, "newspaper")} · ${formatCount(summary.props, "prop")} · ${summary.entries} logged visits`
         : "Field Journal is empty. Explore a world, walk into a home, read a newspaper, or inspect a prop to begin.");
     } else if (item.actionId === "field-journal-export") {
       exportFieldJournalDownload();
@@ -508,7 +545,10 @@ export function createUIPanels({
       const message = actions.toggleSpatialAudio?.();
       if (typeof message === "string") showInteractionMessage(message);
       syncSpatialAudioMenu();
-      if (isMenuOpen()) renderMenu();
+      if (isMenuOpen()) {
+        renderMenu();
+        focusMenuElement(`[data-menu-item-id="${item.id}"]`);
+      }
     } else if (item.actionId === "toggle-brooklyn-engine") {
       closeMenu({ restoreFocus: false, relock: false });
       Promise.resolve(actions.toggleBrooklynEngine?.()).then(() => {
@@ -530,62 +570,199 @@ export function createUIPanels({
     }
   }
 
+  function getVisibleMenuItems() {
+    const visible = new Map();
+    for (const section of menuRegistry.getMenuSections(getMenuContext())) {
+      for (const item of section.items) visible.set(item.id, item);
+    }
+    return visible;
+  }
+
+  function createMenuEntry(item) {
+    if (!item.actionId) {
+      const row = document.createElement("div");
+      row.className = "menu-row";
+      const label = document.createElement("span");
+      label.textContent = item.label;
+      row.append(label);
+      if (item.hint) {
+        const hint = document.createElement("kbd");
+        hint.textContent = item.hint;
+        row.append(hint);
+      }
+      return row;
+    }
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "menu-item";
+    button.dataset.menuItemId = item.id;
+    const copy = document.createElement("span");
+    copy.className = "menu-item-copy";
+    const label = document.createElement("span");
+    label.textContent = item.label;
+    copy.append(label);
+    if (item.description) {
+      const description = document.createElement("span");
+      description.className = "menu-item-description";
+      description.textContent = item.description;
+      copy.append(description);
+    }
+    button.append(copy);
+    if (item.hint) {
+      const hint = document.createElement("kbd");
+      hint.textContent = item.hint;
+      button.append(hint);
+    }
+    button.addEventListener("click", () => handleMenuItem(item));
+    return button;
+  }
+
+  function appendMenuSection(label, items) {
+    if (!items.length) return null;
+    const group = document.createElement("section");
+    group.className = "menu-section";
+    if (label) {
+      const heading = document.createElement("h3");
+      heading.textContent = label;
+      group.append(heading);
+    }
+    const list = document.createElement("div");
+    list.className = "menu-items";
+    for (const item of items) list.append(createMenuEntry(item));
+    group.append(list);
+    menuSections.append(group);
+    return group;
+  }
+
+  function appendUtilityButton(list, { id, label, description, indicator, onActivate }) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "menu-item";
+    button.id = id;
+    const copy = document.createElement("span");
+    copy.className = "menu-item-copy";
+    const labelElement = document.createElement("span");
+    labelElement.textContent = label;
+    copy.append(labelElement);
+    if (description) {
+      const descriptionElement = document.createElement("span");
+      descriptionElement.className = "menu-item-description";
+      descriptionElement.textContent = description;
+      copy.append(descriptionElement);
+    }
+    const indicatorElement = document.createElement("span");
+    indicatorElement.className = "menu-item-indicator";
+    indicatorElement.setAttribute("aria-hidden", "true");
+    indicatorElement.textContent = indicator;
+    button.append(copy, indicatorElement);
+    button.addEventListener("click", () => onActivate({ button, indicator: indicatorElement }));
+    list.append(button);
+    return button;
+  }
+
+  function focusMenuElement(selector) {
+    const target = menuSections.querySelector?.(selector);
+    if (target && typeof target.focus === "function") target.focus();
+  }
+
+  function renderMainMenuView(visible) {
+    appendMenuSection("", MAIN_MENU_ITEM_IDS.map(id => visible.get(id)).filter(Boolean));
+    appendMenuSection(
+      "Travel",
+      [...visible.values()].filter(item => item.id.startsWith("travel-"))
+    );
+
+    const utility = document.createElement("section");
+    utility.className = "menu-section menu-section--utility";
+    const list = document.createElement("div");
+    list.className = "menu-items";
+
+    const controlsPanel = document.createElement("div");
+    controlsPanel.className = "menu-controls";
+    controlsPanel.id = "menu-controls";
+    controlsPanel.hidden = !controlsExpanded;
+    for (const id of CONTROL_HELP_ITEM_IDS) {
+      const item = visible.get(id);
+      if (!item) continue;
+      const row = document.createElement("div");
+      row.className = "menu-control";
+      const label = document.createElement("span");
+      label.textContent = item.label;
+      row.append(label);
+      if (item.hint) {
+        const hint = document.createElement("kbd");
+        hint.textContent = item.hint;
+        row.append(hint);
+      }
+      controlsPanel.append(row);
+    }
+
+    const controlsButton = appendUtilityButton(list, {
+      id: "menu-controls-toggle",
+      label: "Controls",
+      description: "Keybind cheat sheet.",
+      indicator: controlsExpanded ? "▾" : "▸",
+      onActivate: ({ button, indicator }) => {
+        controlsExpanded = !controlsExpanded;
+        button.setAttribute("aria-expanded", String(controlsExpanded));
+        indicator.textContent = controlsExpanded ? "▾" : "▸";
+        controlsPanel.hidden = !controlsExpanded;
+      }
+    });
+    controlsButton.setAttribute("aria-expanded", String(controlsExpanded));
+    controlsButton.setAttribute("aria-controls", "menu-controls");
+    list.append(controlsPanel);
+
+    appendUtilityButton(list, {
+      id: "menu-advanced-open",
+      label: "Advanced",
+      description: "Developer, media, and preview tools.",
+      indicator: "›",
+      onActivate: () => {
+        menuView = "advanced";
+        renderMenu();
+        focusMenuElement("#menu-advanced-back");
+      }
+    });
+
+    utility.append(list);
+    menuSections.append(utility);
+  }
+
+  function renderAdvancedMenuView(visible) {
+    const header = document.createElement("div");
+    header.className = "menu-view-header";
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "menu-back";
+    back.id = "menu-advanced-back";
+    back.textContent = "← Back";
+    back.addEventListener("click", () => {
+      menuView = "menu";
+      renderMenu();
+      focusMenuElement("#menu-advanced-open");
+    });
+    const title = document.createElement("h3");
+    title.textContent = "Advanced";
+    header.append(back, title);
+    menuSections.append(header);
+
+    for (const section of ADVANCED_MENU_SECTIONS) {
+      appendMenuSection(
+        section.label,
+        section.itemIds.map(id => visible.get(id)).filter(Boolean)
+      );
+    }
+  }
+
   function renderMenu() {
     syncFieldJournalMenu();
     syncSpatialAudioMenu();
     syncBrooklynEngineMenu();
-    const sections = menuRegistry.getMenuSections(getMenuContext());
+    const visible = getVisibleMenuItems();
     menuSections.replaceChildren();
-    for (const section of sections) {
-      const group = document.createElement("section");
-      group.className = "menu-section";
-      const heading = document.createElement("h3");
-      heading.textContent = section.label;
-      group.append(heading);
-      const list = document.createElement("div");
-      list.className = "menu-items";
-      for (const item of section.items) {
-        if (item.actionId) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = "menu-item";
-          button.dataset.menuItemId = item.id;
-          const copy = document.createElement("span");
-          copy.className = "menu-item-copy";
-          const label = document.createElement("span");
-          label.textContent = item.label;
-          copy.append(label);
-          if (item.description) {
-            const description = document.createElement("span");
-            description.className = "menu-item-description";
-            description.textContent = item.description;
-            copy.append(description);
-          }
-          button.append(copy);
-          if (item.hint) {
-            const hint = document.createElement("kbd");
-            hint.textContent = item.hint;
-            button.append(hint);
-          }
-          button.addEventListener("click", () => handleMenuItem(item));
-          list.append(button);
-        } else {
-          const row = document.createElement("div");
-          row.className = "menu-row";
-          const label = document.createElement("span");
-          label.textContent = item.label;
-          row.append(label);
-          if (item.hint) {
-            const hint = document.createElement("kbd");
-            hint.textContent = item.hint;
-            row.append(hint);
-          }
-          list.append(row);
-        }
-      }
-      group.append(list);
-      menuSections.append(group);
-    }
+    if (menuView === "advanced") renderAdvancedMenuView(visible);
+    else renderMainMenuView(visible);
   }
 
   function openMenu() {
@@ -597,6 +774,8 @@ export function createUIPanels({
     const activeCanvas = getActiveCanvas();
     shouldRelockOnClose = document.pointerLockElement === activeCanvas;
     menuReturnFocus = document.activeElement;
+    menuView = "menu";
+    controlsExpanded = false;
     renderMenu();
     menuPanel.hidden = false;
     menuButton.setAttribute("aria-expanded", "true");
