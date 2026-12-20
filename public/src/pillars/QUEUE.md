@@ -8,7 +8,7 @@ Standalone long-term pillars tracked as issues. Each pillar ships as a self-cont
 >
 > **Governance hold:** No new speculative pillar should start until live browser wiring validates existing pillars (`moderation`, `education`, and `home-editor`).
 
-Status key: `OPEN` · `IN PROGRESS` · `MERGED`
+Status key: `OPEN` · `IN PROGRESS` · `MERGED` · `REMOVED`
 
 Pillars are independent: the listing order carries no dependency and any one may be worked in its own `pillar/<domain>` worktree branch.
 
@@ -50,30 +50,30 @@ Pillars are independent: the listing order carries no dependency and any one may
 
 ## 4. `events` — Live Events, Venue Scheduling & Screening Rights Engine
 
-- Folder: `public/src/pillars/events/`
-- Tests: `tests/pillar-events.test.mjs`
+- Folder: `public/src/pillars/events/` *(not present on `master`)*
+- Tests: `tests/pillar-events.test.mjs` *(not present on `master`)*
 - Branch: `pillar/events`
-- Status: `OPEN`
-- Scope: live music, theater, and cinema events with venue scheduling, rights-gated screenings, and per-viewer media variants.
-- [ ] **M1** — `pillar.json` + `PROGRESS.md` + core schemas/validators
-- [ ] **M2** — Primary pure logic/state machines
-- [ ] **M3** — Edge cases, recovery, limits, localization hooks
-- [ ] **M4** — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests
+- Status: `REMOVED` *(removed/excluded per owner directive; no pillar folder, test file, or Hub route exists)*
+- Scope: deferred/excluded from the active Hub and pillar tree.
+- [ ] **M1** — Cancelled / excluded
+- [ ] **M2** — Cancelled / excluded
+- [ ] **M3** — Cancelled / excluded
+- [ ] **M4** — Cancelled / excluded
 
 ## 5. `spatial-audio` — Spatial Soundscapes, Attenuation & Quiet-Zone Mixing Engine
 
 - Folder: `public/src/pillars/spatial-audio/`
 - Tests: `tests/pillar-spatial-audio.test.mjs`
-- Branch: `pillar/spatial-audio`
-- Status: `OPEN` *(queued — do not start until live browser wiring validates existing pillars)*
+- Branch: `feat/hub-and-pillars`
+- Status: `MERGED` (via `feat/hub-and-pillars` commit `be2ceb5`)
 - Scope: spatial soundscapes with distance attenuation, occluders, and quiet-zone mixing for comfort and accessibility.
-- [ ] **M1** — `pillar.json` + `PROGRESS.md` + core schemas/validators
-- [ ] **M2** — Primary pure logic/state machines
-- [ ] **M3** — Edge cases, recovery, limits, localization hooks
-- [ ] **M4** — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests
+- [x] **M1** — `pillar.json` + `PROGRESS.md` + core schemas/validators
+- [x] **M2** — Primary pure logic/state machines
+- [x] **M3** — Edge cases, recovery, limits, localization hooks
+- [x] **M4** — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests
 
-## Future Track: Pluggable Physics Adapter (Deferred)
+## Future Track: Pluggable Physics Adapter
 
-- **Scope:** Isolate future physics simulation behind Mul-Yon's own rigid-body, collider, raycast, and vehicle adapter interface (`public/src/core/` or a future pillar) — never tie world, vehicle, or gameplay logic directly to a single vendor kernel.
+- **Status:** Opt-in `public/src/core/physics-adapter.js` wrapping the frozen zero-dependency kernel under `public/src/experimental/physics/` is merged on `master` (not yet wired into live Brooklyn gameplay).
+- **Scope:** Isolate future physics simulation behind Mul-Yon's own rigid-body, collider, raycast, and vehicle adapter interface (`public/src/core/physics-adapter.js`) — never tie world, vehicle, or gameplay logic directly to a single vendor kernel.
 - **License gate:** Any external library or physics kernel must carry an explicit permissive or public-domain license (`MIT`, `Apache-2.0`, `zlib`, `CC0`, or `Unlicense` — never unlicensed "anonymous" code, and no revenue-sharing or royalty-bearing engines without explicit owner approval).
-- **Sequencing:** Deferred until live browser wiring (`650`–`659`) validates existing modules and pillars.
