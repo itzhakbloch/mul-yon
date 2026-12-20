@@ -181,8 +181,7 @@ svg {
   gap: 10px;
 }
 
-.slab-btn,
-.lang-toggle {
+.slab-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -200,8 +199,7 @@ svg {
   transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, transform 180ms ease;
 }
 
-.slab-btn:hover,
-.lang-toggle:hover {
+.slab-btn:hover {
   border-color: var(--mint-bright);
   background: rgba(21, 36, 36, 0.94);
   color: #b7eee0;
@@ -225,17 +223,8 @@ svg {
   cursor: default;
 }
 
-.lang-toggle {
-  direction: ltr;
-  unicode-bidi: isolate;
-  border-color: rgba(126, 224, 198, 0.34);
-  color: var(--ink-strong);
-  white-space: nowrap;
-}
-
 .brand:focus-visible,
 .slab-btn:focus-visible,
-.lang-toggle:focus-visible,
 .icon-close:focus-visible,
 .slab-3d:focus-visible,
 .gv-canvas:focus-visible,
@@ -544,16 +533,8 @@ svg {
   transition: transform 180ms ease;
 }
 
-[dir="rtl"] .slab-arrow {
-  transform: scaleX(-1);
-}
-
 .slab-3d:hover .slab-arrow {
   transform: translateX(3px);
-}
-
-[dir="rtl"] .slab-3d:hover .slab-arrow {
-  transform: scaleX(-1) translateX(3px);
 }
 
 /* ---- Subviews (extruded opaque 3D panels) ---- */

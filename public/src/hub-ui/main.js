@@ -8,21 +8,18 @@ import {
 } from "../hub/hub-router.js";
 import {
   HUB_DEFAULT_LOCALE,
-  getHubLocaleDirection,
-  normalizeHubLocale,
   t
 } from "../hub/hub-i18n.js";
 import { listGames, getHighScores, parseScoreBoard, createEmptyScoreBoard } from "../hub/games-index.js";
 import { listShopProducts } from "../hub/shops-catalog.js";
 import { listWorldAtlasEntries } from "../hub/maps-index.js";
 import { listMediaItems } from "../hub/media-index.js";
-import { getBrowserStorage, loadJson, saveJson } from "./storage-safe.js";
+import { getBrowserStorage } from "./storage-safe.js";
 import { mountDualStarfield } from "./starfield-3d.js";
 import { mountCameraTilt } from "./tilt-3d.js";
 
 const STORAGE = getBrowserStorage("local");
 const STORAGE_KEYS = Object.freeze({
-  locale: "mulyon.hub.locale.v1",
   scores: "mulyon.hub.scores.v1"
 });
 
@@ -35,14 +32,13 @@ const SUBVIEW_IDS = Object.freeze([
 ]);
 
 const state = {
-  locale: normalizeHubLocale(loadJson(STORAGE, STORAGE_KEYS.locale, HUB_DEFAULT_LOCALE)),
   route: parseHubRoute(window.location.hash || "#hub"),
   history: createHubHistoryState(window.location.hash || "#hub"),
   scores: createEmptyScoreBoard()
 };
 
 function tr(key) {
-  return t(state.locale, key);
+  return t(HUB_DEFAULT_LOCALE, key);
 }
 
 function byId(id) {
@@ -150,8 +146,9 @@ function hydrateScores() {
 }
 
 function applyStaticI18n() {
-  document.documentElement.lang = state.locale;
-  document.documentElement.dir = getHubLocaleDirection(state.locale);
+  document.documentElement.lang = "en";
+  document.documentElement.dir = "ltr";
+  document.documentElement.setAttribute("translate", "no");
   document.querySelectorAll("[data-i18n]").forEach((node) => {
     const key = node.getAttribute("data-i18n");
     if (key) node.textContent = tr(key);
@@ -160,15 +157,6 @@ function applyStaticI18n() {
     const key = node.getAttribute("data-i18n-aria");
     if (key) node.setAttribute("aria-label", tr(key));
   });
-  const langBtn = byId("lang-toggle");
-  if (langBtn) langBtn.textContent = tr("nav.languageToggle");
-}
-
-function setLocale(locale) {
-  state.locale = normalizeHubLocale(locale);
-  saveJson(STORAGE, STORAGE_KEYS.locale, state.locale);
-  applyStaticI18n();
-  render();
 }
 
 function navigate(hash) {
@@ -287,8 +275,8 @@ function renderGames() {
       const card = el("article", { className: "game-card", dataset: { gameId: game.id } }, [
         el("div", { className: "game-card-info" }, [
           el("span", { className: "game-mode-tag", text: tr("games.mode.standalone") }),
-          el("h2", { text: state.locale === "he" ? game.titleHe : game.titleEn }),
-          el("p", { text: state.locale === "he" ? game.descriptionHe : game.descriptionEn })
+          el("h2", { text: game.titleEn }),
+          el("p", { text: game.descriptionEn })
         ]),
         el("a", {
           className: "slab-btn slab-btn-primary",
@@ -359,16 +347,10 @@ function render() {
     renderHubGrid();
   }
 
-  const langBtn = byId("lang-toggle");
-  if (langBtn) langBtn.textContent = tr("nav.languageToggle");
   document.body.dataset.view = name;
 }
 
 function wireEvents() {
-  byId("lang-toggle")?.addEventListener("click", () => {
-    setLocale(state.locale === "en" ? "he" : "en");
-  });
-
   byId("brand-home")?.addEventListener("click", () => navigate("#hub"));
   byId("nav-home")?.addEventListener("click", () => navigate("#hub"));
 

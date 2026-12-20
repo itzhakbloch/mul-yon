@@ -44,7 +44,6 @@ export function validateMediaItem(item) {
     errors.push("media.id: invalid");
   }
   if (typeof item.titleEn !== "string" || !item.titleEn.trim()) errors.push("media.titleEn: required");
-  if (typeof item.titleHe !== "string" || !item.titleHe.trim()) errors.push("media.titleHe: required");
   if (!MEDIA_KINDS.includes(item.kind)) errors.push("media.kind: invalid");
   if (typeof item.src !== "string" || !isSafeRelativeHref(item.src) || item.src.startsWith("#")) {
     errors.push("media.src: must be a safe relative path");
@@ -79,7 +78,7 @@ export function filterMediaItems(items = DEFAULT_MEDIA, query = {}) {
     if (!isPlainObject(item)) return false;
     if (kind !== "all" && item.kind !== kind) return false;
     if (text) {
-      const hay = [item.id, item.titleEn, item.titleHe, item.kind, ...(Array.isArray(item.tags) ? item.tags : [])]
+      const hay = [item.id, item.titleEn, item.kind, ...(Array.isArray(item.tags) ? item.tags : [])]
         .map(normalizeText).join(" ");
       if (!hay.includes(text)) return false;
     }

@@ -22,7 +22,6 @@ test("media index: validates safe relative items and rejects external URLs and P
   const sample = {
     id: "clip-one",
     titleEn: "Clip One",
-    titleHe: "קטע אחד",
     kind: "audio",
     src: "./media/clip-one.ogg",
     durationSeconds: 42,

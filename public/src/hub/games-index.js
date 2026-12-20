@@ -8,9 +8,7 @@ export const GAME_STATUSES = Object.freeze(["ready", "preview"]);
 const GAMES = Object.freeze([
   Object.freeze({
     id: "grid-viper",
-    titleHe: "גריד וייפר",
     titleEn: "Grid Viper",
-    descriptionHe: "משחק נחש קלאסי בהפעלה ישירה על המסך.",
     descriptionEn: "Classic deterministic grid snake — launches directly in 2D.",
     status: "ready",
     launchMode: "standalone",
@@ -24,9 +22,7 @@ const GAMES = Object.freeze([
   }),
   Object.freeze({
     id: "neon-alley",
-    titleHe: "Neon Alley",
     titleEn: "Neon Alley",
-    descriptionHe: "Deterministic 2D maze-chase courier run — launches directly in 2D.",
     descriptionEn: "Deterministic 2D maze-chase courier run — launches directly in 2D.",
     status: "ready",
     launchMode: "standalone",
@@ -76,7 +72,7 @@ export function filterGames(games, query = {}) {
     if (status !== "all" && g.status !== status) return false;
     if (mode !== "all" && (!Array.isArray(g.launchModes) || !g.launchModes.includes(mode))) return false;
     if (text) {
-      const hay = [g.id, g.titleHe, g.titleEn, g.descriptionHe, g.descriptionEn, ...(Array.isArray(g.tags) ? g.tags : [])]
+      const hay = [g.id, g.titleEn, g.descriptionEn, ...(Array.isArray(g.tags) ? g.tags : [])]
         .map(normalizeText).join(" ");
       if (!hay.includes(text)) return false;
     }
@@ -88,7 +84,6 @@ export function validateGameEntry(game) {
   const errors = [];
   if (!isPlainObject(game)) return ["game: expected plain object"];
   if (typeof game.id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(game.id)) errors.push("game.id: invalid");
-  if (typeof game.titleHe !== "string" || !game.titleHe.trim()) errors.push("game.titleHe: required");
   if (typeof game.titleEn !== "string" || !game.titleEn.trim()) errors.push("game.titleEn: required");
   if (!GAME_STATUSES.includes(game.status)) errors.push("game.status: invalid");
   if (!Array.isArray(game.launchModes) || game.launchModes.length === 0 || game.launchModes.some((m) => !GAME_LAUNCH_MODES.includes(m))) {
@@ -128,7 +123,7 @@ export function validateGamesIndex(games = GAMES) {
 
 // ---- Local high-score leaderboard schema (non-PII nickname tag, deterministic sorting, bounded cap) ----
 
-const NICKNAME_PATTERN = /^[A-Za-z0-9_\-\u0590-\u05FF]{1,16}$/;
+const NICKNAME_PATTERN = /^[A-Za-z0-9_\-]{1,16}$/;
 
 export function normalizeNicknameTag(value) {
   if (typeof value !== "string") return "GUEST";
