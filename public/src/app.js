@@ -3,6 +3,7 @@ import { adaptCompanionContext } from "./companion-context.js";
 import { createWorldRenderer } from "./world-renderer.js";
 import { createCompanionUI } from "./companion-ui.js";
 import { createModuleRegistry } from "./module-registry.js";
+import { registerExpansionModules } from "./expansion-registry.js";
 import { createSparringRingState } from "./sparring-ring.js";
 import { resetTouchControls } from "./mobile-controls.js";
 import { createTransitionGuardState } from "./door-transitions.js";
@@ -95,6 +96,7 @@ moduleRegistry.setActiveCameraRig("builtin-first-person", {});
 moduleRegistry.registerVehicleController({ id: "builtin-walk", mode: "walk", label: "Walk on foot" });
 moduleRegistry.registerVehicleController({ id: "builtin-car", mode: "car", label: "Drivable sedan" });
 moduleRegistry.setActiveVehicleController("builtin-walk", {});
+registerExpansionModules(moduleRegistry);
 
 function getModuleContext() {
   return {

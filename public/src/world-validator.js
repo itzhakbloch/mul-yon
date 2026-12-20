@@ -7,10 +7,13 @@
 import { REALM_TYPES, isWorldId, validateWorldPortals } from "./world-registry.js";
 import { validateZoneDocument } from "./zone-rules.js";
 import { validatePropDocument } from "./prop-inspector.js";
+import { validateUnderwaterWorld } from "./biomes/underwater-scene.js";
+import { validateSpaceWorld } from "./biomes/space-scene.js";
 
 export const WORLD_VALIDATOR_VERSION = 1;
 export const WORLD_REALM_TYPES = REALM_TYPES;
 export const WORLD_SCENE_KINDS = Object.freeze(["street", "ocean", "space", "interior-hub", "open"]);
+export const WORLD_EXPANSION_ENVIRONMENTS = Object.freeze(["ocean", "space"]);
 
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 const EXTERNAL_URL_RE = /^(?:https?:\/\/|\/\/)/i;
@@ -127,6 +130,55 @@ function checkUniqueIds(list, idKey, label, errors) {
   return seen;
 }
 
+// Ocean and space worlds use the expansion scene validators (strict schema,
+// realm separation, bounds, uniqueness, overlap, and privacy). Their results
+// are mapped onto the shared { ok, errors, warnings, summary } contract so
+// callers keep one validation entry point.
+function validateExpansionWorldDocument(doc, options) {
+  const { expectedRealmType = "" } = isPlainObject(options) ? options : {};
+  const environment = doc.environment;
+  const result = environment === "ocean" ? validateUnderwaterWorld(doc) : validateSpaceWorld(doc);
+  const errors = [...result.errors];
+  const warnings = [];
+  const realm = typeof doc.realm === "string" ? doc.realm : "";
+
+  if ("realmType" in doc && !REALM_TYPES.includes(doc.realmType)) {
+    errors.push(`world.realmType: expected one of ${REALM_TYPES.join(", ")}`);
+  }
+  if (expectedRealmType !== "") {
+    if (!REALM_TYPES.includes(expectedRealmType)) {
+      errors.push(`options.expectedRealmType: expected one of ${REALM_TYPES.join(", ")}`);
+    } else if (realm) {
+      if (realm !== expectedRealmType) {
+        errors.push(`world.realm: expected "${expectedRealmType}", got "${realm}"`);
+      }
+    } else if (REALM_TYPES.includes(doc.realmType) && doc.realmType !== expectedRealmType) {
+      errors.push(`world.realmType: expected "${expectedRealmType}", got "${doc.realmType}"`);
+    }
+  }
+  for (const pathErr of validateWorldPaths(doc, "world")) {
+    errors.push(pathErr);
+  }
+
+  const summary = {
+    id: typeof doc.id === "string" ? doc.id : null,
+    name: typeof doc.name === "string" ? doc.name : null,
+    realmType: REALM_TYPES.includes(realm) ? realm : REALM_TYPES.includes(doc.realmType) ? doc.realmType : null,
+    sceneKind: environment,
+    counts: {
+      buildings: 0,
+      homes: 0,
+      portals: Array.isArray(doc.portals) ? doc.portals.length : 0,
+      zones: 0,
+      cars: 0,
+      streetFurniture: 0,
+      people: 0
+    }
+  };
+
+  return { ok: errors.length === 0, errors, warnings, summary };
+}
+
 /**
  * Validate a Mul-Yon world JSON document (street, ocean, space, interior-hub,
  * or open). Never throws; accumulates all errors and warnings.
@@ -147,6 +199,12 @@ export function validateWorldDocument(doc, options = {}) {
       warnings,
       summary: null
     };
+  }
+
+  // Ocean and space expansion worlds branch to their environment validator;
+  // street, interior-hub, and open worlds keep the existing behavior exactly.
+  if (WORLD_EXPANSION_ENVIRONMENTS.includes(doc.environment)) {
+    return validateExpansionWorldDocument(doc, options);
   }
 
   // 1. Required identity & metadata
