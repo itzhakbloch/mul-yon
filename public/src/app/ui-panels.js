@@ -129,6 +129,14 @@ export function createInitialMenuRegistry() {
       order: 76
     },
     {
+      id: "avatar-studio",
+      group: "world",
+      label: "Avatar studio",
+      description: "Build an expressive avatar with a live SVG preview.",
+      actionId: "open-avatar-panel",
+      order: 81
+    },
+    {
       id: "theater-screening",
       group: "world",
       label: "Screening room",
@@ -430,6 +438,9 @@ export function createUIPanels({
       const message = actions.toggleSpatialAudio?.();
       if (typeof message === "string") showInteractionMessage(message);
       syncSpatialAudioMenu();
+    } else if (item.actionId === "open-avatar-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openAvatarPanel?.();
     } else if (item.actionId === "open-theater-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openTheaterPanel?.();

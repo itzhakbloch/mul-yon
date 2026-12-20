@@ -314,6 +314,46 @@
         <p class="theater-disclosure" id="theater-disclosure"></p>
         <p class="theater-note">Demo rights-cleared clip. Captions follow the cue language; all controls stay in English.</p>
       </section>
+      <section class="avatar-panel" id="avatar-panel" role="dialog" aria-modal="true" aria-labelledby="avatar-title" hidden>
+        <header class="avatar-header">
+          <div>
+            <span class="eyebrow">LOCAL AVATAR STUDIO · SVG PREVIEW</span>
+            <h2 id="avatar-title">Avatar studio</h2>
+          </div>
+          <button class="avatar-close" id="avatar-close" type="button" aria-label="Close avatar studio">×</button>
+        </header>
+        <div class="avatar-layout">
+          <svg class="avatar-preview" id="avatar-preview" viewBox="0 0 160 220" role="img" aria-labelledby="avatar-title" aria-describedby="avatar-description"></svg>
+          <div class="avatar-controls">
+            <label class="avatar-field" for="avatar-preset">Preset
+              <select id="avatar-preset"></select>
+            </label>
+            <label class="avatar-field" for="avatar-build">Build
+              <select id="avatar-build"></select>
+            </label>
+            <label class="avatar-field" for="avatar-height">Height
+              <input id="avatar-height" type="range" min="0.9" max="2.4" step="0.01" value="1.72">
+            </label>
+            <label class="avatar-field" for="avatar-face-shape">Face shape
+              <select id="avatar-face-shape"></select>
+            </label>
+            <label class="avatar-field" for="avatar-eye-shape">Eye shape
+              <select id="avatar-eye-shape"></select>
+            </label>
+            <fieldset class="avatar-group">
+              <legend>Expressive traits</legend>
+              <div class="avatar-chip-list" id="avatar-trait-list"></div>
+            </fieldset>
+            <fieldset class="avatar-group">
+              <legend>Accessories</legend>
+              <div class="avatar-chip-list" id="avatar-accessory-list"></div>
+            </fieldset>
+            <button class="avatar-reset" id="avatar-reset" type="button">Reset to preset</button>
+            <p class="avatar-description" id="avatar-description" aria-live="polite"></p>
+            <p class="avatar-status" id="avatar-status" role="status"></p>
+          </div>
+        </div>
+      </section>
       <div class="world-labels" id="world-labels" aria-hidden="true"></div>
       <div class="interaction-message" id="interaction-message" role="status" aria-live="polite"></div>
       <div class="crosshair" aria-hidden="true"></div>
