@@ -279,6 +279,9 @@ export function createAssetLoader({
         if (uniforms.rayleigh) uniforms.rayleigh.value = rayleigh;
         if (uniforms.mieCoefficient) uniforms.mieCoefficient.value = mieCoefficient;
         if (uniforms.mieDirectionalG) uniforms.mieDirectionalG.value = mieDirectionalG;
+        // The sun disc and clouds only add baked white bounce to a PMREM probe.
+        if (uniforms.showSunDisc) uniforms.showSunDisc.value = 0;
+        if (uniforms.cloudCoverage) uniforms.cloudCoverage.value = 0;
         if (uniforms.sunPosition) uniforms.sunPosition.value.copy(sunVec).multiplyScalar(100);
       }
       envScene.add(sky);

@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import * as CANNON from "../public/vendor/cannon-es/cannon-es.js";
+import * as THREE from "../public/vendor/three/build/three.module.js";
+import { createBrooklynSceneAdapter } from "../public/src/three/brooklyn-scene-adapter.js";
 import {
   BROOKLYN_PHYSICS_VERSION,
   PLAYER_EYE_HEIGHT,
@@ -22,6 +24,33 @@ import {
   disposeObject3D,
   disposeSceneResources
 } from "../public/src/three/disposal.js";
+import {
+  getBrooklynAtmosphere,
+  getDuskAmount,
+  getLampGlow,
+  getNightAmountForHour,
+  getStarOpacity,
+  getWindowGlow,
+  resolveMaxAnisotropy
+} from "../public/src/three/brooklyn-look.js";
+import {
+  createAwningStripeTexture,
+  createBrooklynAsphaltTextures,
+  createBrooklynBrickTextures,
+  createBrooklynSidewalkTextures,
+  createContactShadowTexture,
+  createCrosswalkTexture,
+  createDrainGrateTextures,
+  createEdgeShadowTexture,
+  createFoliageClusterTexture,
+  createLaneStripeTexture,
+  createManholeTextures,
+  createSignboardTexture,
+  createSkylineFacadeTextures,
+  createStorefrontWindowTextures,
+  createTreeBarkTextures,
+  createWoodPlankTextures
+} from "../public/src/three/brooklyn-pbr.js";
 import { createWorldTravelController } from "../public/src/app/world-travel.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
 
@@ -29,6 +58,52 @@ const ROOT = process.cwd();
 
 function readJson(rel) {
   return JSON.parse(fs.readFileSync(path.join(ROOT, rel), "utf8"));
+}
+
+function makeCanvasMock() {
+  const gradient = { addColorStop() {} };
+  const ctx = {
+    fillStyle: "#000",
+    strokeStyle: "#000",
+    lineWidth: 1,
+    lineCap: "butt",
+    globalAlpha: 1,
+    globalCompositeOperation: "source-over",
+    font: "10px sans-serif",
+    textAlign: "start",
+    textBaseline: "alphabetic",
+    save() {},
+    restore() {},
+    clearRect() {},
+    fillRect() {},
+    strokeRect() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    ellipse() {},
+    rect() {},
+    clip() {},
+    fill() {},
+    stroke() {},
+    fillText() {},
+    translate() {},
+    rotate() {},
+    createLinearGradient: () => gradient,
+    createRadialGradient: () => gradient,
+    createImageData(width, height) {
+      return { width, height, data: new Uint8ClampedArray(width * height * 4) };
+    },
+    putImageData() {}
+  };
+  return {
+    width: 0,
+    height: 0,
+    getContext(kind) {
+      return kind === "2d" ? ctx : null;
+    }
+  };
 }
 
 const atlanticData = readJson("public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");
@@ -306,5 +381,137 @@ test("Stage 2B guardrails: zero Hebrew, zero external URLs, zero innerHTML, and 
     assert.doesNotMatch(src, /https?:\/\//i, `${file} must contain zero external URLs`);
     assert.doesNotMatch(src, /\.innerHTML\b/, `${file} must not use innerHTML`);
     assert.doesNotMatch(src, /\.\.\/\.\.\/vendor\//, `${file} must not hardcode relative vendor paths`);
+    assert.doesNotMatch(src, /transmission\s*:/, `${file} must not configure transmission (no extra render targets)`);
+  }
+});
+
+test("brooklyn-look: daylight sky/exposure/fog stay bounded and stars are strictly night-gated", () => {
+  const day = getBrooklynAtmosphere(0);
+  assert.ok(day.exposure >= 0.78 && day.exposure <= 0.92, `day exposure ${day.exposure} out of guardrail`);
+  assert.ok(day.environmentIntensity >= 0.4 && day.environmentIntensity <= 0.65);
+  assert.ok(day.sunIntensity > day.hemiIntensity);
+  assert.ok(day.skyUniforms.rayleigh < 2);
+  for (const channel of day.fogColor) assert.ok(channel < 240, "day fog must never be blinding white");
+  assert.ok(
+    Math.max(...day.fogColor) - Math.min(...day.fogColor) > 10,
+    "day fog should stay tinted, not grey-white"
+  );
+
+  const dusk = getBrooklynAtmosphere(0.55);
+  const night = getBrooklynAtmosphere(1);
+  assert.equal(getDuskAmount(0.5), 1);
+  assert.ok(dusk.fogColor[0] > night.fogColor[0], "dusk horizon stays warmer than night");
+  assert.ok(night.fogColor[2] > night.fogColor[0], "night horizon reads slate-navy");
+
+  assert.equal(getStarOpacity(0), 0);
+  assert.equal(getStarOpacity(0.05), 0);
+  assert.ok(getStarOpacity(0.5) < 0.1);
+  assert.ok(getStarOpacity(0.9) > 0.5);
+  let previous = -1;
+  for (let n = 0; n <= 1; n += 0.05) {
+    const value = getStarOpacity(n);
+    assert.ok(value >= previous - 1e-9, "star opacity must be monotonic");
+    previous = value;
+  }
+
+  assert.ok(getWindowGlow(1) > getWindowGlow(0));
+  assert.ok(getLampGlow(1) > getLampGlow(0));
+  assert.ok(day.skyUniforms.cloudCoverage >= 0 && day.skyUniforms.cloudCoverage <= 1);
+  assert.equal(night.skyUniforms.sunDisc, 0);
+  assert.ok(day.skyUniforms.sunDisc > 0);
+
+  // The shared 24h clock drives the same DAY/DUSK/NIGHT timeline as the HUD.
+  assert.equal(getNightAmountForHour(12), 0);
+  assert.equal(getNightAmountForHour(0), 1);
+  assert.equal(getNightAmountForHour(18), 0.5);
+  assert.ok(getNightAmountForHour(17) < 0.25);
+  assert.ok(getNightAmountForHour(19) > 0.75);
+  let evening = -1;
+  for (let hour = 16; hour <= 22; hour += 1) {
+    const value = getNightAmountForHour(hour);
+    assert.ok(value >= evening - 1e-9, "night amount must rise monotonically through the evening");
+    evening = value;
+  }
+
+  for (let n = 0; n <= 1; n += 0.1) {
+    const atmo = getBrooklynAtmosphere(n);
+    assert.ok(atmo.exposure > 0.5 && atmo.exposure <= 1.0);
+    assert.ok(atmo.environmentIntensity >= 0 && atmo.environmentIntensity <= 1);
+    assert.ok(atmo.fogColor.every(c => c >= 0 && c <= 255));
+    assert.ok(atmo.fogColor.some(c => c < 232), "fog must never clamp to pure white");
+  }
+});
+
+test("brooklyn-look: anisotropy resolves renderer max with headless fallbacks", () => {
+  assert.equal(resolveMaxAnisotropy(null), 4);
+  assert.equal(resolveMaxAnisotropy({}), 4);
+  assert.equal(resolveMaxAnisotropy({ getMaxAnisotropy: () => 16 }), 8);
+  assert.equal(resolveMaxAnisotropy({ getMaxAnisotropy: () => 2 }), 2);
+  assert.equal(resolveMaxAnisotropy({ getMaxAnisotropy: () => 0 }), 4);
+  assert.equal(resolveMaxAnisotropy({ getMaxAnisotropy: () => { throw new Error("no gl"); } }), 4);
+  assert.equal(resolveMaxAnisotropy(6), 6);
+});
+
+test("brooklyn-pbr: every texture factory is Node-safe and registers nothing without a DOM", () => {
+  const fakeTHREE = {};
+  const disposables = [];
+  const triplets = [
+    createBrooklynBrickTextures(fakeTHREE, disposables),
+    createBrooklynAsphaltTextures(fakeTHREE, disposables),
+    createBrooklynSidewalkTextures(fakeTHREE, disposables),
+    createStorefrontWindowTextures(fakeTHREE, disposables),
+    createWoodPlankTextures(fakeTHREE, disposables),
+    createManholeTextures(fakeTHREE, disposables),
+    createDrainGrateTextures(fakeTHREE, disposables),
+    createTreeBarkTextures(fakeTHREE, disposables),
+    createSkylineFacadeTextures(fakeTHREE, disposables)
+  ];
+  for (const triplet of triplets) {
+    assert.deepEqual(triplet, { map: null, bumpMap: null, roughnessMap: null });
+  }
+  const singles = [
+    createLaneStripeTexture(fakeTHREE, disposables),
+    createCrosswalkTexture(fakeTHREE, disposables),
+    createAwningStripeTexture(fakeTHREE, disposables),
+    createSignboardTexture(fakeTHREE, disposables),
+    createFoliageClusterTexture(fakeTHREE, disposables),
+    createContactShadowTexture(fakeTHREE, disposables),
+    createEdgeShadowTexture(fakeTHREE, disposables)
+  ];
+  for (const texture of singles) assert.equal(texture, null);
+  assert.equal(disposables.length, 0);
+});
+
+test("three adapter: atlantic-ave and greenpoint build, update, and dispose in a Node canvas mock", () => {
+  const previousDocument = globalThis.document;
+  globalThis.document = {
+    baseURI: "",
+    createElement: tag => (tag === "canvas" ? makeCanvasMock() : null)
+  };
+  try {
+    for (const worldData of [atlanticData, greenpointData]) {
+      const adapter = createBrooklynSceneAdapter({
+        THREE,
+        CANNON,
+        Sky: null,
+        renderer: null,
+        data: worldData,
+        reducedMotion: false,
+        coarsePointer: false
+      });
+      const diagnostics = adapter.getDiagnostics();
+      assert.equal(diagnostics.counts.buildings, worldData.buildings.length);
+      assert.ok(diagnostics.instancedPropCount > 0, "street furniture should be instanced");
+      assert.equal(diagnostics.hasPmremEnv, false);
+      assert.equal(diagnostics.anisotropy, 4);
+      assert.ok(adapter.scene.children.length > 0);
+      adapter.update(0.016, 16, { throttle: 1, steer: 0 });
+      adapter.update(0.016, 32, {});
+      adapter.dispose();
+      assert.equal(adapter.scene.children.length, 0, "dispose must clear the scene graph");
+    }
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
   }
 });
