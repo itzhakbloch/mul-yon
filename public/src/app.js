@@ -81,6 +81,7 @@ const state = {
   keys: new Set(),
   world: undefined,
   activeEngine: "webgl1",
+  preferredBrooklynEngine: null,
   webgl1World: null,
   threeEngine: null,
   threeCanvas: null,
@@ -214,6 +215,9 @@ Object.assign(actions, {
   exitHome: worldTravel.exitHome,
   transitionThroughPortal: worldTravel.transitionThroughPortal,
   travelThroughMenu: worldTravel.travelThroughMenu,
+  switchBrooklynEngine: worldTravel.switchBrooklynEngine,
+  toggleBrooklynEngine: worldTravel.toggleBrooklynEngine,
+  getBrooklynEngineMenuState: worldTravel.getBrooklynEngineMenuState,
   leaveWorld: () => {
     audioBridge.dispose();
     worldTravel.leaveWorld();
@@ -229,7 +233,8 @@ Object.assign(actions, {
   resetTouchState: input.resetTouchState,
   syncTouchControls: input.syncTouchControls,
   releaseVehicleControls: eventName => state.threeEngine?.releaseControls(eventName),
-  handleThreeKeyAction: code => state.threeEngine?.handleKeyAction(code)
+  handleThreeKeyAction: code => state.threeEngine?.handleKeyAction(code),
+  handleThreeEscape: () => Boolean(state.threeEngine?.handleEscape?.())
 });
 
 function updatePatrol(delta) {
@@ -247,16 +252,22 @@ function render(time) {
   const delta = Math.min((time - state.previousFrame) / 1000 || 0, .05);
   state.previousFrame = time;
   if (state.activeEngine === "three" && state.threeEngine) {
-    const intent = input.readThreeControlIntent();
+    const intent = uiPanels.isAnyOverlayOpen()
+      ? { throttle: 0, steer: 0, dive: 0, roll: 0, brake: 0, boost: 0, sprint: false, lookX: 0, lookY: 0, overlayOpen: true }
+      : input.readThreeControlIntent();
     state.threeEngine.update(delta, time, intent);
     const diag = state.threeEngine.getDiagnostics();
     if (Array.isArray(diag.position)) {
       state.camera.position = [...diag.position];
     }
+    if (typeof diag.yaw === "number") state.camera.yaw = diag.yaw;
+    if (typeof diag.pitch === "number") state.camera.pitch = diag.pitch;
     const prompt = dom.shell.classList.contains("is-playing") && !uiPanels.isAnyOverlayOpen()
       ? state.threeEngine.getNearbyPrompt()
       : null;
     uiPanels.setInteractionPrompt(prompt);
+    audioBridge.update(delta);
+    moduleRegistry.tick(delta, getModuleContext());
     input.updateResumeLook();
     input.syncTouchControls();
     uiPanels.updateCoordinates();
@@ -295,6 +306,27 @@ window.__MULYON_STAGE2A__ = Object.freeze({
     webgl1Hidden: Boolean(dom.canvas.hidden),
     threeHidden: state.threeCanvas ? Boolean(state.threeCanvas.hidden) : true
   })
+});
+
+window.__MULYON_STAGE2B__ = Object.freeze({
+  getActiveEngine: () => state.activeEngine,
+  getPreferredBrooklynEngine: () => state.preferredBrooklynEngine,
+  switchBrooklynEngine: (engine, options) => worldTravel.switchBrooklynEngine(engine, options),
+  getCurrentWorldPath: () => state.currentWorldPath,
+  getMemoryInfo: () => window.__MULYON_STAGE2A__.getMemoryInfo(),
+  getGlError: () => window.__MULYON_STAGE2A__.getGlError(),
+  getSceneStats: () => window.__MULYON_STAGE2A__.getSceneStats(),
+  triggerPortal: portalId => window.__MULYON_STAGE2A__.triggerPortal(portalId),
+  triggerPrompt: () => {
+    const p = state.threeEngine?.getNearbyPrompt?.();
+    if (!p) return null;
+    p.onTrigger?.();
+    return p.id;
+  },
+  setReducedMotion: flag => state.threeEngine?.setReducedMotion?.(flag) ?? Boolean(flag),
+  travelTo: path => worldTravel.transitionThroughPortal({ id: "menu-travel", label: path, targetWorld: path }),
+  getKeysSize: () => state.keys.size,
+  getWorldVisible: () => window.__MULYON_STAGE2A__.getWorldVisible()
 });
 
 uiPanels.bindEvents();
