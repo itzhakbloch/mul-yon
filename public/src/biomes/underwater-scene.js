@@ -417,6 +417,12 @@ export function validateUnderwaterWorld(world) {
     }
   }
 
+  if (Array.isArray(world.safePockets)) {
+    for (const pocket of world.safePockets) {
+      if (!seen.has(pocket)) errors.push(`world.safePockets: unknown id "${pocket}"`);
+    }
+  }
+
   scanForbidden(world, "world", errors);
   return { ok: errors.length === 0, errors };
 }

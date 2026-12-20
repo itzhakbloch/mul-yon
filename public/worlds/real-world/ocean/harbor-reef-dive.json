@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "id": "harbor-reef-dive",
+  "worldId": "real-world:ocean:harbor-reef-dive",
+  "name": "Harbor Reef Dive",
+  "description": "A sunlit coastal harbor reef off the Greenpoint pier: kelp beds, two grounded wrecks, reef fish schools, and a submarine dock with a surface return ladder.",
+  "realm": "real-world",
+  "environment": "ocean",
+  "biome": "coastal-harbor-reef",
+  "safeZone": true,
+  "safePockets": ["harbor-dive-dock", "harbor-dive-shack"],
+  "dimensions": { "width": 260, "depth": 260, "maxDepth": 42 },
+  "spawn": { "position": [0, -8, 0], "yaw": 0 },
+  "seafloor": { "seed": 198442, "baseDepth": 32, "amplitude": 6, "resolution": 48 },
+  "lighting": { "surfaceTint": [86, 196, 204], "caustics": true },
+  "submarineDock": {
+    "id": "harbor-dive-dock",
+    "position": [0, -2, 40],
+    "radius": 5,
+    "surfacePortal": { "targetWorldId": "greenpoint-1984" }
+  },
+  "portals": [
+    {
+      "id": "harbor-surface-return",
+      "label": "Greenpoint Pier ladder",
+      "position": [0, -3, 95],
+      "targetWorldId": "greenpoint-1984",
+      "realmGate": true
+    }
+  ],
+  "wrecks": [
+    { "id": "harbor-tugboat", "seed": 1101, "style": "wooden-hull", "position": [-70, -40], "heading": 0.6, "clearance": 8 },
+    { "id": "harbor-freighter", "seed": 2202, "style": "steel-freighter", "position": [62, -58], "heading": 2.1, "clearance": 8 }
+  ],
+  "flora": { "seed": 5501, "count": 90, "kinds": ["kelp", "coral-fan", "coral-brain", "sea-grass"], "minSpacing": 3 },
+  "fishSchools": [
+    { "id": "harbor-sardine-school", "species": "reef-silver", "count": 28, "seed": 31, "position": [-30, -10, 20] },
+    { "id": "harbor-parrot-school", "species": "reef-parrot", "count": 14, "seed": 32, "position": [35, -12, -25] },
+    { "id": "harbor-grouper-pair", "species": "reef-grouper", "count": 6, "seed": 33, "position": [10, -16, -50] }
+  ],
+  "vents": [
+    { "id": "harbor-vent-1", "position": [20, -80], "rate": 5, "riseHeight": 6 }
+  ],
+  "structures": [
+    { "id": "harbor-dive-shack", "kind": "dive-dock", "label": "Pier dive shack", "position": [45, -24, 30], "radius": 4 }
+  ],
+  "pressureZones": [
+    { "id": "harbor-shelf-pressure", "minDepth": 20, "maxDepth": 42, "warning": "Depth rising · watch the hull gauge" }
+  ]
+}

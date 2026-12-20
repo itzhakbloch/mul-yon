@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "id": "abyssal-trench",
+  "worldId": "fiction:deep-sea:abyssal-trench",
+  "name": "Abyssal Trench",
+  "description": "A bioluminescent hadal trench with hydrothermal vents, a sunken research dome, deep-sea schools, and pressure warning zones.",
+  "realm": "fiction",
+  "environment": "ocean",
+  "biome": "bioluminescent-hadal-trench",
+  "safeZone": false,
+  "safePockets": ["abyssal-dive-dock", "abyssal-research-dome"],
+  "dimensions": { "width": 220, "depth": 220, "maxDepth": 140 },
+  "spawn": { "position": [0, -60, 0], "yaw": 0 },
+  "seafloor": { "seed": 771903, "baseDepth": 120, "amplitude": 12, "resolution": 56 },
+  "lighting": { "surfaceTint": [24, 78, 96], "caustics": false },
+  "submarineDock": {
+    "id": "abyssal-dive-dock",
+    "position": [0, -8, 30],
+    "radius": 5,
+    "surfacePortal": { "targetWorldId": "fiction-gate" }
+  },
+  "portals": [
+    {
+      "id": "trench-gate-return",
+      "label": "Trench gate arch",
+      "position": [0, -9, 80],
+      "targetWorldId": "fiction-gate",
+      "realmGate": true
+    }
+  ],
+  "wrecks": [
+    { "id": "abyssal-survey-wreck", "seed": 3303, "style": "steel-freighter", "position": [-55, -35], "heading": 1.2, "clearance": 8 }
+  ],
+  "flora": { "seed": 8802, "count": 70, "kinds": ["glow-weed", "vent-tube", "coral-fan"], "minSpacing": 3 },
+  "fishSchools": [
+    { "id": "trench-lantern-school", "species": "deep-lantern", "count": 32, "seed": 41, "position": [0, -70, 0] },
+    { "id": "trench-vampire-school", "species": "deep-vampire", "count": 8, "seed": 42, "position": [-40, -50, -10] },
+    { "id": "trench-shrimp-cloud", "species": "vent-shrimp", "count": 18, "seed": 43, "position": [20, -90, 20] }
+  ],
+  "vents": [
+    { "id": "trench-vent-alpha", "position": [-20, -60], "rate": 12, "riseHeight": 16 },
+    { "id": "trench-vent-beta", "position": [15, -70], "rate": 9, "riseHeight": 12 },
+    { "id": "trench-vent-gamma", "position": [50, -10], "rate": 7, "riseHeight": 10 }
+  ],
+  "structures": [
+    { "id": "abyssal-research-dome", "kind": "research-dome", "label": "Sunken research dome", "position": [40, -40, 25], "radius": 6 }
+  ],
+  "pressureZones": [
+    { "id": "trench-rim-pressure", "minDepth": 40, "maxDepth": 90, "warning": "Pressure climbing · hull gauge amber" },
+    { "id": "trench-floor-pressure", "minDepth": 90, "maxDepth": 140, "warning": "Hadal pressure · return to the dome" }
+  ]
+}
