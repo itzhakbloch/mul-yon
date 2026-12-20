@@ -414,6 +414,27 @@
         <p class="education-progress" id="education-progress"></p>
         <p class="education-status" id="education-status" role="status"></p>
       </section>
+      <section class="moderation-panel" id="moderation-panel" role="dialog" aria-modal="true" aria-labelledby="moderation-title" hidden>
+        <header class="moderation-header">
+          <div>
+            <span class="eyebrow">SAFETY &amp; APPEALS · ISOLATED PREVIEW</span>
+            <h2 id="moderation-title">Safety &amp; appeals</h2>
+          </div>
+          <button class="moderation-close" id="moderation-close" type="button" aria-label="Close safety and appeals">×</button>
+        </header>
+        <p class="moderation-notice" id="moderation-notice" role="note">Local transparency preview — no server or account data</p>
+        <p class="moderation-enforcement" id="moderation-enforcement"></p>
+        <p class="moderation-expiry" id="moderation-expiry"></p>
+        <p class="moderation-evidence" id="moderation-evidence"></p>
+        <p class="moderation-appeal" id="moderation-appeal"></p>
+        <div class="moderation-actions">
+          <button id="moderation-appeal-submit" type="button">Submit sample appeal</button>
+          <button id="moderation-appeal-uphold" type="button">Uphold appeal</button>
+          <button id="moderation-appeal-overturn" type="button">Overturn appeal</button>
+          <button id="moderation-expire" type="button">Run expiry pass</button>
+        </div>
+        <p class="moderation-status" id="moderation-status" role="status" aria-live="polite"></p>
+      </section>
       <div class="world-labels" id="world-labels" aria-hidden="true"></div>
       <div class="interaction-message" id="interaction-message" role="status" aria-live="polite"></div>
       <div class="crosshair" aria-hidden="true"></div>

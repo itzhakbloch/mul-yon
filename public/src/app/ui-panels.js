@@ -153,6 +153,14 @@ export function createInitialMenuRegistry() {
       order: 83
     },
     {
+      id: "moderation-safety",
+      group: "world",
+      label: "Safety & appeals",
+      description: "Inspect a local transparency preview of timed moderation.",
+      actionId: "open-moderation-panel",
+      order: 84
+    },
+    {
       id: "theater-screening",
       group: "world",
       label: "Screening room",
@@ -463,6 +471,9 @@ export function createUIPanels({
     } else if (item.actionId === "open-education-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openEducationPanel?.();
+    } else if (item.actionId === "open-moderation-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openModerationPanel?.();
     } else if (item.actionId === "open-theater-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openTheaterPanel?.();

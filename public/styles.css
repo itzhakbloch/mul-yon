@@ -467,6 +467,27 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
   .education-panel * { transition: none !important; animation: none !important; }
 }
 
+/* ---- Safety & appeals (#moderation-panel) ---- */
+.moderation-panel { position: absolute; z-index: 8; top: 50%; left: 50%; width: min(560px, 92vw); max-height: 88vh; overflow-y: auto; padding: 18px; transform: translate(-50%, -50%); border: 1px solid #6a3a4a; border-radius: 10px; background: #1a0f14f7; color: #ffe4ec; box-shadow: 0 24px 90px #000d; font-family: "DM Sans", "Segoe UI", sans-serif; }
+.moderation-panel[hidden] { display: none; }
+.moderation-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.moderation-header h2 { margin: 4px 0 12px; font-size: clamp(22px, 4vw, 28px); }
+.moderation-close { border: 1px solid #6a3a4a; border-radius: 6px; background: #2a161d; color: #ffe4ec; font-size: 20px; line-height: 1; padding: 4px 10px; cursor: pointer; }
+.moderation-notice { margin: 0 0 10px; padding: 6px 10px; border: 1px dashed #6a3a4a; border-radius: 6px; font-size: 12px; color: #f0b8c8; }
+.moderation-enforcement, .moderation-expiry, .moderation-evidence, .moderation-appeal { margin: 0 0 8px; font-size: 13px; line-height: 1.5; }
+.moderation-evidence, .moderation-appeal { color: #e8c4ce; }
+.moderation-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.moderation-actions button { padding: 5px 9px; border: 1px solid #6a3a4a; border-radius: 6px; background: #2a161d; color: #ffe4ec; font-size: 12px; cursor: pointer; }
+.moderation-actions button:disabled { opacity: .45; cursor: not-allowed; }
+.moderation-status { margin: 0; min-height: 1.2em; font-size: 11px; color: #d8a8b6; }
+.moderation-panel :focus-visible { outline: 2px solid #f0b8c8; outline-offset: 2px; }
+@media (max-width: 620px) {
+  .moderation-panel { top: 66px; right: 12px; bottom: 48px; left: 12px; width: auto; max-height: none; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moderation-panel * { transition: none !important; animation: none !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
