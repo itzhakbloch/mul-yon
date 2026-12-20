@@ -1,6 +1,6 @@
 # Repository Cleanup Audit (Report Only)
 
-> **Policy:** No files were deleted during this audit. All items below are factual findings and recommendations for owner decision.
+> **Policy:** Audit findings and owner-approved cleanup actions. The unwired frozen physics lab (34 files) was removed on branch `chore/stage1-realism-pivot-and-credit` and remains permanently recoverable at Git tag `backup/pre-threejs-cleanup` (`85cab62`).
 
 ---
 
@@ -58,9 +58,9 @@ The 4 superseded root reports were archived to `docs/archive/` (preserving Git r
 | File | Bytes | References | Recommendation |
 | --- | ---: | --- | --- |
 | `public/texture-preview.html` | 6,688 | `README.md:42` | **Keep** — useful standalone visual QA page for `public/src/procedural-textures.js` with zero runtime overhead. |
-| `public/physics-lab.html` | 35,322 | `docs/physics-lab/PHYSICS_LAB_REPORT.md` (Lane 2 frozen lab) | **Keep** — part of the frozen physics lab visual testbench. |
-| `tools/physics3d-viewer.html` | 26,628 | `ARCHITECTURE.md:116`, `AGENTS.md:125` (Lane 2 frozen lab) | **Keep** — part of the frozen physics lab tooling. |
-| `bench/physics3d-bench.mjs` | 5,006 | `ARCHITECTURE.md:116`, `AGENTS.md:125` (Lane 2 frozen lab) | **Keep** — benchmark companion for the frozen physics kernel. |
+| `public/physics-lab.html` | 35,322 | Formerly Lane 2 frozen lab | **Removed** — unwired frozen physics lab removed; recoverable at tag `backup/pre-threejs-cleanup` (`85cab62`). |
+| `tools/physics3d-viewer.html` | 26,628 | Formerly Lane 2 frozen lab | **Removed** — unwired frozen physics lab removed; recoverable at tag `backup/pre-threejs-cleanup` (`85cab62`). |
+| `bench/physics3d-bench.mjs` | 5,006 | Formerly Lane 2 frozen lab | **Removed** — unwired frozen physics lab removed; recoverable at tag `backup/pre-threejs-cleanup` (`85cab62`). |
 | `tools/validate-game.mjs` | 11,290 | `README.md`, `docs/STANDALONE_GAMES_GUIDE.md`, `tests/validate-game.test.mjs`, `tests/arcade-games-pack-hygiene.test.mjs` | **Keep** — active CI/authoring validator. |
 
-**Bottom line:** Repository code and tests are clean, acyclic, and free of stray `events` pillar runtime code. The 4 superseded root markdown reports (`PROMPTS.md`, `OVERNIGHT_REPORT.md`, `DETOX_HANDOFF.md`, `AUDIT_660_669.md`) are archived under `docs/archive/`. Only §1 (deferred 49-file duplicated validation guards — NOT swept) and `OVERNIGHT_670_679_REPORT.md` / the `public/src/pillars/QUEUE.md` Governance hold remain for future owner review.
+**Bottom line:** Repository code and tests are clean, acyclic, and free of stray `events` pillar runtime code. The 4 superseded root markdown reports (`PROMPTS.md`, `OVERNIGHT_REPORT.md`, `DETOX_HANDOFF.md`, `AUDIT_660_669.md`) are archived under `docs/archive/`, and the 34-file unwired frozen physics lab (`public/src/experimental/physics/`, `public/src/core/physics-adapter.js`, `public/physics-lab.html`, `tools/physics3d-viewer.html`, `bench/physics3d-bench.mjs`, `docs/physics-lab/`, `tests/physics-*.test.mjs`) is removed with recovery tag `backup/pre-threejs-cleanup` at `85cab62`. Only §1 (deferred 49-file duplicated validation guards — NOT swept) and `OVERNIGHT_670_679_REPORT.md` / the frozen pillar hold remain open for future owner review.

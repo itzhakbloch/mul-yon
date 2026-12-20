@@ -14,8 +14,8 @@
 | `public/src/world-renderer.js` + `public/src/renderer/*.js` | Thin WebGL 1 facade delegating across 7 renderer modules (`shaders`, `gl-utils`, `geometry-builders`, `interior-builder`, `dynamic-actors`, `lighting-pass`, `world-scene-builder`). | Re-exports pure surface/anatomy/label contracts; imports `patrol.js` and pure layout helpers. |
 | `public/src/*.js` (pure domain modules) | Zero-DOM/zero-WebGL simulation, validation, companion, media localization, identity, avatar, storefront, arcade, zone, input, and world-registry modules. | Pure ES modules tested via `node --test`. |
 | `public/src/camera/`, `vehicles/`, `biomes/`, `expansion-meshes/`, `expansion-systems/`, `expansion-registry.js` | Pure simulation, CPU mesh builders, GLSL ES 1.00 shader strings, and feature-flagged descriptors for the 11-world ocean/space expansion atlas. | Zero DOM/WebGL; not yet wired into `world-renderer.js`. |
-| `public/src/core/physics-adapter.js` + `public/src/experimental/physics/` | Frozen zero-dependency 2D/3D physics lab kernel wrapped by an opt-in adapter. | Frozen/inert; not wired into Brooklyn gameplay. |
-| `public/src/pillars/{education,home-editor,moderation,spatial-audio}/` | Self-contained pillar plugins (`pillar.json`, isolated state, `init`/`update`/`dispose`, unit tests). `events` pillar removed/excluded. | Never import sibling pillars; mounted read-only via `app/*` adapters. |
+| `public/src/three/`, `public/vendor/`, `public/assets/` *(Stage 2 target)* | Side-by-side realistic 3D engine: locally vendored `Three.js` (PBR/glTF/shaders), `cannon-es` (pure-JS physics), and `CC0` glTF 2.0 / PBR assets with `PROVENANCE.json`. | Zero external CDNs, zero bundler, subpath-safe relative paths; not populated until Stage 2. Frozen physics lab removed (recoverable at tag `backup/pre-threejs-cleanup`). |
+| `public/src/pillars/{education,home-editor,moderation,spatial-audio}/` | Self-contained pillar plugins (`pillar.json`, isolated state, `init`/`update`/`dispose`, unit tests). `education`, `home-editor`, and `moderation` are **FROZEN (maintenance/bugfix-only)**; `events` pillar removed/excluded. | Never import sibling pillars; mounted read-only via `app/*` adapters. |
 | `public/worlds/{era,real-world,fiction}/`, `public/companions/`, `public/media/` | Fractal world registry (`registry.json` + 3 realm manifests, 13 worlds), starter companion personas, rights-cleared media fixtures. | Relative paths only; strict `realmType` separation. |
 | `tools/build-repo-map.mjs` | Deterministic zero-dep CLI generating `docs/REPO_MAP.md` (`--check` freshness gate). | Node built-ins only; LF-only, sorted POSIX paths. |
 | `tests/*.test.mjs` | Node built-in test suite covering pure modules, hygiene, splits, physics lab, expansions, pillars, and tools. | Must clean up any `%TEMP%` dirs via `t.after`/`finally`. |
@@ -45,7 +45,7 @@
   - `storefront.js` + `storefront-shipping.js`: phygital catalog + shipping quotes bridged into inert `purchase` proposals via `companion-proposals.js`.
 - **Pillar Plugin Contract (`public/src/pillars/<domain>/`):**
   - Self-contained plugin folder with `pillar.json`, isolated state, unit tests, and `init` / `update` / `dispose`. Never imports a sibling pillar; shared primitives belong in `public/src/core/`.
-  - All 4 merged pillars (`education`, `home-editor`, `moderation`, `spatial-audio`) have thin browser-shell adapters under `public/src/app/`. Governance hold on new pillars stays active in `public/src/pillars/QUEUE.md`.
+  - All 4 merged pillars (`education`, `home-editor`, `moderation`, `spatial-audio`) have thin browser-shell adapters under `public/src/app/`. **`education`, `home-editor`, and `moderation` are FROZEN (maintenance/bugfix-only)**, and the hold on new pillars/speculative schemas stays active until live 3D visual upgrades pass human browser verification.
 
 ## 3. Historical Milestones
 
@@ -54,9 +54,9 @@ Completed milestones (`Phases 1–679`, modular splits, expansions atlas integra
 ## 4. Immediate Next Tasks
 
 1. **Baseline on `master`:** Phases `650–679` and the standalone arcade pack (`Court Rally`, `Signal Bastion`, `Harbor Tiles`, `play.html`, `tools/validate-game.mjs`) are merged and verified. Main-app queues live in [`QUEUE.md`](./QUEUE.md); pillar governance lives in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
-2. **Next Major Phase — Ocean/Space WebGL Vertical Slices:** Execute [`docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md`](./docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md) for `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit` first, keeping the remaining 9 worlds gated until CDP `glError === 0` passes.
-3. **Cleanup Audit Decisions:** The 4 superseded root reports (`PROMPTS.md`, `OVERNIGHT_REPORT.md`, `DETOX_HANDOFF.md`, `AUDIT_660_669.md`) are archived under `docs/archive/`; see [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) for the deferred pure-validation helper deduplication note and pending `OVERNIGHT_670_679_REPORT.md` / Governance hold review.
-4. **Deferred Tracks:** Phase 649 (`public/src/local-vault.js`) remains deferred to future security work. The physics lab kernel (`public/src/experimental/physics/`) remains inert/opt-in behind `public/src/core/physics-adapter.js`. Future arcade additions remain strictly non-gambling, rights-cleared originals.
+2. **Next Major Phase — Realistic 3D Migration (Stage 2A):** Execute [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) — vendor `Three.js` + `cannon-es` locally under `public/vendor/` and build realistic side-by-side vertical slices for `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit` first, keeping the remaining 9 worlds gated until CDP `glError === 0` and human browser review pass. Then upgrade Brooklyn (Stage 2B).
+3. **Cleanup Audit Decisions:** The 4 superseded root reports (`PROMPTS.md`, `OVERNIGHT_REPORT.md`, `DETOX_HANDOFF.md`, `AUDIT_660_669.md`) are archived under `docs/archive/`, and the unwired frozen physics lab (34 files) is removed (recoverable at Git tag `backup/pre-threejs-cleanup` pointing to `85cab62`). See [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) for the deferred pure-validation helper deduplication note and pending `OVERNIGHT_670_679_REPORT.md` review.
+4. **Deferred / Frozen Tracks:** Speculative schemas and the `education`, `home-editor`, and `moderation` pillars are **FROZEN (maintenance-only)**. Phase 649 (`public/src/local-vault.js`) remains deferred to future security work. Future arcade additions remain strictly non-gambling, rights-cleared originals.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 
@@ -101,10 +101,11 @@ Reserved for Heavy/Architect-tier sessions; Fast/Free tiers must not start them.
 
 ### Track B Integration Notes & Seams (Active)
 
-1. **`realmType` gating & `worldId` alignment:** `atlantic-ave.json` and `greenpoint.json` store `"id": "brooklyn-1984"` / `"greenpoint-1984"` without an embedded `realmType` field (`"realmType": "era"` lives in `public/worlds/era/1980s/manifest.json`), while `sample-fixtures.js` uses `worldRef: "real-world:us:nyc:brooklyn:atlantic-ave"`. Track B wiring must resolve canonical `worldId` + `realmType` and block real-world tile providers/storefronts outside `real-world` realms.
-2. **Coordinate-space & north-axis seams:** Street mode uses street coords while `mode === "interior"` swaps to room-local coords (`interaction-anchors.js` keeps them separate). `map-provider.js` uses `+northMeters` while WebGL street north faces `-Z`.
-3. **Relative media & rights-manifest paths:** Resolve media manifests and tracks relative to `document.baseURI` (never root-absolute `/media/...`).
-4. **Duplicated pure-validation helpers:** Many standalone pure modules duplicate small guards (`isPlainObject`, `isBoundedText`, `checkKeys`, `ID_PATTERN`, `LOCALE_PATTERN`, `CONTROL_CHARS`). See [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) for exact counts before consolidating into `public/src/core/` during a Heavy refactor.
+1. **3-way Brooklyn `worldId` mismatch:** `atlantic-ave.json` stores `"id": "brooklyn-1984"` (no embedded `realmType` field), `public/worlds/era/1980s/manifest.json` registers it as `"era:1980s:nyc:brooklyn:atlantic-ave"` (`"realmType": "era"`), while `sample-fixtures.js` uses `worldRef: "real-world:us:nyc:brooklyn:atlantic-ave"`. Stage 2 must resolve a single canonical `worldId` + `realmType` and block real-world tile providers/storefronts outside `real-world` realms.
+2. **Coordinate-space & north-axis mismatch:** `map-provider.js` uses `+northMeters` while the WebGL street renderer faces north along `-Z`. Street mode uses street coords while `mode === "interior"` swaps to room-local coords (`interaction-anchors.js` keeps them separate).
+3. **Portal schema mismatch:** Ocean/space expansion worlds use `targetWorldId` + 3D `[x, y, z]` coords + `realmGate: true`, whereas Brooklyn worlds use `targetWorld` (relative path) + 2D `[x, z]` coords (+ `targetRealmType` when cross-realm). Stage 2 must normalize both schemas before opening cross-realm portals.
+4. **Relative media & rights-manifest paths:** Resolve media manifests and tracks relative to `document.baseURI` (never root-absolute `/media/...`).
+5. **Duplicated pure-validation helpers:** Many standalone pure modules duplicate small guards (`isPlainObject`, `isBoundedText`, `checkKeys`, `ID_PATTERN`, `LOCALE_PATTERN`, `CONTROL_CHARS`). See [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) for exact counts before consolidating into `public/src/core/` during a Heavy refactor.
 
 ## 8. Parallel Lane File-Ownership Contracts
 
@@ -113,7 +114,7 @@ To prevent merge collisions across simultaneous agents, every branch/worktree ow
 | Lane | Branch | Allowed Paths | Forbidden Paths |
 | --- | --- | --- | --- |
 | **Lane 1 — Expansions** | `feat/expansions-cam-sub-space` (merged) | Expansion camera/vehicle/ocean/space modules, `public/worlds/{fiction,real-world}/**`, expansion tests | Shared Integration Lead hotspots while parallel; `prop-inspector.js`, `inspect-rotation.js` |
-| **Lane 2 — Physics Bridge** | `feat/physics-bridge` (merged) | `public/src/experimental/physics/**`, `public/src/core/physics-adapter.js`, `tests/physics-*.test.mjs`, `bench/**`, `tools/physics3d-viewer.html`, `docs/physics-lab/**` | `app.js`, `world-renderer.js`, `index.html`, `styles.css`, pillars, arcade |
+| **Lane 2 — 3D Realism Engine** | Stage 2 branch *(replaces retired physics lab at `backup/pre-threejs-cleanup`)* | `public/src/three/**`, `public/vendor/**`, `public/assets/**` (side-by-side until Brooklyn migrates) | Unreviewed edits to Brooklyn `world-renderer.js`, frozen pillars, arcade |
 | **Lane 3 — Pillar Modules** | `pillar/<domain>` (`education`/`home-editor`/`moderation`/`spatial-audio` merged; `events` removed) | `public/src/pillars/<domain>/**`, `tests/pillar-<domain>.test.mjs` | Sibling pillars, `public/src/pillars/QUEUE.md`, `app.js`, `world-renderer.js`, root docs |
 | **Lane 4 — Arcade Maze** | `feat/arcade-maze` (merged) | `public/src/arcade-maze.js`, `public/src/arcade-maze-session.js`, `public/games/neon-alley.*`, `tests/arcade-*.test.mjs` | `app.js`, `world-renderer.js`, `index.html`, `styles.css`, pillars, physics |
 | **Integration Lead** | `master` | All shared hotspots above + final wiring into `module-registry.js` / `world-validator.js` / `app.js` / `world-renderer.js` | Unreviewed direct edits inside active sibling worktrees |

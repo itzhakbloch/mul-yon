@@ -1431,3 +1431,9 @@ The Rolling 10-Phase Backlog **670–679** (`overnight/670-679`) and the 3-game 
 - `public/worlds/era/1980s/nyc/brooklyn/greenpoint.json`
 - `public/src/spatial-descriptions.js`
 - `tests/spatial-descriptions.test.mjs`
+
+## 6. Stage 1 Realism Pivot, Fair Credit & Frozen Physics-Lab Cleanup (2026-12-20)
+
+- **Free-first vision, credit & legal drafts (`db18042`):** Added `CONTRIBUTORS.md` (founder credit + welcoming chosen-name/handle attribution policy for external worlds, games, assets, and code PRs), aligned `README.md`, `COMMERCIAL.md`, `CLA.md` (attribution-preserving §3, transparent AI-workflow symmetry in §4, `"AS IS"` clarity, counsel-review disclaimer), `CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, and `THIRD_PARTY_LICENSES.md` (approved permissive Stage 2 slots; zero runtime binaries bundled yet). `LICENSE` untouched; zero PII added.
+- **Frozen physics-lab removal (`171a485`):** Removed all 34 unwired frozen physics-lab files (`public/src/experimental/physics/`, `public/src/core/physics-adapter.js`, `public/physics-lab.html`, `tools/physics3d-viewer.html`, `bench/physics3d-bench.mjs`, `docs/physics-lab/`, `tests/physics-*.test.mjs`) after verifying zero runtime imports. Permanently recoverable at Git tag `backup/pre-threejs-cleanup` (`85cab62`). `public/src/core/.gitkeep` and all 3 UI pillars (`education`, `home-editor`, `moderation`) kept intact.
+- **Permissive-stack policy & migration blueprint (`50e23d6`):** Updated `AGENTS.md` and `ARCHITECTURE.md` to permit locally vendored `Three.js` + `cannon-es` + `CC0` glTF 2.0 assets (zero CDNs/bundler/copyleft), strictly froze speculative schemas and the `education`/`home-editor`/`moderation` pillars (bugfix-only), documented the 3 Stage 2 integration seams, wrote `docs/THREE_JS_MIGRATION_PLAN.md` (superseding `docs/NEXT_PHASE_OCEAN_SPACE_PLAN.md`), and updated `docs/CLEANUP_AUDIT.md`.
