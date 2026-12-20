@@ -11,7 +11,7 @@ Summary: 152 source/tool scripts, 90 test files, 47 web/data assets, 27 markdown
 
 - `server-content-types.js` (22 lines) — Static file content types served by server.js
   - usedBy: 1
-- `server.js` (243 lines)
+- `server.js` (260 lines)
 
 ### `public/games`
 
@@ -234,7 +234,7 @@ Summary: 152 source/tool scripts, 90 test files, 47 web/data assets, 27 markdown
   - exports: COMMERCE_ADAPTER_VERSION, COMMERCE_PROVIDER_DEFAULT, createCommerceAdapter, createDemoCommerceAdapter, getCommerceAdapterContract | imports: ./shops-catalog.js | usedBy: 1
 - `public/src/hub/games-index.js` (282 lines)
   - exports: GAMES_INDEX_VERSION, GAME_LAUNCH_MODES, GAME_STATUSES, createEmptyScoreBoard, filterGames, getGameById, getHighScores, listGames, normalizeNicknameTag, parseScoreBoard, recordHighScore, serializeScoreBoard, validateGameEntry, validateGamesIndex, validateScoreEntry | imports: ./hub-router.js | usedBy: 5
-- `public/src/hub/hub-i18n.js` (91 lines)
+- `public/src/hub/hub-i18n.js` (92 lines)
   - exports: HUB_DEFAULT_LOCALE, HUB_I18N_VERSION, HUB_LOCALES, getHubLocaleDirection, getHubStrings, isHubLocale, listHubI18nKeys, normalizeHubLocale, t | usedBy: 3
 - `public/src/hub/hub-registry.js` (187 lines)
   - exports: HUB_MODULE_IDS, HUB_MODULE_STATUSES, HUB_REGISTRY_VERSION, getDefaultHubModuleId, getHubModule, getHubRegistryVersion, listHubModules, validateHubModule, validateHubRegistry | usedBy: 3
@@ -251,7 +251,7 @@ Summary: 152 source/tool scripts, 90 test files, 47 web/data assets, 27 markdown
 
 - `public/src/hub-ui/grid-viper-host.js` (457 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
-- `public/src/hub-ui/main.js` (413 lines)
+- `public/src/hub-ui/main.js` (449 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
 - `public/src/hub-ui/starfield-3d.js` (197 lines) — Dual-layer crisp pinpoint starfield renderer (no blurry blobs, no external assets)
   - exports: mountDualStarfield | usedBy: 2
@@ -390,8 +390,8 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/signal-bastion.css` (154 lines)
 - `public/games/signal-bastion.html` (97 lines)
 - `public/index.html` (460 lines)
-- `public/launcher.css` (1067 lines)
-- `public/launcher.html` (155 lines)
+- `public/launcher.css` (1178 lines)
+- `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
 - `public/media/rights/theater-corner-rights.json` (25 lines)
 - `public/media/tracks/corner-lights-original-en-us.json` (71 lines)
@@ -477,7 +477,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/hub-media.test.mjs` (43 lines)
 - `tests/hub-pillars-integration.test.mjs` (104 lines)
 - `tests/hub-shops.test.mjs` (138 lines)
-- `tests/hub-ui-static.test.mjs` (192 lines)
+- `tests/hub-ui-static.test.mjs` (197 lines)
 - `tests/iris-verifier.test.mjs` (200 lines)
 - `tests/map-provider.test.mjs` (291 lines)
 - `tests/media-localization.test.mjs` (1323 lines)
