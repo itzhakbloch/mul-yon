@@ -1,0 +1,202 @@
+// Brooklyn proximity prompts, key actions, escape handling, and portal
+// triggering. Kept out of the scene orchestrator so each concern stays small.
+// Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
+
+import { findNearbyTalkTarget, getNpcGreeting } from "../npc-greetings.js";
+
+export function createBrooklynInteractions({
+  physics,
+  data,
+  actions = {},
+  storefrontSigns = [],
+  storefrontStates = {},
+  patrolPeople = [],
+  normalizedPortals = [],
+  runtime,
+  getClockPhase,
+  syncSharedWorldState = () => {}
+}) {
+  function getNearbyPrompt() {
+    const inspectState = physics.getInspectState();
+    if (inspectState.active) {
+      const prop = physics.getInspectableProps().find(p => p.propId === inspectState.propId);
+      return {
+        id: "return-prop",
+        label: `PUT BACK ${(prop?.label || "PROP").toUpperCase()}`,
+        keyHint: "E",
+        onTrigger: () => {
+          physics.endInspectProp();
+          actions.showInteractionMessage?.(prop ? `${prop.label} returned to its home anchor.` : "Prop returned.");
+          syncSharedWorldState();
+        }
+      };
+    }
+
+    if (physics.getDrivingState().active) {
+      return {
+        id: "exit-car",
+        label: "STEP OUT OF THE CAR",
+        keyHint: "E",
+        onTrigger: () => {
+          const res = physics.exitCar();
+          if (res?.ok) actions.showInteractionMessage?.("You step back onto the street.");
+          else if (res?.reason) actions.showInteractionMessage?.(res.reason);
+          syncSharedWorldState();
+        }
+      };
+    }
+
+    if (physics.getMode() !== "exterior") {
+      const activeHome = physics.getActiveHome();
+      if (activeHome?.mediaFixture) {
+        return {
+          id: `theater-${activeHome.id}`,
+          label: "WATCH THE BIJOU SCREENING",
+          keyHint: "E",
+          onTrigger: () => actions.openTheaterPanel?.()
+        };
+      }
+      const cabinet = actions.getNearbyArcadeCabinet?.();
+      if (cabinet) {
+        return {
+          id: `arcade-${cabinet.cabinetId}`,
+          label: `PLAY ${cabinet.name.toUpperCase()} · ${cabinet.tokenCost} TOKEN`,
+          keyHint: "E",
+          onTrigger: () => actions.openArcadeCabinet?.(cabinet.cabinetId)
+        };
+      }
+      return null;
+    }
+
+    const pos = physics.getPlayerPosition();
+    const heroCar = physics.getHeroCar();
+    if (heroCar && Math.hypot(pos[0] - heroCar.position[0], pos[2] - heroCar.position[2]) <= 3.4) {
+      return {
+        id: "enter-car",
+        label: "SIT IN THE CAR",
+        keyHint: "E",
+        onTrigger: () => {
+          const entered = physics.enterCar();
+          if (entered) {
+            runtime.yaw = entered.yaw;
+            runtime.pitch = 0;
+            actions.showInteractionMessage?.("You slide into the driver's seat. W/Up accelerates, S/Down brakes, A/D steers, E steps out.");
+            syncSharedWorldState();
+          }
+        }
+      };
+    }
+
+    for (const prop of physics.getInspectableProps()) {
+      const d = Math.hypot(pos[0] - prop.home.position.x, pos[2] - prop.home.position.z);
+      if (d <= (prop.inspect.maxDistanceMeters || 2.5)) {
+        return {
+          id: `inspect-${prop.propId}`,
+          label: `INSPECT ${prop.label.toUpperCase()}`,
+          keyHint: "E",
+          onTrigger: () => {
+            const res = physics.beginInspectProp(prop.propId, { x: pos[0], y: pos[1], z: pos[2] });
+            if (res.ok) {
+              actions.recordJournalEntry?.("prop", prop.propId, res.inspection.accessibility.label, res.inspection.accessibility.description);
+              actions.showInteractionMessage?.(`${res.inspection.accessibility.label}: ${res.inspection.accessibility.description}`);
+              syncSharedWorldState();
+            }
+          }
+        };
+      }
+    }
+
+    if (data.newspaper) {
+      const [nx, , nz] = data.newspaper.position;
+      if (Math.hypot(pos[0] - nx, pos[2] - nz) <= 3.2) {
+        return {
+          id: "newsstand-read",
+          label: "READ THE DAILY BULLETIN",
+          keyHint: "E",
+          onTrigger: () => actions.openNewspaper?.()
+        };
+      }
+    }
+
+    for (const sign of storefrontSigns) {
+      if (Math.hypot(pos[0] - sign.position[0], pos[2] - sign.position[2]) <= 2.4) {
+        const status = storefrontStates[sign.storefrontId];
+        return {
+          id: `storefront-hours-${sign.storefrontId}`,
+          label: `${sign.name} · ${(status?.state || "closed").toUpperCase()}`,
+          keyHint: "E",
+          onTrigger: () => actions.openStorefrontCard?.(sign)
+        };
+      }
+    }
+
+    const candidates = patrolPeople.map(p => ({
+      npcId: p.id,
+      kind: "patrol",
+      resting: Boolean(p.resting),
+      position: [p.currentX, p.currentZ]
+    }));
+    const talk = findNearbyTalkTarget(candidates, { x: pos[0], z: pos[2] });
+    if (talk.ok && talk.target) {
+      return {
+        id: `talk-${talk.target.npcId}`,
+        label: "TALK TO A NEIGHBOR",
+        keyHint: "E",
+        onTrigger: () => {
+          const g = getNpcGreeting({
+            npcId: talk.target.npcId,
+            kind: talk.target.kind,
+            resting: talk.target.resting,
+            clockPhase: getClockPhase()
+          });
+          if (g.ok) actions.showInteractionMessage?.(g.greeting.text);
+        }
+      };
+    }
+
+    return null;
+  }
+
+  function handleKeyAction(code) {
+    if (code === "KeyV") {
+      runtime.cameraMode = runtime.cameraMode === "first-person" ? "third-person" : "first-person";
+      actions.showInteractionMessage?.(`Camera: ${runtime.cameraMode}`);
+      return true;
+    }
+    if (code === "KeyL") {
+      runtime.headlightsOn = !runtime.headlightsOn;
+      actions.showInteractionMessage?.(`Headlights: ${runtime.headlightsOn ? "ON" : "OFF"}`);
+      return true;
+    }
+    return false;
+  }
+
+  function handleEscape() {
+    if (physics.getInspectState().active) {
+      const prop = physics.endInspectProp();
+      actions.showInteractionMessage?.(prop ? `${prop.label} returned to its home anchor.` : "Prop returned.");
+      syncSharedWorldState();
+      return true;
+    }
+    if (physics.getDrivingState().active) {
+      const res = physics.exitCar();
+      if (res?.ok) {
+        actions.showInteractionMessage?.("You step back onto the street.");
+      } else if (res?.reason) {
+        actions.showInteractionMessage?.(res.reason);
+      }
+      syncSharedWorldState();
+      return true;
+    }
+    return false;
+  }
+
+  function triggerPortal(portalId) {
+    const portal = normalizedPortals.find(p => p.id === portalId) ?? normalizedPortals[0] ?? null;
+    if (!portal) return false;
+    actions.transitionThroughPortal?.(portal);
+    return true;
+  }
+
+  return { getNearbyPrompt, handleKeyAction, handleEscape, triggerPortal };
+}

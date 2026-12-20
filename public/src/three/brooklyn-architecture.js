@@ -1,0 +1,448 @@
+// Brooklyn building facades: brick masses, cornices, plinths, window bays,
+// storefronts, signs, awnings, brownstone stoops, and reusable interiors.
+// Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
+
+import { resolveStorefrontAvailability } from "../storefront-hours.js";
+import { createAwningStripeTexture, createSignboardTexture } from "./brooklyn-pbr.js";
+import { addInstancedMesh, hash01, rgbToHex } from "./brooklyn-common.js";
+
+/**
+ * Facade depth stack, measured in metres from the building wall plane.
+ * Parallel layers that overlap must stay at least 0.02m apart so the depth
+ * buffer never sees two coplanar faces; decals alone rely on polygonOffset.
+ */
+export const BROOKLYN_FACADE_OFFSETS = Object.freeze({
+  windowGlass: 0.02,
+  windowJamb: 0.08,
+  windowLintel: 0.12,
+  windowSill: 0.14,
+  flowerBox: 0.23,
+  storefrontGlass: 0.045,
+  storefrontFrame: 0.1,
+  shopDoorGlass: 0.05,
+  shopDoorFrame: 0.11,
+  shopDoorHandle: 0.17,
+  plinth: 0.03,
+  beltShadow: 0.05,
+  belt: 0.06,
+  brownstoneTransom: 0.04,
+  brownstoneDoor: 0.05,
+  brownstoneFrame: 0.12
+});
+
+function getDoorZ(building, homes) {
+  const home = homes.find(h => h.buildingId === building.id);
+  if (home) return home.doorCenterZ;
+  return building.position[1] + building.size[2] * 0.24;
+}
+
+export function createWindowMaterials(THREE, windowTexVariants) {
+  // Window materials: three interior variants share crisp sash/mullion maps and
+  // ramp only their glass emissive at dusk/night.
+  return windowTexVariants.map(tex => new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: tex.map,
+    emissive: 0xffb45a,
+    emissiveMap: tex.emissiveMap,
+    emissiveIntensity: 0.1,
+    roughnessMap: tex.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.12,
+    envMapIntensity: 0.65
+  }));
+}
+
+export function buildArchitecture({
+  THREE,
+  parent,
+  disposables,
+  data,
+  homes = [],
+  streetIdentity = {},
+  brickTex,
+  sidewalkTex,
+  edgeShadowTex,
+  windowMaterials,
+  unitBoxGeo,
+  unitPlaneGeo
+}) {
+  const awningTex = createAwningStripeTexture(THREE, disposables, streetIdentity.awningAccent || [151, 59, 43]);
+  const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.88, side: THREE.DoubleSide, envMapIntensity: 0.35 });
+  const storefrontSigns = [];
+  const storefrontStates = {};
+  const storefrontHoursList = Array.isArray(data.storefrontHours?.storefronts) ? data.storefrontHours.storefronts : [];
+  let lastStorefrontUpdate = -Infinity;
+
+  // Shared facade materials. Instanced trim carries per-instance colors so every
+  // building keeps its own stone tone in a single draw call.
+  const facadeTrimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.02, envMapIntensity: 0.3 });
+  const corniceShadowMat = new THREE.MeshStandardMaterial({ color: 0x3b322b, roughness: 0.92 });
+  const corniceCapMat = new THREE.MeshStandardMaterial({ color: 0xb8a889, roughness: 0.8 });
+  const storefrontFrameMat = new THREE.MeshStandardMaterial({ color: 0x241f1a, roughness: 0.6, metalness: 0.1 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: 0x2a1b12, emissive: 0x805122, emissiveIntensity: 0.22, roughness: 0.55 });
+  const ironTrimMat = new THREE.MeshStandardMaterial({ color: 0x24282a, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.5 });
+  const flowerBoxMat = new THREE.MeshStandardMaterial({ color: 0x6b3f2c, roughness: 0.9 });
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, envMapIntensity: 0.2 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xb08d4f, metalness: 0.8, roughness: 0.35, envMapIntensity: 0.7 });
+  const awningUnderMat = new THREE.MeshStandardMaterial({ color: 0x2f2520, roughness: 0.95 });
+  const edgeShadowMat = new THREE.MeshBasicMaterial({
+    map: edgeShadowTex,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1
+  });
+
+  const windowGeo = new THREE.PlaneGeometry(1.15, 1.52);
+  const hedgeGeo = new THREE.IcosahedronGeometry(0.5, 0);
+
+  const windowBuckets = [[], [], []];
+  const doorGlassEntries = [];
+  const trimEntries = [];
+  const frameEntries = [];
+  const doorEntries = [];
+  const displayEntries = [];
+  const awningEntries = [];
+  const awningUnderEntries = [];
+  const handleEntries = [];
+  const railEntries = [];
+  const flowerBoxEntries = [];
+  const hedgeEntries = [];
+  const facadeAoEntries = [];
+
+  // Buildings: PBR brick, layered cornices, recessed window assemblies,
+  // per-building tint variation, storefront assemblies, and brownstone stoops.
+  for (const [bi, building] of (data.buildings || []).entries()) {
+    const [cx, cz] = building.position;
+    const [bw, bh, bd] = building.size;
+    const dir = building.side === "left" ? 1 : -1;
+    const faceX = cx + dir * (bw * 0.5);
+
+    const brickColor = new THREE.Color(rgbToHex(building.brick, 0x824738));
+    brickColor.offsetHSL(
+      (hash01(41, bi, 3) - 0.5) * 0.02,
+      (hash01(43, bi, 5) - 0.5) * 0.08,
+      (hash01(47, bi, 7) - 0.5) * 0.06
+    );
+    const trimColor = new THREE.Color(rgbToHex(building.trim, 0xcab086));
+    trimColor.offsetHSL(0, (hash01(53, bi, 2) - 0.5) * 0.05, (hash01(59, bi, 6) - 0.5) * 0.05);
+
+    const bBrickMat = new THREE.MeshStandardMaterial({
+      color: brickColor,
+      map: brickTex.map,
+      bumpMap: brickTex.bumpMap,
+      bumpScale: 0.075,
+      roughnessMap: brickTex.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.02,
+      envMapIntensity: 0.28
+    });
+    const bTrimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.3 });
+
+    const mass = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bBrickMat);
+    mass.position.set(cx, bh * 0.5, cz);
+    mass.castShadow = true;
+    mass.receiveShadow = true;
+    parent.add(mass);
+
+    // Foundation plinth and belt course give the facade a real base.
+    const plinthMat = new THREE.MeshStandardMaterial({
+      color: trimColor.clone().multiplyScalar(0.5),
+      bumpMap: sidewalkTex.bumpMap,
+      bumpScale: 0.02,
+      roughness: 0.92,
+      metalness: 0.02
+    });
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, bd + 0.06), plinthMat);
+    plinth.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.plinth, 0.45, cz);
+    plinth.receiveShadow = true;
+    parent.add(plinth);
+
+    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, bd + 0.06), bTrimMat);
+    belt.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.belt, 3.62, cz);
+    belt.castShadow = true;
+    parent.add(belt);
+    const beltShadow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, bd + 0.08), corniceShadowMat);
+    beltShadow.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.beltShadow, 3.47, cz);
+    parent.add(beltShadow);
+
+    // Three-band cornice + parapet cap.
+    const corniceShadow = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.3, 0.14, bd + 0.2), corniceShadowMat);
+    corniceShadow.position.set(cx, bh + 0.02, cz);
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.44, 0.24, bd + 0.3), bTrimMat);
+    cornice.position.set(cx, bh + 0.2, cz);
+    cornice.castShadow = true;
+    const corniceCap = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.36, 0.1, bd + 0.24), corniceCapMat);
+    corniceCap.position.set(cx, bh + 0.36, cz);
+    parent.add(corniceShadow, cornice, corniceCap);
+
+    // Upper-story window bays (glass instanced per interior variant).
+    const floors = Math.max(2, building.floors || 3);
+    const cols = 3;
+    for (let f = 1; f < floors; f += 1) {
+      const wy = 4.65 + (f - 1) * ((bh - 5.2) / Math.max(1, floors - 1));
+      for (let c = 0; c < cols; c += 1) {
+        const wz = cz - bd * 0.3 + c * (bd * 0.3);
+        const variant = Math.floor(hash01(503, bi, f * 10 + c) * 3) % 3;
+        windowBuckets[variant].push({
+          p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowGlass, wy, wz],
+          r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0]
+        });
+        trimEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowLintel, wy + 0.86, wz], s: [0.2, 0.14, 1.4], color: trimColor });
+        trimEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowSill, wy - 0.83, wz], s: [0.22, 0.1, 1.48], color: trimColor });
+        trimEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowJamb, wy, wz - 0.66], s: [0.12, 1.68, 0.1], color: trimColor });
+        trimEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowJamb, wy, wz + 0.66], s: [0.12, 1.68, 0.1], color: trimColor });
+        if (hash01(601, bi, f * 31 + c) > 0.67) {
+          flowerBoxEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.flowerBox, wy - 0.98, wz], s: [0.18, 0.16, 1.05] });
+          for (let t = 0; t < 3; t += 1) {
+            hedgeEntries.push({
+              p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.flowerBox, wy - 0.86, wz - 0.32 + t * 0.32],
+              s: [0.34, 0.26 + hash01(701, bi, t) * 0.12, 0.34],
+              color: new THREE.Color().setHSL(0.27 + hash01(703, bi, t) * 0.04, 0.32, 0.24 + hash01(707, bi, t) * 0.08)
+            });
+          }
+        }
+      }
+    }
+
+    // Dentil blocks under the cornice.
+    for (let d = 0; d < 11; d += 1) {
+      trimEntries.push({
+        p: [faceX + dir * 0.13, bh - 0.06, cz - bd * 0.45 + d * (bd * 0.09)],
+        s: [0.16, 0.16, 0.14],
+        color: trimColor
+      });
+    }
+
+    // Storefront ground floor: sign, awning, recessed display, and shop door.
+    const signBg = building.signColor || streetIdentity.awningAccent || [47, 77, 74];
+    const home = homes.find(h => h.buildingId === building.id);
+    const doorZ = getDoorZ(building, homes);
+    if (building.type !== "brownstone") {
+      const signTex = createSignboardTexture(THREE, disposables, {
+        text: building.name,
+        subtext: home ? "WALK IN" : "",
+        bgRgb: signBg,
+        trimRgb: building.trim || [212, 184, 134],
+        width: 640,
+        height: 160
+      });
+      const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
+      const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, bd * 0.68), signMat);
+      signMesh.position.set(faceX + dir * 0.14, 3.12, cz);
+      signMesh.castShadow = true;
+      parent.add(signMesh);
+
+      awningEntries.push({
+        p: [faceX + dir * 0.56, 2.7, cz],
+        r: [0, 0, dir > 0 ? -0.34 : 0.34],
+        s: [1.15, 0.08, bd * 0.72]
+      });
+      awningEntries.push({
+        p: [faceX + dir * 1.08, 2.53, cz],
+        s: [0.05, 0.3, bd * 0.72]
+      });
+      awningUnderEntries.push({
+        p: [faceX + dir * 0.56, 2.62, cz],
+        r: [0, 0, dir > 0 ? -0.34 : 0.34],
+        s: [1.08, 0.02, bd * 0.7]
+      });
+
+      const displayCenter = doorZ <= cz ? cz + bd * 0.18 : cz - bd * 0.18;
+      displayEntries.push({
+        p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontGlass, 1.44, displayCenter],
+        r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0],
+        s: [bd * 0.32, 1.56, 1]
+      });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontFrame, 2.32, displayCenter], s: [0.16, 0.16, bd * 0.38] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontFrame, 1.38, displayCenter - bd * 0.18], s: [0.16, 1.82, 0.12] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontFrame, 1.38, displayCenter + bd * 0.18], s: [0.16, 1.82, 0.12] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontFrame, 0.42, displayCenter], s: [0.16, 0.36, bd * 0.38] });
+
+      doorGlassEntries.push({
+        p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorGlass, 1.275, doorZ],
+        r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0],
+        s: [0.92, 1.55, 1]
+      });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorFrame, 2.2, doorZ], s: [0.18, 0.14, 1.1] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorFrame, 1.2, doorZ - 0.52], s: [0.18, 2.0, 0.1] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorFrame, 1.2, doorZ + 0.52], s: [0.18, 2.0, 0.1] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorFrame, 0.32, doorZ], s: [0.18, 0.34, 1.0] });
+      handleEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorHandle, 1.15, doorZ + 0.32], s: [0.05, 0.22, 0.04] });
+      trimEntries.push({ p: [faceX + dir * 0.2, 0.2, doorZ], s: [0.45, 0.08, 1.3], color: trimColor });
+    } else {
+      // Brownstone: paneled door, transom, stone surround, stepped stoop, rails.
+      const dw = home?.doorwayWidth || 1.45;
+      doorEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.brownstoneDoor, 1.15, doorZ], s: [0.14, 2.3, dw * 0.9] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.brownstoneFrame, 1.35, doorZ - dw * 0.5 - 0.08], s: [0.2, 2.7, 0.16] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.brownstoneFrame, 1.35, doorZ + dw * 0.5 + 0.08], s: [0.2, 2.7, 0.16] });
+      trimEntries.push({ p: [faceX + dir * 0.12, 2.67, doorZ], s: [0.24, 0.3, dw + 0.44], color: trimColor });
+      displayEntries.push({
+        p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.brownstoneTransom, 2.375, doorZ],
+        r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0],
+        s: [dw * 0.82, 0.25, 1]
+      });
+      trimEntries.push({ p: [faceX + dir * 0.375, 0.26, doorZ], s: [0.75, 0.18, dw + 0.6], color: trimColor });
+      trimEntries.push({ p: [faceX + dir * 0.25, 0.43, doorZ], s: [0.5, 0.18, dw + 0.5], color: trimColor });
+      trimEntries.push({ p: [faceX + dir * 0.15, 0.6, doorZ], s: [0.3, 0.18, dw + 0.4], color: trimColor });
+      for (const side of [-1, 1]) {
+        railEntries.push({ p: [faceX + dir * 0.42, 0.62, doorZ + side * (dw * 0.5 + 0.2)], s: [0.05, 0.62, 0.05] });
+        railEntries.push({ p: [faceX + dir * 0.3, 0.9, doorZ + side * (dw * 0.5 + 0.2)], s: [0.78, 0.05, 0.05] });
+      }
+    }
+
+    // Soft contact strip where the facade meets the sidewalk.
+    facadeAoEntries.push({
+      p: [faceX + dir * 0.275, 0.183, cz],
+      r: [-Math.PI / 2, 0, 0],
+      s: [dir * 0.55, bd, 1]
+    });
+
+    const schedule = storefrontHoursList.find(entry => entry.storefrontId === building.id);
+    if (schedule) {
+      storefrontSigns.push({
+        storefrontId: building.id,
+        name: building.name,
+        schedule,
+        position: [faceX + dir * 0.35, 2.45, getDoorZ(building, homes)]
+      });
+    }
+  }
+
+  // Instanced facade detail: about a dozen draw calls for the whole avenue.
+  windowBuckets.forEach((entries, i) => addInstancedMesh(THREE, parent, windowGeo, windowMaterials[i], entries, { receiveShadow: true }));
+  addInstancedMesh(THREE, parent, unitBoxGeo, facadeTrimMat, trimEntries, { castShadow: true, receiveShadow: true });
+  addInstancedMesh(THREE, parent, unitBoxGeo, storefrontFrameMat, frameEntries, { castShadow: true });
+  addInstancedMesh(THREE, parent, unitBoxGeo, doorMat, doorEntries);
+  addInstancedMesh(THREE, parent, unitPlaneGeo, windowMaterials[2], displayEntries, { receiveShadow: true });
+  addInstancedMesh(THREE, parent, unitPlaneGeo, windowMaterials[0], doorGlassEntries);
+  addInstancedMesh(THREE, parent, unitBoxGeo, awningMat, awningEntries, { castShadow: true });
+  addInstancedMesh(THREE, parent, unitBoxGeo, awningUnderMat, awningUnderEntries);
+  addInstancedMesh(THREE, parent, unitBoxGeo, brassMat, handleEntries);
+  addInstancedMesh(THREE, parent, unitBoxGeo, ironTrimMat, railEntries);
+  addInstancedMesh(THREE, parent, unitBoxGeo, flowerBoxMat, flowerBoxEntries);
+  addInstancedMesh(THREE, parent, hedgeGeo, hedgeMat, hedgeEntries);
+  addInstancedMesh(THREE, parent, unitPlaneGeo, edgeShadowMat, facadeAoEntries);
+  disposables.push(flowerBoxMat, hedgeMat);
+
+  return {
+    storefrontSigns,
+    storefrontStates,
+    refreshStorefrontStates(nowMs) {
+      if (nowMs - lastStorefrontUpdate < 15000) return;
+      lastStorefrontUpdate = nowMs;
+      const refMs = Date.now();
+      for (const sign of storefrontSigns) {
+        const res = resolveStorefrontAvailability(sign.schedule, refMs);
+        if (res.ok) storefrontStates[sign.storefrontId] = res;
+      }
+    },
+    setAtmosphere(atmo) {
+      for (const mat of windowMaterials) mat.emissiveIntensity = atmo.windowGlow;
+    }
+  };
+}
+
+export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
+  const group = new THREE.Group();
+  const interior = home?.interior;
+  if (!interior) return group;
+  const [w, h, d] = interior.size || [8, 3.2, 11];
+  const halfW = w * 0.5;
+  const halfD = d * 0.5;
+
+  const floorMat = new THREE.MeshStandardMaterial({
+    color: rgbToHex(interior.floorColor, 0x5c4230),
+    map: interior.floorStyle === "tile" ? null : woodTex.map,
+    roughness: interior.floorStyle === "tile" ? 0.48 : 0.72
+  });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: rgbToHex(interior.wallColor, 0xb8a284),
+    roughness: 0.9
+  });
+  const ceilMat = new THREE.MeshStandardMaterial({
+    color: rgbToHex(interior.ceilingColor, 0xcdc2a9),
+    roughness: 0.92
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: rgbToHex(interior.trimColor, 0x6c4831),
+    roughness: 0.65
+  });
+
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  group.add(floor);
+
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(w, d), ceilMat);
+  ceiling.rotation.x = Math.PI / 2;
+  ceiling.position.y = h;
+  group.add(ceiling);
+
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.2), wallMat);
+  backWall.position.set(0, h * 0.5, -halfD);
+  const frontWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.2), wallMat);
+  frontWall.position.set(0, h * 0.5, halfD);
+  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, h, d), wallMat);
+  leftWall.position.set(-halfW, h * 0.5, 0);
+  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, h, d), wallMat);
+  rightWall.position.set(halfW, h * 0.5, 0);
+  group.add(backWall, frontWall, leftWall, rightWall);
+
+  // Exit door frame on south (+Z) wall
+  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry((home.doorwayWidth || 1.45) + 0.2, 2.35, 0.26), trimMat);
+  doorFrame.position.set(0, 1.18, halfD - 0.05);
+  group.add(doorFrame);
+
+  if (typeof interior.partitionZ === "number") {
+    const opening = interior.partitionOpeningWidth || 1.9;
+    const wingW = (w - opening) * 0.5;
+    if (wingW > 0.2) {
+      const leftPart = new THREE.Mesh(new THREE.BoxGeometry(wingW, h, 0.22), wallMat);
+      leftPart.position.set(-opening * 0.5 - wingW * 0.5, h * 0.5, interior.partitionZ);
+      const rightPart = new THREE.Mesh(new THREE.BoxGeometry(wingW, h, 0.22), wallMat);
+      rightPart.position.set(opening * 0.5 + wingW * 0.5, h * 0.5, interior.partitionZ);
+      group.add(leftPart, rightPart);
+    }
+  }
+
+  if (interior.rug) {
+    const rugMat = new THREE.MeshStandardMaterial({ color: rgbToHex(interior.rug.color, 0x662f2a), roughness: 0.96 });
+    const rug = new THREE.Mesh(new THREE.BoxGeometry(interior.rug.size[0], 0.02, interior.rug.size[1]), rugMat);
+    rug.position.set(interior.rug.position[0], 0.015, interior.rug.position[1]);
+    group.add(rug);
+  }
+
+  for (const item of interior.furnishings || []) {
+    const [fx, , fz] = item.position || [0, 0, 0];
+    const col = rgbToHex(item.color, 0x734b30);
+    const mat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.72 });
+    let fh = 0.85;
+    let fw = 1.1;
+    let fd = 0.7;
+    if (item.type === "sofa" || item.type === "booth") { fw = 1.9; fh = 0.82; fd = 0.85; }
+    else if (item.type === "counter" || item.type === "kitchen") { fw = 2.0; fh = 0.96; fd = 0.8; }
+    else if (item.type === "coffee-table") { fw = 1.1; fh = 0.45; fd = 0.65; }
+    else if (item.type === "theater-screen") { fw = 4.6; fh = 2.1; fd = 0.16; }
+    else if (item.type === "arcade-cabinet") { fw = 0.72; fh = 1.75; fd = 0.7; }
+    else if (item.type === "jukebox") { fw = 0.82; fh = 1.52; fd = 0.62; }
+    else if (item.type === "record-bin" || item.type === "pharmacy-shelf" || item.type === "grocery-shelf") { fw = 1.25; fh = 1.4; fd = 0.6; }
+    else if (item.type === "laundry-machine") { fw = 0.85; fh = 1.05; fd = 0.8; }
+    const box = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, fd), mat);
+    box.position.set(fx, item.type === "theater-screen" ? 1.55 : fh * 0.5, fz);
+    group.add(box);
+  }
+
+  const lampColor = rgbToHex(interior.lampColor, 0xf2d38f);
+  const lampLight1 = new THREE.PointLight(lampColor, 18, 16, 1.5);
+  lampLight1.position.set(0, h - 0.55, -2.2);
+  const lampLight2 = new THREE.PointLight(lampColor, 14, 14, 1.5);
+  lampLight2.position.set(0, h - 0.55, 2.5);
+  group.add(lampLight1, lampLight2);
+
+  disposables.push(floorMat, wallMat, ceilMat, trimMat);
+  return group;
+}
