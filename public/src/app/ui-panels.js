@@ -137,6 +137,14 @@ export function createInitialMenuRegistry() {
       order: 81
     },
     {
+      id: "home-editor",
+      group: "world",
+      label: "Home editor",
+      description: "Arrange a private room draft with collision checks.",
+      actionId: "open-home-editor-panel",
+      order: 82
+    },
+    {
       id: "theater-screening",
       group: "world",
       label: "Screening room",
@@ -441,6 +449,9 @@ export function createUIPanels({
     } else if (item.actionId === "open-avatar-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openAvatarPanel?.();
+    } else if (item.actionId === "open-home-editor-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openHomeEditorPanel?.();
     } else if (item.actionId === "open-theater-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openTheaterPanel?.();

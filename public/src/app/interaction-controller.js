@@ -20,7 +20,7 @@ export function createInteractionController({
   getModuleContext,
   actions
 }) {
-  const { shell, newspaperPanel, storefrontPanel, arcadePanel, theaterPanel, avatarPanel } = dom;
+  const { shell, newspaperPanel, storefrontPanel, arcadePanel, theaterPanel, avatarPanel, homeEditorPanel } = dom;
 
   function applyInspectRotation(pitchDeltaDegrees, yawDeltaDegrees) {
     if (!state.world?.inspect?.active || !state.world.inspect.limits) return;
@@ -433,6 +433,7 @@ export function createInteractionController({
   function handleEscape() {
     if (theaterPanel?.hidden === false) actions.closeTheaterPanel?.();
     else if (avatarPanel?.hidden === false) actions.closeAvatarPanel?.();
+    else if (homeEditorPanel?.hidden === false) actions.closeHomeEditorPanel?.();
     else if (state.world?.inspect?.active) endPropInspect();
     else if (!newspaperPanel.hidden) actions.closeNewspaper();
     else if (!storefrontPanel.hidden) actions.closeStorefrontCard();
