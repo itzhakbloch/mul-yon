@@ -240,7 +240,7 @@ export function createInteractionController({
       [halfWidth, halfLength],
       [0, 0]
     ]) {
-      if (actions.isBlocked(x + localX * cos + localZ * sin, z - localX * sin + localZ * cos)) return true;
+      if (actions.isBlocked(x + localX * cos - localZ * sin, z + localX * sin + localZ * cos)) return true;
     }
     return false;
   }

@@ -1089,7 +1089,7 @@ export function createOceanSceneAdapter({ THREE, data, reducedMotion = false, ac
         const horiz = Math.hypot(f.velocity.x, f.velocity.z);
         const pitch = Math.atan2(f.velocity.y, Math.max(1e-4, horiz));
         fishDummy.position.set(f.position.x, f.position.y, f.position.z);
-        fishDummy.rotation.set(pitch, yaw, 0, "YXZ");
+        fishDummy.rotation.set(pitch, -yaw, 0, "YXZ");
         fishDummy.scale.set(size, size, size);
         fishDummy.updateMatrix();
         batch.mesh.setMatrixAt(i, fishDummy.matrix);
@@ -1139,7 +1139,7 @@ export function createOceanSceneAdapter({ THREE, data, reducedMotion = false, ac
     const groundY = zone.heightfield.heightAt(subState.x, subState.z);
     subState = stepSubmarine(
       subState,
-      { throttle: ctrl.throttle, steer: -ctrl.steer, dive: ctrl.dive },
+      { throttle: ctrl.throttle, steer: ctrl.steer, dive: ctrl.dive },
       {
         current: { x: 0, y: 0, z: 0 },
         minY: groundY + 1.4,
@@ -1171,7 +1171,7 @@ export function createOceanSceneAdapter({ THREE, data, reducedMotion = false, ac
 
     // Update submarine mesh transform + spinning prop + strobe
     subRig.group.position.set(subState.x, subState.y, subState.z);
-    subRig.group.rotation.set(subState.pitch, subState.yaw, subState.roll, "YXZ");
+    subRig.group.rotation.set(subState.pitch, -subState.yaw, subState.roll, "YXZ");
     subRig.propeller.rotation.z += (1.8 + Math.abs(subState.forwardSpeed) * 2.4) * dt;
     subRig.beacon.visible = Math.floor(simTime * 2) % 2 === 0;
 
