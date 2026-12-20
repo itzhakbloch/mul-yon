@@ -12,6 +12,12 @@ import { createUIPanels } from "./app/ui-panels.js";
 import { createWorldTravelController } from "./app/world-travel.js";
 import { createInteractionController } from "./app/interaction-controller.js";
 import { createInputController } from "./app/input-controller.js";
+import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
+import { createAudioBridge } from "./app/audio-bridge.js";
+import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
+import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
+import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
+import { createModerationPanel, getModerationDomElements } from "./app/moderation-panel.js";
 
 const dom = {
   canvas: document.querySelector("#world"),
@@ -49,7 +55,12 @@ const dom = {
   touchStick: document.querySelector("#touch-stick"),
   touchStickThumb: document.querySelector("#touch-stick-thumb"),
   touchLookStick: document.querySelector("#touch-look-stick"),
-  touchLookThumb: document.querySelector("#touch-look-thumb")
+  touchLookThumb: document.querySelector("#touch-look-thumb"),
+  ...getTheaterDomElements(document),
+  ...getAvatarDomElements(document),
+  ...getHomeEditorDomElements(document),
+  ...getEducationDomElements(document),
+  ...getModerationDomElements(document)
 };
 
 const renderer = createWorldRenderer({
@@ -97,6 +108,7 @@ moduleRegistry.registerVehicleController({ id: "builtin-walk", mode: "walk", lab
 moduleRegistry.registerVehicleController({ id: "builtin-car", mode: "car", label: "Drivable sedan" });
 moduleRegistry.setActiveVehicleController("builtin-walk", {});
 registerExpansionModules(moduleRegistry);
+const audioBridge = createAudioBridge({ state });
 
 function getModuleContext() {
   return {
@@ -130,6 +142,11 @@ const actions = {};
 
 const uiPanels = createUIPanels({ dom, state, moduleRegistry, getModuleContext, getBrowserStorage, actions });
 const arcade = createArcadePanelController({ dom, state, moduleRegistry, getModuleContext, getBrowserStorage, actions });
+const theater = createTheaterPanel({ dom, state, actions });
+const avatarStudio = createAvatarPanel({ dom, actions, getBrowserStorage });
+const homeEditor = createHomeEditorPanel({ dom, state, actions, getBrowserStorage });
+const studyDesk = createEducationPanel({ dom, actions, getBrowserStorage });
+const moderation = createModerationPanel({ dom, actions });
 const worldTravel = createWorldTravelController({ dom, state, renderer, moduleRegistry, getModuleContext, actions });
 const interactions = createInteractionController({ dom, state, moduleRegistry, getModuleContext, actions });
 const input = createInputController({ dom, state, renderer, actions });
@@ -169,6 +186,16 @@ Object.assign(actions, {
   closeStorefrontCard: uiPanels.closeStorefrontCard,
   openNewspaper: uiPanels.openNewspaper,
   closeNewspaper: uiPanels.closeNewspaper,
+  openTheaterPanel: theater.open,
+  closeTheaterPanel: theater.close,
+  openAvatarPanel: avatarStudio.open,
+  closeAvatarPanel: avatarStudio.close,
+  openHomeEditorPanel: homeEditor.open,
+  closeHomeEditorPanel: homeEditor.close,
+  openEducationPanel: studyDesk.open,
+  closeEducationPanel: studyDesk.close,
+  openModerationPanel: moderation.open,
+  closeModerationPanel: moderation.close,
   getNearbyArcadeCabinet: arcade.getNearbyArcadeCabinet,
   openArcadeCabinet: arcade.openArcadeCabinet,
   closeArcadePanel: arcade.closeArcadePanel,
@@ -181,7 +208,12 @@ Object.assign(actions, {
   exitHome: worldTravel.exitHome,
   transitionThroughPortal: worldTravel.transitionThroughPortal,
   travelThroughMenu: worldTravel.travelThroughMenu,
-  leaveWorld: worldTravel.leaveWorld,
+  leaveWorld: () => {
+    audioBridge.dispose();
+    worldTravel.leaveWorld();
+  },
+  toggleSpatialAudio: audioBridge.toggle,
+  getSpatialAudioMenuState: audioBridge.getMenuState,
   applyInspectRotation: interactions.applyInspectRotation,
   endPropInspect: interactions.endPropInspect,
   updateDriving: interactions.updateDriving,
@@ -213,6 +245,7 @@ function render(time) {
   interactions.updateZoneFeedback();
   interactions.updateSparringRing(delta);
   arcade.updateArcade(delta);
+  audioBridge.update(delta);
   moduleRegistry.tick(delta, getModuleContext());
   input.updateResumeLook();
   input.syncTouchControls();
@@ -222,8 +255,18 @@ function render(time) {
 
 uiPanels.bindEvents();
 arcade.bindEvents();
+theater.bindEvents();
+avatarStudio.initialize();
+avatarStudio.bindEvents();
+homeEditor.initialize();
+homeEditor.bindEvents();
+studyDesk.bindEvents();
+moderation.bindEvents();
 input.bindEvents();
-window.addEventListener("pagehide", () => moduleRegistry.disposeAll(getModuleContext()));
+window.addEventListener("pagehide", () => {
+  audioBridge.dispose();
+  moduleRegistry.disposeAll(getModuleContext());
+});
 
 companionUI.initialize();
 input.detectTouchMode();
