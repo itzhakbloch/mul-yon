@@ -389,6 +389,31 @@
           </div>
         </div>
       </section>
+      <section class="education-panel" id="education-panel" role="dialog" aria-modal="true" aria-labelledby="education-title" hidden>
+        <header class="education-header">
+          <div>
+            <span class="eyebrow">LIVING CAMPUS · LOCAL STUDY DESK</span>
+            <h2 id="education-title">Study desk</h2>
+          </div>
+          <button class="education-close" id="education-close" type="button" aria-label="Close study desk">×</button>
+        </header>
+        <p class="education-course" id="education-course">Study desk</p>
+        <p class="education-realm" id="education-realm">No lesson selected</p>
+        <label class="education-field" for="education-lesson-list">Lesson
+          <select id="education-lesson-list"></select>
+        </label>
+        <p class="education-prompt" id="education-prompt" aria-live="polite"></p>
+        <p class="education-turns" id="education-turns" role="status" aria-live="polite"></p>
+        <div class="education-actions">
+          <button id="education-start" type="button">Start session</button>
+          <button id="education-ask" type="button">Ask question</button>
+          <button id="education-hint" type="button">Offer hint</button>
+          <button id="education-next" type="button">Next prompt</button>
+          <button id="education-complete" type="button">Mark lesson complete</button>
+        </div>
+        <p class="education-progress" id="education-progress"></p>
+        <p class="education-status" id="education-status" role="status"></p>
+      </section>
       <div class="world-labels" id="world-labels" aria-hidden="true"></div>
       <div class="interaction-message" id="interaction-message" role="status" aria-live="polite"></div>
       <div class="crosshair" aria-hidden="true"></div>

@@ -16,6 +16,7 @@ import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.j
 import { createAudioBridge } from "./app/audio-bridge.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
+import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
 
 const dom = {
   canvas: document.querySelector("#world"),
@@ -56,7 +57,8 @@ const dom = {
   touchLookThumb: document.querySelector("#touch-look-thumb"),
   ...getTheaterDomElements(document),
   ...getAvatarDomElements(document),
-  ...getHomeEditorDomElements(document)
+  ...getHomeEditorDomElements(document),
+  ...getEducationDomElements(document)
 };
 
 const renderer = createWorldRenderer({
@@ -141,6 +143,7 @@ const arcade = createArcadePanelController({ dom, state, moduleRegistry, getModu
 const theater = createTheaterPanel({ dom, state, actions });
 const avatarStudio = createAvatarPanel({ dom, actions, getBrowserStorage });
 const homeEditor = createHomeEditorPanel({ dom, state, actions, getBrowserStorage });
+const studyDesk = createEducationPanel({ dom, actions, getBrowserStorage });
 const worldTravel = createWorldTravelController({ dom, state, renderer, moduleRegistry, getModuleContext, actions });
 const interactions = createInteractionController({ dom, state, moduleRegistry, getModuleContext, actions });
 const input = createInputController({ dom, state, renderer, actions });
@@ -186,6 +189,8 @@ Object.assign(actions, {
   closeAvatarPanel: avatarStudio.close,
   openHomeEditorPanel: homeEditor.open,
   closeHomeEditorPanel: homeEditor.close,
+  openEducationPanel: studyDesk.open,
+  closeEducationPanel: studyDesk.close,
   getNearbyArcadeCabinet: arcade.getNearbyArcadeCabinet,
   openArcadeCabinet: arcade.openArcadeCabinet,
   closeArcadePanel: arcade.closeArcadePanel,
@@ -250,6 +255,7 @@ avatarStudio.initialize();
 avatarStudio.bindEvents();
 homeEditor.initialize();
 homeEditor.bindEvents();
+studyDesk.bindEvents();
 input.bindEvents();
 window.addEventListener("pagehide", () => {
   audioBridge.dispose();

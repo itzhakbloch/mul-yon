@@ -145,6 +145,14 @@ export function createInitialMenuRegistry() {
       order: 82
     },
     {
+      id: "education-study",
+      group: "world",
+      label: "Study desk",
+      description: "Walk a Socratic lesson with the living campus.",
+      actionId: "open-education-panel",
+      order: 83
+    },
+    {
       id: "theater-screening",
       group: "world",
       label: "Screening room",
@@ -452,6 +460,9 @@ export function createUIPanels({
     } else if (item.actionId === "open-home-editor-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openHomeEditorPanel?.();
+    } else if (item.actionId === "open-education-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openEducationPanel?.();
     } else if (item.actionId === "open-theater-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openTheaterPanel?.();
