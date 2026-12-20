@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "id": "kepler-outpost",
+  "worldId": "fiction:space:kepler-outpost",
+  "name": "Kepler Outpost",
+  "description": "An alien-sky frontier outpost with crystal formations, a landing pad, and a violet nebula palette far from the real-world solar system.",
+  "realm": "fiction",
+  "environment": "space",
+  "safeZone": true,
+  "dimensions": { "radius": 30000, "verticalRange": 12000 },
+  "spawn": { "position": [0, 2, 0], "yaw": 0 },
+  "gravity": { "surfaceAcceleration": 4.2 },
+  "nebula": { "palette": [[32, 10, 58], [74, 22, 96], [120, 64, 180], [36, 140, 160]] },
+  "starfield": { "seed": 2001, "count": 800, "radius": 5000 },
+  "orbitalBodies": [
+    {
+      "id": "kepler-prime",
+      "kind": "planet",
+      "mu": 950000,
+      "radius": 4200,
+      "orbit": { "semiMajorAxis": 0, "eccentricity": 0, "periodSeconds": 172800, "phaseAtEpoch": 0.4, "inclination": 0 }
+    }
+  ],
+  "stations": [
+    { "id": "kepler-relay-1", "kind": "beacon", "orbitRadius": 900, "periodSeconds": 2600, "phaseAtEpoch": 2.3, "inclination": 0.35, "realm": "fiction" }
+  ],
+  "warpCorridors": [
+    { "id": "warp-fiction-return", "fromWorldId": "kepler-outpost", "toWorldId": "fiction-gate", "seed": 81, "durationSeconds": 7 }
+  ],
+  "portals": [
+    { "id": "kepler-to-gate", "label": "Fiction gate", "position": [0, 0, 1200], "targetWorldId": "fiction-gate", "realmGate": true }
+  ],
+  "surface": {
+    "style": "bioluminescent-alien",
+    "seed": 7701,
+    "size": 500,
+    "amplitude": 10,
+    "landingPads": [
+      { "id": "kepler-pad-alpha", "position": [0, 0], "radius": 20, "outpostId": "kepler-survey-array" }
+    ],
+    "scatter": { "rocks": 18, "vents": 6, "beacons": 2, "crystalFlora": 24 }
+  },
+  "structures": [
+    { "id": "kepler-survey-array", "kind": "survey-array", "label": "Survey array", "position": [30, 0, 30], "radius": 8 }
+  ]
+}
