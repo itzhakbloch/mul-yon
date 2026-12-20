@@ -1,7 +1,7 @@
 # Spatial Audio Pillar Progress
 
-- Status: complete (M1-M4)
-- Branch/worktree: `feat/hub-and-pillars` (isolated module work; no app wiring)
+- Status: merged on `master` (M1-M4 complete)
+- Branch: merged via `feat/hub-and-pillars` (`be2ceb5`; isolated module work, no app wiring)
 
 ## Milestones
 - [x] M1 — `pillar.json` + `PROGRESS.md` + core schemas/validators
