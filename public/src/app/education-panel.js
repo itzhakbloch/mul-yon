@@ -338,7 +338,20 @@ export function createEducationPanel({ dom, actions, getBrowserStorage }) {
     return true;
   }
 
-  function open() {
+  function isFocusableReturnTarget(el) {
+    return Boolean(
+      el &&
+      typeof el.focus === "function" &&
+      el.isConnected !== false &&
+      el.hidden !== true &&
+      el.offsetParent !== null &&
+      (typeof el.closest !== "function" || !el.closest("[hidden]")) &&
+      (typeof document === "undefined" || el !== document.body)
+    );
+  }
+
+  function open({ returnFocus: explicitReturnFocus } = {}) {
+    const capturedFocus = explicitReturnFocus ?? (typeof document !== "undefined" ? document.activeElement : null);
     if (!study) {
       const created = createEducationStudy({ now: nextNow() });
       study = created;
@@ -348,7 +361,7 @@ export function createEducationPanel({ dom, actions, getBrowserStorage }) {
     progress = loaded.progress;
     session = null;
     selectedLessonId = listStudyLessons(study.pillar)[0]?.lessonId ?? null;
-    returnFocus = typeof document !== "undefined" ? document.activeElement : null;
+    returnFocus = capturedFocus;
     render();
     if (elements.educationPanel) elements.educationPanel.hidden = false;
     elements.educationClose?.focus();
@@ -358,8 +371,13 @@ export function createEducationPanel({ dom, actions, getBrowserStorage }) {
   function close({ restoreFocus = true } = {}) {
     if (!isOpen()) return;
     elements.educationPanel.hidden = true;
-    if (restoreFocus && returnFocus && typeof returnFocus.focus === "function" && returnFocus.isConnected !== false) {
-      returnFocus.focus();
+    if (restoreFocus) {
+      const target = isFocusableReturnTarget(returnFocus)
+        ? returnFocus
+        : isFocusableReturnTarget(elements.menuButton)
+          ? elements.menuButton
+          : null;
+      target?.focus();
     }
     returnFocus = null;
   }

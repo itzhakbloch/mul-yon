@@ -407,6 +407,12 @@ export function createUIPanels({
     actions.toggleCompanion();
   }
 
+  function openDialogFromMenu(openAction) {
+    if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
+    if (typeof menuButton?.focus === "function") menuButton.focus();
+    openAction?.({ returnFocus: menuButton });
+  }
+
   function lockMouseFromMenu() {
     shouldRelockOnClose = false;
     closeMenu({ restoreFocus: false, relock: false });
@@ -464,20 +470,15 @@ export function createUIPanels({
       syncSpatialAudioMenu();
       if (isMenuOpen()) renderMenu();
     } else if (item.actionId === "open-avatar-panel") {
-      closeMenu({ restoreFocus: false, relock: false });
-      actions.openAvatarPanel?.();
+      openDialogFromMenu(actions.openAvatarPanel);
     } else if (item.actionId === "open-home-editor-panel") {
-      closeMenu({ restoreFocus: false, relock: false });
-      actions.openHomeEditorPanel?.();
+      openDialogFromMenu(actions.openHomeEditorPanel);
     } else if (item.actionId === "open-education-panel") {
-      closeMenu({ restoreFocus: false, relock: false });
-      actions.openEducationPanel?.();
+      openDialogFromMenu(actions.openEducationPanel);
     } else if (item.actionId === "open-moderation-panel") {
-      closeMenu({ restoreFocus: false, relock: false });
-      actions.openModerationPanel?.();
+      openDialogFromMenu(actions.openModerationPanel);
     } else if (item.actionId === "open-theater-panel") {
-      closeMenu({ restoreFocus: false, relock: false });
-      actions.openTheaterPanel?.();
+      openDialogFromMenu(actions.openTheaterPanel);
     } else if (item.actionId === "open-launcher-hub") {
       closeMenu({ restoreFocus: false, relock: false });
       window.location.assign(getLauncherHubHref(document.baseURI));
