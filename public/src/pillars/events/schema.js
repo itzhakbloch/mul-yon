@@ -1,4 +1,4 @@
-﻿export const EVENTS_SCHEMA_VERSION = 1;
+export const EVENTS_SCHEMA_VERSION = 1;
 
 export const EVENT_CATEGORIES = Object.freeze([
   "architecture-tour",

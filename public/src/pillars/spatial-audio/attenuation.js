@@ -1,4 +1,4 @@
-﻿import { clamp } from "./schema.js";
+import { clamp } from "./schema.js";
 
 function isFiniteNum(v) { return typeof v === "number" && Number.isFinite(v); }
 

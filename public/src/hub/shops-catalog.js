@@ -1,4 +1,4 @@
-﻿export const SHOPS_CATALOG_VERSION = 1;
+export const SHOPS_CATALOG_VERSION = 1;
 export const SHOPS_CURRENCY = "ILS";
 export const SHOPS_MAX_QUANTITY = 99;
 export const SHOPS_MAX_CART_ITEMS = 50;

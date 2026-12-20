@@ -1,4 +1,4 @@
-﻿export const GAMES_INDEX_VERSION = 1;
+export const GAMES_INDEX_VERSION = 1;
 
 export const GAME_LAUNCH_MODES = Object.freeze(["standalone", "in-world"]);
 export const GAME_STATUSES = Object.freeze(["ready", "preview", "planned"]);

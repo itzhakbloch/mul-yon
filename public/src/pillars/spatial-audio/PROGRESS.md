@@ -1,4 +1,4 @@
-﻿# Spatial Audio Pillar Progress
+# Spatial Audio Pillar Progress
 
 - Status: complete (M1-M4)
 - Branch/worktree: `feat/hub-and-pillars` (isolated module work; no app wiring)

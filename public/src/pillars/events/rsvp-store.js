@@ -1,4 +1,4 @@
-﻿import { MAX_CAPACITY, MAX_RSVPS } from "./schema.js";
+import { MAX_CAPACITY, MAX_RSVPS } from "./schema.js";
 
 function isPlainObject(v) { return Boolean(v) && typeof v === "object" && !Array.isArray(v); }
 function isId(v) { return typeof v === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v) && v.length <= 64; }

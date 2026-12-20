@@ -1,4 +1,4 @@
-﻿import { EVENTS_SCHEMA_VERSION, createDemoEvents, validateEventRecord, validateEventsList } from "./schema.js";
+import { EVENTS_SCHEMA_VERSION, createDemoEvents, validateEventRecord, validateEventsList } from "./schema.js";
 import { classifyEvent, getActiveEvents as activeEvents, getUpcomingEvents as upcomingEvents, getPastEvents as pastEvents, exportEventIcs as exportIcs, expandRecurringEvent, detectConflicts } from "./scheduler.js";
 import { createRsvpStore, toggleRsvp as toggleRsvpStore, getRsvpStatus, getEventRsvpCounts, toggleBookmark, serializeRsvpStore, parseRsvpStore } from "./rsvp-store.js";
 
