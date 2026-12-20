@@ -1,0 +1,35 @@
+﻿<!doctype html>
+<html lang="en" dir="ltr" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Play — Mul Yon Arcade</title>
+  <meta name="description" content="Sandboxed standalone game host for Mul Yon arcade games.">
+  <link rel="stylesheet" href="./play.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <a class="back-link" href="../launcher.html#games" aria-label="Back to games launcher">← Games</a>
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">▶</span>
+        <span id="game-title" class="brand-name">MUL YON <span class="brand-accent">PLAY</span></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="restart-btn" class="ghost-btn" type="button">Restart</button>
+        <button id="fullscreen-btn" class="ghost-btn" type="button">Fullscreen</button>
+      </div>
+    </header>
+    <main class="main">
+      <p id="host-status" class="status-line" aria-live="polite">Loading game…</p>
+      <div class="frame-wrap" id="frame-wrap">
+        <iframe id="game-frame" class="game-frame" title="Standalone game" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe>
+      </div>
+      <p class="note">Sandboxed host: game runs in an isolated frame with scripts only. External URLs and parent access are blocked.</p>
+    </main>
+  </div>
+  <script type="module" src="./play-host.js"></script>
+</body>
+</html>
