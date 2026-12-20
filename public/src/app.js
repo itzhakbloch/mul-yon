@@ -266,6 +266,7 @@ function render(time) {
       ? state.threeEngine.getNearbyPrompt()
       : null;
     uiPanels.setInteractionPrompt(prompt);
+    arcade.updateArcade(delta);
     audioBridge.update(delta);
     moduleRegistry.tick(delta, getModuleContext());
     input.updateResumeLook();

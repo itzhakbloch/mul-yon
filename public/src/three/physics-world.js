@@ -286,7 +286,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
     });
     heroCarBody.addShape(new CANNON.Box(new CANNON.Vec3(CAR_HALF_WIDTH, CAR_HALF_HEIGHT, CAR_HALF_LENGTH)));
     heroCarBody.position.set(cx, CAR_HALF_HEIGHT, cz);
-    heroCarBody.quaternion.setFromEuler(0, heroCar.yaw, 0);
+    heroCarBody.quaternion.setFromEuler(0, -heroCar.yaw, 0);
     world.addBody(heroCarBody);
   }
 
@@ -450,8 +450,8 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
       [0, 0]
     ];
     for (const [lx, lz] of corners) {
-      const wx = x + lx * cos + lz * sin;
-      const wz = z - lx * sin + lz * cos;
+      const wx = x + lx * cos - lz * sin;
+      const wz = z + lx * sin + lz * cos;
       if (wx < exteriorBounds.minX || wx > exteriorBounds.maxX || wz < exteriorBounds.minZ || wz > exteriorBounds.maxZ) {
         return true;
       }
@@ -465,7 +465,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
   }
 
   function getDriverSeat() {
-    if (!heroCar) return [playerBody.position.x, 1.16, playerBody.position.z];
+    if (!heroCar) return [playerBody.position.x, 1.22, playerBody.position.z];
     const yaw = heroCar.yaw;
     const rightX = Math.cos(yaw);
     const rightZ = Math.sin(yaw);
@@ -473,7 +473,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
     const forwardZ = -Math.cos(yaw);
     return [
       heroCar.position[0] - rightX * 0.35 - forwardX * 0.12,
-      1.16,
+      1.22,
       heroCar.position[2] - rightZ * 0.35 - forwardZ * 0.12
     ];
   }
@@ -647,7 +647,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
       heroCarBody.collisionResponse = true;
       heroCarBody.velocity.set(0, 0, 0);
       heroCarBody.position.set(heroCar.position[0], CAR_HALF_HEIGHT, heroCar.position[2]);
-      heroCarBody.quaternion.setFromEuler(0, heroCar.yaw, 0);
+      heroCarBody.quaternion.setFromEuler(0, -heroCar.yaw, 0);
     }
     driving = {
       active: false,
@@ -706,7 +706,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
 
     if (heroCarBody) {
       heroCarBody.position.set(heroCar.position[0], CAR_HALF_HEIGHT, heroCar.position[2]);
-      heroCarBody.quaternion.setFromEuler(0, heroCar.yaw, 0);
+      heroCarBody.quaternion.setFromEuler(0, -heroCar.yaw, 0);
       heroCarBody.velocity.set(
         Math.sin(heroCar.yaw) * driving.speed,
         0,
@@ -978,6 +978,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
     getPlayerPosition: () => [playerBody.position.x, PLAYER_EYE_HEIGHT, playerBody.position.z],
     getPlayerVelocity: () => [playerBody.velocity.x, playerBody.velocity.y, playerBody.velocity.z],
     isBlocked,
+    isCarBlocked,
     setPlayerPose,
     enterHome,
     exitHome,
