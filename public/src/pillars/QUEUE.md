@@ -7,6 +7,8 @@ Standalone long-term pillars tracked as issues. Each pillar ships as a self-cont
 > **Queue separation:** This file tracks **isolated pillar modules only** (`public/src/pillars/<domain>/`). Main-app sequential phases (`660–669` merged to `master`; next `670–679` NOT started) are tracked separately in root [`QUEUE.md`](../../../QUEUE.md).
 >
 > **Governance hold:** No new speculative pillar should start until live browser wiring validates existing pillars (`moderation`, `education`, and `home-editor`).
+>
+> **Governance update (overnight Phases 670–679, branch `overnight/670-679`):** all four merged pillars (`spatial-audio`, `education`, `moderation`, `home-editor`) now have thin browser-shell adapters under `public/src/app/` with accessible menu entries and dialogs. No pillar internals were modified. The hold stays in place until a human Chrome visual pass verifies the panels; see `OVERNIGHT_670_679_REPORT.md` at the repo root.
 
 Status key: `OPEN` · `IN PROGRESS` · `MERGED` · `REMOVED`
 
