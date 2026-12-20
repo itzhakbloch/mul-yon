@@ -51,6 +51,7 @@ const dom = {
   errorMessage: document.querySelector("#error-message"),
   worldName: document.querySelector("#world-name"),
   coordinates: document.querySelector("#world-coordinates"),
+  realmGateNotice: document.querySelector("#realm-gate-notice"),
   touchControls: document.querySelector("#touch-controls"),
   touchStick: document.querySelector("#touch-stick"),
   touchStickThumb: document.querySelector("#touch-stick-thumb"),
@@ -79,6 +80,11 @@ const state = {
   },
   keys: new Set(),
   world: undefined,
+  activeEngine: "webgl1",
+  webgl1World: null,
+  threeEngine: null,
+  threeCanvas: null,
+  pendingLookDelta: [0, 0],
   currentWorldPath: "",
   sparringRing: createSparringRingState(),
   dragging: false,
@@ -221,7 +227,9 @@ Object.assign(actions, {
   lockPointer: input.lockPointer,
   updateResumeLook: input.updateResumeLook,
   resetTouchState: input.resetTouchState,
-  syncTouchControls: input.syncTouchControls
+  syncTouchControls: input.syncTouchControls,
+  releaseVehicleControls: eventName => state.threeEngine?.releaseControls(eventName),
+  handleThreeKeyAction: code => state.threeEngine?.handleKeyAction(code)
 });
 
 function updatePatrol(delta) {
@@ -238,6 +246,23 @@ function render(time) {
   if (!state.world) return;
   const delta = Math.min((time - state.previousFrame) / 1000 || 0, .05);
   state.previousFrame = time;
+  if (state.activeEngine === "three" && state.threeEngine) {
+    const intent = input.readThreeControlIntent();
+    state.threeEngine.update(delta, time, intent);
+    const diag = state.threeEngine.getDiagnostics();
+    if (Array.isArray(diag.position)) {
+      state.camera.position = [...diag.position];
+    }
+    const prompt = dom.shell.classList.contains("is-playing") && !uiPanels.isAnyOverlayOpen()
+      ? state.threeEngine.getNearbyPrompt()
+      : null;
+    uiPanels.setInteractionPrompt(prompt);
+    input.updateResumeLook();
+    input.syncTouchControls();
+    uiPanels.updateCoordinates();
+    requestAnimationFrame(render);
+    return;
+  }
   input.updateMovement(delta);
   updatePatrol(delta);
   renderer.renderFrame(state.world, state.camera, time);
@@ -253,6 +278,25 @@ function render(time) {
   requestAnimationFrame(render);
 }
 
+window.__MULYON_STAGE2A__ = Object.freeze({
+  getActiveEngine: () => state.activeEngine,
+  getCurrentWorldPath: () => state.currentWorldPath,
+  getMemoryInfo: () => (state.threeEngine ? state.threeEngine.getMemoryInfo() : { geometries: 0, textures: 0, programs: 0, calls: 0, triangles: 0, dpr: window.devicePixelRatio || 1 }),
+  getGlError() {
+    const gl1 = dom.canvas.getContext("webgl");
+    const gl1Err = gl1 ? gl1.getError() : 0;
+    const gl2Err = state.threeEngine ? state.threeEngine.getGlError() : 0;
+    return gl1Err || gl2Err || 0;
+  },
+  getSceneStats: () => (state.threeEngine ? state.threeEngine.getDiagnostics() : { environment: "street", worldId: state.world?.data?.id ?? null }),
+  triggerPortal: portalId => (state.threeEngine ? state.threeEngine.triggerPortal(portalId) : false),
+  getKeysSize: () => state.keys.size,
+  getWorldVisible: () => ({
+    webgl1Hidden: Boolean(dom.canvas.hidden),
+    threeHidden: state.threeCanvas ? Boolean(state.threeCanvas.hidden) : true
+  })
+});
+
 uiPanels.bindEvents();
 arcade.bindEvents();
 theater.bindEvents();
@@ -264,6 +308,7 @@ studyDesk.bindEvents();
 moderation.bindEvents();
 input.bindEvents();
 window.addEventListener("pagehide", () => {
+  state.threeEngine?.dispose();
   audioBridge.dispose();
   moduleRegistry.disposeAll(getModuleContext());
 });

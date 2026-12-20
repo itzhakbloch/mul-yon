@@ -12,6 +12,7 @@ import {
   stepLookAngles
 } from "../mobile-controls.js";
 import { isTransitionAllowed, stepTransitionGuard } from "../door-transitions.js";
+import { normalizeControlInput } from "../vehicles/vehicle-contract.js";
 
 function isTypingTarget(target) {
   const tag = target?.tagName;
@@ -38,18 +39,23 @@ export function createInputController({ dom, state, renderer, actions }) {
   const coarsePointerQuery = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
   let resumeLookVisible = false;
 
+  function getActiveCanvas() {
+    return state.activeEngine === "three" && state.threeCanvas ? state.threeCanvas : canvas;
+  }
+
   // Re-lock helper. Must be called synchronously from a user gesture (click/keydown).
   function lockPointer() {
-    if (state.touchMode || !canvas.requestPointerLock) return false;
+    const activeCanvas = getActiveCanvas();
+    if (state.touchMode || !activeCanvas.requestPointerLock) return false;
     if (actions.isAnyOverlayOpen()) return false;
     if (!shell.classList.contains("is-playing")) {
       shell.classList.add("is-playing");
       welcomeCard.classList.add("is-hidden");
     }
-    canvas.focus();
-    if (document.pointerLockElement === canvas) return true;
+    activeCanvas.focus();
+    if (document.pointerLockElement === activeCanvas) return true;
     try {
-      const result = canvas.requestPointerLock();
+      const result = activeCanvas.requestPointerLock();
       if (result && typeof result.catch === "function") {
         result.catch(handlePointerLockBlocked);
       }
@@ -67,12 +73,13 @@ export function createInputController({ dom, state, renderer, actions }) {
   }
 
   function updateResumeLook() {
+    const activeCanvas = getActiveCanvas();
     const visible = Boolean(
       !state.touchMode &&
       !state.world?.inspect?.active &&
-      canvas.requestPointerLock &&
+      activeCanvas.requestPointerLock &&
       shell.classList.contains("is-playing") &&
-      document.pointerLockElement !== canvas &&
+      document.pointerLockElement !== activeCanvas &&
       !actions.isAnyOverlayOpen()
     );
     if (visible === resumeLookVisible) return;
@@ -103,16 +110,50 @@ export function createInputController({ dom, state, renderer, actions }) {
   }
 
   function syncTouchControls() {
+    const activeCanvas = getActiveCanvas();
     const shouldShow = Boolean(
       state.touchMode &&
       shell.classList.contains("is-playing") &&
-      document.pointerLockElement !== canvas &&
+      document.pointerLockElement !== activeCanvas &&
       !actions.isAnyOverlayOpen()
     );
     if (shouldShow === state.touchControlsVisible) return;
     state.touchControlsVisible = shouldShow;
     touchControls.hidden = !shouldShow;
     if (!shouldShow) resetTouchState();
+  }
+
+  function readThreeControlIntent() {
+    const pending = state.pendingLookDelta || [0, 0];
+    const lookX = pending[0];
+    const lookY = pending[1];
+    state.pendingLookDelta = [0, 0];
+
+    const touchMove = state.touchControlsVisible ? getJoystickVector(state.touchState) : { x: 0, y: 0, magnitude: 0 };
+    const touchLook = state.touchControlsVisible ? getLookJoystickRates(state.touchState) : { yawRate: 0, pitchRate: 0 };
+    const keyThrottle = Number(state.keys.has("KeyW") || state.keys.has("ArrowUp")) - Number(state.keys.has("KeyS") || state.keys.has("ArrowDown"));
+    const keySteer = Number(state.keys.has("KeyD") || state.keys.has("ArrowRight")) - Number(state.keys.has("KeyA") || state.keys.has("ArrowLeft"));
+    const keyDive = Number(state.keys.has("Space") || state.keys.has("KeyR")) - Number(state.keys.has("ShiftLeft") || state.keys.has("ShiftRight") || state.keys.has("KeyQ") || state.keys.has("ControlLeft"));
+    const keyRoll = Number(state.keys.has("KeyF")) - Number(state.keys.has("KeyQ"));
+    const keyBrake = state.keys.has("KeyX") || state.keys.has("ShiftLeft") || state.keys.has("ShiftRight") ? 1 : 0;
+    const keyBoost = state.keys.has("Space") ? 1 : 0;
+
+    const normalized = normalizeControlInput({
+      throttle: keyThrottle + touchMove.y,
+      steer: keySteer + touchMove.x,
+      dive: keyDive,
+      roll: keyRoll,
+      brake: keyBrake,
+      boost: keyBoost,
+      pitch: 0,
+      yaw: 0
+    }, { source: state.touchControlsVisible ? "touch" : "keyboard" });
+
+    return {
+      ...normalized,
+      lookX: lookX + touchLook.yawRate * 14,
+      lookY: lookY - touchLook.pitchRate * 14
+    };
   }
 
   function readMovementIntent() {
@@ -253,39 +294,54 @@ export function createInputController({ dom, state, renderer, actions }) {
       element.addEventListener("contextmenu", event => event.preventDefault());
     }
 
-    canvas.addEventListener("pointerdown", event => {
+    shell.addEventListener("pointerdown", event => {
       if (event.pointerType === "touch") return;
+      if (event.target !== canvas && event.target !== state.threeCanvas) return;
       if (actions.isAnyOverlayOpen()) return;
       state.dragging = true;
       state.previousPointer = [event.clientX, event.clientY];
     });
     window.addEventListener("pointermove", event => {
-      if (!state.dragging || document.pointerLockElement === canvas) return;
+      if (!state.dragging || document.pointerLockElement === getActiveCanvas()) return;
       const deltaX = event.clientX - state.previousPointer[0];
       const deltaY = event.clientY - state.previousPointer[1];
-      if (state.world?.inspect?.active) actions.applyInspectRotation(-deltaY * .35, -deltaX * .35);
+      if (state.activeEngine === "three") {
+        const cur = state.pendingLookDelta || [0, 0];
+        state.pendingLookDelta = [cur[0] + deltaX, cur[1] + deltaY];
+      } else if (state.world?.inspect?.active) actions.applyInspectRotation(-deltaY * .35, -deltaX * .35);
       else changeLook(deltaX, deltaY);
       state.previousPointer = [event.clientX, event.clientY];
     });
     window.addEventListener("pointerup", () => { state.dragging = false; });
-    window.addEventListener("pointercancel", () => { state.dragging = false; });
+    window.addEventListener("pointercancel", () => {
+      state.dragging = false;
+      state.pendingLookDelta = [0, 0];
+      actions.releaseVehicleControls?.("pointercancel");
+    });
 
     document.addEventListener("pointerlockchange", () => {
       state.dragging = false;
-      if (document.pointerLockElement === canvas) {
+      const activeCanvas = getActiveCanvas();
+      if (document.pointerLockElement === activeCanvas) {
         state.hadPointerLock = true;
       } else if (state.hadPointerLock) {
         state.hadPointerLock = false;
         if (shell.classList.contains("is-playing") && !actions.isCompanionOpen() && !actions.isMenuOpen() && !state.world?.inspect?.active) {
           actions.leaveWorld();
-        } else if (actions.isCompanionOpen() && (document.activeElement === canvas || document.activeElement === document.body)) {
+        } else if (actions.isCompanionOpen() && (document.activeElement === activeCanvas || document.activeElement === document.body)) {
           actions.focusCompanionRoster();
         }
       }
       updateResumeLook();
     });
     document.addEventListener("mousemove", event => {
-      if (document.pointerLockElement === canvas) changeLook(event.movementX, event.movementY);
+      if (document.pointerLockElement !== getActiveCanvas()) return;
+      if (state.activeEngine === "three") {
+        const cur = state.pendingLookDelta || [0, 0];
+        state.pendingLookDelta = [cur[0] + event.movementX, cur[1] + event.movementY];
+      } else {
+        changeLook(event.movementX, event.movementY);
+      }
     });
 
     window.addEventListener("keydown", event => {
@@ -329,7 +385,13 @@ export function createInputController({ dom, state, renderer, actions }) {
         currentInteraction.onTrigger();
         return;
       }
-      if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(event.code)) {
+      if (state.activeEngine === "three" && !event.repeat && ["KeyV", "KeyG", "KeyP", "KeyL", "KeyI"].includes(event.code)) {
+        event.preventDefault();
+        actions.handleThreeKeyAction?.(event.code);
+        return;
+      }
+      if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "ShiftLeft", "ShiftRight"].includes(event.code) ||
+        (state.activeEngine === "three" && ["Space", "KeyQ", "KeyR", "KeyF", "KeyX", "ControlLeft"].includes(event.code))) {
         event.preventDefault();
         state.keys.add(event.code);
       }
@@ -337,33 +399,41 @@ export function createInputController({ dom, state, renderer, actions }) {
     window.addEventListener("keyup", event => state.keys.delete(event.code));
     window.addEventListener("blur", () => {
       state.keys.clear();
+      state.pendingLookDelta = [0, 0];
       resetTouchState();
+      actions.releaseVehicleControls?.("blur");
     });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) return;
       state.keys.clear();
+      state.pendingLookDelta = [0, 0];
       resetTouchState();
+      actions.releaseVehicleControls?.("visibilitychange");
     });
-    window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
+    window.addEventListener("resize", () => {
+      if (state.activeEngine === "three") state.threeEngine?.resize();
+      else if (renderer.isSupported()) renderer.resizeCanvas();
+    });
 
     enterButton.addEventListener("click", async () => {
       if (actions.isMenuOpen()) actions.closeMenu({ restoreFocus: false, relock: false });
       if (actions.isCompanionOpen()) actions.closeCompanion(false);
       shell.classList.add("is-playing");
       welcomeCard.classList.add("is-hidden");
-      canvas.focus();
+      const activeCanvas = getActiveCanvas();
+      activeCanvas.focus();
       if (state.touchMode) {
         syncTouchControls();
         return;
       }
-      if (!document.pointerLockElement && canvas.requestPointerLock) {
+      if (!document.pointerLockElement && activeCanvas.requestPointerLock) {
         try {
-          await canvas.requestPointerLock();
+          await activeCanvas.requestPointerLock();
         } catch (error) {
           actions.showInteractionMessage("Pointer lock is unavailable - drag the canvas to look around.");
           console.warn("Pointer lock is unavailable; drag the canvas to look around.", error);
         }
-      } else if (!canvas.requestPointerLock) {
+      } else if (!activeCanvas.requestPointerLock) {
         actions.showInteractionMessage("Pointer lock is unavailable - drag the canvas to look around.");
       }
     });
@@ -381,6 +451,7 @@ export function createInputController({ dom, state, renderer, actions }) {
     detectTouchMode,
     resetTouchState,
     syncTouchControls,
+    readThreeControlIntent,
     updateMovement,
     bindEvents
   };
