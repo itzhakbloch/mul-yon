@@ -442,6 +442,7 @@ export function createInteractionController({
     else if (actions.isCompanionOpen()) actions.closeCompanion();
     else if (actions.isMenuOpen()) actions.closeMenu({ relock: false });
     else if (moduleRegistry.handleEscape(getModuleContext()).handled) { /* handled by module */ }
+    else if (state.activeEngine === "three" && actions.handleThreeEscape?.()) { /* handled by Three.js adapter */ }
     else if (state.sparringRing.status === "prompt") {
       const declined = declineSparringConsent(state.sparringRing);
       if (declined.ok) {

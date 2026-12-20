@@ -1,10 +1,15 @@
-// Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A.
-// Mounted ONLY when entering real-world:ocean:harbor-reef-dive or real-world:space:solar-orbit.
-// Keeps Brooklyn WebGL 1 startup cost unchanged and enforces single active rendering context.
+// Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B.
+// Supports ocean (harbor-reef-dive), space (solar-orbit), and Brooklyn street PBR
+// (atlantic-ave & greenpoint) with cannon-es physics.
 
 import * as THREE from "three";
+import * as CANNON from "cannon-es";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { Sky } from "three/addons/objects/Sky.js";
 import { createOceanSceneAdapter } from "./ocean-scene-adapter.js";
 import { createSpaceSceneAdapter } from "./space-scene-adapter.js";
+import { createBrooklynSceneAdapter } from "./brooklyn-scene-adapter.js";
 import { computeCappedDpr, getMemorySnapshot } from "./disposal.js";
 
 export function createThreeEngine({ shell, actions = {} } = {}) {
@@ -14,6 +19,18 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
   const reducedMotionQuery = typeof window.matchMedia === "function"
     ? window.matchMedia("(prefers-reduced-motion: reduce)")
     : null;
+  let reducedMotionOverride = null;
+
+  function onCoarsePointerChange() {
+    resize();
+  }
+  function onReducedMotionChange() {
+    if (reducedMotionOverride === null) {
+      activeAdapter?.setReducedMotion?.(Boolean(reducedMotionQuery?.matches));
+    }
+  }
+  coarsePointerQuery?.addEventListener?.("change", onCoarsePointerChange);
+  reducedMotionQuery?.addEventListener?.("change", onReducedMotionChange);
 
   const canvas = document.createElement("canvas");
   canvas.id = "world-three";
@@ -53,7 +70,7 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     supported = true;
   } catch (error) {
     initError = error instanceof Error ? error.message : String(error);
@@ -86,13 +103,14 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     }
     if (renderer) {
       renderer.renderLists?.dispose?.();
+      renderer.shadowMap.needsUpdate = true;
       renderer.clear?.();
     }
     canvas.hidden = true;
     canvas.style.display = "none";
   }
 
-  function loadWorld(data) {
+  function loadWorld(data, options = {}) {
     if (!supported || !renderer) {
       throw new Error(initError || "Three.js WebGL renderer is unavailable in this browser.");
     }
@@ -100,11 +118,30 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     canvas.hidden = false;
     canvas.style.display = "block";
 
-    const reducedMotion = Boolean(reducedMotionQuery?.matches);
+    const reducedMotion = reducedMotionOverride !== null
+      ? reducedMotionOverride
+      : Boolean(reducedMotionQuery?.matches);
+    const coarsePointer = Boolean(coarsePointerQuery?.matches);
     if (data?.environment === "ocean") {
       activeAdapter = createOceanSceneAdapter({ THREE, renderer, data, reducedMotion, actions });
     } else if (data?.environment === "space") {
       activeAdapter = createSpaceSceneAdapter({ THREE, renderer, data, reducedMotion, actions });
+    } else if (data?.street && Array.isArray(data?.buildings)) {
+      activeAdapter = createBrooklynSceneAdapter({
+        THREE,
+        CANNON,
+        GLTFLoader,
+        HDRLoader,
+        Sky,
+        renderer,
+        data,
+        reducedMotion,
+        coarsePointer,
+        initialPose: options.initialPose ?? null,
+        stateRef: options.stateRef ?? null,
+        domRefs: options.domRefs ?? null,
+        actions
+      });
     } else {
       unloadScene();
       throw new Error(`Unsupported Three.js environment: ${String(data?.environment ?? "unknown")}`);
@@ -128,6 +165,21 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
 
   function handleKeyAction(code) {
     return activeAdapter ? activeAdapter.handleKeyAction(code) : false;
+  }
+
+  function handleEscape() {
+    return activeAdapter && typeof activeAdapter.handleEscape === "function"
+      ? activeAdapter.handleEscape()
+      : false;
+  }
+
+  function setReducedMotion(flag) {
+    reducedMotionOverride = flag === null ? null : Boolean(flag);
+    const effective = reducedMotionOverride !== null
+      ? reducedMotionOverride
+      : Boolean(reducedMotionQuery?.matches);
+    activeAdapter?.setReducedMotion?.(effective);
+    return effective;
   }
 
   function getNearbyPrompt() {
@@ -171,6 +223,8 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
   }
 
   function dispose() {
+    coarsePointerQuery?.removeEventListener?.("change", onCoarsePointerChange);
+    reducedMotionQuery?.removeEventListener?.("change", onReducedMotionChange);
     unloadScene();
     if (renderer) {
       renderer.dispose();
@@ -191,6 +245,8 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     update,
     releaseControls,
     handleKeyAction,
+    handleEscape,
+    setReducedMotion,
     getNearbyPrompt,
     getTelemetryText,
     triggerPortal,

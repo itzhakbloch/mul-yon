@@ -128,6 +128,15 @@ export function createInitialMenuRegistry() {
       order: 76
     },
     {
+      id: "brooklyn-engine-toggle",
+      group: "world",
+      label: "Brooklyn 3D · WebGL 1",
+      description: "Switch to the Three.js PBR + cannon-es preview.",
+      actionId: "toggle-brooklyn-engine",
+      order: 78,
+      when: context => Boolean(context.isBrooklynStreet)
+    },
+    {
       id: "avatar-studio",
       group: "world",
       label: "Avatar studio",
@@ -212,6 +221,7 @@ export function createUIPanels({
   let pendingJournalResetAt = 0;
   let fieldJournalMenuLabel = "";
   let spatialAudioMenuLabel = "";
+  let brooklynEngineMenuLabel = "";
   let menuRegistry = createInitialMenuRegistry();
   const registeredTravelIds = new Set();
   const travelDestinations = new Map();
@@ -249,7 +259,12 @@ export function createUIPanels({
       actions.isCompanionOpen() ||
       !newspaperPanel.hidden ||
       !storefrontPanel.hidden ||
-      !arcadePanel.hidden
+      !arcadePanel.hidden ||
+      dom.theaterPanel?.hidden === false ||
+      dom.avatarPanel?.hidden === false ||
+      dom.homeEditorPanel?.hidden === false ||
+      dom.educationPanel?.hidden === false ||
+      dom.moderationPanel?.hidden === false
     );
   }
 
@@ -276,6 +291,7 @@ export function createUIPanels({
       worldPath: state.currentWorldPath,
       mode: state.world?.mode ?? "exterior",
       isPlaying: shell.classList.contains("is-playing"),
+      isBrooklynStreet: Boolean(state.world?.data?.street && Array.isArray(state.world?.data?.buildings)),
       companionOpen: actions.isCompanionOpen(),
       menuOpen: isMenuOpen(),
       pointerLocked: document.pointerLockElement === activeCanvas,
@@ -361,6 +377,22 @@ export function createUIPanels({
       });
     } catch {
       // A missing audio entry must never break the menu or the world.
+    }
+  }
+
+  function syncBrooklynEngineMenu() {
+    const menuState = actions.getBrooklynEngineMenuState?.();
+    if (!menuState || typeof menuState.label !== "string") return;
+    if (menuState.label === brooklynEngineMenuLabel) return;
+    brooklynEngineMenuLabel = menuState.label;
+    try {
+      menuRegistry = menuRegistry.replace({
+        ...menuRegistry.getItem("brooklyn-engine-toggle"),
+        label: menuState.label.slice(0, 60),
+        description: String(menuState.description ?? "").slice(0, 160)
+      });
+    } catch {
+      // A missing engine toggle entry must never break the menu or the world.
     }
   }
 
@@ -477,6 +509,11 @@ export function createUIPanels({
       if (typeof message === "string") showInteractionMessage(message);
       syncSpatialAudioMenu();
       if (isMenuOpen()) renderMenu();
+    } else if (item.actionId === "toggle-brooklyn-engine") {
+      closeMenu({ restoreFocus: false, relock: false });
+      Promise.resolve(actions.toggleBrooklynEngine?.()).then(() => {
+        syncBrooklynEngineMenu();
+      });
     } else if (item.actionId === "open-avatar-panel") {
       openDialogFromMenu(actions.openAvatarPanel);
     } else if (item.actionId === "open-home-editor-panel") {
@@ -496,6 +533,7 @@ export function createUIPanels({
   function renderMenu() {
     syncFieldJournalMenu();
     syncSpatialAudioMenu();
+    syncBrooklynEngineMenu();
     const sections = menuRegistry.getMenuSections(getMenuContext());
     menuSections.replaceChildren();
     for (const section of sections) {

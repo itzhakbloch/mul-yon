@@ -151,6 +151,11 @@ export function createInputController({ dom, state, renderer, actions }) {
 
     return {
       ...normalized,
+      sprint: state.keys.has("ShiftLeft") || state.keys.has("ShiftRight") || touchMove.magnitude >= 0.92,
+      isPlaying: shell.classList.contains("is-playing"),
+      overlayOpen: Boolean(actions.isAnyOverlayOpen?.()),
+      pointerLocked: document.pointerLockElement === getActiveCanvas(),
+      touchMove,
       lookX: lookX + touchLook.yawRate * 14,
       lookY: lookY - touchLook.pitchRate * 14
     };
