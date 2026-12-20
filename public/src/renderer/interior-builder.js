@@ -84,7 +84,7 @@ export function buildInteriorGeometry(gl, interior, doorwayWidth = 1.45) {
     const rug = interior.rug;
     addPart(mesh, [rug.position[0], .015, rug.position[1]], [rug.size[0], .025, rug.size[1]], rug.color);
   }
-  addPart(mesh, [0, height - .35, 0], [.06, .55, .06], interior.lampColor);
+  addPart(mesh, [0, height - .52, 0], [.06, .52, .06], interior.lampColor);
   addSphere(mesh, [0, height - .62, 0], [.22, .2, .22], interior.lampColor, 8, 12);
 
   for (const furnishing of interior.furnishings) {
@@ -281,9 +281,9 @@ export function buildInteriorGeometry(gl, interior, doorwayWidth = 1.45) {
       addPart(mesh, [x, .6, z + .355], [.28, .3, .02], [40, 42, 44]);
       colliders.push({ minX: x - .56, maxX: x + .56, minZ: z - .42, maxZ: z + .42 });
     } else if (furnishing.type === "menu-board") {
-      addPart(mesh, [x, 2.15, z], [1.65, 1.1, .1], color);
+      addPart(mesh, [x, 1.95, z], [1.65, 1.05, .1], color);
       for (let row = 0; row < 4; row++) {
-        addPart(mesh, [x, 2.48 - row * .22, z + .06], [.95, .035, .025], furnishing.textColor || [220, 207, 165]);
+        addPart(mesh, [x, 2.76 - row * .2, z + .06], [.95, .035, .025], furnishing.textColor || [220, 207, 165]);
       }
     } else if (furnishing.type === "theater-screen") {
       const frameColor = furnishing.frameColor || [124, 92, 54];

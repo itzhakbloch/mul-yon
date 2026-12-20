@@ -535,10 +535,18 @@ export function addPortalFrame(mesh, portal) {
   addPart(mesh, [x, height - .69, z + depth / 2 + .04], [width - .12, .38, .12], signColor);
 }
 
+const NIGHT_ONLY_BACKDROP_TYPES = new Set([
+  "marker-lamp",
+  "window-speck",
+  "horizon-glow",
+  "water-sheen"
+]);
+
 // Distant backdrop silhouettes are pure layout data from street-backdrop.js.
 // They join the static world buffer (never the collider list) and use cool,
 // desaturated colors so the shader's warm night glow cannot catch them.
 export function addBackdropElement(mesh, element) {
+  if (NIGHT_ONLY_BACKDROP_TYPES.has(element.type)) return;
   const [x, y, z] = element.position;
   const [width, height] = element.size;
   if (element.type === "water-tower") {
