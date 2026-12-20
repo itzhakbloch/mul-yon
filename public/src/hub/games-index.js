@@ -33,6 +33,48 @@ const GAMES = Object.freeze([
     tags: Object.freeze(["arcade", "maze", "standalone"]),
     supportsLocalHighScores: true,
     highScoreCap: 10
+  }),
+  Object.freeze({
+    id: "court-rally",
+    titleEn: "Court Rally",
+    descriptionEn: "Original deterministic paddle-and-ball harmonic bounce arena — launches directly in 2D.",
+    status: "ready",
+    launchMode: "standalone",
+    launchModes: Object.freeze(["standalone"]),
+    route: "#games/court-rally",
+    entryTarget: "./games/court-rally.html",
+    worldEntryRoute: null,
+    tags: Object.freeze(["arcade", "rally", "standalone"]),
+    supportsLocalHighScores: true,
+    highScoreCap: 10
+  }),
+  Object.freeze({
+    id: "signal-bastion",
+    titleEn: "Signal Bastion",
+    descriptionEn: "Original deterministic abstract space defense — launches directly in 2D.",
+    status: "ready",
+    launchMode: "standalone",
+    launchModes: Object.freeze(["standalone"]),
+    route: "#games/signal-bastion",
+    entryTarget: "./games/signal-bastion.html",
+    worldEntryRoute: null,
+    tags: Object.freeze(["arcade", "defense", "standalone"]),
+    supportsLocalHighScores: true,
+    highScoreCap: 10
+  }),
+  Object.freeze({
+    id: "harbor-tiles",
+    titleEn: "Harbor Tiles",
+    descriptionEn: "Original deterministic signal-route tile puzzle — launches directly in 2D.",
+    status: "ready",
+    launchMode: "standalone",
+    launchModes: Object.freeze(["standalone"]),
+    route: "#games/harbor-tiles",
+    entryTarget: "./games/harbor-tiles.html",
+    worldEntryRoute: null,
+    tags: Object.freeze(["arcade", "puzzle", "standalone"]),
+    supportsLocalHighScores: true,
+    highScoreCap: 10
   })
 ]);
 

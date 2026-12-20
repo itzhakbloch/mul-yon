@@ -1,0 +1,121 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { validateGamePath } from "../tools/validate-game.mjs";
+
+function makeTempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-game-"));
+}
+function write(file, content) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, "utf8");
+}
+
+test("validate-game: clean mock game passes", () => {
+  const dir = makeTempDir();
+  // Include a fake launcher at parent level so the back-link resolves.
+  write(path.join(dir, "launcher.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Launcher</title></head><body>Games</body></html>");
+  const gameDir = path.join(dir, "games", "orbit-hop");
+  write(path.join(gameDir, "index.html"), `<!doctype html>
+<html lang="en" dir="ltr" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Orbit Hop</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <a href="../../launcher.html#games">Back to Games</a>
+  <canvas id="c"></canvas>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>`);
+  write(path.join(gameDir, "style.css"), "body{background:#111219;color:#e8f0f3;}");
+  write(path.join(gameDir, "main.js"), "const c=document.getElementById('c'); const ctx=c.getContext('2d'); ctx.fillText('ok',10,10);");
+  const res = validateGamePath(gameDir);
+  assert.equal(res.ok, true, JSON.stringify(res.errors));
+  assert.equal(res.errors.length, 0);
+});
+
+test("validate-game: flags external CDN, absolute path, eval, innerHTML, network APIs", () => {
+  const dir = makeTempDir();
+  write(path.join(dir, "index.html"), `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bad Game</title>
+  <link rel="stylesheet" href="https://cdn.example.com/style.css">
+  <script src="/games/bad.js"></script>
+</head>
+<body>
+  <img src="/img/logo.png" alt="x">
+  <script type="module" src="./main.js"></script>
+</body>
+</html>`);
+  write(path.join(dir, "main.js"), `
+    eval("alert(1)");
+    const f = new Function("return 1");
+    document.body.innerHTML = "<p>x</p>";
+    fetch("https://tracker.example.com/ping");
+    const ws = new WebSocket("wss://example.com");
+    navigator.sendBeacon("/x", "y");
+  `);
+  const res = validateGamePath(dir);
+  assert.equal(res.ok, false);
+  const joined = res.errors.join("\n");
+  assert.match(joined, /external URL/);
+  assert.match(joined, /absolute path/);
+  assert.match(joined, /eval\(\)/);
+  assert.match(joined, /new Function/);
+  assert.match(joined, /innerHTML/);
+  const warnJoined = res.warnings.join("\n");
+  assert.match(warnJoined, /network API/);
+});
+
+test("validate-game: missing lang and missing referenced file are errors", () => {
+  const dir = makeTempDir();
+  write(path.join(dir, "index.html"), `<!doctype html>
+<html>
+<head><meta charset="utf-8"></head>
+<body>
+  <script src="./missing.js"></script>
+</body>
+</html>`);
+  const res = validateGamePath(dir);
+  assert.equal(res.ok, false);
+  const joined = res.errors.join("\n");
+  assert.match(joined, /missing lang="en"/);
+  assert.match(joined, /missing referenced file/);
+});
+
+test("validate-game: warns on trademarked names and missing back link", () => {
+  const dir = makeTempDir();
+  write(path.join(dir, "index.html"), `<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My Pacman Clone</title>
+</head>
+<body><p>Play Tetris now</p></body>
+</html>`);
+  const res = validateGamePath(dir);
+  // trademark warnings should be present
+  const warnJoined = res.warnings.join("\n").toLowerCase();
+  assert.match(warnJoined, /pacman/);
+  assert.match(warnJoined, /tetris/);
+  assert.match(warnJoined, /back-to-games|#games/);
+});
+
+test("validate-game: validates the 3 new Mul Yon games as clean", () => {
+  for (const name of ["court-rally.html", "signal-bastion.html", "harbor-tiles.html"]) {
+    const target = path.resolve("public/games/" + name);
+    const res = validateGamePath(target);
+    assert.equal(res.ok, true, `${name} errors: ${JSON.stringify(res.errors)}`);
+  }
+});
