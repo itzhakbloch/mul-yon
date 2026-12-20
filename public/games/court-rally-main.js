@@ -1,4 +1,4 @@
-﻿import {
+import {
   RALLY_TICK_MS,
   createRallySession,
   normalizeLeaderboardTag,

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Harbor Tiles — original deterministic short-session signal-route puzzle.
  * Pure ES module: no DOM, no WebGL, no Math.random(), no Date.now(), no performance.now().
  * All randomness flows through an injected/owned mulberry32 PRNG state (uint32).

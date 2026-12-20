@@ -1,4 +1,4 @@
-﻿import { getGameById, listGames } from "../src/hub/games-index.js";
+import { getGameById, listGames } from "../src/hub/games-index.js";
 
 const params = new URLSearchParams(window.location.search);
 const requestedId = (params.get("game") || "").trim().toLowerCase();

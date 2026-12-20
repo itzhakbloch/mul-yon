@@ -1,4 +1,4 @@
-﻿import {
+import {
   BASTION_TICK_MS,
   createBastionSession,
   normalizeLeaderboardTag,

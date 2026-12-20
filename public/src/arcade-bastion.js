@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Signal Bastion — original deterministic fixed-screen abstract space defense.
  * Pure ES module: no DOM, no WebGL, no Math.random(), no Date.now(), no performance.now().
  * All randomness flows through an injected/owned mulberry32 PRNG state (uint32).
