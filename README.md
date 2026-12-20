@@ -10,11 +10,19 @@ Mul-Yon (Multi-Universe) aims to be a fun, free-to-explore 3D multiverse rich wi
 ## Current status
 
 - **Playable 3D world (`public/index.html`):** Fictional Brooklyn / Atlantic Avenue and Greenpoint (October 1984) with day/dusk/night cycle, procedural textures, golden-hour sky, street density, patrolling sidewalk residents with scheduled bench rests, neighborhood dogs, walk-in brownstones and 6 storefronts (complete hours & read-only window cards), drivable hero sedan & cockpit, inspectable prop (`vinyl-crate`), consent-first sparring ring, local Field Journal, and live `#menu-panel` dialogs: Companion (`C`), Screening Room (`#theater-panel`), opt-in Spatial Audio (`Off` by default), Avatar Studio (`#avatar-panel`), Home Editor (`#home-editor-panel`), Study Desk (`#education-panel`), and Safety & Appeals preview (`#moderation-panel`).
-- **Launcher Hub & standalone games (`public/launcher.html`):** Strict English-only (`lang="en"`, `dir="ltr"`, `translate="no"`, zero Hebrew, zero WebGL) 3D floating-slab Hub with 6 modules (`multiverse`, `shops`, `games`, `maps`, `learning-zone`, `media`) and 5 standalone 2D games: `Grid Viper`, `Neon Alley`, `Court Rally`, `Signal Bastion`, and `Harbor Tiles`, plus the sandboxed drop-in host `public/games/play.html` and validator `tools/validate-game.mjs`.
+- **Launcher Hub & standalone games (`public/launcher.html`):** Strict English-only (`lang="en"`, `dir="ltr"`, `translate="no"`, zero Hebrew, zero WebGL) 3D floating-slab Hub with 6 modules (`multiverse`, `shops`, `games`, `maps`, `learning-zone`, `media`) and 5 standalone Canvas 2.5D games with distinct vibrant themes: `Grid Viper`, `Neon Alley`, `Court Rally`, `Signal Bastion`, and `Harbor Tiles`, plus the sandboxed drop-in host `public/games/play.html` and validator `tools/validate-game.mjs`.
 - **Modular architecture:** Thin `public/src/app.js` orchestrator delegating across `public/src/app/*`; thin `public/src/world-renderer.js` facade over `public/src/renderer/*`; merged self-contained pillars under `public/src/pillars/` (`education`, `home-editor`, and `moderation` **frozen, bugfix-only**; `spatial-audio` active with thin audio bridge). The `events` pillar is removed/excluded per owner directive, and the unwired frozen physics lab was removed (recoverable at Git tag `backup/pre-threejs-cleanup`).
 - **Ocean/space expansion atlas (11 worlds):** Registered in `public/worlds/{real-world,fiction}/manifest.json` alongside the 2 Brooklyn `era` worlds (13 total), backed by pure modules under `public/src/{camera,vehicles,biomes,expansion-meshes,expansion-systems}/` and `public/src/expansion-registry.js`. Stage 2A renders `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit` through the Three.js adapters; `ui-panels.js` and `world-travel.js` keep the remaining 9 worlds gated until verified (see [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md)).
-- **Verified baseline:** 91 test files (623 passing tests, including `tests/build-repo-map.test.mjs`), 0 import cycles, `glError === 0`, zero Hebrew in English-only Hub/game files.
-- **Merged since `1d4087c`:** Brooklyn Three.js look-dev realism plus stylized NPC faces, window-sill z-fighting and Greenpoint glow fixes (`76ffd84`, `014095f`; merge `f71e260`); Town-to-Orbit M 3D logo, launcher-first entry, and greyed-out unfinished Hub modules (`9f3f458`; merge `237110d`); static 3D-framed menu with `Controls`/`Advanced` submenus and diner `E` fix (`d0e3816`; merge `db968b7`); playtest core-bug fixes for the arcade loop, car/sub steering and yaw, cockpit visibility, patrol teleport, disabled card footers, and raised 3D bezels (`f2743eb`; merge `d20bbdb`).
+- **Verified baseline:** 91 test files (625 passing tests, including `tests/build-repo-map.test.mjs`), 0 import cycles, `glError === 0`, zero Hebrew in English-only Hub/game files.
+- **Merged since `1d4087c`:** Brooklyn Three.js look-dev realism plus stylized NPC faces, window-sill z-fighting and Greenpoint glow fixes (`76ffd84`, `014095f`; merge `f71e260`); Town-to-Orbit M 3D logo, launcher-first entry, and greyed-out unfinished Hub modules (`9f3f458`; merge `237110d`); static 3D-framed menu with `Controls`/`Advanced` submenus and diner `E` fix (`d0e3816`; merge `db968b7`); playtest core-bug fixes for the arcade loop, car/sub steering and yaw, cockpit visibility, patrol teleport, disabled card footers, and raised 3D bezels (`f2743eb`; merge `d20bbdb`); Brooklyn scene-adapter split with per-frame allocation and backdrop-blur removal (`c8771a8`; merge `bfe812e`); vibrant Canvas 2.5D arcade themes, slower `Neon Alley`, and consistent Hub 3D framing (`bf0206a`; merge `3236cf0`).
+
+## For Builders & Creators
+
+Mul-Yon is built as a plug-in socket for small, self-contained modules. The recommended path is **Track A**: you keep copyright in your own module, Mul-Yon hosts it under a non-exclusive license with visible credit, and a proposed module-level revenue share is on the table for the future.
+
+- **Build guide:** [`docs/BUILD_A_MODULE.md`](./docs/BUILD_A_MODULE.md) - folder layout, runtime/safety bar, registration, and one-step validation.
+- **Draft principles (non-binding):** [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) and [`COMMERCIAL.md`](./COMMERCIAL.md) §3. A target 50% of module-attributable net revenue to the creator, a planned minimum payout threshold, and owner curation/takedown rights for hosting are **proposed draft terms subject to formal legal review and a signed agreement** before monetization or external acceptance.
+- **Core fixes (Track B):** follow [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`CLA.md`](./CLA.md), which currently scopes to core engine/shared-shell contributions.
 
 ## Core Philosophy & Invariants
 
@@ -85,13 +93,13 @@ Reserved for Heavy/Architect-tier sessions (see [`ARCHITECTURE.md`](./ARCHITECTU
 
 Phases `670–679` and the standalone arcade pack are integrated and verified on `master` (see [`QUEUE.md`](./QUEUE.md) and [`docs/HISTORY.md`](./docs/HISTORY.md)). Speculative schemas and pillars (`education`, `home-editor`, `moderation`) are **frozen (bugfix-only)** until live 3D visual upgrades pass human browser verification.
 
-**Stage 2B is merged:** Brooklyn (`atlantic-ave` & `greenpoint`) renders through the Three.js path (`?renderer=three`) with PBR materials, HDR/PMREM lighting, `cannon-es` physics, and provenance-tracked `CC0` assets; the WebGL 1 renderer remains the default fallback.
+**Post-playtest queue #1 and #2 are merged:** Brooklyn adapter split, per-frame budget, and backdrop-blur removal (`c8771a8`; merge `bfe812e`), plus vibrant Canvas 2.5D arcade themes, slower `Neon Alley`, and consistent Hub 3D framing (`bf0206a`; merge `3236cf0`). Verified baseline: **91 test files, 625 passing tests**. Stage 2B remains merged: Brooklyn renders through the Three.js path (`?renderer=three`) with PBR materials, HDR/PMREM lighting, `cannon-es` physics, and provenance-tracked `CC0` assets; the WebGL 1 renderer remains the default fallback.
 
 Work the following in order:
 
-1. **Reduce renderer cost and size:** Split `public/src/three/brooklyn-scene-adapter.js` into focused modules and eliminate redundant per-frame work (no per-frame `[...lamps].sort(...)`, skip unchanged sky/fog/uniform updates, pause 3D update/render while an opaque/full overlay covers the canvas).
-2. **Visual upgrade pass:** Upgrade the 5 standalone arcade games to vibrant, distinct Canvas 2.5D themes (zero WebGL, no `shadowBlur`), slow down the starting speed of `Neon Alley`, and apply consistent extruded 3D framing to Hub subviews/cards.
-3. **Human verification and planning:** Run human visual verification across desktop and mobile, then plan the Classic WebGL 1 "How It Started" module.
+1. **Human visual playtest:** merged Canvas 2.5D games, `Neon Alley` pacing, cockpit/steering, and the `?renderer=three` default decision.
+2. **Diner cabinet parity:** mirror the new `Grid Viper` 2.5D look inside the diner cabinet (`public/src/app/arcade-panel.js`).
+3. **Classic module and assets:** plan the Classic WebGL 1 "How It Started" module and an optional `CC0` glTF asset pass.
 
 ## Key Docs
 
@@ -99,7 +107,8 @@ Work the following in order:
 - [`ARCHITECTURE.md`](./ARCHITECTURE.md) — Layer overview, live subsystem contracts, integration seams, parallel lane rules
 - [`docs/REPO_MAP.md`](./docs/REPO_MAP.md) — Auto-generated concise file/export/import index
 - [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) — Realistic 3D migration blueprint (`Three.js` + `cannon-es` + `CC0` glTF 2.0)
-- [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) — Public contributor credit policy and attribution register
+- [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) — Public contributor credit policy, Track A creator principles, and attribution register
+- [`docs/BUILD_A_MODULE.md`](./docs/BUILD_A_MODULE.md) — Plug-in socket guide: build, register, and validate a standalone game or in-world module
 - [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) — Duplicated helpers, legacy docs, and cleanup audit
 - [`docs/WORLD_AUTHORING.md`](./docs/WORLD_AUTHORING.md) · [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md) · [`docs/EXPANSIONS_DESIGN.md`](./docs/EXPANSIONS_DESIGN.md) · [`docs/HUB_AND_PILLARS_DESIGN.md`](./docs/HUB_AND_PILLARS_DESIGN.md)
 - [`docs/HISTORY.md`](./docs/HISTORY.md) & `docs/archive/` — Archived roadmap, completed milestones, and 4 superseded root reports *(archive only — skip at session start)*
