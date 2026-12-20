@@ -1,6 +1,6 @@
 {
   "project": "מול-יון",
-  "updatedAt": "2026-12-17",
+  "updatedAt": "2026-12-20",
   "phase": 16,
   "state": "living-brooklyn-modular-renderer-and-companion-ui",
   "readme": "README.md",
@@ -363,5 +363,5 @@
     "public/src/spatial-descriptions.js",
     "tests/spatial-descriptions.test.mjs"
   ],
-  "nextTask": "Audit 660-669 is complete (see AUDIT_660_669.md): overnight/652-659 is ready for human review and merge to master. Phase 670 is NOT started; the next Heavy/Architect session should replenish phases 670-679 in QUEUE.md / README.md / STATUS.json before further work."
+  "nextTask": "Phases 652-669 and visual polish 7c8d0a9 are merged into master (see AUDIT_660_669.md and DETOX_HANDOFF.md). Phase 670 is NOT started; the next Heavy/Architect session should replenish phases 670-679 in root QUEUE.md / README.md / STATUS.json (isolated pillars live separately in public/src/pillars/QUEUE.md)."
 }

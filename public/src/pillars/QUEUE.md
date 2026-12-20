@@ -4,7 +4,9 @@ Standalone long-term pillars tracked as issues. Each pillar ships as a self-cont
 
 > **Read-only for Code `2` agents.** This file is updated only on `master` after a pillar merges or governance updates. Pillar-lane sessions must never edit it; each pillar tracks its own progress in `public/src/pillars/<domain>/PROGRESS.md`.
 >
-> **Governance hold:** No new speculative pillar should start until live browser wiring validates existing pillars (`moderation`, `education`, and `home-editor` once completed).
+> **Queue separation:** This file tracks **isolated pillar modules only** (`public/src/pillars/<domain>/`). Main-app sequential phases (`660–669` merged to `master`; next `670–679` NOT started) are tracked separately in root [`QUEUE.md`](../../../QUEUE.md).
+>
+> **Governance hold:** No new speculative pillar should start until live browser wiring validates existing pillars (`moderation`, `education`, and `home-editor`).
 
 Status key: `OPEN` · `IN PROGRESS` · `MERGED`
 
@@ -39,13 +41,12 @@ Pillars are independent: the listing order carries no dependency and any one may
 - Folder: `public/src/pillars/home-editor/`
 - Tests: `tests/pillar-home-editor.test.mjs`
 - Branch: `pillar/home-editor`
-- Worktree: `E:/mul-yon-project/wt-home-editor`
-- Status: `IN PROGRESS` (M1 commit `4158e62`)
+- Status: `MERGED` (commit `3164eda`)
 - Scope: modular personal-space editing from safe validated definitions, with placement collision checks and undo/redo history.
 - [x] **M1** — `pillar.json` + `PROGRESS.md` + core schemas/validators
-- [ ] **M2** — Primary pure logic/state machines
-- [ ] **M3** — Edge cases, recovery, limits, localization hooks
-- [ ] **M4** — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests
+- [x] **M2** — Primary pure logic/state machines
+- [x] **M3** — Edge cases, recovery, limits, localization hooks
+- [x] **M4** — Full `init`/`update`/`dispose` lifecycle adapter + comprehensive unit tests
 
 ## 4. `events` — Live Events, Venue Scheduling & Screening Rights Engine
 

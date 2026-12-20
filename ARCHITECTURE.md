@@ -169,24 +169,17 @@
 - **Browser Pivot Phase 650 (Mobile touch controls):** pure `public/src/mobile-controls.js` tracks one movement joystick pointer and one look-drag pointer with shared `semantic-input.js` deadzone math, and `public/src/app.js` shows a left joystick (drag-to-edge sprint) plus right look pad only on coarse-pointer/touch devices, using `touch-action: none`, `100dvh`, and safe-area insets while preserving desktop pointer-lock, `#resume-look-button`, `#interaction-prompt`, and `#menu-button` flows. Tested in `tests/mobile-controls.test.mjs`.
 
 ## 4. Immediate Next Tasks
-1. **Track A / Browser Pivot — Phase 651 (Immediate Next Task):** Visual Upgrade 1: Procedural Material & Texture Library (`Canvas` → WebGL 1 textures/materials in `public/src/world-renderer.js`) for asphalt, brick/brownstone, sidewalk flagstones, window panes, and wood/awnings with zero external dependencies. This is a WebGL/cross-module phase reserved for the Heavy/Architect tier.
-2. **Rolling 10-Phase Backlog (Phases 650–659 in `README.md`):**
-   - `650` (DONE) Mobile Touch Controls & Virtual Joystick (`semantic-input.js` wiring)
-   - `651` Visual Upgrade 1: Procedural Material & Texture Library (`Canvas` → WebGL 1 textures/materials in `world-renderer.js`)
-   - `652` Visual Upgrade 2: Sky Dome, Golden-Hour Lighting & Adaptive Mobile Quality (`world-renderer.js`)
-   - `653` Street Liveliness & Density Pass (trees, benches, hydrants, parked cars, subtle ambient motion)
-   - `654` Drivable Car Rig & First-Person Cockpit Interior (`world-renderer.js` + `app.js` + collision-checked exit)
-   - `655` Minimalist Arcade Car Controller (acceleration, brake/reverse, steering wheel + FOV kick, `semantic-input.js` walk/drive handoff)
-   - `656` Live Wiring: `zone-rules.js` (`643`) & `storefront-hours.js` (`645`) into storefront lights, `#interaction-prompt`, and `#menu-panel`
-   - `657` Live Wiring: `prop-inspector.js` (`646`) interactive storefront/shelf prop inspect & rotation (`clampInspectRotation`)
-   - `658` Live Wiring: `world-registry.js` (`648`) portal validation & realm-separated travel drawer in `ui-menu.js`
-   - `659` Live Wiring: `media-preferences.js` (`647`) in `ui-menu.js` + mobile resize/pointer-lock/touch QA pass for GitHub Pages readiness
-3. **Realistic Scope & Deferred Security / Physics Tracks:**
-   - **Current realistic scope:** Mul-Yon is a desktop-first vanilla ES module + custom WebGL 1 browser prototype with JSON-driven 1984 Brooklyn/Greenpoint neighborhoods, local companion/practice-ledger flows, standalone pure modules (`630`–`648`), and two merged pure pillars (`moderation` `48717a5`, `education` `25bdcbf`, with `home-editor` `IN PROGRESS` at M1 `4158e62` in `E:/mul-yon-project/wt-home-editor`). Phases `650`–`659` pivot directly to mobile controls, visuals, drivable vehicle gameplay, and wiring existing pure modules into the live browser app before adding speculative modules or new pillars.
+1. **Consolidated baseline on `master` (Phases `650–669` merged):** Phases `650–669`, visual polish `7c8d0a9`, and all three initial pillars (`moderation` `48717a5`, `education` `25bdcbf`, `home-editor` `3164eda`) are merged on `master`. **Phase 670 is NOT started.**
+2. **Queue boundaries:** Main-app sequential phases (`660–669`, next `670–679` pending replenishment) are tracked in root [`QUEUE.md`](./QUEUE.md). Standalone pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
+3. **Completed Rolling Backlogs (`650–669`):**
+   - `650`–`659` (`DONE`, merged): Mobile touch controls, procedural textures, sky/golden-hour lighting, street density, drivable hero car rig & arcade controller, live wiring for `zone-rules.js` / `storefront-hours.js` / `prop-inspector.js` / `world-registry.js` / `media-preferences.js`, and QA pass.
+   - `660`–`669` (`DONE`, merged): Street-end skyline backdrop, local field journal, building-gap alley dressing, consent-based sparring ring, dusk/night lighting pass + `7c8d0a9` radial halos/pools/waterfront/crosshair polish, read-only storefront window cards, zone/portal boundary visuals, ambient NPC greetings, street micro-life, and playable `Grid Viper` arcade cabinet loop.
+4. **Realistic Scope & Deferred Security / Physics Tracks:**
+   - **Current realistic scope:** Mul-Yon is a desktop-first vanilla ES module + custom WebGL 1 browser prototype with JSON-driven 1984 Brooklyn/Greenpoint neighborhoods, local companion/practice-ledger flows, standalone pure modules (`630`–`648`, `660`–`669`), and three merged pure pillars (`moderation` `48717a5`, `education` `25bdcbf`, `home-editor` `3164eda`).
    - **Phase 649 (`public/src/local-vault.js`) — DEFERRED:** Encrypted local-first vault envelope & recovery contract is deferred to future security work (preserved in design/Wave 2, not deleted, not completed).
-   - **Pluggable Physics Adapter Track (Deferred):** Future physics (rigid bodies, colliders, raycasts, vehicle dynamics) stays isolated behind our own adapter interface and is strictly license-gated (explicit permissive/public-domain license only: `MIT`, `Apache-2.0`, `zlib`, `CC0`, `Unlicense` — never unlicensed "anonymous" code, and no royalty engines without owner approval).
+   - **Pluggable Physics Adapter Track:** The frozen zero-dependency `experiment/physics-kernel` lab can be imported inertly under `public/src/experimental/physics/` ahead of a future opt-in bridge adapter; world/vehicle/gameplay logic stays decoupled behind our own adapter interface and license-gated (`MIT`, `Apache-2.0`, `zlib`, `CC0`, `Unlicense`).
    - **Arcade Policy Note:** Any future playable arcade additions remain non-gambling, rights-cleared original games only.
-4. **Track B (Heavy/Architect):** Coordinate WebGL/shader & multi-module tasks (`651`, `652`, `654`, `655`, plus Wave 1 items in Section 7) cleanly alongside integration seams noted below.
+5. **Track B (Heavy/Architect):** Coordinate WebGL/shader & multi-module tasks (and replenish `670–679` in `QUEUE.md` / `README.md` / `STATUS.json`) cleanly alongside integration seams noted below.
 
 ## 5. Real-World Geography & Pluggable Map Providers (Future Boundary)
 

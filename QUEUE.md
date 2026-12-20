@@ -1,10 +1,10 @@
 # Mul-Yon Code 1 Queue (`660`–`669`)
 
-Active sequential 10-phase Rolling Backlog for **Code 1** (`SubQ Savant 1.4 Free` / Main Lane), starting on top of `overnight/652-659` (`2349bd7`).
+Active sequential 10-phase Rolling Backlog for **Code 1** (`SubQ Savant 1.4 Free` / Main Lane), **now merged into `master`** (including `660–669` and visual polish `7c8d0a9`). **Phase 670 is NOT started.**
 
-> **Scope & Lane Separation:**
-> - **Code 1 (this file + `README.md` § `Immediate next task` + `STATUS.json`):** Execute strictly **one phase at a time in numeric order (`660` → `669`)**.
-> - **Code 2 (`pillar/*` worktrees):** Tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md). **Do NOT touch** `../wt-moderation`, `public/src/pillars/moderation/`, `tests/pillar-moderation.test.mjs`, or any pillar `PROGRESS.md`.
+> **Scope & Queue Separation:**
+> - **Root `QUEUE.md` (this file + `README.md` § `Immediate next task` + `STATUS.json`):** Tracks **main-app sequential phases only** (`660–669` merged to `master`; next `670–679` pending replenishment).
+> - **`public/src/pillars/QUEUE.md` (isolated pillars):** Tracks standalone `pillar/*` modules (`moderation`, `education`, `home-editor` all merged; `events` and `spatial-audio` open) separately from this file. Do NOT mix main-app phases and pillar milestones in the same queue.
 > - **Global invariants:** Static GitHub Pages relative paths only; PolyForm Noncommercial 1.0.0 compliant; zero third-party licensed dependencies or attribution additions; no raw PII/biometrics; no crypto/land speculation; preserve `real-world` / `era` / `fiction` realm separation; preserve Safe Zone vs Combat/PvP consent boundaries; keep `prop-inspector.js`'s pure `clampInspectRotation` contract untouched; defer major car cockpit / steering-wheel rework; keep `tests/world-placement.test.mjs` and all `tests/*.test.mjs` passing.
 
 ---
