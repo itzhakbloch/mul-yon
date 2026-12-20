@@ -1,0 +1,995 @@
+// Thin cannon-es physics adapter for Brooklyn (atlantic-ave & greenpoint).
+// Pure Node-runnable: zero DOM, zero Three.js, zero vendor imports (CANNON injected).
+// Reuses car-controller, prop-inspector, inspect-rotation, alley-dressing,
+// door-transitions, and vehicle-contract directly.
+
+import { createCarState, stepCarState } from "../car-controller.js";
+import { resolvePropInspection, validatePropDocument } from "../prop-inspector.js";
+import { stepInspectRotation } from "../inspect-rotation.js";
+import { ALLEY_MOUTH_X, getAlleyDressingElements } from "../alley-dressing.js";
+import { normalizeControlInput } from "../vehicles/vehicle-contract.js";
+import {
+  DEFAULT_PORTAL_LATCH_CLEARANCE,
+  armTransitionGuard,
+  createTransitionGuardState,
+  getHomeExteriorExitPose,
+  getHomeInteriorSpawnPose,
+  isTransitionAllowed,
+  stepTransitionGuard
+} from "../door-transitions.js";
+
+export const BROOKLYN_PHYSICS_VERSION = 1;
+export const PLAYER_RADIUS = 0.34;
+export const PLAYER_EYE_HEIGHT = 1.65;
+
+const FURNITURE_FOOTPRINTS = Object.freeze({
+  newsstand: [0.72, 0.72],
+  mailbox: [0.42, 0.42],
+  trash: [0.48, 0.48],
+  hydrant: [0.42, 0.42],
+  tree: [0.36, 0.36],
+  bench: [0.3, 0.74]
+});
+
+const CAR_HALF_WIDTH = 1.0;
+const CAR_HALF_HEIGHT = 0.65;
+const CAR_HALF_LENGTH = 2.05;
+const CAR_PARK_HALF_X = 1.15;
+const CAR_PARK_HALF_Z = 2.2;
+
+function clamp(v, lo, hi) {
+  return Math.min(hi, Math.max(lo, v));
+}
+
+function isFiniteNumber(v) {
+  return typeof v === "number" && Number.isFinite(v);
+}
+
+function createStaticBoxBody(CANNON, material, { minX, maxX, minZ, maxZ, minY = 0, maxY = 4 }) {
+  const halfX = Math.max(0.05, (maxX - minX) * 0.5);
+  const halfY = Math.max(0.05, (maxY - minY) * 0.5);
+  const halfZ = Math.max(0.05, (maxZ - minZ) * 0.5);
+  const body = new CANNON.Body({
+    mass: 0,
+    type: CANNON.Body.STATIC,
+    material
+  });
+  body.addShape(new CANNON.Box(new CANNON.Vec3(halfX, halfY, halfZ)));
+  body.position.set(
+    (minX + maxX) * 0.5,
+    (minY + maxY) * 0.5,
+    (minZ + maxZ) * 0.5
+  );
+  return body;
+}
+
+function collectExteriorColliders(worldData) {
+  const colliders = [];
+  const homes = Array.isArray(worldData?.homes) ? worldData.homes : [];
+  const buildings = Array.isArray(worldData?.buildings) ? worldData.buildings : [];
+
+  for (const building of buildings) {
+    const [centerX, centerZ] = building.position;
+    const [width, height, depth] = building.size;
+    const minX = centerX - width * 0.5;
+    const maxX = centerX + width * 0.5;
+    const minZ = centerZ - depth * 0.5;
+    const maxZ = centerZ + depth * 0.5;
+    const home = homes.find(candidate => candidate.buildingId === building.id);
+    if (!home) {
+      colliders.push({ minX, maxX, minZ, maxZ, height, kind: "building", id: building.id });
+    } else {
+      const gapStart = home.doorCenterZ - home.doorwayWidth * 0.5;
+      const gapEnd = home.doorCenterZ + home.doorwayWidth * 0.5;
+      if (minZ < gapStart) colliders.push({ minX, maxX, minZ, maxZ: gapStart, height, kind: "building", id: building.id });
+      if (gapEnd < maxZ) colliders.push({ minX, maxX, minZ: gapEnd, maxZ, height, kind: "building", id: building.id });
+    }
+  }
+
+  const alley = getAlleyDressingElements(buildings, { homes });
+  if (alley.ok) {
+    for (const gap of alley.gaps) {
+      colliders.push({
+        minX: gap.xSign * ALLEY_MOUTH_X - 0.06,
+        maxX: gap.xSign * ALLEY_MOUTH_X + 0.06,
+        minZ: gap.zMin + 0.1,
+        maxZ: gap.zMax - 0.1,
+        height: 2.4,
+        kind: "alley-fence"
+      });
+    }
+  }
+
+  for (const animal of worldData?.animals || []) {
+    if (animal.type !== "dog") continue;
+    const [x, , z] = animal.position;
+    colliders.push({ minX: x - 0.42, maxX: x + 0.42, minZ: z - 0.78, maxZ: z + 0.78, height: 0.7, kind: "animal" });
+  }
+
+  for (const item of worldData?.streetFurniture || []) {
+    const fp = FURNITURE_FOOTPRINTS[item.type];
+    if (!fp) continue;
+    const [x, , z] = item.position;
+    colliders.push({
+      minX: x - fp[0],
+      maxX: x + fp[0],
+      minZ: z - fp[1],
+      maxZ: z + fp[1],
+      height: item.type === "tree" ? 4 : item.type === "newsstand" ? 2.4 : 1.2,
+      kind: item.type
+    });
+  }
+
+  const cars = Array.isArray(worldData?.cars) ? worldData.cars : [];
+  const heroCarData = cars.find(car => car.drivable === true) || null;
+  for (const car of cars) {
+    if (heroCarData && car === heroCarData) continue;
+    const [x, , z] = car.position;
+    colliders.push({
+      minX: x - CAR_PARK_HALF_X,
+      maxX: x + CAR_PARK_HALF_X,
+      minZ: z - CAR_PARK_HALF_Z,
+      maxZ: z + CAR_PARK_HALF_Z,
+      height: 1.5,
+      kind: "parked-car"
+    });
+  }
+
+  return { colliders, heroCarData };
+}
+
+function collectInteriorColliders(home) {
+  const size = home?.interior?.size || [8, 3.2, 11];
+  const [w, h, d] = size;
+  const halfW = w * 0.5;
+  const halfD = d * 0.5;
+  const movementBounds = {
+    minX: -halfW + 0.55,
+    maxX: halfW - 0.55,
+    minZ: -halfD + 0.55,
+    maxZ: halfD - 0.1
+  };
+  const colliders = [];
+
+  if (isFiniteNumber(home?.interior?.partitionZ)) {
+    const pz = home.interior.partitionZ;
+    const opening = isFiniteNumber(home.interior.partitionOpeningWidth) ? home.interior.partitionOpeningWidth : 1.9;
+    const halfOpen = opening * 0.5;
+    colliders.push({ minX: -halfW, maxX: -halfOpen, minZ: pz - 0.14, maxZ: pz + 0.14, height: h, kind: "wall" });
+    colliders.push({ minX: halfOpen, maxX: halfW, minZ: pz - 0.14, maxZ: pz + 0.14, height: h, kind: "wall" });
+  }
+
+  for (const item of home?.interior?.furnishings || []) {
+    const [fx, , fz] = item.position || [0, 0, 0];
+    let hw = 0.65;
+    let hd = 0.55;
+    if (item.type === "sofa" || item.type === "booth" || item.type === "counter" || item.type === "kitchen") {
+      hw = 1.05; hd = 0.52;
+    } else if (item.type === "dining-set" || item.type === "folding-table") {
+      hw = 0.8; hd = 0.65;
+    } else if (item.type === "record-bin" || item.type === "pharmacy-shelf" || item.type === "grocery-shelf") {
+      hw = 0.72; hd = 0.45;
+    } else if (item.type === "theater-seat") {
+      hw = 0.55; hd = 0.45;
+    } else if (item.type === "theater-screen") {
+      hw = 2.6; hd = 0.35;
+    }
+    colliders.push({ minX: fx - hw, maxX: fx + hw, minZ: fz - hd, maxZ: fz + hd, height: 1.2, kind: item.type });
+  }
+
+  return { movementBounds, colliders, roomHeight: h };
+}
+
+function getStreetSurfaceY(worldData, x, z) {
+  const street = worldData?.street;
+  if (!street) return 0;
+  const roadHalf = (street.width ?? 11) * 0.5;
+  const startZ = (street.centerZ ?? 0) - (street.length ?? 80) * 0.5;
+  const endZ = (street.centerZ ?? 0) + (street.length ?? 80) * 0.5;
+  if (z >= startZ && z <= endZ && Math.abs(x) >= roadHalf) {
+    return 0.18;
+  }
+  return 0.02;
+}
+
+/**
+ * Create a cannon-es-backed Brooklyn physics world.
+ */
+export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = null } = {}) {
+  if (!CANNON || typeof CANNON.World !== "function") {
+    throw new Error("createBrooklynPhysicsWorld requires a valid cannon-es module instance.");
+  }
+  if (!worldData || typeof worldData !== "object") {
+    throw new Error("createBrooklynPhysicsWorld requires worldData.");
+  }
+
+  const world = new CANNON.World();
+  world.gravity.set(0, -9.82, 0);
+  world.allowSleep = false;
+
+  const defaultMat = new CANNON.Material("mulyon-default");
+  const slipMat = new CANNON.Material("mulyon-slip");
+  world.addContactMaterial(new CANNON.ContactMaterial(defaultMat, slipMat, {
+    friction: 0,
+    restitution: 0
+  }));
+  world.addContactMaterial(new CANNON.ContactMaterial(defaultMat, defaultMat, {
+    friction: 0.25,
+    restitution: 0
+  }));
+
+  const groundBody = new CANNON.Body({
+    mass: 0,
+    type: CANNON.Body.STATIC,
+    material: defaultMat
+  });
+  groundBody.addShape(new CANNON.Plane());
+  groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+  world.addBody(groundBody);
+
+  const exteriorBounds = worldData.movementBounds || { minX: -12.8, maxX: 12.8, minZ: -44, maxZ: 26 };
+  const homes = Array.isArray(worldData.homes) ? worldData.homes : [];
+  const portals = Array.isArray(worldData.portals) ? worldData.portals : [];
+  const { colliders: exteriorColliders, heroCarData } = collectExteriorColliders(worldData);
+
+  // Build validated inspectable props
+  const inspectableProps = [];
+  const inspectErrors = worldData.inspectableProps ? validatePropDocument(worldData.inspectableProps) : [];
+  if (worldData.inspectableProps && inspectErrors.length === 0) {
+    for (const prop of worldData.inspectableProps.props || []) {
+      inspectableProps.push(structuredClone(prop));
+    }
+  }
+
+  const spawnPos = Array.isArray(initialPose?.position)
+    ? [...initialPose.position]
+    : (Array.isArray(worldData.spawn?.position) ? [...worldData.spawn.position] : [0, PLAYER_EYE_HEIGHT, 18]);
+  let playerYaw = isFiniteNumber(initialPose?.yaw)
+    ? initialPose.yaw
+    : (isFiniteNumber(worldData.spawn?.yaw) ? worldData.spawn.yaw : 0);
+
+  // Player dual-sphere capsule approximation (radius 0.34m)
+  const playerBody = new CANNON.Body({
+    mass: 75,
+    material: slipMat,
+    fixedRotation: true,
+    linearDamping: 0
+  });
+  playerBody.addShape(new CANNON.Sphere(PLAYER_RADIUS), new CANNON.Vec3(0, 0.34, 0));
+  playerBody.addShape(new CANNON.Sphere(PLAYER_RADIUS), new CANNON.Vec3(0, 1.32, 0));
+  playerBody.position.set(spawnPos[0], 0, spawnPos[2]);
+  world.addBody(playerBody);
+
+  // Hero drivable sedan rigid body
+  let heroCarBody = null;
+  let heroCar = null;
+  let heroCarCollider = null;
+  if (heroCarData) {
+    const [cx, , cz] = heroCarData.position;
+    heroCar = {
+      id: heroCarData.id || "hero-sedan",
+      position: [cx, 0, cz],
+      yaw: isFiniteNumber(heroCarData.yaw) ? heroCarData.yaw : 0
+    };
+    heroCarCollider = {
+      minX: cx - CAR_PARK_HALF_X,
+      maxX: cx + CAR_PARK_HALF_X,
+      minZ: cz - CAR_PARK_HALF_Z,
+      maxZ: cz + CAR_PARK_HALF_Z,
+      height: 1.5,
+      kind: "hero-car"
+    };
+    heroCarBody = new CANNON.Body({
+      mass: 0,
+      type: CANNON.Body.STATIC,
+      material: defaultMat
+    });
+    heroCarBody.addShape(new CANNON.Box(new CANNON.Vec3(CAR_HALF_WIDTH, CAR_HALF_HEIGHT, CAR_HALF_LENGTH)));
+    heroCarBody.position.set(cx, CAR_HALF_HEIGHT, cz);
+    heroCarBody.quaternion.setFromEuler(0, heroCar.yaw, 0);
+    world.addBody(heroCarBody);
+  }
+
+  // Inspectable prop static bodies (home anchor)
+  const propBodies = new Map();
+  const propColliders = new Map();
+  for (const prop of inspectableProps) {
+    const home = prop.home.position;
+    const bounds = prop.inspect.bounds;
+    const body = new CANNON.Body({
+      mass: 0,
+      type: CANNON.Body.STATIC,
+      material: defaultMat
+    });
+    body.addShape(new CANNON.Box(new CANNON.Vec3(bounds.width * 0.5, bounds.height * 0.5, bounds.depth * 0.5)));
+    body.position.set(home.x, home.y + bounds.height * 0.5, home.z);
+    if (isFiniteNumber(prop.home.rotationY)) {
+      body.quaternion.setFromEuler(0, (prop.home.rotationY * Math.PI) / 180, 0);
+    }
+    world.addBody(body);
+    propBodies.set(prop.propId, body);
+    propColliders.set(prop.propId, {
+      minX: home.x - bounds.width * 0.5,
+      maxX: home.x + bounds.width * 0.5,
+      minZ: home.z - bounds.depth * 0.5,
+      maxZ: home.z + bounds.depth * 0.5,
+      height: bounds.height,
+      kind: "inspect-prop",
+      id: prop.propId
+    });
+  }
+
+  let mode = "exterior";
+  let activeHome = null;
+  let exteriorSavedPose = null;
+  let activeStaticBodies = [];
+  let activeColliders = [];
+  let activeBounds = exteriorBounds;
+  let transitionGuard = createTransitionGuardState();
+  let lastReleaseEvent = null;
+  let disposed = false;
+
+  let driving = {
+    active: false,
+    carState: heroCar ? createCarState({ x: heroCar.position[0], z: heroCar.position[2], yaw: heroCar.yaw }) : null,
+    speed: 0,
+    steerAngle: 0,
+    blocked: false
+  };
+
+  let inspect = {
+    active: false,
+    propId: null,
+    pitch: 0,
+    yaw: 0,
+    rawPitch: 0,
+    rawYaw: 0,
+    limits: null
+  };
+
+  function clearActiveStaticBodies() {
+    for (const body of activeStaticBodies) {
+      world.removeBody(body);
+    }
+    activeStaticBodies = [];
+  }
+
+  function addPerimeterWalls(bounds, height = 5) {
+    const t = 1;
+    const walls = [
+      { minX: bounds.minX - t, maxX: bounds.minX, minZ: bounds.minZ - t, maxZ: bounds.maxZ + t },
+      { minX: bounds.maxX, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: bounds.maxZ + t },
+      { minX: bounds.minX - t, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: bounds.minZ },
+      { minX: bounds.minX - t, maxX: bounds.maxX + t, minZ: bounds.maxZ, maxZ: bounds.maxZ + t }
+    ];
+    for (const w of walls) {
+      const b = createStaticBoxBody(CANNON, defaultMat, { ...w, maxY: height });
+      world.addBody(b);
+      activeStaticBodies.push(b);
+    }
+  }
+
+  function rebuildActiveStaticBodies() {
+    clearActiveStaticBodies();
+    if (mode === "exterior") {
+      activeBounds = exteriorBounds;
+      activeColliders = [
+        ...exteriorColliders,
+        ...(heroCarCollider && !driving.active ? [heroCarCollider] : []),
+        ...propColliders.values()
+      ];
+      addPerimeterWalls(activeBounds, 6);
+      for (const c of exteriorColliders) {
+        const b = createStaticBoxBody(CANNON, defaultMat, {
+          minX: c.minX,
+          maxX: c.maxX,
+          minZ: c.minZ,
+          maxZ: c.maxZ,
+          maxY: c.height || 4
+        });
+        world.addBody(b);
+        activeStaticBodies.push(b);
+      }
+      if (heroCarBody && !world.bodies.includes(heroCarBody)) world.addBody(heroCarBody);
+      for (const pb of propBodies.values()) {
+        if (!world.bodies.includes(pb)) world.addBody(pb);
+      }
+    } else {
+      const interior = collectInteriorColliders(activeHome);
+      activeBounds = interior.movementBounds;
+      activeColliders = interior.colliders;
+      addPerimeterWalls(activeBounds, interior.roomHeight + 1);
+      for (const c of interior.colliders) {
+        const b = createStaticBoxBody(CANNON, defaultMat, {
+          minX: c.minX,
+          maxX: c.maxX,
+          minZ: c.minZ,
+          maxZ: c.maxZ,
+          maxY: c.height || interior.roomHeight
+        });
+        world.addBody(b);
+        activeStaticBodies.push(b);
+      }
+      if (heroCarBody && world.bodies.includes(heroCarBody)) world.removeBody(heroCarBody);
+      for (const pb of propBodies.values()) {
+        if (world.bodies.includes(pb)) world.removeBody(pb);
+      }
+    }
+  }
+
+  rebuildActiveStaticBodies();
+
+  function isBlocked(x, z, radius = PLAYER_RADIUS, patrolPeople = null) {
+    if (x < activeBounds.minX || x > activeBounds.maxX || z < activeBounds.minZ || z > activeBounds.maxZ) {
+      return true;
+    }
+    for (const c of activeColliders) {
+      if (x > c.minX - radius && x < c.maxX + radius && z > c.minZ - radius && z < c.maxZ + radius) {
+        return true;
+      }
+    }
+    if (mode === "exterior" && Array.isArray(patrolPeople)) {
+      for (const p of patrolPeople) {
+        const nextDist = Math.hypot(x - p.currentX, z - p.currentZ);
+        const currDist = Math.hypot(playerBody.position.x - p.currentX, playerBody.position.z - p.currentZ);
+        if (nextDist < 0.46 && nextDist < currDist) return true;
+      }
+    }
+    return false;
+  }
+
+  function isCarBlocked(x, z, yaw) {
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const checkList = [...exteriorColliders, ...propColliders.values()];
+    const corners = [
+      [-CAR_HALF_WIDTH, -CAR_HALF_LENGTH],
+      [CAR_HALF_WIDTH, -CAR_HALF_LENGTH],
+      [-CAR_HALF_WIDTH, CAR_HALF_LENGTH],
+      [CAR_HALF_WIDTH, CAR_HALF_LENGTH],
+      [0, 0]
+    ];
+    for (const [lx, lz] of corners) {
+      const wx = x + lx * cos + lz * sin;
+      const wz = z - lx * sin + lz * cos;
+      if (wx < exteriorBounds.minX || wx > exteriorBounds.maxX || wz < exteriorBounds.minZ || wz > exteriorBounds.maxZ) {
+        return true;
+      }
+      for (const c of checkList) {
+        if (wx > c.minX - 0.1 && wx < c.maxX + 0.1 && wz > c.minZ - 0.1 && wz < c.maxZ + 0.1) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function getDriverSeat() {
+    if (!heroCar) return [playerBody.position.x, 1.16, playerBody.position.z];
+    const yaw = heroCar.yaw;
+    const rightX = Math.cos(yaw);
+    const rightZ = Math.sin(yaw);
+    const forwardX = Math.sin(yaw);
+    const forwardZ = -Math.cos(yaw);
+    return [
+      heroCar.position[0] - rightX * 0.35 - forwardX * 0.12,
+      1.16,
+      heroCar.position[2] - rightZ * 0.35 - forwardZ * 0.12
+    ];
+  }
+
+  function crossedHomeDoor(fromX, fromZ, toX, toZ) {
+    const dx = toX - fromX;
+    if (!dx) return null;
+    for (const home of homes) {
+      const movingInside = home.entryDirection < 0 ? dx < 0 : dx > 0;
+      if (!movingInside) continue;
+      const progress = (home.entryPlaneX - fromX) / dx;
+      if (progress < 0 || progress > 1) continue;
+      const zAtDoor = fromZ + (toZ - fromZ) * progress;
+      if (Math.abs(zAtDoor - home.doorCenterZ) <= home.doorwayWidth * 0.5 - PLAYER_RADIUS) {
+        return home;
+      }
+    }
+    return null;
+  }
+
+  function crossedHomeExit(fromX, fromZ, toX, toZ) {
+    if (!activeHome || toZ <= fromZ) return false;
+    const plane = activeHome.interior.exitPlaneZ;
+    if (fromZ >= plane || toZ < plane) return false;
+    const progress = (plane - fromZ) / (toZ - fromZ);
+    const xAtDoor = fromX + (toX - fromX) * progress;
+    return Math.abs(xAtDoor) <= activeHome.doorwayWidth * 0.5 - PLAYER_RADIUS;
+  }
+
+  function crossedWorldPortal(fromX, fromZ, toX, toZ) {
+    const dz = toZ - fromZ;
+    if (!dz) return null;
+    for (const portal of portals) {
+      const pos2 = Array.isArray(portal.position) ? portal.position : [0, 0];
+      const pz = pos2.length === 3 ? pos2[2] : pos2[1];
+      const px = pos2[0];
+      const dir = portal.direction === -1 || portal.direction === 1 ? portal.direction : 1;
+      const movingThrough = dir < 0 ? dz < 0 : dz > 0;
+      if (!movingThrough) continue;
+      const progress = (pz - fromZ) / dz;
+      if (progress < 0 || progress > 1) continue;
+      const xAtPortal = fromX + (toX - fromX) * progress;
+      if (Math.abs(xAtPortal - px) <= (portal.width ?? 2.8) * 0.5 - PLAYER_RADIUS) {
+        return portal;
+      }
+    }
+    return null;
+  }
+
+  function enterHome(home, nowMs = 0) {
+    if (disposed || !home || driving.active) return null;
+    const eyeY = PLAYER_EYE_HEIGHT;
+    exteriorSavedPose = getHomeExteriorExitPose(home, {
+      height: eyeY,
+      isBlocked: (x, z) => isBlocked(x, z)
+    });
+    mode = "interior";
+    activeHome = home;
+    rebuildActiveStaticBodies();
+    const interiorPose = getHomeInteriorSpawnPose(home);
+    playerBody.position.set(interiorPose.position[0], 0, interiorPose.position[2]);
+    playerBody.velocity.set(0, 0, 0);
+    playerYaw = interiorPose.yaw;
+    transitionGuard = armTransitionGuard(
+      transitionGuard,
+      {
+        mode: "interior",
+        triggerKind: "home-exit",
+        triggerId: home.id,
+        planeAxis: "z",
+        planeCoord: home.interior.exitPlaneZ,
+        crossCoord: 0,
+        crossHalfWidth: (home.doorwayWidth || 1.45) * 0.5
+      },
+      nowMs
+    );
+    return {
+      home,
+      position: [...interiorPose.position],
+      yaw: interiorPose.yaw,
+      pitch: interiorPose.pitch ?? 0
+    };
+  }
+
+  function exitHome(nowMs = 0) {
+    if (disposed || mode !== "interior") return null;
+    const exited = activeHome;
+    mode = "exterior";
+    activeHome = null;
+    rebuildActiveStaticBodies();
+    const exitPose = exited
+      ? getHomeExteriorExitPose(exited, { height: PLAYER_EYE_HEIGHT, isBlocked: (x, z) => isBlocked(x, z) })
+      : (exteriorSavedPose || { position: [...spawnPos], yaw: playerYaw, pitch: 0 });
+    exteriorSavedPose = null;
+    playerBody.position.set(exitPose.position[0], 0, exitPose.position[2]);
+    playerBody.velocity.set(0, 0, 0);
+    playerYaw = exitPose.yaw;
+    if (exited) {
+      transitionGuard = armTransitionGuard(
+        transitionGuard,
+        {
+          mode: "exterior",
+          triggerKind: "home-enter",
+          triggerId: exited.id,
+          planeAxis: "x",
+          planeCoord: exited.entryPlaneX,
+          crossCoord: exited.doorCenterZ,
+          crossHalfWidth: (exited.doorwayWidth || 1.45) * 0.5
+        },
+        nowMs
+      );
+    }
+    return {
+      exitedHome: exited,
+      position: [...exitPose.position],
+      yaw: exitPose.yaw,
+      pitch: exitPose.pitch ?? 0
+    };
+  }
+
+  function enterCar() {
+    if (disposed || !heroCar || mode !== "exterior" || driving.active || inspect.active) return null;
+    driving = {
+      active: true,
+      carState: createCarState({ x: heroCar.position[0], z: heroCar.position[2], yaw: heroCar.yaw }),
+      speed: 0,
+      steerAngle: 0,
+      blocked: false
+    };
+    if (heroCarBody) {
+      heroCarBody.type = CANNON.Body.KINEMATIC;
+      heroCarBody.collisionResponse = false;
+      heroCarBody.velocity.set(0, 0, 0);
+      heroCarBody.angularVelocity.set(0, 0, 0);
+    }
+    activeColliders = activeColliders.filter(c => c !== heroCarCollider);
+    playerBody.velocity.set(0, 0, 0);
+    const seat = getDriverSeat();
+    return {
+      active: true,
+      position: seat,
+      yaw: heroCar.yaw,
+      pitch: 0
+    };
+  }
+
+  function exitCar() {
+    if (disposed || !heroCar || !driving.active) return null;
+    const cos = Math.cos(heroCar.yaw);
+    const sin = Math.sin(heroCar.yaw);
+    const candidates = [
+      [1.6, 0],
+      [-1.6, 0],
+      [0, 2.6],
+      [0, -2.6]
+    ].map(([lx, lz]) => [
+      heroCar.position[0] + lx * cos - lz * sin,
+      heroCar.position[2] + lx * sin + lz * cos
+    ]);
+    const clear = candidates.find(([x, z]) => !isBlocked(x, z));
+    if (!clear) return { ok: false, reason: "No clear space to step out of the car." };
+
+    if (heroCarCollider) {
+      heroCarCollider.minX = heroCar.position[0] - CAR_PARK_HALF_X;
+      heroCarCollider.maxX = heroCar.position[0] + CAR_PARK_HALF_X;
+      heroCarCollider.minZ = heroCar.position[2] - CAR_PARK_HALF_Z;
+      heroCarCollider.maxZ = heroCar.position[2] + CAR_PARK_HALF_Z;
+    }
+    if (heroCarBody) {
+      heroCarBody.type = CANNON.Body.STATIC;
+      heroCarBody.collisionResponse = true;
+      heroCarBody.velocity.set(0, 0, 0);
+      heroCarBody.position.set(heroCar.position[0], CAR_HALF_HEIGHT, heroCar.position[2]);
+      heroCarBody.quaternion.setFromEuler(0, heroCar.yaw, 0);
+    }
+    driving = {
+      active: false,
+      carState: createCarState({ x: heroCar.position[0], z: heroCar.position[2], yaw: heroCar.yaw }),
+      speed: 0,
+      steerAngle: 0,
+      blocked: false
+    };
+    rebuildActiveStaticBodies();
+    const surfaceY = getStreetSurfaceY(worldData, clear[0], clear[1]);
+    playerBody.position.set(clear[0], 0, clear[1]);
+    playerBody.velocity.set(0, 0, 0);
+    return {
+      ok: true,
+      position: [clear[0], PLAYER_EYE_HEIGHT + surfaceY * 0.25, clear[1]],
+      yaw: playerYaw
+    };
+  }
+
+  function stepDriving(delta, rawInput = {}) {
+    if (disposed || !heroCar || !driving.active) return null;
+    const dt = clamp(isFiniteNumber(delta) ? delta : 0, 0, 0.05);
+    const ctrl = normalizeControlInput(rawInput, { event: rawInput?.event });
+    if (rawInput?.event === "blur" || rawInput?.event === "pointercancel" || rawInput?.event === "visibilitychange") {
+      releaseControls(rawInput.event);
+      return {
+        x: heroCar.position[0],
+        y: heroCar.position[1],
+        z: heroCar.position[2],
+        yaw: heroCar.yaw,
+        speed: 0,
+        steer: 0,
+        steerAngle: 0,
+        driverSeat: getDriverSeat(),
+        blocked: driving.blocked
+      };
+    }
+
+    const previousYaw = driving.carState.yaw;
+    const stepped = stepCarState(
+      driving.carState,
+      { throttle: ctrl.throttle, steer: ctrl.steer },
+      dt
+    );
+    if (stepped.speed !== 0 && isCarBlocked(stepped.x, stepped.z, stepped.yaw)) {
+      driving.carState = { ...driving.carState, speed: 0 };
+      driving.blocked = true;
+    } else {
+      driving.carState = stepped;
+      driving.blocked = false;
+    }
+    heroCar.position = [driving.carState.x, 0, driving.carState.z];
+    heroCar.yaw = driving.carState.yaw;
+    driving.speed = driving.carState.speed;
+    driving.steerAngle = driving.carState.steer * 1.1;
+
+    if (heroCarBody) {
+      heroCarBody.position.set(heroCar.position[0], CAR_HALF_HEIGHT, heroCar.position[2]);
+      heroCarBody.quaternion.setFromEuler(0, heroCar.yaw, 0);
+      heroCarBody.velocity.set(
+        Math.sin(heroCar.yaw) * driving.speed,
+        0,
+        -Math.cos(heroCar.yaw) * driving.speed
+      );
+    }
+    const driverSeat = getDriverSeat();
+    playerBody.position.set(driverSeat[0], 0, driverSeat[2]);
+    playerBody.velocity.set(0, 0, 0);
+    if (dt > 0) world.step(1 / 60, dt, 4);
+
+    return {
+      x: heroCar.position[0],
+      y: heroCar.position[1],
+      z: heroCar.position[2],
+      yaw: heroCar.yaw,
+      yawDelta: heroCar.yaw - previousYaw,
+      speed: driving.speed,
+      steer: driving.carState.steer,
+      steerAngle: driving.steerAngle,
+      driverSeat,
+      blocked: driving.blocked
+    };
+  }
+
+  function beginInspectProp(propId, playerPosition = null) {
+    if (disposed || mode !== "exterior" || driving.active) return { ok: false, reason: "Cannot inspect now." };
+    const prop = inspectableProps.find(candidate => candidate.propId === propId);
+    if (!prop) return { ok: false, reason: "Unknown prop." };
+    const pos = playerPosition || { x: playerBody.position.x, y: PLAYER_EYE_HEIGHT, z: playerBody.position.z };
+    const inspection = resolvePropInspection(prop, pos);
+    if (!inspection.ok || !inspection.inRange) {
+      return { ok: false, reason: "Out of range.", inspection };
+    }
+    const body = propBodies.get(propId);
+    if (body) body.collisionResponse = false;
+    inspect = {
+      active: true,
+      propId: inspection.propId,
+      pitch: 0,
+      yaw: 0,
+      rawPitch: 0,
+      rawYaw: 0,
+      limits: inspection.rotationLimits
+    };
+    playerBody.velocity.set(0, 0, 0);
+    return { ok: true, prop, inspection, inspect: { ...inspect } };
+  }
+
+  function rotateInspectProp(pitchDeltaDegrees, yawDeltaDegrees) {
+    if (!inspect.active || !inspect.limits) return null;
+    const next = stepInspectRotation(
+      { pitch: inspect.rawPitch, yaw: inspect.rawYaw },
+      inspect.limits,
+      pitchDeltaDegrees,
+      yawDeltaDegrees
+    );
+    inspect.rawPitch = next.rawPitch;
+    inspect.rawYaw = next.rawYaw;
+    inspect.pitch = (next.pitch * Math.PI) / 180;
+    inspect.yaw = (next.yaw * Math.PI) / 180;
+    return { ...inspect, snappedPitchDeg: next.pitch, snappedYawDeg: next.yaw };
+  }
+
+  function endInspectProp() {
+    if (!inspect.active) return null;
+    const prop = inspectableProps.find(candidate => candidate.propId === inspect.propId) || null;
+    const body = propBodies.get(inspect.propId);
+    if (body && prop) {
+      const home = prop.home.position;
+      const bounds = prop.inspect.bounds;
+      body.collisionResponse = true;
+      body.position.set(home.x, home.y + bounds.height * 0.5, home.z);
+      body.quaternion.setFromEuler(0, ((prop.home.rotationY || 0) * Math.PI) / 180, 0);
+    }
+    inspect = { active: false, propId: null, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: null };
+    return prop;
+  }
+
+  function stepPlayer(delta, { forward = 0, strafe = 0, sprint = false, yaw = playerYaw, patrolPeople = null, nowMs = 0, event = null } = {}) {
+    if (disposed) return null;
+    if (event === "blur" || event === "pointercancel" || event === "visibilitychange") {
+      releaseControls(event);
+    }
+    playerYaw = isFiniteNumber(yaw) ? yaw : playerYaw;
+    const dt = clamp(isFiniteNumber(delta) ? delta : 0, 0, 0.05);
+    if (inspect.active) {
+      const surfaceY = mode === "exterior" ? getStreetSurfaceY(worldData, playerBody.position.x, playerBody.position.z) : 0;
+      return {
+        position: [playerBody.position.x, PLAYER_EYE_HEIGHT, playerBody.position.z],
+        velocity: [0, 0, 0],
+        surfaceY,
+        transition: null
+      };
+    }
+
+    const fromX = playerBody.position.x;
+    const fromZ = playerBody.position.z;
+    transitionGuard = stepTransitionGuard(transitionGuard, {
+      mode,
+      position: [fromX, PLAYER_EYE_HEIGHT, fromZ]
+    });
+
+    const speed = sprint ? 8 : 4;
+    const clampedForward = clamp(isFiniteNumber(forward) ? forward : 0, -1, 1);
+    const clampedStrafe = clamp(isFiniteNumber(strafe) ? strafe : 0, -1, 1);
+    const mag = Math.hypot(clampedForward, clampedStrafe);
+    const nf = mag > 1 ? clampedForward / mag : clampedForward;
+    const ns = mag > 1 ? clampedStrafe / mag : clampedStrafe;
+
+    const targetVx = (Math.sin(playerYaw) * nf + Math.cos(playerYaw) * ns) * speed;
+    const targetVz = (-Math.cos(playerYaw) * nf + Math.sin(playerYaw) * ns) * speed;
+    const smoothing = 1 - Math.exp(-12 * dt);
+
+    const nextVx = playerBody.velocity.x + (targetVx - playerBody.velocity.x) * smoothing;
+    const nextVz = playerBody.velocity.z + (targetVz - playerBody.velocity.z) * smoothing;
+    const predX = fromX + nextVx * dt;
+    const predZ = fromZ + nextVz * dt;
+
+    // Check doorway/portal transitions before clamping against wall planes
+    if (mode === "exterior") {
+      const home = crossedHomeDoor(fromX, fromZ, predX, predZ);
+      if (home && isTransitionAllowed(transitionGuard, { mode: "exterior", triggerKind: "home-enter", triggerId: home.id, position: [fromX, PLAYER_EYE_HEIGHT, fromZ] }, nowMs)) {
+        const entered = enterHome(home, nowMs);
+        return {
+          position: entered.position,
+          velocity: [0, 0, 0],
+          surfaceY: 0,
+          transition: { kind: "home-enter", target: home, pose: entered }
+        };
+      }
+      const portal = crossedWorldPortal(fromX, fromZ, predX, predZ);
+      if (portal && isTransitionAllowed(transitionGuard, { mode: "exterior", triggerKind: "portal", triggerId: portal.id, position: [fromX, PLAYER_EYE_HEIGHT, fromZ] }, nowMs)) {
+        playerBody.velocity.set(0, 0, 0);
+        return {
+          position: [fromX, PLAYER_EYE_HEIGHT, fromZ],
+          velocity: [0, 0, 0],
+          surfaceY: getStreetSurfaceY(worldData, fromX, fromZ),
+          transition: { kind: "portal", target: portal }
+        };
+      }
+    } else if (crossedHomeExit(fromX, fromZ, predX, predZ)) {
+      if (isTransitionAllowed(transitionGuard, { mode: "interior", triggerKind: "home-exit", triggerId: activeHome.id, position: [fromX, PLAYER_EYE_HEIGHT, fromZ] }, nowMs)) {
+        const exited = exitHome(nowMs);
+        return {
+          position: exited.position,
+          velocity: [0, 0, 0],
+          surfaceY: getStreetSurfaceY(worldData, exited.position[0], exited.position[2]),
+          transition: { kind: "home-exit", target: exited.exitedHome, pose: exited }
+        };
+      }
+    }
+
+    // Apply axis-separated wall safety + cannon-es solver step
+    let applyVx = nextVx;
+    let applyVz = nextVz;
+    if (isBlocked(predX, fromZ, PLAYER_RADIUS, patrolPeople)) applyVx = 0;
+    if (isBlocked(fromX, predZ, PLAYER_RADIUS, patrolPeople)) applyVz = 0;
+
+    playerBody.velocity.x = applyVx;
+    playerBody.velocity.z = applyVz;
+    if (dt > 0) world.step(1 / 60, dt, 4);
+
+    // Keep player grounded and inside active bounds
+    playerBody.position.y = Math.max(0, Math.min(0.05, playerBody.position.y));
+    playerBody.velocity.y = 0;
+    const finalX = clamp(playerBody.position.x, activeBounds.minX, activeBounds.maxX);
+    const finalZ = clamp(playerBody.position.z, activeBounds.minZ, activeBounds.maxZ);
+    if (finalX !== playerBody.position.x) {
+      playerBody.position.x = finalX;
+      playerBody.velocity.x = 0;
+    }
+    if (finalZ !== playerBody.position.z) {
+      playerBody.position.z = finalZ;
+      playerBody.velocity.z = 0;
+    }
+
+    const surfaceY = mode === "exterior" ? getStreetSurfaceY(worldData, finalX, finalZ) : 0;
+    return {
+      position: [finalX, PLAYER_EYE_HEIGHT, finalZ],
+      velocity: [playerBody.velocity.x, 0, playerBody.velocity.z],
+      surfaceY,
+      transition: null
+    };
+  }
+
+  function releaseControls(eventName = "blur") {
+    normalizeControlInput({}, { event: eventName });
+    lastReleaseEvent = eventName;
+    playerBody.velocity.set(0, 0, 0);
+    if (driving.carState) {
+      driving.carState = { ...driving.carState, speed: 0, steer: 0 };
+    }
+    driving.speed = 0;
+    driving.steerAngle = 0;
+    if (heroCarBody) {
+      heroCarBody.velocity.set(0, 0, 0);
+      heroCarBody.angularVelocity.set(0, 0, 0);
+    }
+  }
+
+  function setPlayerPose(position, yaw = playerYaw) {
+    if (!Array.isArray(position)) return;
+    playerBody.position.set(position[0] ?? 0, 0, position[2] ?? 0);
+    playerBody.velocity.set(0, 0, 0);
+    playerYaw = isFiniteNumber(yaw) ? yaw : playerYaw;
+    const nearbyReturnPortal = portals.find(candidate => {
+      const pos2 = Array.isArray(candidate.position) ? candidate.position : [0, 0];
+      const pz = pos2.length === 3 ? pos2[2] : pos2[1];
+      return Math.abs(pz - playerBody.position.z) < 6 && Math.abs(pos2[0] - playerBody.position.x) <= (candidate.width ?? 2.8);
+    });
+    if (nearbyReturnPortal) {
+      const pos2 = Array.isArray(nearbyReturnPortal.position) ? nearbyReturnPortal.position : [0, 0];
+      const pz = pos2.length === 3 ? pos2[2] : pos2[1];
+      transitionGuard = armTransitionGuard(transitionGuard, {
+        mode: "exterior",
+        triggerKind: "portal",
+        triggerId: nearbyReturnPortal.id,
+        planeAxis: "z",
+        planeCoord: pz,
+        crossCoord: pos2[0],
+        crossHalfWidth: (nearbyReturnPortal.width ?? 2.8) * 0.5,
+        clearance: DEFAULT_PORTAL_LATCH_CLEARANCE
+      }, 0);
+    }
+  }
+
+  function getStats() {
+    return {
+      version: BROOKLYN_PHYSICS_VERSION,
+      bodyCount: world.bodies.length,
+      mode,
+      activeHomeId: activeHome?.id ?? null,
+      driving: Boolean(driving.active),
+      carSpeed: driving.speed,
+      inspecting: Boolean(inspect.active),
+      inspectPropId: inspect.propId,
+      lastReleaseEvent,
+      playerPosition: [playerBody.position.x, PLAYER_EYE_HEIGHT, playerBody.position.z],
+      playerVelocity: [playerBody.velocity.x, playerBody.velocity.y, playerBody.velocity.z],
+      carPosition: heroCar ? [...heroCar.position] : null
+    };
+  }
+
+  function dispose() {
+    if (disposed) return 0;
+    disposed = true;
+    const removed = world.bodies.length;
+    while (world.bodies.length > 0) {
+      world.removeBody(world.bodies[0]);
+    }
+    activeStaticBodies = [];
+    activeColliders = [];
+    propBodies.clear();
+    propColliders.clear();
+    return removed;
+  }
+
+  return {
+    world,
+    getMode: () => mode,
+    getActiveHome: () => activeHome,
+    getActiveBounds: () => activeBounds,
+    getActiveColliders: () => activeColliders,
+    getHeroCar: () => (heroCar ? { ...heroCar, position: [...heroCar.position] } : null),
+    getDrivingState: () => ({ ...driving, carState: driving.carState ? { ...driving.carState } : null }),
+    getInspectState: () => ({ ...inspect }),
+    getInspectableProps: () => inspectableProps,
+    getPlayerPosition: () => [playerBody.position.x, PLAYER_EYE_HEIGHT, playerBody.position.z],
+    getPlayerVelocity: () => [playerBody.velocity.x, playerBody.velocity.y, playerBody.velocity.z],
+    isBlocked,
+    setPlayerPose,
+    enterHome,
+    exitHome,
+    enterCar,
+    exitCar,
+    stepDriving,
+    beginInspectProp,
+    rotateInspectProp,
+    endInspectProp,
+    stepPlayer,
+    releaseControls,
+    getStats,
+    dispose
+  };
+}

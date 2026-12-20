@@ -105,7 +105,18 @@ export function disposeObject3D(root, { seen = new Set() } = {}) {
     if (node.skeleton && isDisposable(node.skeleton.boneTexture) && disposeOnce(node.skeleton.boneTexture, seen)) {
       count += 1;
     }
-    if (node.shadow && isDisposable(node.shadow.map) && disposeOnce(node.shadow.map, seen)) {
+    if (node.shadow) {
+      if (isDisposable(node.shadow.map) && disposeOnce(node.shadow.map, seen)) {
+        count += 1;
+      }
+      if (isDisposable(node.shadow.mapPass) && disposeOnce(node.shadow.mapPass, seen)) {
+        count += 1;
+      }
+      if (isDisposable(node.shadow) && disposeOnce(node.shadow, seen)) {
+        count += 1;
+      }
+    }
+    if (node.isInstancedMesh && isDisposable(node) && disposeOnce(node, seen)) {
       count += 1;
     }
   });
@@ -129,6 +140,16 @@ export function disposeSceneResources(scene, extraDisposables = []) {
   if (scene && typeof scene === "object") {
     if (isDisposable(scene.background) && disposeOnce(scene.background, seen)) count += 1;
     if (isDisposable(scene.environment) && disposeOnce(scene.environment, seen)) count += 1;
+    try {
+      scene.background = null;
+    } catch {
+      // ignore non-writable scene mocks
+    }
+    try {
+      scene.environment = null;
+    } catch {
+      // ignore non-writable scene mocks
+    }
     count += disposeObject3D(scene, { seen });
   }
 
