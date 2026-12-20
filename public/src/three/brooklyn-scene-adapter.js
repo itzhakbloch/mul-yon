@@ -44,6 +44,7 @@ import { buildStreetProps, createVinylCrateMesh } from "./brooklyn-street-props.
 import { buildActors } from "./brooklyn-actors.js";
 import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
+import { buildWorldEntries } from "./brooklyn-entries.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 
@@ -211,6 +212,14 @@ export function createBrooklynSceneAdapter({
     unitBoxGeo,
     disposables
   });
+  const entries = buildWorldEntries({
+    THREE,
+    parent: exteriorGroup,
+    street: streetScene.street,
+    unitBoxGeo,
+    disposables,
+    reducedMotion: isReducedMotion
+  });
   const vehicles = buildVehicles({
     THREE,
     parent: exteriorGroup,
@@ -278,6 +287,7 @@ export function createBrooklynSceneAdapter({
     actors,
     vehicles,
     streetProps,
+    entries,
     skyLighting,
     architecture,
     skyline,
@@ -299,6 +309,7 @@ export function createBrooklynSceneAdapter({
     storefrontStates: architecture.storefrontStates,
     patrolPeople: actors.patrolPeople,
     normalizedPortals,
+    boardings: entries.boardings,
     runtime,
     getClockPhase: () => runtime.clockPhase,
     syncSharedWorldState: runtimeLoop.syncSharedWorldState

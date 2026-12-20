@@ -39,6 +39,14 @@ export function getArcadeHubHref(baseHref = "http://localhost/") {
   return new URL("launcher.html#games", baseHref).href;
 }
 
+// Ocean and space are boarded physically in the street (submarine at the
+// Greenpoint pier, shuttle at the far end), so they never appear in the Travel
+// menu. Brooklyn street worlds keep their normal travel entries.
+export const DIGETIC_ONLY_WORLD_IDS = Object.freeze(new Set([
+  "real-world:ocean:harbor-reef-dive",
+  "real-world:space:solar-orbit"
+]));
+
 function isUnrenderedExpansionWorld(world) {
   return isExpansionWorld(world) && !isRenderableExpansionWorld(world);
 }
@@ -427,6 +435,7 @@ export function createUIPanels({
     let order = 60;
     for (const world of worldRegistryIndex.worlds) {
       if (isUnrenderedExpansionWorld(world)) continue;
+      if (DIGETIC_ONLY_WORLD_IDS.has(world.worldId)) continue;
       const itemId = `travel-${world.worldId
         .replace(/[^a-z0-9]+/gi, "-")
         .replace(/^-+|-+$/g, "")
