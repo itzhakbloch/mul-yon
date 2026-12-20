@@ -1,0 +1,172 @@
+﻿<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Mul-Yon | מול-יון</title>
+  <link rel="stylesheet" href="./launcher.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content" id="skip-link" data-i18n="nav.skipToContent">דילוג לתוכן</a>
+  <div class="app-shell">
+    <header class="site-header" role="banner">
+      <div class="brand-block">
+        <button class="brand-home" id="brand-home" type="button" aria-label="Mul-Yon Home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="32" height="32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="2" y="2" width="28" height="28" rx="8" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M9 21V11l7 5 7-5v10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M9 16h14" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity="0.7"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <span class="brand-title" data-i18n="app.title">Mul-Yon</span>
+            <span class="brand-subtitle" data-i18n="app.subtitle">שער כניסה לעולם פתוח</span>
+          </span>
+        </button>
+      </div>
+      <nav class="header-nav" aria-label="Main navigation" data-i18n-aria="a11y.mainNav">
+        <button class="nav-btn" id="nav-back" type="button" data-i18n="nav.back" aria-label="Back">חזרה</button>
+        <button class="nav-btn nav-btn-home" id="nav-home" type="button" data-i18n="nav.home">בית</button>
+        <button class="nav-btn" id="nav-forward" type="button" data-i18n="nav.forward" aria-label="Forward">קדימה</button>
+        <button class="lang-toggle" id="lang-toggle" type="button" data-i18n="nav.languageToggle" aria-label="Switch language" data-i18n-aria="a11y.languageSwitch">English</button>
+      </nav>
+    </header>
+
+    <main id="main-content" class="main-content" tabindex="-1">
+      <section class="hero" id="hub-hero">
+        <p class="hero-kicker" data-i18n="app.tagline">בחרו מודול והתחילו לחקור</p>
+        <h1 class="hero-title" id="view-title" data-i18n="hub.heading">מה תרצו לעשות היום?</h1>
+        <p class="hero-subtitle" id="view-subtitle" data-i18n="hub.subheading">הכל במקום אחד — חנויות, משחקים, מפות, לימוד, אירועים והעולם התלת־ממדי.</p>
+      </section>
+
+      <section class="hub-grid" id="hub-grid" aria-label="Modules" aria-live="polite">
+        <!-- Module cards rendered by JS -->
+      </section>
+
+      <section class="subview hidden" id="subview-shops" aria-label="Shops">
+        <div class="subview-header">
+          <div>
+            <h2 class="subview-title" data-i18n="shops.heading">חנויות</h2>
+            <p class="subview-subtitle" data-i18n="shops.subheading">קטלוג הדגמה בלבד — ללא תשלום אמיתי, ללא פרטי אשראי.</p>
+          </div>
+          <div class="subview-actions">
+            <span class="demo-badge" data-i18n="shops.demoBadge">דמו</span>
+            <button class="pill-btn" id="shops-cart-toggle" type="button">
+              <span data-i18n="shops.cart">עגלה</span>
+              <span class="count-badge" id="shops-cart-count" aria-label="Items in cart">0</span>
+            </button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <label class="search-label">
+            <span class="sr-only" data-i18n="a11y.search">חיפוש</span>
+            <input class="search-input" id="shops-search" type="search" placeholder="חיפוש..." data-i18n-placeholder="search.placeholder" autocomplete="off">
+          </label>
+          <div class="filter-row" id="shops-filters" aria-label="Filter" data-i18n-aria="a11y.filter">
+            <button class="filter-chip active" type="button" data-shop-filter="all" data-i18n="filter.all">הכל</button>
+            <button class="filter-chip" type="button" data-shop-filter="apparel">Apparel</button>
+            <button class="filter-chip" type="button" data-shop-filter="art">Art</button>
+            <button class="filter-chip" type="button" data-shop-filter="souvenirs">Souvenirs</button>
+            <button class="filter-chip" type="button" data-shop-filter="digital">Digital</button>
+          </div>
+        </div>
+        <div class="shops-layout">
+          <div class="card-grid" id="shops-grid" aria-live="polite"></div>
+          <aside class="cart-panel" id="shops-cart-panel" aria-label="Cart">
+            <div class="cart-header">
+              <h3 data-i18n="shops.cart">עגלה</h3>
+              <button class="icon-btn" id="shops-cart-close" type="button" data-i18n-aria="a11y.close" aria-label="Close">✕</button>
+            </div>
+            <div id="shops-cart-items"></div>
+            <div class="cart-footer">
+              <div class="cart-total-row">
+                <span data-i18n="shops.total">סה״כ</span>
+                <strong id="shops-cart-total">₪0.00</strong>
+              </div>
+              <button class="primary-btn" id="shops-checkout-demo" type="button" data-i18n="shops.checkoutDemo">תשלום (דמו)</button>
+              <p class="muted-note" id="shops-checkout-note" data-i18n="footer.localOnly">הדגמה מקומית בלבד. ללא תשלומים אמיתיים.</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section class="subview hidden" id="subview-games" aria-label="Games">
+        <div class="subview-header">
+          <div>
+            <h2 class="subview-title" data-i18n="games.heading">משחקים</h2>
+            <p class="subview-subtitle" data-i18n="games.subheading">משחקים מקוריים ונקיים — שיאים נשמרים מקומית בלבד.</p>
+          </div>
+        </div>
+        <div class="card-grid" id="games-grid" aria-live="polite"></div>
+        <div class="panel-block" id="games-scores-panel">
+          <h3 data-i18n="games.highScores">שיאים מקומיים</h3>
+          <div id="games-scores-list" class="scores-list"></div>
+        </div>
+      </section>
+
+      <section class="subview hidden" id="subview-maps" aria-label="Maps">
+        <div class="subview-header">
+          <div>
+            <h2 class="subview-title" data-i18n="maps.heading">מפות</h2>
+            <p class="subview-subtitle" data-i18n="maps.subheading">בחרו עולם או שכונה ופתחו אותו במולטי-יוניברס.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <label class="search-label">
+            <span class="sr-only" data-i18n="a11y.search">חיפוש</span>
+            <input class="search-input" id="maps-search" type="search" placeholder="חיפוש..." data-i18n-placeholder="search.placeholder" autocomplete="off">
+          </label>
+          <div class="filter-row" id="maps-filters" aria-label="Filter" data-i18n-aria="a11y.filter">
+            <button class="filter-chip active" type="button" data-map-realm="all" data-i18n="filter.all">הכל</button>
+            <button class="filter-chip" type="button" data-map-realm="real-world" data-i18n="filter.realm.real-world">עולם אמיתי</button>
+            <button class="filter-chip" type="button" data-map-realm="era" data-i18n="filter.realm.era">תקופה</button>
+            <button class="filter-chip" type="button" data-map-realm="fiction" data-i18n="filter.realm.fiction">בדיוני</button>
+          </div>
+        </div>
+        <div class="card-grid" id="maps-grid" aria-live="polite"></div>
+        <div class="panel-block">
+          <h3 data-i18n="maps.recent">אחרונים</h3>
+          <div id="maps-recent-list" class="recent-list"></div>
+        </div>
+      </section>
+
+      <section class="subview hidden" id="subview-education" aria-label="Education">
+        <div class="subview-header">
+          <div>
+            <h2 class="subview-title" data-i18n="education.heading">לימוד</h2>
+            <p class="subview-subtitle" data-i18n="education.subheading">סיורים מודרכים בנושאי היסטוריה, אדריכלות, מדע ופיזיקה.</p>
+          </div>
+        </div>
+        <div class="card-grid" id="education-grid" aria-live="polite"></div>
+        <div class="panel-block hidden" id="education-detail" aria-live="polite"></div>
+      </section>
+
+      <section class="subview hidden" id="subview-events" aria-label="Events">
+        <div class="subview-header">
+          <div>
+            <h2 class="subview-title" data-i18n="events.heading">אירועים</h2>
+            <p class="subview-subtitle" data-i18n="events.subheading">פעילויות קהילה נקיות ובטוחות בכל הממדים.</p>
+          </div>
+        </div>
+        <div class="toolbar">
+          <div class="filter-row" id="events-filters" aria-label="Filter" data-i18n-aria="a11y.filter">
+            <button class="filter-chip active" type="button" data-event-filter="upcoming" data-i18n="events.upcoming">קרובים</button>
+            <button class="filter-chip" type="button" data-event-filter="active" data-i18n="events.active">פעילים עכשיו</button>
+            <button class="filter-chip" type="button" data-event-filter="past" data-i18n="events.past">עברו</button>
+          </div>
+        </div>
+        <div class="card-grid" id="events-grid" aria-live="polite"></div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p data-i18n="footer.note">Mul-Yon — פלטפורמה קהילתית נקייה למשפחה.</p>
+      <p class="muted-note" data-i18n="footer.localOnly">הדגמה מקומית בלבד. ללא תשלומים אמיתיים.</p>
+    </footer>
+  </div>
+
+  <script type="module" src="./src/hub-ui/main.js"></script>
+</body>
+</html>
