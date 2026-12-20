@@ -12,6 +12,7 @@ import { createModuleRegistry } from '../public/src/module-registry.js';
 import { createSparringRingState } from '../public/src/sparring-ring.js';
 import { resetTouchControls } from '../public/src/mobile-controls.js';
 import { createTransitionGuardState } from '../public/src/door-transitions.js';
+import { resolveWorldRegistry } from '../public/src/world-registry.js';
 
 const ROOT = process.cwd();
 
@@ -472,4 +473,107 @@ test('scripted acyclic import check: zero circular imports in renderer/ and app/
   }
   for (const node of graph.keys()) dfs(node, []);
   assert.ok(visited.size >= 14, `expected to check >= 14 modules, checked ${visited.size}`);
+});
+
+test('travel menu gates unrendered ocean, deep-sea, and space worlds while keeping Brooklyn worlds', () => {
+  withDomGlobals(() => {
+    const readJson = rel => JSON.parse(fs.readFileSync(path.join(ROOT, rel), 'utf8'));
+    const registry = readJson('public/worlds/registry.json');
+    const manifests = registry.manifests.map(entry => ({
+      path: entry.path,
+      manifest: readJson(`public/worlds/${entry.path}`)
+    }));
+    const resolution = resolveWorldRegistry({ registry, manifests });
+    assert.equal(resolution.ok, true);
+    assert.equal(resolution.worlds.length, 13);
+
+    const dom = {
+      canvas: makeFakeElement('world', 'CANVAS'),
+      shell: makeFakeElement('shell'),
+      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
+      newspaperPanel: makeFakeElement('newspaper-panel'),
+      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
+      storefrontPanel: makeFakeElement('storefront-panel'),
+      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
+      arcadePanel: makeFakeElement('arcade-panel'),
+      interactionMessage: makeFakeElement('interaction-message'),
+      menuButton: makeFakeElement('menu-button', 'BUTTON'),
+      menuPanel: makeFakeElement('menu-panel'),
+      menuClose: makeFakeElement('menu-close', 'BUTTON'),
+      menuSections: makeFakeElement('menu-sections'),
+      connection: makeFakeElement('connection'),
+      connectionLabel: makeFakeElement('connection-label'),
+      errorMessage: makeFakeElement('error-message'),
+      coordinates: makeFakeElement('world-coordinates')
+    };
+    dom.shell.classList.add('is-playing');
+    const state = {
+      currentWorldPath: 'era/1980s/nyc/brooklyn/atlantic-ave.json',
+      camera: { position: [0, 1.65, 0] },
+      keys: new Set(),
+      dragging: false,
+      touchMode: false,
+      world: { data: { id: 'brooklyn-1984' }, mode: 'exterior' }
+    };
+    const ui = createUIPanels({
+      dom,
+      state,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      getBrowserStorage: () => null,
+      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
+    });
+
+    ui.registerTravelMenu(resolution);
+    ui.openMenu();
+
+    const menuIds = [];
+    function collect(node) {
+      if (node?.dataset?.menuItemId) menuIds.push(node.dataset.menuItemId);
+      for (const child of node?._children || []) collect(child);
+    }
+    collect(dom.menuSections);
+
+    assert.ok(menuIds.includes('travel-era-1980s-nyc-brooklyn-greenpoint'));
+    for (const id of menuIds) {
+      assert.doesNotMatch(id, /^travel-.*(?:ocean|deep-sea|space)/i, `unexpected unrendered travel entry: ${id}`);
+    }
+  });
+});
+
+test('world-travel.js refuses menu travel to unrendered ocean and space paths before closing menu or building geometry', () => {
+  withDomGlobals(() => {
+    const messages = [];
+    let closed = 0;
+    let built = 0;
+    const travel = createWorldTravelController({
+      dom: {
+        canvas: makeFakeElement('world', 'CANVAS'),
+        shell: makeFakeElement('shell'),
+        welcomeCard: makeFakeElement('welcome-card'),
+        connectionLabel: makeFakeElement('connection-label'),
+        worldName: makeFakeElement('world-name'),
+        arcadePanel: makeFakeElement('arcade-panel'),
+        storefrontPanel: makeFakeElement('storefront-panel')
+      },
+      state: { world: { driving: { active: false }, inspect: { active: false } } },
+      renderer: { buildWorldGeometry() { built += 1; } },
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      actions: {
+        showInteractionMessage(msg) { messages.push(msg); },
+        closeMenu() { closed += 1; },
+        endPropInspect() {}
+      }
+    });
+
+    travel.travelThroughMenu('real-world/ocean/harbor-reef-dive.json');
+    travel.travelThroughMenu('fiction/space/kepler-outpost.json');
+    travel.travelThroughMenu('fiction/deep-sea/abyssal-trench.json');
+
+    assert.equal(messages.length, 3);
+    assert.equal(closed, 0);
+    assert.equal(built, 0);
+    for (const msg of messages) assert.match(msg, /ocean and space/i);
+  });
 });

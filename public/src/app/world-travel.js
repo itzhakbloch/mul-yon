@@ -243,6 +243,9 @@ export function createWorldTravelController({
       const response = await fetch(target.href);
       if (!response.ok) throw new Error(`Could not load ${portal.label} (${response.status}).`);
       const data = await response.json();
+      if (data?.environment === "ocean" || data?.environment === "space") {
+        throw new Error(`${data.name || portal.label} (${data.environment}) is not yet available in the 3D renderer.`);
+      }
       state.world = { ...previousWorld, transitioning: true };
       renderer.buildWorldGeometry(state.world, data);
       setActiveScene(state.world.exterior, "exterior");
@@ -305,6 +308,10 @@ export function createWorldTravelController({
   }
 
   function travelThroughMenu(path) {
+    if (/(?:^|\/)(?:ocean|deep-sea|space)\//i.test(String(path ?? ""))) {
+      actions.showInteractionMessage("Ocean and space 3D rendering is not yet wired.");
+      return;
+    }
     if (state.world?.driving?.active) {
       actions.showInteractionMessage("Step out of the car before traveling.");
       return;
