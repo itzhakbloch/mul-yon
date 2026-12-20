@@ -123,15 +123,32 @@ function handleRpc(msg, sessionId) {
 }
 
 function serveStatic(req, res) {
-  let pathname;
+  let url;
   try {
-    pathname = decodeURIComponent(new URL(req.url, "http://localhost").pathname);
+    url = new URL(req.url, "http://localhost");
   } catch (err) {
     res.writeHead(400);
     return res.end("Bad request");
   }
 
-  const relativePath = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch (err) {
+    res.writeHead(400);
+    return res.end("Bad request");
+  }
+
+  let relativePath;
+  if (pathname === "/") {
+    const hasWorldDeepLink = url.searchParams.has("renderer")
+      || url.searchParams.has("engine")
+      || url.searchParams.has("brooklyn")
+      || url.searchParams.has("world");
+    relativePath = hasWorldDeepLink ? "index.html" : "launcher.html";
+  } else {
+    relativePath = pathname.replace(/^\/+/, "");
+  }
   const filePath = path.resolve(PUBLIC_ROOT, relativePath);
   if (filePath !== PUBLIC_ROOT && !filePath.startsWith(PUBLIC_ROOT + path.sep)) {
     res.writeHead(403);
