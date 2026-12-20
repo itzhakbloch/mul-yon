@@ -27,6 +27,7 @@ import {
   createFoliageClusterTexture,
   createLaneStripeTexture,
   createManholeTextures,
+  createPersonFaceTexture,
   createSignboardTexture,
   createSkylineFacadeTextures,
   createStorefrontWindowTextures,
@@ -39,6 +40,30 @@ import { getBrooklynAtmosphere, getNightAmountForHour, resolveMaxAnisotropy } fr
 function clamp(v, lo, hi) {
   return Math.min(hi, Math.max(lo, v));
 }
+
+/**
+ * Facade depth stack, measured in metres from the building wall plane.
+ * Parallel layers that overlap must stay at least 0.02m apart so the depth
+ * buffer never sees two coplanar faces; decals alone rely on polygonOffset.
+ */
+export const BROOKLYN_FACADE_OFFSETS = Object.freeze({
+  windowGlass: 0.02,
+  windowJamb: 0.08,
+  windowLintel: 0.12,
+  windowSill: 0.14,
+  flowerBox: 0.23,
+  storefrontGlass: 0.045,
+  storefrontFrame: 0.1,
+  shopDoorGlass: 0.05,
+  shopDoorFrame: 0.11,
+  shopDoorHandle: 0.17,
+  plinth: 0.03,
+  beltShadow: 0.05,
+  belt: 0.06,
+  brownstoneTransom: 0.04,
+  brownstoneDoor: 0.05,
+  brownstoneFrame: 0.12
+});
 
 function rgbToHex(rgb, fallback = 0x888888) {
   if (!Array.isArray(rgb) || rgb.length < 3) return fallback;
@@ -148,12 +173,22 @@ function createPersonMesh(THREE, person, disposables, shared = {}) {
   group.scale.setScalar(h / 1.72);
   const geometry = (key, factory) => sharedGeometry(shared, key, factory);
 
+  const skinColor = rgbToHex(person.skin, 0xc89a78);
   const skinMat = new THREE.MeshStandardMaterial({
-    color: rgbToHex(person.skin, 0xc89a78),
+    color: skinColor,
     roughness: 0.78,
     metalness: 0,
     envMapIntensity: 0.25
   });
+  const headMat = shared.faceTexture
+    ? new THREE.MeshStandardMaterial({
+        color: skinColor,
+        map: shared.faceTexture,
+        roughness: 0.8,
+        metalness: 0,
+        envMapIntensity: 0.2
+      })
+    : skinMat;
   const hairMat = new THREE.MeshStandardMaterial({
     color: mutedRgb(person.hair, 0x3b2c24, { saturation: 0.7 }),
     roughness: 0.92,
@@ -259,13 +294,13 @@ function createPersonMesh(THREE, person, disposables, shared = {}) {
       geo.scale(1, 1.08, 0.95);
       return geo;
     }),
-    skinMat
+    headMat
   );
   head.position.y = 1.56;
   head.castShadow = true;
 
   const hair = new THREE.Mesh(
-    geometry("person-hair", () => new THREE.SphereGeometry(0.137, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56)),
+    geometry("person-hair", () => new THREE.SphereGeometry(0.137, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.46)),
     hairMat
   );
   hair.position.y = 1.565;
@@ -805,6 +840,7 @@ export function createBrooklynSceneAdapter({
   const contactShadowTex = createContactShadowTexture(THREE, disposables);
   const edgeShadowTex = createEdgeShadowTexture(THREE, disposables);
   const skylineTex = createSkylineFacadeTextures(THREE, disposables);
+  const faceTex = createPersonFaceTexture(THREE, disposables);
   applyTextureAnisotropy([
     brickTex, asphaltTex, sidewalkTex, woodTex, barkTex, manholeTex, grateTex, skylineTex,
     ...windowTexVariants,
@@ -813,7 +849,8 @@ export function createBrooklynSceneAdapter({
     { map: crosswalkTex },
     { map: softParticleTex },
     { map: contactShadowTex },
-    { map: edgeShadowTex }
+    { map: edgeShadowTex },
+    { map: faceTex }
   ], anisotropy);
 
   const exteriorGroup = new THREE.Group();
@@ -1051,17 +1088,17 @@ export function createBrooklynSceneAdapter({
       roughness: 0.92,
       metalness: 0.02
     });
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.9, bd + 0.06), plinthMat);
-    plinth.position.set(faceX + dir * 0.06, 0.45, cz);
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, bd + 0.06), plinthMat);
+    plinth.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.plinth, 0.45, cz);
     plinth.receiveShadow = true;
     exteriorGroup.add(plinth);
 
     const belt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, bd + 0.06), bTrimMat);
-    belt.position.set(faceX + dir * 0.06, 3.62, cz);
+    belt.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.belt, 3.62, cz);
     belt.castShadow = true;
     exteriorGroup.add(belt);
-    const beltShadow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, bd + 0.08), corniceShadowMat);
-    beltShadow.position.set(faceX + dir * 0.07, 3.49, cz);
+    const beltShadow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, bd + 0.08), corniceShadowMat);
+    beltShadow.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.beltShadow, 3.47, cz);
     exteriorGroup.add(beltShadow);
 
     // Three-band cornice + parapet cap.
@@ -1083,18 +1120,18 @@ export function createBrooklynSceneAdapter({
         const wz = cz - bd * 0.3 + c * (bd * 0.3);
         const variant = Math.floor(hash01(503, bi, f * 10 + c) * 3) % 3;
         windowBuckets[variant].push({
-          p: [faceX + dir * 0.02, wy, wz],
+          p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowGlass, wy, wz],
           r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0]
         });
-        trimEntries.push({ p: [faceX + dir * 0.1, wy + 0.86, wz], s: [0.2, 0.14, 1.4], color: trimColor });
-        trimEntries.push({ p: [faceX + dir * 0.13, wy - 0.83, wz], s: [0.24, 0.1, 1.48], color: trimColor });
-        trimEntries.push({ p: [faceX + dir * 0.06, wy, wz - 0.66], s: [0.14, 1.68, 0.1], color: trimColor });
-        trimEntries.push({ p: [faceX + dir * 0.06, wy, wz + 0.66], s: [0.14, 1.68, 0.1], color: trimColor });
+        trimEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowLintel, wy + 0.86, wz], s: [0.2, 0.14, 1.4], color: trimColor });
+        trimEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowSill, wy - 0.83, wz], s: [0.22, 0.1, 1.48], color: trimColor });
+        trimEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowJamb, wy, wz - 0.66], s: [0.12, 1.68, 0.1], color: trimColor });
+        trimEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.windowJamb, wy, wz + 0.66], s: [0.12, 1.68, 0.1], color: trimColor });
         if (hash01(601, bi, f * 31 + c) > 0.67) {
-          flowerBoxEntries.push({ p: [faceX + dir * 0.21, wy - 0.95, wz], s: [0.2, 0.16, 1.05] });
+          flowerBoxEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.flowerBox, wy - 0.98, wz], s: [0.18, 0.16, 1.05] });
           for (let t = 0; t < 3; t += 1) {
             hedgeEntries.push({
-              p: [faceX + dir * 0.21, wy - 0.83, wz - 0.32 + t * 0.32],
+              p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.flowerBox, wy - 0.86, wz - 0.32 + t * 0.32],
               s: [0.34, 0.26 + hash01(701, bi, t) * 0.12, 0.34],
               color: new THREE.Color().setHSL(0.27 + hash01(703, bi, t) * 0.04, 0.32, 0.24 + hash01(707, bi, t) * 0.08)
             });
@@ -1126,8 +1163,8 @@ export function createBrooklynSceneAdapter({
         height: 160
       });
       const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
-      const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.72, bd * 0.68), signMat);
-      signMesh.position.set(faceX + dir * 0.14, 3.22, cz);
+      const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, bd * 0.68), signMat);
+      signMesh.position.set(faceX + dir * 0.14, 3.12, cz);
       signMesh.castShadow = true;
       exteriorGroup.add(signMesh);
 
@@ -1141,48 +1178,48 @@ export function createBrooklynSceneAdapter({
         s: [0.05, 0.3, bd * 0.72]
       });
       awningUnderEntries.push({
-        p: [faceX + dir * 0.56, 2.645, cz],
+        p: [faceX + dir * 0.56, 2.62, cz],
         r: [0, 0, dir > 0 ? -0.34 : 0.34],
         s: [1.08, 0.02, bd * 0.7]
       });
 
       const displayCenter = doorZ <= cz ? cz + bd * 0.18 : cz - bd * 0.18;
       displayEntries.push({
-        p: [faceX + dir * 0.045, 1.38, displayCenter],
+        p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontGlass, 1.44, displayCenter],
         r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0],
-        s: [bd * 0.34, 1.78, 1]
+        s: [bd * 0.32, 1.56, 1]
       });
-      frameEntries.push({ p: [faceX + dir * 0.06, 2.32, displayCenter], s: [0.16, 0.16, bd * 0.38] });
-      frameEntries.push({ p: [faceX + dir * 0.06, 1.38, displayCenter - bd * 0.18], s: [0.16, 1.9, 0.12] });
-      frameEntries.push({ p: [faceX + dir * 0.06, 1.38, displayCenter + bd * 0.18], s: [0.16, 1.9, 0.12] });
-      frameEntries.push({ p: [faceX + dir * 0.06, 0.42, displayCenter], s: [0.16, 0.36, bd * 0.38] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontFrame, 2.32, displayCenter], s: [0.16, 0.16, bd * 0.38] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontFrame, 1.38, displayCenter - bd * 0.18], s: [0.16, 1.82, 0.12] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontFrame, 1.38, displayCenter + bd * 0.18], s: [0.16, 1.82, 0.12] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.storefrontFrame, 0.42, displayCenter], s: [0.16, 0.36, bd * 0.38] });
 
       doorGlassEntries.push({
-        p: [faceX + dir * 0.05, 1.2, doorZ],
+        p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorGlass, 1.275, doorZ],
         r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0],
-        s: [0.92, 1.86, 1]
+        s: [0.92, 1.55, 1]
       });
-      frameEntries.push({ p: [faceX + dir * 0.07, 2.2, doorZ], s: [0.18, 0.14, 1.1] });
-      frameEntries.push({ p: [faceX + dir * 0.07, 1.2, doorZ - 0.52], s: [0.18, 2.0, 0.1] });
-      frameEntries.push({ p: [faceX + dir * 0.07, 1.2, doorZ + 0.52], s: [0.18, 2.0, 0.1] });
-      frameEntries.push({ p: [faceX + dir * 0.07, 0.32, doorZ], s: [0.18, 0.34, 1.0] });
-      handleEntries.push({ p: [faceX + dir * 0.13, 1.15, doorZ + 0.32], s: [0.05, 0.22, 0.04] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorFrame, 2.2, doorZ], s: [0.18, 0.14, 1.1] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorFrame, 1.2, doorZ - 0.52], s: [0.18, 2.0, 0.1] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorFrame, 1.2, doorZ + 0.52], s: [0.18, 2.0, 0.1] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorFrame, 0.32, doorZ], s: [0.18, 0.34, 1.0] });
+      handleEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.shopDoorHandle, 1.15, doorZ + 0.32], s: [0.05, 0.22, 0.04] });
       trimEntries.push({ p: [faceX + dir * 0.2, 0.2, doorZ], s: [0.45, 0.08, 1.3], color: trimColor });
     } else {
       // Brownstone: paneled door, transom, stone surround, stepped stoop, rails.
       const dw = home?.doorwayWidth || 1.45;
-      doorEntries.push({ p: [faceX + dir * 0.03, 1.15, doorZ], s: [0.14, 2.3, dw * 0.9] });
-      frameEntries.push({ p: [faceX + dir * 0.08, 1.25, doorZ - dw * 0.5 - 0.08], s: [0.2, 2.5, 0.16] });
-      frameEntries.push({ p: [faceX + dir * 0.08, 1.25, doorZ + dw * 0.5 + 0.08], s: [0.2, 2.5, 0.16] });
-      trimEntries.push({ p: [faceX + dir * 0.1, 2.6, doorZ], s: [0.24, 0.3, dw + 0.44], color: trimColor });
+      doorEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.brownstoneDoor, 1.15, doorZ], s: [0.14, 2.3, dw * 0.9] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.brownstoneFrame, 1.35, doorZ - dw * 0.5 - 0.08], s: [0.2, 2.7, 0.16] });
+      frameEntries.push({ p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.brownstoneFrame, 1.35, doorZ + dw * 0.5 + 0.08], s: [0.2, 2.7, 0.16] });
+      trimEntries.push({ p: [faceX + dir * 0.12, 2.67, doorZ], s: [0.24, 0.3, dw + 0.44], color: trimColor });
       displayEntries.push({
-        p: [faceX + dir * 0.04, 2.42, doorZ],
+        p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.brownstoneTransom, 2.375, doorZ],
         r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0],
-        s: [dw * 0.82, 0.32, 1]
+        s: [dw * 0.82, 0.25, 1]
       });
-      trimEntries.push({ p: [faceX + dir * 0.375, 0.26, doorZ], s: [0.75, 0.16, dw + 0.6], color: trimColor });
-      trimEntries.push({ p: [faceX + dir * 0.25, 0.42, doorZ], s: [0.5, 0.16, dw + 0.5], color: trimColor });
-      trimEntries.push({ p: [faceX + dir * 0.15, 0.58, doorZ], s: [0.3, 0.16, dw + 0.4], color: trimColor });
+      trimEntries.push({ p: [faceX + dir * 0.375, 0.26, doorZ], s: [0.75, 0.18, dw + 0.6], color: trimColor });
+      trimEntries.push({ p: [faceX + dir * 0.25, 0.43, doorZ], s: [0.5, 0.18, dw + 0.5], color: trimColor });
+      trimEntries.push({ p: [faceX + dir * 0.15, 0.6, doorZ], s: [0.3, 0.18, dw + 0.4], color: trimColor });
       for (const side of [-1, 1]) {
         railEntries.push({ p: [faceX + dir * 0.42, 0.62, doorZ + side * (dw * 0.5 + 0.2)], s: [0.05, 0.62, 0.05] });
         railEntries.push({ p: [faceX + dir * 0.3, 0.9, doorZ + side * (dw * 0.5 + 0.2)], s: [0.78, 0.05, 0.05] });
@@ -1302,8 +1339,8 @@ export function createBrooklynSceneAdapter({
   const backdropWaterMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25, metalness: 0.35, envMapIntensity: 0.6 });
   const backdropSteelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.35 });
   const backdropWoodMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, metalness: 0 });
-  const backdropGlowWarmMat = new THREE.MeshStandardMaterial({ color: 0xffc670, emissive: 0xffb45a, emissiveIntensity: 0.8, roughness: 0.4, transparent: true, opacity: 0.55, depthWrite: false });
-  const backdropGlowCoolMat = new THREE.MeshStandardMaterial({ color: 0xbcd4e8, emissive: 0x9cc4e8, emissiveIntensity: 0.6, roughness: 0.4, transparent: true, opacity: 0.5, depthWrite: false });
+  const backdropGlowWarmMat = new THREE.MeshStandardMaterial({ color: 0xffc670, emissive: 0xffb45a, emissiveIntensity: 0.8, roughness: 0.4, transparent: true, opacity: 0, depthWrite: false });
+  const backdropGlowCoolMat = new THREE.MeshStandardMaterial({ color: 0xbcd4e8, emissive: 0x9cc4e8, emissiveIntensity: 0.6, roughness: 0.4, transparent: true, opacity: 0, depthWrite: false });
   distanceGlowMaterials.push(backdropGlowWarmMat, backdropGlowCoolMat);
 
   if (data.backdrop) {
@@ -1333,8 +1370,10 @@ export function createBrooklynSceneAdapter({
             masonry.push({ ...transform, color: transform.color.clone().multiplyScalar(0.55) });
             break;
           case "water":
-          case "water-sheen":
             water.push(transform);
+            break;
+          case "water-sheen":
+            glowCool.push(transform);
             break;
           case "water-tower":
           case "pier-post":
@@ -1581,7 +1620,10 @@ export function createBrooklynSceneAdapter({
       bumpMap: asphaltTex.bumpMap,
       bumpScale: 0.05,
       roughness: 0.98,
-      metalness: 0
+      metalness: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1
     });
     const pitBorderMat = new THREE.MeshStandardMaterial({ color: 0x24282a, metalness: 0.55, roughness: 0.55 });
 
@@ -1938,13 +1980,14 @@ export function createBrooklynSceneAdapter({
     geometryCache: new Map(),
     contactShadowMaterial: contactShadowMat,
     contactShadowGeometry: contactShadowGeo,
+    faceTexture: faceTex,
     shoeMaterial: new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.62, metalness: 0.05 })
   };
   const staticPeople = (data.people || []).filter(p => !p.patrol);
   for (const p of staticPeople) {
     const rig = createPersonMesh(THREE, p, disposables, personShared);
     rig.group.position.set(p.position[0], p.position[1] || streetSurfaceY(p.position[0]), p.position[2]);
-    rig.group.rotation.y = p.position[0] < 0 ? Math.PI / 2 : -Math.PI / 2;
+    rig.group.rotation.y = p.position[0] < 0 ? -Math.PI / 2 : Math.PI / 2;
     exteriorGroup.add(rig.group);
   }
 
@@ -2121,6 +2164,8 @@ export function createBrooklynSceneAdapter({
     lampGlobeMat.emissiveIntensity = atmo.lampGlow;
     for (const mat of vehicleLensMaterials) mat.emissiveIntensity = 0.08 + nightAmount * 1.1;
     for (const mat of distanceGlowMaterials) mat.emissiveIntensity = 0.05 + nightAmount * 0.65;
+    backdropGlowWarmMat.opacity = nightAmount * 0.55;
+    backdropGlowCoolMat.opacity = nightAmount * 0.45;
     if (heroRig) {
       heroRig.headMat.emissiveIntensity = 0.16 + nightAmount * 1.35;
       heroRig.tailMat.emissiveIntensity = 0.2 + nightAmount * 1.05;

@@ -5,7 +5,7 @@ import path from "node:path";
 
 import * as CANNON from "../public/vendor/cannon-es/cannon-es.js";
 import * as THREE from "../public/vendor/three/build/three.module.js";
-import { createBrooklynSceneAdapter } from "../public/src/three/brooklyn-scene-adapter.js";
+import { createBrooklynSceneAdapter, BROOKLYN_FACADE_OFFSETS } from "../public/src/three/brooklyn-scene-adapter.js";
 import {
   BROOKLYN_PHYSICS_VERSION,
   PLAYER_EYE_HEIGHT,
@@ -45,6 +45,7 @@ import {
   createFoliageClusterTexture,
   createLaneStripeTexture,
   createManholeTextures,
+  createPersonFaceTexture,
   createSignboardTexture,
   createSkylineFacadeTextures,
   createStorefrontWindowTextures,
@@ -452,6 +453,47 @@ test("brooklyn-look: anisotropy resolves renderer max with headless fallbacks", 
   assert.equal(resolveMaxAnisotropy(6), 6);
 });
 
+test("brooklyn facade depth stack keeps parallel layers at least 2cm apart", () => {
+  const offsets = BROOKLYN_FACADE_OFFSETS;
+  const pairs = [
+    ["windowGlass", "windowJamb"],
+    ["windowJamb", "windowLintel"],
+    ["windowGlass", "windowSill"],
+    ["windowSill", "flowerBox"],
+    ["storefrontGlass", "storefrontFrame"],
+    ["shopDoorGlass", "shopDoorFrame"],
+    ["plinth", "storefrontFrame"],
+    ["plinth", "brownstoneDoor"],
+    ["brownstoneDoor", "brownstoneFrame"]
+  ];
+  for (const [inner, outer] of pairs) {
+    assert.ok(
+      offsets[outer] - offsets[inner] >= 0.02 - 1e-9,
+      `${outer} must sit at least 2cm proud of ${inner}`
+    );
+  }
+  assert.ok(offsets.belt - offsets.beltShadow >= 0.005);
+  assert.ok(offsets.shopDoorHandle > offsets.shopDoorGlass);
+});
+
+test("brooklyn-pbr: face texture registers in disposables and disposes exactly once", () => {
+  const previousDocument = globalThis.document;
+  globalThis.document = { createElement: tag => (tag === "canvas" ? makeCanvasMock() : null) };
+  try {
+    const disposables = [];
+    const texture = createPersonFaceTexture(THREE, disposables);
+    assert.ok(texture);
+    assert.equal(disposables.length, 1);
+    let disposeEvents = 0;
+    texture.addEventListener("dispose", () => { disposeEvents += 1; });
+    for (const item of disposables) item.dispose();
+    assert.equal(disposeEvents, 1);
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
+
 test("brooklyn-pbr: every texture factory is Node-safe and registers nothing without a DOM", () => {
   const fakeTHREE = {};
   const disposables = [];
@@ -475,6 +517,7 @@ test("brooklyn-pbr: every texture factory is Node-safe and registers nothing wit
     createAwningStripeTexture(fakeTHREE, disposables),
     createSignboardTexture(fakeTHREE, disposables),
     createFoliageClusterTexture(fakeTHREE, disposables),
+    createPersonFaceTexture(fakeTHREE, disposables),
     createContactShadowTexture(fakeTHREE, disposables),
     createEdgeShadowTexture(fakeTHREE, disposables)
   ];
