@@ -558,3 +558,49 @@ test("three adapter: atlantic-ave and greenpoint build, update, and dispose in a
     else globalThis.document = previousDocument;
   }
 });
+
+test("three adapter: atmosphere updates are dirty-checked instead of rewritten every frame", () => {
+  const previousDocument = globalThis.document;
+  globalThis.document = {
+    baseURI: "",
+    createElement: tag => (tag === "canvas" ? makeCanvasMock() : null)
+  };
+  try {
+    const adapter = createBrooklynSceneAdapter({ THREE, CANNON, Sky: null, renderer: null, data: atlanticData });
+    try {
+      const background = adapter.scene.background;
+      const originalCopy = background.copy.bind(background);
+      let atmosphereCopies = 0;
+      background.copy = color => {
+        atmosphereCopies += 1;
+        return originalCopy(color);
+      };
+      adapter.update(0.0005, 16, {});
+      assert.equal(atmosphereCopies, 0, "a sub-epsilon clock step must not rewrite the atmosphere");
+      adapter.setReducedMotion(true);
+      adapter.update(0.0005, 32, {});
+      assert.equal(atmosphereCopies, 1, "a reduced-motion change reapplies the atmosphere once");
+      adapter.update(0.0005, 48, {});
+      assert.equal(atmosphereCopies, 1, "the same state must not reapply again");
+    } finally {
+      adapter.dispose();
+    }
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
+
+test("render-loop gating: heavy overlays pause the 3D step, lamps avoid per-frame sort, and no backdrop blur remains", () => {
+  const appSrc = fs.readFileSync(path.join(ROOT, "public/src/app.js"), "utf8");
+  assert.match(appSrc, /const HEAVY_OVERLAY_KEYS = \[[^\]]*"arcadePanel"[^\]]*"moderationPanel"\]/);
+  assert.match(appSrc, /if \(!document\.hidden && !isHeavyOverlayOpen\(\)\) \{/);
+  assert.match(appSrc, /arcade\.updateArcade\(delta\);/);
+
+  const lightingSrc = fs.readFileSync(path.join(ROOT, "public/src/three/brooklyn-sky-lighting.js"), "utf8");
+  assert.doesNotMatch(lightingSrc, /\[\.\.\.lamps\]\.sort\(/);
+  assert.match(lightingSrc, /LAMP_MOVE_EPSILON_SQ/);
+
+  const styles = fs.readFileSync(path.join(ROOT, "public/styles.css"), "utf8");
+  assert.doesNotMatch(styles, /backdrop-filter/);
+});

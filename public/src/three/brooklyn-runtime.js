@@ -1,0 +1,262 @@
+// Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
+// placement, ambient life, clock, dirty-checked atmosphere, and shared state
+// sync. The scene adapter owns construction; this module owns one frame.
+// Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
+
+import { clockHourFromPhase } from "../patrol.js";
+import { describeZoneResolution, resolveWorldZone } from "../zone-rules.js";
+import { createCameraRigState, getCameraPose, setCameraMode, stepCameraRig } from "../camera/camera-rig.js";
+import { disposeObject3D } from "./disposal.js";
+import { PLAYER_EYE_HEIGHT } from "./physics-world.js";
+import { getNightAmountForHour } from "./brooklyn-look.js";
+import { clamp } from "./brooklyn-common.js";
+import { buildInteriorGroup } from "./brooklyn-architecture.js";
+import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
+
+function formatClockDayLabel(clockHour) {
+  if (clockHour >= 5 && clockHour < 8) return "DAWN";
+  if (clockHour >= 8 && clockHour < 16.5) return "DAY";
+  if (clockHour >= 16.5 && clockHour < 19.5) return "GOLDEN";
+  return "NIGHT";
+}
+
+export function createBrooklynRuntime({
+  THREE,
+  camera,
+  physics,
+  actions = {},
+  data,
+  runtime,
+  actors,
+  vehicles,
+  streetProps,
+  skyLighting,
+  architecture,
+  skyline,
+  inspectPropMeshes,
+  exteriorGroup,
+  interiorGroup,
+  woodTex,
+  disposables,
+  stateRef = null,
+  domRefs = null,
+  isReducedMotion = () => false
+}) {
+  let currentZone = null;
+  let interiorLoadedHomeId = null;
+  const startPos = physics.getPlayerPosition();
+  let rigState = createCameraRigState({
+    mode: "third-person",
+    position: { x: startPos[0], y: startPos[1], z: startPos[2] },
+    yaw: runtime.yaw,
+    pitch: runtime.pitch
+  });
+
+  function syncSharedWorldState() {
+    if (!stateRef?.world) return;
+    stateRef.world.mode = physics.getMode();
+    stateRef.world.activeHome = physics.getActiveHome();
+    stateRef.world.clockPhase = runtime.clockPhase;
+    stateRef.world.clockHour = runtime.clockHour;
+    stateRef.world.currentDaylight = 1 - runtime.nightAmount;
+    stateRef.world.currentZone = currentZone;
+    stateRef.world.driving = physics.getDrivingState();
+    stateRef.world.inspect = physics.getInspectState();
+    stateRef.world.newspaper = data.newspaper || null;
+    stateRef.world.storefrontSigns = architecture.storefrontSigns;
+    stateRef.world.storefrontStates = architecture.storefrontStates;
+    if (domRefs?.timeOfDayLabel) {
+      domRefs.timeOfDayLabel.textContent = formatClockDayLabel(runtime.clockHour);
+    }
+  }
+
+  function showInteriorForHome(home) {
+    if (interiorLoadedHomeId !== home.id) {
+      // Protect shared exterior textures (wood planks are reused by benches and
+      // crates) from the interior-only disposal pass.
+      const sharedSeen = new Set([woodTex.map, woodTex.bumpMap, woodTex.roughnessMap].filter(Boolean));
+      disposeObject3D(interiorGroup, { seen: sharedSeen });
+      interiorGroup.add(buildInteriorGroup({ THREE, home, woodTex, disposables }));
+      interiorLoadedHomeId = home.id;
+    }
+    exteriorGroup.visible = false;
+    interiorGroup.visible = true;
+    actions.recordJournalEntry?.("home", home.id, home.name);
+    actions.showInteractionMessage?.(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
+  }
+
+  function showExterior() {
+    interiorGroup.visible = false;
+    exteriorGroup.visible = true;
+    actions.showInteractionMessage?.("You are back on the street.");
+  }
+
+  function updateZoneState() {
+    if (!data.zones || physics.getMode() !== "exterior") return;
+    const p = physics.getPlayerPosition();
+    const res = resolveWorldZone(data.zones, { x: p[0], z: p[2] });
+    if (!res.ok) return;
+    const prev = currentZone;
+    currentZone = res;
+    if (prev && (prev.zoneId !== res.zoneId || prev.zoneType !== res.zoneType)) {
+      actions.showInteractionMessage?.(describeZoneResolution(res));
+    }
+  }
+
+  function update(delta, time, rawInput = {}) {
+    if (rawInput?.event === "blur" || rawInput?.event === "pointercancel" || rawInput?.event === "visibilitychange") {
+      physics.releaseControls(rawInput.event);
+      runtime.lastReleaseEvent = rawInput.event;
+      syncSharedWorldState();
+      return;
+    }
+
+    const reducedMotion = Boolean(isReducedMotion());
+    const dt = clamp(Number.isFinite(delta) ? delta : 0.016, 0, 0.05);
+    runtime.simTime += dt;
+    const nowMs = Number.isFinite(time) ? time : runtime.simTime * 1000;
+
+    // Look deltas
+    const lookX = Number.isFinite(rawInput?.lookX) ? rawInput.lookX : 0;
+    const lookY = Number.isFinite(rawInput?.lookY) ? rawInput.lookY : 0;
+    const inspectState = physics.getInspectState();
+    if (inspectState.active) {
+      if (lookX || lookY) {
+        physics.rotateInspectProp(-lookY * 0.35, -lookX * 0.35);
+      }
+    } else if (lookX || lookY) {
+      runtime.yaw += lookX * 0.0025;
+      runtime.pitch = clamp(runtime.pitch - lookY * 0.0025, -1.35, 1.35);
+    }
+
+    // Driving vs walking step
+    const drivingState = physics.getDrivingState();
+    let eyePos = physics.getPlayerPosition();
+    let surfaceY = 0;
+    if (drivingState.active) {
+      const carRes = physics.stepDriving(dt, {
+        throttle: rawInput?.throttle ?? 0,
+        steer: rawInput?.steer ?? 0,
+        event: rawInput?.event
+      });
+      if (carRes) {
+        runtime.yaw += carRes.yawDelta || 0;
+        eyePos = carRes.driverSeat;
+        syncHeroDriving(vehicles.heroRig, carRes, {
+          dt,
+          cameraMode: runtime.cameraMode,
+          headlightsOn: runtime.headlightsOn,
+          nightAmount: runtime.nightAmount
+        });
+      }
+    } else {
+      syncHeroWalking(vehicles.heroRig, { headlightsOn: runtime.headlightsOn, nightAmount: runtime.nightAmount });
+      const stepRes = physics.stepPlayer(dt, {
+        forward: rawInput?.throttle ?? 0,
+        strafe: rawInput?.steer ?? 0,
+        sprint: Boolean(rawInput?.sprint),
+        yaw: runtime.yaw,
+        patrolPeople: physics.getMode() === "exterior" ? actors.patrolPeople : null,
+        nowMs,
+        event: rawInput?.event
+      });
+      if (stepRes) {
+        eyePos = stepRes.position;
+        surfaceY = stepRes.surfaceY;
+        if (stepRes.transition?.kind === "home-enter") {
+          runtime.yaw = stepRes.transition.pose.yaw;
+          runtime.pitch = stepRes.transition.pose.pitch;
+          showInteriorForHome(stepRes.transition.target);
+        } else if (stepRes.transition?.kind === "home-exit") {
+          runtime.yaw = stepRes.transition.pose.yaw;
+          runtime.pitch = stepRes.transition.pose.pitch;
+          showExterior();
+        } else if (stepRes.transition?.kind === "portal") {
+          actions.transitionThroughPortal?.(stepRes.transition.target);
+        }
+      }
+    }
+
+    // Camera sync (first-person or third-person chase via camera-rig.js)
+    const walkVel = physics.getPlayerVelocity();
+    const walkSpeed = Math.hypot(walkVel[0], walkVel[2]);
+    const bob = (!reducedMotion && !drivingState.active && !inspectState.active && walkSpeed > 0.4)
+      ? Math.sin(runtime.simTime * (walkSpeed > 5 ? 11.5 : 8.2)) * 0.035
+      : 0;
+
+    if (runtime.cameraMode === "third-person") {
+      const targetPos = drivingState.active && vehicles.heroRig
+        ? { x: vehicles.heroRig.group.position.x, y: 1.35, z: vehicles.heroRig.group.position.z }
+        : { x: eyePos[0], y: PLAYER_EYE_HEIGHT, z: eyePos[2] };
+      rigState = setCameraMode(rigState, "third-person");
+      rigState.yaw = runtime.yaw;
+      rigState.pitch = clamp(runtime.pitch - 0.14, -0.8, 0.5);
+      rigState = stepCameraRig(rigState, { mode: "third-person", look: { x: 0, y: 0 } }, { anchor: targetPos, obstacles: [] }, dt);
+      const pose = getCameraPose(rigState, { anchor: targetPos });
+      camera.position.set(pose.position.x, Math.max(0.85, pose.position.y), pose.position.z);
+      camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
+      actors.playerAvatar.group.visible = !drivingState.active;
+      actors.playerAvatar.group.position.set(eyePos[0], surfaceY, eyePos[2]);
+      actors.playerAvatar.group.rotation.y = -runtime.yaw;
+    } else {
+      actors.playerAvatar.group.visible = false;
+      camera.position.set(eyePos[0], eyePos[1] + bob, eyePos[2]);
+      const dirX = Math.sin(runtime.yaw) * Math.cos(runtime.pitch);
+      const dirY = Math.sin(runtime.pitch);
+      const dirZ = -Math.cos(runtime.yaw) * Math.cos(runtime.pitch);
+      camera.lookAt(eyePos[0] + dirX * 10, eyePos[1] + bob + dirY * 10, eyePos[2] + dirZ * 10);
+    }
+
+    // Update inspectable props (move in front of camera while inspecting)
+    const activeInspect = physics.getInspectState();
+    for (const [propId, entry] of inspectPropMeshes.entries()) {
+      const { mesh, prop } = entry;
+      if (activeInspect.active && activeInspect.propId === propId) {
+        const fwdX = Math.sin(runtime.yaw);
+        const fwdZ = -Math.cos(runtime.yaw);
+        mesh.position.set(
+          camera.position.x + fwdX * 1.15,
+          camera.position.y - 0.18,
+          camera.position.z + fwdZ * 1.15
+        );
+        mesh.rotation.set(activeInspect.pitch, runtime.yaw + Math.PI + activeInspect.yaw, 0, "YXZ");
+      } else {
+        mesh.position.set(prop.home.position.x, prop.home.position.y, prop.home.position.z);
+        mesh.rotation.set(0, ((prop.home.rotationY || 0) * Math.PI) / 180, 0);
+      }
+    }
+
+    // Ambient life only runs while the street is actually visible.
+    const mode = physics.getMode();
+    actors.step({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
+    actors.updateSmoke(runtime.simTime, reducedMotion, mode);
+    if (mode === "exterior") streetProps.animatePortalRings(runtime.simTime, reducedMotion);
+
+    // Clock + dirty-checked atmosphere.
+    const duration = Math.max(30, data.dayNight?.durationSeconds ?? 90);
+    runtime.clockPhase = (runtime.clockPhase + (dt / duration) * (reducedMotion ? 0.3 : 1)) % 1;
+    runtime.clockHour = clockHourFromPhase(runtime.clockPhase);
+    runtime.nightAmount = getNightAmountForHour(runtime.clockHour);
+    const atmo = skyLighting.update({
+      clockPhase: runtime.clockPhase,
+      nightAmount: runtime.nightAmount,
+      mode,
+      reducedMotion,
+      simTime: runtime.simTime,
+      playerPosition: eyePos
+    });
+    if (atmo) {
+      architecture.setAtmosphere(atmo);
+      streetProps.setAtmosphere(atmo);
+      vehicles.setAtmosphere(atmo);
+      actors.setAtmosphere(atmo);
+      skyline.setAtmosphere(atmo);
+    }
+
+    architecture.refreshStorefrontStates(nowMs);
+    updateZoneState();
+    syncSharedWorldState();
+  }
+
+  return { update, syncSharedWorldState };
+}
