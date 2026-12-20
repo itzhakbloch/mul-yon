@@ -1222,22 +1222,20 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-The Rolling 10-Phase Backlog **660–669** (plus visual polish `7c8d0a9` and QA audit [`AUDIT_660_669.md`](./AUDIT_660_669.md)) is **merged into `master`**. **Phase 670 has not been started.** The next Heavy/Architect session should replenish the Rolling 10-Phase Backlog with phases `670–679` in root [`QUEUE.md`](./QUEUE.md) / this section / `STATUS.json` (per `AGENTS.md` §5). Isolated pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
+The Rolling 10-Phase Backlog **670–679** is **DONE on `overnight/670-679`** (branched from `master` `ecfa573`; **89 test files, 601/601 passing**). `master` stays untouched until the owner reviews [`OVERNIGHT_670_679_REPORT.md`](./OVERNIGHT_670_679_REPORT.md) and runs `git merge --no-ff overnight/670-679`. The work adds accessible DOM panels for the theater screening room, spatial audio, avatar studio, home editor, education, and moderation, plus complete Brooklyn storefront hours, a Launcher Hub menu link, server MIME hygiene, and a pure street/interior anchor resolver. No WebGL/shader files were touched. The previous backlog **660–669** is merged. Isolated pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
 
-### Rolling 10-Phase Backlog (Phases 660–669)
+### Rolling 10-Phase Backlog (Phases 670–679)
 
-Previous backlog **650–659** is `DONE` on `overnight/652-659` (`2349bd7`). Detailed target files, acceptance criteria, and verification commands for **660–669** live in [`QUEUE.md`](./QUEUE.md). Keep `prop-inspector.js` `clampInspectRotation` untouched. Isolated pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
-
-1. **Phase 660 (DONE · Visual) — Street-End Skyline & Horizon Backdrop:** `public/src/street-backdrop.js` + `public/src/world-renderer.js` + `atlantic-ave.json` / `greenpoint.json` + `tests/street-backdrop.test.mjs`.
-2. **Phase 661 (DONE · Logical) — Local-Only Field Journal & Visited Landmarks Ledger:** `public/src/field-journal.js` + `public/src/app.js` + `tests/field-journal.test.mjs`.
-3. **Phase 662 (DONE · Visual) — Building-Gap Alley Dressing:** `public/src/alley-dressing.js` + `public/src/world-renderer.js` + `tests/alley-dressing.test.mjs` + `tests/world-placement.test.mjs`.
-4. **Phase 663 (DONE · Logical) — Consent-Based Friendly Sparring Ring State Machine:** `public/src/sparring-ring.js` + `public/src/app.js` + `tests/sparring-ring.test.mjs`.
-5. **Phase 664 (DONE · Visual) — Dusk & Night Lighting Pass:** `public/src/night-lighting.js` + `public/src/world-renderer.js` + `tests/night-lighting.test.mjs`.
-6. **Phase 665 (DONE · Logical) — Interactive Storefront Catalog & Menu Browser:** `public/src/storefront-catalog.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `tests/storefront-catalog.test.mjs`.
-7. **Phase 666 (DONE · Visual) — In-World Zone & Portal Boundary Visuals:** `public/src/zone-visuals.js` + `public/src/world-renderer.js` + `tests/zone-visuals.test.mjs` + `tests/world-placement.test.mjs`.
-8. **Phase 667 (DONE · Logical) — Ambient NPC Schedule & Period Greeting Module:** `public/src/npc-greetings.js` + `public/src/app.js` + `tests/npc-greetings.test.mjs`.
-9. **Phase 668 (DONE · Visual) — Street Micro-Life & World Personality:** `public/src/world-renderer.js` + `atlantic-ave.json` / `greenpoint.json` + `tests/world-placement.test.mjs`.
-10. **Phase 669 (DONE · Logical) — Playable Arcade Cabinet Loop (`arcade-snake.js` + `arcade-cabinets.js`):** `public/src/arcade-session.js` + `public/src/world-renderer.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `atlantic-ave.json` + `tests/arcade-session.test.mjs`.
+1. **Phase 670 (DONE · `96d49d0`) — Queue replenishment, server MIME hygiene, and Launcher Hub menu link:** `server-content-types.js` + `public/src/app/ui-panels.js`.
+2. **Phase 671 (DONE · `3432e82`) — Complete storefront hours & window cards across Brooklyn/Greenpoint:** `atlantic-ave.json` + `greenpoint.json` + `storefront-catalog.js`.
+3. **Phase 672 (DONE · `3cf2b10`) — Live theater screening room panel:** `public/src/app/theater-panel.js` + `media-session.js` + `media-preferences.js`.
+4. **Phase 673 (DONE · `324b043`) — Spatial-audio WebAudio bridge, muted by default:** `public/src/app/audio-bridge.js` + `pillars/spatial-audio/`.
+5. **Phase 674 (DONE · `c5ff288`) — Expressive avatar studio panel:** `public/src/app/avatar-panel.js` + `avatar-builder.js` + `spatial-descriptions.js`.
+6. **Phase 675 (DONE · `1a434bb`) — Home-editor blueprint room editor panel:** `public/src/app/home-editor-panel.js` + `pillars/home-editor/`.
+7. **Phase 676 (DONE · `43321d7`) — Education living campus study panel:** `public/src/app/education-panel.js` + `pillars/education/`.
+8. **Phase 677 (DONE · `15a3d73`) — Moderation transparency & appeals panel:** `public/src/app/moderation-panel.js` + `pillars/moderation/`.
+9. **Phase 678 (DONE · `4ca6bad`) — Interaction anchors + accessibility/mobile hygiene audit:** `public/src/app/interaction-anchors.js`.
+10. **Phase 679 (DONE · final docs commit) — Documentation sync, governance note, and overnight report:** `OVERNIGHT_670_679_REPORT.md`.
 
 
 ## License

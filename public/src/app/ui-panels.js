@@ -27,6 +27,12 @@ function formatWorldDestination(worldId, realmType) {
   return `${realmType} · ${tail}`;
 }
 
+// Relative to the document (never root-absolute) so GitHub Pages subpaths and
+// local static serving both resolve the standalone launcher hub correctly.
+export function getLauncherHubHref(baseHref = "http://localhost/") {
+  return new URL("launcher.html", baseHref).href;
+}
+
 function isUnrenderedExpansionWorld(world) {
   const worldId = String(world?.worldId ?? "");
   const worldPath = String(world?.path ?? "");
@@ -38,7 +44,7 @@ function cycleValue(values, current) {
   return values[(index + 1) % values.length];
 }
 
-function createInitialMenuRegistry() {
+export function createInitialMenuRegistry() {
   // Only real, working entries are registered today. Future modules can register
   // their own items (see public/src/ui-menu.js) and map their actionId here.
   return createMenuRegistry([
@@ -113,7 +119,63 @@ function createInitialMenuRegistry() {
     { id: "media-dubbing", group: "world", label: "Media dubbing", description: "Cycle auto, on, or off.", actionId: "media-dubbing", order: 71 },
     { id: "media-speech-consent", group: "world", label: "Speech preview consent", description: "Toggle opt-in local speech.", actionId: "media-speech-consent", order: 72 },
     { id: "media-disclosure", group: "world", label: "Adaptation disclosure", description: "Cycle summary or detailed.", actionId: "media-disclosure", order: 73 },
-    { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 }
+    { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 },
+    {
+      id: "spatial-audio-toggle",
+      group: "world",
+      label: "Spatial audio · Off",
+      description: "Enable the opt-in procedural soundscape.",
+      actionId: "toggle-spatial-audio",
+      order: 76
+    },
+    {
+      id: "avatar-studio",
+      group: "world",
+      label: "Avatar studio",
+      description: "Build an expressive avatar with a live SVG preview.",
+      actionId: "open-avatar-panel",
+      order: 81
+    },
+    {
+      id: "home-editor",
+      group: "world",
+      label: "Home editor",
+      description: "Arrange a private room draft with collision checks.",
+      actionId: "open-home-editor-panel",
+      order: 82
+    },
+    {
+      id: "education-study",
+      group: "world",
+      label: "Study desk",
+      description: "Walk a Socratic lesson with the living campus.",
+      actionId: "open-education-panel",
+      order: 83
+    },
+    {
+      id: "moderation-safety",
+      group: "world",
+      label: "Safety & appeals",
+      description: "Inspect a local transparency preview of timed moderation.",
+      actionId: "open-moderation-panel",
+      order: 84
+    },
+    {
+      id: "theater-screening",
+      group: "world",
+      label: "Screening room",
+      description: "Watch the rights-cleared Bijou demo clip.",
+      actionId: "open-theater-panel",
+      order: 80
+    },
+    {
+      id: "launcher-hub",
+      group: "world",
+      label: "Launcher Hub",
+      description: "Return to the standalone Mul-Yon launcher.",
+      actionId: "open-launcher-hub",
+      order: 95
+    }
   ]);
 }
 
@@ -150,6 +212,7 @@ export function createUIPanels({
   let fieldJournal = journalStorage.load().journal;
   let pendingJournalResetAt = 0;
   let fieldJournalMenuLabel = "";
+  let spatialAudioMenuLabel = "";
   let menuRegistry = createInitialMenuRegistry();
   const registeredTravelIds = new Set();
   const travelDestinations = new Map();
@@ -277,6 +340,22 @@ export function createUIPanels({
     }
   }
 
+  function syncSpatialAudioMenu() {
+    const menuState = actions.getSpatialAudioMenuState?.();
+    if (!menuState || typeof menuState.label !== "string") return;
+    if (menuState.label === spatialAudioMenuLabel) return;
+    spatialAudioMenuLabel = menuState.label;
+    try {
+      menuRegistry = menuRegistry.replace({
+        ...menuRegistry.getItem("spatial-audio-toggle"),
+        label: menuState.label.slice(0, 60),
+        description: String(menuState.description ?? "").slice(0, 160)
+      });
+    } catch {
+      // A missing audio entry must never break the menu or the world.
+    }
+  }
+
   function exportFieldJournalDownload() {
     const exported = exportFieldJournalJson(fieldJournal);
     if (!exported.ok) {
@@ -379,11 +458,34 @@ export function createUIPanels({
     } else if (item.actionId === "media-reset") {
       mediaPreferences = resetMediaPreferences();
       showInteractionMessage(describeMediaPreferences(mediaPreferences));
+    } else if (item.actionId === "toggle-spatial-audio") {
+      const message = actions.toggleSpatialAudio?.();
+      if (typeof message === "string") showInteractionMessage(message);
+      syncSpatialAudioMenu();
+    } else if (item.actionId === "open-avatar-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openAvatarPanel?.();
+    } else if (item.actionId === "open-home-editor-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openHomeEditorPanel?.();
+    } else if (item.actionId === "open-education-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openEducationPanel?.();
+    } else if (item.actionId === "open-moderation-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openModerationPanel?.();
+    } else if (item.actionId === "open-theater-panel") {
+      closeMenu({ restoreFocus: false, relock: false });
+      actions.openTheaterPanel?.();
+    } else if (item.actionId === "open-launcher-hub") {
+      closeMenu({ restoreFocus: false, relock: false });
+      window.location.assign(getLauncherHubHref(document.baseURI));
     }
   }
 
   function renderMenu() {
     syncFieldJournalMenu();
+    syncSpatialAudioMenu();
     const sections = menuRegistry.getMenuSections(getMenuContext());
     menuSections.replaceChildren();
     for (const section of sections) {
