@@ -14,6 +14,7 @@ import {
   describeMapProvider,
   geoPointFromLocalMeters,
   localMetersFromAnchor,
+  localMetersToWorldXZ,
   lonLatToTile,
   normalizeGeoAnchor,
   parseTileKey,
@@ -21,7 +22,8 @@ import {
   tileKey,
   tileToBounds,
   validateGeoAnchor,
-  validateMapProvider
+  validateMapProvider,
+  worldXZToLocalMeters
 } from "../public/src/map-provider.js";
 
 const clone = value => structuredClone(value);
@@ -89,6 +91,40 @@ assert.throws(() => localMetersFromAnchor(null, point), /Invalid geo anchor/);
 assert.throws(() => localMetersFromAnchor(DEFAULT_GEO_ANCHOR, { latitude: 100, longitude: 0 }), /latitude/);
 assert.throws(() => geoPointFromLocalMeters(DEFAULT_GEO_ANCHOR, { x: 0, y: 0, z: 10_000_000 }), /outside/);
 assert.ok(EARTH_RADIUS_METERS > 6_000_000);
+
+// ---- Tangent-plane meters to Mul-Yon world XZ (north is -Z) ----
+assert.deepEqual(localMetersToWorldXZ({ eastMeters: 25, northMeters: 40 }), { x: 25, z: -40 });
+assert.deepEqual(localMetersToWorldXZ({ eastMeters: -12.5, northMeters: -8 }), { x: -12.5, z: 8 });
+assert.deepEqual(worldXZToLocalMeters({ x: 25, z: -40 }), { eastMeters: 25, northMeters: 40 });
+assert.deepEqual(worldXZToLocalMeters({ x: -12.5, z: 8 }), { eastMeters: -12.5, northMeters: -8 });
+
+const originXZ = localMetersToWorldXZ({ eastMeters: 0, northMeters: 0 });
+assert.equal(Object.is(originXZ.x, 0), true, "east zero must not serialize as -0");
+assert.equal(Object.is(originXZ.z, 0), true, "north zero must not serialize as -0");
+const originMeters = worldXZToLocalMeters({ x: 0, z: 0 });
+assert.equal(Object.is(originMeters.eastMeters, 0), true);
+assert.equal(Object.is(originMeters.northMeters, 0), true);
+
+for (const [eastMeters, northMeters] of [[0, 1], [1, 0], [-3.25, 7.5], [1200, -950], [-0.5, -0.5]]) {
+  const world = localMetersToWorldXZ({ eastMeters, northMeters });
+  assert.deepEqual(worldXZToLocalMeters(world), { eastMeters, northMeters });
+}
+
+// The seam: the anchor math reports +z as north, while world space puts north on -Z.
+assert.ok(north.z > 0, "anchor math must report north as positive z");
+assert.ok(localMetersToWorldXZ({ eastMeters: north.x, northMeters: north.z }).z < 0, "north of the anchor must be negative Z");
+assert.ok(localMetersToWorldXZ({ eastMeters: east.x, northMeters: east.z }).x > 0, "east of the anchor must be positive X");
+assert.equal(localMetersToWorldXZ({ eastMeters: east.x, northMeters: east.z }).z, 0);
+
+assert.throws(() => localMetersToWorldXZ(null), /Invalid local meters/);
+assert.throws(() => localMetersToWorldXZ({}), /eastMeters/);
+assert.throws(() => localMetersToWorldXZ({ eastMeters: Number.NaN, northMeters: 0 }), /eastMeters/);
+assert.throws(() => localMetersToWorldXZ({ eastMeters: "1", northMeters: 0 }), /eastMeters/);
+assert.throws(() => localMetersToWorldXZ({ eastMeters: 0, northMeters: Number.POSITIVE_INFINITY }), /northMeters/);
+assert.throws(() => worldXZToLocalMeters(null), /Invalid world position/);
+assert.throws(() => worldXZToLocalMeters({ x: 0 }), /world z/);
+assert.throws(() => worldXZToLocalMeters({ x: Number.NEGATIVE_INFINITY, z: 0 }), /world x/);
+assert.throws(() => worldXZToLocalMeters({ x: 0, z: "0" }), /world z/);
 
 // ---- Slippy XYZ tiles ----
 assert.deepEqual(lonLatToTile(0, 0, 0), { x: 0, y: 0, z: 0 });
@@ -252,4 +288,4 @@ assert.ok(describeMapProvider(osm).includes("openstreetmap"));
 assert.ok(describeMapProvider(osm).includes("zoom 0-19"));
 assert.ok(describeMapProvider({}).includes("unavailable"));
 
-console.log("Map provider tests OK: anchors, local meters, XYZ tiles, provider validation, offline fallback, and detached adapters.");
+console.log("Map provider tests OK: anchors, local meters, world XZ (-Z north), XYZ tiles, provider validation, offline fallback, and detached adapters.");

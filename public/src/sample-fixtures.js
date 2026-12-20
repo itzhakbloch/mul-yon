@@ -3,6 +3,23 @@
 // Every fixture must pass the validators in storefront.js and avatar-builder.js;
 // callers always receive fresh detached copies so one consumer cannot mutate
 // the shared template.
+//
+// Canonical realm separation (do not merge these realms):
+// - Every storefront `worldRef` below is an `era` world id registered in
+//   public/worlds/era/1980s/manifest.json, for example
+//   "era:1980s:nyc:brooklyn:atlantic-ave" and
+//   "era:1980s:nyc:brooklyn:greenpoint".
+// - The Atlantic Avenue block used by these fixtures is the fictional 1984
+//   reconstruction, not the real Brooklyn street. Real-world geography lives
+//   only under public/worlds/real-world/** (currently ocean and space worlds)
+//   and must never be mixed into an `era` fixture.
+// - A future real-world storefront therefore needs its own `real-world:*`
+//   world id, its own manifest entry under public/worlds/real-world/, and a map
+//   provider gated to the `real-world` realm. It must not reuse these fixtures,
+//   these ids, or these token prices.
+// - tests/sample-fixtures.test.mjs pins every `worldRef` to the registered
+//   `era` world ids, so changing a realm here is a deliberate, test-visible
+//   decision rather than a silent drift.
 
 const SAMPLE_STOREFRONT_CATALOG = {
   version: 1,
