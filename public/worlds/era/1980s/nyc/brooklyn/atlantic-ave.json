@@ -2,6 +2,7 @@
   "id": "brooklyn-1984",
   "name": "Brooklyn, October 1984",
   "description": "A fictional, period-inspired neighborhood block in Brooklyn.",
+  "backdrop": "bridge-el",
   "spawn": {
     "position": [0, 1.65, 19],
     "yaw": 0
@@ -30,7 +31,7 @@
   },
   "dayNight": {
     "durationSeconds": 90,
-    "startPhase": 0.04
+    "startPhase": 0.2
   },
   "street": {
     "width": 11,
@@ -42,6 +43,12 @@
     "curb": [173, 165, 148],
     "laneMarking": [204, 174, 88],
     "crosswalkAt": 13
+  },
+  "streetIdentity": {
+    "avenueName": "ATLANTIC AVE",
+    "crossStreetName": "HOYT ST",
+    "awningAccent": [151, 59, 43],
+    "trimAccent": [196, 158, 104]
   },
   "buildings": [
     { "id": "corner-theater", "name": "The Bijou Screening Room", "type": "theater", "side": "left", "position": [-9.5, 17], "size": [6, 11, 10], "brick": [122, 68, 56], "trim": [212, 184, 134], "window": [228, 186, 118], "signColor": [132, 46, 44], "floors": 3 },
@@ -149,6 +156,7 @@
           { "type": "booth", "position": [2.2, 0, 0.1], "color": [130, 55, 48], "backColor": [113, 46, 42], "tableColor": [189, 181, 162] },
           { "type": "counter", "position": [0, 0, -3.75], "color": [96, 76, 56], "topColor": [194, 188, 168], "accentColor": [157, 62, 47], "stoolColor": [95, 96, 88] },
           { "type": "jukebox", "position": [3.1, 0, -2.2], "color": [125, 53, 43], "lightColor": [232, 179, 84], "screenColor": [74, 112, 117] },
+          { "type": "arcade-cabinet", "position": [-3.1, 0, -2.2], "cabinetId": "grid-viper", "color": [52, 58, 66], "screenColor": [66, 128, 96], "marqueeColor": [196, 84, 52] },
           { "type": "menu-board", "position": [0, 0, -5.15], "color": [57, 55, 48], "textColor": [220, 207, 165] }
         ]
       }
@@ -381,15 +389,60 @@
     { "type": "bench", "id": "bench-west-north", "position": [-6.22, 0, 9.05], "facing": 1, "slots": 2, "color": [116, 78, 51], "ironColor": [47, 51, 50] },
     { "type": "bench", "id": "bench-east-north", "position": [6.22, 0, 15.2], "facing": -1, "slots": 2, "color": [108, 72, 49], "ironColor": [48, 52, 50] },
     { "type": "bench", "id": "bench-east-south", "position": [6.22, 0, -21.0], "facing": -1, "slots": 2, "color": [112, 74, 50], "ironColor": [46, 50, 49] },
-    { "type": "bench", "id": "bench-west-south", "position": [-6.22, 0, -14.0], "facing": 1, "slots": 2, "color": [119, 80, 53], "ironColor": [49, 53, 50] }
+    { "type": "bench", "id": "bench-west-south", "position": [-6.22, 0, -14.0], "facing": 1, "slots": 2, "color": [119, 80, 53], "ironColor": [49, 53, 50] },
+    { "type": "tree", "position": [5.9, 0, -11.5], "height": 6.4, "foliage": [60, 96, 60] },
+    { "type": "tree", "position": [-5.9, 0, -22], "height": 5.6, "foliage": [66, 97, 57] },
+    { "type": "hydrant", "position": [5.8, 0, -30] },
+    { "type": "bench", "id": "bench-east-far", "position": [6.22, 0, -25.5], "facing": -1, "slots": 2, "color": [110, 73, 48], "ironColor": [46, 50, 48] },
+    { "type": "bench", "id": "bench-west-mid", "position": [-6.22, 0, -24.5], "facing": 1, "slots": 2, "color": [121, 82, 54], "ironColor": [48, 52, 50] }
   ],
+  "streetDetails": {
+    "manholes": [
+      { "position": [2.4, 2] },
+      { "position": [-2.8, -9] },
+      { "position": [1.8, -22] },
+      { "position": [-2.2, -33] }
+    ],
+    "drainGrates": [
+      { "position": [-5.15, -6] },
+      { "position": [5.15, 16] }
+    ]
+  },
   "cars": [
-    { "position": [-4.25, 0, 8], "color": [137, 54, 43] },
+    { "id": "hero-sedan", "drivable": true, "position": [-4.25, 0, 8], "color": [137, 54, 43] },
     { "position": [4.25, 0, -12], "color": [47, 76, 99] },
-    { "position": [-4.25, 0, -26], "color": [173, 151, 91] }
+    { "position": [-4.25, 0, -26], "color": [173, 151, 91] },
+    { "position": [4.25, 0, 20], "color": [66, 91, 72] },
+    { "position": [-4.25, 0, -40], "color": [104, 82, 96] }
   ],
+  "storefrontHours": {
+    "version": 1,
+    "storefronts": [
+      { "storefrontId": "marina-diner", "timeZone": "America/New_York", "closingSoonMinutes": 30, "weekly": { "sun": [{ "open": "09:00", "close": "21:00" }], "mon": [{ "open": "08:00", "close": "22:00" }], "tue": [{ "open": "08:00", "close": "22:00" }], "wed": [{ "open": "08:00", "close": "22:00" }], "thu": [{ "open": "08:00", "close": "22:00" }], "fri": [{ "open": "08:00", "close": "23:00" }], "sat": [{ "open": "09:00", "close": "23:00" }] } },
+      { "storefrontId": "rosa-grocer", "timeZone": "America/New_York", "weekly": { "sun": [{ "open": "09:00", "close": "18:00" }], "mon": [{ "open": "07:00", "close": "20:00" }], "tue": [{ "open": "07:00", "close": "20:00" }], "wed": [{ "open": "07:00", "close": "20:00" }], "thu": [{ "open": "07:00", "close": "20:00" }], "fri": [{ "open": "07:00", "close": "21:00" }], "sat": [{ "open": "08:00", "close": "21:00" }] } },
+      { "storefrontId": "needle-groove", "timeZone": "America/New_York", "weekly": { "sun": [], "mon": [], "tue": [{ "open": "11:00", "close": "19:00" }], "wed": [{ "open": "11:00", "close": "19:00" }], "thu": [{ "open": "11:00", "close": "19:00" }], "fri": [{ "open": "11:00", "close": "20:00" }], "sat": [{ "open": "10:00", "close": "20:00" }] } },
+      { "storefrontId": "corner-pharmacy", "timeZone": "America/New_York", "weekly": { "sun": [], "mon": [{ "open": "09:00", "close": "21:00" }], "tue": [{ "open": "09:00", "close": "21:00" }], "wed": [{ "open": "09:00", "close": "21:00" }], "thu": [{ "open": "09:00", "close": "21:00" }], "fri": [{ "open": "09:00", "close": "21:00" }], "sat": [{ "open": "10:00", "close": "18:00" }] } }
+    ]
+  },
+  "zones": {
+    "version": 1,
+    "worldId": "era:1980s:nyc:brooklyn:atlantic-ave",
+    "zones": [
+      { "zoneId": "avenue-promenade", "type": "safe", "label": "Atlantic Avenue Promenade", "bounds": { "minX": -6.6, "maxX": 6.6, "minZ": -36, "maxZ": 24 }, "reason": "Public shopping street" },
+      { "zoneId": "back-lot-arena", "type": "combat", "label": "Back Lot Arena", "bounds": { "minX": -6, "maxX": 6, "minZ": -44, "maxZ": -36 }, "consentText": "Entering the back lot permits friendly sparring; leaving the bounds ends the bout.", "respawn": { "x": 0, "z": -35 }, "maxParticipants": 6 }
+    ]
+  },
+  "inspectableProps": {
+    "version": 1,
+    "shelves": [
+      { "shelfId": "needle-groove-crate", "worldId": "era:1980s:nyc:brooklyn:atlantic-ave", "label": "Sidewalk Record Crate", "slots": [{ "slotId": "crate-slot", "propId": "vinyl-crate", "position": { "x": 6.2, "y": 0.181, "z": -2.5 } }] }
+    ],
+    "props": [
+      { "propId": "vinyl-crate", "worldId": "era:1980s:nyc:brooklyn:atlantic-ave", "label": "Vinyl Crate", "placement": "shelf", "home": { "position": { "x": 6.2, "y": 0.181, "z": -2.5 }, "rotationY": 0 }, "inspect": { "maxDistanceMeters": 2.5, "bounds": { "width": 0.62, "height": 0.4, "depth": 0.5 }, "rotation": { "minPitch": -20, "maxPitch": 20, "minYaw": -50, "maxYaw": 50, "snapDegrees": 10 } }, "accessibility": { "label": "Crate of vinyl records", "description": "A wooden crate holding colorful 1980s record sleeves." } }
+    ]
+  },
   "people": [
-    { "position": [-6.25, 0, 8], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
+    { "position": [-6.15, 0, 6.0], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
     { "position": [5.45, 0, 1], "height": 1.78, "skin": [173, 123, 92], "hair": [55, 44, 39], "shirt": [115, 77, 60], "pants": [52, 59, 65], "smoker": true },
     { "position": [-6.15, 0, -5], "height": 1.66, "skin": [211, 166, 133], "hair": [106, 70, 46], "shirt": [133, 72, 68], "pants": [69, 73, 82] },
     { "position": [6.15, 0, -9], "height": 1.82, "skin": [123, 83, 63], "hair": [48, 39, 35], "shirt": [76, 95, 78], "pants": [61, 58, 53] },
@@ -403,6 +456,8 @@
     { "position": [-6.15, 0, -34.2], "height": 1.69, "skin": [204, 158, 130], "hair": [66, 49, 42], "shirt": [96, 84, 114], "pants": [58, 63, 70], "apron": true },
     { "position": [-5.85, 0, 15.8], "height": 1.73, "skin": [176, 127, 99], "hair": [55, 42, 37], "shirt": [91, 104, 119], "pants": [52, 61, 70], "bag": true },
     { "position": [5.45, 0, 16.7], "height": 1.79, "skin": [203, 158, 127], "hair": [74, 53, 42], "shirt": [115, 82, 65], "pants": [60, 63, 61], "apron": true, "hat": true },
+    { "position": [5.9, 0, -6], "height": 1.7, "skin": [187, 139, 107], "hair": [63, 46, 40], "shirt": [98, 88, 76], "pants": [50, 56, 62], "hat": true },
+    { "position": [-5.9, 0, 20], "height": 1.76, "skin": [206, 161, 129], "hair": [89, 60, 43], "shirt": [80, 99, 92], "pants": [53, 59, 66], "bag": true },
     {
       "id": "patrol-walker-1",
       "position": [-5.98, 0, 10],
@@ -474,7 +529,7 @@
     { "type": "dog", "name": "Benny", "position": [5.55, 0, 4.3], "coat": [133, 91, 61], "muzzle": [190, 157, 121], "paws": [83, 62, 48], "collar": [157, 52, 43] }
   ],
   "smokeEmitters": [
-    { "origin": [5.15, 1.18, 1], "count": 8, "radius": 0.25, "height": 1.8, "speed": 0.32, "color": [177, 174, 164] }
+    { "origin": [5.1513, 1.688, 1.24], "count": 8, "radius": 0.25, "height": 1.8, "speed": 0.32, "color": [177, 174, 164] }
   ],
   "newspaper": {
     "position": [4.4, 0, 16],

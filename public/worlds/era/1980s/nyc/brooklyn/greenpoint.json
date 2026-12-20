@@ -2,6 +2,7 @@
   "id": "greenpoint-1984",
   "name": "Greenpoint Avenue, Brooklyn · October 1984",
   "description": "A fictional, period-inspired Greenpoint neighborhood a few stops from Atlantic Avenue.",
+  "backdrop": "waterfront-pier",
   "spawn": {
     "position": [0, 1.65, 18],
     "yaw": 0
@@ -30,7 +31,7 @@
   },
   "dayNight": {
     "durationSeconds": 90,
-    "startPhase": 0.12
+    "startPhase": 0.2
   },
   "street": {
     "width": 11,
@@ -42,6 +43,12 @@
     "curb": [177, 166, 145],
     "laneMarking": [198, 169, 91],
     "crosswalkAt": 13
+  },
+  "streetIdentity": {
+    "avenueName": "GREENPOINT AVE",
+    "crossStreetName": "MANHATTAN AVE",
+    "awningAccent": [47, 92, 79],
+    "trimAccent": [206, 186, 148]
   },
   "buildings": [
     { "id": "greenpoint-five-and-dime", "name": "Mason's Five & Dime", "type": "store", "side": "left", "position": [-9.5, 17], "size": [6, 12, 10], "brick": [137, 78, 60], "trim": [206, 176, 138], "window": [232, 190, 116], "signColor": [43, 88, 83], "floors": 3 },
@@ -124,21 +131,66 @@
     { "type": "tree", "position": [-5.9, 0, 15.6], "height": 5.8, "foliage": [65, 94, 57] },
     { "type": "tree", "position": [5.9, 0, 23], "height": 6.0, "foliage": [70, 99, 58] },
     { "type": "bench", "id": "bench-north-gate", "position": [-6.22, 0, 19.2], "facing": 1, "slots": 2, "color": [117, 79, 52], "ironColor": [46, 50, 49] },
-    { "type": "hydrant", "position": [-5.8, 0, 22.6] }
+    { "type": "hydrant", "position": [-5.8, 0, 22.6] },
+    { "type": "tree", "position": [5.9, 0, -8], "height": 6.2, "foliage": [63, 95, 58] },
+    { "type": "tree", "position": [-5.9, 0, 4], "height": 5.5, "foliage": [67, 99, 56] },
+    { "type": "hydrant", "position": [5.8, 0, -20] },
+    { "type": "bench", "id": "bench-east-south", "position": [6.22, 0, 2], "facing": -1, "slots": 2, "color": [113, 75, 50], "ironColor": [47, 51, 49] }
   ],
+  "streetDetails": {
+    "manholes": [
+      { "position": [-2.4, 3] },
+      { "position": [2.8, -8] },
+      { "position": [-1.8, -21] },
+      { "position": [2.2, -32] }
+    ],
+    "drainGrates": [
+      { "position": [5.15, -6] },
+      { "position": [-5.15, 16] }
+    ]
+  },
   "cars": [
-    { "position": [-4.25, 0, 8], "color": [132, 57, 43] },
+    { "id": "hero-sedan", "drivable": true, "position": [-4.25, 0, 8], "color": [132, 57, 43] },
     { "position": [4.25, 0, -12], "color": [57, 80, 83] },
-    { "position": [-4.25, 0, -26], "color": [169, 146, 86] }
+    { "position": [-4.25, 0, -26], "color": [169, 146, 86] },
+    { "position": [4.25, 0, 20], "color": [72, 94, 70] },
+    { "position": [-4.25, 0, -31], "color": [96, 76, 90] }
   ],
+  "storefrontHours": {
+    "version": 1,
+    "storefronts": [
+      { "storefrontId": "greenpoint-five-and-dime", "timeZone": "America/New_York", "closingSoonMinutes": 30, "weekly": { "sun": [{ "open": "10:00", "close": "18:00" }], "mon": [{ "open": "08:00", "close": "20:00" }], "tue": [{ "open": "08:00", "close": "20:00" }], "wed": [{ "open": "08:00", "close": "20:00" }], "thu": [{ "open": "08:00", "close": "20:00" }], "fri": [{ "open": "08:00", "close": "21:00" }], "sat": [{ "open": "09:00", "close": "21:00" }] } },
+      { "storefrontId": "greenpoint-starline-diner", "timeZone": "America/New_York", "weekly": { "sun": [{ "open": "08:00", "close": "20:00" }], "mon": [{ "open": "06:00", "close": "22:00" }], "tue": [{ "open": "06:00", "close": "22:00" }], "wed": [{ "open": "06:00", "close": "22:00" }], "thu": [{ "open": "06:00", "close": "22:00" }], "fri": [{ "open": "06:00", "close": "23:00" }], "sat": [{ "open": "07:00", "close": "23:00" }] } },
+      { "storefrontId": "greenpoint-records", "timeZone": "America/New_York", "weekly": { "sun": [], "mon": [], "tue": [{ "open": "12:00", "close": "19:00" }], "wed": [{ "open": "12:00", "close": "19:00" }], "thu": [{ "open": "12:00", "close": "19:00" }], "fri": [{ "open": "12:00", "close": "20:00" }], "sat": [{ "open": "11:00", "close": "20:00" }] } }
+    ]
+  },
+  "zones": {
+    "version": 1,
+    "worldId": "era:1980s:nyc:brooklyn:greenpoint",
+    "zones": [
+      { "zoneId": "greenpoint-promenade", "type": "safe", "label": "Greenpoint Promenade", "bounds": { "minX": -6.6, "maxX": 6.6, "minZ": -36, "maxZ": 26 }, "reason": "Public shopping street" },
+      { "zoneId": "riverfront-ring", "type": "combat", "label": "Riverfront Ring", "bounds": { "minX": -6, "maxX": 6, "minZ": -44, "maxZ": -36 }, "consentText": "Entering the riverfront ring permits friendly sparring; leaving the bounds ends the bout.", "respawn": { "x": 0, "z": -35 }, "maxParticipants": 6 }
+    ]
+  },
+  "inspectableProps": {
+    "version": 1,
+    "shelves": [
+      { "shelfId": "needle-drop-crate", "worldId": "era:1980s:nyc:brooklyn:greenpoint", "label": "Record Shop Crate", "slots": [{ "slotId": "crate-slot", "propId": "vinyl-crate", "position": { "x": 6.2, "y": 0.181, "z": -2.5 } }] }
+    ],
+    "props": [
+      { "propId": "vinyl-crate", "worldId": "era:1980s:nyc:brooklyn:greenpoint", "label": "Vinyl Crate", "placement": "shelf", "home": { "position": { "x": 6.2, "y": 0.181, "z": -2.5 }, "rotationY": 90 }, "inspect": { "maxDistanceMeters": 2.5, "bounds": { "width": 0.62, "height": 0.4, "depth": 0.5 }, "rotation": { "minPitch": -20, "maxPitch": 20, "minYaw": -50, "maxYaw": 50, "snapDegrees": 10 } }, "accessibility": { "label": "Crate of vinyl records", "description": "A wooden crate holding colorful 1980s record sleeves." } }
+    ]
+  },
   "people": [
-    { "position": [-6.25, 0, 8], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
-    { "position": [5.45, 0, 1], "height": 1.78, "skin": [173, 123, 92], "hair": [55, 44, 39], "shirt": [115, 77, 60], "pants": [52, 59, 65], "smoker": true },
+    { "position": [-6.15, 0, 6.0], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
+    { "position": [6.15, 0, -0.2], "height": 1.78, "skin": [173, 123, 92], "hair": [55, 44, 39], "shirt": [115, 77, 60], "pants": [52, 59, 65], "smoker": true },
     { "position": [-6.15, 0, -5], "height": 1.66, "skin": [211, 166, 133], "hair": [106, 70, 46], "shirt": [133, 72, 68], "pants": [69, 73, 82] },
     { "position": [6.15, 0, -15.6], "height": 1.65, "skin": [216, 173, 139], "hair": [118, 79, 49], "shirt": [145, 78, 70], "pants": [65, 68, 75], "apron": true },
     { "position": [-6.15, 0, 17.4], "height": 1.81, "skin": [143, 99, 77], "hair": [42, 37, 34], "shirt": [72, 96, 88], "pants": [52, 58, 65], "hat": true },
     { "position": [6.15, 0, 15.8], "height": 1.67, "skin": [207, 161, 128], "hair": [92, 61, 44], "shirt": [124, 88, 62], "pants": [57, 62, 70], "bag": true },
     { "position": [6.15, 0, 21.2], "height": 1.73, "skin": [188, 140, 108], "hair": [58, 43, 37], "shirt": [106, 92, 74], "pants": [52, 57, 62], "smoker": true },
+    { "position": [6.15, 0, -6], "height": 1.71, "skin": [191, 144, 112], "hair": [60, 45, 39], "shirt": [93, 86, 78], "pants": [51, 57, 63], "hat": true },
+    { "position": [-6.15, 0, 12], "height": 1.77, "skin": [208, 163, 130], "hair": [86, 58, 42], "shirt": [82, 100, 93], "pants": [54, 60, 67], "bag": true },
     {
       "id": "greenpoint-patrol-1",
       "position": [5.98, 0, 10],
@@ -178,8 +230,8 @@
     { "type": "dog", "name": "Pepper", "position": [5.55, 0, 19.4], "coat": [92, 74, 58], "muzzle": [176, 150, 120], "paws": [64, 52, 42], "collar": [54, 92, 128] }
   ],
   "smokeEmitters": [
-    { "origin": [5.15, 1.18, 1], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] },
-    { "origin": [5.85, 1.18, 21.2], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] }
+    { "origin": [5.8513, 1.688, 0.04], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] },
+    { "origin": [5.8513, 1.638, 21.44], "count": 7, "radius": 0.24, "height": 1.7, "speed": 0.3, "color": [177, 174, 164] }
   ],
   "newspaper": {
     "position": [4.4, 0, 16],

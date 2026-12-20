@@ -10,7 +10,7 @@
 * { box-sizing: border-box; }
 
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-body { min-width: 320px; }
+body { min-width: 320px; overscroll-behavior: none; }
 
 .world-shell {
   position: relative;
@@ -22,7 +22,7 @@ body { min-width: 320px; }
   background: radial-gradient(ellipse at 50% 46%, #34323a 0%, #1b1b23 47%, #111219 82%);
 }
 
-#world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+#world { display: block; width: 100%; height: 100%; outline: none; touch-action: none; -webkit-tap-highlight-color: transparent; }
 .topbar, .bottombar {
   background: linear-gradient(#11121900, #111219e8); position: absolute; z-index: 2; left: 0; width: 100%; display: flex; align-items: center; }
 .topbar { top: 0; height: 78px; padding: 0 5.2vw; border-bottom: 1px solid #ffffff12; background: linear-gradient(#111219e8, #11121900); }
@@ -66,12 +66,56 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .paper-story { margin: 0; font-size: 13px; line-height: 1.55; }
 .paper-story strong { display: block; margin-bottom: 5px; font-size: 15px; }
 .paper-fiction-note { margin: 20px 0 0; border-top: 1px solid #9a8d75; padding-top: 9px; color: #675e4d; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; }
+.storefront-panel { position: absolute; z-index: 5; top: 50%; left: 50%; width: min(420px, 90vw); max-height: 74vh; overflow-y: auto; padding: 26px clamp(20px, 4vw, 30px) 22px; transform: translate(-50%, -50%); border: 1px solid #6d5a3f; background: #efe6cf; color: #2b261d; box-shadow: 0 20px 80px #000b; font-family: Georgia, "Times New Roman", serif; }
+.storefront-panel[hidden] { display: none; }
+.storefront-close { position: absolute; top: 8px; right: 12px; border: 0; background: transparent; color: #2b261d; font: 26px Georgia, serif; cursor: pointer; }
+.storefront-kicker { margin: 0; color: #7a3a2c; font: 700 9px "DM Mono", Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; }
+.storefront-panel h2 { margin: 6px 0 4px; font-size: clamp(24px, 5vw, 32px); line-height: 1.05; }
+.storefront-badge { display: inline-block; margin: 6px 0 2px; border: 1px solid #6b6252; padding: 2px 7px; color: #6b6252; font: 700 9px "DM Mono", Consolas, monospace; letter-spacing: .12em; }
+.storefront-badge[data-state="open"] { border-color: #2f6b43; color: #2f6b43; }
+.storefront-badge[data-state="closing-soon"] { border-color: #8a5a18; color: #8a5a18; }
+.storefront-badge[data-state="closed"] { border-color: #7a3a2c; color: #7a3a2c; }
+.storefront-status { margin: 4px 0 0; font-size: 13px; line-height: 1.45; }
+.storefront-next { margin: 4px 0 0; color: #6b6252; font: 10px "DM Mono", Consolas, monospace; }
+.storefront-board { margin: 18px 0 6px; border-bottom: 2px solid #2b261d; padding-bottom: 5px; font: 700 10px "DM Mono", Consolas, monospace; letter-spacing: .12em; }
+.storefront-items { margin: 0; padding: 0; list-style: none; }
+.storefront-item { display: flex; align-items: baseline; gap: 8px; border-bottom: 1px dotted #a89a7d; padding: 6px 0; font-size: 13px; }
+.storefront-item-label { flex: 1 1 auto; }
+.storefront-item-note { color: #6b6252; font-size: 10px; font-style: italic; }
+.storefront-item-price { flex: 0 0 auto; font: 700 12px "DM Mono", Consolas, monospace; }
+.storefront-empty { margin: 8px 0; color: #6b6252; font-size: 12px; font-style: italic; }
+.storefront-footer { margin: 16px 0 0; border-top: 1px solid #a89a7d; padding-top: 8px; color: #6b6252; font: 9px "DM Mono", Consolas, monospace; letter-spacing: .06em; text-transform: uppercase; }
+.storefront-close:focus-visible { outline: 2px solid #2b261d; outline-offset: 2px; }
+.arcade-panel { position: absolute; z-index: 7; top: 50%; left: 50%; width: min(520px, 92vw); max-height: 88vh; overflow-y: auto; padding: 18px; transform: translate(-50%, -50%); border: 2px solid #2c4a3c; border-radius: 10px; background: #0d1114f7; color: #cfe8d8; box-shadow: 0 24px 90px #000d; font-family: "DM Mono", Consolas, monospace; }
+.arcade-panel[hidden] { display: none; }
+.arcade-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.arcade-header h2 { margin: 0; flex: 1 1 auto; color: #9de3d0; font-size: 18px; letter-spacing: .12em; text-transform: uppercase; }
+.arcade-balance { border: 1px solid #3d6b56; border-radius: 999px; padding: 2px 9px; color: #9de3d0; font-size: 10px; letter-spacing: .06em; }
+.arcade-close { border: 0; background: transparent; color: #cfe8d8; font: 24px "DM Mono", Consolas, monospace; cursor: pointer; }
+#arcade-canvas { display: block; width: 100%; height: auto; border: 1px solid #2c4a3c; border-radius: 4px; background: #0c1012; image-rendering: pixelated; }
+#arcade-canvas:focus-visible { outline: 2px solid #9de3d0; outline-offset: 2px; }
+.arcade-status { min-height: 16px; margin: 10px 0 2px; color: #e9d9a8; font-size: 11px; line-height: 1.45; }
+.arcade-score { margin: 2px 0 10px; color: #9de3d0; font-size: 10px; letter-spacing: .08em; }
+.arcade-controls { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.arcade-dpad { display: grid; grid-template-columns: repeat(3, 42px); grid-template-rows: repeat(2, 42px); gap: 4px; }
+.arcade-dpad button { border: 1px solid #2c4a3c; border-radius: 6px; background: #17211d; color: #9de3d0; font-size: 15px; cursor: pointer; touch-action: manipulation; }
+.arcade-dpad button:active { background: #24402f; }
+.arcade-dpad [data-arcade-direction="up"] { grid-column: 2; grid-row: 1; }
+.arcade-dpad [data-arcade-direction="left"] { grid-column: 1; grid-row: 2; }
+.arcade-dpad [data-arcade-direction="down"] { grid-column: 2; grid-row: 2; }
+.arcade-dpad [data-arcade-direction="right"] { grid-column: 3; grid-row: 2; }
+.arcade-actions { display: flex; flex-direction: column; gap: 6px; }
+.arcade-actions button { border: 1px solid #2c4a3c; border-radius: 5px; padding: 7px 14px; background: #17211d; color: #cfe8d8; font: 10px "DM Mono", Consolas, monospace; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+.arcade-actions button:hover { background: #24402f; }
+.arcade-leaderboard { margin: 12px 0 0; color: #8fb3a1; font-size: 10px; line-height: 1.5; }
+.arcade-hint { margin: 8px 0 0; color: #5e7a6d; font-size: 9px; letter-spacing: .05em; }
+.arcade-close:focus-visible, .arcade-dpad button:focus-visible, .arcade-actions button:focus-visible { outline: 2px solid #9de3d0; outline-offset: 2px; }
 .world-labels { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
 .street-sign { position: absolute; min-width: 80px; max-width: 145px; border: 1px solid #ffffff55; padding: 4px 7px; transform: translate(-50%, -50%); color: #fff3d4; background: #231d19d9; box-shadow: 0 2px 8px #0008; text-align: center; font: 700 9px "DM Mono", Consolas, monospace; letter-spacing: .05em; text-transform: uppercase; white-space: pre-line; }
 .interaction-message { position: absolute; z-index: 3; left: 50%; bottom: 132px; padding: 8px 12px; transform: translateX(-50%); background: #151519e8; color: #f0dfb8; font: 10px "DM Mono", Consolas, monospace; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .interaction-message.is-visible { opacity: 1; }
 .crosshair { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #a8e7d5; opacity: 0; transition: opacity .2s; pointer-events: none; }
-.world-shell.is-playing .crosshair { opacity: .8; }
+.world-shell.is-playing.hud-visible .crosshair { opacity: .8; }
 .world-shell.is-playing .center-reticle { opacity: 0; }
 .world-shell.is-playing .welcome-card { visibility: hidden; }
 .world-shell.is-playing:not(.hud-visible) .topbar,
@@ -277,9 +321,12 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 }
 @media (pointer: coarse) {
   .world-shell { min-height: 0; height: 100vh; height: 100dvh; }
+  .topbar, .bottombar { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
   .menu-button { left: max(20px, env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 52px); }
   .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 240px); }
   .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 292px); }
+  .arcade-dpad { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); }
+  .arcade-actions button, .arcade-close { min-height: 44px; }
 }
 @media (pointer: coarse) and (max-height: 520px) {
   .touch-stick { bottom: calc(env(safe-area-inset-bottom) + 64px); width: 104px; height: 104px; }
@@ -289,8 +336,13 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 }
 
 @media (max-width: 620px) {
-  .topbar { height: 66px; padding: 0 20px; }
-  .world-label { left: 53%; max-width: 36vw; }
+  .topbar { height: auto; min-height: 66px; padding: 9px 16px 7px; flex-wrap: wrap; row-gap: 2px; }
+  .brand { font-size: 12px; letter-spacing: .14em; }
+  .world-label { position: static; order: 3; width: 100%; max-width: none; transform: none; text-align: left; gap: 0; }
+  .world-label .eyebrow { display: none; }
+  .world-label strong { font-size: 11px; }
+  .time-display { margin-left: auto; }
+  .connection { margin-left: 12px; }
   .welcome-card { left: 8vw; width: 84vw; }
   .welcome-card h1 { font-size: clamp(46px, 13vw, 68px); }
   .interaction-prompt { bottom: 106px; max-width: calc(100vw - 40px); }
