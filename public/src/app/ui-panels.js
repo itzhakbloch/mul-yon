@@ -462,6 +462,7 @@ export function createUIPanels({
       const message = actions.toggleSpatialAudio?.();
       if (typeof message === "string") showInteractionMessage(message);
       syncSpatialAudioMenu();
+      if (isMenuOpen()) renderMenu();
     } else if (item.actionId === "open-avatar-panel") {
       closeMenu({ restoreFocus: false, relock: false });
       actions.openAvatarPanel?.();

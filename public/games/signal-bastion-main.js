@@ -35,7 +35,7 @@ if (reduceMotionQuery && typeof reduceMotionQuery.addEventListener === "function
 
 let session = createBastionSession({ seed: 1, tokenSpend: 0 });
 let lastFrameMs = null;
-let muted = false;
+let muted = true;
 let audioCtx = null;
 let lastMode = "ready";
 let lastScore = 0;
@@ -233,7 +233,7 @@ function setupAudioUnlock() {
 }
 function bindUi() {
   playBtn.addEventListener("click", () => { doStartOrResume(); });
-  muteToggle.addEventListener("click", () => { muted = !muted; muteToggle.setAttribute("aria-pressed", muted ? "true" : "false"); muteToggle.textContent = muted ? "Sound: Off" : "Sound: On"; if (!muted) getAudioContext(); });
+  muteToggle.addEventListener("click", () => { muted = !muted; muteToggle.setAttribute("aria-pressed", muted ? "true" : "false"); muteToggle.setAttribute("aria-label", muted ? "Unmute sound" : "Mute sound"); muteToggle.textContent = muted ? "Sound: Off" : "Sound: On"; if (!muted) getAudioContext(); });
   scoreForm.addEventListener("submit", (event) => { event.preventDefault(); saveCurrentScore(); });
   clearScoresBtn.addEventListener("click", () => { clearScores(); setStatus("Local scores cleared."); });
   window.addEventListener("keydown", onKeyDown);

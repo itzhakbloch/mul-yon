@@ -296,7 +296,7 @@ export function createAudioBridge({
       return getStatusLabel();
     }
     try {
-      ctx.resume?.();
+      Promise.resolve(ctx.resume?.()).catch(() => {});
     } catch {
       // Autoplay policies may block resume; the context stays suspended and silent.
     }
@@ -333,7 +333,7 @@ export function createAudioBridge({
     const ctx = context;
     context = null;
     try {
-      ctx?.close?.();
+      Promise.resolve(ctx?.close?.()).catch(() => {});
     } catch {
       // Closing an already-closed context is harmless.
     }
