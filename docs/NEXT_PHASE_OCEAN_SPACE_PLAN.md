@@ -1,3 +1,5 @@
+> **SUPERSEDED:** Superseded by [docs/THREE_JS_MIGRATION_PLAN.md](./THREE_JS_MIGRATION_PLAN.md) after the decision to adopt locally vendored Three.js + cannon-es + CC0 glTF 2.0 assets. Retained for historical reference only (do NOT wire raw WebGL 1 ocean/space shaders).
+
 # Next Phase Plan — Ocean & Space WebGL Vertical Slices
 
 > **Status:** Planning document only (no edits to `public/src/world-renderer.js`, `public/src/renderer/**`, `public/worlds/**`, or travel gates yet).
