@@ -243,5 +243,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, "127.0.0.1", () => {
-  console.log(`MCP streamable_http server listening on http://127.0.0.1:${PORT}`);
+  const { port } = server.address();
+  console.log(`MCP streamable_http server listening on http://127.0.0.1:${port}`);
 });

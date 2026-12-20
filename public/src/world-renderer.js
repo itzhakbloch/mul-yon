@@ -1,5 +1,116 @@
 import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates } from "./patrol.js";
 import { createProceduralTextureRegistry } from "./procedural-textures.js";
+import { resolveStorefrontAvailability } from "./storefront-hours.js";
+import { validatePropDocument } from "./prop-inspector.js";
+import { getStreetBackdropElements } from "./street-backdrop.js";
+import { ALLEY_MOUTH_X, getAlleyDressingElements } from "./alley-dressing.js";
+import {
+  getHeroCarLightElements,
+  getLampHeadPosition,
+  getNightLampElements,
+  getNightLighting
+} from "./night-lighting.js";
+import {
+  getPortalThresholdElements,
+  getZoneBoundaryElements,
+  getZoneSignLabels
+} from "./zone-visuals.js";
+
+// Supporting surfaces shared by street geometry, entity grounding, and tests.
+// The textured sidewalk overlay is drawn at y=0.188; the asphalt sits at 0.02.
+export const SIDEWALK_TOP = 0.188;
+export const ASPHALT_TOP = 0.02;
+// Street micro-details sit just above the asphalt but below the 0.05 zone paint.
+export const MANHOLE_TOP = ASPHALT_TOP + 0.018;
+export const DRAIN_GRATE_TOP = ASPHALT_TOP + 0.024;
+
+function entityPosition(position) {
+  if (!Array.isArray(position) || position.length < 3) return [0, 0, 0];
+  return [Number(position[0]) || 0, Number(position[1]) || 0, Number(position[2]) || 0];
+}
+
+// Static street entities are authored at y=0, which means the sidewalk
+// surface rather than the world origin, so their mesh base is lifted.
+export function getStaticGroundY(position) {
+  const y = entityPosition(position)[1];
+  return y === 0 ? SIDEWALK_TOP : y;
+}
+
+// Ground height for walking NPCs crossing between the asphalt gutter and the
+// raised curb/sidewalk. The short blend keeps feet on both surfaces.
+export function getStreetSurfaceHeight(x, street) {
+  const roadHalf = (Number(street?.width) || 11) / 2;
+  const distance = Math.abs(Number(x) || 0);
+  const gutterEdge = roadHalf - 0.34;
+  const curbEdge = roadHalf - 0.16;
+  if (distance <= gutterEdge) return ASPHALT_TOP;
+  if (distance >= curbEdge) return SIDEWALK_TOP;
+  const t = (distance - gutterEdge) / (curbEdge - gutterEdge);
+  const eased = t * t * (3 - 2 * t);
+  return ASPHALT_TOP + (SIDEWALK_TOP - ASPHALT_TOP) * eased;
+}
+
+function getPersonOrigin(person, isPatrol) {
+  if (isPatrol) return [0, 0, 0];
+  const [x, y, z] = entityPosition(person?.position);
+  return [x, getStaticGroundY([x, y, z]), z];
+}
+
+// Shared person proportions so mesh building and tests cannot drift apart.
+export function getPersonAnatomy(person, options = {}) {
+  const isPatrol = options.patrol ?? Boolean(person?.patrol);
+  const height = Number(person?.height) || 1.72;
+  const legHeight = height * 0.43;
+  const baseY = isPatrol ? 0 : getPersonOrigin(person, false)[1];
+  return {
+    baseY,
+    legHeight,
+    legStart: 0.08,
+    legTop: legHeight + 0.08,
+    shoeCenterY: 0.055,
+    shoeHalfHeight: 0.055,
+    shoeBottom: baseY,
+    shoeTop: baseY + 0.11,
+    pelvisCenterY: legHeight + 0.04,
+    pelvisHalfHeight: 0.135,
+    pelvisBottom: legHeight + 0.04 - 0.135,
+    pelvisTop: legHeight + 0.04 + 0.135,
+    torsoCenterY: legHeight + 0.34,
+    torsoHalfHeight: 0.36,
+    torsoBottom: legHeight + 0.34 - 0.36,
+    torsoTop: legHeight + 0.34 + 0.36,
+    headY: height - 0.22
+  };
+}
+
+const CIGARETTE_LENGTH = 0.075;
+const CIGARETTE_RISE = 0.03;
+const CIGARETTE_FORWARD = Math.sqrt(CIGARETTE_LENGTH ** 2 - CIGARETTE_RISE ** 2);
+
+// Raised cigarette hand pose shared by addPersonMesh and smoke emitters.
+export function getPersonCigarettePose(person) {
+  const isPatrol = Boolean(person?.patrol);
+  const [ox, oy, oz] = getPersonOrigin(person, isPatrol);
+  const forward = isPatrol ? [0, 1] : [ox < 0 ? 1 : -1, 0];
+  const right = isPatrol ? [1, 0] : [0, 1];
+  const headY = (Number(person?.height) || 1.72) - 0.22;
+  const pt = (rx, yOffset, fz) => [
+    ox + right[0] * rx + forward[0] * fz,
+    oy + yOffset,
+    oz + right[1] * rx + forward[1] * fz
+  ];
+  const handY = headY - 0.14;
+  const hand = pt(0.24, handY, 0.23);
+  // The cigarette leaves the top of the fist so the hand sphere does not
+  // swallow the whole stick.
+  const grip = pt(0.24, handY + 0.05, 0.23);
+  const tip = pt(0.24, handY + 0.05 + CIGARETTE_RISE, 0.23 + CIGARETTE_FORWARD);
+  return { hand, grip, tip };
+}
+
+export function getPersonCigaretteTip(person) {
+  return getPersonCigarettePose(person).tip;
+}
 
 const vertexShaderSource = `
   attribute vec3 a_position;
@@ -16,7 +127,7 @@ const vertexShaderSource = `
   uniform float u_walkAmount;
   varying vec4 v_color;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     vec3 position = a_position;
     float person = step(0.5, a_animation.x) * (1.0 - step(1.5, a_animation.x));
@@ -40,6 +151,13 @@ const vertexShaderSource = `
     position.y += dogBody * smoothstep(0.2, 0.8, a_position.y) * sin(u_time * 1.1 + a_animation.y) * 0.006;
     position.x += dogTail * sin(u_time * 3.2 + a_animation.y) * 0.085;
     position.y += dogTail * cos(u_time * 2.6 + a_animation.y) * 0.018;
+    float cloud = step(9.5, a_animation.x) * (1.0 - step(10.5, a_animation.x));
+    position.x += cloud * sin(u_time * 0.05 + a_animation.y) * 0.9;
+    // Drifting leaves/paper scraps: static buffer, shader-only drift.
+    float leaf = step(10.5, a_animation.x) * (1.0 - step(11.5, a_animation.x));
+    position.x += leaf * (sin(u_time * 0.5 + a_animation.y * 3.1) * 0.45 + sin(u_time * 0.17 + a_animation.y) * 0.25);
+    position.z += leaf * cos(u_time * 0.38 + a_animation.y * 2.3) * 0.3;
+    position.y += leaf * max(0.0, sin(u_time * 0.55 + a_animation.y)) * 0.3;
     float stride = sin(u_time * 6.5 + a_animation.y) * u_walkAmount;
     float legSwing = clamp((0.75 - a_position.y) / 0.65, 0.0, 1.0);
     float armSwing = clamp((1.24 - a_position.y) / 0.45, 0.0, 1.0);
@@ -53,13 +171,13 @@ const vertexShaderSource = `
     float cy = cos(u_entityYaw);
     float sy = sin(u_entityYaw);
     position = vec3(position.x * cy + position.z * sy, position.y, -position.x * sy + position.z * cy) + u_entityOffset;
+    v_worldPosition = position;
     gl_Position = u_viewProjection * vec4(position, 1.0);
     v_color = a_color;
     vec3 rotatedNormal = vec3(a_normal.x * cy + a_normal.z * sy, a_normal.y, -a_normal.x * sy + a_normal.z * cy);
     vec3 normal = normalize(rotatedNormal);
     float diffuse = max(dot(normal, normalize(u_lightDirection)), 0.0);
     v_light = mix(0.20, 0.62, u_daylight) + diffuse * mix(0.24, 0.52, u_daylight);
-    v_fog = smoothstep(42.0, 105.0, distance(position, u_cameraPosition));
   }
 `;
 
@@ -67,7 +185,8 @@ const fragmentShaderSource = `
   precision mediump float;
   varying vec4 v_color;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
+  uniform vec3 u_cameraPosition;
   uniform vec3 u_fogColor;
   uniform float u_night;
   void main() {
@@ -75,7 +194,8 @@ const fragmentShaderSource = `
     float warmSurface = smoothstep(0.58, 0.92, v_color.r) *
       smoothstep(0.38, 0.78, v_color.g) * (1.0 - smoothstep(0.62, 0.92, v_color.b));
     litColor += v_color.rgb * warmSurface * u_night * 0.7;
-    gl_FragColor = vec4(mix(litColor, u_fogColor, v_fog), v_color.a);
+    float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
+    gl_FragColor = vec4(mix(litColor, u_fogColor, fog), v_color.a);
   }
 `;
 
@@ -91,13 +211,13 @@ const facadeVertexShaderSource = `
   varying vec2 v_uv;
   varying vec3 v_tint;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     gl_Position = u_viewProjection * vec4(a_position, 1.0);
     vec3 normal = normalize(a_normal);
     float diffuse = max(dot(normal, normalize(u_lightDirection)), 0.0);
     v_light = mix(0.20, 0.62, u_daylight) + diffuse * mix(0.24, 0.52, u_daylight);
-    v_fog = smoothstep(42.0, 105.0, distance(a_position, u_cameraPosition));
+    v_worldPosition = a_position;
     v_uv = a_uv;
     v_tint = a_tint;
   }
@@ -107,16 +227,18 @@ const facadeFragmentShaderSource = `
   precision mediump float;
   uniform sampler2D u_brickTexture;
   uniform vec3 u_fogColor;
+  uniform vec3 u_cameraPosition;
   varying vec2 v_uv;
   varying vec3 v_tint;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     vec4 brickPattern = texture2D(u_brickTexture, v_uv);
     vec3 mortar = mix(v_tint * 0.52, vec3(0.29, 0.26, 0.23), 0.5);
     vec3 brick = v_tint * mix(0.68, 1.12, brickPattern.r);
     vec3 color = mix(mortar, brick, brickPattern.g) * v_light;
-    gl_FragColor = vec4(mix(color, u_fogColor, v_fog), 1.0);
+    float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
+    gl_FragColor = vec4(mix(color, u_fogColor, fog), 1.0);
   }
 `;
 
@@ -132,7 +254,7 @@ const materialVertexShaderSource = `
   varying vec3 v_tint;
   varying float v_glow;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     gl_Position = u_viewProjection * vec4(a_position, 1.0);
     v_uv = a_uv;
@@ -141,7 +263,7 @@ const materialVertexShaderSource = `
     // Textured surfaces carry baked detail, so only a global daylight term is
     // applied here; the per-face addBox shade is never multiplied in.
     v_light = mix(0.34, 0.9, u_daylight);
-    v_fog = smoothstep(42.0, 105.0, distance(a_position, u_cameraPosition));
+    v_worldPosition = a_position;
   }
 `;
 
@@ -149,19 +271,108 @@ const materialFragmentShaderSource = `
   precision mediump float;
   uniform sampler2D u_materialTexture;
   uniform vec3 u_fogColor;
+  uniform vec3 u_cameraPosition;
   uniform float u_night;
+  uniform float u_windowWarmth;
   varying vec2 v_uv;
   varying vec3 v_tint;
   varying float v_glow;
   varying float v_light;
-  varying float v_fog;
+  varying vec3 v_worldPosition;
   void main() {
     vec4 texel = texture2D(u_materialTexture, v_uv);
     vec3 color = texel.rgb * v_tint * v_light;
-    // Lit windows glow softly at night; alpha is ignored so mipmap filtering
-    // can never bleed transparent black into the visible color.
-    color += texel.rgb * v_glow * u_night * 0.55;
-    gl_FragColor = vec4(mix(color, u_fogColor, v_fog), 1.0);
+    // Lit windows glow softly at night; the tint warms toward dusk so shop
+    // glass reads as lamplight instead of a flat bright panel.
+    vec3 glowTint = mix(texel.rgb, vec3(1.0, 0.82, 0.52), u_windowWarmth * 0.55);
+    color += glowTint * v_glow * u_night * 0.55;
+    float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
+    gl_FragColor = vec4(mix(color, u_fogColor, fog), 1.0);
+  }
+`;
+
+const skyVertexShaderSource = `
+  attribute vec2 a_position;
+  varying float v_height;
+  void main() {
+    v_height = a_position.y * 0.5 + 0.5;
+    gl_Position = vec4(a_position, 0.0, 1.0);
+  }
+`;
+
+const skyFragmentShaderSource = `
+  precision mediump float;
+  uniform vec3 u_topColor;
+  uniform vec3 u_horizonColor;
+  uniform vec3 u_glowColor;
+  varying float v_height;
+  void main() {
+    float blend = smoothstep(0.0, 0.72, v_height);
+    vec3 color = mix(u_horizonColor, u_topColor, blend);
+    float horizon = 1.0 - smoothstep(0.0, 0.3, v_height);
+    color += u_glowColor * horizon * 0.6;
+    gl_FragColor = vec4(color, 1.0);
+  }
+`;
+
+const inspectVertexShaderSource = `
+  attribute vec3 a_position;
+  attribute vec3 a_normal;
+  attribute vec4 a_color;
+  uniform mat4 u_viewProjection;
+  uniform mat4 u_model;
+  uniform vec3 u_lightDirection;
+  uniform float u_daylight;
+  varying vec4 v_color;
+  varying float v_light;
+  void main() {
+    gl_Position = u_viewProjection * u_model * vec4(a_position, 1.0);
+    vec3 normal = normalize((u_model * vec4(a_normal, 0.0)).xyz);
+    float diffuse = max(dot(normal, normalize(u_lightDirection)), 0.0);
+    v_light = mix(0.24, 0.66, u_daylight) + diffuse * mix(0.26, 0.5, u_daylight);
+    v_color = a_color;
+  }
+`;
+
+const inspectFragmentShaderSource = `
+  precision mediump float;
+  varying vec4 v_color;
+  varying float v_light;
+  void main() {
+    gl_FragColor = vec4(v_color.rgb * v_light, v_color.a);
+  }
+`;
+
+// Additive pass for dynamic night lights (lamp pools/halos, car lights).
+const nightVertexShaderSource = `
+  attribute vec3 a_position;
+  attribute vec4 a_color;
+  attribute vec2 a_uv;
+  uniform mat4 u_viewProjection;
+  varying vec4 v_color;
+  varying vec2 v_uv;
+  varying vec3 v_worldPosition;
+  void main() {
+    gl_Position = u_viewProjection * vec4(a_position, 1.0);
+    v_color = a_color;
+    v_uv = a_uv;
+    v_worldPosition = a_position;
+  }
+`;
+
+const nightFragmentShaderSource = `
+  precision mediump float;
+  varying vec4 v_color;
+  varying vec2 v_uv;
+  varying vec3 v_worldPosition;
+  uniform vec3 u_cameraPosition;
+  void main() {
+    // Radial falloff fades to zero well before the quad edge, so no box
+    // corners are ever visible on halos or ground pools.
+    float radial = 1.0 - smoothstep(0.16, 0.44, distance(v_uv, vec2(0.5)));
+    float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
+    float fade = (1.0 - fog) * v_color.a * radial;
+    gl_FragColor = vec4(v_color.rgb, fade);
   }
 `;
 
@@ -198,6 +409,38 @@ const starFragmentShaderSource = `
 function normalizeVector(vector) {
   const length = Math.hypot(vector[0], vector[1], vector[2]) || 1;
   return [vector[0] / length, vector[1] / length, vector[2] / length];
+}
+
+// Decorative storefront doors and hours signs must sit on the real doorway
+// when a walk-in home exists, otherwise on the building center.
+export function getStorefrontDoorZ(building, homes = []) {
+  const home = Array.isArray(homes) ? homes.find(candidate => candidate.buildingId === building?.id) : null;
+  return home ? home.doorCenterZ : (building?.position?.[1] ?? 0);
+}
+
+// Display panels hug the doorway symmetrically, stay inside the building
+// footprint, and are skipped when a shifted walk-in door leaves no room.
+export function getStorefrontDisplayPanels(building, homes = []) {
+  const [, centerZ] = building.position;
+  const depth = building.size[2];
+  const doorZ = getStorefrontDoorZ(building, homes);
+  const doorWidth = building.type === "brownstone" ? 1.45 : 1.05;
+  const home = (homes || []).find(candidate => candidate.buildingId === building.id);
+  const doorwayWidth = Math.max(doorWidth, home?.doorwayWidth ?? 0);
+  const doorClearMin = doorZ - doorwayWidth / 2 - .15;
+  const doorClearMax = doorZ + doorwayWidth / 2 + .15;
+  const span = Math.max(.6, Math.min(2.2, depth - 2.4));
+  const minCenter = centerZ - depth / 2 + .1 + span / 2;
+  const maxCenter = centerZ + depth / 2 - .1 - span / 2;
+  const panels = [];
+  for (const side of [-1, 1]) {
+    const edge = side > 0 ? doorClearMax + .15 : doorClearMin - .15;
+    let panelZ = side > 0 ? edge + span / 2 : edge - span / 2;
+    panelZ = Math.max(minCenter, Math.min(maxCenter, panelZ));
+    if (panelZ + span / 2 > doorClearMin && panelZ - span / 2 < doorClearMax) continue;
+    panels.push({ centerZ: panelZ, span, warm: side > 0 });
+  }
+  return panels;
 }
 
 function perspective(fieldOfView, aspect, near, far) {
@@ -259,8 +502,14 @@ function packGeometry(vertices, colors, normals, animationData = []) {
   return packed;
 }
 
-function addBuildingLabel(building, homes) {
-  const direction = building.side === "left" ? 1 : -1;
+// Keep a projected world label fully inside the viewport on narrow screens.
+export function clampLabelScreenX(screenX, labelWidth, viewportWidth, margin = 4) {
+  const half = labelWidth / 2;
+  const maximum = Math.max(half + margin, viewportWidth - half - margin);
+  return Math.min(maximum, Math.max(half + margin, screenX));
+}
+
+function addBuildingLabel(building, homes) {  const direction = building.side === "left" ? 1 : -1;
   const facadeX = building.position[0] + direction * building.size[0] / 2;
   const home = homes.find(candidate => candidate.buildingId === building.id);
   if (home) {
@@ -275,6 +524,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   const gl = canvas.getContext("webgl", { antialias: true, alpha: true });
   const textureRegistry = createProceduralTextureRegistry();
   let smokeBuffer = null;
+  let skyBuffer = null;
+  const renderQuality = { scale: 1, frames: 0, elapsed: 0, lastTime: 0 };
   let activeNormals = [];
   let activeAnimationData = [];
   let activeMotion = [0, 0];
@@ -356,6 +607,27 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const corner = corners[index];
       layer.push(corner[0], corner[1], corner[2], corner[3], corner[4], tint[0], tint[1], tint[2], glow);
     }
+  }
+
+  function addCloud(vertices, colors, center, scale, phase) {
+    const puffs = [
+      [0, 0, 0, 1],
+      [-.72, .06, .18, .72],
+      [.68, .02, -.14, .78]
+    ];
+    activeMotion = [10, phase];
+    for (const [offsetX, offsetY, offsetZ, size] of puffs) {
+      addSphere(
+        vertices,
+        colors,
+        [center[0] + offsetX * scale, center[1] + offsetY * scale, center[2] + offsetZ * scale],
+        [scale * size, scale * size * .42, scale * size * .68],
+        [232, 235, 238],
+        6,
+        9
+      );
+    }
+    activeMotion = [0, 0];
   }
 
   function addSphere(vertices, colors, center, radii, color, latitudeSteps = 10, longitudeSteps = 14) {
@@ -445,7 +717,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addPart(vertices, colors, [face + direction * .095, y, z], [.16, height, .055], trim);
   }
 
-  function addBuilding(vertices, colors, textured, building) {
+  function addBuilding(vertices, colors, textured, building, homes = [], style = {}) {
     const [centerX, centerZ] = building.position;
     const [width, height, depth] = building.size;
     const direction = building.side === "left" ? 1 : -1;
@@ -462,7 +734,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       addPart(vertices, colors, [facadeX + direction * .095, 3.55 + floor * 2.35, centerZ], [.13, .12, depth - .3], building.trim);
     }
 
-    const doorZ = centerZ - depth * .31;
+    const doorZ = getStorefrontDoorZ(building, homes);
     const doorWidth = building.type === "brownstone" ? 1.45 : 1.05;
     // Offset doorway recess, windows, sign, and awning cleanly past the brick facade plane (0.028) with staggered inner X planes.
     addPart(vertices, colors, [facadeX + direction * .105, 0, doorZ], [.12, 2.5, doorWidth], [38, 34, 30]);
@@ -498,50 +770,60 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         }
       }
     } else {
-      addTexturedQuad(textured, "window-pane|warm", [
-        [facadeX + direction * .115, .7, centerZ + .75 - 1, 0, 0],
-        [facadeX + direction * .115, .7, centerZ + .75 + 1, 1, 0],
-        [facadeX + direction * .115, .7 + 1.9, centerZ + .75 + 1, 1, 1],
-        [facadeX + direction * .115, .7 + 1.9, centerZ + .75 - 1, 0, 1]
-      ], [1, 1, 1], 1);
-      addPart(vertices, colors, [facadeX + direction * .115, .7, centerZ - 1.05], [.12, 1.9, 1.0], [183, 142, 93]);
+      const displayBottom = .7;
+      const displayTop = 2.6;
+      for (const panel of getStorefrontDisplayPanels(building, homes)) {
+        const warm = panel.warm;
+        const face = facadeX + direction * .115;
+        addTexturedQuad(textured, `window-pane|${warm ? "warm" : "cool"}`, [
+          [face, displayBottom, panel.centerZ - panel.span / 2, 0, 0],
+          [face, displayBottom, panel.centerZ + panel.span / 2, 1, 0],
+          [face, displayTop, panel.centerZ + panel.span / 2, 1, 1],
+          [face, displayTop, panel.centerZ - panel.span / 2, 0, 1]
+        ], warm ? [1, 1, 1] : [.88, .92, .96], warm ? 1 : .5);
+        addPart(vertices, colors, [facadeX + direction * .125, displayBottom - .08, panel.centerZ], [.1, .08, panel.span + .16], building.trim);
+        addPart(vertices, colors, [facadeX + direction * .125, displayTop, panel.centerZ], [.1, .08, panel.span + .16], building.trim);
+        for (const jamb of [-1, 1]) {
+          addPart(vertices, colors, [facadeX + direction * .125, displayBottom - .08, panel.centerZ + jamb * (panel.span / 2 + .04)], [.1, displayTop - displayBottom + .16, .08], building.trim);
+        }
+      }
       addPart(vertices, colors, [facadeX + direction * .25, 2.76, centerZ], [.24, .72, depth * .76], building.signColor);
       addPart(vertices, colors, [facadeX + direction * .49, 2.72, centerZ + .65], [.82, .2, depth * .82], building.trim);
       {
         const z0 = centerZ + .65 - depth * .41;
         const z1 = centerZ + .65 + depth * .41;
         const uSpan = (depth * .82) / 1.2;
-        const frontX = facadeX + direction * .902;
+        const frontX = facadeX + direction * .915;
         addTexturedQuad(textured, "wood-awning|striped", [
           [frontX, 2.72, z0, 0, 0],
           [frontX, 2.72, z1, uSpan, 0],
           [frontX, 2.92, z1, uSpan, .4],
           [frontX, 2.92, z0, 0, .4]
-        ]);
+        ], style.awningTint);
         const innerX = facadeX + direction * .081;
         addTexturedQuad(textured, "wood-awning|striped", [
-          [innerX, 2.719, z0, 0, 0],
-          [innerX, 2.719, z1, uSpan, 0],
-          [frontX, 2.719, z1, uSpan, .683],
-          [frontX, 2.719, z0, 0, .683]
-        ]);
+          [innerX, 2.705, z0, 0, 0],
+          [innerX, 2.705, z1, uSpan, 0],
+          [frontX, 2.705, z1, uSpan, .683],
+          [frontX, 2.705, z0, 0, .683]
+        ], style.awningTint);
+      }
+      if (Array.isArray(style.trimAccent)) {
+        addPart(vertices, colors, [facadeX + direction * .14, 3.52, centerZ], [.06, .08, depth * .96], style.trimAccent);
       }
       if (building.type === "diner") {
         addPart(vertices, colors, [facadeX + direction * .54, 2.08, centerZ + .78], [.05, .08, 1.7], [224, 74, 54]);
-      }
-      if (building.type === "store") {
-        addPart(vertices, colors, [facadeX + direction * .23, .86, centerZ + 1.65], [.18, .18, .45], [184, 69, 43]);
       }
     }
   }
 
   function addPersonMesh(vertices, colors, person, options = {}) {
     const isPatrol = Boolean(options.patrol);
-    const origin = isPatrol ? [0, 0, 0] : person.position;
+    const origin = getPersonOrigin(person, isPatrol);
     const [ox, oy, oz] = origin;
     const phase = person.phase ?? Math.abs(Math.sin(person.position[0] * 12.9898 + person.position[2] * 78.233) * 43758.5453) % (Math.PI * 2);
-    const height = person.height;
-    const legHeight = height * .43;
+    const anatomy = getPersonAnatomy(person, { patrol: isPatrol });
+    const legHeight = anatomy.legHeight;
     const forward = isPatrol ? [0, 1] : [ox < 0 ? 1 : -1, 0];
     const right = isPatrol ? [1, 0] : [0, 1];
     const pt = (rx, yOffset, fz) => [
@@ -550,27 +832,40 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       oz + right[1] * rx + forward[1] * fz
     ];
     const orientSize = (rx, ry, fz) => (Math.abs(forward[0]) > .5 ? [fz, ry, rx] : [rx, ry, fz]);
-    const headY = height - .22;
+    const headY = anatomy.headY;
     const eyeY = headY + .015;
     const eyeWhite = [232, 224, 207];
     const iris = person.iris || [72, 76, 67];
+    const cigarette = person.smoker ? getPersonCigarettePose(person) : null;
 
     for (const side of [-1, 1]) {
       activeMotion = [isPatrol ? (side < 0 ? 5 : 6) : 1, phase];
-      addCylinder(vertices, colors, pt(side * .14, .1, 0), pt(side * .14, legHeight, 0), .105, person.pants, 10);
-      addSphere(vertices, colors, pt(side * .14, .08, .06), orientSize(.1, .075, .15), [46, 42, 39], 5, 8);
+      addCylinder(vertices, colors, pt(side * .14, anatomy.legStart, 0), pt(side * .14, anatomy.legTop, 0), .105, person.pants, 10);
+      addSphere(vertices, colors, pt(side * .14, anatomy.shoeCenterY, .065), orientSize(.11, anatomy.shoeHalfHeight, .165), [46, 42, 39], 5, 8);
 
       if (isPatrol) activeMotion = [side < 0 ? 8 : 9, phase];
+      const raised = Boolean(cigarette) && side === 1;
       const shoulder = pt(side * .2, legHeight + .49, 0);
-      const elbow = pt(side * .39, legHeight + .25, .025);
-      const hand = pt(side * .42, legHeight + .06, .07);
+      const elbow = raised ? pt(side * .36, legHeight + .44, .1) : pt(side * .39, legHeight + .25, .025);
+      const hand = raised ? cigarette.hand : pt(side * .42, legHeight + .06, .07);
+      addSphere(vertices, colors, shoulder, [.095, .095, .095], person.shirt, 6, 9);
       addCylinder(vertices, colors, shoulder, elbow, .085, person.shirt, 10);
-      addCylinder(vertices, colors, elbow, hand, .068, person.shirt, 10);
-      addSphere(vertices, colors, hand, [.07, .075, .07], person.skin, 6, 8);
+      addSphere(vertices, colors, elbow, [.075, .075, .075], person.shirt, 6, 9);
+      // Stop the sleeve short of the hand and keep it narrower than the hand
+      // sphere so shirt and skin never z-fight at the wrist.
+      const forearm = normalizeVector([hand[0] - elbow[0], hand[1] - elbow[1], hand[2] - elbow[2]]);
+      const sleeveEnd = [
+        hand[0] - forearm[0] * .045,
+        hand[1] - forearm[1] * .045,
+        hand[2] - forearm[2] * .045
+      ];
+      addCylinder(vertices, colors, elbow, sleeveEnd, .062, person.shirt, 10);
+      addSphere(vertices, colors, hand, [.068, .072, .068], person.skin, 6, 8);
     }
 
     activeMotion = [isPatrol ? 7 : 1, phase];
-    addSphere(vertices, colors, pt(0, legHeight + .37, 0), orientSize(.29, .35, .22), person.shirt, 9, 12);
+    addSphere(vertices, colors, pt(0, anatomy.pelvisCenterY, 0), orientSize(.245, anatomy.pelvisHalfHeight, .165), person.pants, 8, 12);
+    addSphere(vertices, colors, pt(0, anatomy.torsoCenterY, 0), orientSize(.29, anatomy.torsoHalfHeight, .22), person.shirt, 9, 12);
     addCylinder(vertices, colors, pt(0, legHeight + .61, 0), pt(0, headY - .15, 0), .075, person.skin, 10);
     addSphere(vertices, colors, pt(0, headY, 0), [.18, .22, .18], person.skin, 12, 16);
 
@@ -598,11 +893,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       addSphere(vertices, colors, bagPos, orientSize(.14, .23, .17), [109, 84, 58], 8, 11);
       addCylinder(vertices, colors, pt(.18, legHeight + .67, 0), pt(.25, .73, -.25), .025, [73, 58, 43], 6);
     }
-    if (person.smoker) {
-      const hand = pt(.42, height * .68, .25);
-      const tip = pt(.42, height * .68 + .025, .38);
-      addCylinder(vertices, colors, hand, tip, .014, [226, 215, 187], 6);
-      addSphere(vertices, colors, tip, [.022, .018, .018], [204, 91, 48], 5, 7);
+    if (cigarette) {
+      addCylinder(vertices, colors, cigarette.grip, cigarette.tip, .0055, [233, 226, 207], 6);
+      addSphere(vertices, colors, cigarette.tip, [.0065, .0065, .0065], [218, 96, 48], 5, 7);
     }
     if (person.apron) {
       addPart(vertices, colors, pt(0, legHeight + .24, .19), orientSize(.32, .43, .05), [196, 184, 155]);
@@ -611,7 +904,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   }
 
   function addDog(vertices, colors, dog) {
-    const [x, y, z] = dog.position;
+    const [x, , z] = dog.position;
+    const y = getStaticGroundY(dog.position);
     const phase = Math.abs(Math.sin(x * 19.19 + z * 7.73) * 24634.6345) % (Math.PI * 2);
     const coat = dog.coat || [133, 91, 61];
     const muzzle = dog.muzzle || [190, 157, 121];
@@ -633,7 +927,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         const legZ = z + (fore > 0 ? .27 : -.28);
         const legX = x + side * .17;
         addCylinder(vertices, colors, [legX, y + .08, legZ], [legX, y + .39, legZ], .075, coat, 8);
-        addSphere(vertices, colors, [legX, y + .075, legZ + fore * .025], [.09, .065, .12], paws, 7, 9);
+        addSphere(vertices, colors, [legX, y + .065, legZ + fore * .025], [.09, .065, .12], paws, 7, 9);
       }
     }
     addCylinder(vertices, colors, [x, y + .59, z + .18], [x, y + .62, z + .3], .19, dog.collar || [157, 52, 43], 10);
@@ -645,9 +939,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   function addStreetFurniture(vertices, colors, textured, item) {
     const [x, y, z] = item.position;
     if (item.type === "lamp") {
+      const [, headY, headZ] = getLampHeadPosition(item);
       addCylinder(vertices, colors, [x, y, z], [x, y + 5.5, z], .075, [48, 49, 47]);
-      addCylinder(vertices, colors, [x, 5.35, z], [x, 5.35, z - .9], .065, [48, 49, 47]);
-      addSphere(vertices, colors, [x, 5.05, z - .9], [.23, .2, .28], [255, 224, 157], 8, 12);
+      addCylinder(vertices, colors, [x, 5.35, z], [x, 5.35, headZ], .065, [48, 49, 47]);
+      addSphere(vertices, colors, [x, headY, headZ], [.23, .2, .28], [255, 224, 157], 8, 12);
     } else if (item.type === "hydrant") {
       addCylinder(vertices, colors, [x, y, z], [x, y + .78, z], .19, [173, 47, 38]);
       addCylinder(vertices, colors, [x, y + .12, z], [x, y + .25, z], .3, [191, 55, 42]);
@@ -710,6 +1005,78 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
   }
 
+  // ---- Street micro-life: manholes, drain grates, corner blades, leaves ----
+  function addManhole(vertices, colors, manhole) {
+    const [x, z] = manhole.position;
+    addCylinder(vertices, colors, [x, ASPHALT_TOP + .012, z], [x, MANHOLE_TOP, z], .42, [48, 50, 49], 18);
+    addCylinder(vertices, colors, [x, MANHOLE_TOP, z], [x, MANHOLE_TOP + .002, z], .34, [64, 66, 62], 18);
+    addPart(vertices, colors, [x, MANHOLE_TOP + .002, z], [.5, .005, .06], [38, 40, 39]);
+    addPart(vertices, colors, [x, MANHOLE_TOP + .002, z], [.06, .005, .5], [38, 40, 39]);
+  }
+
+  function addDrainGrate(vertices, colors, grate) {
+    const [x, z] = grate.position;
+    const side = Math.sign(x) || 1;
+    const y = ASPHALT_TOP + .012;
+    addPart(vertices, colors, [x, y, z], [.62, .016, .92], [42, 44, 43]);
+    for (let index = 0; index < 5; index += 1) {
+      addPart(vertices, colors, [x, y + .016, z - .34 + index * .17], [.5, .008, .07], [28, 30, 29]);
+    }
+    addPart(vertices, colors, [x - side * .31, y, z], [.06, .028, .98], [66, 68, 64]);
+  }
+
+  function getAwningTint(identity) {
+    const accent = identity?.awningAccent;
+    if (!Array.isArray(accent) || accent.length !== 3) return [1, 1, 1];
+    return accent.map(channel => Math.round((1 - (1 - channel / 255) * .45) * 1000) / 1000);
+  }
+
+  function addStreetBlades(vertices, colors, identity) {
+    if (!identity) return;
+    const bladeGreen = [32, 64, 50];
+    const bladeEdge = [220, 214, 188];
+    const poleColor = [104, 104, 96];
+    for (const side of [-1, 1]) {
+      const x = side * 6.42;
+      const z = 13;
+      addCylinder(vertices, colors, [x, SIDEWALK_TOP, z], [x, 4.05, z], .06, poleColor, 8);
+      addPart(vertices, colors, [x - side * .1, 3.48, z], [.2, .06, .06], poleColor);
+      addPart(vertices, colors, [x - side * .5, 3.55, z], [1.0, .2, .04], bladeGreen);
+      addPart(vertices, colors, [x - side * .5, 3.55, z - .026], [.92, .12, .012], bladeEdge);
+      addPart(vertices, colors, [x, 3.82, z + .25], [.04, .2, .95], bladeGreen);
+      addPart(vertices, colors, [x - .026, 3.82, z + .25], [.012, .12, .87], bladeEdge);
+    }
+  }
+
+  function getStreetBladeLabels(data) {
+    const identity = data?.streetIdentity;
+    if (!identity) return [];
+    const labels = [];
+    if (typeof identity.avenueName === "string" && identity.avenueName) {
+      labels.push({ text: identity.avenueName, position: [-5.3, 4.32, 13] });
+    }
+    if (typeof identity.crossStreetName === "string" && identity.crossStreetName) {
+      labels.push({ text: identity.crossStreetName, position: [5.3, 4.32, 13] });
+    }
+    return labels;
+  }
+
+  function addDriftingLeaves(vertices, colors, streetFurniture) {
+    const trees = streetFurniture.filter(item => item.type === "tree");
+    const leafColors = [[150, 92, 42], [128, 72, 36], [168, 116, 52], [142, 98, 48]];
+    for (const [treeIndex, tree] of trees.entries()) {
+      for (let leaf = 0; leaf < 3; leaf += 1) {
+        const phase = (treeIndex * .79 + leaf * 2.13) % (Math.PI * 2);
+        const x = tree.position[0] + Math.sin(phase * 3.1) * 1.3;
+        const z = tree.position[2] + Math.cos(phase * 2.3) * 1.5;
+        const y = 1.25 + ((treeIndex + leaf) % 4) * .58;
+        activeMotion = [11, Math.round(phase * 1000) / 1000];
+        addPart(vertices, colors, [x, y, z], [.15, .02, .1], leafColors[(treeIndex + leaf) % leafColors.length]);
+      }
+    }
+    activeMotion = [0, 0];
+  }
+
   function addCar(vertices, colors, car) {
     const [x, y, z] = car.position;
     addPart(vertices, colors, [x, y + .25, z], [1.85, .75, 4.1], car.color);
@@ -737,6 +1104,100 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     addPart(vertices, colors, [x, y + .36, z - 2.08], [1.2, .2, .06], [232, 209, 138]);
   }
 
+  function addCockpit(vertices, colors) {
+    const dash = [36, 33, 30];
+    const trim = [126, 88, 55];
+    const metal = [58, 54, 50];
+    // Driver-relative interior in car-local space; the car faces -Z.
+    // Dashboard/lower bar stay below the y=1.16 eye line while the header sits
+    // well above it, leaving an unobstructed forward view.
+    addPart(vertices, colors, [0, .72, -1.15], [1.5, .26, .26], dash);
+    addPart(vertices, colors, [0, .98, -1.32], [1.62, .06, .42], [28, 26, 24]);
+    addPart(vertices, colors, [0, 1.0, -1.32], [1.62, .05, .06], [28, 26, 24]);
+    addPart(vertices, colors, [0, 1.5, -1.3], [1.62, .08, .08], trim);
+    for (const side of [-1, 1]) {
+      addPart(vertices, colors, [side * .74, .98, -1.3], [.08, .52, .08], trim);
+      addPart(vertices, colors, [side * .84, .7, -.2], [.08, .5, 1.5], [30, 28, 26]);
+    }
+    const wheelX = -.35, wheelY = .92, wheelZ = -.72;
+    addPart(vertices, colors, [wheelX, wheelY, wheelZ - .13], [.05, .05, .24], metal);
+    addPart(vertices, colors, [wheelX, wheelY - .02, -.56], [.06, .06, .18], metal);
+    addPart(vertices, colors, [-.35, .48, .38], [.52, .14, .5], [52, 45, 40]);
+    addPart(vertices, colors, [-.35, .62, .62], [.52, .42, .12], [52, 45, 40]);
+  }
+
+  function addInspectProp(vertices, colors) {
+    // Built from local y=0 upward so world JSON y is the supporting surface.
+    addPart(vertices, colors, [0, 0, 0], [.62, .34, .5], [122, 84, 52]);
+    addPart(vertices, colors, [0, .34, 0], [.64, .04, .52], [88, 58, 36]);
+    const sleeves = [
+      [[142, 58, 52], -.16],
+      [[52, 92, 118], 0],
+      [[142, 128, 58], .16]
+    ];
+    for (const [color, x] of sleeves) addPart(vertices, colors, [x, .19, 0], [.13, .3, .42], color);
+  }
+
+  function composeModelMatrix(position, yaw, pitch, pivotY = 0) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cx = Math.cos(pitch), sx = Math.sin(pitch);
+    return new Float32Array([
+      cy, 0, -sy, 0,
+      sy * sx, cx, cy * sx, 0,
+      sy * cx, -sx, cy * cx, 0,
+      position[0] + pivotY * sy * sx, position[1] + pivotY * cx, position[2] + pivotY * cy * sx, 1
+    ]);
+  }
+
+  function addSteeringWheel(vertices, colors, angle) {
+    const wheelX = -.35, wheelY = .92, wheelZ = -.72, wheelRadius = .19;
+    for (let index = 0; index < 14; index += 1) {
+      const spoke = (index / 14) * Math.PI * 2 + angle;
+      addPart(vertices, colors,
+        [wheelX + Math.cos(spoke) * wheelRadius, wheelY + Math.sin(spoke) * wheelRadius, wheelZ],
+        [.045, .045, .04], [44, 38, 34]);
+    }
+    addPart(vertices, colors, [wheelX, wheelY, wheelZ - .02], [.07, .07, .05], [58, 54, 50]);
+  }
+
+  function buildEntityVertices(build) {
+    const vertices = [];
+    const colors = [];
+    const normals = [];
+    const previousNormals = activeNormals;
+    const previousAnimation = activeAnimationData;
+    const previousMotion = activeMotion;
+    activeNormals = normals;
+    activeAnimationData = [];
+    activeMotion = [0, 0];
+    build(vertices, colors);
+    activeNormals = previousNormals;
+    activeAnimationData = previousAnimation;
+    activeMotion = previousMotion;
+    return { vertices, colors, normals };
+  }
+
+  function buildEntityBuffer(build) {
+    const { vertices, colors, normals } = buildEntityVertices(build);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals), gl.STATIC_DRAW);
+    return { buffer, vertexCount: vertices.length / 3 };
+  }
+
+  function createHeroCar(heroData) {
+    const mesh = buildEntityBuffer((vertices, colors) =>
+      addCar(vertices, colors, { ...heroData, position: [0, 0, 0] }));
+    return {
+      id: heroData.id || "hero-car",
+      buffer: mesh.buffer,
+      vertexCount: mesh.vertexCount,
+      position: [...heroData.position],
+      yaw: Number.isFinite(heroData.yaw) ? heroData.yaw : 0,
+      color: [...heroData.color]
+    };
+  }
+
   function addPortalFrame(vertices, colors, portal) {
     const [x, z] = portal.position;
     const width = portal.width;
@@ -753,6 +1214,68 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
     addPart(vertices, colors, [x, height - .28, z], [width, .28, depth], pillarColor);
     addPart(vertices, colors, [x, height - .69, z + depth / 2 + .04], [width - .12, .38, .12], signColor);
+  }
+
+  // Distant backdrop silhouettes are pure layout data from street-backdrop.js.
+  // They join the static world buffer (never the collider list) and use cool,
+  // desaturated colors so the shader's warm night glow cannot catch them.
+  function addBackdropElement(vertices, colors, element) {
+    const [x, y, z] = element.position;
+    const [width, height] = element.size;
+    if (element.type === "water-tower") {
+      const radius = width / 2;
+      const legHeight = Math.min(2, height * .35);
+      const tankHeight = height - legHeight;
+      for (const sideX of [-1, 1]) {
+        for (const sideZ of [-1, 1]) {
+          addCylinder(vertices, colors,
+            [x + sideX * radius * .55, y, z + sideZ * radius * .55],
+            [x + sideX * radius * .55, y + legHeight, z + sideZ * radius * .55],
+            .09, element.color, 6);
+        }
+      }
+      addCylinder(vertices, colors,
+        [x, y + legHeight, z],
+        [x, y + legHeight + tankHeight * .72, z],
+        radius * .82, element.color, 10);
+      addSphere(vertices, colors,
+        [x, y + legHeight + tankHeight * .72, z],
+        [radius * .82, tankHeight * .34, radius * .82],
+        element.capColor || element.color, 6, 10);
+    } else if (element.type === "pier-post") {
+      addCylinder(vertices, colors, [x, y, z], [x, y + height, z], width / 2, element.color, 7);
+    } else {
+      addPart(vertices, colors, element.position, element.size, element.color);
+    }
+  }
+
+  // Zone/portal paint and signposts come from zone-visuals.js. Paint quads are
+  // already lifted above the road/sidewalk surfaces, so they never z-fight.
+  function addZoneVisualElement(vertices, colors, element) {
+    if (element.kind === "paint") {
+      const color = element.color.map(channel => channel / 255);
+      for (const quad of element.quads) addQuad(vertices, colors, quad[0], quad[1], quad[2], quad[3], color);
+    } else if (element.kind === "sign") {
+      addPart(vertices, colors, element.post.position, element.post.size, element.post.color);
+      addPart(vertices, colors, element.board.position, element.board.size, element.board.color);
+      addPart(vertices, colors, element.face.position, element.face.size, element.face.color);
+    }
+  }
+
+  function collectZoneVisualElements(data) {
+    const elements = [];
+    const errors = [];
+    if (data.zones) {
+      const zoneVisuals = getZoneBoundaryElements(data.zones, { street: data.street });
+      if (zoneVisuals.ok) elements.push(...zoneVisuals.elements);
+      else errors.push(...zoneVisuals.errors);
+    }
+    if (data.portals?.length) {
+      const portalVisuals = getPortalThresholdElements(data.portals, { street: data.street });
+      if (portalVisuals.ok) elements.push(...portalVisuals.elements);
+      else errors.push(...portalVisuals.errors);
+    }
+    return { ok: errors.length === 0, errors, elements };
   }
 
   function createBrickTexture() {
@@ -929,14 +1452,15 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     return { buffer, count: config.count };
   }
 
-  function createWorldLabels(buildings, homes = [], portals = []) {
+  function createWorldLabels(buildings, homes = [], portals = [], extraLabels = []) {
     worldLabels.replaceChildren();
     const labelData = [
       ...buildings.map(building => addBuildingLabel(building, homes)),
       ...portals.map(portal => ({
         text: `${portal.label} · WALK THROUGH`,
         position: [portal.position[0], portal.height - .25, portal.position[1]]
-      }))
+      })),
+      ...extraLabels
     ].filter(Boolean);
     return labelData.map(data => {
       const label = document.createElement("span");
@@ -1236,6 +1760,23 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         addSphere(vertices, colors, [x, 1.55, z], [.36, .34, .27], furnishing.lightColor || [227, 173, 81], 8, 12);
         addPart(vertices, colors, [x, .98, z + .28], [.48, .68, .035], furnishing.screenColor || [71, 106, 113]);
         colliders.push({ minX: x - .42, maxX: x + .42, minZ: z - .34, maxZ: z + .34 });
+      } else if (furnishing.type === "arcade-cabinet") {
+        const cabinetColor = furnishing.color || [52, 58, 66];
+        const screenColor = furnishing.screenColor || [66, 128, 96];
+        const marqueeColor = furnishing.marqueeColor || [196, 84, 52];
+        addPart(vertices, colors, [x, .04, z], [1.0, 1.2, .7], cabinetColor);
+        addPart(vertices, colors, [x, .04, z + .36], [.72, .86, .02], [42, 44, 48]);
+        addPart(vertices, colors, [x, 1.24, z - .08], [1.04, .52, .56], [34, 36, 42]);
+        addPart(vertices, colors, [x, 1.26, z + .205], [.94, .46, .02], [22, 24, 28]);
+        addPart(vertices, colors, [x, 1.31, z + .22], [.8, .32, .02], screenColor);
+        addPart(vertices, colors, [x, .92, z + .32], [.94, .14, .34], [66, 58, 50]);
+        addPart(vertices, colors, [x - .22, 1.06, z + .44], [.07, .14, .07], [40, 40, 42]);
+        addSphere(vertices, colors, [x - .22, 1.26, z + .44], [.06, .06, .06], [188, 60, 48], 6, 8);
+        addPart(vertices, colors, [x + .2, 1.06, z + .44], [.1, .05, .1], [52, 92, 104]);
+        addPart(vertices, colors, [x, 1.76, z - .08], [1.04, .26, .5], marqueeColor);
+        addPart(vertices, colors, [x, 1.79, z + .18], [.86, .16, .015], [244, 224, 170]);
+        addPart(vertices, colors, [x, .6, z + .355], [.28, .3, .02], [40, 42, 44]);
+        colliders.push({ minX: x - .56, maxX: x + .56, minZ: z - .42, maxZ: z + .42 });
       } else if (furnishing.type === "menu-board") {
         addPart(vertices, colors, [x, 2.15, z], [1.65, 1.1, .1], color);
         for (let row = 0; row < 4; row++) {
@@ -1312,7 +1853,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
   }
 
   function resizeCanvas() {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
+    // Automatic DPR cap plus the adaptive render scale from updateAdaptiveQuality().
+    const coarsePointer = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    const maxRatio = coarsePointer ? 1.5 : 2;
+    const ratio = Math.max(.6, Math.min(window.devicePixelRatio || 1, maxRatio) * renderQuality.scale);
     const width = Math.floor(canvas.clientWidth * ratio);
     const height = Math.floor(canvas.clientHeight * ratio);
     if (canvas.width !== width || canvas.height !== height) {
@@ -1320,6 +1864,25 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       canvas.height = height;
       gl.viewport(0, 0, width, height);
     }
+  }
+
+  function updateAdaptiveQuality(time) {
+    if (!time) return;
+    if (!renderQuality.lastTime) {
+      renderQuality.lastTime = time;
+      return;
+    }
+    const delta = time - renderQuality.lastTime;
+    renderQuality.lastTime = time;
+    if (delta <= 0 || delta > 250) return;
+    renderQuality.frames += 1;
+    renderQuality.elapsed += delta;
+    if (renderQuality.frames < 90) return;
+    const fps = 1000 / (renderQuality.elapsed / renderQuality.frames);
+    renderQuality.frames = 0;
+    renderQuality.elapsed = 0;
+    if (fps < 38) renderQuality.scale = Math.max(.6, renderQuality.scale - .15);
+    else if (fps > 55) renderQuality.scale = Math.min(1, renderQuality.scale + .1);
   }
 
   function updateLighting(world, time) {
@@ -1337,7 +1900,17 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     ]);
     const nightFog = [.08, .09, .15];
     const dayFog = [.62, .72, .82];
-    const fogColor = nightFog.map((channel, index) => channel * (1 - daylight) + dayFog[index] * daylight);
+    let fogColor = nightFog.map((channel, index) => channel * (1 - daylight) + dayFog[index] * daylight);
+    // Warm the distance fog toward golden hour around dawn/dusk.
+    const dusk = Math.max(0, 1 - Math.abs(daylight - .45) * 2.9);
+    if (dusk > 0) {
+      const warmFog = [.82, .55, .4];
+      fogColor = fogColor.map((channel, index) => channel * (1 - dusk * .45) + warmFog[index] * dusk * .45);
+    }
+    const blendChannel = (night, day, index) => (night[index] * (1 - daylight) + day[index] * daylight) / 255;
+    world.skyTopColor = [0, 1, 2].map(index => blendChannel([11, 16, 34], [112, 172, 219], index));
+    world.skyHorizonColor = [0, 1, 2].map(index => blendChannel([39, 43, 58], [197, 216, 229], index));
+    world.skyGlowColor = [.95 * dusk, .55 * dusk, .28 * dusk];
     gl.uniform3fv(world.lightDirection, lightDirection);
     gl.uniform3fv(world.fogColor, fogColor);
     gl.uniform1f(world.daylight, daylight);
@@ -1357,6 +1930,186 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
   }
 
+  function buildStorefrontSignGeometry(world) {
+    const vertices = [];
+    const colors = [];
+    const normals = [];
+    const previousNormals = activeNormals;
+    const previousAnimation = activeAnimationData;
+    const previousMotion = activeMotion;
+    activeNormals = normals;
+    activeAnimationData = [];
+    activeMotion = [0, 0];
+    for (const sign of world.storefrontSigns) {
+      const state = world.storefrontStates[sign.storefrontId]?.state ?? "closed";
+      const color = state === "open" ? [92, 222, 150] : state === "closing-soon" ? [240, 188, 88] : [214, 92, 82];
+      addPart(vertices, colors, sign.position, [.1, .18, 1.0], color);
+    }
+    activeNormals = previousNormals;
+    activeAnimationData = previousAnimation;
+    activeMotion = previousMotion;
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.storefrontSignBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals), gl.DYNAMIC_DRAW);
+    world.storefrontSignVertexCount = vertices.length / 3;
+  }
+
+  function updateStorefrontSigns(world, time) {
+    if (!world.storefrontSigns?.length) return;
+    if (time - world.lastStorefrontUpdate < 2000) return;
+    world.lastStorefrontUpdate = time;
+    const now = Date.now();
+    let changed = false;
+    for (const sign of world.storefrontSigns) {
+      const result = resolveStorefrontAvailability(sign.schedule, now);
+      const state = result.ok ? result.state : "closed";
+      if (world.storefrontStates[sign.storefrontId]?.state !== state) changed = true;
+      world.storefrontStates[sign.storefrontId] = {
+        state,
+        reason: result.ok ? result.reason : result.error,
+        nextChange: result.ok ? result.nextChange : null
+      };
+    }
+    if (changed) buildStorefrontSignGeometry(world);
+  }
+
+  function renderInspectProps(world) {
+    if (!world.inspectProps?.length) return;
+    gl.useProgram(world.program);
+    const heldPropId = world.inspect?.active ? world.inspect.propId : null;
+    for (const entry of world.inspectProps) {
+      // While a crate is held for inspection it is drawn by renderInspectView;
+      // skip its home copy so it does not duplicate on the sidewalk.
+      if (heldPropId && entry.prop.propId === heldPropId) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, entry.buffer);
+      gl.enableVertexAttribArray(world.position);
+      gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+      gl.enableVertexAttribArray(world.normal);
+      gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+      gl.enableVertexAttribArray(world.color);
+      gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+      gl.enableVertexAttribArray(world.animation);
+      gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+      const home = entry.prop.home;
+      gl.uniform3f(world.entityOffset, home.position.x, home.position.y, home.position.z);
+      gl.uniform1f(world.entityYaw, (home.rotationY * Math.PI) / 180);
+      gl.uniform1f(world.walkAmount, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, entry.vertexCount);
+    }
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+  }
+
+  function renderInspectView(world, viewProjection, camera) {
+    if (!world.inspect?.active) return;
+    const entry = world.inspectProps?.find(prop => prop.prop.propId === world.inspect.propId);
+    if (!entry) return;
+    const direction = [
+      Math.sin(camera.yaw) * Math.cos(camera.pitch),
+      Math.sin(camera.pitch),
+      -Math.cos(camera.yaw) * Math.cos(camera.pitch)
+    ];
+    const position = [
+      camera.position[0] + direction[0] * 1.1,
+      camera.position[1] + direction[1] * 1.1 - .12,
+      camera.position[2] + direction[2] * 1.1
+    ];
+    gl.useProgram(world.inspectProgram);
+    gl.uniformMatrix4fv(world.inspectViewProjection, false, viewProjection);
+    // Pivot around the crate's vertical midpoint so pitching rotates it in
+    // place instead of swinging it from its bottom edge.
+    gl.uniformMatrix4fv(world.inspectModel, false, composeModelMatrix(position, world.inspect.yaw, world.inspect.pitch, -.24));
+    gl.uniform3fv(world.inspectLightDirection, world.currentLightDirection);
+    gl.uniform1f(world.inspectDaylight, world.currentDaylight);
+    gl.bindBuffer(gl.ARRAY_BUFFER, entry.buffer);
+    gl.enableVertexAttribArray(world.inspectPosition);
+    gl.vertexAttribPointer(world.inspectPosition, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.inspectNormal);
+    gl.vertexAttribPointer(world.inspectNormal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.inspectColor);
+    gl.vertexAttribPointer(world.inspectColor, 4, gl.FLOAT, false, 48, 24);
+    // Clear only depth (depth test stays enabled) so the held crate
+    // self-occludes cleanly without clipping into nearby walls or sidewalk.
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.drawArrays(gl.TRIANGLES, 0, entry.vertexCount);
+    gl.disableVertexAttribArray(world.inspectPosition);
+    gl.disableVertexAttribArray(world.inspectNormal);
+    gl.disableVertexAttribArray(world.inspectColor);
+  }
+
+  function renderStorefrontSigns(world) {
+    if (!world.storefrontSignVertexCount) return;
+    gl.useProgram(world.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.storefrontSignBuffer);
+    gl.enableVertexAttribArray(world.position);
+    gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.normal);
+    gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
+    gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
+    gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+    gl.uniform1f(world.walkAmount, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, world.storefrontSignVertexCount);
+  }
+
+  function renderHeroCar(world) {
+    const hero = world.heroCar;
+    if (!hero || world.driving?.active) return;
+    gl.useProgram(world.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, hero.buffer);
+    gl.enableVertexAttribArray(world.position);
+    gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.normal);
+    gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
+    gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
+    gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+    gl.uniform3f(world.entityOffset, hero.position[0], hero.position[1], hero.position[2]);
+    gl.uniform1f(world.entityYaw, -hero.yaw);
+    gl.uniform1f(world.walkAmount, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, hero.vertexCount);
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+  }
+
+  function renderCockpit(world) {
+    if (!world.driving?.active || !world.cockpit || !world.heroCar) return;
+    gl.useProgram(world.program);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.cockpit.buffer);
+    gl.enableVertexAttribArray(world.position);
+    gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.normal);
+    gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
+    gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
+    gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+    gl.uniform3f(world.entityOffset, world.heroCar.position[0], world.heroCar.position[1], world.heroCar.position[2]);
+    gl.uniform1f(world.entityYaw, -world.heroCar.yaw);
+    gl.uniform1f(world.walkAmount, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, world.cockpit.vertexCount);
+    const wheelAngle = world.driving?.steerAngle ?? 0;
+    if (world.steeringWheel && Math.abs(wheelAngle - world.steeringWheelAngle) > .002) {
+      const { vertices, colors, normals } = buildEntityVertices((v, c) => addSteeringWheel(v, c, wheelAngle));
+      gl.bindBuffer(gl.ARRAY_BUFFER, world.steeringWheel.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, packGeometry(vertices, colors, normals), gl.DYNAMIC_DRAW);
+      world.steeringWheelAngle = wheelAngle;
+    }
+    if (world.steeringWheel) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, world.steeringWheel.buffer);
+      gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+      gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+      gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+      gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
+      gl.drawArrays(gl.TRIANGLES, 0, world.steeringWheel.vertexCount);
+    }
+    gl.uniform3f(world.entityOffset, 0, 0, 0);
+    gl.uniform1f(world.entityYaw, 0);
+  }
+
   function renderMaterials(world, viewProjection, camera) {
     const materials = world.materials;
     if (!materials || !materials.entries.length) return;
@@ -1366,6 +2119,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.uniform1f(world.materialDaylight, world.currentDaylight);
     gl.uniform3fv(world.materialFogColor, world.currentFogColor);
     gl.uniform1f(world.materialNight, world.nightAmount);
+    gl.uniform1f(world.materialWindowWarmth, getNightLighting(world.nightAmount ?? 0).windowWarmth);
     gl.uniform1i(world.materialTexture, 0);
     gl.activeTexture(gl.TEXTURE0);
     for (const entry of materials.entries) {
@@ -1385,6 +2139,143 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.disableVertexAttribArray(world.materialUv);
     gl.disableVertexAttribArray(world.materialTint);
     gl.disableVertexAttribArray(world.materialGlow);
+  }
+
+  function renderNightLights(world, viewProjection, camera) {
+    if (!world.nightBuffer || !world.nightScratch) return;
+    const lighting = getNightLighting(world.nightAmount ?? 0);
+    if (lighting.lights <= 0.01) {
+      world.nightVertexCount = 0;
+      return;
+    }
+    const scratch = world.nightScratch;
+    let offset = 0;
+    const roundOpacity = value => Math.round(value * 1000) / 1000;
+    const pushQuads = (quads, color, opacity) => {
+      for (const quad of quads) {
+        for (const [index, u, v] of [[0, 0, 0], [1, 0, 1], [2, 1, 1], [0, 0, 0], [2, 1, 1], [3, 1, 0]]) {
+          const point = quad[index];
+          if (offset + 9 > scratch.length) return;
+          scratch[offset++] = point[0];
+          scratch[offset++] = point[1];
+          scratch[offset++] = point[2];
+          scratch[offset++] = color[0] / 255;
+          scratch[offset++] = color[1] / 255;
+          scratch[offset++] = color[2] / 255;
+          scratch[offset++] = opacity;
+          scratch[offset++] = u;
+          scratch[offset++] = v;
+        }
+      }
+    };
+    const lampElements = getNightLampElements(world.streetLamps ?? [], lighting);
+    if (lampElements.ok) {
+      for (const element of lampElements.elements) pushQuads(element.quads, element.color, element.opacity);
+    }
+    if (world.heroCar) {
+      const carElements = getHeroCarLightElements(world.heroCar, lighting);
+      if (carElements.ok) {
+        for (const element of carElements.elements) pushQuads(element.quads, element.color, element.opacity);
+      }
+    }
+    for (const marker of world.backdropNight ?? []) {
+      const [x, y, z] = marker.position;
+      if (marker.type === "marker-lamp") {
+        const half = .26;
+        pushQuads([
+          [[x - half, y - half, z], [x + half, y - half, z], [x + half, y + half, z], [x - half, y + half, z]],
+          [[x, y - half, z - half], [x, y - half, z + half], [x, y + half, z + half], [x, y + half, z - half]]
+        ], marker.color, roundOpacity(lighting.lights * .55));
+      } else if (marker.type === "window-speck") {
+        const [width, height] = marker.size;
+        pushQuads([[[
+          x - width / 2, y, z
+        ], [
+          x + width / 2, y, z
+        ], [
+          x + width / 2, y + height, z
+        ], [
+          x - width / 2, y + height, z
+        ]]], marker.color, roundOpacity(lighting.lights * .4));
+      } else if (marker.type === "horizon-glow") {
+        const [width, height] = marker.size;
+        pushQuads([[[
+          x - width / 2, y, z
+        ], [
+          x + width / 2, y, z
+        ], [
+          x + width / 2, y + height, z
+        ], [
+          x - width / 2, y + height, z
+        ]]], marker.color, roundOpacity(lighting.lights * .3));
+      } else if (marker.type === "water-sheen") {
+        const [width, depth] = marker.size;
+        pushQuads([[[
+          x - width / 2, y, z - depth / 2
+        ], [
+          x - width / 2, y, z + depth / 2
+        ], [
+          x + width / 2, y, z + depth / 2
+        ], [
+          x + width / 2, y, z - depth / 2
+        ]]], marker.color, roundOpacity(lighting.lights * .2));
+      }
+    }
+    if (!offset) {
+      world.nightVertexCount = 0;
+      return;
+    }
+    world.nightVertexCount = offset / 9;
+    gl.useProgram(world.nightProgram);
+    gl.uniformMatrix4fv(world.nightViewProjection, false, viewProjection);
+    gl.uniform3fv(world.nightCameraPosition, camera.position);
+    gl.bindBuffer(gl.ARRAY_BUFFER, world.nightBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, scratch.subarray(0, offset), gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(world.nightPosition);
+    gl.vertexAttribPointer(world.nightPosition, 3, gl.FLOAT, false, 36, 0);
+    gl.enableVertexAttribArray(world.nightColor);
+    gl.vertexAttribPointer(world.nightColor, 4, gl.FLOAT, false, 36, 12);
+    gl.enableVertexAttribArray(world.nightUv);
+    gl.vertexAttribPointer(world.nightUv, 2, gl.FLOAT, false, 36, 28);
+    // Light decals never write depth; LEQUAL + polygon offset keep them stable
+    // against the road, crosswalk, and zone-paint planes they sit above.
+    gl.disable(gl.CULL_FACE);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(-1, -1);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.depthMask(false);
+    gl.drawArrays(gl.TRIANGLES, 0, world.nightVertexCount);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.depthFunc(gl.LESS);
+    gl.disableVertexAttribArray(world.nightPosition);
+    gl.disableVertexAttribArray(world.nightColor);
+    gl.disableVertexAttribArray(world.nightUv);
+  }
+
+  function renderSky(world) {
+    if (!Array.isArray(world.skyTopColor)) return;
+    if (!skyBuffer) {
+      skyBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, skyBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    }
+    gl.useProgram(world.skyProgram);
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, skyBuffer);
+    gl.enableVertexAttribArray(world.skyPosition);
+    gl.vertexAttribPointer(world.skyPosition, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform3fv(world.skyTopColorUniform, world.skyTopColor);
+    gl.uniform3fv(world.skyHorizonColorUniform, world.skyHorizonColor);
+    gl.uniform3fv(world.skyGlowColorUniform, world.skyGlowColor);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disableVertexAttribArray(world.skyPosition);
+    gl.depthMask(true);
+    gl.enable(gl.DEPTH_TEST);
   }
 
   function renderFacades(world, viewProjection, camera) {
@@ -1425,7 +2316,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
-    gl.drawArrays(gl.POINTS, 0, world.stars.count);
+    gl.drawArrays(gl.POINTS, 0, renderQuality.scale < .8 ? Math.floor(world.stars.count / 2) : world.stars.count);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
@@ -1464,8 +2355,12 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     gl.vertexAttribPointer(world.position, 3, gl.FLOAT, false, 48, 0);
+    gl.enableVertexAttribArray(world.position);
+    gl.enableVertexAttribArray(world.normal);
     gl.vertexAttribPointer(world.normal, 3, gl.FLOAT, false, 48, 12);
+    gl.enableVertexAttribArray(world.color);
     gl.vertexAttribPointer(world.color, 4, gl.FLOAT, false, 48, 24);
+    gl.enableVertexAttribArray(world.animation);
     gl.vertexAttribPointer(world.animation, 2, gl.FLOAT, false, 48, 40);
     gl.drawArrays(gl.TRIANGLES, 0, smokeVertexCount);
     gl.depthMask(true);
@@ -1496,7 +2391,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const dx = person.currentX - camera.position[0];
       const dz = person.currentZ - camera.position[2];
       if ((dx * dx + dz * dz) < 0.64) continue; // < 0.8m from camera center
-      gl.uniform3f(world.entityOffset, person.currentX, person.position[1], person.currentZ);
+      gl.uniform3f(world.entityOffset, person.currentX, getStreetSurfaceHeight(person.currentX, world.data?.street), person.currentZ);
       gl.uniform1f(world.entityYaw, person.yaw);
       gl.uniform1f(world.walkAmount, person.walkIntensity);
       gl.drawArrays(gl.TRIANGLES, person.vertexOffset, person.vertexCount);
@@ -1531,6 +2426,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         screenX,
         screenY,
         fontSize,
+        width,
+        height,
         bounds: { left: screenX - width / 2, right: screenX + width / 2, top: screenY - height / 2, bottom: screenY + height / 2 }
       });
     }
@@ -1538,7 +2435,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     candidates.sort((a, b) => a.distance - b.distance);
     const visible = [];
     for (const candidate of candidates) {
-      if (visible.length >= 5) break;
+      if (visible.length >= 7) break;
       const overlaps = visible.some(other =>
         candidate.bounds.left < other.bounds.right + 8 &&
         candidate.bounds.right + 8 > other.bounds.left &&
@@ -1546,7 +2443,9 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         candidate.bounds.bottom + 8 > other.bounds.top
       );
       if (overlaps) continue;
-      const { label, screenX, screenY, fontSize } = candidate;
+      const { label, screenY, fontSize, width } = candidate;
+      // Keep the label fully on screen on narrow viewports.
+      const screenX = clampLabelScreenX(candidate.screenX, width, canvas.clientWidth);
       label.element.hidden = false;
       label.element.style.left = `${screenX}px`;
       label.element.style.top = `${screenY}px`;
@@ -1567,11 +2466,17 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       const facadeProgram = createProgram(facadeVertexShaderSource, facadeFragmentShaderSource);
       const materialProgram = createProgram(materialVertexShaderSource, materialFragmentShaderSource);
       const starProgram = createProgram(starVertexShaderSource, starFragmentShaderSource);
+      const skyProgram = createProgram(skyVertexShaderSource, skyFragmentShaderSource);
+      const inspectProgram = createProgram(inspectVertexShaderSource, inspectFragmentShaderSource);
+      const nightProgram = createProgram(nightVertexShaderSource, nightFragmentShaderSource);
       return {
         program,
         facadeProgram,
         materialProgram,
         starProgram,
+        skyProgram,
+        inspectProgram,
+        nightProgram,
         name,
         lastSkyUpdate: -Infinity,
         position: gl.getAttribLocation(program, "a_position"),
@@ -1607,7 +2512,24 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         materialDaylight: gl.getUniformLocation(materialProgram, "u_daylight"),
         materialFogColor: gl.getUniformLocation(materialProgram, "u_fogColor"),
         materialNight: gl.getUniformLocation(materialProgram, "u_night"),
+        materialWindowWarmth: gl.getUniformLocation(materialProgram, "u_windowWarmth"),
         materialTexture: gl.getUniformLocation(materialProgram, "u_materialTexture"),
+        nightPosition: gl.getAttribLocation(nightProgram, "a_position"),
+        nightColor: gl.getAttribLocation(nightProgram, "a_color"),
+        nightUv: gl.getAttribLocation(nightProgram, "a_uv"),
+        nightViewProjection: gl.getUniformLocation(nightProgram, "u_viewProjection"),
+        nightCameraPosition: gl.getUniformLocation(nightProgram, "u_cameraPosition"),
+        skyPosition: gl.getAttribLocation(skyProgram, "a_position"),
+        skyTopColorUniform: gl.getUniformLocation(skyProgram, "u_topColor"),
+        skyHorizonColorUniform: gl.getUniformLocation(skyProgram, "u_horizonColor"),
+        skyGlowColorUniform: gl.getUniformLocation(skyProgram, "u_glowColor"),
+        inspectPosition: gl.getAttribLocation(inspectProgram, "a_position"),
+        inspectNormal: gl.getAttribLocation(inspectProgram, "a_normal"),
+        inspectColor: gl.getAttribLocation(inspectProgram, "a_color"),
+        inspectViewProjection: gl.getUniformLocation(inspectProgram, "u_viewProjection"),
+        inspectModel: gl.getUniformLocation(inspectProgram, "u_model"),
+        inspectLightDirection: gl.getUniformLocation(inspectProgram, "u_lightDirection"),
+        inspectDaylight: gl.getUniformLocation(inspectProgram, "u_daylight"),
         starPosition: gl.getAttribLocation(starProgram, "a_position"),
         starColor: gl.getAttribLocation(starProgram, "a_starColor"),
         starSize: gl.getAttribLocation(starProgram, "a_starSize"),
@@ -1652,10 +2574,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         addPart(vertices, colors, [sidewalkX, 0, street.centerZ], [street.sidewalkWidth, .18, street.length], street.sidewalk);
         addPart(vertices, colors, [side * (roadHalf - .08), .08, street.centerZ], [.16, .2, street.length], street.curb);
         addTexturedQuad(textured, "sidewalk|default", [
-          [sidewalkX - street.sidewalkWidth / 2, .181, streetStart, 0, 0],
-          [sidewalkX - street.sidewalkWidth / 2, .181, streetEnd, 0, street.length / 2.5],
-          [sidewalkX + street.sidewalkWidth / 2, .181, streetEnd, street.sidewalkWidth / 2.5, street.length / 2.5],
-          [sidewalkX + street.sidewalkWidth / 2, .181, streetStart, street.sidewalkWidth / 2.5, 0]
+          [sidewalkX - street.sidewalkWidth / 2, .188, streetStart, 0, 0],
+          [sidewalkX - street.sidewalkWidth / 2, .188, streetEnd, 0, street.length / 2.5],
+          [sidewalkX + street.sidewalkWidth / 2, .188, streetEnd, street.sidewalkWidth / 2.5, street.length / 2.5],
+          [sidewalkX + street.sidewalkWidth / 2, .188, streetStart, street.sidewalkWidth / 2.5, 0]
         ]);
       }
       // Center lane band uses the lane variant; the crosswalk band stays centered on street.crosswalkAt.
@@ -1673,10 +2595,23 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         [roadHalf, .04, crosswalkStart + crosswalkDepth, street.width / 8, crosswalkDepth / 8],
         [roadHalf, .04, crosswalkStart, street.width / 8, 0]
       ]);
+      for (const [x, y, z, scale, phase] of [
+        [-24, 30, street.centerZ - 18, 3.4, .4],
+        [18, 33, street.centerZ + 12, 4.1, 1.7],
+        [-8, 36, street.centerZ + 34, 2.9, 3.1],
+        [30, 28, street.centerZ - 40, 3.2, 4.6]
+      ]) {
+        addCloud(vertices, colors, [x, y, z], scale, phase);
+      }
 
       const colliders = [];
+      const streetIdentity = data.streetIdentity ?? null;
+      const awningTint = getAwningTint(streetIdentity);
       for (const building of data.buildings) {
-        addBuilding(vertices, colors, textured, building);
+        addBuilding(vertices, colors, textured, building, data.homes || [], {
+          awningTint,
+          trimAccent: streetIdentity?.trimAccent
+        });
         const [centerX, centerZ] = building.position;
         const [width, , depth] = building.size;
         const minX = centerX - width / 2, maxX = centerX + width / 2;
@@ -1693,6 +2628,46 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       }
       const portals = data.portals || [];
       for (const portal of portals) addPortalFrame(vertices, colors, portal);
+
+      const alley = getAlleyDressingElements(data.buildings, { homes: data.homes || [] });
+      if (!alley.ok) {
+        console.warn("Alley dressing skipped:", alley.errors[0]);
+      } else {
+        activeMotion = [0, 0];
+        for (const element of alley.elements) {
+          addPart(vertices, colors, element.position, element.size, element.color);
+        }
+        // The fence closes each alley mouth so the dressing stays decorative
+        // and the player cannot walk through it into the building gap.
+        for (const gap of alley.gaps) {
+          colliders.push({
+            minX: gap.xSign * ALLEY_MOUTH_X - .06,
+            maxX: gap.xSign * ALLEY_MOUTH_X + .06,
+            minZ: gap.zMin + .1,
+            maxZ: gap.zMax - .1
+          });
+        }
+      }
+
+      const backdrop = data.backdrop
+        ? getStreetBackdropElements(data.backdrop, {
+            movementBounds: data.movementBounds,
+            floorSize: floor,
+            street,
+            spawn: data.spawn?.position
+          })
+        : null;
+      if (backdrop && !backdrop.ok) {
+        console.warn("Street backdrop skipped:", backdrop.errors[0]);
+      } else if (backdrop) {
+        activeMotion = [0, 0];
+        for (const element of backdrop.elements) addBackdropElement(vertices, colors, element);
+      }
+
+      const zoneVisuals = collectZoneVisualElements(data);
+      if (!zoneVisuals.ok) console.warn("Zone/portal visuals skipped:", zoneVisuals.errors[0]);
+      activeMotion = [0, 0];
+      for (const element of zoneVisuals.elements) addZoneVisualElement(vertices, colors, element);
 
       const staticPeople = (data.people || []).filter(p => !p.patrol);
       const patrolPeople = (data.people || []).filter(p => p.patrol);
@@ -1720,10 +2695,22 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
           colliders.push({ minX: x - footprint[0], maxX: x + footprint[0], minZ: z - footprint[1], maxZ: z + footprint[1] });
         }
       }
+      for (const manhole of data.streetDetails?.manholes ?? []) addManhole(vertices, colors, manhole);
+      for (const grate of data.streetDetails?.drainGrates ?? []) addDrainGrate(vertices, colors, grate);
+      addStreetBlades(vertices, colors, streetIdentity);
+      addDriftingLeaves(vertices, colors, data.streetFurniture);
+      const heroCarData = (data.cars || []).find(car => car.drivable === true) || null;
+      let heroCollider = null;
       for (const car of data.cars) {
+        if (heroCarData && car === heroCarData) continue;
         addCar(vertices, colors, car);
         const [x, , z] = car.position;
         colliders.push({ minX: x - 1.15, maxX: x + 1.15, minZ: z - 2.2, maxZ: z + 2.2 });
+      }
+      if (heroCarData) {
+        const [x, , z] = heroCarData.position;
+        heroCollider = { minX: x - 1.15, maxX: x + 1.15, minZ: z - 2.2, maxZ: z + 2.2 };
+        colliders.push(heroCollider);
       }
 
       world.materials = createMaterialLayers(textured);
@@ -1734,7 +2721,23 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       world.dayNight = data.dayNight;
       world.clockPhase = ((data.dayNight?.startPhase ?? 0) % 1 + 1) % 1;
       world.clockHour = clockHourFromPhase(world.clockPhase);
-      world.smokeEmitters = data.smokeEmitters || [];
+      // Smoke emitters follow the actual cigarette tip; JSON entries keep the
+      // puff tuning (count/radius/height/speed/color) synchronized with it.
+      const smokerPeople = staticPeople.filter(person => person.smoker);
+      const emitterTemplates = Array.isArray(data.smokeEmitters) ? data.smokeEmitters : [];
+      world.smokeEmitters = smokerPeople.map((person, index) => ({
+        ...(emitterTemplates[index] || {
+          count: 7,
+          radius: .24,
+          height: 1.7,
+          speed: .3,
+          color: [177, 174, 164]
+        }),
+        origin: getPersonCigaretteTip(person)
+      }));
+      for (let index = smokerPeople.length; index < emitterTemplates.length; index++) {
+        world.smokeEmitters.push({ ...emitterTemplates[index], origin: [...emitterTemplates[index].origin] });
+      }
       world.stars = createStarField(data.starField);
       world.facades = createFacadeGeometry(data.buildings);
       const packed = packGeometry(vertices, colors, normals, activeAnimationData);
@@ -1749,7 +2752,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       world.patrolBuffer = patrol.buffer;
       world.patrolVertexCount = patrol.vertexCount;
 
-      world.labels = createWorldLabels(data.buildings, data.homes || [], portals);
+      world.labels = createWorldLabels(data.buildings, data.homes || [], portals, [
+        ...getZoneSignLabels(zoneVisuals.elements),
+        ...getStreetBladeLabels(data)
+      ]);
       world.exterior = {
         buffer: worldBuffer,
         vertexCount: worldVertexCount,
@@ -1759,6 +2765,60 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       };
       world.portals = portals;
       world.transitioning = false;
+      world.heroCar = heroCarData ? createHeroCar(heroCarData) : null;
+      if (world.heroCar) world.heroCar.collider = heroCollider;
+      world.cockpit = buildEntityBuffer(addCockpit);
+      world.steeringWheel = buildEntityBuffer((vertices, colors) => addSteeringWheel(vertices, colors, 0));
+      world.steeringWheelAngle = 0;
+      world.driving = { active: false };
+      world.storefrontHours = Array.isArray(data.storefrontHours?.storefronts) ? data.storefrontHours.storefronts : [];
+      world.storefrontStates = {};
+      world.storefrontSigns = [];
+      world.lastStorefrontUpdate = -Infinity;
+      for (const building of data.buildings) {
+        const schedule = world.storefrontHours.find(entry => entry.storefrontId === building.id);
+        if (!schedule) continue;
+        const direction = building.side === "left" ? 1 : -1;
+        const [centerX] = building.position;
+        world.storefrontSigns.push({
+          storefrontId: building.id,
+          name: building.name,
+          schedule,
+          position: [centerX + direction * (building.size[0] / 2 + .35), 2.45, getStorefrontDoorZ(building, data.homes || [])]
+        });
+      }
+      world.storefrontSignBuffer = gl.createBuffer();
+      world.storefrontSignVertexCount = 0;
+      world.streetLamps = (data.streetFurniture || [])
+        .filter(item => item.type === "lamp")
+        .map(item => ({ position: [...item.position] }));
+      world.nightBuffer = gl.createBuffer();
+      world.nightScratch = new Float32Array(6144);
+      world.nightVertexCount = 0;
+      world.backdropNight = (backdrop?.elements ?? [])
+        .filter(element => ["marker-lamp", "window-speck", "horizon-glow", "water-sheen"].includes(element.type));
+      world.inspectProps = [];
+      const inspectDocument = data.inspectableProps;
+      if (inspectDocument) {
+        const inspectErrors = validatePropDocument(inspectDocument);
+        if (inspectErrors.length) {
+          console.warn("Inspectable props skipped:", inspectErrors[0]);
+        } else {
+          for (const propData of inspectDocument.props) {
+            const mesh = buildEntityBuffer(addInspectProp);
+            world.inspectProps.push({ prop: structuredClone(propData), buffer: mesh.buffer, vertexCount: mesh.vertexCount });
+            const home = propData.home.position;
+            const bounds = propData.inspect.bounds;
+            colliders.push({
+              minX: home.x - bounds.width / 2,
+              maxX: home.x + bounds.width / 2,
+              minZ: home.z - bounds.depth / 2,
+              maxZ: home.z + bounds.depth / 2
+            });
+          }
+        }
+      }
+      world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: null };
       world.homes = (data.homes || []).map(home => ({
         ...home,
         scene: buildInteriorGeometry(home.interior, home.doorwayWidth)
@@ -1766,7 +2826,11 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     },
 
     rebuildLabels(world) {
-      world.labels = createWorldLabels(world.data.buildings, world.data.homes || [], world.data.portals || []);
+      const zoneVisuals = collectZoneVisualElements(world.data);
+      world.labels = createWorldLabels(world.data.buildings, world.data.homes || [], world.data.portals || [], [
+        ...getZoneSignLabels(zoneVisuals.elements),
+        ...getStreetBladeLabels(world.data)
+      ]);
       world.exterior.labels = world.labels;
     },
 
@@ -1781,6 +2845,14 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (previousWorld.materials) {
         for (const entry of previousWorld.materials.entries) oldBuffers.push(entry.buffer);
       }
+      if (previousWorld.heroCar) oldBuffers.push(previousWorld.heroCar.buffer);
+      if (previousWorld.cockpit) oldBuffers.push(previousWorld.cockpit.buffer);
+      if (previousWorld.steeringWheel) oldBuffers.push(previousWorld.steeringWheel.buffer);
+      if (previousWorld.storefrontSignBuffer) oldBuffers.push(previousWorld.storefrontSignBuffer);
+      if (previousWorld.nightBuffer) oldBuffers.push(previousWorld.nightBuffer);
+      if (previousWorld.inspectProps) {
+        for (const entry of previousWorld.inspectProps) oldBuffers.push(entry.buffer);
+      }
       const oldAttributes = new Set([
         currentWorld.position, currentWorld.normal, currentWorld.color, currentWorld.animation,
         currentWorld.facadePosition, currentWorld.facadeNormal, currentWorld.facadeUv, currentWorld.facadeTint,
@@ -1793,15 +2865,22 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       if (previousWorld.materials) {
         for (const texture of previousWorld.materials.textures) gl.deleteTexture(texture);
       }
+      if (skyBuffer) {
+        gl.deleteBuffer(skyBuffer);
+        skyBuffer = null;
+      }
     },
 
     renderFrame(world, camera, time) {
+      updateAdaptiveQuality(time);
       resizeCanvas();
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(world.program);
       updateLighting(world, time);
+      renderSky(world);
+      gl.useProgram(world.program);
 
       const direction = [
         Math.sin(camera.yaw) * Math.cos(camera.pitch),
@@ -1813,7 +2892,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         camera.position[1] + direction[1],
         camera.position[2] + direction[2]
       ], [0, 1, 0]);
-      const projection = perspective(Math.PI / 3, canvas.width / canvas.height, .15, 180);
+      const speedRatio = world.driving?.active ? Math.min(1, Math.abs(world.driving.speed || 0) / 9) : 0;
+      const projection = perspective(Math.PI / 3 + speedRatio * .07, canvas.width / canvas.height, .15, 180);
       const viewProjection = multiplyMatrices(projection, view);
       gl.uniformMatrix4fv(world.viewProjection, false, viewProjection);
       gl.uniform3fv(world.cameraPosition, camera.position);
@@ -1833,8 +2913,15 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
       gl.drawArrays(gl.TRIANGLES, 0, world.activeScene.vertexCount);
 
       if (world.mode === "exterior") {
+        updateStorefrontSigns(world, time);
+        renderStorefrontSigns(world);
+        renderInspectProps(world);
+        renderHeroCar(world);
+        renderCockpit(world);
+        renderInspectView(world, viewProjection, camera);
         renderMaterials(world, viewProjection, camera);
         renderFacades(world, viewProjection, camera);
+        renderNightLights(world, viewProjection, camera);
         if (world.nightAmount > .7) renderStars(world, time / 1000, viewProjection);
         renderSmoke(world, time / 1000);
         renderPatrol(world, viewProjection, camera, time / 1000);

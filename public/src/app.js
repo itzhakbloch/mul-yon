@@ -3,18 +3,65 @@ import { adaptCompanionContext } from "./companion-context.js";
 import { createWorldRenderer } from "./world-renderer.js";
 import { createCompanionUI } from "./companion-ui.js";
 import { createMenuRegistry } from "./ui-menu.js";
+import { createCarState, stepCarState } from "./car-controller.js";
+import { describeZoneResolution, resolveWorldZone } from "./zone-rules.js";
+import { resolveWorldRegistry, validateWorldPortals } from "./world-registry.js";
+import { resolvePropInspection } from "./prop-inspector.js";
+import { stepInspectRotation } from "./inspect-rotation.js";
 import { clampStick } from "./semantic-input.js";
+import {
+  createFieldJournalStorage,
+  exportFieldJournalJson,
+  getFieldJournalSummary,
+  recordFieldJournalEntry,
+  resetFieldJournal
+} from "./field-journal.js";
+import {
+  acceptSparringConsent,
+  consumeSparringRespawn,
+  createSparringRingState,
+  declineSparringConsent,
+  describeSparringRing,
+  forfeitSparringRing,
+  getSparringRingPrompt,
+  stepSparringRing
+} from "./sparring-ring.js";
+import {
+  MEDIA_CAPTION_MODES,
+  MEDIA_DISCLOSURE_LEVELS,
+  MEDIA_DUBBING_MODES,
+  createDefaultMediaPreferences,
+  describeMediaPreferences,
+  resetMediaPreferences,
+  updateMediaPreferences
+} from "./media-preferences.js";
 import {
   beginLookPointer,
   beginMovePointer,
   endTouchPointer,
   getJoystickThumbOffset,
   getJoystickVector,
+  getLookJoystickRates,
   getLookJoystickThumbOffset,
   moveTouchPointer,
   resetTouchControls,
   stepLookAngles
 } from "./mobile-controls.js";
+import { buildStorefrontCard } from "./storefront-catalog.js";
+import { findNearbyTalkTarget, getNpcGreeting } from "./npc-greetings.js";
+import {
+  createArcadeSession,
+  exitArcadeSession,
+  getArcadeSessionLeaderboard,
+  getWorldArcadeRegistry,
+  pauseArcadeSession,
+  queueArcadeDirection,
+  restartArcadeSession,
+  resumeArcadeSession,
+  startArcadeSession,
+  stepArcadeSession
+} from "./arcade-session.js";
+import { getArcadeCabinet, parseArcadeScoreStore, serializeArcadeScoreStore } from "./arcade-cabinets.js";
 import {
   DEFAULT_PORTAL_LATCH_CLEARANCE,
   armTransitionGuard,
@@ -32,6 +79,18 @@ const enterButton = document.querySelector("#enter-button");
 const interactionPrompt = document.querySelector("#interaction-prompt");
 const newspaperPanel = document.querySelector("#newspaper-panel");
 const newspaperClose = document.querySelector("#newspaper-close");
+const storefrontPanel = document.querySelector("#storefront-panel");
+const storefrontClose = document.querySelector("#storefront-close");
+const arcadePanel = document.querySelector("#arcade-panel");
+const arcadeCanvas = document.querySelector("#arcade-canvas");
+const arcadeClose = document.querySelector("#arcade-exit");
+const arcadeStatus = document.querySelector("#arcade-status");
+const arcadeScore = document.querySelector("#arcade-score");
+const arcadeBalance = document.querySelector("#arcade-balance");
+const arcadeLeaderboard = document.querySelector("#arcade-leaderboard");
+const arcadePause = document.querySelector("#arcade-pause");
+const arcadeRestart = document.querySelector("#arcade-restart");
+const arcadeContext = arcadeCanvas.getContext("2d");
 const interactionMessage = document.querySelector("#interaction-message");
 const menuButton = document.querySelector("#menu-button");
 const resumeLookButton = document.querySelector("#resume-look-button");
@@ -63,12 +122,35 @@ const keys = new Set();
 let world;
 const WORLD_ROOT = "worlds/";
 let worldRegistry = null;
+let worldRegistryIndex = null;
+let worldRegistryManifests = [];
+let currentWorldPath = "";
+const registeredTravelIds = new Set();
+const travelDestinations = new Map();
+let mediaPreferences = createDefaultMediaPreferences();
+function getBrowserStorage() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+const journalStorage = createFieldJournalStorage(getBrowserStorage());
+let fieldJournal = journalStorage.load().journal;
+let pendingJournalResetAt = 0;
+let fieldJournalMenuLabel = "";
+let sparringRing = createSparringRingState();
+const ARCADE_STORE_KEY = "mulyon.arcade.store.v1";
+let arcadeSession = null;
+let arcadeDirty = false;
+let arcadeReturnFocus = null;
 let previousFrame = 0;
 let dragging = false;
 let hadPointerLock = false;
 let previousPointer = [0, 0];
 let interactionTimeout;
 let returnFocus;
+let storefrontReturnFocus = null;
 let menuReturnFocus = null;
 let shouldRelockOnClose = false;
 let resumeLookVisible = false;
@@ -97,7 +179,7 @@ function worldUrl(relativePath) {
 }
 
 async function loadWorldRegistry() {
-  if (worldRegistry) return worldRegistry;
+  if (worldRegistry && worldRegistryIndex) return worldRegistry;
   const response = await fetch(worldUrl("registry.json"));
   if (!response.ok) throw new Error(`Could not load world registry (${response.status}).`);
   const data = await response.json();
@@ -105,7 +187,86 @@ async function loadWorldRegistry() {
     throw new Error("World registry is invalid.");
   }
   worldRegistry = data;
+  try {
+    const manifests = [];
+    for (const reference of data.manifests ?? []) {
+      const manifestResponse = await fetch(worldUrl(reference.path));
+      if (!manifestResponse.ok) {
+        throw new Error(`Could not load realm manifest ${reference.path} (${manifestResponse.status}).`);
+      }
+      manifests.push({ path: reference.path, manifest: await manifestResponse.json() });
+    }
+    worldRegistryManifests = manifests;
+    worldRegistryIndex = resolveWorldRegistry({ registry: data, manifests });
+    if (!worldRegistryIndex.ok) console.warn("World registry index:", worldRegistryIndex.errors[0]);
+    registerTravelMenu();
+  } catch (error) {
+    console.warn("World registry index unavailable.", error);
+  }
   return data;
+}
+
+function formatWorldDestination(worldId, realmType) {
+  const tail = String(worldId)
+    .split(":")
+    .slice(-3)
+    .map(part => part.replace(/-/g, " "))
+    .join(" · ");
+  return `${realmType} · ${tail}`;
+}
+
+function registerTravelMenu() {
+  if (!worldRegistryIndex?.ok) return;
+  let order = 60;
+  for (const world of worldRegistryIndex.worlds) {
+    const itemId = `travel-${world.worldId
+      .replace(/[^a-z0-9]+/gi, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase()}`;
+    if (registeredTravelIds.has(itemId)) continue;
+    const item = {
+      id: itemId,
+      group: "world",
+      label: formatWorldDestination(world.worldId, world.realmType).slice(0, 60),
+      description: `Travel to ${world.worldId}`.slice(0, 160),
+      actionId: itemId,
+      order,
+      when: context => context.isPlaying && context.worldPath !== world.path
+    };
+    order += 1;
+    try {
+      menuRegistry = menuRegistry.register(item);
+      registeredTravelIds.add(itemId);
+      travelDestinations.set(itemId, world.path);
+    } catch (error) {
+      console.warn(`Travel menu item ${itemId} was not registered.`, error);
+    }
+  }
+}
+
+function travelThroughMenu(path) {
+  if (world?.driving?.active) {
+    showInteractionMessage("Step out of the car before traveling.");
+    return;
+  }
+  if (world?.inspect?.active) endPropInspect();
+  closeMenu({ restoreFocus: false, relock: false });
+  transitionThroughPortal({ id: "menu-travel", label: "your destination", targetWorld: path });
+}
+
+function validateLoadedPortals(data) {
+  if (!worldRegistryIndex?.ok) return;
+  const targetRealmTypes = {};
+  for (const entry of worldRegistryIndex.worlds) targetRealmTypes[entry.path] = entry.realmType;
+  const current = worldRegistryIndex.worlds.find(entry => entry.path === currentWorldPath);
+  const errors = validateWorldPortals(data.portals ?? [], {
+    realmType: current?.realmType ?? "",
+    targetRealmTypes
+  });
+  if (errors.length) {
+    console.warn("Portal validation:", errors);
+    showInteractionMessage(`Portal warning: ${errors[0]}`);
+  }
 }
 
 function resolveWorldReference(reference) {
@@ -137,7 +298,7 @@ function isTypingTarget(target) {
 // ---- Menu registry and drawer ----
 // Only real, working entries are registered today. Future modules can register
 // their own items (see public/src/ui-menu.js) and map their actionId here.
-const menuRegistry = createMenuRegistry([
+let menuRegistry = createMenuRegistry([
   { id: "help-move", group: "help", label: "Move", hint: "WASD / Arrows", order: 10 },
   { id: "help-look", group: "help", label: "Look around", hint: "Mouse", order: 20 },
   { id: "help-sprint", group: "help", label: "Move faster", hint: "Shift", order: 30 },
@@ -172,7 +333,44 @@ const menuRegistry = createMenuRegistry([
     actionId: "keep-cursor-free",
     order: 30,
     when: context => context.pointerLockAvailable
-  }
+  },
+  {
+    id: "zone-rules",
+    group: "world",
+    label: "Zone rules",
+    description: "Show the active zone and its rules.",
+    actionId: "show-zone-rules",
+    order: 40
+  },
+  {
+    id: "field-journal-view",
+    group: "world",
+    label: "Field Journal",
+    description: "Show what you have discovered so far.",
+    actionId: "field-journal-view",
+    order: 50
+  },
+  {
+    id: "field-journal-export",
+    group: "world",
+    label: "Export field journal",
+    description: "Download your local journal as JSON.",
+    actionId: "field-journal-export",
+    order: 51
+  },
+  {
+    id: "field-journal-reset",
+    group: "world",
+    label: "Reset field journal",
+    description: "Clear every logged discovery.",
+    actionId: "field-journal-reset",
+    order: 52
+  },
+  { id: "media-captions", group: "world", label: "Media captions", description: "Cycle auto, on, or off.", actionId: "media-captions", order: 70 },
+  { id: "media-dubbing", group: "world", label: "Media dubbing", description: "Cycle auto, on, or off.", actionId: "media-dubbing", order: 71 },
+  { id: "media-speech-consent", group: "world", label: "Speech preview consent", description: "Toggle opt-in local speech.", actionId: "media-speech-consent", order: 72 },
+  { id: "media-disclosure", group: "world", label: "Adaptation disclosure", description: "Cycle summary or detailed.", actionId: "media-disclosure", order: 73 },
+  { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 }
 ]);
 
 function isMenuOpen() {
@@ -182,6 +380,7 @@ function isMenuOpen() {
 function getMenuContext() {
   return {
     worldId: world?.data?.id ?? null,
+    worldPath: currentWorldPath,
     mode: world?.mode ?? "exterior",
     isPlaying: shell.classList.contains("is-playing"),
     companionOpen: companionUI?.isOpen?.() ?? false,
@@ -197,19 +396,143 @@ function openCompanionFromMenu() {
   companionUI.toggle();
 }
 
+function cycleValue(values, current) {
+  const index = values.indexOf(current);
+  return values[(index + 1) % values.length];
+}
+
+// ---- Field journal (local-only) ----
+function recordJournalEntry(kind, targetId, label, detail = "") {
+  if (!world?.data?.id) return;
+  const result = recordFieldJournalEntry(fieldJournal, {
+    kind,
+    worldId: world.data.id,
+    targetId,
+    label,
+    detail,
+    atMs: Date.now()
+  });
+  if (!result.ok || !result.recorded) return;
+  fieldJournal = result.journal;
+  journalStorage.save(fieldJournal);
+}
+
+function syncFieldJournalMenu() {
+  const summary = getFieldJournalSummary(fieldJournal);
+  const label = summary.entries ? `Field Journal · ${summary.entries} logged` : "Field Journal · empty";
+  if (label === fieldJournalMenuLabel) return;
+  fieldJournalMenuLabel = label;
+  const description = summary.total
+    ? `${summary.worlds} worlds · ${summary.homes} homes · ${summary.newspapers} newspapers · ${summary.props} props`
+    : "Explore, walk in, read, and inspect to fill it.";
+  try {
+    menuRegistry = menuRegistry.replace({
+      ...menuRegistry.getItem("field-journal-view"),
+      label: label.slice(0, 60),
+      description: description.slice(0, 160)
+    });
+  } catch {
+    // A missing journal entry must never break the menu or the world.
+  }
+}
+
+function exportFieldJournalDownload() {
+  const exported = exportFieldJournalJson(fieldJournal);
+  if (!exported.ok) {
+    showInteractionMessage("Could not export the field journal.");
+    return;
+  }
+  try {
+    const blob = new Blob([exported.json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "mulyon-field-journal.json";
+    anchor.style.display = "none";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showInteractionMessage("Field journal exported as mulyon-field-journal.json.");
+  } catch (error) {
+    showInteractionMessage(`Could not export the field journal: ${error.message}`);
+  }
+}
+
+function requestFieldJournalReset() {
+  const summary = getFieldJournalSummary(fieldJournal);
+  if (!summary.total) {
+    showInteractionMessage("Your field journal is already empty.");
+    return;
+  }
+  const now = Date.now();
+  if (now - pendingJournalResetAt <= 8000) {
+    pendingJournalResetAt = 0;
+    fieldJournal = resetFieldJournal();
+    const cleared = journalStorage.reset();
+    showInteractionMessage(
+      cleared.ok
+        ? `Field journal cleared (${summary.entries} entries).`
+        : `Field journal cleared for this tab; storage could not be updated: ${cleared.errors[0]}`
+    );
+  } else {
+    pendingJournalResetAt = now;
+    showInteractionMessage(`Choose Reset field journal again within 8 seconds to clear ${summary.entries} entries.`);
+  }
+}
+
 function handleMenuItem(item) {
   if (item.actionId === "toggle-companion") openCompanionFromMenu();
   else if (item.actionId === "lock-mouse") lockMouseFromMenu();
   else if (item.actionId === "keep-cursor-free") {
     shouldRelockOnClose = false;
     closeMenu();
+  } else if (item.actionId === "show-zone-rules") {
+    closeMenu({ restoreFocus: false, relock: false });
+    showInteractionMessage(
+      world?.currentZone ? describeZoneResolution(world.currentZone) : "No zone rules are active here."
+    );
+  } else if (travelDestinations.has(item.actionId)) {
+    travelThroughMenu(travelDestinations.get(item.actionId));
+  } else if (item.actionId === "field-journal-view") {
+    const summary = getFieldJournalSummary(fieldJournal);
+    showInteractionMessage(summary.total
+      ? `${summary.worlds} worlds · ${summary.homes} homes · ${summary.newspapers} newspapers · ${summary.props} props · ${summary.entries} logged visits`
+      : "Field Journal is empty. Explore a world, walk into a home, read a newspaper, or inspect a prop to begin.");
+  } else if (item.actionId === "field-journal-export") {
+    exportFieldJournalDownload();
+  } else if (item.actionId === "field-journal-reset") {
+    requestFieldJournalReset();
+  } else if (item.actionId === "media-captions") {
+    mediaPreferences = updateMediaPreferences(mediaPreferences, {
+      captions: cycleValue(MEDIA_CAPTION_MODES, mediaPreferences.captions)
+    });
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
+  } else if (item.actionId === "media-dubbing") {
+    mediaPreferences = updateMediaPreferences(mediaPreferences, {
+      dubbing: cycleValue(MEDIA_DUBBING_MODES, mediaPreferences.dubbing)
+    });
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
+  } else if (item.actionId === "media-speech-consent") {
+    mediaPreferences = updateMediaPreferences(mediaPreferences, {
+      speechSynthesisConsent: !mediaPreferences.speechSynthesisConsent
+    });
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
+  } else if (item.actionId === "media-disclosure") {
+    mediaPreferences = updateMediaPreferences(mediaPreferences, {
+      disclosureLevel: cycleValue(MEDIA_DISCLOSURE_LEVELS, mediaPreferences.disclosureLevel)
+    });
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
+  } else if (item.actionId === "media-reset") {
+    mediaPreferences = resetMediaPreferences();
+    showInteractionMessage(describeMediaPreferences(mediaPreferences));
   }
 }
 
 // Re-lock helper. Must be called synchronously from a user gesture (click/keydown).
 function lockPointer() {
   if (touchMode || !canvas.requestPointerLock) return false;
-  if (isMenuOpen() || companionUI.isOpen() || !newspaperPanel.hidden) return false;
+  if (isMenuOpen() || companionUI.isOpen() || !newspaperPanel.hidden || !storefrontPanel.hidden || !arcadePanel.hidden) return false;
   if (!shell.classList.contains("is-playing")) {
     shell.classList.add("is-playing");
     welcomeCard.classList.add("is-hidden");
@@ -237,12 +560,15 @@ function handlePointerLockBlocked() {
 function updateResumeLook() {
   const visible = Boolean(
     !touchMode &&
+    !world?.inspect?.active &&
     canvas.requestPointerLock &&
     shell.classList.contains("is-playing") &&
     document.pointerLockElement !== canvas &&
     !isMenuOpen() &&
     !companionUI.isOpen() &&
-    newspaperPanel.hidden
+    newspaperPanel.hidden &&
+    storefrontPanel.hidden &&
+    arcadePanel.hidden
   );
   if (visible === resumeLookVisible) return;
   resumeLookVisible = visible;
@@ -262,6 +588,7 @@ resumeLookButton.addEventListener("click", () => {
 });
 
 function renderMenu() {
+  syncFieldJournalMenu();
   const sections = menuRegistry.getMenuSections(getMenuContext());
   menuSections.replaceChildren();
   for (const section of sections) {
@@ -319,6 +646,8 @@ function renderMenu() {
 function openMenu() {
   if (isMenuOpen()) return;
   if (!newspaperPanel.hidden) closeNewspaper(false);
+  if (!storefrontPanel.hidden) closeStorefrontCard(false);
+  if (!arcadePanel.hidden) closeArcadePanel();
   if (companionUI.isOpen()) companionUI.close(false);
   shouldRelockOnClose = document.pointerLockElement === canvas;
   menuReturnFocus = document.activeElement;
@@ -335,7 +664,7 @@ function openMenu() {
 
 function closeMenu({ restoreFocus = true, relock = true } = {}) {
   if (!isMenuOpen()) return;
-  const relockNow = relock && shouldRelockOnClose && newspaperPanel.hidden && !companionUI.isOpen();
+  const relockNow = relock && shouldRelockOnClose && newspaperPanel.hidden && storefrontPanel.hidden && arcadePanel.hidden && !companionUI.isOpen();
   menuPanel.hidden = true;
   menuButton.setAttribute("aria-expanded", "false");
   if (restoreFocus) {
@@ -387,18 +716,578 @@ function setInteractionPrompt(action) {
   interactionPrompt.hidden = false;
 }
 
+function applyInspectRotation(pitchDeltaDegrees, yawDeltaDegrees) {
+  if (!world?.inspect?.active || !world.inspect.limits) return;
+  // Accumulate continuous drag degrees before snapping. Snapping the stored
+  // display angle on every pointermove made small deltas round back to 0.
+  const next = stepInspectRotation(
+    { pitch: world.inspect.rawPitch ?? 0, yaw: world.inspect.rawYaw ?? 0 },
+    world.inspect.limits,
+    pitchDeltaDegrees,
+    yawDeltaDegrees
+  );
+  world.inspect.rawPitch = next.rawPitch;
+  world.inspect.rawYaw = next.rawYaw;
+  world.inspect.pitch = (next.pitch * Math.PI) / 180;
+  world.inspect.yaw = (next.yaw * Math.PI) / 180;
+}
+
+function beginPropInspect(prop) {
+  const inspection = resolvePropInspection(prop, {
+    x: camera.position[0],
+    y: camera.position[1],
+    z: camera.position[2]
+  });
+  if (!inspection.ok || !inspection.inRange) return;
+  world.inspect = { active: true, propId: inspection.propId, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: inspection.rotationLimits };
+  keys.clear();
+  dragging = false;
+  document.exitPointerLock?.();
+  recordJournalEntry("prop", inspection.propId, inspection.accessibility.label, inspection.accessibility.description);
+  showInteractionMessage(`${inspection.accessibility.label}: ${inspection.accessibility.description}`);
+}
+
+function endPropInspect() {
+  if (!world?.inspect?.active) return;
+  const entry = world.inspectProps?.find(candidate => candidate.prop.propId === world.inspect.propId);
+  world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: null };
+  showInteractionMessage(entry ? `${entry.prop.label} returned to its home anchor.` : "Prop returned.");
+}
+
+function getNearbyInspectableProp() {
+  if (!world?.inspectProps?.length) return null;
+  let nearest = null;
+  for (const entry of world.inspectProps) {
+    const inspection = resolvePropInspection(entry.prop, {
+      x: camera.position[0],
+      y: camera.position[1],
+      z: camera.position[2]
+    });
+    if (!inspection.ok || !inspection.inRange) continue;
+    if (!nearest || inspection.distanceMeters < nearest.inspection.distanceMeters) {
+      nearest = { prop: entry.prop, inspection };
+    }
+  }
+  return nearest;
+}
+
+function getNearbyStorefront() {
+  if (!world?.storefrontSigns?.length) return null;
+  let nearest = null;
+  for (const sign of world.storefrontSigns) {
+    const distance = Math.hypot(camera.position[0] - sign.position[0], camera.position[2] - sign.position[2]);
+    if (distance > 2.4) continue;
+    if (!nearest || distance < nearest.distance) nearest = { ...sign, distance };
+  }
+  return nearest;
+}
+
 function getNearbyInteraction() {
-  if (!world || world.mode !== "exterior" || !world.newspaper) return null;
-  if (!shell.classList.contains("is-playing") || !newspaperPanel.hidden || isMenuOpen() || companionUI.isOpen()) return null;
-  const [standX, , standZ] = world.newspaper.position;
-  const distance = Math.hypot(camera.position[0] - standX, camera.position[2] - standZ);
-  if (distance > 3.2) return null;
-  return {
-    id: "newsstand-read",
-    label: "READ THE DAILY BULLETIN",
-    keyHint: "E",
-    onTrigger: openNewspaper
+  if (!world || !shell.classList.contains("is-playing") || !newspaperPanel.hidden || !storefrontPanel.hidden || !arcadePanel.hidden || isMenuOpen() || companionUI.isOpen()) {
+    return null;
+  }
+  if (world.inspect?.active) {
+    const entry = world.inspectProps?.find(candidate => candidate.prop.propId === world.inspect.propId);
+    return {
+      id: "return-prop",
+      label: `PUT BACK ${(entry?.prop.label ?? "PROP").toUpperCase()}`,
+      keyHint: "E",
+      onTrigger: endPropInspect
+    };
+  }
+  if (world.driving?.active) {
+    return { id: "exit-car", label: "STEP OUT OF THE CAR", keyHint: "E", onTrigger: exitCar };
+  }
+  if (world.mode !== "exterior") {
+    const cabinet = getNearbyArcadeCabinet();
+    if (!cabinet) return null;
+    return {
+      id: `arcade-${cabinet.cabinetId}`,
+      label: `PLAY ${cabinet.name.toUpperCase()} · ${cabinet.tokenCost} TOKEN`,
+      keyHint: "E",
+      onTrigger: () => openArcadeCabinet(cabinet.cabinetId)
+    };
+  }
+  if (world.heroCar) {
+    const [carX, , carZ] = world.heroCar.position;
+    if (Math.hypot(camera.position[0] - carX, camera.position[2] - carZ) <= 3.4) {
+      return { id: "enter-car", label: "SIT IN THE CAR", keyHint: "E", onTrigger: enterCar };
+    }
+  }
+  const inspectable = getNearbyInspectableProp();
+  if (inspectable) {
+    return {
+      id: `inspect-${inspectable.prop.propId}`,
+      label: `INSPECT ${inspectable.prop.label.toUpperCase()}`,
+      keyHint: "E",
+      onTrigger: () => beginPropInspect(inspectable.prop)
+    };
+  }
+  if (world.newspaper) {
+    const [standX, , standZ] = world.newspaper.position;
+    if (Math.hypot(camera.position[0] - standX, camera.position[2] - standZ) <= 3.2) {
+      return {
+        id: "newsstand-read",
+        label: "READ THE DAILY BULLETIN",
+        keyHint: "E",
+        onTrigger: openNewspaper
+      };
+    }
+  }
+  const storefront = getNearbyStorefront();
+  if (storefront) {
+    const status = world.storefrontStates?.[storefront.storefrontId];
+    const state = status?.state ?? "closed";
+    return {
+      id: `storefront-hours-${storefront.storefrontId}`,
+      label: `${storefront.name} · ${state.toUpperCase()}`,
+      keyHint: "E",
+      onTrigger: () => openStorefrontCard(storefront)
+    };
+  }
+  const sparring = getSparringRingPrompt(sparringRing);
+  if (sparring) {
+    return {
+      id: sparring.id,
+      label: sparring.label,
+      keyHint: sparring.keyHint,
+      onTrigger: () => handleSparringAction(sparring.action)
+    };
+  }
+  const talkTarget = getNearbyTalkTarget();
+  if (talkTarget) {
+    return {
+      id: `talk-${talkTarget.npcId}`,
+      label: "TALK TO A NEIGHBOR",
+      keyHint: "E",
+      onTrigger: () => talkToNearbyNpc(talkTarget)
+    };
+  }
+  return null;
+}
+
+// ---- Ambient NPC greetings (lowest prompt priority) ----
+function getNearbyTalkTarget() {
+  if (!world || world.mode !== "exterior") return null;
+  const candidates = [];
+  for (const person of world.patrolPeople || []) {
+    candidates.push({
+      npcId: person.id,
+      kind: "patrol",
+      resting: Boolean(person.resting),
+      position: [person.currentX, person.currentZ]
+    });
+  }
+  (world.data?.people || []).forEach((person, index) => {
+    if (person.patrol) return;
+    candidates.push({
+      npcId: `resident-${index}`,
+      kind: "resident",
+      resting: false,
+      position: [person.position[0], person.position[2]]
+    });
+  });
+  const result = findNearbyTalkTarget(candidates, { x: camera.position[0], z: camera.position[2] });
+  return result.ok ? result.target : null;
+}
+
+function talkToNearbyNpc(target) {
+  let nearestSign = null;
+  let nearestDistance = Infinity;
+  for (const sign of world.storefrontSigns || []) {
+    const distance = Math.hypot(sign.position[0] - target.position[0], sign.position[2] - target.position[1]);
+    if (distance < nearestDistance && distance <= 12) {
+      nearestSign = sign;
+      nearestDistance = distance;
+    }
+  }
+  const status = nearestSign ? world.storefrontStates?.[nearestSign.storefrontId] : null;
+  const result = getNpcGreeting({
+    npcId: target.npcId,
+    kind: target.kind,
+    resting: target.resting,
+    clockPhase: world.clockPhase ?? 0,
+    storefront: nearestSign
+      ? { id: nearestSign.storefrontId, name: nearestSign.name, state: status?.state ?? "closed" }
+      : null
+  });
+  if (!result.ok) {
+    showInteractionMessage(result.errors[0]);
+    return;
+  }
+  showInteractionMessage(result.greeting.text);
+}
+
+// ---- Arcade cabinet session (Grid Viper) ----
+const ARCADE_DIRECTION_KEYS = Object.freeze({
+  ArrowUp: "up", KeyW: "up",
+  ArrowDown: "down", KeyS: "down",
+  ArrowLeft: "left", KeyA: "left",
+  ArrowRight: "right", KeyD: "right"
+});
+
+function loadArcadeStore() {
+  try {
+    return parseArcadeScoreStore(getBrowserStorage()?.getItem(ARCADE_STORE_KEY) ?? "");
+  } catch {
+    return parseArcadeScoreStore("");
+  }
+}
+
+function saveArcadeStore(store) {
+  const storage = getBrowserStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(ARCADE_STORE_KEY, serializeArcadeScoreStore(store));
+  } catch {
+    // Quota or blocked storage must never stop the cabinet from playing.
+  }
+}
+
+function getNearbyArcadeCabinet() {
+  if (!world?.activeHome?.interior) return null;
+  for (const furnishing of world.activeHome.interior.furnishings || []) {
+    if (furnishing.type !== "arcade-cabinet") continue;
+    const distance = Math.hypot(camera.position[0] - furnishing.position[0], camera.position[2] - furnishing.position[2]);
+    if (distance > 2.2) continue;
+    const cabinet = getArcadeCabinet(getWorldArcadeRegistry(), furnishing.cabinetId || "grid-viper");
+    if (cabinet) return cabinet;
+  }
+  return null;
+}
+
+function openArcadeCabinet(cabinetId) {
+  if (world?.inspect?.active) endPropInspect();
+  if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
+  if (companionUI.isOpen()) companionUI.close(false);
+  if (!newspaperPanel.hidden) closeNewspaper(false);
+  if (!storefrontPanel.hidden) closeStorefrontCard(false);
+  arcadeSession = createArcadeSession({
+    cabinetId,
+    registry: getWorldArcadeRegistry(),
+    store: loadArcadeStore()
+  });
+  const started = startArcadeSession(arcadeSession, { atMs: Date.now() });
+  if (started.ok) {
+    arcadeSession = started.session;
+    saveArcadeStore(arcadeSession.store);
+  } else {
+    arcadeSession = { ...arcadeSession, message: started.error };
+  }
+  arcadePanel.hidden = false;
+  keys.clear();
+  dragging = false;
+  document.exitPointerLock?.();
+  arcadeReturnFocus = document.activeElement;
+  arcadeDirty = true;
+  renderArcadePanel();
+  arcadeCanvas.focus();
+}
+
+function closeArcadePanel() {
+  if (arcadePanel.hidden) return;
+  if (arcadeSession) {
+    const exited = exitArcadeSession(arcadeSession);
+    if (exited.ok) {
+      arcadeSession = exited.session;
+      saveArcadeStore(arcadeSession.store);
+    }
+  }
+  arcadePanel.hidden = true;
+  const returnTarget = arcadeReturnFocus instanceof HTMLElement && arcadeReturnFocus.isConnected && arcadeReturnFocus !== document.body
+    ? arcadeReturnFocus
+    : null;
+  arcadeReturnFocus = null;
+  returnTarget?.focus();
+}
+
+function toggleArcadePause() {
+  if (!arcadeSession) return;
+  const result = arcadeSession.status === "paused"
+    ? resumeArcadeSession(arcadeSession)
+    : pauseArcadeSession(arcadeSession);
+  if (!result.ok) return;
+  arcadeSession = result.session;
+  renderArcadePanel();
+}
+
+function restartArcade() {
+  if (!arcadeSession) return;
+  const result = restartArcadeSession(arcadeSession, { atMs: Date.now() });
+  if (!result.ok) {
+    arcadeStatus.textContent = result.error;
+    return;
+  }
+  arcadeSession = result.session;
+  saveArcadeStore(arcadeSession.store);
+  renderArcadePanel();
+  arcadeCanvas.focus();
+}
+
+function queueArcadeFromInput(direction) {
+  if (!arcadeSession) return;
+  const result = queueArcadeDirection(arcadeSession, direction);
+  if (!result.ok) return;
+  arcadeSession = result.session;
+  arcadeDirty = true;
+}
+
+function handleArcadeKey(event) {
+  if (event.code === "Escape") {
+    event.preventDefault();
+    closeArcadePanel();
+    return;
+  }
+  if (event.code === "KeyP" || event.code === "Space") {
+    event.preventDefault();
+    if (!event.repeat) toggleArcadePause();
+    return;
+  }
+  if (event.code === "KeyR") {
+    event.preventDefault();
+    if (!event.repeat) restartArcade();
+    return;
+  }
+  const direction = ARCADE_DIRECTION_KEYS[event.code];
+  if (direction) {
+    event.preventDefault();
+    queueArcadeFromInput(direction);
+  }
+}
+
+function updateArcade(delta) {
+  if (arcadePanel.hidden || !arcadeSession || arcadeSession.status !== "playing") return;
+  const result = stepArcadeSession(arcadeSession, delta * 1000);
+  if (!result.ok) return;
+  arcadeSession = result.session;
+  if (result.steps > 0) arcadeDirty = true;
+  if (result.code === "finished") saveArcadeStore(arcadeSession.store);
+  if (arcadeDirty) {
+    renderArcadePanel();
+    arcadeDirty = false;
+  }
+}
+
+function drawArcadeCanvas() {
+  const width = arcadeCanvas.width;
+  const height = arcadeCanvas.height;
+  arcadeContext.fillStyle = "#0c1012";
+  arcadeContext.fillRect(0, 0, width, height);
+  arcadeContext.font = "16px 'DM Mono', Consolas, monospace";
+  arcadeContext.textAlign = "center";
+  const game = arcadeSession?.game;
+  if (!game) {
+    arcadeContext.fillStyle = "#5e7a6d";
+    arcadeContext.fillText("INSERT TOKEN", width / 2, height / 2);
+    return;
+  }
+  const cell = Math.max(6, Math.floor(Math.min((width - 48) / game.grid.width, (height - 96) / game.grid.height)));
+  const originX = Math.floor((width - cell * game.grid.width) / 2);
+  const originY = 52;
+  arcadeContext.fillStyle = "#10181a";
+  arcadeContext.fillRect(originX, originY, cell * game.grid.width, cell * game.grid.height);
+  arcadeContext.strokeStyle = "#1d2a26";
+  arcadeContext.lineWidth = 1;
+  arcadeContext.strokeRect(originX - .5, originY - .5, cell * game.grid.width + 1, cell * game.grid.height + 1);
+  if (game.food) {
+    arcadeContext.fillStyle = "#e9b96e";
+    arcadeContext.fillRect(originX + game.food.x * cell + 2, originY + game.food.y * cell + 2, cell - 4, cell - 4);
+  }
+  game.snake.forEach((segment, index) => {
+    arcadeContext.fillStyle = index === 0 ? "#b8f0d8" : index % 2 ? "#5fa77f" : "#7bc79a";
+    arcadeContext.fillRect(originX + segment.x * cell + 1, originY + segment.y * cell + 1, cell - 2, cell - 2);
+  });
+  arcadeContext.textAlign = "left";
+  arcadeContext.fillStyle = "#9de3d0";
+  arcadeContext.fillText(`SCORE ${game.score}`, 16, 24);
+  arcadeContext.textAlign = "right";
+  arcadeContext.fillStyle = "#8fb3a1";
+  arcadeContext.fillText(game.status.toUpperCase(), width - 16, 24);
+  if (game.status !== "running") {
+    arcadeContext.fillStyle = "#0c1012cc";
+    arcadeContext.fillRect(0, originY + cell * game.grid.height / 2 - 26, width, 52);
+    arcadeContext.textAlign = "center";
+    arcadeContext.fillStyle = "#e9d9a8";
+    arcadeContext.fillText(game.status === "paused" ? "PAUSED" : game.status === "won" ? "BOARD CLEARED" : "GAME OVER", width / 2, originY + cell * game.grid.height / 2 + 6);
+  }
+}
+
+function renderArcadePanel() {
+  if (!arcadeSession) return;
+  arcadeStatus.textContent = arcadeSession.message;
+  arcadeBalance.textContent = `${arcadeSession.store.tokenBalance} token(s)`;
+  arcadeScore.textContent = arcadeSession.game ? `SCORE ${arcadeSession.game.score}` : "";
+  arcadePause.textContent = arcadeSession.status === "paused" ? "Resume" : "Pause";
+  const board = getArcadeSessionLeaderboard(arcadeSession);
+  arcadeLeaderboard.textContent = board.length
+    ? `TOP SCORES · ${board.map((entry, index) => `${index + 1}. ${entry.initials} ${entry.score}`).join(" · ")}`
+    : "TOP SCORES · none yet";
+  drawArcadeCanvas();
+}
+
+function updateZoneFeedback() {
+  if (!world?.data?.zones) return;
+  const resolution = resolveWorldZone(world.data.zones, { x: camera.position[0], z: camera.position[2] });
+  if (!resolution.ok) return;
+  const previous = world.currentZone;
+  world.currentZone = resolution;
+  if (!previous) return;
+  if (previous.zoneId !== resolution.zoneId || previous.zoneType !== resolution.zoneType) {
+    showInteractionMessage(describeZoneResolution(resolution));
+  }
+}
+
+// ---- Friendly sparring ring (consent first) ----
+function handleSparringAction(action) {
+  if (!world?.data?.zones) return;
+  const context = { zoneDocument: world.data.zones, position: { x: camera.position[0], z: camera.position[2] } };
+  if (action === "consent") {
+    const result = acceptSparringConsent(sparringRing, context);
+    if (!result.ok) {
+      showInteractionMessage(result.errors[0]);
+      return;
+    }
+    sparringRing = result.state;
+    showInteractionMessage(`Friendly sparring started at ${sparringRing.zoneLabel}: round 1 of ${sparringRing.maxRounds}. Press E to forfeit.`);
+  } else if (action === "forfeit") {
+    const result = forfeitSparringRing(sparringRing);
+    if (result.ok) sparringRing = result.state;
+  }
+}
+
+function findSafeRespawn(respawn) {
+  for (const [offsetX, offsetZ] of [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) {
+    const x = respawn.x + offsetX;
+    const z = respawn.z + offsetZ;
+    if (!isBlocked(x, z)) return { x, z };
+  }
+  return null;
+}
+
+function updateSparringRing(delta) {
+  if (!world?.data?.zones || !shell.classList.contains("is-playing")) return;
+  const result = stepSparringRing(sparringRing, {
+    zoneDocument: world.data.zones,
+    position: { x: camera.position[0], z: camera.position[2] },
+    deltaSeconds: delta
+  });
+  if (!result.ok) return;
+  const previousEvent = sparringRing.lastEvent;
+  sparringRing = result.state;
+  if (sparringRing.lastEvent !== previousEvent && ["prompt", "round-advanced", "completed", "cancelled"].includes(sparringRing.lastEvent)) {
+    showInteractionMessage(describeSparringRing(sparringRing));
+  }
+  if (!sparringRing.respawnPending) return;
+  const consumed = consumeSparringRespawn(sparringRing);
+  if (!consumed.ok) return;
+  const target = findSafeRespawn(consumed.respawn);
+  if (!target) return;
+  sparringRing = consumed.state;
+  camera.position = [target.x, camera.position[1], target.z];
+  camera.velocity = [0, 0, 0];
+  showInteractionMessage(`Returned to the promenade at X ${target.x.toFixed(1)} · Z ${target.z.toFixed(1)}.`);
+}
+
+function getDriverSeat(hero) {
+  const yaw = hero.yaw;
+  const rightX = Math.cos(yaw), rightZ = Math.sin(yaw);
+  const forwardX = Math.sin(yaw), forwardZ = -Math.cos(yaw);
+  return [hero.position[0] - rightX * .35 - forwardX * .12, 1.16, hero.position[2] - rightZ * .35 - forwardZ * .12];
+}
+
+function isCarBlocked(x, z, yaw) {
+  const halfWidth = 1.0;
+  const halfLength = 2.05;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  for (const [localX, localZ] of [
+    [-halfWidth, -halfLength],
+    [halfWidth, -halfLength],
+    [-halfWidth, halfLength],
+    [halfWidth, halfLength],
+    [0, 0]
+  ]) {
+    if (isBlocked(x + localX * cos + localZ * sin, z - localX * sin + localZ * cos)) return true;
+  }
+  return false;
+}
+
+function updateDriving(delta, intent) {
+  const hero = world.heroCar;
+  if (!hero) return;
+  const previousYaw = world.driving.carState.yaw;
+  const stepped = stepCarState(
+    world.driving.carState,
+    { throttle: intent.forward, steer: intent.strafe },
+    delta
+  );
+  if (stepped.speed !== 0 && isCarBlocked(stepped.x, stepped.z, stepped.yaw)) {
+    world.driving.carState = { ...world.driving.carState, speed: 0 };
+    world.driving.blocked = true;
+  } else {
+    world.driving.carState = stepped;
+    world.driving.blocked = false;
+  }
+  const carState = world.driving.carState;
+  hero.position = [carState.x, hero.position[1], carState.z];
+  hero.yaw = carState.yaw;
+  camera.yaw += carState.yaw - previousYaw;
+  camera.position = getDriverSeat(hero);
+  camera.velocity = [0, 0, 0];
+  world.driving.speed = carState.speed;
+  world.driving.steerAngle = carState.steer * 1.1;
+}
+
+function enterCar() {
+  const hero = world?.heroCar;
+  if (!hero || world.driving?.active) return;
+  world.walkingPose = { position: [...camera.position], yaw: camera.yaw, pitch: camera.pitch };
+  world.driving = {
+    active: true,
+    carState: createCarState({ x: hero.position[0], z: hero.position[2], yaw: hero.yaw }),
+    speed: 0,
+    steerAngle: 0,
+    blocked: false,
+    savedColliders: world.activeScene.colliders
   };
+  // The parked hero's own collider must not block the car once it is driven.
+  world.activeScene.colliders = world.activeScene.colliders.filter(collider => collider !== hero.collider);
+  keys.clear();
+  dragging = false;
+  camera.position = getDriverSeat(hero);
+  camera.yaw = hero.yaw;
+  camera.pitch = 0;
+  camera.velocity = [0, 0, 0];
+  showInteractionMessage("You slide into the driver's seat. W/Up accelerates, S/Down brakes, A/D steers, E steps out.");
+}
+
+function exitCar() {
+  const hero = world?.heroCar;
+  if (!hero || !world.driving?.active) return;
+  const candidates = [
+    [1.6, 0],
+    [-1.6, 0],
+    [0, 2.6],
+    [0, -2.6]
+  ].map(([localX, localZ]) => [
+    hero.position[0] + localX * Math.cos(hero.yaw) - localZ * Math.sin(hero.yaw),
+    hero.position[2] + localX * Math.sin(hero.yaw) + localZ * Math.cos(hero.yaw)
+  ]);
+  const clear = candidates.find(([x, z]) => !isBlocked(x, z));
+  if (!clear) {
+    showInteractionMessage("No clear space to step out of the car.");
+    return;
+  }
+  hero.collider.minX = hero.position[0] - 1.15;
+  hero.collider.maxX = hero.position[0] + 1.15;
+  hero.collider.minZ = hero.position[2] - 2.2;
+  hero.collider.maxZ = hero.position[2] + 2.2;
+  if (world.driving.savedColliders) world.activeScene.colliders = world.driving.savedColliders;
+  world.driving = { active: false };
+  world.walkingPose = null;
+  camera.position = [clear[0], 1.65, clear[1]];
+  camera.velocity = [0, 0, 0];
+  showInteractionMessage("You step back onto the street.");
 }
 
 function updateInteractionPrompt() {
@@ -524,6 +1413,7 @@ function enterHome(home) {
     performance.now()
   );
   worldName.textContent = home.name;
+  recordJournalEntry("home", home.id, home.name);
   showInteractionMessage(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
 }
 
@@ -568,8 +1458,10 @@ async function transitionThroughPortal(portal) {
   camera.velocity = [0, 0, 0];
   showInteractionMessage(`Walking to ${portal.label}...`);
   const previousWorld = world;
+  const previousWorldPath = currentWorldPath;
   try {
     await loadWorldRegistry();
+    currentWorldPath = resolveWorldReference(portal.targetWorld);
     const target = resolveWorldUrl(portal.targetWorld);
     if (target.origin !== window.location.origin) throw new Error("World portals must load from this server.");
     const response = await fetch(target.href);
@@ -616,9 +1508,13 @@ async function transitionThroughPortal(portal) {
     world.name = data.name;
     world.lastSkyUpdate = -Infinity;
     worldName.textContent = data.name;
+    sparringRing = createSparringRingState();
+    recordJournalEntry("world", data.id, data.name);
     showInteractionMessage(`Welcome to ${data.name}.`);
+    validateLoadedPortals(data);
   } catch (error) {
     world = previousWorld;
+    currentWorldPath = previousWorldPath;
     setActiveScene(world.activeScene, world.mode);
     renderer.rebuildLabels(world);
     camera.velocity = [0, 0, 0];
@@ -629,25 +1525,43 @@ async function transitionThroughPortal(portal) {
   }
 }
 
-function updateMovement(delta) {
-  if (world.transitioning) return;
-  const nowMs = performance.now();
-  if (touchControlsVisible) {
-    const nextAngles = stepLookAngles(camera, touchState, delta);
-    camera.yaw = nextAngles.yaw;
-    camera.pitch = nextAngles.pitch;
-  }
-  transitionGuard = stepTransitionGuard(transitionGuard, { mode: world.mode, position: camera.position });
+function readMovementIntent() {
   const keyboardForward = Number(keys.has("KeyW") || keys.has("ArrowUp")) - Number(keys.has("KeyS") || keys.has("ArrowDown"));
   const keyboardStrafe = Number(keys.has("KeyD") || keys.has("ArrowRight")) - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
   const touch = touchControlsVisible ? getJoystickVector(touchState) : { x: 0, y: 0, magnitude: 0 };
   // semantic-input.js clampStick keeps combined keyboard + touch intent inside
   // the unit circle so diagonals never move faster than straight lines.
   const intent = clampStick(keyboardStrafe + touch.x, keyboardForward + touch.y, 0);
-  const forward = intent.y;
-  const strafe = intent.x;
-  const sprinting = keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.magnitude >= 0.92;
-  const speed = sprinting ? 8 : 4;
+  return {
+    forward: intent.y,
+    strafe: intent.x,
+    sprint: keys.has("ShiftLeft") || keys.has("ShiftRight") || touch.magnitude >= .92
+  };
+}
+
+function updateMovement(delta) {
+  if (world.transitioning) return;
+  if (world.inspect?.active) {
+    const rates = getLookJoystickRates(touchState);
+    if (rates.yawRate || rates.pitchRate) {
+      applyInspectRotation(rates.pitchRate * delta * 57.2958, -rates.yawRate * delta * 57.2958);
+    }
+  } else if (touchControlsVisible) {
+    const nextAngles = stepLookAngles(camera, touchState, delta);
+    camera.yaw = nextAngles.yaw;
+    camera.pitch = nextAngles.pitch;
+  }
+  if (world.inspect?.active) return;
+  const intent = readMovementIntent();
+  if (world.driving?.active) {
+    updateDriving(delta, intent);
+    return;
+  }
+  const nowMs = performance.now();
+  transitionGuard = stepTransitionGuard(transitionGuard, { mode: world.mode, position: camera.position });
+  const forward = intent.forward;
+  const strafe = intent.strafe;
+  const speed = intent.sprint ? 8 : 4;
   const targetX = (Math.sin(camera.yaw) * forward + Math.cos(camera.yaw) * strafe) * speed;
   const targetZ = (-Math.cos(camera.yaw) * forward + Math.sin(camera.yaw) * strafe) * speed;
   const smoothing = 1 - Math.exp(-12 * delta);
@@ -706,6 +1620,9 @@ function render(time) {
   updatePatrol(delta);
   renderer.renderFrame(world, camera, time);
   updateInteractionPrompt();
+  updateZoneFeedback();
+  updateSparringRing(delta);
+  updateArcade(delta);
   updateResumeLook();
   syncTouchControls();
   coordinates.textContent = `X ${camera.position[0].toFixed(1)} · Z ${camera.position[2].toFixed(1)}`;
@@ -717,6 +1634,68 @@ function closeNewspaper(restoreFocus = true) {
   if (restoreFocus !== false && returnFocus instanceof HTMLElement) returnFocus.focus();
 }
 
+// ---- Read-only storefront window card ----
+function openStorefrontCard(sign) {
+  if (companionUI.isOpen()) companionUI.close();
+  const result = buildStorefrontCard({
+    storefrontId: sign.storefrontId,
+    name: sign.name,
+    schedule: sign.schedule ?? null,
+    nowMs: Date.now()
+  });
+  if (!result.ok) {
+    showInteractionMessage(result.errors[0]);
+    return;
+  }
+  const card = result.card;
+  document.querySelector("#storefront-title").textContent = card.title;
+  const badge = document.querySelector("#storefront-badge");
+  badge.textContent = card.badge;
+  badge.dataset.state = card.state;
+  document.querySelector("#storefront-status").textContent = card.statusLine;
+  document.querySelector("#storefront-next").textContent = card.nextChangeLine;
+  document.querySelector("#storefront-board").textContent = card.boardTitle;
+  const list = document.querySelector("#storefront-items");
+  list.replaceChildren();
+  for (const item of card.items) {
+    const row = document.createElement("li");
+    row.className = "storefront-item";
+    const label = document.createElement("span");
+    label.className = "storefront-item-label";
+    label.textContent = item.label;
+    if (item.note) {
+      const note = document.createElement("span");
+      note.className = "storefront-item-note";
+      note.textContent = item.note;
+      label.append(" ", note);
+    }
+    const price = document.createElement("span");
+    price.className = "storefront-item-price";
+    price.textContent = item.price;
+    row.append(label, price);
+    list.append(row);
+  }
+  if (!card.items.length) {
+    const empty = document.createElement("li");
+    empty.className = "storefront-empty";
+    empty.textContent = "The window is bare today; ask at the counter.";
+    list.append(empty);
+  }
+  document.querySelector("#storefront-footer").textContent = card.footer;
+  keys.clear();
+  dragging = false;
+  storefrontReturnFocus = document.activeElement;
+  storefrontPanel.hidden = false;
+  storefrontClose.focus();
+}
+
+function closeStorefrontCard(restoreFocus = true) {
+  if (storefrontPanel.hidden) return;
+  storefrontPanel.hidden = true;
+  if (restoreFocus !== false && storefrontReturnFocus instanceof HTMLElement) storefrontReturnFocus.focus();
+  storefrontReturnFocus = null;
+}
+
 const companionUI = createCompanionUI({
   shell,
   canvas,
@@ -724,6 +1703,7 @@ const companionUI = createCompanionUI({
   getWorldContext: buildCompanionWorldContext,
   onBeforeOpen() {
     if (!newspaperPanel.hidden) closeNewspaper(false);
+    if (!storefrontPanel.hidden) closeStorefrontCard(false);
     if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
     keys.clear();
     dragging = false;
@@ -732,7 +1712,10 @@ const companionUI = createCompanionUI({
 
 function openNewspaper() {
   if (companionUI.isOpen()) companionUI.close();
+  keys.clear();
+  dragging = false;
   const paper = world.newspaper;
+  recordJournalEntry("newspaper", "newspaper", paper.masthead, paper.headline);
   document.querySelector("#paper-date").textContent = paper.date;
   document.querySelector("#paper-masthead").textContent = paper.masthead;
   document.querySelector("#paper-kicker").textContent = paper.kicker;
@@ -759,6 +1742,17 @@ function openNewspaper() {
 function leaveWorld() {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
   if (companionUI.isOpen()) companionUI.close(false);
+  if (!storefrontPanel.hidden) closeStorefrontCard(false);
+  if (!arcadePanel.hidden) closeArcadePanel();
+  sparringRing = createSparringRingState();
+  if (world?.driving?.active) {
+    if (world.driving.savedColliders) world.activeScene.colliders = world.driving.savedColliders;
+    world.driving = { active: false };
+    world.walkingPose = null;
+  }
+  if (world?.inspect?.active) {
+    world.inspect = { active: false, propId: null, pitch: 0, yaw: 0, rawPitch: 0, rawYaw: 0, limits: null };
+  }
   if (world && world.activeHome) exitHome(false);
   keys.clear();
   dragging = false;
@@ -799,7 +1793,9 @@ function syncTouchControls() {
     document.pointerLockElement !== canvas &&
     !isMenuOpen() &&
     !companionUI.isOpen() &&
-    newspaperPanel.hidden
+    newspaperPanel.hidden &&
+    storefrontPanel.hidden &&
+    arcadePanel.hidden
   );
   if (shouldShow === touchControlsVisible) return;
   touchControlsVisible = shouldShow;
@@ -861,13 +1857,16 @@ for (const element of [touchStick, touchLookStick]) {
 
 canvas.addEventListener("pointerdown", event => {
   if (event.pointerType === "touch") return;
-  if (companionUI.isOpen() || isMenuOpen() || !newspaperPanel.hidden) return;
+  if (companionUI.isOpen() || isMenuOpen() || !newspaperPanel.hidden || !storefrontPanel.hidden || !arcadePanel.hidden) return;
   dragging = true;
   previousPointer = [event.clientX, event.clientY];
 });
 window.addEventListener("pointermove", event => {
   if (!dragging || document.pointerLockElement === canvas) return;
-  changeLook(event.clientX - previousPointer[0], event.clientY - previousPointer[1]);
+  const deltaX = event.clientX - previousPointer[0];
+  const deltaY = event.clientY - previousPointer[1];
+  if (world?.inspect?.active) applyInspectRotation(-deltaY * .35, -deltaX * .35);
+  else changeLook(deltaX, deltaY);
   previousPointer = [event.clientX, event.clientY];
 });
 window.addEventListener("pointerup", () => { dragging = false; });
@@ -878,7 +1877,7 @@ document.addEventListener("pointerlockchange", () => {
     hadPointerLock = true;
   } else if (hadPointerLock) {
     hadPointerLock = false;
-    if (shell.classList.contains("is-playing") && !companionUI.isOpen() && !isMenuOpen()) leaveWorld();
+    if (shell.classList.contains("is-playing") && !companionUI.isOpen() && !isMenuOpen() && !world?.inspect?.active) leaveWorld();
     else if (companionUI.isOpen() && (document.activeElement === canvas || document.activeElement === document.body)) {
       companionUI.focusRoster();
     }
@@ -890,15 +1889,30 @@ document.addEventListener("mousemove", event => {
 });
 
 window.addEventListener("keydown", event => {
+  if (!arcadePanel.hidden) {
+    handleArcadeKey(event);
+    return;
+  }
   if (event.code === "Escape") {
-    if (!newspaperPanel.hidden) closeNewspaper();
+    if (world?.inspect?.active) endPropInspect();
+    else if (!newspaperPanel.hidden) closeNewspaper();
+    else if (!storefrontPanel.hidden) closeStorefrontCard();
     else if (companionUI.isOpen()) companionUI.close();
     else if (isMenuOpen()) closeMenu({ relock: false });
-    else if (shell.classList.contains("is-playing")) leaveWorld();
+    else if (sparringRing.status === "prompt") {
+      const declined = declineSparringConsent(sparringRing);
+      if (declined.ok) {
+        sparringRing = declined.state;
+        showInteractionMessage(describeSparringRing(sparringRing));
+      }
+    } else if (sparringRing.status === "active") {
+      const forfeited = forfeitSparringRing(sparringRing);
+      if (forfeited.ok) sparringRing = forfeited.state;
+    } else if (shell.classList.contains("is-playing")) leaveWorld();
     return;
   }
   if (isTypingTarget(event.target)) return;
-  if (!newspaperPanel.hidden) return;
+  if (!newspaperPanel.hidden || !storefrontPanel.hidden) return;
   if (event.code === "KeyM") {
     if (!event.repeat) {
       event.preventDefault();
@@ -945,6 +1959,13 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("resize", () => { if (renderer.isSupported()) renderer.resizeCanvas(); });
 newspaperClose.addEventListener("click", () => closeNewspaper());
+storefrontClose.addEventListener("click", () => closeStorefrontCard());
+arcadeClose.addEventListener("click", () => closeArcadePanel());
+arcadePause.addEventListener("click", () => toggleArcadePause());
+arcadeRestart.addEventListener("click", () => restartArcade());
+for (const button of document.querySelectorAll("[data-arcade-direction]")) {
+  button.addEventListener("click", () => queueArcadeFromInput(button.dataset.arcadeDirection));
+}
 
 enterButton.addEventListener("click", async () => {
   if (isMenuOpen()) closeMenu({ restoreFocus: false, relock: false });
@@ -976,6 +1997,7 @@ async function start() {
 
   try {
     await loadWorldRegistry();
+    currentWorldPath = resolveWorldReference("mulyon");
     const response = await fetch(resolveWorldUrl("mulyon"));
     if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
     const data = await response.json();
@@ -986,6 +2008,8 @@ async function start() {
     camera.yaw = data.spawn.yaw;
     worldName.textContent = data.name;
     connectionLabel.textContent = "WORLD ONLINE";
+    recordJournalEntry("world", data.id, data.name);
+    validateLoadedPortals(data);
     requestAnimationFrame(render);
   } catch (error) {
     showError(`Unable to start the world: ${error.message}`);
