@@ -115,7 +115,7 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .interaction-message { position: absolute; z-index: 3; left: 50%; bottom: 132px; padding: 8px 12px; transform: translateX(-50%); background: #151519e8; color: #f0dfb8; font: 10px "DM Mono", Consolas, monospace; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .interaction-message.is-visible { opacity: 1; }
 .crosshair { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: #a8e7d5; opacity: 0; transition: opacity .2s; pointer-events: none; }
-.world-shell.is-playing .crosshair { opacity: .8; }
+.world-shell.is-playing.hud-visible .crosshair { opacity: .8; }
 .world-shell.is-playing .center-reticle { opacity: 0; }
 .world-shell.is-playing .welcome-card { visibility: hidden; }
 .world-shell.is-playing:not(.hud-visible) .topbar,

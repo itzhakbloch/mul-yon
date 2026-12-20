@@ -347,12 +347,15 @@ const inspectFragmentShaderSource = `
 const nightVertexShaderSource = `
   attribute vec3 a_position;
   attribute vec4 a_color;
+  attribute vec2 a_uv;
   uniform mat4 u_viewProjection;
   varying vec4 v_color;
+  varying vec2 v_uv;
   varying vec3 v_worldPosition;
   void main() {
     gl_Position = u_viewProjection * vec4(a_position, 1.0);
     v_color = a_color;
+    v_uv = a_uv;
     v_worldPosition = a_position;
   }
 `;
@@ -360,11 +363,15 @@ const nightVertexShaderSource = `
 const nightFragmentShaderSource = `
   precision mediump float;
   varying vec4 v_color;
+  varying vec2 v_uv;
   varying vec3 v_worldPosition;
   uniform vec3 u_cameraPosition;
   void main() {
+    // Radial falloff fades to zero well before the quad edge, so no box
+    // corners are ever visible on halos or ground pools.
+    float radial = 1.0 - smoothstep(0.16, 0.44, distance(v_uv, vec2(0.5)));
     float fog = smoothstep(42.0, 105.0, distance(v_worldPosition, u_cameraPosition));
-    float fade = (1.0 - fog) * v_color.a;
+    float fade = (1.0 - fog) * v_color.a * radial;
     gl_FragColor = vec4(v_color.rgb, fade);
   }
 `;
@@ -2143,11 +2150,12 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     }
     const scratch = world.nightScratch;
     let offset = 0;
+    const roundOpacity = value => Math.round(value * 1000) / 1000;
     const pushQuads = (quads, color, opacity) => {
       for (const quad of quads) {
-        for (const index of [0, 1, 2, 0, 2, 3]) {
+        for (const [index, u, v] of [[0, 0, 0], [1, 0, 1], [2, 1, 1], [0, 0, 0], [2, 1, 1], [3, 1, 0]]) {
           const point = quad[index];
-          if (offset + 7 > scratch.length) return;
+          if (offset + 9 > scratch.length) return;
           scratch[offset++] = point[0];
           scratch[offset++] = point[1];
           scratch[offset++] = point[2];
@@ -2155,6 +2163,8 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
           scratch[offset++] = color[1] / 255;
           scratch[offset++] = color[2] / 255;
           scratch[offset++] = opacity;
+          scratch[offset++] = u;
+          scratch[offset++] = v;
         }
       }
     };
@@ -2168,28 +2178,82 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         for (const element of carElements.elements) pushQuads(element.quads, element.color, element.opacity);
       }
     }
+    for (const marker of world.backdropNight ?? []) {
+      const [x, y, z] = marker.position;
+      if (marker.type === "marker-lamp") {
+        const half = .26;
+        pushQuads([
+          [[x - half, y - half, z], [x + half, y - half, z], [x + half, y + half, z], [x - half, y + half, z]],
+          [[x, y - half, z - half], [x, y - half, z + half], [x, y + half, z + half], [x, y + half, z - half]]
+        ], marker.color, roundOpacity(lighting.lights * .55));
+      } else if (marker.type === "window-speck") {
+        const [width, height] = marker.size;
+        pushQuads([[[
+          x - width / 2, y, z
+        ], [
+          x + width / 2, y, z
+        ], [
+          x + width / 2, y + height, z
+        ], [
+          x - width / 2, y + height, z
+        ]]], marker.color, roundOpacity(lighting.lights * .4));
+      } else if (marker.type === "horizon-glow") {
+        const [width, height] = marker.size;
+        pushQuads([[[
+          x - width / 2, y, z
+        ], [
+          x + width / 2, y, z
+        ], [
+          x + width / 2, y + height, z
+        ], [
+          x - width / 2, y + height, z
+        ]]], marker.color, roundOpacity(lighting.lights * .3));
+      } else if (marker.type === "water-sheen") {
+        const [width, depth] = marker.size;
+        pushQuads([[[
+          x - width / 2, y, z - depth / 2
+        ], [
+          x - width / 2, y, z + depth / 2
+        ], [
+          x + width / 2, y, z + depth / 2
+        ], [
+          x + width / 2, y, z - depth / 2
+        ]]], marker.color, roundOpacity(lighting.lights * .2));
+      }
+    }
     if (!offset) {
       world.nightVertexCount = 0;
       return;
     }
-    world.nightVertexCount = offset / 7;
+    world.nightVertexCount = offset / 9;
     gl.useProgram(world.nightProgram);
     gl.uniformMatrix4fv(world.nightViewProjection, false, viewProjection);
     gl.uniform3fv(world.nightCameraPosition, camera.position);
     gl.bindBuffer(gl.ARRAY_BUFFER, world.nightBuffer);
     gl.bufferData(gl.ARRAY_BUFFER, scratch.subarray(0, offset), gl.DYNAMIC_DRAW);
     gl.enableVertexAttribArray(world.nightPosition);
-    gl.vertexAttribPointer(world.nightPosition, 3, gl.FLOAT, false, 28, 0);
+    gl.vertexAttribPointer(world.nightPosition, 3, gl.FLOAT, false, 36, 0);
     gl.enableVertexAttribArray(world.nightColor);
-    gl.vertexAttribPointer(world.nightColor, 4, gl.FLOAT, false, 28, 12);
+    gl.vertexAttribPointer(world.nightColor, 4, gl.FLOAT, false, 36, 12);
+    gl.enableVertexAttribArray(world.nightUv);
+    gl.vertexAttribPointer(world.nightUv, 2, gl.FLOAT, false, 36, 28);
+    // Light decals never write depth; LEQUAL + polygon offset keep them stable
+    // against the road, crosswalk, and zone-paint planes they sit above.
+    gl.disable(gl.CULL_FACE);
+    gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(-1, -1);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
     gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLES, 0, world.nightVertexCount);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    gl.depthFunc(gl.LESS);
     gl.disableVertexAttribArray(world.nightPosition);
     gl.disableVertexAttribArray(world.nightColor);
+    gl.disableVertexAttribArray(world.nightUv);
   }
 
   function renderSky(world) {
@@ -2452,6 +2516,7 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         materialTexture: gl.getUniformLocation(materialProgram, "u_materialTexture"),
         nightPosition: gl.getAttribLocation(nightProgram, "a_position"),
         nightColor: gl.getAttribLocation(nightProgram, "a_color"),
+        nightUv: gl.getAttribLocation(nightProgram, "a_uv"),
         nightViewProjection: gl.getUniformLocation(nightProgram, "u_viewProjection"),
         nightCameraPosition: gl.getUniformLocation(nightProgram, "u_cameraPosition"),
         skyPosition: gl.getAttribLocation(skyProgram, "a_position"),
@@ -2728,8 +2793,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
         .filter(item => item.type === "lamp")
         .map(item => ({ position: [...item.position] }));
       world.nightBuffer = gl.createBuffer();
-      world.nightScratch = new Float32Array(4096);
+      world.nightScratch = new Float32Array(6144);
       world.nightVertexCount = 0;
+      world.backdropNight = (backdrop?.elements ?? [])
+        .filter(element => ["marker-lamp", "window-speck", "horizon-glow", "water-sheen"].includes(element.type));
       world.inspectProps = [];
       const inspectDocument = data.inspectableProps;
       if (inspectDocument) {

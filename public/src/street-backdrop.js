@@ -18,7 +18,12 @@ export const BACKDROP_ELEMENT_TYPES = Object.freeze([
   "pier-post",
   "railing",
   "water",
-  "barge"
+  "barge",
+  // Night-pass only: rendered as cool light discs/specks by world-renderer.js.
+  "marker-lamp",
+  "window-speck",
+  "horizon-glow",
+  "water-sheen"
 ]);
 // The main fragment shader fades geometry between these two distances, so
 // backdrop silhouettes must stay closer than the fade-out to remain visible.
@@ -156,15 +161,15 @@ export const BACKDROP_PRESETS = Object.freeze({
       [40, 47, 54],
       [46, 53, 58]
     ],
-    roofColor: [56, 62, 66],
+    roofColor: [64, 72, 78],
     towerColor: [60, 64, 60],
     capColor: [46, 50, 48],
     trussColor: [48, 54, 58],
     accentColor: [62, 66, 68],
-    waterColor: [22, 30, 38],
-    pierColor: [68, 64, 56],
-    railingColor: [56, 60, 60],
-    warehouseColor: [52, 56, 58]
+    waterColor: [36, 48, 60],
+    pierColor: [98, 106, 112],
+    railingColor: [112, 124, 130],
+    warehouseColor: [74, 84, 94]
   })
 });
 
@@ -531,6 +536,39 @@ function buildWaterfrontEnd(preset, layout, random, elements) {
     size: [7, 0.8, 2.2],
     color: [38, 42, 44]
   });
+
+  // Dim pier marker lamps, far-bank window specks, and a horizon lift. They are
+  // collected into the additive night pass, so the daytime waterfront is clean.
+  for (const x of [-12, -4, 4, 12]) {
+    elements.push({
+      type: "marker-lamp",
+      position: [x, 1.25, round(pierZ + 0.7)],
+      size: [0.3, 0.3, 0.3],
+      color: [140, 176, 198]
+    });
+  }
+  elements.push({
+    type: "horizon-glow",
+    position: [0, 0, round(farBankZ + 2.15)],
+    size: [52, 3.2, 0.01],
+    color: [64, 84, 104]
+  });
+  elements.push({
+    type: "water-sheen",
+    position: [0, 0.01, round(pierZ - 12)],
+    size: [30, 20, 0.01],
+    color: [66, 92, 118]
+  });
+  for (let index = 0; index < 10; index += 1) {
+    const x = -16 + (index % 5) * 8 + (index >= 5 ? 3 : 0);
+    const y = 1.1 + (index % 3) * 1.15;
+    elements.push({
+      type: "window-speck",
+      position: [x, y, round(farBankZ + 2.1)],
+      size: [0.7, 0.5, 0.01],
+      color: [128, 158, 176]
+    });
+  }
 
   // Far bank warehouses across the water.
   for (let x = -18; x <= 18; x += 9) {

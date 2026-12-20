@@ -7,10 +7,10 @@
 // No DOM, WebGL, storage, or network access.
 
 export const NIGHT_LIGHTING_VERSION = 1;
-// 5mm above the y=0.188 sidewalk overlay and 15mm above the y=0.02 asphalt,
-// matching world-renderer.js's SIDEWALK_TOP / ASPHALT_TOP constants.
+// 5mm above the y=0.188 sidewalk overlay; road glow sits above the y=0.02
+// asphalt, the 0.03 lane band, the 0.04 crosswalk, and the 0.05 zone paint.
 export const LAMP_POOL_Y = 0.193;
-export const ROAD_GLOW_Y = 0.035;
+export const ROAD_GLOW_Y = 0.052;
 export const LAMP_HEAD_HEIGHT = 5.05;
 export const LAMP_ARM_REACH = 0.9;
 export const MAX_NIGHT_LAMPS = 32;
