@@ -17,6 +17,7 @@ import {
   updateMediaPreferences
 } from "../media-preferences.js";
 import { buildStorefrontCard } from "../storefront-catalog.js";
+import { isExpansionWorld, isRenderableExpansionWorld } from "../three/portal-normalizer.js";
 
 function formatWorldDestination(worldId, realmType) {
   const tail = String(worldId)
@@ -34,9 +35,7 @@ export function getLauncherHubHref(baseHref = "http://localhost/") {
 }
 
 function isUnrenderedExpansionWorld(world) {
-  const worldId = String(world?.worldId ?? "");
-  const worldPath = String(world?.path ?? "");
-  return /:(?:ocean|deep-sea|space):/i.test(worldId) || /(?:^|\/)(?:ocean|deep-sea|space)\//i.test(worldPath);
+  return isExpansionWorld(world) && !isRenderableExpansionWorld(world);
 }
 
 function cycleValue(values, current) {
@@ -258,11 +257,20 @@ export function createUIPanels({
     shell.classList.toggle("hud-visible");
   }
 
+  function getActiveCanvas() {
+    return state.activeEngine === "three" && state.threeCanvas ? state.threeCanvas : canvas;
+  }
+
   function updateCoordinates() {
+    if (state.activeEngine === "three" && state.threeEngine) {
+      coordinates.textContent = state.threeEngine.getTelemetryText();
+      return;
+    }
     coordinates.textContent = `X ${state.camera.position[0].toFixed(1)} · Z ${state.camera.position[2].toFixed(1)}`;
   }
 
   function getMenuContext() {
+    const activeCanvas = getActiveCanvas();
     return {
       worldId: state.world?.data?.id ?? null,
       worldPath: state.currentWorldPath,
@@ -270,8 +278,8 @@ export function createUIPanels({
       isPlaying: shell.classList.contains("is-playing"),
       companionOpen: actions.isCompanionOpen(),
       menuOpen: isMenuOpen(),
-      pointerLocked: document.pointerLockElement === canvas,
-      pointerLockAvailable: !state.touchMode && Boolean(canvas.requestPointerLock)
+      pointerLocked: document.pointerLockElement === activeCanvas,
+      pointerLockAvailable: !state.touchMode && Boolean(activeCanvas.requestPointerLock)
     };
   }
 
@@ -548,7 +556,8 @@ export function createUIPanels({
     if (!storefrontPanel.hidden) closeStorefrontCard(false);
     if (!arcadePanel.hidden) actions.closeArcadePanel();
     if (actions.isCompanionOpen()) actions.closeCompanion(false);
-    shouldRelockOnClose = document.pointerLockElement === canvas;
+    const activeCanvas = getActiveCanvas();
+    shouldRelockOnClose = document.pointerLockElement === activeCanvas;
     menuReturnFocus = document.activeElement;
     renderMenu();
     menuPanel.hidden = false;
@@ -556,7 +565,7 @@ export function createUIPanels({
     moduleRegistry.notifyOverlayOpen("menu", getModuleContext());
     state.keys.clear();
     state.dragging = false;
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
+    if (document.pointerLockElement === activeCanvas) document.exitPointerLock();
     const firstItem = menuSections.querySelector("button");
     (firstItem || menuClose).focus();
     actions.updateResumeLook();
