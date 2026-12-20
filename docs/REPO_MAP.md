@@ -514,7 +514,7 @@ Total: 15 vendored files across 2 libraries.
 - `CONTRIBUTORS.md` (30 lines)
 - `OVERNIGHT_670_679_REPORT.md` (57 lines)
 - `QUEUE.md` (132 lines)
-- `README.md` (108 lines)
+- `README.md` (110 lines)
 - `THIRD_PARTY_LICENSES.md` (106 lines)
 - `docs/CLEANUP_AUDIT.md` (66 lines)
 - `docs/EXPANSIONS_DESIGN.md` (625 lines)
