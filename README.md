@@ -13,7 +13,7 @@ Mul-Yon (מול-יון, “Multi-Universe”) aims to be a fun, free-to-explore 
 - **Launcher Hub & standalone games (`public/launcher.html`):** Strict English-only (`lang="en"`, `dir="ltr"`, `translate="no"`, zero Hebrew, zero WebGL) 3D floating-slab Hub with 6 modules (`multiverse`, `shops`, `games`, `maps`, `learning-zone`, `media`) and 5 standalone 2D games: `Grid Viper`, `Neon Alley`, `Court Rally`, `Signal Bastion`, and `Harbor Tiles`, plus the sandboxed drop-in host `public/games/play.html` and validator `tools/validate-game.mjs`.
 - **Modular architecture:** Thin `public/src/app.js` orchestrator delegating across `public/src/app/*`; thin `public/src/world-renderer.js` facade over `public/src/renderer/*`; merged self-contained pillars under `public/src/pillars/` (`education`, `home-editor`, and `moderation` **frozen, bugfix-only**; `spatial-audio` active with thin audio bridge). The `events` pillar is removed/excluded per owner directive, and the unwired frozen physics lab is scheduled for removal under recovery tag `backup/pre-threejs-cleanup`.
 - **Ocean/space expansion atlas (11 worlds):** Registered in `public/worlds/{real-world,fiction}/manifest.json` alongside the 2 Brooklyn `era` worlds (13 total), backed by pure modules under `public/src/{camera,vehicles,biomes,expansion-meshes,expansion-systems}/` and `public/src/expansion-registry.js`. Stage 2A renders `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit` through the Three.js adapters; `ui-panels.js` and `world-travel.js` keep the remaining 9 worlds gated until verified (see [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md)).
-- **Verified baseline:** 88 test files (589 passing tests, including `tests/build-repo-map.test.mjs`), 0 import cycles, `glError === 0`, zero Hebrew in English-only Hub/game files.
+- **Verified baseline:** 90 test files (609 passing tests, including `tests/build-repo-map.test.mjs`), 0 import cycles, `glError === 0`, zero Hebrew in English-only Hub/game files.
 
 ## Core Philosophy & Invariants
 
@@ -84,9 +84,9 @@ Reserved for Heavy/Architect-tier sessions (see [`ARCHITECTURE.md`](./ARCHITECTU
 
 Phases `670–679` and the standalone arcade pack are integrated and verified on `master` (see [`QUEUE.md`](./QUEUE.md) and [`docs/HISTORY.md`](./docs/HISTORY.md)). Speculative schemas and pillars (`education`, `home-editor`, `moderation`) are **frozen (bugfix-only)** until live 3D visual upgrades pass human browser verification.
 
-**Stage 2A is merged:** `Three.js` + `cannon-es` are vendored locally under `public/vendor/`, and `real-world:ocean:harbor-reef-dive` + `real-world:space:solar-orbit` are active via Three.js; the remaining 9 expansion worlds stay gated until verified.
+**Stage 2B is merged:** Brooklyn (`atlantic-ave` & `greenpoint`) renders through the Three.js path (`?renderer=three`) with PBR materials, HDR/PMREM lighting, `cannon-es` physics, and provenance-tracked `CC0` assets; the WebGL 1 renderer remains the default fallback.
 
-**Recommended next engineering milestone:** execute **Stage 2B** of [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) — upgrade Brooklyn (`atlantic-ave` & `greenpoint`) with PBR materials, HDR/PMREM lighting, `CC0` glTF 2.0 props tracked in `public/assets/PROVENANCE.json`, and `cannon-es` physics, resolving the remaining `ARCHITECTURE.md` §7 seams before running the Chrome CDP visual gate.
+**Next milestone:** complete the human Chrome visual review of `?renderer=three` in Brooklyn before retiring the WebGL 1 fallback, then continue [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md).
 
 ## Key Docs
 

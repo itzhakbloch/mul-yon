@@ -1441,3 +1441,7 @@ The Rolling 10-Phase Backlog **670–679** (`overnight/670-679`) and the 3-game 
 ## 7. Stage 2A Three.js Vertical Slices Merged (2026-12-20)
 
 - **Stage 2A merge (`34e3324`, vendor/hygiene `8e87948`):** Vendored `Three.js 0.187.0` + `cannon-es 0.20.0` (`MIT`, verbatim notices in `THIRD_PARTY_LICENSES.md`), added the `public/assets/PROVENANCE.json` license ledger, `map-provider.js` `-Z` north helpers, and a compact `public/vendor/` repo-map summary; wired the lazy vendor importmap, selective travel gate (unlocks only `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit`; 9 expansion worlds stay gated), `public/src/three/` adapters, and `tests/three-stage2a.test.mjs`. Verified: 88 test files, 589/589 tests passing, `docs/REPO_MAP.md` up to date, `git diff --check` clean. Next: Stage 2B Brooklyn PBR/`CC0`/`cannon-es` upgrade.
+
+## 8. Stage 2B Brooklyn Three.js Upgrade Merged (2026-12-20)
+
+- **Stage 2B merge (`1d4087c`):** Upgraded Brooklyn (`atlantic-ave`, `greenpoint`) with a Three.js Brooklyn scene adapter (PBR materials, PMREM/HDR lighting), `cannon-es` physics, a glTF/HDRI asset loader with disposal registry, `?renderer=three` selection, and `CC0` provenance validation in `public/assets/PROVENANCE.json`; the WebGL 1 renderer stays as the default fallback until human visual review. Verified: 90 test files, 609/609 tests passing, `docs/REPO_MAP.md` up to date, `git diff --check` clean.
