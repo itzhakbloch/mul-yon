@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en" dir="ltr" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Court Rally — Mul Yon Arcade</title>
+  <meta name="description" content="Court Rally: an original deterministic paddle-and-ball harmonic bounce arena. Deflect the energy puck, clear resonant prism nodes, and protect the court.">
+  <link rel="stylesheet" href="./court-rally.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar">
+      <a class="back-link" href="../launcher.html#games" aria-label="Back to games launcher">← Games</a>
+      <div class="brand" aria-label="Court Rally">
+        <span class="brand-mark" aria-hidden="true">◎</span>
+        <span class="brand-name">COURT<span class="brand-accent">RALLY</span></span>
+      </div>
+      <div class="topbar-actions">
+        <button id="mute-toggle" class="ghost-btn" type="button" aria-pressed="true" aria-label="Unmute sound">Sound: Off</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="game-panel" aria-label="Court Rally game">
+        <div class="hud" aria-label="Game status">
+          <div class="hud-item">
+            <span class="hud-label">Score</span>
+            <strong id="hud-score" class="hud-value">0</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Lives</span>
+            <strong id="hud-lives" class="hud-value">3</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Stage</span>
+            <strong id="hud-stage" class="hud-value">1</strong>
+          </div>
+          <div class="hud-item">
+            <span class="hud-label">Mode</span>
+            <strong id="hud-mode" class="hud-value">Ready</strong>
+          </div>
+        </div>
+
+        <div class="canvas-wrap" id="canvas-wrap">
+          <canvas id="game-canvas" width="480" height="640" aria-label="Court Rally arena. Deflect the energy puck to clear prism nodes." role="img"></canvas>
+          <div id="overlay" class="overlay" aria-live="polite">
+            <p id="overlay-title" class="overlay-title">COURT RALLY</p>
+            <p id="overlay-sub" class="overlay-sub">Deflect the energy puck. Clear every resonant prism. Keep the court alive.</p>
+            <button id="play-btn" class="primary-btn" type="button">Start Rally</button>
+          </div>
+        </div>
+
+        <p id="status-line" class="status-line" aria-live="polite">Press Start Rally or Space to begin.</p>
+
+        <div class="touch-controls" id="touch-controls" aria-label="Touch controls">
+          <div class="touch-row">
+            <button class="touch-btn" type="button" data-action="left" aria-label="Move left">◀</button>
+            <button class="touch-btn touch-btn-center" type="button" data-action="launch" aria-label="Launch or pause">⏯</button>
+            <button class="touch-btn" type="button" data-action="right" aria-label="Move right">▶</button>
+          </div>
+        </div>
+
+        <div class="controls-hint">
+          <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> move</span>
+          <span><kbd>Space</kbd> launch / pause</span>
+          <span><kbd>P</kbd> pause</span>
+          <span><kbd>R</kbd> restart</span>
+        </div>
+      </section>
+
+      <aside class="side-panel" aria-label="Run info and scores">
+        <div class="card">
+          <h2 class="card-title">How to play</h2>
+          <ul class="how-list">
+            <li><span class="swatch swatch-paddle" aria-hidden="true"></span>Deflector — move to rally the puck.</li>
+            <li><span class="swatch swatch-puck" aria-hidden="true"></span>Energy puck — keep it in play.</li>
+            <li><span class="swatch swatch-prism" aria-hidden="true"></span>Prism nodes — clear them for points.</li>
+            <li><span class="swatch swatch-bumper" aria-hidden="true"></span>Shield bumpers — reactive deflectors.</li>
+          </ul>
+          <p class="card-note">Original Court Rally theme. No external assets. Deterministic fixed-step simulation.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2 class="card-title">Local scores</h2>
+            <button id="clear-scores" class="ghost-btn ghost-btn-small" type="button">Clear</button>
+          </div>
+          <form id="score-form" class="score-form">
+            <label class="score-label" for="score-tag">Tag (3 chars)</label>
+            <div class="score-row">
+              <input id="score-tag" class="score-input" name="tag" type="text" maxlength="3" autocomplete="off" spellcheck="false" placeholder="AAA" inputmode="text">
+              <button id="save-score" class="ghost-btn" type="submit">Save</button>
+            </div>
+          </form>
+          <ol id="score-list" class="score-list" aria-label="Top local scores"></ol>
+          <p id="score-empty" class="score-empty">No runs saved yet.</p>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="footer">
+      <span>Court Rally — original Mul Yon arcade prototype</span>
+      <span class="footer-sep" aria-hidden="true">·</span>
+      <span>Deterministic · Local-only scores · No PII</span>
+    </footer>
+  </div>
+  <script type="module" src="./court-rally-main.js"></script>
+</body>
+</html>

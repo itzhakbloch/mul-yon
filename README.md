@@ -29,14 +29,19 @@ The project is deliberately built in small, working increments. Its long-term vi
 - Mobile touch controls now ship in the browser shell: `public/src/mobile-controls.js` tracks one movement-joystick pointer and one look-drag pointer with the shared `semantic-input.js` deadzone math, and `public/src/app.js` shows a left joystick (drag-to-edge sprint) and right look pad only on coarse-pointer/touch devices, using `touch-action: none`, `100dvh`, and safe-area insets while leaving desktop pointer-lock, menu, and contextual-prompt flows unchanged.
 - Cultural and humor-adaptive media localization is a core roadmap pillar (phases 621–650): cue-point JSON adaptation tracks, regional cultural variant tracks, creator/studio opt-in rights and micro-licensing hooks, and an in-theater/screen variant switcher. The first pure layers are implemented: `public/src/media-rights.js` (versioned rights manifests with creator/studio consent, approved locales/adaptation kinds, revocation state, and default-deny evaluation), `public/src/media-tracks.js` (versioned cue-point tracks with timing/order/tag/size validation, optional per-cue adaptation policies, and safe parsing/serialization), `public/src/media-adaptation-policy.js` (adaptable cultural references with required rationales separated from protected story facts and names), `public/src/media-locale.js` (rights-first locale/region resolution with `"Not adapted for your region"` original fallback and manifest/media-id verification), `public/src/media-timeline.js` (deterministic cue-timeline player state with play/pause/seek, playback rate, and cue-boundary track switching), and original creator-opt-in demo fixtures under `public/media/` (manifest plus original en-US, Hebrew/Israel Hanukkah-adapted he-IL, and Mexican Spanish es-MX tracks, plus the original-in-world theater clip (`en-US`) with regional (`he-IL`), plus `public/src/media-captions.js` (pure RTL/BiDi-safe subtitle/caption rendering with reading-speed limits, speaker labels, transcript export, and original-text fallback when a regional cue or font is unavailable), and `public/src/media-speech.js` (opt-in local speech preview for dubbing cues: explicit consent only, per-cue known voice metadata via an allowlist with no voice cloning, and graceful subtitle fallback), and `public/src/media-session.js` (pure playback/caption/speech session orchestrator that wires the theater fixture into one deterministic state). Subtitle/caption rendering UI, theater screen integration, and server-side licensing services are not implemented yet.
 - **Entry points:**
-  - `public/launcher.html` — English-only 3D floating-slab Launcher Hub (`lang="en"`, `dir="ltr"`, `translate="no"`, zero language toggle) with 6 modules: **Multiverse 3D** (`./index.html`), **Shops** (empty state with merchant onboarding placeholder), **Games** (lists standalone `Grid Viper` and `Neon Alley`), **Maps** (present-day real-world empty state), **Learning Zone** (empty state), and **Media** (empty state).
+  - `public/launcher.html` — English-only 3D floating-slab Launcher Hub (`lang="en"`, `dir="ltr"`, `translate="no"`, zero language toggle) with 6 modules: **Multiverse 3D** (`./index.html`), **Shops** (empty state with merchant onboarding placeholder), **Games** (lists 5 standalone games: `Grid Viper`, `Neon Alley`, `Court Rally`, `Signal Bastion`, and `Harbor Tiles`), **Maps** (present-day real-world empty state), **Learning Zone** (empty state), and **Media** (empty state).
   - `public/games/grid-viper.html` — standalone direct-play 2D `Grid Viper` (zero WebGL, wraps `public/src/arcade-session.js` / `public/src/arcade-cabinets.js`).
   - `public/games/neon-alley.html` — standalone direct-play 2D `Neon Alley` (zero WebGL, wraps `public/src/arcade-maze.js` / `public/src/arcade-maze-session.js`).
+  - `public/games/court-rally.html` — standalone direct-play 2D `Court Rally` (zero WebGL, muted by default, wraps `public/src/arcade-rally.js` / `public/src/arcade-rally-session.js`).
+  - `public/games/signal-bastion.html` — standalone direct-play 2D `Signal Bastion` (zero WebGL, muted by default, wraps `public/src/arcade-bastion.js` / `public/src/arcade-bastion-session.js`).
+  - `public/games/harbor-tiles.html` — standalone direct-play 2D `Harbor Tiles` (zero WebGL, muted by default, wraps `public/src/arcade-blocks.js` / `public/src/arcade-blocks-session.js`).
+  - `public/games/play.html` — sandboxed drop-in game loader host (`<iframe sandbox="allow-scripts">`, no `allow-same-origin`, normalizes catalog targets to `./<name>.html`).
+  - `tools/validate-game.mjs` — zero-dependency CLI validator for standalone drop-in games (see [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md)).
   - `public/index.html` — 3D Multiverse shell (vanilla ES modules, HTML, CSS, custom WebGL 1 renderer).
-- **Split renderer & app orchestration:** `public/src/world-renderer.js` delegates across 7 modules under `public/src/renderer/`; `public/src/app.js` delegates across 5 controllers under `public/src/app/` (`arcade-panel.js`, `input-controller.js`, `interaction-controller.js`, `ui-panels.js`, `world-travel.js`).
+- **Split renderer & app orchestration:** `public/src/world-renderer.js` delegates across 7 modules under `public/src/renderer/`; `public/src/app.js` delegates across controllers under `public/src/app/` (`arcade-panel.js`, `audio-bridge.js`, `avatar-panel.js`, `education-panel.js`, `home-editor-panel.js`, `input-controller.js`, `interaction-anchors.js`, `interaction-controller.js`, `moderation-panel.js`, `theater-panel.js`, `ui-panels.js`, `world-travel.js`).
 - **Opt-in physics adapter & spatial-audio pillar:** `public/src/core/physics-adapter.js` wraps the frozen zero-dependency kernel in `public/src/experimental/physics/`. The `spatial-audio` pillar lives under `public/src/pillars/spatial-audio/` (`init`/`update`/`dispose`, merged from `feat/hub-and-pillars`). The `events` pillar was removed/excluded per owner directive; `education`, `moderation`, and `home-editor` pillars remain intact.
 - **Ocean/space expansion atlas (11 worlds):** `public/worlds/real-world/manifest.json` (6 worlds) and `public/worlds/fiction/manifest.json` (5 worlds) register alongside the 2 Brooklyn `era` worlds (13 total), paired with `public/src/expansion-registry.js` and the pure modules under `public/src/{camera,vehicles,biomes,expansion-meshes,expansion-systems}/`. WebGL rendering for ocean/space worlds is pending; `#menu-panel` and `public/src/app/world-travel.js` gate ocean/deep-sea/space entries until those rendering passes land.
-- **Verified tests:** 80 test files, 553/553 tests passing (`node --test tests/*.test.mjs`).
+- **Verified tests:** 97 test files, 652/652 tests passing (`node --test tests/*.test.mjs`).
 - Desktop browser play is the only implemented target. Installable/PWA delivery, WebXR/VR, Android, iOS, multiplayer, user accounts, and production-grade photorealistic assets are roadmap goals, not existing capabilities.
 - Read [`STATUS.json`](./STATUS.json) for the authoritative state, completed work, design decisions, resolved issues, and immediate next task.
 
@@ -179,7 +184,7 @@ This is an architectural direction, not a claim that the prototype currently sha
 
 ### Runtime flow
 
-1. `server.js` serves `public/launcher.html` (English-only 3D Launcher Hub), `public/games/grid-viper.html`, `public/games/neon-alley.html`, `public/index.html`, styles, client modules, and JSON world files; it also exposes `/health` and the local MCP endpoint.
+1. `server.js` serves `public/launcher.html` (English-only 3D Launcher Hub), `public/games/{grid-viper,neon-alley,court-rally,signal-bastion,harbor-tiles,play}.html`, `public/index.html`, styles, client modules, and JSON world files; it also exposes `/health` and the local MCP endpoint. Static MIME mapping lives in `server-content-types.js`.
 2. `public/src/app.js` orchestrates startup, movement, collisions, portals/interiors, and the animation loop via `public/src/app/{arcade-panel,input-controller,interaction-controller,ui-panels,world-travel}.js`, wiring `public/src/world-renderer.js` (facade over `public/src/renderer/*.js`), `public/src/patrol.js` (pure patrol/bench/schedule simulation), and `public/src/companion-ui.js` (companion panel DOM, storage sync, accessibility, and proposals UI). `public/src/app/ui-panels.js` and `public/src/app/world-travel.js` gate unrendered `ocean`/`deep-sea`/`space` worlds until WebGL rendering passes are wired.
 3. World definitions describe the spawn, movement bounds, street, buildings, walk-in interiors, people, vehicles, furniture, lighting cycle, and portals. Interior definitions can customize doorway width, floor pattern, partitions, wall art, and furnishings.
 4. The client owns movement, collision checks, scene transitions, labels, and rendering. Per-vertex animation metadata and a time uniform drive subtle NPC, foliage, and dog motion in the world shader without rebuilding static meshes. Storefront labels are filtered by distance and view, then prioritized by proximity to avoid screen overlap. Future clients should own local presentation and nearby simulation; central services must validate shared economy and ownership changes. Exterior labels and unrelated interaction hints are hidden while inside. World content belongs in data wherever practical; reusable rendering and interaction behavior belongs in JavaScript modules.
@@ -201,28 +206,29 @@ This is an architectural direction, not a claim that the prototype currently sha
 ├── STATUS.json                   # Machine-readable project state and next task
 ├── THIRD_PARTY_LICENSES.md        # Third-party license register
 ├── server.js                     # Node.js static HTTP and MCP-compatible server
+├── server-content-types.js       # Static MIME type map helper
+├── tools/
+│   └── validate-game.mjs         # Zero-dependency CLI validator for standalone drop-in games
 ├── .github/
 │   ├── PULL_REQUEST_TEMPLATE.md
 │   └── workflows/
 │       └── main.yml
 ├── docs/
 │   ├── EXPANSIONS_DESIGN.md      # Ocean/space expansion design and integration status
-│   ├── HUB_AND_PILLARS_DESIGN.md # English-only Launcher Hub, standalone games, and pillars
+│   ├── HUB_AND_PILLARS_DESIGN.md # English-only Launcher Hub, 5 standalone games, and pillars
+│   ├── STANDALONE_GAMES_GUIDE.md # Authoring guide for drop-in standalone games
 │   ├── WORLD_AUTHORING.md        # Declarative world authoring guide
 │   └── physics-lab/              # Frozen physics kernel notes and verification logs
-├── tests/                        # 80 Node test files (553 passing tests)
+├── tests/                        # 97 Node test files (652 passing tests)
 │   ├── account-store.test.mjs
 │   ├── alley-dressing.test.mjs
-│   ├── arcade-cabinets.test.mjs
-│   ├── arcade-maze-session.test.mjs
-│   ├── arcade-maze.test.mjs
-│   ├── arcade-session.test.mjs
-│   ├── arcade-snake.test.mjs
+│   ├── app-*.test.mjs            # 8 browser-panel, audio-bridge, menu link & hygiene tests
+│   ├── arcade-*.test.mjs         # 12 arcade engines, sessions, cabinets, maze & hygiene tests
 │   ├── avatar-builder.test.mjs
 │   ├── car-controller.test.mjs
 │   ├── companion.test.mjs
 │   ├── door-transitions.test.mjs
-│   ├── expansions-*.test.mjs     # 17 expansion simulation, mesh, world & integration tests
+│   ├── expansions-*.test.mjs     # 18 expansion simulation, mesh, world & integration tests
 │   ├── field-journal.test.mjs
 │   ├── hub-*.test.mjs            # 6 Hub registry, router, English-only & static tests
 │   ├── iris-verifier.test.mjs
@@ -252,6 +258,8 @@ This is an architectural direction, not a claim that the prototype currently sha
 │   ├── storefront.test.mjs
 │   ├── street-backdrop.test.mjs
 │   ├── ui-menu.test.mjs
+│   ├── validate-game.test.mjs
+│   ├── server-content-types.test.mjs
 │   ├── world-interactions.test.mjs
 │   ├── world-placement.test.mjs
 │   ├── world-registry.test.mjs
@@ -268,7 +276,19 @@ This is an architectural direction, not a claim that the prototype currently sha
     │   ├── grid-viper.html       # Standalone direct-play 2D Grid Viper (zero WebGL)
     │   ├── neon-alley.html       # Standalone direct-play 2D Neon Alley (zero WebGL)
     │   ├── neon-alley.css        # Standalone Neon Alley styles
-    │   └── neon-alley-main.js    # Standalone Neon Alley 2D canvas loop and input
+    │   ├── neon-alley-main.js    # Standalone Neon Alley 2D canvas loop and input
+    │   ├── court-rally.html      # Standalone direct-play 2D Court Rally (zero WebGL, muted default)
+    │   ├── court-rally.css       # Standalone Court Rally styles
+    │   ├── court-rally-main.js   # Standalone Court Rally 2D canvas loop and input
+    │   ├── signal-bastion.html   # Standalone direct-play 2D Signal Bastion (zero WebGL, muted default)
+    │   ├── signal-bastion.css    # Standalone Signal Bastion styles
+    │   ├── signal-bastion-main.js # Standalone Signal Bastion 2D canvas loop and input
+    │   ├── harbor-tiles.html     # Standalone direct-play 2D Harbor Tiles (zero WebGL, muted default)
+    │   ├── harbor-tiles.css      # Standalone Harbor Tiles styles
+    │   ├── harbor-tiles-main.js  # Standalone Harbor Tiles 2D canvas loop and input
+    │   ├── play.html             # Sandboxed drop-in game loader (allow-scripts only)
+    │   ├── play.css              # Sandboxed loader styles
+    │   └── play-host.js          # Sandboxed loader allowlist, normalization & message validation
     ├── companions/
     │   └── personas.json         # Versioned original companion persona catalog
     ├── media/
@@ -283,7 +303,7 @@ This is an architectural direction, not a claim that the prototype currently sha
     │       └── theater-regional-he-il.json    # Hebrew/Israel regional adaptation track for the theater clip
     ├── src/
     │   ├── app.js                # Lean orchestrator delegating to public/src/app/*
-    │   ├── app/                  # 5 controllers (arcade-panel, input, interaction, ui-panels, world-travel)
+    │   ├── app/                  # Browser controllers, pillar panel adapters & interaction-anchors.js
     │   ├── world-renderer.js     # WebGL 1 facade delegating to public/src/renderer/*
     │   ├── renderer/             # 7 WebGL shader, geometry, interior, actor, lighting & scene modules
     │   ├── hub/                  # 8 pure Hub modules (registry, router, English-only i18n, games/shops/maps/media, commerce)
@@ -331,6 +351,12 @@ This is an architectural direction, not a claim that the prototype currently sha
     │   ├── arcade-session.js     # Grid Viper cabinet session loop
     │   ├── arcade-maze.js        # Deterministic Neon Alley maze-chase state machine
     │   ├── arcade-maze-session.js # Fixed-timestep Neon Alley session and leaderboard
+    │   ├── arcade-rally.js       # Deterministic Court Rally paddle-and-prism arena engine
+    │   ├── arcade-rally-session.js # Fixed-timestep Court Rally session and leaderboard
+    │   ├── arcade-bastion.js     # Deterministic Signal Bastion defense engine
+    │   ├── arcade-bastion-session.js # Fixed-timestep Signal Bastion session and leaderboard
+    │   ├── arcade-blocks.js      # Deterministic Harbor Tiles signal-route puzzle engine
+    │   ├── arcade-blocks-session.js # Fixed-timestep Harbor Tiles session and leaderboard
     │   ├── prop-inspector.js     # Inspectable prop/shelf metadata and rotation limits
     │   ├── inspect-rotation.js   # Continuous un-snapped pitch/yaw accumulator
     │   ├── semantic-input.js     # Keyboard/touch/gamepad/XR bindings and deadzone resolution
@@ -1222,22 +1248,20 @@ Recorded now so they are not lost; start them only after Wave 1 or an explicit r
 
 ## Immediate next task
 
-The Rolling 10-Phase Backlog **660–669** (plus visual polish `7c8d0a9` and QA audit [`AUDIT_660_669.md`](./AUDIT_660_669.md)) is **merged into `master`**. **Phase 670 has not been started.** The next Heavy/Architect session should replenish the Rolling 10-Phase Backlog with phases `670–679` in root [`QUEUE.md`](./QUEUE.md) / this section / `STATUS.json` (per `AGENTS.md` §5). Isolated pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
+The Rolling 10-Phase Backlog **670–679** (`overnight/670-679`) and the 3-game standalone arcade pack (`feat/standalone-arcade-pack`: `Court Rally`, `Signal Bastion`, `Harbor Tiles`, `play.html` sandboxed loader, `tools/validate-game.mjs`, and [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md)) are **integrated and verified** via Headless Chrome CDP (`1280x720` + `390x844`; **97 test files, 652/652 passing**, 0 import cycles, 0 Hebrew hits in English-only Hub/game files, `glError === 0`). See [`OVERNIGHT_670_679_REPORT.md`](./OVERNIGHT_670_679_REPORT.md) and [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md) (governance hold remains until owner screenshot review). WebGL rendering for ocean/space worlds remains a separate dedicated pass.
 
-### Rolling 10-Phase Backlog (Phases 660–669)
+### Rolling 10-Phase Backlog (Phases 670–679)
 
-Previous backlog **650–659** is `DONE` on `overnight/652-659` (`2349bd7`). Detailed target files, acceptance criteria, and verification commands for **660–669** live in [`QUEUE.md`](./QUEUE.md). Keep `prop-inspector.js` `clampInspectRotation` untouched. Isolated pillar modules are tracked separately in [`public/src/pillars/QUEUE.md`](./public/src/pillars/QUEUE.md).
-
-1. **Phase 660 (DONE · Visual) — Street-End Skyline & Horizon Backdrop:** `public/src/street-backdrop.js` + `public/src/world-renderer.js` + `atlantic-ave.json` / `greenpoint.json` + `tests/street-backdrop.test.mjs`.
-2. **Phase 661 (DONE · Logical) — Local-Only Field Journal & Visited Landmarks Ledger:** `public/src/field-journal.js` + `public/src/app.js` + `tests/field-journal.test.mjs`.
-3. **Phase 662 (DONE · Visual) — Building-Gap Alley Dressing:** `public/src/alley-dressing.js` + `public/src/world-renderer.js` + `tests/alley-dressing.test.mjs` + `tests/world-placement.test.mjs`.
-4. **Phase 663 (DONE · Logical) — Consent-Based Friendly Sparring Ring State Machine:** `public/src/sparring-ring.js` + `public/src/app.js` + `tests/sparring-ring.test.mjs`.
-5. **Phase 664 (DONE · Visual) — Dusk & Night Lighting Pass:** `public/src/night-lighting.js` + `public/src/world-renderer.js` + `tests/night-lighting.test.mjs`.
-6. **Phase 665 (DONE · Logical) — Interactive Storefront Catalog & Menu Browser:** `public/src/storefront-catalog.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `tests/storefront-catalog.test.mjs`.
-7. **Phase 666 (DONE · Visual) — In-World Zone & Portal Boundary Visuals:** `public/src/zone-visuals.js` + `public/src/world-renderer.js` + `tests/zone-visuals.test.mjs` + `tests/world-placement.test.mjs`.
-8. **Phase 667 (DONE · Logical) — Ambient NPC Schedule & Period Greeting Module:** `public/src/npc-greetings.js` + `public/src/app.js` + `tests/npc-greetings.test.mjs`.
-9. **Phase 668 (DONE · Visual) — Street Micro-Life & World Personality:** `public/src/world-renderer.js` + `atlantic-ave.json` / `greenpoint.json` + `tests/world-placement.test.mjs`.
-10. **Phase 669 (DONE · Logical) — Playable Arcade Cabinet Loop (`arcade-snake.js` + `arcade-cabinets.js`):** `public/src/arcade-session.js` + `public/src/world-renderer.js` + `public/src/app.js` + `public/index.html` + `public/styles.css` + `atlantic-ave.json` + `tests/arcade-session.test.mjs`.
+1. **Phase 670 (DONE · `96d49d0`) — Queue replenishment, server MIME hygiene, and Launcher Hub menu link:** `server-content-types.js` + `public/src/app/ui-panels.js`.
+2. **Phase 671 (DONE · `3432e82`) — Complete storefront hours & window cards across Brooklyn/Greenpoint:** `atlantic-ave.json` + `greenpoint.json` + `storefront-catalog.js`.
+3. **Phase 672 (DONE · `3cf2b10`) — Live theater screening room panel:** `public/src/app/theater-panel.js` + `media-session.js` + `media-preferences.js`.
+4. **Phase 673 (DONE · `324b043`) — Spatial-audio WebAudio bridge, muted by default:** `public/src/app/audio-bridge.js` + `pillars/spatial-audio/`.
+5. **Phase 674 (DONE · `c5ff288`) — Expressive avatar studio panel:** `public/src/app/avatar-panel.js` + `avatar-builder.js` + `spatial-descriptions.js`.
+6. **Phase 675 (DONE · `1a434bb`) — Home-editor blueprint room editor panel:** `public/src/app/home-editor-panel.js` + `pillars/home-editor/`.
+7. **Phase 676 (DONE · `43321d7`) — Education living campus study panel:** `public/src/app/education-panel.js` + `pillars/education/`.
+8. **Phase 677 (DONE · `15a3d73`) — Moderation transparency & appeals panel:** `public/src/app/moderation-panel.js` + `pillars/moderation/`.
+9. **Phase 678 (DONE · `4ca6bad`) — Interaction anchors + accessibility/mobile hygiene audit:** `public/src/app/interaction-anchors.js`.
+10. **Phase 679 (DONE · final docs commit) — Documentation sync, governance note, and overnight report:** `OVERNIGHT_670_679_REPORT.md`.
 
 
 ## License

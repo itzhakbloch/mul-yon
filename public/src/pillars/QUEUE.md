@@ -7,6 +7,8 @@ Standalone long-term pillars tracked as issues. Each pillar ships as a self-cont
 > **Queue separation:** This file tracks **isolated pillar modules only** (`public/src/pillars/<domain>/`). Main-app sequential phases (`660–669` merged to `master`; next `670–679` NOT started) are tracked separately in root [`QUEUE.md`](../../../QUEUE.md).
 >
 > **Governance hold:** No new speculative pillar should start until live browser wiring validates existing pillars (`moderation`, `education`, and `home-editor`).
+>
+> **Governance update (overnight integration, Phases 670–679 + standalone arcade pack):** all four merged pillars (`spatial-audio`, `education`, `moderation`, `home-editor`) now have thin browser-shell adapters under `public/src/app/` with accessible menu entries and dialogs. No pillar internals were modified. Live Headless Chrome CDP smoke (`1280x720` + `390x844`) passed across the Launcher Hub (all 5 standalone games), `play.html` sandboxed loader, `index.html`, and all 6 dialogs (`glError === 0`, 0 page errors). The **Governance hold** stays in place until the owner reviews the screenshots; see `OVERNIGHT_670_679_REPORT.md` at the repo root.
 
 Status key: `OPEN` · `IN PROGRESS` · `MERGED` · `REMOVED`
 

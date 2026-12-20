@@ -119,7 +119,62 @@ export const STOREFRONT_CATALOGS = Object.freeze({
     ["45 single", "$1.79", ""],
     ["Blank cassette", "$2.25", ""],
     ["Poster", "$1.50", "While they last"]
-  ])
+  ]),
+  "empire-barber": catalog("empire-barber", "Empire Barber Shop", "PRICE LIST", [
+    ["Haircut", "$3.50", ""],
+    ["Shave", "$2.00", "Hot towel"],
+    ["Trim", "$1.50", ""],
+    ["Shampoo", "$1.00", ""],
+    ["Kids' cut", "$2.50", "Under 12"],
+    ["Tonic", "$0.75", "Bottle"]
+  ], "Walk-ins welcome · cash only"),
+  "bright-day-laundry": catalog("bright-day-laundry", "Bright Day Laundromat", "WASH & DRY", [
+    ["Wash, 1 load", "$0.50", "Quarters"],
+    ["Dry, 15 min", "$0.25", ""],
+    ["Soap box", "$0.35", ""],
+    ["Bleach cup", "$0.10", ""],
+    ["Fold service", "$1.00", "Per basket"],
+    ["Drop-off, lb", "$0.45", "Ready tomorrow"]
+  ], "Machines take quarters · attendant on duty"),
+  "greenpoint-bakery": catalog("greenpoint-bakery", "Kowalski Bakery", "OVEN FRESH TODAY", [
+    ["Rye loaf", "$0.55", ""],
+    ["Hard rolls, 6", "$0.45", ""],
+    ["Babka slice", "$0.40", ""],
+    ["Paczki", "$0.25", "While they last"],
+    ["Black bread", "$0.60", ""],
+    ["Coffee cake", "$0.85", "Warm"]
+  ], "Baked before dawn · cash only"),
+  "greenpoint-diner": catalog("greenpoint-diner", "Harbor Lunch Counter", "AT THE COUNTER", [
+    ["Coffee", "$0.35", "Refills free"],
+    ["Ham & eggs", "$1.95", ""],
+    ["Tuna melt", "$1.60", ""],
+    ["Soup", "$0.85", "Ask the counter"],
+    ["Rice pudding", "$0.50", ""],
+    ["Egg cream", "$0.55", "Fox's u-bet"]
+  ], "Short-order grill open late"),
+  "greenpoint-hardware": catalog("greenpoint-hardware", "Northside Hardware", "COUNTER & SHELF", [
+    ["Nails, 1/4 lb", "$0.35", ""],
+    ["Paint brush", "$1.25", ""],
+    ["Hinge pair", "$0.89", ""],
+    ["Light bulb", "$0.45", ""],
+    ["Key copy", "$0.75", ""],
+    ["Duct tape", "$1.10", ""]
+  ], "Ask Sal for the back stock"),
+  "greenpoint-florist": catalog("greenpoint-florist", "June's Flower Shop", "TODAY'S BLOOMS", [
+    ["Rose, stem", "$0.75", ""],
+    ["Carnations, 6", "$1.50", ""],
+    ["Potted fern", "$2.25", ""],
+    ["Wrapped bouquet", "$3.50", ""],
+    ["Baby's breath", "$0.50", ""]
+  ], "Cut fresh this morning"),
+  "greenpoint-pharmacy": catalog("greenpoint-pharmacy", "McGuire Pharmacy", "COUNTER SERVICES", [
+    ["Aspirin, 50 ct", "$1.29", ""],
+    ["Bandages", "$0.69", ""],
+    ["Cough syrup", "$1.79", ""],
+    ["Toothpaste", "$1.09", ""],
+    ["Vitamin C", "$1.49", ""],
+    ["Film, 24 exp", "$3.25", "Developing in back"]
+  ], "Prescriptions filled in back")
 });
 
 /** Validate one window-card catalog document (empty array when valid). */
