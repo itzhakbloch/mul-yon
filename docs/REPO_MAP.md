@@ -251,13 +251,13 @@ Summary: 179 source/tool scripts, 98 test files, 47 web/data assets, 28 markdown
 
 - `public/src/hub-ui/grid-viper-host.js` (542 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
-- `public/src/hub-ui/main.js` (470 lines)
+- `public/src/hub-ui/main.js` (490 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
 - `public/src/hub-ui/starfield-3d.js` (197 lines) — Dual-layer crisp pinpoint starfield renderer (no blurry blobs, no external assets)
   - exports: mountDualStarfield | usedBy: 2
 - `public/src/hub-ui/storage-safe.js` (60 lines)
   - exports: getBrowserStorage, loadJson, safeGetItem, safeRemoveItem, safeSetItem, saveJson | usedBy: 2
-- `public/src/hub-ui/tilt-3d.js` (158 lines) — Damped pointer-driven 3D camera parallax controller for the Launcher Hub stage
+- `public/src/hub-ui/tilt-3d.js` (297 lines) — Damped pointer-driven 3D camera parallax & per-card tilt controller
   - exports: mountCameraTilt | usedBy: 1
 
 ### `public/src/pillars/education`
@@ -444,7 +444,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/signal-bastion.css` (88 lines)
 - `public/games/signal-bastion.html` (97 lines)
 - `public/index.html` (614 lines)
-- `public/launcher.css` (1224 lines)
+- `public/launcher.css` (1412 lines)
 - `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
 - `public/media/rights/theater-corner-rights.json` (25 lines)
@@ -537,7 +537,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/hub-media.test.mjs` (43 lines)
 - `tests/hub-pillars-integration.test.mjs` (104 lines)
 - `tests/hub-shops.test.mjs` (138 lines)
-- `tests/hub-ui-static.test.mjs` (227 lines)
+- `tests/hub-ui-static.test.mjs` (294 lines)
 - `tests/iris-verifier.test.mjs` (200 lines)
 - `tests/map-provider.test.mjs` (291 lines)
 - `tests/media-localization.test.mjs` (1323 lines)

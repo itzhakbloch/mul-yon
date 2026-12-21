@@ -205,16 +205,20 @@ svg {
   justify-content: center;
   min-height: 36px;
   padding: 7px 13px;
-  border: 1px solid rgba(244, 189, 134, 0.28);
+  border: 1px solid rgba(244, 189, 134, 0.34);
+  border-bottom: 3px solid #531e19;
   border-radius: 4px;
-  background: rgba(35, 20, 22, 0.92);
+  background: rgba(35, 20, 22, 0.94);
   color: var(--ink);
   font: 500 10px var(--font-mono);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   text-decoration: none;
+  pointer-events: auto;
+  -webkit-user-drag: none;
+  user-select: none;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.44);
-  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
 
 .slab-btn:hover {
@@ -225,9 +229,11 @@ svg {
 
 .slab-btn-primary {
   border-color: var(--sunset-orange);
+  border-bottom: 3px solid #7d2e1f;
   background: linear-gradient(180deg, var(--sunset-amber) 0%, var(--sunset-orange) 100%);
   color: var(--sunset-ink);
   font-weight: 700;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 240, 220, 0.55);
 }
 
 .slab-btn-primary:hover {
@@ -271,17 +277,19 @@ svg {
 }
 
 .hub-rig {
+  --stage-tilt-scale: 1;
   width: 100%;
-  transform-style: flat;
-  transform: none;
-  will-change: auto;
+  transform-style: preserve-3d;
+  transform: translate3d(var(--cam-px, 0px), var(--cam-py, 0px), 0)
+    rotateX(calc(var(--cam-rx, 4.2deg) * var(--stage-tilt-scale, 1)))
+    rotateY(calc(var(--cam-ry, -3.4deg) * var(--stage-tilt-scale, 1)));
+  pointer-events: none;
+  will-change: transform;
 }
 
-/* Subviews stay completely flat so every game card link has a 1:1 native 2D hit box. */
+/* Subviews stay gently tilted in true 3D while keeping copy sharp and clickable. */
 body:not([data-view="hub"]) .hub-rig {
-  transform: none;
-  transform-style: flat;
-  will-change: auto;
+  --stage-tilt-scale: 0.58;
 }
 
 /* ---- 6-Module Extruded Opaque 3D Slab Grid ---- */
@@ -290,13 +298,15 @@ body:not([data-view="hub"]) .hub-rig {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 36px 34px;
   width: 100%;
-  transform-style: flat;
+  transform-style: preserve-3d;
+  pointer-events: none;
 }
 
 .slab-3d {
   position: relative;
   display: block;
   width: 100%;
+  height: 100%;
   min-height: 196px;
   padding: 0;
   border: 0;
@@ -305,60 +315,67 @@ body:not([data-view="hub"]) .hub-rig {
   text-align: start;
   text-decoration: none;
   transform-style: preserve-3d;
-  --slab-z: 0px;
+  --slab-z: 18px;
   --slab-depth: 22px;
+  --card-lift: 0px;
+  --card-rx: 0deg;
+  --card-ry: 0deg;
   --slab-accent: var(--sunset-orange);
   --slab-accent-edge: rgba(236, 138, 82, 0.42);
-  transform: translateZ(0);
+  transform: translateZ(calc(var(--slab-z, 18px) + var(--card-lift, 0px)))
+    rotateX(var(--card-rx, 0deg))
+    rotateY(var(--card-ry, 0deg));
+  pointer-events: none;
+  will-change: transform;
+}
+
+.slab-3d:not(.is-disabled) {
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .slab-3d[data-module-id="multiverse"] {
-  --slab-depth: 24px;
+  --slab-z: 24px;
+  --slab-depth: 26px;
   --slab-accent: var(--sunset-coral);
-  --slab-accent-edge: rgba(217, 93, 71, 0.56);
+  --slab-accent-edge: rgba(217, 93, 71, 0.58);
 }
 
 .slab-3d[data-module-id="shops"] {
-  --slab-depth: 20px;
+  --slab-depth: 16px;
   --slab-accent: var(--sunset-amber);
   --slab-accent-edge: rgba(244, 189, 134, 0.34);
 }
 
 .slab-3d[data-module-id="games"] {
-  --slab-depth: 24px;
+  --slab-z: 24px;
+  --slab-depth: 26px;
   --slab-accent: var(--sunset-orange);
-  --slab-accent-edge: rgba(236, 138, 82, 0.56);
+  --slab-accent-edge: rgba(236, 138, 82, 0.58);
 }
 
 .slab-3d[data-module-id="maps"] {
-  --slab-depth: 22px;
+  --slab-depth: 16px;
   --slab-accent: var(--ink-eyebrow);
   --slab-accent-edge: rgba(212, 157, 134, 0.38);
 }
 
 .slab-3d[data-module-id="learning-zone"] {
-  --slab-depth: 20px;
+  --slab-depth: 16px;
   --slab-accent: var(--gold-soft);
   --slab-accent-edge: rgba(246, 204, 160, 0.32);
 }
 
 .slab-3d[data-module-id="media"] {
-  --slab-depth: 22px;
+  --slab-depth: 16px;
   --slab-accent: var(--sunset-coral);
   --slab-accent-edge: rgba(217, 93, 71, 0.38);
 }
 
-.slab-3d:hover,
-.slab-3d:focus-visible {
-  transform: translateZ(0);
-}
-
-.slab-3d:active {
-  transform: translateZ(0);
-}
-
-/* Front opaque architectural face. This is the flat click surface: it never
- * translates on hover/press and never uses backface culling. */
+/* Front opaque architectural face. Hover tilt is driven by tilt-3d.js and frozen
+ * on pointerdown so press and release always share the exact same projected box. */
 .slab-face-front {
   position: relative;
   z-index: 2;
@@ -367,6 +384,7 @@ body:not([data-view="hub"]) .hub-rig {
   justify-content: space-between;
   gap: 18px;
   width: 100%;
+  height: 100%;
   min-height: 196px;
   padding: 24px 24px 22px;
   border: 1px solid var(--slab-accent-edge);
@@ -379,17 +397,32 @@ body:not([data-view="hub"]) .hub-rig {
     linear-gradient(155deg, rgba(244, 189, 134, 0.08) 0%, rgba(255, 255, 255, 0) 38%),
     linear-gradient(180deg, var(--slab-face-top) 0%, var(--slab-face-mid) 52%, var(--slab-face-bot) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 224, 196, 0.22),
-    inset 1px 0 0 rgba(255, 224, 196, 0.08),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.62),
-    3px 4px 0 0 #5b251e,
-    6px 8px 0 0 #311312,
-    10px 16px 26px rgba(0, 0, 0, 0.72);
-  transform: none;
+    inset 0 1px 0 rgba(255, 224, 196, 0.24),
+    inset 1px 0 0 rgba(255, 224, 196, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.62);
+  transform: translateZ(1px);
   pointer-events: auto;
+  -webkit-user-drag: none;
+  user-select: none;
   text-decoration: none;
   color: inherit;
+  overflow: hidden;
   transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
+}
+
+.slab-face-front::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 50%), rgba(244, 189, 134, 0.16), transparent 62%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.slab-3d.is-tilting .slab-face-front::after {
+  opacity: 1;
 }
 
 .slab-face-link {
@@ -398,17 +431,17 @@ body:not([data-view="hub"]) .hub-rig {
   user-select: none;
 }
 
-.slab-3d:hover .slab-face-front,
-.slab-3d:focus-within .slab-face-front,
+.slab-3d:not(.is-disabled):hover .slab-face-front,
+.slab-3d:not(.is-disabled):focus-within .slab-face-front,
 .slab-face-link:focus-visible {
   border-color: var(--sunset-amber);
   background:
     linear-gradient(155deg, rgba(236, 138, 82, 0.16) 0%, rgba(255, 255, 255, 0) 44%),
     linear-gradient(180deg, #422220 0%, #2b1718 56%, #1c0f12 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 232, 206, 0.28),
+    inset 0 1px 0 rgba(255, 232, 206, 0.3),
     inset 0 -1px 0 rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(244, 189, 134, 0.24);
+    0 0 0 1px rgba(244, 189, 134, 0.28);
 }
 
 .slab-face-link:focus-visible {
@@ -434,9 +467,9 @@ body:not([data-view="hub"]) .hub-rig {
   height: var(--slab-depth);
   transform-origin: 50% 0%;
   transform: rotateX(-90deg);
-  background: linear-gradient(180deg, #3c1f1d 0%, #572b24 100%);
-  border-top: 1px solid rgba(244, 189, 134, 0.2);
-  border-bottom: 1px solid rgba(244, 189, 134, 0.3);
+  background: linear-gradient(180deg, #4f2824 0%, #73392e 100%);
+  border-top: 1px solid rgba(244, 189, 134, 0.28);
+  border-bottom: 1px solid rgba(244, 189, 134, 0.38);
 }
 
 .slab-side-bottom {
@@ -446,7 +479,7 @@ body:not([data-view="hub"]) .hub-rig {
   height: var(--slab-depth);
   transform-origin: 50% 100%;
   transform: rotateX(90deg);
-  background: linear-gradient(180deg, #1b0e10 0%, #311717 52%, #0e0608 100%);
+  background: linear-gradient(180deg, #281416 0%, #48221e 52%, #180b0d 100%);
   border-top: 1px solid var(--slab-accent-edge);
   border-bottom: 1px solid rgba(0, 0, 0, 0.85);
 }
@@ -458,8 +491,8 @@ body:not([data-view="hub"]) .hub-rig {
   height: 100%;
   transform-origin: 0% 50%;
   transform: rotateY(90deg);
-  background: linear-gradient(90deg, #1e0f11 0%, #3f201e 100%);
-  border-right: 1px solid rgba(244, 189, 134, 0.16);
+  background: linear-gradient(90deg, #2b1517 0%, #592d26 100%);
+  border-right: 1px solid rgba(244, 189, 134, 0.22);
 }
 
 .slab-side-right {
@@ -469,9 +502,9 @@ body:not([data-view="hub"]) .hub-rig {
   height: 100%;
   transform-origin: 100% 50%;
   transform: rotateY(-90deg);
-  background: linear-gradient(90deg, #482320 0%, #201012 65%, #0c0608 100%);
+  background: linear-gradient(90deg, #5c2b24 0%, #2b1517 65%, #12080a 100%);
   border-left: 1px solid var(--slab-accent-edge);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-right: 1px solid rgba(255, 224, 196, 0.12);
 }
 
 /* Soft detached spatial shadow behind each slab */
@@ -486,8 +519,8 @@ body:not([data-view="hub"]) .hub-rig {
   transition: transform 240ms ease, opacity 240ms ease;
 }
 
-.slab-3d:hover .slab-shadow {
-  transform: translateZ(calc(var(--slab-depth) * -1 - 36px)) scale(1.04);
+.slab-3d:not(.is-disabled):hover .slab-shadow {
+  transform: translateZ(calc(var(--slab-depth) * -1 - 34px)) scale(1.04);
   opacity: 0.78;
 }
 
@@ -565,28 +598,34 @@ body:not([data-view="hub"]) .hub-rig {
 }
 
 .slab-3d.is-disabled {
+  --slab-z: 8px;
+  --slab-depth: 16px;
   --slab-accent: #a4aeb6;
   --slab-accent-edge: rgba(164, 174, 182, 0.44);
-  filter: grayscale(0.82) brightness(0.76);
-  opacity: 0.84;
+  pointer-events: none;
   cursor: default;
   animation-play-state: paused;
 }
 
-.slab-3d.is-disabled:hover,
-.slab-3d.is-disabled:focus-visible,
-.slab-3d.is-disabled:active {
-  transform: translateZ(var(--slab-z));
-  animation-play-state: paused;
-}
-
 .slab-3d.is-disabled .slab-shadow {
-  opacity: 0.45;
+  opacity: 0.42;
 }
 
 .slab-3d.is-disabled .slab-face-front {
-  border-color: rgba(164, 174, 182, 0.38);
+  border-color: rgba(164, 174, 182, 0.36);
+  background: linear-gradient(180deg, #25282c 0%, #191b1f 58%, #121417 100%);
   box-shadow: inset 0 0 0 1px rgba(164, 174, 182, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  filter: grayscale(0.85) brightness(0.82);
+  opacity: 0.86;
+  pointer-events: none;
+}
+
+.slab-3d.is-disabled .slab-side-top,
+.slab-3d.is-disabled .slab-side-bottom,
+.slab-3d.is-disabled .slab-side-left,
+.slab-3d.is-disabled .slab-side-right {
+  filter: grayscale(1) brightness(0.68);
+  border-color: rgba(164, 174, 182, 0.24);
 }
 
 .slab-3d.is-disabled .slab-title,
@@ -666,22 +705,23 @@ body:not([data-view="hub"]) .hub-rig {
   color: #fff3e8;
 }
 
-/* ---- Subviews (flat hit targets with warm extruded visual bevels) ---- */
+/* ---- Subviews (true 3D depth with pass-through wrappers for reliable clicks) ---- */
 .subview {
   display: flex;
   justify-content: center;
   width: 100%;
-  transform: none;
-  transform-style: flat;
+  transform-style: preserve-3d;
+  pointer-events: none;
 }
 
 .subview-panel {
   position: relative;
   width: min(640px, 100%);
-  transform-style: flat;
+  transform-style: preserve-3d;
   --slab-depth: 22px;
-  --slab-accent-edge: rgba(236, 138, 82, 0.42);
-  transform: none;
+  --slab-accent-edge: rgba(236, 138, 82, 0.46);
+  transform: translateZ(10px);
+  pointer-events: none;
 }
 
 .subview-panel--wide {
@@ -704,8 +744,8 @@ body:not([data-view="hub"]) .hub-rig {
   height: var(--slab-depth);
   transform-origin: 50% 0%;
   transform: rotateX(-90deg);
-  background: linear-gradient(180deg, #3c1f1d 0%, #572b24 100%);
-  border-bottom: 1px solid rgba(244, 189, 134, 0.2);
+  background: linear-gradient(180deg, #4f2824 0%, #73392e 100%);
+  border-bottom: 1px solid rgba(244, 189, 134, 0.28);
 }
 
 .panel-extrude-bottom {
@@ -715,7 +755,7 @@ body:not([data-view="hub"]) .hub-rig {
   height: var(--slab-depth);
   transform-origin: 50% 100%;
   transform: rotateX(90deg);
-  background: linear-gradient(180deg, #1b0e10 0%, #311717 52%, #0e0608 100%);
+  background: linear-gradient(180deg, #281416 0%, #48221e 52%, #180b0d 100%);
   border-top: 1px solid var(--slab-accent-edge);
   border-bottom: 1px solid rgba(0, 0, 0, 0.8);
 }
@@ -727,8 +767,8 @@ body:not([data-view="hub"]) .hub-rig {
   height: 100%;
   transform-origin: 0% 50%;
   transform: rotateY(90deg);
-  background: linear-gradient(90deg, #1e0f11 0%, #3f201e 100%);
-  border-right: 1px solid rgba(244, 189, 134, 0.14);
+  background: linear-gradient(90deg, #2b1517 0%, #592d26 100%);
+  border-right: 1px solid rgba(244, 189, 134, 0.2);
 }
 
 .panel-extrude-right {
@@ -738,7 +778,7 @@ body:not([data-view="hub"]) .hub-rig {
   height: 100%;
   transform-origin: 100% 50%;
   transform: rotateY(-90deg);
-  background: linear-gradient(90deg, #482320 0%, #201012 65%, #0c0608 100%);
+  background: linear-gradient(90deg, #5c2b24 0%, #2b1517 65%, #12080a 100%);
   border-left: 1px solid var(--slab-accent-edge);
 }
 
@@ -755,18 +795,28 @@ body:not([data-view="hub"]) .hub-rig {
 .panel-face {
   position: relative;
   z-index: 2;
-  pointer-events: auto;
+  transform-style: preserve-3d;
+  transform: translateZ(1px);
+  pointer-events: none;
   padding: clamp(24px, 4vw, 36px);
   border: 1px solid var(--slab-accent-edge);
-  border-top-color: rgba(244, 189, 134, 0.6);
+  border-top-color: rgba(244, 189, 134, 0.62);
   border-bottom: 5px solid #531e19;
   border-radius: 6px;
   background:
     linear-gradient(155deg, rgba(244, 189, 134, 0.06) 0%, rgba(255, 255, 255, 0) 34%),
     linear-gradient(180deg, var(--slab-face-top) 0%, var(--slab-face-mid) 54%, var(--slab-face-bot) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 224, 196, 0.18),
+    inset 0 1px 0 rgba(255, 224, 196, 0.2),
     0 12px 30px rgba(0, 0, 0, 0.52);
+}
+
+.panel-face a,
+.panel-face button,
+.panel-face .slab-btn,
+.panel-face .icon-close,
+.panel-face .onboarding-panel {
+  pointer-events: auto;
 }
 
 .subview-header {
@@ -851,35 +901,161 @@ body:not([data-view="hub"]) .hub-rig {
   color: var(--gold);
 }
 
-/* ---- Games List Inside Subview ---- */
+/* ---- Games List Inside Subview (extruded interactive 3D cards) ---- */
 .games-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 16px;
+  gap: 20px;
+  transform-style: preserve-3d;
+  transform: translateZ(12px);
+  pointer-events: none;
 }
 
 .game-card {
   position: relative;
   z-index: 3;
+  display: block;
+  transform-style: preserve-3d;
+  --card-depth: 12px;
+  --card-z: 24px;
+  --card-lift: 0px;
+  --card-rx: 0deg;
+  --card-ry: 0deg;
+  transform: translateZ(calc(var(--card-z, 24px) + var(--card-lift, 0px)))
+    rotateX(var(--card-rx, 0deg))
+    rotateY(var(--card-ry, 0deg));
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-user-drag: none;
+  user-select: none;
+  will-change: transform;
+}
+
+.game-card-face {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
+  width: 100%;
+  height: 100%;
   padding: 20px 22px;
-  border: 1px solid rgba(236, 138, 82, 0.44);
-  border-top-color: rgba(244, 189, 134, 0.56);
-  border-bottom: 5px solid #5e241d;
-  border-radius: 8px;
-  background: linear-gradient(180deg, #2c1818 0%, #1d1012 100%);
-  box-shadow: 0 8px 0 rgba(0,0,0,0.32), 0 18px 28px rgba(0,0,0,0.32), inset 0 1px 0 rgba(255,224,196,0.16);
+  border: 1px solid rgba(236, 138, 82, 0.5);
+  border-top-color: rgba(244, 189, 134, 0.66);
+  border-left-color: rgba(236, 138, 82, 0.54);
+  border-right-color: #6b2920;
+  border-bottom-color: #4f1d18;
+  border-radius: 6px;
+  background:
+    linear-gradient(155deg, rgba(244, 189, 134, 0.09) 0%, rgba(255, 255, 255, 0) 40%),
+    linear-gradient(180deg, #331c1b 0%, #231416 58%, #180d10 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 196, 0.22),
+    inset 1px 0 0 rgba(255, 224, 196, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55);
+  transform-style: preserve-3d;
+  transform: translateZ(1px);
   pointer-events: auto;
-  transform: none;
+  transition: border-color 180ms ease, background 180ms ease, box-shadow 180ms ease;
 }
 
-.game-card a {
+.game-card-face::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at var(--glare-x, 50%) var(--glare-y, 50%), rgba(244, 189, 134, 0.16), transparent 62%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+
+.game-card.is-tilting .game-card-face::after {
+  opacity: 1;
+}
+
+.game-card:hover .game-card-face,
+.game-card:focus-within .game-card-face {
+  border-color: var(--sunset-amber);
+  background:
+    linear-gradient(155deg, rgba(236, 138, 82, 0.16) 0%, rgba(255, 255, 255, 0) 44%),
+    linear-gradient(180deg, #422220 0%, #2b1718 58%, #1c0f12 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 232, 206, 0.3),
+    0 0 0 1px rgba(244, 189, 134, 0.26);
+}
+
+.card-side-top,
+.card-side-bottom,
+.card-side-left,
+.card-side-right {
+  position: absolute;
+  pointer-events: none;
+  backface-visibility: visible;
+}
+
+.card-side-top {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: var(--card-depth);
+  transform-origin: 50% 0%;
+  transform: rotateX(-90deg);
+  background: linear-gradient(180deg, #4f2824 0%, #73392e 100%);
+  border-bottom: 1px solid rgba(244, 189, 134, 0.3);
+}
+
+.card-side-bottom {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: var(--card-depth);
+  transform-origin: 50% 100%;
+  transform: rotateX(90deg);
+  background: linear-gradient(180deg, #281416 0%, #48221e 55%, #180b0d 100%);
+  border-top: 1px solid rgba(236, 138, 82, 0.45);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.85);
+}
+
+.card-side-left {
+  top: 0;
+  left: 0;
+  width: var(--card-depth);
+  height: 100%;
+  transform-origin: 0% 50%;
+  transform: rotateY(90deg);
+  background: linear-gradient(90deg, #2b1517 0%, #592d26 100%);
+  border-right: 1px solid rgba(244, 189, 134, 0.2);
+}
+
+.card-side-right {
+  top: 0;
+  right: 0;
+  width: var(--card-depth);
+  height: 100%;
+  transform-origin: 100% 50%;
+  transform: rotateY(-90deg);
+  background: linear-gradient(90deg, #5c2b24 0%, #2b1517 65%, #12080a 100%);
+  border-left: 1px solid rgba(236, 138, 82, 0.42);
+}
+
+.card-shadow {
+  position: absolute;
+  inset: 4px 2px -6px 6px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.54);
+  transform: translateZ(calc(var(--card-depth) * -1 - 10px));
+  pointer-events: none;
+}
+
+.game-card a,
+.game-play-btn {
   position: relative;
   z-index: 4;
+  flex: 0 0 auto;
   pointer-events: auto;
+  transform: translateZ(6px);
 }
 
 .game-card-info {
@@ -1152,7 +1328,7 @@ body:not([data-view="hub"]) .hub-rig {
   }
 
   .hub-rig {
-    transform: rotateX(4deg) rotateY(-2deg);
+    --stage-tilt-scale: 0.45;
   }
 
   .hub-grid {
@@ -1161,24 +1337,37 @@ body:not([data-view="hub"]) .hub-rig {
   }
 
   .slab-3d {
+    height: auto;
     min-height: 152px;
-    --slab-depth: 18px;
+    --slab-depth: 14px;
     --slab-z: 10px;
   }
 
   .slab-3d[data-module-id] {
     --slab-z: 10px;
-    --slab-depth: 18px;
+    --slab-depth: 14px;
   }
 
   .slab-face-front {
+    height: auto;
     min-height: 152px;
     padding: 20px;
   }
 
+  .subview-panel {
+    --slab-depth: 14px;
+    transform: translateZ(6px);
+  }
+
   .game-card {
+    --card-depth: 8px;
+    --card-z: 12px;
+  }
+
+  .game-card-face {
     flex-direction: column;
     align-items: flex-start;
+    padding: 16px 18px;
   }
 
   .gv-cabinet {
@@ -1204,13 +1393,12 @@ body:not([data-view="hub"]) .hub-rig {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slab-3d {
+  .hub-rig,
+  .slab-3d,
+  .game-card {
+    transform: none !important;
     animation: none !important;
     transition-duration: 0.01ms !important;
-  }
-
-  .hub-rig {
-    transform: rotateX(4.5deg) rotateY(-3.5deg);
   }
 
   *,
