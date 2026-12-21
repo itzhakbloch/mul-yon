@@ -348,7 +348,8 @@ window.__MULYON_STAGE2B__ = Object.freeze({
   setReducedMotion: flag => state.threeEngine?.setReducedMotion?.(flag) ?? Boolean(flag),
   travelTo: path => worldTravel.transitionThroughPortal({ id: "menu-travel", label: path, targetWorld: path }),
   getKeysSize: () => state.keys.size,
-  getWorldVisible: () => window.__MULYON_STAGE2A__.getWorldVisible()
+  getWorldVisible: () => window.__MULYON_STAGE2A__.getWorldVisible(),
+  getLiveState: () => state.threeEngine?.getLiveState?.() ?? null
 });
 
 uiPanels.bindEvents();

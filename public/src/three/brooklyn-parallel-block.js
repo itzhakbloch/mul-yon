@@ -248,6 +248,7 @@ export function buildParallelBlock({
     contactShadowMaterial,
     contactShadowGeometry,
     faceTex: textures.faceTex,
+    faceTextures: textures.faceTextures,
     softParticleTex: textures.softParticleTex,
     disposables
   });

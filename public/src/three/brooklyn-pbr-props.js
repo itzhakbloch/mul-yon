@@ -131,21 +131,38 @@ export function createContactShadowTexture(THREE, disposables) {
   });
 }
 
+// Vivid iris tones for a varied cast: warm brown, hazel, green, blue, dark amber.
+export const FACE_IRIS_PALETTES = Object.freeze([
+  Object.freeze([126, 78, 40]),
+  Object.freeze([142, 110, 48]),
+  Object.freeze([64, 112, 70]),
+  Object.freeze([66, 104, 152]),
+  Object.freeze([104, 62, 28])
+]);
+
 /**
  * Matte stylized NPC face overlay. The canvas is white so the head material's
  * skin color supplies the base tone; soft brows, dark eyes, nose hint, and a
  * muted mouth sit around u=0.75, which is the sphere's -Z (forward) direction.
+ * `options.iris` picks one of FACE_IRIS_PALETTES and `options.expression`
+ * (-1..1) varies the brow tilt and mouth curve.
  */
-export function createPersonFaceTexture(THREE, disposables) {
+export function createPersonFaceTexture(THREE, disposables, options = {}) {
   if (!hasCanvasSupport()) return null;
-  const size = 512;
+  const size = options.size || 512;
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext("2d");
+  // Draw in fixed 512-unit logical space so every detail scales with the canvas.
+  ctx.scale(size / 512, size / 512);
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, 512, 512);
 
-  const cx = size * 0.75;
-  const cy = size * 0.52;
+  const irisRgb = Array.isArray(options.iris) && options.iris.length >= 3
+    ? options.iris
+    : FACE_IRIS_PALETTES[0];
+  const expression = clamp(Number.isFinite(options.expression) ? options.expression : 0.35, -1, 1);
+  const cx = 512 * 0.75;
+  const cy = 512 * 0.52;
 
   // Soft warm cheek blush.
   for (const side of [-1, 1]) {
@@ -157,16 +174,20 @@ export function createPersonFaceTexture(THREE, disposables) {
     ctx.fillRect(chx - 36, cy - 16, 72, 72);
   }
 
-  // Clear arched eyebrows.
+  // Expressive arched eyebrows; expression tilts the inner ends.
   for (const side of [-1, 1]) {
     const bx = cx + side * 26;
     ctx.fillStyle = "rgba(44,28,20,0.88)";
     ctx.beginPath();
-    ctx.ellipse(bx, cy - 26, 19, 4.8, side * -0.14, 0, Math.PI * 2);
+    ctx.ellipse(bx, cy - 26, 19, 4.8, side * (-0.14 - expression * 0.08), 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Expressive almond eyes: off-white sclera, warm iris, pupil, bright catchlight.
+  // Expressive almond eyes: off-white sclera, vivid colored iris, pupil, catchlight.
+  const [ir, ig, ib] = irisRgb;
+  const irisRim = `rgb(${Math.round(ir * 0.62)},${Math.round(ig * 0.62)},${Math.round(ib * 0.62)})`;
+  const irisMain = `rgb(${ir},${ig},${ib})`;
+  const irisGlow = `rgb(${Math.round(ir + (255 - ir) * 0.42)},${Math.round(ig + (255 - ig) * 0.38)},${Math.round(ib + (255 - ib) * 0.3)})`;
   for (const side of [-1, 1]) {
     const ex = cx + side * 26;
     const ey = cy - 8;
@@ -180,15 +201,23 @@ export function createPersonFaceTexture(THREE, disposables) {
     ctx.beginPath();
     ctx.ellipse(ex, ey, 11.8, 6.8, side * -0.05, 0, Math.PI * 2);
     ctx.fill();
-    // Warm brown iris
-    ctx.fillStyle = "rgba(92,58,36,0.96)";
+    // Iris: dark limbal rim, saturated body, lower-inner light reflection.
+    ctx.fillStyle = irisRim;
     ctx.beginPath();
-    ctx.ellipse(ex, ey + 0.6, 5.8, 5.8, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey + 0.6, 6.2, 6.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = irisMain;
+    ctx.beginPath();
+    ctx.ellipse(ex, ey + 0.6, 5.3, 5.3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = irisGlow;
+    ctx.beginPath();
+    ctx.ellipse(ex - side * 0.8, ey + 2.6, 3.1, 2.4, 0, 0, Math.PI * 2);
     ctx.fill();
     // Pupil
     ctx.fillStyle = "#16110e";
     ctx.beginPath();
-    ctx.ellipse(ex, ey + 0.8, 3.0, 3.2, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey + 0.8, 2.9, 3.1, 0, 0, Math.PI * 2);
     ctx.fill();
     // Crisp catchlight dot
     ctx.fillStyle = "rgba(255,252,244,0.95)";
@@ -209,13 +238,25 @@ export function createPersonFaceTexture(THREE, disposables) {
   ctx.ellipse(cx, cy + 24, 10, 3.4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Warm readable mouth with soft smile curve and lower-lip highlight.
+  // Warm readable mouth: expression curves the lip line from frown to smile.
   ctx.fillStyle = "rgba(150,68,58,0.86)";
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 44, 19, 5.8, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 44, 19, 5.4, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(74,30,26,0.72)";
-  ctx.fillRect(cx - 16, cy + 42.5, 32, 2.2);
+  ctx.strokeStyle = "rgba(74,30,26,0.78)";
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  // Bottom half of an ellipse smiles; the top half frowns.
+  ctx.ellipse(
+    cx,
+    cy + 42.5,
+    16,
+    2.4 + Math.abs(expression) * 2.6,
+    0,
+    expression >= 0 ? 0 : Math.PI,
+    expression >= 0 ? Math.PI : Math.PI * 2
+  );
+  ctx.stroke();
   ctx.fillStyle = "rgba(255,232,216,0.42)";
   ctx.beginPath();
   ctx.ellipse(cx, cy + 48.2, 12, 2.2, 0, 0, Math.PI * 2);

@@ -39,6 +39,12 @@ export function registerTexture(THREE, canvas, disposables, options = {}) {
     tex.repeat.set(options.repeat[0], options.repeat[1]);
   }
   tex.colorSpace = options.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  // Trilinear mip filtering is what keeps dense brick courses, sidewalk joints,
+  // and asphalt grit from moire-shimmering as the camera slides past a facade.
+  // Anisotropy is raised afterwards by the adapter from the renderer's real max.
+  tex.generateMipmaps = true;
+  if (THREE.LinearMipmapLinearFilter !== undefined) tex.minFilter = THREE.LinearMipmapLinearFilter;
+  if (THREE.LinearFilter !== undefined) tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = options.anisotropy ?? 4;
   tex.needsUpdate = true;
   if (Array.isArray(disposables)) disposables.push(tex);

@@ -419,11 +419,18 @@ function drawBoard(snap) {
       ctx.stroke();
 
       if (isStart || isEnd) {
+        // Extruded marker with a grounded side ring.
+        ctx.fillStyle = "rgba(0,0,0,0.24)";
+        ctx.beginPath(); ctx.arc(cx + 1, cy + 3, thickness * 0.95, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = isStart ? "#7a4a12" : "#12545a";
+        ctx.beginPath(); ctx.arc(cx, cy + 2, thickness * 0.95, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = isStart ? COLORS.start : COLORS.end;
         ctx.beginPath(); ctx.arc(cx, cy, thickness * 0.95, 0, Math.PI * 2); ctx.fill();
         ctx.strokeStyle = "#6a4a2a";
         ctx.lineWidth = 1.5;
         ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        ctx.beginPath(); ctx.arc(cx - thickness * 0.25, cy - thickness * 0.3, thickness * 0.3, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = "#5a3a10";
         ctx.font = `bold ${Math.floor(cell * 0.22)}px "DM Sans", sans-serif`;
         ctx.textAlign = "center"; ctx.textBaseline = "middle";

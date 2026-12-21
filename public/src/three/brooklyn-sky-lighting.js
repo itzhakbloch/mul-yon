@@ -76,8 +76,10 @@ export function createSkyLighting({
   sunLight.shadow.camera.right = 28;
   sunLight.shadow.camera.top = 56;
   sunLight.shadow.camera.bottom = -56;
-  sunLight.shadow.bias = -0.0005;
-  sunLight.shadow.normalBias = 0.03;
+  // The 2048 map spans ~112m, so one shadow texel is ~5.5cm: a normal bias at
+  // least that large is what stops acne from crawling across brick facades.
+  sunLight.shadow.bias = -0.0004;
+  sunLight.shadow.normalBias = 0.05;
   scene.add(sunLight);
 
   const hemiLight = new THREE.HemisphereLight(

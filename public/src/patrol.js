@@ -4,6 +4,34 @@ const DEFAULT_DOORWAY_CLEARANCE = 0.42;
 const DEFAULT_LOOKAHEAD = 0.72;
 const DEFAULT_PLAYER_YIELD_DISTANCE = 1.15;
 
+/**
+ * Ambient sidewalk behavior. Every patrol person is either the single pacer
+ * (short back-and-forth spot by a stoop) or a horizon walker (one direction
+ * forever, fading out at the street boundary and recycling at the far end).
+ */
+export const HORIZON_WALKER = Object.freeze({
+  fadeMeters: 3.5,
+  pacerHalfSpan: 1.4
+});
+
+function getHorizonBounds(worldData) {
+  const street = worldData?.street || {};
+  const bounds = worldData?.movementBounds || {};
+  const centerZ = Number.isFinite(street.centerZ) ? street.centerZ : 0;
+  const halfLength = (Number.isFinite(street.length) ? street.length : 80) / 2;
+  const minZ = Number.isFinite(bounds.minZ) ? bounds.minZ : centerZ - halfLength;
+  const maxZ = Number.isFinite(bounds.maxZ) ? bounds.maxZ : centerZ + halfLength;
+  return { minZ, maxZ };
+}
+
+function horizonFade(person) {
+  const travel = person.direction >= 0
+    ? { toEnd: person.horizonMaxZ - person.currentZ, fromStart: person.currentZ - person.horizonMinZ }
+    : { toEnd: person.currentZ - person.horizonMinZ, fromStart: person.horizonMaxZ - person.currentZ };
+  const shortest = Math.min(travel.toEnd, travel.fromStart);
+  return clamp(shortest / HORIZON_WALKER.fadeMeters, 0, 1);
+}
+
 const PROP_FOOTPRINTS = {
   newsstand: [0.6, 0.6],
   mailbox: [0.32, 0.32],
@@ -13,6 +41,8 @@ const PROP_FOOTPRINTS = {
   lamp: [0.1, 0.1],
   bench: [0.2, 0.72]
 };
+
+const NO_PATROLS = Object.freeze([]);
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -205,20 +235,43 @@ export function buildPatrolObstacles(worldData) {
 export function createPatrolStates(patrolPeople, worldData) {
   const benches = collectBenches(worldData);
   const usedSlots = new Set();
+  const horizon = getHorizonBounds(worldData);
+  // Exactly one pacer: the first scheduled patrol, else the first person.
+  let pacerIndex = 0;
+  for (let i = 0; i < patrolPeople.length; i += 1) {
+    if (patrolPeople[i]?.patrol?.schedule?.benchId) {
+      pacerIndex = i;
+      break;
+    }
+  }
   return patrolPeople.map((person, index) => {
     const bounds = getSidewalkLaneBounds(person.position[0], worldData.street);
     const laneX = clamp(person.position[0], bounds.minX, bounds.maxX);
-    const startZ = person.patrol.startZ;
-    const endZ = person.patrol.endZ;
-    const initialZ = clamp(person.position[2], Math.min(startZ, endZ), Math.max(startZ, endZ));
+    const isPacer = index === pacerIndex;
+    const routeStartZ = person.patrol.startZ;
+    const routeEndZ = person.patrol.endZ;
+    const rawZ = clamp(person.position[2], Math.min(routeStartZ, routeEndZ), Math.max(routeStartZ, routeEndZ));
+    const initialZ = isPacer ? rawZ : clamp(rawZ, horizon.minZ, horizon.maxZ);
+    // The pacer owns a short waiting spot; everybody else walks the horizon.
+    const startZ = isPacer ? initialZ - HORIZON_WALKER.pacerHalfSpan : routeStartZ;
+    const endZ = isPacer ? initialZ + HORIZON_WALKER.pacerHalfSpan : routeEndZ;
     const goingToEnd = Math.abs(initialZ - endZ) > 0.05;
-    const targetZ = goingToEnd ? endZ : startZ;
-    const direction = targetZ >= initialZ ? 1 : -1;
-    const restSlot = chooseRestSlot(person, laneX, benches, usedSlots);
+    const direction = isPacer
+      ? ((goingToEnd ? endZ : startZ) >= initialZ ? 1 : -1)
+      : (index % 2 === 0 ? 1 : -1);
+    const targetZ = isPacer
+      ? (direction >= 0 ? endZ : startZ)
+      : (direction >= 0 ? horizon.maxZ : horizon.minZ);
+    const restSlot = isPacer ? chooseRestSlot(person, laneX, benches, usedSlots) : null;
 
     return {
       ...person,
       id: person.id || `patrol-${index + 1}`,
+      mode: isPacer ? "pacer" : "horizon",
+      pacer: isPacer,
+      fade: 1,
+      horizonMinZ: horizon.minZ,
+      horizonMaxZ: horizon.maxZ,
       laneX,
       laneBounds: bounds,
       currentX: laneX,
@@ -299,8 +352,10 @@ function isLateralPathClear(fromX, toX, currentZ, radius, obstacles, otherPatrol
 
 function chooseTargetLaneX(person, obstacles, otherPatrols) {
   const lookAheadZ = person.currentZ + person.direction * DEFAULT_LOOKAHEAD;
-  const zMin = Math.min(person.currentZ - person.radius * 0.6, lookAheadZ);
-  const zMax = Math.max(person.currentZ + person.radius * 0.6, lookAheadZ);
+  // Match the forward-motion clearance radius so a blocker at the walker's edge
+  // always triggers a sidestep instead of a silent wedge.
+  const zMin = Math.min(person.currentZ - person.radius, lookAheadZ);
+  const zMax = Math.max(person.currentZ + person.radius, lookAheadZ);
   const { minX, maxX, curbX } = person.laneBounds;
 
   if (
@@ -367,10 +422,80 @@ function targetZForDirection(person, direction) {
     : Math.min(person.startZ, person.endZ);
 }
 
+/**
+ * One horizon walker step: keep the same heading forever, sidestep props, fade
+ * out at the boundary, and recycle invisibly at the opposite end. Never turns
+ * around in front of the player and never allocates.
+ */
+function stepHorizonWalker(person, obstacles, playerPos, delta, patrolStates) {
+  person.offDuty = false;
+  person.resting = false;
+  person.pauseTimer = 0;
+  const speed = person.patrol.speed || 0.8;
+  updateYawToward(person, person.direction >= 0 ? 0 : Math.PI, delta, 9);
+
+  const { x: desiredX } = chooseTargetLaneX(person, obstacles, patrolStates);
+  const dx = desiredX - person.currentX;
+  const maxLateralStep = speed * 2.2 * delta;
+  const nextX = Math.abs(dx) <= maxLateralStep
+    ? desiredX
+    : person.currentX + Math.sign(dx) * maxLateralStep;
+  if (isLaneClearAtX(
+    nextX,
+    person.currentZ - person.radius * 0.7,
+    person.currentZ + person.radius * 0.7,
+    person.radius,
+    obstacles,
+    patrolStates,
+    person.id
+  )) {
+    person.currentX = nextX;
+  }
+
+  const step = speed * delta * person.direction;
+  const nextZ = person.currentZ + step;
+  // After a long head-on standoff, let walkers slip past each other instead of
+  // freezing on camera forever (props and doorways still block them).
+  const others = person.stuckTimer > 2.5 ? NO_PATROLS : patrolStates;
+  // Clearance is tested at the *next* position only: a swept range would count
+  // an obstacle already passed behind the walker as forever blocking ahead.
+  const immediateClear = isLaneClearAtX(
+    person.currentX,
+    nextZ - person.radius,
+    nextZ + person.radius,
+    person.radius,
+    obstacles,
+    others,
+    person.id
+  );
+  if (immediateClear) {
+    person.currentZ = nextZ;
+    person.walkIntensity += (1 - person.walkIntensity) * Math.min(1, delta * 10);
+  } else {
+    // Never U-turn and never back up: hold position while the lateral logic
+    // steps around the blocker, then continue in the same direction.
+    person.walkIntensity += (0.15 - person.walkIntensity) * Math.min(1, delta * 10);
+  }
+  person.stuckTimer = immediateClear ? 0 : person.stuckTimer + delta;
+
+  // Recycle only after crossing the far boundary in the travel direction
+  // (always fully faded out by then).
+  if (person.direction >= 0 && person.currentZ >= person.horizonMaxZ) {
+    person.currentZ = person.horizonMinZ;
+  } else if (person.direction < 0 && person.currentZ <= person.horizonMinZ) {
+    person.currentZ = person.horizonMaxZ;
+  }
+  person.fade = horizonFade(person);
+}
+
 export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, clockHour = 12) {
   if (!patrolStates || patrolStates.length === 0) return;
 
   for (const person of patrolStates) {
+    if (person.mode === "horizon") {
+      stepHorizonWalker(person, obstacles, playerPos, delta, patrolStates);
+      continue;
+    }
     const schedule = person.schedule;
     const active = !schedule || !Array.isArray(schedule.active) || isHourInWindow(clockHour, schedule.active);
     const restDue = Boolean(schedule && Array.isArray(schedule.rest) && person.restSlot && isHourInWindow(clockHour, schedule.rest));
