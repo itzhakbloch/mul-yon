@@ -231,7 +231,7 @@ export function createBrooklynRuntime({
     if (interiorLoadedHomeId !== home.id) {
       // Protect shared exterior textures (wood planks are reused by benches and
       // crates) from the interior-only disposal pass.
-      const sharedSeen = new Set([woodTex.map, woodTex.bumpMap, woodTex.roughnessMap].filter(Boolean));
+      const sharedSeen = new Set([woodTex.map, woodTex.bumpMap, woodTex.normalMap, woodTex.roughnessMap].filter(Boolean));
       disposeObject3D(interiorGroup, { seen: sharedSeen });
       interiorGroup.add(buildInteriorGroup({ THREE, home, woodTex, disposables }));
       interiorLoadedHomeId = home.id;

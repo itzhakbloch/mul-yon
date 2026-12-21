@@ -31,6 +31,18 @@ export function createSkyLighting({
   // scene.environmentIntensity is throttled on every atmosphere change.
   const sunDirection = new THREE.Vector3(0.42, 0.55, -0.72).normalize();
   let envRenderTarget = null;
+  let envRenderTargetDisposed = false;
+  function makeIdempotentDispose(target) {
+    if (!target || typeof target.dispose !== "function" || !Object.isExtensible(target)) return target;
+    const originalDispose = target.dispose.bind(target);
+    let targetDisposed = false;
+    target.dispose = () => {
+      if (targetDisposed) return;
+      targetDisposed = true;
+      originalDispose();
+    };
+    return target;
+  }
   const proceduralEnv = assetLoader?.buildProceduralSkyEnvironment?.({
     Sky,
     sunDirection,
@@ -41,7 +53,16 @@ export function createSkyLighting({
   });
   if (proceduralEnv) {
     scene.environment = proceduralEnv.envMap;
-    envRenderTarget = proceduralEnv.renderTarget;
+    envRenderTarget = makeIdempotentDispose(proceduralEnv.renderTarget);
+  }
+  function disposeProceduralEnvironment() {
+    if (!envRenderTarget || envRenderTargetDisposed) return false;
+    if (scene.environment === envRenderTarget.texture) return false;
+    envRenderTargetDisposed = true;
+    const target = envRenderTarget;
+    envRenderTarget = null;
+    target.dispose?.();
+    return true;
   }
   scene.environmentIntensity = initialAtmosphere.environmentIntensity;
 
@@ -282,7 +303,8 @@ export function createSkyLighting({
 
   return {
     shadowSize,
-    envRenderTarget,
+    get envRenderTarget() { return envRenderTarget; },
+    disposeProceduralEnvironment,
     setLampPositions,
     update
   };

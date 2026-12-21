@@ -4,7 +4,7 @@
 
 import { resolveStorefrontAvailability } from "../storefront-hours.js";
 import { createAwningStripeTexture, createSignboardTexture } from "./brooklyn-pbr.js";
-import { tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
+import { BROOKLYN_LOCAL_PBR_NORMAL_SCALES, tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 import { addInstancedMesh, hash01, rgbToHex } from "./brooklyn-common.js";
 import { buildBauhausFacade, pickBauhausBuilding } from "./brooklyn-bauhaus.js";
 
@@ -97,10 +97,19 @@ export function buildArchitecture({
   edgeShadowTex,
   windowMaterials,
   unitBoxGeo,
-  unitPlaneGeo
+  unitPlaneGeo,
+  materialCache = null
 }) {
   const awningTex = createAwningStripeTexture(THREE, disposables, streetIdentity.awningAccent || [151, 59, 43]);
   const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.88, side: THREE.DoubleSide, envMapIntensity: 0.35 });
+  const sharedMats = materialCache instanceof Map ? materialCache : new Map();
+  function getCachedMaterial(key, factory) {
+    if (sharedMats.has(key)) return sharedMats.get(key);
+    const mat = factory();
+    sharedMats.set(key, mat);
+    if (Array.isArray(disposables)) disposables.push(mat);
+    return mat;
+  }
   const storefrontSigns = [];
   const storefrontStates = {};
   const buildingMasses = new Map();
@@ -185,15 +194,22 @@ export function buildArchitecture({
     const trimColor = new THREE.Color(rgbToHex(building.trim, 0xcab086));
     trimColor.offsetHSL(0, (hash01(53, bi, 2) - 0.5) * 0.05, (hash01(59, bi, 6) - 0.5) * 0.05);
 
-    const bBrickMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
-      color: brickColor,
-      map: brickTex.map,
-      roughnessMap: brickTex.roughnessMap,
-      roughness: 1.0,
-      metalness: 0.02,
-      envMapIntensity: 0.28
-    }), "brick");
-    const bTrimMat = new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.3 });
+    const brickTexKey = `${brickTex?.map?.uuid || ""}:${brickTex?.roughnessMap?.uuid || ""}`;
+    const bBrickMat = getCachedMaterial(
+      `brick:${brickColor.getHex()}:${brickTexKey}`,
+      () => tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
+        color: brickColor,
+        map: brickTex.map,
+        roughnessMap: brickTex.roughnessMap,
+        roughness: 1.0,
+        metalness: 0.02,
+        envMapIntensity: 0.28
+      }), "brick")
+    );
+    const bTrimMat = getCachedMaterial(
+      `trim:${trimColor.getHex()}`,
+      () => new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.3 })
+    );
 
     const mass = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bBrickMat);
     mass.position.set(cx, bh * 0.5, cz);
@@ -204,15 +220,20 @@ export function buildArchitecture({
     buildingMasses.set(building.id, mass);
 
     // Foundation plinth and belt course give the facade a real base.
-    const plinthMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
-      color: trimColor.clone().multiplyScalar(0.5),
-      map: stoneTex.map,
-      bumpMap: stoneTex.bumpMap,
-      bumpScale: 0.02,
-      roughnessMap: stoneTex.roughnessMap,
-      roughness: 0.92,
-      metalness: 0.02
-    }), "stone");
+    const plinthColor = trimColor.clone().multiplyScalar(0.5);
+    const stoneTexKey = `${stoneTex?.map?.uuid || ""}:${stoneTex?.bumpMap?.uuid || ""}:${stoneTex?.roughnessMap?.uuid || ""}`;
+    const plinthMat = getCachedMaterial(
+      `plinth:${plinthColor.getHex()}:${stoneTexKey}`,
+      () => tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
+        color: plinthColor,
+        map: stoneTex.map,
+        bumpMap: stoneTex.bumpMap,
+        bumpScale: 0.02,
+        roughnessMap: stoneTex.roughnessMap,
+        roughness: 0.92,
+        metalness: 0.02
+      }), "stone")
+    );
     const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, bd + 0.06), plinthMat);
     plinth.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.plinth, 0.45, cz);
     plinth.receiveShadow = true;
@@ -405,12 +426,24 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
   const halfW = w * 0.5;
   const halfD = d * 0.5;
 
+  const isWoodFloor = interior.floorStyle !== "tile";
+  const hasWoodNormal = isWoodFloor && Boolean(woodTex?.normalMap);
+  const hasWoodRoughness = isWoodFloor && Boolean(woodTex?.roughnessMap);
   const floorMat = new THREE.MeshStandardMaterial({
     color: rgbToHex(interior.floorColor, 0x5c4230),
-    map: interior.floorStyle === "tile" ? null : woodTex.map,
-    roughness: interior.floorStyle === "tile" ? 0.48 : 0.72
+    map: isWoodFloor ? (woodTex?.map || null) : null,
+    ...(hasWoodNormal ? {
+      normalMap: woodTex.normalMap,
+      normalScale: new THREE.Vector2(BROOKLYN_LOCAL_PBR_NORMAL_SCALES.wood, BROOKLYN_LOCAL_PBR_NORMAL_SCALES.wood)
+    } : {}),
+    ...(hasWoodRoughness ? {
+      roughnessMap: woodTex.roughnessMap,
+      roughness: 1.0
+    } : {
+      roughness: isWoodFloor ? 0.72 : 0.48
+    })
   });
-  if (interior.floorStyle !== "tile") tagBrooklynLocalPbrMaterial(floorMat, "wood");
+  if (isWoodFloor) tagBrooklynLocalPbrMaterial(floorMat, "wood");
   const wallMat = new THREE.MeshStandardMaterial({
     color: rgbToHex(interior.wallColor, 0xb8a284),
     roughness: 0.9

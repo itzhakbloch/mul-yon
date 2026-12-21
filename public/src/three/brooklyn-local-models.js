@@ -77,24 +77,26 @@ function measureBox(THREE, object3d) {
  */
 export function prepareLocalModelPrototype(THREE, root, { targetHeight = 1, yaw = 0 } = {}) {
   if (!THREE || !root) return null;
-  root.position.set(0, 0, 0);
-  root.scale.setScalar(1);
-  root.rotation.y = yaw;
-  root.updateMatrixWorld(true);
+  const normalized = typeof root.clone === "function" ? root.clone(true) : root;
+  normalized.position.set(0, 0, 0);
+  normalized.scale.setScalar(1);
+  normalized.rotation.y = yaw;
+  normalized.updateMatrixWorld(true);
 
-  const initial = measureBox(THREE, root);
+  const initial = measureBox(THREE, normalized);
   const scale = initial.size.y > 1e-6 ? targetHeight / initial.size.y : 1;
-  root.scale.setScalar(scale);
-  root.updateMatrixWorld(true);
+  normalized.scale.setScalar(scale);
+  normalized.updateMatrixWorld(true);
 
-  const fitted = measureBox(THREE, root);
-  // Instances re-apply `scale` to a clone of this root, so reset both here.
-  root.position.set(0, 0, 0);
-  root.scale.setScalar(1);
-  root.updateMatrixWorld(true);
+  const fitted = measureBox(THREE, normalized);
+  // Instances re-apply `scale` and `yaw` to a clone of this normalized root.
+  normalized.position.set(0, 0, 0);
+  normalized.scale.setScalar(1);
+  normalized.rotation.y = 0;
+  normalized.updateMatrixWorld(true);
 
   return {
-    root,
+    root: normalized,
     scale,
     yaw,
     size: [fitted.size.x, fitted.size.y, fitted.size.z],
@@ -144,28 +146,35 @@ function tuneRenault5Materials(root) {
 
 function prepareRenault5Prototype(THREE, root) {
   if (!THREE || !root) return null;
+  const normalized = typeof root.clone === "function" ? root.clone(true) : root;
+  const hiddenNames = hideRenault5Details(normalized);
+  tuneRenault5Materials(normalized);
   const yaw = -Math.PI / 2;
-  root.position.set(0, 0, 0);
-  root.scale.setScalar(1);
-  root.rotation.y = yaw;
-  root.updateMatrixWorld(true);
+  normalized.position.set(0, 0, 0);
+  normalized.scale.setScalar(1);
+  normalized.rotation.y = yaw;
+  normalized.updateMatrixWorld(true);
 
-  const initial = measureBox(THREE, root);
+  const initial = measureBox(THREE, normalized);
   const scale = initial.size.z > 1e-6 ? BROOKLYN_RENAULT5_TARGET_LENGTH / initial.size.z : 1;
-  root.scale.setScalar(scale);
-  root.updateMatrixWorld(true);
+  normalized.scale.setScalar(scale);
+  normalized.updateMatrixWorld(true);
 
-  const fitted = measureBox(THREE, root);
-  root.position.set(0, 0, 0);
-  root.scale.setScalar(1);
-  root.updateMatrixWorld(true);
+  const fitted = measureBox(THREE, normalized);
+  normalized.position.set(0, 0, 0);
+  normalized.scale.setScalar(1);
+  normalized.rotation.y = 0;
+  normalized.updateMatrixWorld(true);
 
   return {
-    root,
-    scale,
-    yaw,
-    size: [fitted.size.x, fitted.size.y, fitted.size.z],
-    offset: [-fitted.center.x, -fitted.box.min.y, -fitted.center.z]
+    prototype: {
+      root: normalized,
+      scale,
+      yaw,
+      size: [fitted.size.x, fitted.size.y, fitted.size.z],
+      offset: [-fitted.center.x, -fitted.box.min.y, -fitted.center.z]
+    },
+    hiddenNames
   };
 }
 
@@ -206,6 +215,7 @@ export function createBrooklynLocalModelPlacer({
 } = {}) {
   let disposed = false;
   let placedCount = 0;
+  const prototypePromises = new Map();
 
   function isEnabled() {
     return Boolean(enabled) && !disposed && Boolean(assetLoader);
@@ -225,34 +235,79 @@ export function createBrooklynLocalModelPlacer({
     });
   }
 
-  async function placePropType({ parent, type, items, proceduralMeshes }) {
+  function getPropPrototype(model, { isLamp = false } = {}) {
+    if (prototypePromises.has(model.id)) return prototypePromises.get(model.id);
+    const promise = (async () => {
+      try {
+        const root = await assetLoader.loadOptionalGltf(model.id);
+        if (disposed || !root) return null;
+        const prototype = prepareLocalModelPrototype(THREE, root, {
+          targetHeight: model.targetHeight,
+          yaw: model.yaw || 0
+        });
+        if (!prototype) return null;
+        if (isLamp) tintLampGlow(prototype.root);
+        return prototype;
+      } catch {
+        return null;
+      }
+    })().then(result => {
+      if ((disposed || !result) && prototypePromises.get(model.id) === promise) {
+        prototypePromises.delete(model.id);
+      }
+      return result;
+    });
+    prototypePromises.set(model.id, promise);
+    return promise;
+  }
+
+  function getRenault5Prototype() {
+    if (prototypePromises.has(BROOKLYN_RENAULT5_ID)) return prototypePromises.get(BROOKLYN_RENAULT5_ID);
+    const promise = (async () => {
+      try {
+        const root = await assetLoader.loadOptionalGltf(BROOKLYN_RENAULT5_ID);
+        if (disposed || !root) return null;
+        return prepareRenault5Prototype(THREE, root);
+      } catch {
+        return null;
+      }
+    })().then(result => {
+      if ((disposed || !result) && prototypePromises.get(BROOKLYN_RENAULT5_ID) === promise) {
+        prototypePromises.delete(BROOKLYN_RENAULT5_ID);
+      }
+      return result;
+    });
+    prototypePromises.set(BROOKLYN_RENAULT5_ID, promise);
+    return promise;
+  }
+
+  async function placePropType({ parent, type, items, proceduralMeshes, streetSurfaceY = null }) {
     const models = getLocalModelsForType(type);
     if (!items.length || !models.length) return 0;
     const prototypes = [];
     for (const model of models) {
-      const root = await assetLoader.loadOptionalGltf(model.id);
+      const prototype = await getPropPrototype(model, { isLamp: type === "lamp" });
       if (disposed) return 0;
       // Any failed model keeps the whole procedural set untouched.
-      if (!root) return 0;
-      if (type === "lamp") tintLampGlow(root);
-      const prototype = prepareLocalModelPrototype(THREE, root, {
-        targetHeight: model.targetHeight,
-        yaw: model.yaw || 0
-      });
-      if (prototype) prototypes.push(prototype);
+      if (!prototype) return 0;
+      prototypes.push(prototype);
     }
     if (!prototypes.length) return 0;
 
+    const resolveSurfaceY = typeof streetSurfaceY === "function" ? streetSurfaceY : null;
     for (const mesh of proceduralMeshes) mesh.visible = false;
     let placed = 0;
     items.forEach((item, index) => {
       const position = Array.isArray(item?.position) ? item.position : [0, 0, 0];
+      const x = Number.isFinite(position[0]) ? position[0] : 0;
+      const y = resolveSurfaceY ? resolveSurfaceY(x) : 0.18;
+      const z = Number.isFinite(position[2]) ? position[2] : 0;
       const prototype = prototypes[index % prototypes.length];
       const facing = typeof item?.facing === "number" ? item.facing : 1;
       const wrapper = instantiateLocalModel(THREE, prototype, {
-        x: position[0],
-        y: 0.18,
-        z: position[2],
+        x,
+        y,
+        z,
         // The modular seating runs along its local X; the procedural bench
         // runs along Z, so turn it a quarter turn (and flip it when facing -1).
         yawOffset: type === "bench" ? Math.PI / 2 + (facing < 0 ? Math.PI : 0) : 0
@@ -268,13 +323,8 @@ export function createBrooklynLocalModelPlacer({
   async function placeAircons({ parent, mounts }) {
     const models = getLocalModelsForType("aircon");
     if (!mounts.length || !models.length) return 0;
-    const root = await assetLoader.loadOptionalGltf(models[0].id);
-    if (disposed || !root) return 0;
-    const prototype = prepareLocalModelPrototype(THREE, root, {
-      targetHeight: models[0].targetHeight,
-      yaw: 0
-    });
-    if (!prototype) return 0;
+    const prototype = await getPropPrototype(models[0]);
+    if (disposed || !prototype) return 0;
     const halfDepth = prototype.size[2] * 0.5;
     let placed = 0;
     for (const mount of mounts) {
@@ -295,13 +345,9 @@ export function createBrooklynLocalModelPlacer({
 
   async function placeRenault5({ parent, slots = [], roadSurfaceY = null, hideProceduralSlot = null } = {}) {
     if (!isEnabled() || !THREE || !parent || !slots.length) return { placed: 0, hiddenNames: [] };
-    const root = await assetLoader.loadOptionalGltf(BROOKLYN_RENAULT5_ID);
-    if (disposed || !root) return { placed: 0, hiddenNames: [] };
-
-    const hiddenNames = hideRenault5Details(root);
-    tuneRenault5Materials(root);
-    const prototype = prepareRenault5Prototype(THREE, root);
-    if (!prototype) return { placed: 0, hiddenNames };
+    const prepared = await getRenault5Prototype();
+    if (disposed || !prepared?.prototype) return { placed: 0, hiddenNames: [] };
+    const { prototype, hiddenNames } = prepared;
 
     let placed = 0;
     for (const slot of slots) {
@@ -330,15 +376,18 @@ export function createBrooklynLocalModelPlacer({
    * Place every local model for a built street-prop set. Resolves with the
    * number of instances added; never rejects on a missing loader or asset.
    */
-  async function place({ parent = null, streetProps = null, airconMounts = [] } = {}) {
+  async function place({ parent = null, streetProps = null, streetSurfaceY = null, airconMounts = [] } = {}) {
     if (!isEnabled() || !parent || !streetProps) return { placed: 0 };
+    const resolveSurfaceY = typeof streetSurfaceY === "function"
+      ? streetSurfaceY
+      : (typeof streetProps?.streetSurfaceY === "function" ? streetProps.streetSurfaceY : null);
     let placed = 0;
     const furniture = streetProps.furniture || {};
     const procedural = streetProps.proceduralMeshes || {};
     for (const type of ["lamp", "bench", "trash"]) {
       const items = Array.isArray(furniture[type]) ? furniture[type] : [];
       const meshes = isProceduralMeshList(procedural[type]) ? procedural[type] : [];
-      placed += await placePropType({ parent, type, items, proceduralMeshes: meshes });
+      placed += await placePropType({ parent, type, items, proceduralMeshes: meshes, streetSurfaceY: resolveSurfaceY });
       if (disposed) return { placed };
     }
     placed += await placeAircons({
@@ -352,6 +401,7 @@ export function createBrooklynLocalModelPlacer({
 
   function dispose() {
     disposed = true;
+    prototypePromises.clear();
   }
 
   return {
