@@ -135,6 +135,7 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
         Sky,
         renderer,
         data,
+        siblingData: options.siblingData ?? null,
         reducedMotion,
         coarsePointer,
         initialPose: options.initialPose ?? null,

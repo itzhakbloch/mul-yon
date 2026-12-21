@@ -32,7 +32,7 @@ export const LAUNCHPAD_BOARDING = Object.freeze({
 const WATER_Y = -0.18;
 const PIER_Y = 0.04;
 
-function createHarborWater({ THREE, parent, disposables, centerZ, width, depth }) {
+function createHarborWater({ THREE, parent, disposables, centerX = 13, centerZ, width, depth }) {
   const geometry = new THREE.PlaneGeometry(width, depth, 1, 1);
   geometry.rotateX(-Math.PI / 2);
   const uniforms = {
@@ -77,7 +77,7 @@ function createHarborWater({ THREE, parent, disposables, centerZ, width, depth }
   });
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = "greenpoint-harbor-water";
-  mesh.position.set(0, WATER_Y, centerZ);
+  mesh.position.set(centerX, WATER_Y, centerZ);
   mesh.receiveShadow = false;
   parent.add(mesh);
   disposables.push(geometry, material);
@@ -366,6 +366,16 @@ function buildLaunchpad({ THREE, parent, disposables, unitBoxGeo }) {
 }
 
 /**
+ * Build the wooden pier apron + moored submarine rig. Exported so the parallel
+ * Greenpoint waterfront shares the exact same geometry and boarding contract.
+ */
+export function buildPierAndSubmarine({ THREE, parent, disposables, street, unitBoxGeo }) {
+  const pier = buildPier({ THREE, parent, disposables, street, unitBoxGeo });
+  const submarine = buildSubmarine({ THREE, parent, disposables, pier });
+  return { pier, submarine, boarding: PIER_BOARDING };
+}
+
+/**
  * Build both diegetic entries. Returns boarding anchors plus a per-frame update
  * and an atmosphere hook. Every geometry/material lives in `disposables` so a
  * world unload returns the renderer to its baseline.
@@ -382,8 +392,9 @@ export function buildWorldEntries({
     THREE,
     parent,
     disposables,
+    centerX: 13,
     centerZ: -140,
-    width: 320,
+    width: 380,
     depth: 190
   });
   const pier = buildPier({ THREE, parent, disposables, street, unitBoxGeo });
@@ -392,6 +403,8 @@ export function buildWorldEntries({
 
   return {
     boardings: [PIER_BOARDING, LAUNCHPAD_BOARDING],
+    submarine,
+    launchpad,
     update(dt, simTime, isReducedMotion) {
       waterfront.uniforms.uTime.value = simTime;
       submarine.update(dt, simTime, isReducedMotion);

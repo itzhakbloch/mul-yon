@@ -8,6 +8,13 @@ import { resolvePropInspection, validatePropDocument } from "../prop-inspector.j
 import { stepInspectRotation } from "../inspect-rotation.js";
 import { ALLEY_MOUTH_X, getAlleyDressingElements } from "../alley-dressing.js";
 import { normalizeControlInput } from "../vehicles/vehicle-contract.js";
+import { AVENUE_DRIVE_HALF, AVENUE_WALK_HALF, createAvenuePathSpec, evaluateAvenuePath } from "./brooklyn-avenue-bend.js";
+import {
+  PARALLEL_ALLEY,
+  PARALLEL_STREET_OFFSET_X,
+  isInParallelAlley,
+  isStreetToStreetBrooklynPortal
+} from "./brooklyn-parallel-block.js";
 import {
   DEFAULT_PORTAL_LATCH_CLEARANCE,
   armTransitionGuard,
@@ -63,7 +70,7 @@ function createStaticBoxBody(CANNON, material, { minX, maxX, minZ, maxZ, minY = 
   return body;
 }
 
-function collectExteriorColliders(worldData) {
+function collectExteriorColliders(worldData, { offsetX = 0, openAlleySide = "right", includeHeroCar = true } = {}) {
   const colliders = [];
   const homes = Array.isArray(worldData?.homes) ? worldData.homes : [];
   const buildings = Array.isArray(worldData?.buildings) ? worldData.buildings : [];
@@ -71,8 +78,8 @@ function collectExteriorColliders(worldData) {
   for (const building of buildings) {
     const [centerX, centerZ] = building.position;
     const [width, height, depth] = building.size;
-    const minX = centerX - width * 0.5;
-    const maxX = centerX + width * 0.5;
+    const minX = centerX + offsetX - width * 0.5;
+    const maxX = centerX + offsetX + width * 0.5;
     const minZ = centerZ - depth * 0.5;
     const maxZ = centerZ + depth * 0.5;
     const home = homes.find(candidate => candidate.buildingId === building.id);
@@ -89,9 +96,12 @@ function collectExteriorColliders(worldData) {
   const alley = getAlleyDressingElements(buildings, { homes });
   if (alley.ok) {
     for (const gap of alley.gaps) {
+      const isOpenEast = openAlleySide === "right" && gap.xSign > 0 && gap.zMin <= 0.1 && gap.zMax >= -2.1;
+      const isOpenWest = openAlleySide === "left" && gap.xSign < 0 && gap.zMin <= 0.1 && gap.zMax >= -2.1;
+      if (isOpenEast || isOpenWest) continue;
       colliders.push({
-        minX: gap.xSign * ALLEY_MOUTH_X - 0.06,
-        maxX: gap.xSign * ALLEY_MOUTH_X + 0.06,
+        minX: offsetX + gap.xSign * ALLEY_MOUTH_X - 0.06,
+        maxX: offsetX + gap.xSign * ALLEY_MOUTH_X + 0.06,
         minZ: gap.zMin + 0.1,
         maxZ: gap.zMax - 0.1,
         height: 2.4,
@@ -103,16 +113,21 @@ function collectExteriorColliders(worldData) {
   for (const animal of worldData?.animals || []) {
     if (animal.type !== "dog") continue;
     const [x, , z] = animal.position;
-    colliders.push({ minX: x - 0.42, maxX: x + 0.42, minZ: z - 0.78, maxZ: z + 0.78, height: 0.7, kind: "animal" });
+    colliders.push({ minX: offsetX + x - 0.42, maxX: offsetX + x + 0.42, minZ: z - 0.78, maxZ: z + 0.78, height: 0.7, kind: "animal" });
   }
 
   for (const item of worldData?.streetFurniture || []) {
     const fp = FURNITURE_FOOTPRINTS[item.type];
     if (!fp) continue;
     const [x, , z] = item.position;
+    // Keep the open mid-block parallel alley mouths unobstructed (e.g. Greenpoint's
+    // tree at [-5.9, -0.5] sits right in front of the alley exit).
+    const blocksOpenEast = openAlleySide === "right" && x > 4.8 && z >= -2.2 && z <= 0.3;
+    const blocksOpenWest = openAlleySide === "left" && x < -4.8 && z >= -2.2 && z <= 0.3;
+    if (blocksOpenEast || blocksOpenWest) continue;
     colliders.push({
-      minX: x - fp[0],
-      maxX: x + fp[0],
+      minX: offsetX + x - fp[0],
+      maxX: offsetX + x + fp[0],
       minZ: z - fp[1],
       maxZ: z + fp[1],
       height: item.type === "tree" ? 4 : item.type === "newsstand" ? 2.4 : 1.2,
@@ -121,13 +136,14 @@ function collectExteriorColliders(worldData) {
   }
 
   const cars = Array.isArray(worldData?.cars) ? worldData.cars : [];
-  const heroCarData = cars.find(car => car.drivable === true) || null;
+  const heroCarData = includeHeroCar ? (cars.find(car => car.drivable === true) || null) : null;
   for (const car of cars) {
     if (heroCarData && car === heroCarData) continue;
+    if (!includeHeroCar && car.drivable === true) continue;
     const [x, , z] = car.position;
     colliders.push({
-      minX: x - CAR_PARK_HALF_X,
-      maxX: x + CAR_PARK_HALF_X,
+      minX: offsetX + x - CAR_PARK_HALF_X,
+      maxX: offsetX + x + CAR_PARK_HALF_X,
       minZ: z - CAR_PARK_HALF_Z,
       maxZ: z + CAR_PARK_HALF_Z,
       height: 1.5,
@@ -195,7 +211,15 @@ function getStreetSurfaceY(worldData, x, z) {
 /**
  * Create a cannon-es-backed Brooklyn physics world.
  */
-export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = null } = {}) {
+export function createBrooklynPhysicsWorld({
+  CANNON,
+  worldData,
+  initialPose = null,
+  avenuePathSpec = undefined,
+  siblingData = null,
+  parallelOffsetX = PARALLEL_STREET_OFFSET_X,
+  parallelEnabled = true
+} = {}) {
   if (!CANNON || typeof CANNON.World !== "function") {
     throw new Error("createBrooklynPhysicsWorld requires a valid cannon-es module instance.");
   }
@@ -228,9 +252,38 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
   world.addBody(groundBody);
 
   const exteriorBounds = worldData.movementBounds || { minX: -12.8, maxX: 12.8, minZ: -44, maxZ: 26 };
+  const resolvedPathSpec = avenuePathSpec === undefined
+    ? createAvenuePathSpec(worldData.street)
+    : avenuePathSpec;
+  const hasSibling = Boolean(parallelEnabled && siblingData && siblingData.street && Array.isArray(siblingData.buildings));
+  const siblingBaseBounds = hasSibling
+    ? (siblingData.movementBounds || { minX: -12.8, maxX: 12.8, minZ: -44, maxZ: 26 })
+    : null;
+  const siblingBounds = siblingBaseBounds
+    ? {
+        minX: parallelOffsetX + siblingBaseBounds.minX,
+        maxX: parallelOffsetX + siblingBaseBounds.maxX,
+        minZ: siblingBaseBounds.minZ,
+        maxZ: siblingBaseBounds.maxZ
+      }
+    : null;
   const homes = Array.isArray(worldData.homes) ? worldData.homes : [];
   const portals = Array.isArray(worldData.portals) ? worldData.portals : [];
-  const { colliders: exteriorColliders, heroCarData } = collectExteriorColliders(worldData);
+  const primaryCol = collectExteriorColliders(worldData, {
+    offsetX: 0,
+    openAlleySide: parallelEnabled ? "right" : "",
+    includeHeroCar: true
+  });
+  const siblingCol = hasSibling
+    ? collectExteriorColliders(siblingData, {
+        offsetX: parallelOffsetX,
+        openAlleySide: "left",
+        includeHeroCar: false
+      })
+    : { colliders: [], heroCarData: null };
+  const exteriorColliders = [...primaryCol.colliders, ...siblingCol.colliders];
+  const heroCarData = primaryCol.heroCarData;
+  const pathEvalScratch = {};
 
   // Build validated inspectable props
   const inspectableProps = [];
@@ -354,14 +407,24 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
     activeStaticBodies = [];
   }
 
-  function addPerimeterWalls(bounds, height = 5) {
+  function addPerimeterWalls(bounds, height = 5, { openPlusZ = false, openEastAlley = false } = {}) {
     const t = 1;
     const walls = [
       { minX: bounds.minX - t, maxX: bounds.minX, minZ: bounds.minZ - t, maxZ: bounds.maxZ + t },
-      { minX: bounds.maxX, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: bounds.maxZ + t },
-      { minX: bounds.minX - t, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: bounds.minZ },
-      { minX: bounds.minX - t, maxX: bounds.maxX + t, minZ: bounds.maxZ, maxZ: bounds.maxZ + t }
+      { minX: bounds.minX - t, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: bounds.minZ }
     ];
+    if (openEastAlley) {
+      walls.push({ minX: bounds.maxX, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: PARALLEL_ALLEY.minZ });
+      walls.push({ minX: bounds.maxX, maxX: bounds.maxX + t, minZ: PARALLEL_ALLEY.maxZ, maxZ: bounds.maxZ + t });
+    } else {
+      walls.push({ minX: bounds.maxX, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: bounds.maxZ + t });
+    }
+    if (openPlusZ) {
+      walls.push({ minX: bounds.minX - t, maxX: -6.2, minZ: bounds.maxZ, maxZ: bounds.maxZ + t });
+      walls.push({ minX: 6.2, maxX: bounds.maxX + t, minZ: bounds.maxZ, maxZ: bounds.maxZ + t });
+    } else {
+      walls.push({ minX: bounds.minX - t, maxX: bounds.maxX + t, minZ: bounds.maxZ, maxZ: bounds.maxZ + t });
+    }
     for (const w of walls) {
       const b = createStaticBoxBody(CANNON, defaultMat, { ...w, maxY: height });
       world.addBody(b);
@@ -378,7 +441,10 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
         ...(heroCarCollider && !driving.active ? [heroCarCollider] : []),
         ...propColliders.values()
       ];
-      addPerimeterWalls(activeBounds, 6);
+      addPerimeterWalls(activeBounds, 6, {
+        openPlusZ: Boolean(resolvedPathSpec),
+        openEastAlley: hasSibling
+      });
       for (const c of exteriorColliders) {
         const b = createStaticBoxBody(CANNON, defaultMat, {
           minX: c.minX,
@@ -419,8 +485,46 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
 
   rebuildActiveStaticBodies();
 
+  function isInWalkableExteriorEnvelope(x, z, radius = PLAYER_RADIUS, isCar = false) {
+    const inPrimary = x >= activeBounds.minX && x <= activeBounds.maxX && z >= activeBounds.minZ && z <= activeBounds.maxZ;
+    if (inPrimary) return true;
+    if (hasSibling && siblingBounds) {
+      if (x >= siblingBounds.minX && x <= siblingBounds.maxX && z >= siblingBounds.minZ && z <= siblingBounds.maxZ) {
+        return true;
+      }
+      if (!isCar && isInParallelAlley(x, z, radius)) {
+        return true;
+      }
+    }
+    if (resolvedPathSpec && z > activeBounds.maxZ - 0.5) {
+      // Short straight apron connecting maxZ (e.g. 26) to the curve startZ (27.5).
+      const halfW = isCar ? (resolvedPathSpec.driveHalfWidth || AVENUE_DRIVE_HALF) : (resolvedPathSpec.walkHalfWidth || AVENUE_WALK_HALF);
+      if (z <= resolvedPathSpec.startZ + 0.5 && Math.abs(x) <= halfW) return true;
+      const ev = evaluateAvenuePath(x, z, resolvedPathSpec, { halfWidth: halfW, out: pathEvalScratch });
+      if (ev.inside) return true;
+    }
+    return false;
+  }
+
+  function resolveSurfaceY(x, z) {
+    if (mode !== "exterior") return 0;
+    if (hasSibling) {
+      if (isInParallelAlley(x, z, 0)) return 0.18;
+      if (x >= parallelOffsetX * 0.5 && siblingData?.street) {
+        return getStreetSurfaceY(siblingData, x - parallelOffsetX, z);
+      }
+    }
+    if (resolvedPathSpec && z > activeBounds.maxZ + 0.1) {
+      const ev = evaluateAvenuePath(x, z, resolvedPathSpec, { halfWidth: resolvedPathSpec.walkHalfWidth, out: pathEvalScratch });
+      if (ev.inside) return ev.surfaceY;
+    }
+    return getStreetSurfaceY(worldData, x, z);
+  }
+
   function isBlocked(x, z, radius = PLAYER_RADIUS, patrolPeople = null) {
-    if (x < activeBounds.minX || x > activeBounds.maxX || z < activeBounds.minZ || z > activeBounds.maxZ) {
+    if (mode === "exterior") {
+      if (!isInWalkableExteriorEnvelope(x, z, radius, false)) return true;
+    } else if (x < activeBounds.minX || x > activeBounds.maxX || z < activeBounds.minZ || z > activeBounds.maxZ) {
       return true;
     }
     for (const c of activeColliders) {
@@ -452,7 +556,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
     for (const [lx, lz] of corners) {
       const wx = x + lx * cos - lz * sin;
       const wz = z + lx * sin + lz * cos;
-      if (wx < exteriorBounds.minX || wx > exteriorBounds.maxX || wz < exteriorBounds.minZ || wz > exteriorBounds.maxZ) {
+      if (!isInWalkableExteriorEnvelope(wx, wz, 0.1, true)) {
         return true;
       }
       for (const c of checkList) {
@@ -507,6 +611,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
     const dz = toZ - fromZ;
     if (!dz) return null;
     for (const portal of portals) {
+      if (parallelEnabled && isStreetToStreetBrooklynPortal(portal)) continue;
       const pos2 = Array.isArray(portal.position) ? portal.position : [0, 0];
       const pz = pos2.length === 3 ? pos2[2] : pos2[1];
       const px = pos2[0];
@@ -870,11 +975,24 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
     playerBody.velocity.z = applyVz;
     if (dt > 0) world.step(1 / 60, dt, 4);
 
-    // Keep player grounded and inside active bounds
+    // Keep player grounded and inside active bounds (including curve & parallel alley).
     playerBody.position.y = Math.max(0, Math.min(0.05, playerBody.position.y));
     playerBody.velocity.y = 0;
-    const finalX = clamp(playerBody.position.x, activeBounds.minX, activeBounds.maxX);
-    const finalZ = clamp(playerBody.position.z, activeBounds.minZ, activeBounds.maxZ);
+    let finalX = playerBody.position.x;
+    let finalZ = playerBody.position.z;
+    if (mode !== "exterior") {
+      finalX = clamp(finalX, activeBounds.minX, activeBounds.maxX);
+      finalZ = clamp(finalZ, activeBounds.minZ, activeBounds.maxZ);
+    } else if (!isInWalkableExteriorEnvelope(finalX, finalZ, PLAYER_RADIUS, false)) {
+      if (resolvedPathSpec && finalZ > activeBounds.maxZ - 0.5) {
+        const ev = evaluateAvenuePath(finalX, finalZ, resolvedPathSpec, { halfWidth: resolvedPathSpec.walkHalfWidth, out: pathEvalScratch });
+        finalX = ev.clampedX;
+        finalZ = ev.clampedZ;
+      } else {
+        finalX = clamp(finalX, activeBounds.minX, hasSibling && siblingBounds ? siblingBounds.maxX : activeBounds.maxX);
+        finalZ = clamp(finalZ, activeBounds.minZ, activeBounds.maxZ);
+      }
+    }
     if (finalX !== playerBody.position.x) {
       playerBody.position.x = finalX;
       playerBody.velocity.x = 0;
@@ -884,7 +1002,7 @@ export function createBrooklynPhysicsWorld({ CANNON, worldData, initialPose = nu
       playerBody.velocity.z = 0;
     }
 
-    const surfaceY = mode === "exterior" ? getStreetSurfaceY(worldData, finalX, finalZ) : 0;
+    const surfaceY = resolveSurfaceY(finalX, finalZ);
     return {
       position: [finalX, PLAYER_EYE_HEIGHT, finalZ],
       velocity: [playerBody.velocity.x, 0, playerBody.velocity.z],

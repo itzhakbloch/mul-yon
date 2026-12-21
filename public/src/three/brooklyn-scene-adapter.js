@@ -44,8 +44,9 @@ import { buildStreetProps, createVinylCrateMesh } from "./brooklyn-street-props.
 import { buildActors } from "./brooklyn-actors.js";
 import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
-import { buildWorldEntries } from "./brooklyn-entries.js";
-import { buildAvenueBend } from "./brooklyn-avenue-bend.js";
+import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js";
+import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
+import { buildParallelBlock, isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 
@@ -62,6 +63,7 @@ export function createBrooklynSceneAdapter({
   Sky = null,
   renderer,
   data,
+  siblingData = null,
   reducedMotion = false,
   coarsePointer = false,
   initialPose = null,
@@ -82,7 +84,15 @@ export function createBrooklynSceneAdapter({
   const startNightAmount = getNightAmountForHour(startHour);
 
   const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.15, 520);
-  const physics = createBrooklynPhysicsWorld({ CANNON, worldData: data, initialPose });
+  const avenuePathSpec = createAvenuePathSpec(data.street);
+  const physics = createBrooklynPhysicsWorld({
+    CANNON,
+    worldData: data,
+    initialPose,
+    avenuePathSpec,
+    siblingData,
+    parallelEnabled: true
+  });
   const assetLoader = createAssetLoader({ THREE, renderer, GLTFLoader, HDRLoader });
 
   const anisotropy = resolveMaxAnisotropy(renderer?.capabilities);
@@ -247,6 +257,30 @@ export function createBrooklynSceneAdapter({
     softParticleTex,
     disposables
   });
+  const parallelBlock = siblingData
+    ? buildParallelBlock({
+        THREE,
+        parent: exteriorGroup,
+        disposables,
+        siblingData,
+        buildArchitecture,
+        buildStreet,
+        buildStreetProps,
+        buildActors,
+        buildVehicles,
+        textures: {
+          brickTex, asphaltTex, sidewalkTex, laneTex, crosswalkTex,
+          edgeShadowTex, manholeTex, grateTex, barkTex, foliageTex,
+          woodTex, faceTex, softParticleTex
+        },
+        windowMaterials,
+        contactShadowMaterial,
+        contactShadowGeometry,
+        unitBoxGeo,
+        unitPlaneGeo,
+        buildPierAndSubmarine
+      })
+    : null;
   skyLighting.setLampPositions(streetProps.lamps);
   const instancedPropCount = streetScene.instancedPropCount + streetProps.instancedPropCount + vehicles.instancedPropCount;
 
@@ -284,7 +318,13 @@ export function createBrooklynSceneAdapter({
     lastReleaseEvent: null
   };
 
-  const normalizedPortals = normalizePortalList(data.portals || [], { sourceRealmType: "era" }).portals;
+  const normalizedPortals = normalizePortalList(data.portals || [], { sourceRealmType: "era" })
+    .portals
+    .filter(p => !isStreetToStreetBrooklynPortal(p));
+  const combinedBoardings = [
+    ...entries.boardings,
+    ...(parallelBlock?.boardings || [])
+  ];
 
   const runtimeLoop = createBrooklynRuntime({
     THREE,
@@ -292,6 +332,8 @@ export function createBrooklynSceneAdapter({
     physics,
     actions,
     data,
+    siblingData,
+    parallelBlock,
     runtime,
     actors,
     vehicles,
@@ -318,7 +360,7 @@ export function createBrooklynSceneAdapter({
     storefrontStates: architecture.storefrontStates,
     patrolPeople: actors.patrolPeople,
     normalizedPortals,
-    boardings: entries.boardings,
+    boardings: combinedBoardings,
     runtime,
     getClockPhase: () => runtime.clockPhase,
     syncSharedWorldState: runtimeLoop.syncSharedWorldState

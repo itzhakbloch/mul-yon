@@ -1,16 +1,121 @@
-// Sweeping curved avenue bend at the far street end. Purely visual: it extends
-// the road beyond the playable block's doorway zone with curved asphalt, double
-// yellow markings, curbs, sidewalks, streetlamps, and framing low-rise blocks,
-// so the avenue visibly curves away around the corner instead of ending at a
-// flat wall. No colliders and no changes to the straight block's coordinates.
+// Sweeping curved avenue bend + straight continuation segment at the far +Z
+// street end. Both visual geometry AND pure walkable/drivable path helpers live
+// here so players and cars sweep seamlessly around the corner and continue past it.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { addInstancedMesh, hash01, mutedRgb } from "./brooklyn-common.js";
 
-const ROAD_HALF = 4.4;
+export const AVENUE_ROAD_HALF = 4.4;
+export const AVENUE_WALK_HALF = 5.95;
+export const AVENUE_DRIVE_HALF = 3.9;
 const BEND_RADIUS = 22;
 const BEND_ANGLE = (75 * Math.PI) / 180;
-const BEND_SEGMENTS = 30;
+const CONTINUATION_LENGTH = 36;
+const BEND_SEGMENTS = 44;
+
+function sampleAvenuePoints(street) {
+  const streetEndZ = street.centerZ + street.length * 0.5;
+  const startZ = streetEndZ - 1.5;
+  const arcCenterX = -BEND_RADIUS;
+  const pts = [];
+  for (let i = 0; i <= 10; i += 1) {
+    const angle = (i / 10) * BEND_ANGLE;
+    pts.push([
+      arcCenterX + Math.cos(angle) * BEND_RADIUS,
+      startZ + Math.sin(angle) * BEND_RADIUS
+    ]);
+  }
+  // Straight continuation past the bend along the exit tangent.
+  const endX = arcCenterX + Math.cos(BEND_ANGLE) * BEND_RADIUS;
+  const endZ = startZ + Math.sin(BEND_ANGLE) * BEND_RADIUS;
+  const dirX = -Math.sin(BEND_ANGLE);
+  const dirZ = Math.cos(BEND_ANGLE);
+  for (let i = 1; i <= 6; i += 1) {
+    const d = (i / 6) * CONTINUATION_LENGTH;
+    pts.push([endX + dirX * d, endZ + dirZ * d]);
+  }
+  return { startZ, points: pts };
+}
+
+/**
+ * Pure Node-runnable polyline descriptor along the curved bend + continuation.
+ */
+export function createAvenuePathSpec(street) {
+  if (!street || typeof street.centerZ !== "number" || typeof street.length !== "number") return null;
+  const { startZ, points } = sampleAvenuePoints(street);
+  const segments = [];
+  let totalLength = 0;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [ax, az] = points[i];
+    const [bx, bz] = points[i + 1];
+    const dx = bx - ax;
+    const dz = bz - az;
+    const lenSq = dx * dx + dz * dz || 1;
+    const len = Math.sqrt(lenSq);
+    segments.push({ ax, az, bx, bz, dx, dz, lenSq, len, tx: dx / len, tz: dz / len, s0: totalLength });
+    totalLength += len;
+  }
+  return {
+    startZ,
+    segments,
+    totalLength,
+    roadHalfWidth: AVENUE_ROAD_HALF,
+    walkHalfWidth: AVENUE_WALK_HALF,
+    driveHalfWidth: AVENUE_DRIVE_HALF
+  };
+}
+
+/**
+ * Project (x, z) onto the curved avenue + continuation path. Writes into `out`
+ * when provided (zero per-frame allocation).
+ */
+export function evaluateAvenuePath(x, z, pathSpec, { halfWidth = AVENUE_WALK_HALF, out = null } = {}) {
+  const result = out || {};
+  if (!pathSpec || !pathSpec.segments.length) {
+    result.inside = false;
+    result.lateralDist = Infinity;
+    result.alongDist = 0;
+    result.surfaceY = 0.02;
+    result.clampedX = x;
+    result.clampedZ = z;
+    return result;
+  }
+  const segs = pathSpec.segments;
+  let bestDistSq = Infinity;
+  let bestSeg = segs[0];
+  let bestT = 0;
+  let bestCx = segs[0].ax;
+  let bestCz = segs[0].az;
+
+  for (let i = 0; i < segs.length; i += 1) {
+    const s = segs[i];
+    let t = ((x - s.ax) * s.dx + (z - s.az) * s.dz) / s.lenSq;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const cx = s.ax + s.dx * t;
+    const cz = s.az + s.dz * t;
+    const dSq = (x - cx) * (x - cx) + (z - cz) * (z - cz);
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestSeg = s;
+      bestT = t;
+      bestCx = cx;
+      bestCz = cz;
+    }
+  }
+
+  const lateralDist = Math.sqrt(bestDistSq);
+  const alongDist = bestSeg.s0 + bestSeg.len * bestT;
+  const inside = lateralDist <= halfWidth && alongDist <= pathSpec.totalLength;
+  const safeFactor = lateralDist > halfWidth && lateralDist > 1e-6 ? halfWidth / lateralDist : 1;
+  result.inside = inside;
+  result.lateralDist = lateralDist;
+  result.alongDist = alongDist;
+  result.surfaceY = lateralDist > pathSpec.roadHalfWidth ? 0.18 : 0.035;
+  result.clampedX = bestCx + (x - bestCx) * safeFactor;
+  result.clampedZ = bestCz + (z - bestCz) * safeFactor;
+  return result;
+}
 
 function createRibbonGeometry(THREE, curve, { segments = BEND_SEGMENTS, offset = 0, halfWidth = 1, y = 0.03 } = {}) {
   const positions = [];
@@ -48,22 +153,11 @@ function createRibbonGeometry(THREE, curve, { segments = BEND_SEGMENTS, offset =
  * Returns { curve, length, buildingCount, lampCount } for diagnostics.
  */
 export function buildAvenueBend({ THREE, parent, street, unitBoxGeo, disposables }) {
-  const streetEndZ = street.centerZ + street.length * 0.5;
-  const startZ = streetEndZ - 1.5;
-  const arcCenterX = -BEND_RADIUS;
-
-  // Sample a true circular sweep, then feed it through CatmullRomCurve3.
-  const controlPoints = [];
-  for (let i = 0; i <= 8; i += 1) {
-    const angle = (i / 8) * BEND_ANGLE;
-    controlPoints.push(new THREE.Vector3(
-      arcCenterX + Math.cos(angle) * BEND_RADIUS,
-      0,
-      startZ + Math.sin(angle) * BEND_RADIUS
-    ));
-  }
+  const { points } = sampleAvenuePoints(street);
+  const controlPoints = points.map(([px, pz]) => new THREE.Vector3(px, 0, pz));
   const curve = new THREE.CatmullRomCurve3(controlPoints, false, "catmullrom", 0.4);
   const length = curve.getLength();
+  const pathSpec = createAvenuePathSpec(street);
 
   const asphaltMat = new THREE.MeshStandardMaterial({
     color: mutedRgb(street.asphalt, 0x25282a, { saturation: 0.5, value: 1 }),
@@ -94,11 +188,11 @@ export function buildAvenueBend({ THREE, parent, street, unitBoxGeo, disposables
   disposables.push(asphaltMat, curbMat, sidewalkMat, laneMat, lampMat, lampGlowMat, facadeWindowMat, ...facadeMats);
 
   const layers = [
-    { offset: 0, halfWidth: ROAD_HALF, y: 0.035, material: asphaltMat },
-    { offset: ROAD_HALF + 0.1, halfWidth: 0.16, y: 0.15, material: curbMat },
-    { offset: -(ROAD_HALF + 0.1), halfWidth: 0.16, y: 0.15, material: curbMat },
-    { offset: ROAD_HALF + 0.9, halfWidth: 0.66, y: 0.175, material: sidewalkMat },
-    { offset: -(ROAD_HALF + 0.9), halfWidth: 0.66, y: 0.175, material: sidewalkMat },
+    { offset: 0, halfWidth: AVENUE_ROAD_HALF, y: 0.035, material: asphaltMat },
+    { offset: AVENUE_ROAD_HALF + 0.1, halfWidth: 0.16, y: 0.15, material: curbMat },
+    { offset: -(AVENUE_ROAD_HALF + 0.1), halfWidth: 0.16, y: 0.15, material: curbMat },
+    { offset: AVENUE_ROAD_HALF + 0.9, halfWidth: 0.66, y: 0.175, material: sidewalkMat },
+    { offset: -(AVENUE_ROAD_HALF + 0.9), halfWidth: 0.66, y: 0.175, material: sidewalkMat },
     { offset: 0.18, halfWidth: 0.05, y: 0.05, material: laneMat },
     { offset: -0.18, halfWidth: 0.05, y: 0.05, material: laneMat }
   ];
@@ -121,15 +215,15 @@ export function buildAvenueBend({ THREE, parent, street, unitBoxGeo, disposables
   const globes = [];
   const point = new THREE.Vector3();
   const tangent = new THREE.Vector3();
-  for (const t of [0.18, 0.42, 0.66, 0.9]) {
+  for (const t of [0.12, 0.28, 0.44, 0.62, 0.8, 0.95]) {
     curve.getPointAt(t, point);
     curve.getTangentAt(t, tangent);
     const len = Math.hypot(tangent.x, tangent.z) || 1;
     const nx = -tangent.z / len;
     const nz = tangent.x / len;
     const side = 1;
-    const lx = point.x + nx * (ROAD_HALF + 0.9) * side;
-    const lz = point.z + nz * (ROAD_HALF + 0.9) * side;
+    const lx = point.x + nx * (AVENUE_ROAD_HALF + 0.9) * side;
+    const lz = point.z + nz * (AVENUE_ROAD_HALF + 0.9) * side;
     poles.push({ p: [lx, 2.42, lz] });
     arms.push({ p: [lx - nx * 0.55, 4.72, lz - nz * 0.55] });
     globes.push({ p: [lx - nx * 0.95, 4.6, lz - nz * 0.95] });
@@ -138,11 +232,11 @@ export function buildAvenueBend({ THREE, parent, street, unitBoxGeo, disposables
   addInstancedMesh(THREE, parent, unitBoxGeo, lampMat, arms);
   addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.18, 10, 8), lampGlowMat, globes);
 
-  // Low-rise blocks framing the bend on both sides of the curve.
+  // Low-rise blocks framing the bend and continuation on both sides.
   const frameBodies = [];
   const frameWindows = [];
   let buildingCount = 0;
-  for (const t of [0.22, 0.46, 0.7, 0.92]) {
+  for (const t of [0.16, 0.34, 0.52, 0.72, 0.92]) {
     curve.getPointAt(t, point);
     curve.getTangentAt(t, tangent);
     const len = Math.hypot(tangent.x, tangent.z) || 1;
@@ -152,7 +246,7 @@ export function buildAvenueBend({ THREE, parent, street, unitBoxGeo, disposables
       const width = 7 + hash01(1301, buildingCount, side) * 5;
       const height = 8 + hash01(1307, buildingCount, side) * 8;
       const depth = 6 + hash01(1311, buildingCount, side) * 4;
-      const dist = ROAD_HALF + 4.6 + depth * 0.5;
+      const dist = AVENUE_ROAD_HALF + 4.6 + depth * 0.5;
       const bx = point.x + nx * dist * side;
       const bz = point.z + nz * dist * side;
       const yaw = Math.atan2(tangent.x, tangent.z);
@@ -179,5 +273,5 @@ export function buildAvenueBend({ THREE, parent, street, unitBoxGeo, disposables
   addInstancedMesh(THREE, parent, unitBoxGeo, facadeWindowMat, frameWindows);
   disposables.push(frameBodyMat);
 
-  return { curve, length, buildingCount, lampCount: poles.length };
+  return { curve, pathSpec, length, buildingCount, lampCount: poles.length };
 }
