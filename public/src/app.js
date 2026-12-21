@@ -18,6 +18,7 @@ import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
 import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
 import { createModerationPanel, getModerationDomElements } from "./app/moderation-panel.js";
+import { mountSplashScreen } from "./app/splash-screen.js";
 
 const dom = {
   canvas: document.querySelector("#world"),
@@ -65,6 +66,8 @@ const dom = {
   ...getEducationDomElements(document),
   ...getModerationDomElements(document)
 };
+
+const splash = mountSplashScreen({ documentRef: document, locationRef: window.location });
 
 const renderer = createWorldRenderer({
   canvas: dom.canvas,
@@ -175,6 +178,8 @@ const companionUI = createCompanionUI({
 });
 
 Object.assign(actions, {
+  reportSplashStage: stage => splash.setStage(stage),
+  dismissSplash: reason => splash.dismiss(reason),
   isCompanionOpen: () => companionUI.isOpen(),
   closeCompanion: restoreFocus => companionUI.close(restoreFocus),
   toggleCompanion: () => companionUI.toggle(),
@@ -372,6 +377,7 @@ studyDesk.bindEvents();
 moderation.bindEvents();
 input.bindEvents();
 window.addEventListener("pagehide", () => {
+  splash.dispose();
   state.threeEngine?.dispose();
   audioBridge.dispose();
   moduleRegistry.disposeAll(getModuleContext());
@@ -379,4 +385,9 @@ window.addEventListener("pagehide", () => {
 
 companionUI.initialize();
 input.detectTouchMode();
-worldTravel.loadInitialWorld(() => requestAnimationFrame(render));
+worldTravel.loadInitialWorld(() => {
+  requestAnimationFrame(time => {
+    render(time);
+    splash.ready();
+  });
+});

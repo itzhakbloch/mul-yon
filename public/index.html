@@ -7,6 +7,7 @@
     <title>Mul-Yon — Brooklyn, 1984</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2318212b'/%3E%3Cstop offset='100%25' stop-color='%23090d14'/%3E%3C/linearGradient%3E%3ClinearGradient id='brick' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23c86b52'/%3E%3Cstop offset='100%25' stop-color='%238f4334'/%3E%3C/linearGradient%3E%3ClinearGradient id='portal' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffd88a'/%3E%3Cstop offset='100%25' stop-color='%23d9772b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='url(%23bg)'/%3E%3Crect x='2' y='2' width='60' height='60' rx='14' fill='none' stroke='%237ee0c6' stroke-opacity='.35'/%3E%3Crect x='12' y='18' width='11' height='30' rx='1.5' fill='url(%23brick)'/%3E%3Crect x='12' y='15' width='11' height='4' rx='1' fill='%238a3f32'/%3E%3Crect x='14.5' y='22' width='2.5' height='3' rx='.4' fill='%23f6d48a'/%3E%3Crect x='18.5' y='22' width='2.5' height='3' rx='.4' fill='%23f6d48a'/%3E%3Crect x='14.5' y='28' width='2.5' height='3' rx='.4' fill='%23f6d48a'/%3E%3Crect x='18.5' y='28' width='2.5' height='3' rx='.4' fill='%23f6d48a'/%3E%3Cpath d='M16 48v-5a1.8 1.8 0 0 1 3.6 0v5z' fill='%235a2d24'/%3E%3Crect x='14.5' y='47.5' width='6.5' height='1.2' rx='.4' fill='%23d8c7a0'/%3E%3Crect x='41' y='18' width='11' height='30' rx='1.5' fill='url(%23brick)'/%3E%3Crect x='41' y='15' width='11' height='4' rx='1' fill='%238a3f32'/%3E%3Crect x='43.5' y='22' width='2.5' height='3' rx='.4' fill='%23f6d48a'/%3E%3Crect x='47.5' y='22' width='2.5' height='3' rx='.4' fill='%23f6d48a'/%3E%3Crect x='43.5' y='28' width='2.5' height='3' rx='.4' fill='%23f6d48a'/%3E%3Crect x='47.5' y='28' width='2.5' height='3' rx='.4' fill='%23f6d48a'/%3E%3Cpath d='M45 48v-5a1.8 1.8 0 0 1 3.6 0v5z' fill='%235a2d24'/%3E%3Crect x='43.5' y='47.5' width='6.5' height='1.2' rx='.4' fill='%23d8c7a0'/%3E%3Cpath d='M23 48 L32 20 L41 48 L36.5 48 L32 33 L27.5 48 Z' fill='url(%23portal)'/%3E%3Cellipse cx='32' cy='38' rx='4.5' ry='6.5' fill='%23f7c76a' fill-opacity='.35'/%3E%3Cellipse cx='32' cy='36' rx='11' ry='4.2' fill='none' stroke='%23f3e2c7' stroke-width='1' transform='rotate(-24 32 36)'/%3E%3Ccircle cx='24.5' cy='26' r='1' fill='%23fff3bf'/%3E%3Ccircle cx='40.5' cy='24' r='.8' fill='%23fff3bf'/%3E%3Cpath d='M32 13.8l.7 1.5 1.6.2-1.2 1.1.3 1.6-1.4-.8-1.4.8.3-1.6-1.2-1.1 1.6-.2z' fill='%23ffe8a3'/%3E%3C/svg%3E">
     <link rel="stylesheet" href="./styles.css">
+    <link rel="stylesheet" href="./splash.css">
     <script type="importmap">
       {
         "imports": {
@@ -18,6 +19,96 @@
     </script>
   </head>
   <body>
+    <div class="splash-screen" id="splash-screen" role="status" aria-live="polite" aria-label="Loading Mul-Yon">
+      <div class="splash-atmosphere" aria-hidden="true">
+        <span class="splash-glow splash-glow--horizon"></span>
+        <span class="splash-glow splash-glow--portal"></span>
+        <span class="splash-glow splash-glow--vignette"></span>
+        <span class="splash-stars" id="splash-stars"></span>
+      </div>
+      <div class="splash-content">
+        <div class="splash-logo-wrap">
+          <span class="splash-logo-halo" aria-hidden="true"></span>
+          <svg class="splash-mark" viewBox="0 0 260 148" fill="none" aria-hidden="true" focusable="false">
+            <defs>
+              <linearGradient id="splash-logo-brick-face" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d8785f"/>
+                <stop offset="100%" stop-color="#8f4334"/>
+              </linearGradient>
+              <linearGradient id="splash-logo-brick-side" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#a34e3d"/>
+                <stop offset="100%" stop-color="#5c2a22"/>
+              </linearGradient>
+              <linearGradient id="splash-logo-portal-glow" x1="0.2" y1="0" x2="0.8" y2="1">
+                <stop offset="0%" stop-color="#ffe7a3"/>
+                <stop offset="45%" stop-color="#f2b24a"/>
+                <stop offset="100%" stop-color="#d96a2b"/>
+              </linearGradient>
+              <linearGradient id="splash-logo-portal-core" x1="0.3" y1="0.2" x2="0.7" y2="1">
+                <stop offset="0%" stop-color="#fff6d6"/>
+                <stop offset="100%" stop-color="#f0a23a"/>
+              </linearGradient>
+              <linearGradient id="splash-logo-word-face" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#e0715a"/>
+                <stop offset="100%" stop-color="#b94a3a"/>
+              </linearGradient>
+            </defs>
+            <g class="splash-mark-buildings">
+              <path d="M58 82 L58 30 L72 24 L94 30 L94 82 Z" fill="url(#splash-logo-brick-side)"/>
+              <rect x="40" y="28" width="32" height="54" rx="2" fill="url(#splash-logo-brick-face)"/>
+              <rect x="40" y="22" width="32" height="8" rx="1.5" fill="#7f3a2f"/>
+              <rect x="38" y="20" width="36" height="4" rx="1" fill="#9a4a3a"/>
+              <rect x="45" y="35" width="7" height="8" rx="1" fill="#f6d48a"/>
+              <rect x="60" y="35" width="7" height="8" rx="1" fill="#f2ca72"/>
+              <rect x="45" y="51" width="7" height="8" rx="1" fill="#f6d48a"/>
+              <rect x="60" y="51" width="7" height="8" rx="1" fill="#f0c96c"/>
+              <path d="M202 82 L202 30 L188 24 L166 30 L166 82 Z" fill="url(#splash-logo-brick-side)"/>
+              <rect x="188" y="28" width="32" height="54" rx="2" fill="url(#splash-logo-brick-face)"/>
+              <rect x="188" y="22" width="32" height="8" rx="1.5" fill="#7f3a2f"/>
+              <rect x="186" y="20" width="36" height="4" rx="1" fill="#9a4a3a"/>
+              <rect x="193" y="35" width="7" height="8" rx="1" fill="#f6d48a"/>
+              <rect x="208" y="35" width="7" height="8" rx="1" fill="#f2ca72"/>
+              <rect x="193" y="51" width="7" height="8" rx="1" fill="#f0c96c"/>
+              <rect x="208" y="51" width="7" height="8" rx="1" fill="#f6d48a"/>
+            </g>
+            <g class="splash-mark-portal">
+              <path d="M72 82 L72 32 L130 74 L188 32 L188 82 L166 82 L166 58 L130 92 L94 58 L94 82 Z" fill="#3a2f36"/>
+              <path d="M72 82 L72 32 L130 74 L188 32 L188 82 L166 82 L166 58 L130 92 L94 58 L94 82 Z" fill="url(#splash-logo-brick-side)" fill-opacity="0.35"/>
+              <path d="M96 78 L130 48 L164 78 Z" fill="#1a120f"/>
+              <ellipse cx="130" cy="68" rx="26" ry="18" fill="url(#splash-logo-portal-glow)"/>
+              <ellipse class="splash-portal-core" cx="130" cy="68" rx="20" ry="13" fill="url(#splash-logo-portal-core)" fill-opacity="0.9"/>
+              <ellipse cx="130" cy="64" rx="38" ry="11" fill="none" stroke="#f3e2c7" stroke-width="1.6" transform="rotate(-28 130 64)"/>
+              <ellipse cx="130" cy="64" rx="38" ry="11" fill="none" stroke="#f2c166" stroke-width="0.8" stroke-opacity="0.7" transform="rotate(-28 130 64)"/>
+              <circle class="splash-planet" cx="160" cy="50" r="3.2" fill="#f2c166"/>
+              <circle cx="161" cy="49" r="1.1" fill="#ffe8b0"/>
+              <circle cx="130" cy="66" r="3.5" fill="#fff8df"/>
+              <circle cx="130" cy="66" r="6.5" fill="#ffe7a3" fill-opacity="0.35"/>
+              <circle cx="98" cy="42" r="1.8" fill="#fff3bf"/>
+              <circle cx="164" cy="38" r="1.4" fill="#fff3bf"/>
+              <circle cx="130" cy="24" r="2.2" fill="#fff3bf"/>
+            </g>
+            <g class="splash-mark-wordmark" font-family="'Arial Black', 'Avenir Next Condensed', 'Trebuchet MS', sans-serif" font-weight="900" font-size="34" letter-spacing="2" text-anchor="middle">
+              <text x="131" y="126" fill="#121a28">MUL-YON</text>
+              <text x="130" y="124.4" fill="#1a263b">MUL-YON</text>
+              <text x="128.2" y="121.8" fill="#f3e2c7" stroke="#f3e2c7" stroke-width="2.2" paint-order="stroke fill">MUL-YON</text>
+              <text x="128" y="121.5" fill="url(#splash-logo-word-face)">MUL-YON</text>
+            </g>
+          </svg>
+          <span class="splash-logo-sheen" aria-hidden="true"></span>
+        </div>
+        <p class="splash-eyebrow">A MULTIVERSE PROJECT</p>
+        <p class="splash-tagline">Brooklyn <span aria-hidden="true">·</span> October 1984</p>
+        <div class="splash-progress" id="splash-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="splash-status">
+          <div class="splash-progress-track">
+            <span class="splash-progress-fill" id="splash-progress-fill"></span>
+          </div>
+          <div class="splash-progress-meta">
+            <span class="splash-status" id="splash-status">Initializing engine...</span>
+            <span class="splash-percent" id="splash-percent">0%</span>
+          </div>
+        </div>
+      </div>
+    </div>
     <main class="world-shell">
       <canvas id="world" aria-label="Three-dimensional virtual world"></canvas>
       <div class="touch-controls" id="touch-controls" hidden aria-hidden="true">
