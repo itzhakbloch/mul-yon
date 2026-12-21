@@ -3,7 +3,7 @@ import test from "node:test";
 
 import * as THREE from "../public/vendor/three/build/three.module.js";
 import { registerTexture } from "../public/src/three/brooklyn-pbr-common.js";
-import { BROOKLYN_BRICK_TONES } from "../public/src/three/brooklyn-pbr-surfaces.js";
+import { BROOKLYN_BRICK_TONES, createBrooklynBrickTextures } from "../public/src/three/brooklyn-pbr-surfaces.js";
 import { createSkyLighting } from "../public/src/three/brooklyn-sky-lighting.js";
 
 test("registered canvas textures keep trilinear mip filtering so dense brick courses do not shimmer", () => {
@@ -28,14 +28,52 @@ test("registered canvas textures keep trilinear mip filtering so dense brick cou
 
 test("brick tone bands stay narrow enough to avoid high-frequency moire contrast", () => {
   const tones = BROOKLYN_BRICK_TONES;
-  assert.ok(tones.mortar >= 155, `mortar ${tones.mortar} must not be near-black`);
-  assert.ok(tones.brickMin - tones.mortar <= 40, "mortar-to-brick albedo step stays gentle");
-  assert.ok(tones.brickMax - tones.brickMin <= 50, "brick-to-brick albedo spread stays gentle");
+  assert.ok(tones.mortar >= 170, `mortar ${tones.mortar} must not be near-black`);
+  assert.ok(tones.brickMin - tones.mortar <= 20, "mortar-to-brick albedo step stays gentle");
+  assert.ok(tones.brickMax - tones.brickMin <= 35, "brick-to-brick albedo spread stays gentle");
+  assert.ok(tones.brickMax - tones.mortar <= 45, "bright brick-to-mortar contrast stays bounded");
   // Bump derivatives on dense brick courses alias into crawling speckle, so the
   // brick triplet deliberately ships albedo + roughness only.
   assert.equal(tones.bumpMortar, undefined);
   assert.equal(tones.bumpMin, undefined);
   assert.equal(tones.bumpMax, undefined);
+});
+
+test("brick maps use matte roughness and omit one-pixel albedo details", () => {
+  const previousDocument = globalThis.document;
+  const contexts = [];
+  globalThis.document = {
+    createElement() {
+      const fills = [];
+      const context = {
+        fills,
+        _fillStyle: "#000",
+        set fillStyle(value) { this._fillStyle = value; },
+        get fillStyle() { return this._fillStyle; },
+        fillRect(x, y, width, height) { fills.push({ style: this._fillStyle, width, height }); },
+        createLinearGradient() { return { addColorStop() {} }; }
+      };
+      contexts.push(context);
+      return { width: 0, height: 0, getContext: () => context };
+    }
+  };
+  const disposables = [];
+  try {
+    const textures = createBrooklynBrickTextures(THREE, disposables);
+    assert.ok(textures.map && textures.roughnessMap);
+    assert.equal(textures.bumpMap, undefined);
+    const roughnessValues = contexts[1].fills
+      .map(fill => /^rgb\((\d+),/.exec(fill.style))
+      .filter(match => match && Number(match[1]) !== 247)
+      .map(match => Number(match[1]));
+    assert.ok(roughnessValues.length > 100);
+    assert.ok(roughnessValues.every(value => value >= 206 && value <= 232));
+    assert.equal(contexts[0].fills.filter(fill => fill.width === 1 || fill.height === 1).length, 0);
+  } finally {
+    for (const texture of disposables) texture.dispose();
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
 });
 
 test("directional shadow bias is tuned against the shadow-map texel size", () => {

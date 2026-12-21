@@ -322,6 +322,8 @@ export function createUIPanels({
     arcadePanel,
     interactionMessage,
     menuButton,
+    cameraButton,
+    cameraToggleLabel,
     menuPanel,
     menuClose,
     menuSections,
@@ -394,6 +396,23 @@ export function createUIPanels({
 
   function toggleHudVisibility() {
     shell.classList.toggle("hud-visible");
+  }
+
+  // HUD camera toggle: the button mirrors the live Three camera mode. It is
+  // written only when the mode actually changes, so the render loop stays free
+  // of per-frame DOM churn.
+  const CAMERA_MODE_LABELS = { "third-person": "Third-person", overhead: "Overhead", "first-person": "First-person" };
+  const CAMERA_MODE_SHORT = { "third-person": "3rd", overhead: "High", "first-person": "1st" };
+  let cameraLabelCache = "";
+  function syncCameraToggle() {
+    if (!cameraButton) return;
+    const mode = actions.getCameraMode?.() || "third-person";
+    const label = CAMERA_MODE_LABELS[mode] || mode;
+    if (label === cameraLabelCache) return;
+    cameraLabelCache = label;
+    cameraButton.setAttribute?.("aria-label", `Camera: ${label}`);
+    if (cameraButton.title !== undefined) cameraButton.title = `Camera: ${label} (V or tap Ctrl)`;
+    if (cameraToggleLabel) cameraToggleLabel.textContent = CAMERA_MODE_SHORT[mode] || label;
   }
 
   function getActiveCanvas() {
@@ -1046,6 +1065,11 @@ export function createUIPanels({
 
   function bindEvents() {
     menuButton.addEventListener("click", toggleMenu);
+    cameraButton?.addEventListener("click", () => {
+      if (isAnyOverlayOpen()) return;
+      actions.cycleCameraMode?.();
+      syncCameraToggle();
+    });
     menuClose.addEventListener("click", () => closeMenu());
     interactionPrompt.addEventListener("click", () => currentInteraction?.onTrigger());
     newspaperClose.addEventListener("click", () => closeNewspaper());
@@ -1060,6 +1084,7 @@ export function createUIPanels({
     isMenuOpen,
     isAnyOverlayOpen,
     toggleHudVisibility,
+    syncCameraToggle,
     updateCoordinates,
     registerTravelMenu,
     recordJournalEntry,

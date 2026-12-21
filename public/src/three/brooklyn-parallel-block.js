@@ -377,7 +377,8 @@ export function buildParallelBlock({
     faceTex: textures.faceTex,
     faceTextures: textures.faceTextures,
     softParticleTex: textures.softParticleTex,
-    disposables
+    disposables,
+    includeHeroVignettes: false
   });
 
   // Hide the sibling's duplicate playerAvatar slot cleanly.
@@ -408,6 +409,7 @@ export function buildParallelBlock({
     boardings: extraBoardings,
     submarine: siblingPier?.submarine || null,
     bauhausBuildingId: arch.bauhausBuildingId,
+    buildingMasses: arch.buildingMasses,
     offsetX,
     step({ eyePos, dt, clockHour, simTime, reducedMotion, mode }) {
       if (mode !== "exterior") return;
