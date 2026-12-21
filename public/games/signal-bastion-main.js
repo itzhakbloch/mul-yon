@@ -372,19 +372,37 @@ function drawTowers(towers) {
   }
 }
 
+function drawRoundedRect(x, y, w, h, r) {
+  const rr = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
 function drawTurret(turret, shieldTicks) {
   const x = turret.x;
   const y = turret.y;
   const w = turret.w;
   const h = turret.h;
-  // base shadow
+  const depth = 6;
+  // grounded offset shadow
   ctx.fillStyle = "rgba(0,0,0,0.28)";
   ctx.beginPath();
-  ctx.ellipse(x + w / 2, y + h + 8, w * 0.7, 8, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + w / 2, y + h + depth + 8, w * 0.7, 8, 0, 0, Math.PI * 2);
   ctx.fill();
-  // base slab
+  // extruded side + front faces
+  ctx.fillStyle = COLORS.turretDark;
+  ctx.fillRect(x + w - depth, y + depth, depth, h);
+  ctx.fillStyle = "#14544f";
+  ctx.fillRect(x, y + h, w, depth);
+  // raised top slab
   const base = ctx.createLinearGradient(x, y, x, y + h);
   base.addColorStop(0, "#8ef3e3");
+  base.addColorStop(0.6, COLORS.turret);
   base.addColorStop(1, COLORS.turretDark);
   ctx.fillStyle = base;
   drawRoundedRect(x, y, w, h, 6);
@@ -392,16 +410,23 @@ function drawTurret(turret, shieldTicks) {
   ctx.strokeStyle = "#d8fff8aa";
   ctx.lineWidth = 1.2;
   ctx.stroke();
-  // cannon
+  // specular top rim
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.fillRect(x + 7, y + 2, w - 14, 1.5);
+  // cannon with side shading
+  ctx.fillStyle = "#2a8f86";
+  ctx.fillRect(x + w / 2 + 3, y - 12, 3, 14);
   ctx.fillStyle = "#d7fff7";
-  ctx.fillRect(x + w / 2 - 5, y - 12, 10, 14);
+  ctx.fillRect(x + w / 2 - 5, y - 12, 8, 14);
   ctx.fillStyle = COLORS.turretCore;
-  ctx.fillRect(x + w / 2 - 3, y - 10, 6, 10);
-  // cockpit
+  ctx.fillRect(x + w / 2 - 3, y - 10, 4, 10);
+  // recessed cockpit
   ctx.fillStyle = "#1d5a57";
   ctx.fillRect(x + 12, y + 5, w - 24, h - 10);
   ctx.fillStyle = "#b8fff2";
   ctx.fillRect(x + 16, y + 7, w - 32, 4);
+  ctx.fillStyle = "rgba(255,255,255,0.35)";
+  ctx.fillRect(x + 16, y + 7, w - 32, 1);
 
   if (shieldTicks > 0 && !reduceMotion) {
     ctx.save();
@@ -421,13 +446,31 @@ function drawTurret(turret, shieldTicks) {
 
 function drawShots(shots) {
   for (const s of shots) {
+    // Short upward motion trail behind the bolt.
+    const trail = ctx.createLinearGradient(s.x, s.y + s.r * 3, s.x, s.y);
+    trail.addColorStop(0, "rgba(255,224,138,0)");
+    trail.addColorStop(1, "rgba(255,224,138,0.45)");
+    ctx.fillStyle = trail;
+    ctx.fillRect(s.x - 1.5, s.y, 3, s.r * 3);
+    // Extruded dark base under the glowing head.
+    ctx.fillStyle = "#8a5a1c";
+    ctx.beginPath();
+    ctx.arc(s.x + 0.8, s.y + 1.8, s.r + 0.5, 0, Math.PI * 2);
+    ctx.fill();
     const g = ctx.createRadialGradient(s.x - 1, s.y - 2, 1, s.x, s.y, s.r + 2);
     g.addColorStop(0, "#fff8cf");
-    g.addColorStop(1, COLORS.shot);
+    g.addColorStop(0.55, COLORS.shot);
+    g.addColorStop(1, "#d98a24");
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r + 0.5, 0, Math.PI * 2);
     ctx.fill();
+    // Crisp specular rim + core.
+    ctx.strokeStyle = "#fffef5";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r + 0.5, Math.PI * 0.9, Math.PI * 1.9);
+    ctx.stroke();
     ctx.fillStyle = "#fffef5";
     ctx.fillRect(s.x - 1, s.y - s.r - 5, 2, 4);
   }
