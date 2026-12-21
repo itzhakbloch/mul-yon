@@ -471,6 +471,8 @@ export function createBrooklynSceneAdapter({
       yaw: runtime.yaw,
       pitch: runtime.pitch,
       cameraMode: runtime.cameraMode,
+      cameraFov: camera.fov,
+      cameraAspect: camera.aspect,
       reducedMotion: isReducedMotion,
       coarsePointer: isCoarsePointer,
       shadowMapSize: skyLighting.shadowSize,
@@ -538,7 +540,8 @@ export function createBrooklynSceneAdapter({
           anisotropy: brickTex.map?.anisotropy ?? 0,
           minFilter: brickTex.map?.minFilter ?? 0,
           magFilter: brickTex.map?.magFilter ?? 0,
-          generateMipmaps: Boolean(brickTex.map?.generateMipmaps)
+          generateMipmaps: Boolean(brickTex.map?.generateMipmaps),
+          hasBumpMap: Boolean(brickTex.bumpMap)
         },
         cast: actors.getLiveCastState()
       };
