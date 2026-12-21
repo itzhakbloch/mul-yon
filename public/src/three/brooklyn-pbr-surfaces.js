@@ -387,13 +387,13 @@ export function createCrosswalkTexture(THREE, disposables) {
   ctx.globalCompositeOperation = "destination-out";
   // Gentle wear only: hard 1-5px chips at high alpha sparkle into noisy dots
   // once mip levels kick in, so keep the erosion low-contrast and small.
-  for (let i = 0; i < 900; i += 1) {
+  for (let i = 0; i < 260; i += 1) {
     const x = hash2D(1201, i, 2) * width;
     const y = hash2D(1213, i, 5) * height;
     const edge = Math.abs(((x % 64) - 32));
     if (edge < 15 && hash2D(1231, i, 7) > 0.2) continue;
-    ctx.fillStyle = `rgba(0,0,0,${0.12 + hash2D(1249, i, 11) * 0.3})`;
-    ctx.fillRect(x, y, 1 + hash2D(1277, i, 13) * 2, 1 + hash2D(1289, i, 17) * 2);
+    ctx.fillStyle = `rgba(0,0,0,${0.08 + hash2D(1249, i, 11) * 0.14})`;
+    ctx.fillRect(x, y, 1 + hash2D(1277, i, 13), 1 + hash2D(1289, i, 17));
   }
   ctx.globalCompositeOperation = "source-over";
 

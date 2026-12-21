@@ -58,6 +58,8 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
   let supported = false;
   let activeAdapter = null;
   let currentDpr = 1;
+  let lastCanvasWidth = 0;
+  let lastCanvasHeight = 0;
   let resizeObserver = null;
   let dprQuery = null;
 
@@ -89,6 +91,8 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     if (!renderer || !supported) return;
     const width = Math.max(1, canvas.clientWidth || shell?.clientWidth || window.innerWidth || 1280);
     const height = Math.max(1, canvas.clientHeight || shell?.clientHeight || window.innerHeight || 720);
+    lastCanvasWidth = width;
+    lastCanvasHeight = height;
     const coarsePointer = Boolean(coarsePointerQuery?.matches);
     currentDpr = computeCappedDpr({
       devicePixelRatio: window.devicePixelRatio || 1,
@@ -186,6 +190,15 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
 
   function update(delta, time, controlInput = {}) {
     if (!supported || !renderer || !activeAdapter) return;
+    // ResizeObserver covers normal layout changes, but browser zoom, window
+    // bounds under automation, and DPR emulation can move the CSS box without a
+    // delivered observer callback. One integer compare per frame guarantees the
+    // drawing buffer and projection aspect never stay mismatched (no smear).
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (width > 0 && height > 0 && (width !== lastCanvasWidth || height !== lastCanvasHeight)) {
+      resize();
+    }
     activeAdapter.update(delta, time, controlInput);
     renderer.render(activeAdapter.scene, activeAdapter.camera);
   }

@@ -321,32 +321,43 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
     return mesh;
   };
 
-  // Driver + passenger backrests with head restraints.
+  // Driver + passenger backrests with head restraints. The passenger seat sits
+  // ahead of the camera so it reads as a seat (not a wall) when looking right;
+  // the driver's backrest is far enough behind to never swallow the view.
   for (const sx of [-1, 1]) {
-    const back = cabinBox(0.48, 0.5, 0.16, seatMat, [sx * 0.35, 1.06, 0.42], [-0.12, 0, 0], false);
+    const seatZ = sx < 0 ? 0.48 : 0.06;
+    const back = cabinBox(0.44, 0.42, 0.12, seatMat, [sx * 0.35, 0.96, seatZ], [-0.12, 0, 0], false);
     back.name = sx < 0 ? "hero-seat-driver-back" : "hero-seat-passenger-back";
-    const restraint = cabinBox(0.3, 0.16, 0.12, seatMat, [sx * 0.35, 1.4, 0.5], null, false);
+    const restraint = cabinBox(0.26, 0.13, 0.1, seatMat, [sx * 0.35, 1.16, seatZ + 0.06], null, false);
     restraint.name = sx < 0 ? "hero-headrest-driver" : "hero-headrest-passenger";
-    cabinBox(0.02, 0.02, 0.02, chromeMat, [sx * 0.35, 1.31, 0.5], null, false);
-    // Cushions.
-    cabinBox(0.5, 0.12, 0.5, seatMat, [sx * 0.35, 0.88, 0.12], null, false);
+    cabinBox(0.02, 0.02, 0.02, chromeMat, [sx * 0.35, 1.08, seatZ + 0.06], null, false);
+    // Cushions sit low so the street stays visible over the cabin.
+    cabinBox(0.46, 0.1, 0.44, seatMat, [sx * 0.35, 0.72, seatZ - 0.24], null, false);
   }
   // Rear bench + head restraints + parcel shelf.
-  const rearBench = cabinBox(1.5, 0.16, 0.48, seatMat, [0, 0.9, 1.02], null, false);
+  const rearBench = cabinBox(1.34, 0.13, 0.42, seatMat, [0, 0.72, 1.06], null, false);
   rearBench.name = "hero-seat-rear-bench";
-  cabinBox(1.5, 0.48, 0.14, seatMat, [0, 1.08, 1.24], [-0.1, 0, 0], false);
-  for (const sx of [-0.55, 0, 0.55]) {
-    const rearRestraint = cabinBox(0.28, 0.15, 0.12, seatMat, [sx, 1.36, 1.3], null, false);
+  cabinBox(1.34, 0.3, 0.12, seatMat, [0, 0.84, 1.24], [-0.1, 0, 0], false);
+  for (const sx of [-0.44, 0, 0.44]) {
+    const rearRestraint = cabinBox(0.24, 0.12, 0.1, seatMat, [sx, 1.02, 1.29], null, false);
     rearRestraint.name = "hero-headrest-rear";
   }
-  const parcelShelf = cabinBox(1.62, 0.05, 0.34, shelfMat, [0, 1.02, 1.62], null, false);
+  const parcelShelf = cabinBox(1.5, 0.04, 0.3, shelfMat, [0, 0.9, 1.58], null, false);
   parcelShelf.name = "hero-parcel-shelf";
-  // Center console between the front seats + door cards.
-  cabinBox(0.22, 0.22, 0.62, seatTrimMat, [0, 0.88, 0.34], null, false);
-  cabinBox(0.1, 0.05, 0.16, darkMat, [0, 1.0, 0.5], null, false);
+  // Dashboard and center console keep the driver inside a cabin, not on a hood.
+  const dashboard = cabinBox(1.58, 0.16, 0.3, interiorMat, [0, 0.86, -0.62], null, false);
+  dashboard.name = "hero-dashboard";
+  cabinBox(1.46, 0.035, 0.22, seatTrimMat, [0, 0.95, -0.58], null, false);
+  cabinBox(0.4, 0.13, 0.07, seatTrimMat, [-0.35, 0.98, -0.68], null, false);
+  for (const gx of [-0.45, -0.25]) {
+    const gauge = cabinBox(0.09, 0.09, 0.02, darkMat, [gx, 0.99, -0.72], null, false);
+    gauge.name = "hero-gauge";
+  }
+  cabinBox(0.22, 0.18, 0.5, seatTrimMat, [0, 0.68, 0.28], null, false);
+  cabinBox(0.1, 0.04, 0.14, chromeMat, [0, 0.79, 0.42], null, false);
   for (const sx of [-1, 1]) {
-    cabinBox(0.04, 0.42, 1.5, seatTrimMat, [sx * 0.9, 0.92, 0.55], null, false);
-    cabinBox(0.05, 0.06, 0.28, chromeMat, [sx * 0.88, 1.0, 0.2], null, false);
+    cabinBox(0.03, 0.28, 1.3, seatTrimMat, [sx * 0.9, 0.76, 0.55], null, false);
+    cabinBox(0.04, 0.05, 0.24, chromeMat, [sx * 0.88, 0.86, 0.2], null, false);
   }
 
   const wheels = [];

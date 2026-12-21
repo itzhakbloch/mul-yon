@@ -411,6 +411,20 @@ test("stroller family is present, visible, and unblocked on the main atlantic si
   assert.ok(worldPos.x > 5.5 && worldPos.x < 6.5, `on the east sidewalk (x=${worldPos.x})`);
   assert.ok(worldPos.z >= atlanticData.movementBounds.minZ && worldPos.z <= atlanticData.movementBounds.maxZ);
   assert.ok(worldPos.z < atlanticData.spawn.position[2] - 4, `ahead of spawn facing down the avenue (z=${worldPos.z})`);
+
+  // The trio walks toward the spawn, so the pram hood is behind the baby and
+  // the baby/girl both face the street instead of the building wall.
+  trio.updateMatrixWorld(true);
+  const baby = trio.getObjectByName("family-baby");
+  const girl = trio.getObjectByName("family-little-girl");
+  const stroller = trio.getObjectByName("family-stroller");
+  const woman = trio.getObjectByName("family-woman");
+  assert.ok(baby && girl && stroller && woman);
+  const babyForward = new THREE.Vector3(0, 0, -1)
+    .applyQuaternion(baby.getWorldQuaternion(new THREE.Quaternion()));
+  assert.ok(babyForward.x < -0.5, `baby faces the street (${babyForward.x.toFixed(2)})`);
+  assert.ok(girl.getWorldPosition(new THREE.Vector3()).x < worldPos.x - 0.3, "little girl walks on the street side");
+  assert.ok(stroller.getWorldPosition(new THREE.Vector3()).z > woman.getWorldPosition(new THREE.Vector3()).z, "pram leads the woman toward the player");
   const obstacles = buildPatrolObstacles(atlanticData);
   for (const box of [...obstacles.doorways, ...obstacles.props]) {
     const overlaps = worldPos.z + 0.9 > box.minZ && worldPos.z - 0.9 < box.maxZ &&
