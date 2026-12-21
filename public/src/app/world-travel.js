@@ -19,6 +19,21 @@ import {
 
 const WORLD_ROOT = "worlds/";
 
+export function resolveInitialBrooklynEnginePreference(searchString = "", preferredEngine = null) {
+  if (typeof preferredEngine === "string" && (preferredEngine === "three" || preferredEngine === "webgl1")) {
+    return preferredEngine;
+  }
+  try {
+    const params = new URLSearchParams(searchString || "");
+    const pref = (params.get("renderer") || params.get("engine") || params.get("brooklyn") || "").toLowerCase();
+    if (pref === "webgl1" || pref === "legacy" || pref === "classic" || pref === "gl1") return "webgl1";
+    if (pref === "three" || pref === "threejs" || pref === "pbr") return "three";
+  } catch {
+    // ignore invalid URL search strings in minimal environments
+  }
+  return "three";
+}
+
 export function createWorldTravelController({
   dom,
   state,
@@ -259,17 +274,10 @@ export function createWorldTravelController({
   }
 
   function readInitialBrooklynEnginePreference() {
-    if (typeof state.preferredBrooklynEngine === "string" && (state.preferredBrooklynEngine === "three" || state.preferredBrooklynEngine === "webgl1")) {
-      return state.preferredBrooklynEngine;
-    }
-    try {
-      const params = new URLSearchParams(window.location?.search || "");
-      const pref = (params.get("renderer") || params.get("engine") || params.get("brooklyn") || "").toLowerCase();
-      if (pref === "three" || pref === "threejs" || pref === "pbr") return "three";
-    } catch {
-      // ignore invalid URL search strings in minimal environments
-    }
-    return "webgl1";
+    return resolveInitialBrooklynEnginePreference(
+      window.location?.search || "",
+      state.preferredBrooklynEngine
+    );
   }
 
   function isBrooklynStreetData(data) {
@@ -365,10 +373,10 @@ export function createWorldTravelController({
     const isThree = state.activeEngine === "three" && isBrooklynStreetData(state.world?.data);
     return {
       isThree,
-      label: isThree ? "Brooklyn 3D · Three.js PBR" : "Brooklyn 3D · WebGL 1",
+      label: isThree ? "Brooklyn 3D · Three.js (Default)" : "Brooklyn 3D · WebGL 1 (Fallback)",
       description: isThree
-        ? "Switch back to the classic WebGL 1 renderer."
-        : "Switch to the Three.js PBR + cannon-es preview."
+        ? "Switch to the classic WebGL 1 fallback renderer."
+        : "Switch back to the default Three.js PBR renderer."
     };
   }
 

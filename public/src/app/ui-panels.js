@@ -126,8 +126,8 @@ export function createInitialMenuRegistry() {
     {
       id: "brooklyn-engine-toggle",
       group: "world",
-      label: "Brooklyn 3D · WebGL 1",
-      description: "Switch to the Three.js PBR + cannon-es preview.",
+      label: "Brooklyn 3D · Three.js (Default)",
+      description: "Switch to the classic WebGL 1 fallback renderer.",
       actionId: "toggle-brooklyn-engine",
       order: 78,
       when: context => Boolean(context.isBrooklynStreet)
