@@ -1,0 +1,255 @@
+// Local, provenance-registered Brooklyn street-prop glTF models.
+// Each model loads asynchronously through asset-loader.js and replaces its
+// matching procedural prop only after every model for that prop type loaded
+// successfully. Under ?renderer=procedural, in Node (no GLTFLoader), or on any
+// load failure the procedural props stay untouched and nothing throws.
+// Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
+
+export const GLB_MAGIC = 0x46546c67;
+export const GLB_JSON_CHUNK = 0x4e4f534a;
+
+// Provenance ids double as the runtime asset-loader keys. Heights are the
+// real-world metres each model is normalized to; the source bounds come from
+// the packed GLB itself and are measured with THREE.Box3 at load time.
+export const BROOKLYN_LOCAL_MODELS = Object.freeze([
+  Object.freeze({ id: "brooklyn-street-lamp-01", propType: "lamp", targetHeight: 4.6 }),
+  Object.freeze({ id: "brooklyn-street-lamp-02", propType: "lamp", targetHeight: 3.2 }),
+  Object.freeze({ id: "brooklyn-metal-trash-can", propType: "trash", targetHeight: 0.92 }),
+  Object.freeze({ id: "brooklyn-modular-street-seating", propType: "bench", targetHeight: 0.86 }),
+  Object.freeze({ id: "brooklyn-exterior-aircon-unit", propType: "aircon", targetHeight: 0.55 })
+]);
+
+const GLOW_MATERIAL_RE = /glass|bulb/i;
+
+/**
+ * Validate a GLB v2 header in a platform-neutral way. Returns
+ * `{ ok, version, length, jsonLength }` or `{ ok: false, reason }`.
+ */
+export function parseGlbHeader(bytes) {
+  if (!bytes || typeof bytes.length !== "number" || bytes.length < 20) {
+    return { ok: false, reason: "too-short" };
+  }
+  const view = bytes instanceof DataView
+    ? bytes
+    : new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const magic = view.getUint32(0, true);
+  if (magic !== GLB_MAGIC) return { ok: false, reason: "magic" };
+  const version = view.getUint32(4, true);
+  if (version !== 2) return { ok: false, reason: "version" };
+  const length = view.getUint32(8, true);
+  if (length !== bytes.length) return { ok: false, reason: "length" };
+  const jsonLength = view.getUint32(12, true);
+  if (view.getUint32(16, true) !== GLB_JSON_CHUNK) return { ok: false, reason: "json-chunk" };
+  if (20 + jsonLength > bytes.length) return { ok: false, reason: "json-bounds" };
+  return { ok: true, version, length, jsonLength };
+}
+
+/** All manifest entries for one procedural prop type. */
+export function getLocalModelsForType(propType) {
+  return BROOKLYN_LOCAL_MODELS.filter(model => model.propType === propType);
+}
+
+function isProceduralMeshList(value) {
+  return Array.isArray(value) && value.length > 0;
+}
+
+function measureBox(THREE, object3d) {
+  const box = new THREE.Box3().setFromObject(object3d);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+  return { box, size, center };
+}
+
+/**
+ * Scale a loaded glTF root to a real-world height, rotate it, and record the
+ * offsets that seat it on the ground (min Y) centered on its X/Z footprint.
+ * The root itself stays at the origin so every clone shares the same numbers.
+ */
+export function prepareLocalModelPrototype(THREE, root, { targetHeight = 1, yaw = 0 } = {}) {
+  if (!THREE || !root) return null;
+  root.position.set(0, 0, 0);
+  root.scale.setScalar(1);
+  root.rotation.y = yaw;
+  root.updateMatrixWorld(true);
+
+  const initial = measureBox(THREE, root);
+  const scale = initial.size.y > 1e-6 ? targetHeight / initial.size.y : 1;
+  root.scale.setScalar(scale);
+  root.updateMatrixWorld(true);
+
+  const fitted = measureBox(THREE, root);
+  // Instances re-apply `scale` to a clone of this root, so reset both here.
+  root.position.set(0, 0, 0);
+  root.scale.setScalar(1);
+  root.updateMatrixWorld(true);
+
+  return {
+    root,
+    scale,
+    yaw,
+    size: [fitted.size.x, fitted.size.y, fitted.size.z],
+    offset: [-fitted.center.x, -fitted.box.min.y, -fitted.center.z]
+  };
+}
+
+/**
+ * Clone one normalized prototype into a fresh wrapper so placements share the
+ * prototype's GPU geometries, materials, and textures.
+ */
+export function instantiateLocalModel(THREE, prototype, { x = 0, y = 0, z = 0, yawOffset = 0 } = {}) {
+  if (!THREE || !prototype?.root) return null;
+  const wrapper = new THREE.Group();
+  wrapper.position.set(x, y, z);
+  const instance = prototype.root.clone(true);
+  instance.scale.multiplyScalar(prototype.scale);
+  instance.rotation.y = prototype.yaw + yawOffset;
+  // The centering offset was measured before yawOffset, so rotate it with the
+  // instance to keep the footprint centered on the placement point.
+  const cos = Math.cos(yawOffset);
+  const sin = Math.sin(yawOffset);
+  instance.position.set(
+    prototype.offset[0] * cos + prototype.offset[2] * sin,
+    prototype.offset[1],
+    -prototype.offset[0] * sin + prototype.offset[2] * cos
+  );
+  wrapper.add(instance);
+  return wrapper;
+}
+
+/**
+ * Create the async placer. It owns no GPU resources: prototypes stay in the
+ * asset loader's cache (the existing disposal registry), and every instance is
+ * a clone sharing those buffers. `dispose()` only stops pending placements.
+ */
+export function createBrooklynLocalModelPlacer({
+  THREE = null,
+  assetLoader = null,
+  enabled = true,
+  onPlaced = null
+} = {}) {
+  let disposed = false;
+  let placedCount = 0;
+
+  function isEnabled() {
+    return Boolean(enabled) && !disposed && Boolean(assetLoader);
+  }
+
+  function tintLampGlow(root) {
+    root?.traverse?.(node => {
+      const materials = Array.isArray(node.material) ? node.material : [node.material];
+      for (const material of materials) {
+        if (!material || typeof material.name !== "string" || !GLOW_MATERIAL_RE.test(material.name)) continue;
+        if (material.emissive?.setHex) {
+          material.emissive.setHex(0xffc27a);
+          material.emissiveIntensity = 0.65;
+          material.needsUpdate = true;
+        }
+      }
+    });
+  }
+
+  async function placePropType({ parent, type, items, proceduralMeshes }) {
+    const models = getLocalModelsForType(type);
+    if (!items.length || !models.length) return 0;
+    const prototypes = [];
+    for (const model of models) {
+      const root = await assetLoader.loadOptionalGltf(model.id);
+      if (disposed) return 0;
+      // Any failed model keeps the whole procedural set untouched.
+      if (!root) return 0;
+      if (type === "lamp") tintLampGlow(root);
+      const prototype = prepareLocalModelPrototype(THREE, root, {
+        targetHeight: model.targetHeight,
+        yaw: model.yaw || 0
+      });
+      if (prototype) prototypes.push(prototype);
+    }
+    if (!prototypes.length) return 0;
+
+    for (const mesh of proceduralMeshes) mesh.visible = false;
+    let placed = 0;
+    items.forEach((item, index) => {
+      const position = Array.isArray(item?.position) ? item.position : [0, 0, 0];
+      const prototype = prototypes[index % prototypes.length];
+      const facing = typeof item?.facing === "number" ? item.facing : 1;
+      const wrapper = instantiateLocalModel(THREE, prototype, {
+        x: position[0],
+        y: 0.18,
+        z: position[2],
+        // The modular seating runs along its local X; the procedural bench
+        // runs along Z, so turn it a quarter turn (and flip it when facing -1).
+        yawOffset: type === "bench" ? Math.PI / 2 + (facing < 0 ? Math.PI : 0) : 0
+      });
+      if (wrapper) {
+        parent.add(wrapper);
+        placed += 1;
+      }
+    });
+    return placed;
+  }
+
+  async function placeAircons({ parent, mounts }) {
+    const models = getLocalModelsForType("aircon");
+    if (!mounts.length || !models.length) return 0;
+    const root = await assetLoader.loadOptionalGltf(models[0].id);
+    if (disposed || !root) return 0;
+    const prototype = prepareLocalModelPrototype(THREE, root, {
+      targetHeight: models[0].targetHeight,
+      yaw: 0
+    });
+    if (!prototype) return 0;
+    const halfDepth = prototype.size[2] * 0.5;
+    let placed = 0;
+    for (const mount of mounts) {
+      const facing = mount.facing === -1 ? -1 : 1;
+      const wallZ = Number.isFinite(mount.wallZ) ? mount.wallZ : 0;
+      const wrapper = instantiateLocalModel(THREE, prototype, {
+        x: mount.x || 0,
+        y: Number.isFinite(mount.y) ? mount.y : 2.1,
+        z: wallZ + facing * halfDepth,
+        yawOffset: facing > 0 ? 0 : Math.PI
+      });
+      if (!wrapper) continue;
+      parent.add(wrapper);
+      placed += 1;
+    }
+    return placed;
+  }
+
+  /**
+   * Place every local model for a built street-prop set. Resolves with the
+   * number of instances added; never rejects on a missing loader or asset.
+   */
+  async function place({ parent = null, streetProps = null, airconMounts = [] } = {}) {
+    if (!isEnabled() || !parent || !streetProps) return { placed: 0 };
+    let placed = 0;
+    const furniture = streetProps.furniture || {};
+    const procedural = streetProps.proceduralMeshes || {};
+    for (const type of ["lamp", "bench", "trash"]) {
+      const items = Array.isArray(furniture[type]) ? furniture[type] : [];
+      const meshes = isProceduralMeshList(procedural[type]) ? procedural[type] : [];
+      placed += await placePropType({ parent, type, items, proceduralMeshes: meshes });
+      if (disposed) return { placed };
+    }
+    placed += await placeAircons({
+      parent,
+      mounts: Array.isArray(airconMounts) ? airconMounts : []
+    });
+    placedCount += placed;
+    if (placed > 0 && typeof onPlaced === "function") onPlaced(placed);
+    return { placed };
+  }
+
+  function dispose() {
+    disposed = true;
+  }
+
+  return {
+    place,
+    dispose,
+    isEnabled,
+    getPlacedCount: () => placedCount
+  };
+}

@@ -178,6 +178,61 @@
       "url": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
       "verifiedDate": "2026-12-21",
       "sha256": "440d1b5d29c79bea0985a13777642df6829e80399602a9d5f39bc20203ae6d1b"
+    },
+    {
+      "id": "brooklyn-street-lamp-01",
+      "kind": "model",
+      "path": "models/brooklyn/street_lamp_01.glb",
+      "source": "Poly Haven",
+      "author": "Josh Dean",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/street_lamp_01",
+      "verifiedDate": "2026-12-21",
+      "sha256": "3b54d5280466997e82ff6c5f837e7111b6d40afb79011ad8dd634f29029a3071"
+    },
+    {
+      "id": "brooklyn-street-lamp-02",
+      "kind": "model",
+      "path": "models/brooklyn/street_lamp_02.glb",
+      "source": "Poly Haven",
+      "author": "Josh Dean",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/street_lamp_02",
+      "verifiedDate": "2026-12-21",
+      "sha256": "6aecadc526d29e707984988f2ff04424fc934561d6ac62062a13ac3a4cab0467"
+    },
+    {
+      "id": "brooklyn-metal-trash-can",
+      "kind": "model",
+      "path": "models/brooklyn/metal_trash_can.glb",
+      "source": "Poly Haven",
+      "author": "GurJas Studios",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/metal_trash_can",
+      "verifiedDate": "2026-12-21",
+      "sha256": "444b0ffc493e949e186087266b894031a8eacfc675e9a7504cb34bcddc53338b"
+    },
+    {
+      "id": "brooklyn-modular-street-seating",
+      "kind": "model",
+      "path": "models/brooklyn/modular_street_seating.glb",
+      "source": "Poly Haven",
+      "author": "Stuart Attenborrow",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/modular_street_seating",
+      "verifiedDate": "2026-12-21",
+      "sha256": "e8958c706d3d985f59e29ba4028bfd6a73abfc8c869430097ae9727ec04658c4"
+    },
+    {
+      "id": "brooklyn-exterior-aircon-unit",
+      "kind": "model",
+      "path": "models/brooklyn/exterior_aircon_unit.glb",
+      "source": "Poly Haven",
+      "author": "Monsta3D",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/exterior_aircon_unit",
+      "verifiedDate": "2026-12-21",
+      "sha256": "53dad9fa8cfd6addb6ec858bcf4731e42b8816eea6f97c036f4bb36909544e6a"
     }
   ]
 }

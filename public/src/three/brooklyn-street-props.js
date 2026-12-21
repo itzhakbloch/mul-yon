@@ -36,6 +36,13 @@ export function buildStreetProps({
 }) {
   const SIDEWALK_Y = 0.18;
   let instancedPropCount = 0;
+  // Handles for optional local GLB models: when a model set loads, only its
+  // matching procedural stand-ins are hidden (contact shadows always stay).
+  const proceduralMeshes = { lamp: [], bench: [], trash: [] };
+  const trackProp = (type, mesh) => {
+    if (mesh) proceduralMeshes[type].push(mesh);
+    return mesh;
+  };
 
   // Alley dressing: skip the open mid-block corridor connecting to the parallel
   // street, and omit floating overhead fire-escape slabs so alley gaps stay clean.
@@ -207,14 +214,14 @@ export function buildStreetProps({
       globes.push({ p: [lx + inward * 1.05, SIDEWALK_Y + 4.78, lz] });
       shadows.push(groundShadow(lx, lz, 0.9, 0.9, SIDEWALK_Y + 0.004));
     }
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.16, 0.2, 0.24, 8), ironMat, bases, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.09, 0.13, 0.1, 8), ironMat, collars);
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.045, 0.075, 4.5, 8), lampPoleMat, poles, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.06, 0.045, 0.12, 8), ironMat, necks);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.1, 0.06, 0.06), ironMat, arms);
-    addInstancedMesh(THREE, parent, new THREE.ConeGeometry(0.26, 0.2, 10, 1, true), ironMat, hoods);
-    addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.035, 8, 6), ironMat, finials);
-    addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.15, 10, 8), lampGlobeMat, globes);
+    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.16, 0.2, 0.24, 8), ironMat, bases, { castShadow: true }));
+    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.09, 0.13, 0.1, 8), ironMat, collars));
+    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.045, 0.075, 4.5, 8), lampPoleMat, poles, { castShadow: true }));
+    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.06, 0.045, 0.12, 8), ironMat, necks));
+    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.1, 0.06, 0.06), ironMat, arms));
+    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.ConeGeometry(0.26, 0.2, 10, 1, true), ironMat, hoods));
+    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.035, 8, 6), ironMat, finials));
+    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.15, 10, 8), lampGlobeMat, globes));
     addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
     instancedPropCount += lamps.length;
   }
@@ -335,10 +342,10 @@ export function buildStreetProps({
       }
       shadows.push(groundShadow(bx, bz, 1.0, 1.7, SIDEWALK_Y + 0.004));
     }
-    addInstancedMesh(THREE, parent, unitBoxGeo, benchWoodMat, seatSlats, { castShadow: true, receiveShadow: true });
-    addInstancedMesh(THREE, parent, unitBoxGeo, benchWoodMat, backSlats, { castShadow: true });
-    addInstancedMesh(THREE, parent, unitBoxGeo, ironMat, frames, { castShadow: true });
-    addInstancedMesh(THREE, parent, unitBoxGeo, ironMat, armrests);
+    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, benchWoodMat, seatSlats, { castShadow: true, receiveShadow: true }));
+    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, benchWoodMat, backSlats, { castShadow: true }));
+    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, ironMat, frames, { castShadow: true }));
+    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, ironMat, armrests));
     addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
     instancedPropCount += benches.length;
   }
@@ -413,11 +420,11 @@ export function buildStreetProps({
       finials.push({ p: [tx, SIDEWALK_Y + 0.9, tz] });
       shadows.push(groundShadow(tx, tz, 0.8, 0.8, SIDEWALK_Y + 0.004));
     }
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.29, 0.25, 0.78, 12), trashMat, bodies, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.TorusGeometry(0.285, 0.012, 5, 12), trashDark, ribs);
-    addInstancedMesh(THREE, parent, new THREE.TorusGeometry(0.3, 0.02, 6, 14), trashDark, rims);
-    addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.3, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), trashMat, lids);
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.03, 0.03, 0.08, 8), trashDark, finials);
+    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.29, 0.25, 0.78, 12), trashMat, bodies, { castShadow: true }));
+    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.TorusGeometry(0.285, 0.012, 5, 12), trashDark, ribs));
+    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.TorusGeometry(0.3, 0.02, 6, 14), trashDark, rims));
+    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.3, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), trashMat, lids));
+    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.03, 0.03, 0.08, 8), trashDark, finials));
     addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
     instancedPropCount += trashes.length;
   }
@@ -477,6 +484,8 @@ export function buildStreetProps({
   return {
     lamps,
     instancedPropCount,
+    furniture: { lamp: lamps, bench: benches, trash: trashes },
+    proceduralMeshes,
     animatePortalRings(simTime, reducedMotion) {
       for (let i = 0; i < portalRings.length; i += 1) {
         portalRings[i].material.opacity = reducedMotion

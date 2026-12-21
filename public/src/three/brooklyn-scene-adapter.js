@@ -52,7 +52,8 @@ import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
 import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js";
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
-import { buildParallelBlock, isStreetToStreetBrooklynPortal, rearConnectorCut } from "./brooklyn-parallel-block.js";
+import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, rearConnectorCut } from "./brooklyn-parallel-block.js";
+import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import {
@@ -336,6 +337,25 @@ export function createBrooklynSceneAdapter({
   skyLighting.setLampPositions(streetProps.lamps);
   const instancedPropCount = streetScene.instancedPropCount + streetProps.instancedPropCount + vehicles.instancedPropCount;
 
+  // Local Poly Haven street-prop GLBs replace their matching procedural
+  // stand-ins once every model for a type loads; procedural stays under
+  // ?renderer=procedural, in Node, or on any failed load. AC units mount on
+  // the walkable alley's brick walls, clear of windows, signs, and sconces.
+  const localModels = createBrooklynLocalModelPlacer({
+    THREE,
+    assetLoader,
+    enabled: !proceduralRenderer
+  });
+  const alleyAirconMounts = [
+    { x: 10.8, y: 2.1, wallZ: PARALLEL_ALLEY.wallZNorth, facing: 1 },
+    { x: 15.2, y: 2.1, wallZ: PARALLEL_ALLEY.wallZNorth, facing: 1 },
+    { x: 9.4, y: 2.35, wallZ: PARALLEL_ALLEY.wallZSouth, facing: -1 }
+  ];
+  localModels.place({ parent: exteriorGroup, streetProps, airconMounts: alleyAirconMounts }).catch(() => {});
+  if (parallelBlock?.streetProps) {
+    localModels.place({ parent: parallelBlock.siblingGroup, streetProps: parallelBlock.streetProps }).catch(() => {});
+  }
+
   if (vehicles.heroRig) {
     assetLoader.loadOptionalGltf("hero-sedan").then(gltfRoot => {
       if (!gltfRoot || disposed || !vehicles.heroRig) return;
@@ -529,6 +549,8 @@ export function createBrooklynSceneAdapter({
       position: physStats.playerPosition,
       yaw: runtime.yaw,
       pitch: runtime.pitch,
+      clockPhase: runtime.clockPhase,
+      clockHour: runtime.clockHour,
       cameraMode: runtime.cameraMode,
       cameraFov: camera.fov,
       cameraAspect: camera.aspect,
@@ -540,6 +562,7 @@ export function createBrooklynSceneAdapter({
       environmentIntensity: scene.environmentIntensity,
       toneMappingExposure: renderer?.toneMappingExposure,
       instancedPropCount,
+      localModelCount: localModels.getPlacedCount(),
       bauhausBuildingId: architecture.bauhausBuildingId,
       avenueBend: {
         length: avenueBend.length,
@@ -608,6 +631,7 @@ export function createBrooklynSceneAdapter({
     dispose() {
       if (disposed) return;
       disposed = true;
+      localModels.dispose();
       localPbrTextures.dispose();
       runtimeLoop.resetFade();
       physics.dispose();

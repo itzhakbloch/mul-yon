@@ -417,6 +417,7 @@ export function buildParallelBlock({
     siblingGroup,
     alley,
     rearConnector,
+    streetProps: props,
     boardings: extraBoardings,
     submarine: siblingPier?.submarine || null,
     bauhausBuildingId: arch.bauhausBuildingId,
