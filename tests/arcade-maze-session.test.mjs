@@ -25,9 +25,12 @@ import {
 const ROOT = path.resolve(import.meta.dirname, "..");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
-function playScript(seed, inputs) {
+function playScript(seed, inputs, options = {}) {
   const session = createMazeSession({ seed });
   session.start();
+  if (options.initialDirection !== false) {
+    session.setDirection(options.initialDirection || "left");
+  }
   for (const input of inputs) {
     if (input.dir) session.setDirection(input.dir);
     if (input.pause) session.pause();
@@ -60,6 +63,7 @@ test("session constants and default state", () => {
   assert.equal(st.stepCount, 0);
   assert.equal(st.scoreRecorded, false);
   assert.equal(st.respawnPauseMs, 0);
+  assert.equal(st.awaitingDirection, false);
   assert.deepEqual(st.leaderboard, []);
   assert.equal(st.game.status, "ready");
   assert.equal(st.snapshot.status, "ready");
@@ -96,6 +100,7 @@ test("fixed-timestep determinism: same seed + inputs = identical state", () => {
 test("clamped dt prevents tunneling / spiral on extreme spike", () => {
   const session = createMazeSession({ seed: 1 });
   session.start();
+  session.setDirection("left");
   const before = session.getState();
   const result = session.step(5000); // extreme lag spike
   assert.equal(result.ok, true);
@@ -114,6 +119,7 @@ test("clamped dt prevents tunneling / spiral on extreme spike", () => {
   // Negative/NaN dt are safe.
   const s2 = createMazeSession({ seed: 1 });
   s2.start();
+  s2.setDirection("left");
   const neg = s2.step(-50);
   assert.equal(neg.ok, true);
   assert.equal(neg.dtMs, 0);
@@ -128,6 +134,8 @@ test("pause/resume freezes state; restart resets cleanly; transitions accurate",
   const started = session.start();
   assert.equal(started.ok, true);
   assert.equal(session.getState().mode, "playing");
+  assert.equal(session.getState().awaitingDirection, true);
+  session.setDirection("left");
 
   session.step(125);
   session.step(125);
@@ -165,6 +173,7 @@ test("pause/resume freezes state; restart resets cleanly; transitions accurate",
   const started2 = session.start();
   assert.equal(started2.ok, true);
   assert.equal(session.getState().mode, "playing");
+  assert.equal(session.getState().awaitingDirection, true);
 });
 
 test("win and gameover transitions are exposed accurately", () => {
@@ -441,6 +450,7 @@ test("life loss enters a brief respawn pause (no instant re-death) then auto-res
     wrapY: false
   });
   session.start();
+  session.setDirection("left");
 
   let lifeLost = null;
   for (let i = 0; i < 40 && !lifeLost; i += 1) {
@@ -466,13 +476,29 @@ test("life loss enters a brief respawn pause (no instant re-death) then auto-res
   assert.equal(mid.state.respawnPauseMs, 200);
   assert.equal(mid.state.game.tick, beforeTick, "no simulation ticks during respawn pause");
 
-  // Finishing the pause auto-resumes into playing.
+  // Finishing the pause auto-resumes into playing, but waits for first direction.
   const resumed = session.step(200);
   assert.equal(resumed.ok, true);
   assert.equal(resumed.code, "respawn-resume");
   assert.equal(resumed.state.mode, "playing");
   assert.equal(resumed.state.respawnPauseMs, 0);
   assert.equal(resumed.state.game.status, "running");
+  assert.equal(resumed.state.awaitingDirection, true);
+
+  // While awaiting direction after respawn, actors stay parked.
+  const parkedTick = resumed.state.game.tick;
+  const parked = session.step(MAZE_TICK_MS);
+  assert.equal(parked.ok, true);
+  assert.equal(parked.code, "awaiting-direction");
+  assert.equal(parked.ticks, 0);
+  assert.equal(session.getState().game.tick, parkedTick);
+
+  // Pressing a direction unblocks movement.
+  session.setDirection("right");
+  const moved = session.step(MAZE_TICK_MS);
+  assert.equal(moved.ok, true);
+  assert.equal(moved.ticks > 0, true);
+  assert.equal(session.getState().awaitingDirection, false);
 });
 
 test("game over does not auto-restart; explicit restart required", () => {
@@ -493,7 +519,10 @@ test("game over does not auto-restart; explicit restart required", () => {
     wrapY: false
   });
   session.start();
+  session.setDirection("left");
   for (let i = 0; i < 800 && session.getState().mode !== "gameover"; i += 1) {
+    const st = session.getState();
+    if (st.awaitingDirection) session.setDirection("left");
     session.step(125);
   }
   const over = session.getState();
@@ -510,4 +539,34 @@ test("game over does not auto-restart; explicit restart required", () => {
   const started = session.start();
   assert.equal(started.ok, true);
   assert.equal(session.getState().mode, "playing");
+  assert.equal(session.getState().awaitingDirection, true);
+});
+
+
+test("start and post-loss respawn wait for first direction input (no immediate movement)", () => {
+  const session = createMazeSession({ seed: 1 });
+  const started = session.start();
+  assert.equal(started.ok, true);
+  assert.equal(started.state.mode, "playing");
+  assert.equal(started.state.awaitingDirection, true);
+
+  const before = session.getState();
+  const idle = session.step(MAZE_TICK_MS * 3);
+  assert.equal(idle.ok, true);
+  assert.equal(idle.code, "awaiting-direction");
+  assert.equal(idle.ticks, 0);
+  const after = session.getState();
+  assert.deepEqual(after.game.player, before.game.player);
+  assert.deepEqual(after.game.bots, before.game.bots);
+  assert.equal(after.game.tick, before.game.tick);
+  assert.equal(after.elapsedMs, before.elapsedMs);
+
+  // First direction input unblocks movement.
+  const dirRes = session.setDirection("up");
+  assert.equal(dirRes.ok, true);
+  assert.equal(dirRes.state.awaitingDirection, false);
+  const moved = session.step(MAZE_TICK_MS);
+  assert.equal(moved.ok, true);
+  assert.notEqual(moved.code, "awaiting-direction");
+  assert.equal(moved.ticks > 0, true);
 });

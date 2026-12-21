@@ -241,6 +241,8 @@ function syncOverlay() {
     const snap = st.snapshot;
     const score = snap ? snap.score : 0;
     showOverlay("ROUTE CLEAR", `All relay nodes secured. Score ${score}.`, "Run Again");
+  } else if (st.mode === "playing" && st.awaitingDirection) {
+    hideOverlay();
   } else {
     hideOverlay();
   }
@@ -253,7 +255,7 @@ function ensurePlaying() {
     if (res.ok) {
       scoreSavedForRun = false;
       playSfx("start");
-      setStatus("Run active. Collect relay nodes and avoid patrol bots.");
+      setStatus("Press an arrow / WASD to move.");
     }
     return res.ok;
   }
@@ -297,7 +299,7 @@ function doRestart() {
   flashMs = 0;
   shakeMs = 0;
   playSfx("start");
-  setStatus("New run. Collect every relay node.");
+  setStatus("Press an arrow / WASD to move.");
   syncOverlay();
   updateHud();
 }
@@ -329,8 +331,13 @@ function handleDirection(dir) {
     return;
   }
   if (session.getState().mode === "playing") {
+    const wasAwaiting = Boolean(session.getState().awaitingDirection);
     session.setDirection(dir);
     pendingDirection = dir;
+    if (wasAwaiting) {
+      setStatus("Run active. Collect relay nodes and avoid patrol bots.");
+      syncOverlay();
+    }
   }
 }
 
@@ -528,25 +535,29 @@ const COLORS = {
   wallSide: "#6d1f45",
   wallFront: "#4a1530",
   wallInner: "#ffb3c966",
-  node: "#ffd36a",
-  nodeCore: "#fff4c2",
-  beacon: "#ffe39a",
-  beaconRing: "#ffd36a",
-  // Player (Courier): warm golden-yellow/amber, unmistakable chomp silhouette.
-  player: "#ffcf5a",
-  playerEdge: "#fff0a8",
-  playerCore: "#ff9a2a",
+  // Data chips (collectibles): cool amber/cream glint.
+  chip: "#f2d38a",
+  chipCore: "#fff7d6",
+  chipEdge: "#d7a84f",
+  // Surge batteries (power): pulsing hex energy cells.
+  battery: "#ffe39a",
+  batteryCore: "#fff8d8",
+  batteryRing: "#ffd36a",
+  // Courier bot (player): warm amber/gold hover courier.
+  player: "#f2c45a",
+  playerEdge: "#ffe6a0",
+  playerCore: "#ffb04a",
   playerDark: "#8a4a10",
-  // Ghosts (Patrol bots): distinct phantom silhouettes in contrasting colors.
+  playerVisor: "#fff6d8",
+  playerVisorGlow: "#fff1b8",
+  // Patrol bots: distinct armored drone colors.
   botAmber: "#ff6a6a",   // coral-red
-  botCobalt: "#62d7ff",  // cyan-blue
+  botCobalt: "#4fd3d8",  // cyan-teal
   botRose: "#c89bff",    // soft violet
-  botMint: "#7ff2c9",    // mint-teal (extra)
-  botFleeBody: "#5a63d8",
-  botFleeBodyAlt: "#e8ecff",
-  botFleeFace: "#dfe6ff",
-  botEyeWhite: "#f7fbff",
-  botPupil: "#1a1f3d",
+  botMint: "#7ff2c9",    // extra
+  botFleeHull: "#3a3f4f",
+  botFleeHullAlt: "#4a5266",
+  botFleeVisor: "#ffcf6a",
   text: "#eef4ff"
 };
 
@@ -570,6 +581,43 @@ function drawRoundedRect(x, y, w, h, r) {
   ctx.arcTo(x, y + h, x, y, rr);
   ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
+}
+
+function tracePolygon(points) {
+  ctx.beginPath();
+  for (let i = 0; i < points.length; i += 1) {
+    const p = points[i];
+    if (i === 0) ctx.moveTo(p.x, p.y);
+    else ctx.lineTo(p.x, p.y);
+  }
+  ctx.closePath();
+}
+
+function regularPolygon(cx, cy, radius, sides, rotation = -Math.PI / 2) {
+  const points = [];
+  for (let i = 0; i < sides; i += 1) {
+    const a = rotation + (i * Math.PI * 2) / sides;
+    points.push({ x: cx + Math.cos(a) * radius, y: cy + Math.sin(a) * radius });
+  }
+  return points;
+}
+
+function roundedHexPoints(cx, cy, rx, ry, corner = 0.22) {
+  // Axis-aligned rounded hex (flat top/bottom feel) built from 6 points then chamfered by rounding via quadratic curves.
+  const raw = [
+    { x: cx - rx * (1 - corner), y: cy - ry },
+    { x: cx + rx * (1 - corner), y: cy - ry },
+    { x: cx + rx, y: cy },
+    { x: cx + rx * (1 - corner), y: cy + ry },
+    { x: cx - rx * (1 - corner), y: cy + ry },
+    { x: cx - rx, y: cy }
+  ];
+  return raw;
+}
+
+function strokeRoundedHex(cx, cy, rx, ry) {
+  const p = roundedHexPoints(cx, cy, rx, ry);
+  tracePolygon(p);
 }
 
 function drawMaze(game, tileSize, offsetX, offsetY) {
@@ -621,61 +669,95 @@ function drawMaze(game, tileSize, offsetX, offsetY) {
 }
 
 function drawNodes(game, tileSize, offsetX, offsetY, tick) {
+  // Relay data chips: angled diamond/rhombus with cool amber/cream glint.
   for (const dot of game.dots) {
     const p = cellToPx(dot, tileSize, offsetX, offsetY);
-    const r = Math.max(2.5, tileSize * 0.12);
-    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    const r = Math.max(3, tileSize * 0.14);
+    const h = r * 1.25;
+    // Ground shadow
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + r * 0.8, r * 1.1, r * 0.55, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + h * 0.75, r * 0.95, r * 0.42, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Extruded ruby base under the glossy bead.
-    ctx.fillStyle = "#8a3a1a";
+
+    // Lower facet (depth)
+    ctx.fillStyle = COLORS.chipEdge;
     ctx.beginPath();
-    ctx.arc(p.x, p.y + 1.6, r, 0, Math.PI * 2);
+    ctx.moveTo(p.x, p.y - h + 2);
+    ctx.lineTo(p.x + r, p.y + 2);
+    ctx.lineTo(p.x, p.y + h + 2);
+    ctx.lineTo(p.x - r, p.y + 2);
+    ctx.closePath();
     ctx.fill();
-    const g = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.2, p.x, p.y, r * 1.4);
-    g.addColorStop(0, COLORS.nodeCore);
-    g.addColorStop(1, COLORS.node);
+
+    // Top facet
+    const g = ctx.createLinearGradient(p.x - r, p.y - h, p.x + r, p.y + h);
+    g.addColorStop(0, COLORS.chipCore);
+    g.addColorStop(0.45, COLORS.chip);
+    g.addColorStop(1, "#d39a42");
     ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.moveTo(p.x, p.y - h);
+    ctx.lineTo(p.x + r, p.y);
+    ctx.lineTo(p.x, p.y + h);
+    ctx.lineTo(p.x - r, p.y);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = "rgba(255,255,255,0.7)";
+
+    // Inner glint line
+    ctx.strokeStyle = "rgba(255, 250, 225, 0.75)";
+    ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.ellipse(p.x - r * 0.3, p.y - r * 0.35, r * 0.28, r * 0.18, -0.6, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(p.x - r * 0.25, p.y - h * 0.2);
+    ctx.lineTo(p.x, p.y - h * 0.65);
+    ctx.lineTo(p.x + r * 0.35, p.y - h * 0.05);
+    ctx.stroke();
   }
 
+  // Surge batteries: larger pulsing hexagonal energy cells.
   const pulse = reduceMotion ? 0 : (Math.sin(tick * 0.18) * 0.5 + 0.5);
   for (const power of game.powers) {
     const p = cellToPx(power, tileSize, offsetX, offsetY);
-    const r = Math.max(5, tileSize * 0.24 + pulse * tileSize * 0.03);
-    const glowR = r * (1.8 + pulse * 0.25);
+    const r = Math.max(6, tileSize * 0.28 + pulse * tileSize * 0.02);
+    const glowR = r * (1.7 + pulse * 0.25);
     const glow = ctx.createRadialGradient(p.x, p.y, r * 0.2, p.x, p.y, glowR);
-    glow.addColorStop(0, "rgba(255, 232, 140, 0.55)");
+    glow.addColorStop(0, "rgba(255, 232, 140, 0.45)");
     glow.addColorStop(1, "rgba(255, 211, 106, 0)");
     ctx.fillStyle = glow;
     ctx.beginPath();
     ctx.arc(p.x, p.y, glowR, 0, Math.PI * 2);
     ctx.fill();
 
+    // Shadow
     ctx.fillStyle = "rgba(0,0,0,0.28)";
     ctx.beginPath();
-    ctx.ellipse(p.x, p.y + r * 0.9, r * 1.1, r * 0.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(p.x, p.y + r * 0.95, r * 0.95, r * 0.4, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const g = ctx.createRadialGradient(p.x - r * 0.35, p.y - r * 0.35, r * 0.2, p.x, p.y, r);
-    g.addColorStop(0, "#fff8cf");
-    g.addColorStop(1, COLORS.beacon);
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    // Lower hex depth
+    tracePolygon(regularPolygon(p.x, p.y + 2.2, r, 6, -Math.PI / 2));
+    ctx.fillStyle = "#b07a1e";
     ctx.fill();
-    ctx.strokeStyle = COLORS.beaconRing;
+
+    // Main hex body
+    const body = ctx.createLinearGradient(p.x, p.y - r, p.x, p.y + r);
+    body.addColorStop(0, COLORS.batteryCore);
+    body.addColorStop(0.45, COLORS.battery);
+    body.addColorStop(1, "#e0a83a");
+    tracePolygon(regularPolygon(p.x, p.y, r, 6, -Math.PI / 2));
+    ctx.fillStyle = body;
+    ctx.fill();
+    ctx.strokeStyle = COLORS.batteryRing;
     ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, r + 2, 0, Math.PI * 2);
     ctx.stroke();
+
+    // Inner core mark (energy bolt/bar)
+    ctx.fillStyle = "#8a4a10";
+    drawRoundedRect(p.x - r * 0.16, p.y - r * 0.45, r * 0.32, r * 0.9, r * 0.1);
+    ctx.fill();
+    ctx.fillStyle = "#fff4bf";
+    drawRoundedRect(p.x - r * 0.08, p.y - r * 0.35, r * 0.16, r * 0.7, r * 0.05);
+    ctx.fill();
   }
 }
 
@@ -689,71 +771,122 @@ function directionAngle(dir) {
   }
 }
 
+function directionVector(dir) {
+  switch (dir) {
+    case "up": return { x: 0, y: -1 };
+    case "down": return { x: 0, y: 1 };
+    case "left": return { x: -1, y: 0 };
+    case "right": return { x: 1, y: 0 };
+    default: return { x: 1, y: 0 };
+  }
+}
+
 function drawPlayer(game, tileSize, offsetX, offsetY, tick, animPhase = 0) {
   const p = cellToPx(game.player, tileSize, offsetX, offsetY);
-  const angle = directionAngle(game.player.direction);
+  const dir = game.player.direction;
+  const v = directionVector(dir);
   const r = tileSize * 0.42;
   const invuln = game.invulnerableTicksRemaining > 0;
   const blink = invuln && !reduceMotion && (Math.floor(tick / 2) % 2 === 0);
   if (blink) return;
 
+  const hover = reduceMotion ? 0 : Math.sin(tick * 0.22 + animPhase) * 1.1;
+  const awaiting = Boolean(game.awaitingDirection);
+
   // Directional ground shadow (no shadowBlur).
   ctx.fillStyle = "rgba(0,0,0,0.26)";
   ctx.beginPath();
-  ctx.ellipse(p.x + r * 0.12, p.y + r * 0.72, r * 0.92, r * 0.38, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x + r * 0.16, p.y + r * 0.78, r * 0.92, r * 0.36, 0, 0, Math.PI * 2);
   ctx.fill();
-
-  const mouthWave = reduceMotion ? 0.18 : (0.12 + (Math.sin((tick * 0.85) + animPhase) * 0.5 + 0.5) * 0.28);
-  const mouth = mouthWave * Math.PI; // radians opening
 
   ctx.save();
-  ctx.translate(p.x, p.y);
-  ctx.rotate(angle);
+  ctx.translate(p.x, p.y + hover);
 
-  // 2.5D bevel: darker lower rim.
-  ctx.fillStyle = COLORS.playerDark;
+  // Directional visor/headlight cone (kept in front of body, body stays upright).
+  const coneLen = r * (awaiting ? 0.85 : 1.15);
+  const coneW = r * 0.62;
+  const coneBaseX = v.x * r * 0.45;
+  const coneBaseY = v.y * r * 0.45;
+  const tipX = v.x * coneLen;
+  const tipY = v.y * coneLen;
+  const perpX = -v.y;
+  const perpY = v.x;
+  ctx.fillStyle = awaiting ? "rgba(255, 246, 216, 0.55)" : "rgba(255, 246, 216, 0.82)";
   ctx.beginPath();
-  ctx.arc(1.2, 2.2, r, mouth * 0.5, Math.PI * 2 - mouth * 0.5, false);
-  ctx.lineTo(0.2, 2.2);
+  ctx.moveTo(coneBaseX + perpX * coneW * 0.45, coneBaseY + perpY * coneW * 0.45);
+  ctx.lineTo(tipX, tipY);
+  ctx.lineTo(coneBaseX - perpX * coneW * 0.45, coneBaseY - perpY * coneW * 0.45);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = "rgba(255, 250, 225, 0.65)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
 
-  // Main golden body with raised highlight.
-  const body = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.2, 0, 0, r);
-  body.addColorStop(0, "#fff6b8");
+  // Rear antenna/pack (always upright) slightly opposite facing direction.
+  const packOffsetX = -v.x * r * 0.18;
+  ctx.fillStyle = "#8a4a10";
+  drawRoundedRect(packOffsetX - r * 0.18, -r * 1.08, r * 0.36, r * 0.34, r * 0.1);
+  ctx.fill();
+  ctx.strokeStyle = "#ffe6a0";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(packOffsetX, -r * 1.08);
+  ctx.lineTo(packOffsetX, -r * 1.36);
+  ctx.stroke();
+  ctx.fillStyle = awaiting ? "#ffd86a" : "#fff3bf";
+  ctx.beginPath();
+  ctx.arc(packOffsetX, -r * 1.42, Math.max(1.6, r * 0.1), 0, Math.PI * 2);
+  ctx.fill();
+
+  // Lower bevel/depth plate.
+  strokeRoundedHex(v.x * 0.8, r * 0.18 + 2.2, r * 0.92, r * 0.74);
+  ctx.fillStyle = COLORS.playerDark;
+  ctx.fill();
+
+  // Main body (upright rounded hex).
+  const body = ctx.createLinearGradient(-r, -r, r * 0.4, r);
+  body.addColorStop(0, "#fff1b8");
   body.addColorStop(0.35, COLORS.playerEdge);
   body.addColorStop(1, COLORS.playerCore);
+  strokeRoundedHex(0, 0, r * 0.94, r * 0.76);
   ctx.fillStyle = body;
-  ctx.beginPath();
-  ctx.arc(0, 0, r, mouth * 0.5, Math.PI * 2 - mouth * 0.5, false);
-  ctx.lineTo(r * 0.15, 0);
-  ctx.closePath();
   ctx.fill();
-
-  // Rim highlight.
   ctx.strokeStyle = "rgba(255, 248, 210, 0.95)";
   ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  // Mouth interior (subtle depth).
-  ctx.fillStyle = "#7a3a12";
-  ctx.beginPath();
-  ctx.moveTo(r * 0.15, 0);
-  ctx.lineTo(r * Math.cos(mouth * 0.5) * 0.82, r * Math.sin(mouth * 0.5) * 0.82);
-  ctx.lineTo(r * Math.cos(-mouth * 0.5) * 0.82, r * Math.sin(-mouth * 0.5) * 0.82);
-  ctx.closePath();
-  ctx.fill();
+  // Top bevel highlight strip.
+  ctx.save();
+  strokeRoundedHex(0, 0, r * 0.94, r * 0.76);
+  ctx.clip();
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(-r, -r, r * 2, r * 0.72);
+  ctx.restore();
 
-  // Crisp eye dot (positioned above mouth, facing direction).
-  const eyeX = r * 0.12;
-  const eyeY = -r * 0.42;
-  ctx.fillStyle = "#3a2208";
-  ctx.beginPath();
-  ctx.arc(eyeX, eyeY, Math.max(1.8, r * 0.14), 0, Math.PI * 2);
+  // Front visor panel (directional, but body stays upright).
+  const visorCx = v.x * r * 0.28;
+  const visorCy = v.y * r * 0.18;
+  const visorW = r * 0.52;
+  const visorH = r * 0.28;
+  ctx.fillStyle = "rgba(58, 30, 10, 0.28)";
+  drawRoundedRect(visorCx - visorW / 2, visorCy - visorH / 2, visorW, visorH, visorH * 0.45);
   ctx.fill();
-  ctx.fillStyle = "#fff8df";
+  ctx.fillStyle = COLORS.playerVisor;
+  drawRoundedRect(visorCx - visorW / 2 + 1, visorCy - visorH / 2 + 1, visorW - 2, visorH - 2, (visorH - 2) * 0.45);
+  ctx.fill();
+  ctx.fillStyle = "rgba(255,255,255,0.75)";
+  ctx.fillRect(visorCx - visorW * 0.2, visorCy - visorH * 0.2, visorW * 0.4, Math.max(1, visorH * 0.18));
+
+  // Chest/core mark.
+  ctx.strokeStyle = "rgba(138, 74, 16, 0.45)";
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(eyeX - r * 0.04, eyeY - r * 0.05, Math.max(0.7, r * 0.05), 0, Math.PI * 2);
+  ctx.moveTo(-r * 0.32, r * 0.24);
+  ctx.lineTo(r * 0.32, r * 0.24);
+  ctx.stroke();
+  ctx.fillStyle = "#d27a2a";
+  ctx.beginPath();
+  ctx.arc(-v.x * r * 0.1, r * 0.05, Math.max(1.4, r * 0.08), 0, Math.PI * 2);
   ctx.fill();
 
   ctx.restore();
@@ -764,110 +897,115 @@ function drawBot(bot, game, tileSize, offsetX, offsetY, tick) {
   const size = tileSize * 0.4;
   const fleeing = game.powerTicksRemaining > 0;
   const baseColor = BOT_COLORS[bot.id] || COLORS.botAmber;
-  const flashFlee = fleeing && game.powerTicksRemaining <= 6 && (Math.floor(tick / 2) % 2 === 0);
-  const bodyColor = fleeing ? (flashFlee ? COLORS.botFleeBodyAlt : COLORS.botFleeBody) : baseColor;
-  const faceColor = fleeing ? (flashFlee ? "#6a73d8" : COLORS.botFleeFace) : "#ffffff";
   const bob = reduceMotion ? 0 : Math.sin(tick * 0.35 + (bot.id === "amber" ? 0 : bot.id === "cobalt" ? 1 : 2)) * 1.2;
+  const wobble = fleeing && !reduceMotion ? Math.sin(tick * 0.9 + (bot.id === "rose" ? 1 : 0)) * 0.06 : 0;
+  const flashFlee = fleeing && game.powerTicksRemaining <= 6 && (Math.floor(tick / 2) % 2 === 0);
+  const hullColor = fleeing ? (flashFlee ? COLORS.botFleeHullAlt : COLORS.botFleeHull) : baseColor;
+  const visorColor = fleeing ? COLORS.botFleeVisor : baseColor;
 
   // Floating shadow (offset below).
-  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.fillStyle = "rgba(0,0,0,0.24)";
   ctx.beginPath();
-  ctx.ellipse(p.x, p.y + size * 0.92, size * 0.78, size * 0.3, 0, 0, Math.PI * 2);
+  ctx.ellipse(p.x + size * 0.12, p.y + size * 0.96, size * 0.82, size * 0.32, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.save();
   ctx.translate(p.x, p.y + bob);
+  ctx.rotate(wobble);
 
-  // Dome head + scalloped skirt phantom body.
-  const left = -size * 0.88;
-  const right = size * 0.88;
-  const top = -size * 0.95;
-  const bottom = size * 0.72;
-  const skirtY = size * 0.25;
-  const scallops = 4;
-  const scallopW = (right - left) / scallops;
-
-  ctx.beginPath();
-  ctx.moveTo(left, skirtY);
-  ctx.lineTo(left, -size * 0.1);
-  ctx.arc(0, -size * 0.1, size * 0.88, Math.PI, 0, false);
-  ctx.lineTo(right, skirtY);
-  // Wavy scalloped skirt.
-  for (let i = 0; i < scallops; i += 1) {
-    const sx = right - i * scallopW;
-    const mid = sx - scallopW / 2;
-    const ex = sx - scallopW;
-    const wave = reduceMotion ? 0 : (i % 2 === 0 ? 1 : -1) * 2.2;
-    ctx.quadraticCurveTo(mid, bottom + wave, ex, skirtY);
+  // Side thruster/fin pods.
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = fleeing ? "#2f3542" : "#2a1f35";
+    drawRoundedRect(side * size * 0.92 - size * 0.18, -size * 0.22, size * 0.36, size * 0.5, size * 0.1);
+    ctx.fill();
+    ctx.strokeStyle = fleeing ? "rgba(255, 207, 106, 0.35)" : "rgba(255,255,255,0.22)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // thruster glow
+    ctx.fillStyle = fleeing ? "rgba(255, 207, 106, 0.35)" : (baseColor + "88");
+    ctx.fillRect(side * size * 0.98 - size * 0.08, size * 0.02, size * 0.16, size * 0.16);
   }
-  ctx.closePath();
 
-  const body = ctx.createLinearGradient(0, top, 0, bottom);
-  body.addColorStop(0, "#ffffff55");
-  body.addColorStop(0.18, bodyColor);
-  body.addColorStop(1, fleeing ? "#3a3f9a" : "rgba(0,0,0,0.18)");
-  ctx.fillStyle = bodyColor;
+  // Lower armored depth.
+  tracePolygon(regularPolygon(1.2, 2.4, size * 0.92, 8, Math.PI / 8));
+  ctx.fillStyle = fleeing ? "#1f2430" : "#3a1f3a";
   ctx.fill();
-  // Soft top highlight overlay (no shadowBlur).
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = "rgba(255,255,255,0.16)";
-  ctx.beginPath();
-  ctx.ellipse(-size * 0.2, -size * 0.45, size * 0.55, size * 0.35, -0.2, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
 
-  ctx.strokeStyle = fleeing ? "rgba(235, 238, 255, 0.95)" : "rgba(255,255,255,0.45)";
-  ctx.lineWidth = 1.3;
+  // Main octagonal armored hull.
+  const body = ctx.createLinearGradient(0, -size, 0, size);
+  body.addColorStop(0, fleeing ? "#6a7283" : "#ffd7df");
+  body.addColorStop(0.18, hullColor);
+  body.addColorStop(1, fleeing ? "#2a2f3a" : "#5a2440");
+  tracePolygon(regularPolygon(0, 0, size * 0.94, 8, Math.PI / 8));
+  ctx.fillStyle = body;
+  ctx.fill();
+  ctx.strokeStyle = fleeing ? "rgba(255, 207, 106, 0.45)" : "rgba(255,255,255,0.42)";
+  ctx.lineWidth = 1.4;
   ctx.stroke();
 
-  // Eyes: big whites + pupils looking toward movement direction.
-  const lookX = bot.direction === "left" ? -2.2 : bot.direction === "right" ? 2.2 : 0;
-  const lookY = bot.direction === "up" ? -1.8 : bot.direction === "down" ? 1.8 : 0;
-  const eyeY = -size * 0.15;
-  const eyeSpacing = size * 0.28;
+  // Armor plate lines.
+  ctx.strokeStyle = fleeing ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.2)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-size * 0.52, -size * 0.55);
+  ctx.lineTo(size * 0.52, -size * 0.55);
+  ctx.moveTo(-size * 0.68, size * 0.35);
+  ctx.lineTo(size * 0.68, size * 0.35);
+  ctx.stroke();
+
+  // Horizontal scanner visor slit.
+  const slitW = size * 0.92;
+  const slitH = Math.max(4, size * 0.22);
+  const slitY = -size * 0.08;
+  ctx.fillStyle = "#1a1520";
+  drawRoundedRect(-slitW / 2, slitY - slitH / 2, slitW, slitH, slitH / 2);
+  ctx.fill();
 
   if (fleeing) {
-    // Frightened tiny eyes.
-    ctx.fillStyle = faceColor;
+    // Cracked/short-circuit visor with warning sparks.
+    ctx.strokeStyle = visorColor;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.arc(-eyeSpacing, eyeY, Math.max(1.6, size * 0.09), 0, Math.PI * 2);
-    ctx.arc(eyeSpacing, eyeY, Math.max(1.6, size * 0.09), 0, Math.PI * 2);
-    ctx.fill();
-    // Frightened wavy mouth.
-    ctx.strokeStyle = faceColor;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    const mouthY = size * 0.22;
-    const startX = -size * 0.35;
-    const segments = 4;
-    for (let i = 0; i <= segments; i += 1) {
-      const x = startX + (i * (size * 0.7) / segments);
-      const y = mouthY + (i % 2 === 0 ? -1.5 : 1.5);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
+    ctx.moveTo(-slitW * 0.35, slitY);
+    ctx.lineTo(-slitW * 0.12, slitY - 2);
+    ctx.lineTo(slitW * 0.05, slitY + 2);
+    ctx.lineTo(slitW * 0.32, slitY - 1);
     ctx.stroke();
+    if (!reduceMotion) {
+      const spark = (Math.sin(tick * 0.8 + (bot.id === "amber" ? 0 : 1.7)) * 0.5 + 0.5);
+      ctx.fillStyle = "rgba(255, 220, 120, " + (0.25 + spark * 0.65).toFixed(3) + ")";
+      ctx.fillRect(-slitW * 0.08, slitY - 1, 2, 2);
+      ctx.fillRect(slitW * 0.22, slitY - 2, 2, 2);
+      if (spark > 0.6) {
+        ctx.strokeStyle = "rgba(255, 236, 170, 0.9)";
+        ctx.beginPath();
+        ctx.moveTo(-slitW * 0.42, -size * 0.45);
+        ctx.lineTo(-slitW * 0.3, -size * 0.62);
+        ctx.lineTo(-slitW * 0.18, -size * 0.46);
+        ctx.stroke();
+      }
+    }
   } else {
-    for (const side of [-1, 1]) {
-      const ex = side * eyeSpacing;
-      // White eye.
-      ctx.fillStyle = COLORS.botEyeWhite;
+    // Glowing scanner slit.
+    ctx.fillStyle = visorColor;
+    drawRoundedRect(-slitW / 2 + 2, slitY - slitH / 2 + 2, slitW - 4, slitH - 4, (slitH - 4) / 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.fillRect(-slitW * 0.18, slitY - 1, slitW * 0.36, Math.max(1.5, slitH * 0.22));
+    // Scan ticks
+    ctx.strokeStyle = "rgba(15, 10, 20, 0.45)";
+    ctx.lineWidth = 1;
+    for (const sx of [-0.28, 0, 0.28]) {
       ctx.beginPath();
-      ctx.ellipse(ex, eyeY, size * 0.2, size * 0.24, 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Pupil.
-      ctx.fillStyle = COLORS.botPupil;
-      ctx.beginPath();
-      ctx.arc(ex + lookX, eyeY + lookY, Math.max(2, size * 0.11), 0, Math.PI * 2);
-      ctx.fill();
-      // Tiny catchlight.
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.arc(ex + lookX - 1, eyeY + lookY - 1, Math.max(0.7, size * 0.035), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(slitW * sx, slitY - slitH * 0.2);
+      ctx.lineTo(slitW * sx, slitY + slitH * 0.2);
+      ctx.stroke();
     }
   }
+
+  // Small front sensor nub.
+  ctx.fillStyle = fleeing ? "#8a7a55" : "#f6edf8";
+  ctx.fillRect(-size * 0.1, size * 0.42, size * 0.2, size * 0.16);
 
   ctx.restore();
 }
@@ -884,8 +1022,8 @@ function resizeCanvas() {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   canvas.width = Math.floor(targetW * dpr);
   canvas.height = Math.floor(targetH * dpr);
-  canvas.style.width = `${targetW}px`;
-  canvas.style.height = `${targetH}px`;
+  canvas.style.width = targetW + "px";
+  canvas.style.height = targetH + "px";
   canvas.dataset.logicalWidth = String(targetW);
   canvas.dataset.logicalHeight = String(targetH);
   renderCurrent();
@@ -900,6 +1038,8 @@ function renderCurrent() {
 function renderLogical(w, h) {
   const st = session.getState();
   const game = st.game;
+  // Expose awaitingDirection to the renderer without mutating game logic.
+  game.awaitingDirection = Boolean(st.awaitingDirection);
   const grid = game.grid;
   const tileSize = Math.floor(Math.min(w / grid.width, h / grid.height));
   const offsetX = Math.floor((w - tileSize * grid.width) / 2);
@@ -937,7 +1077,6 @@ function renderLogical(w, h) {
 
   ctx.restore();
 }
-
 function stepFrame(timestampMs) {
   if (lastFrameMs === null) {
     lastFrameMs = timestampMs;
@@ -953,6 +1092,12 @@ function stepFrame(timestampMs) {
   if (shouldStep) {
     const result = session.step(dt);
     if (result.ok) {
+      if (result.code === "respawn-resume") {
+        setStatus("Press an arrow / WASD to move.");
+      } else if (result.code === "awaiting-direction") {
+        // Keep the hint visible while parked.
+        setStatus("Press an arrow / WASD to move.");
+      }
       onScoreSignals(result.state);
       onRunTransition(result.state);
     }
@@ -965,6 +1110,7 @@ function stepFrame(timestampMs) {
 }
 
 function init() {
+  window.__neonAlley = { getState: () => session.getState() };
   setupTouchVisibility();
   bindUi();
   renderScores();

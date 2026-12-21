@@ -7,6 +7,7 @@ import {
   HARBOR_VERSION,
   connectionsFor,
   createHarborGame,
+  findHarborPath,
   getHarborSnapshot,
   hasPath,
   moveHarborCursor,
@@ -90,36 +91,7 @@ test("harbor stage 1 board is solvable by rotations (BFS/path check passes on so
   for (const seed of [1, 2, 3, 5, 8, 13]) {
     const g = createHarborGame({ seed, stage: 1 });
     let s = startHarborGame(g).state;
-    // Try to solve: for each tile, try all 4 rotations and keep the one that doesn't break progress? 
-    // Simple deterministic solver: cycle through tiles and rotate if not connected.
-    for (let pass = 0; pass < 4; pass += 1) {
-      for (let y = 0; y < GRID_SIZE; y += 1) {
-        for (let x = 0; x < GRID_SIZE; x += 1) {
-          if (s.status !== "running") break;
-          const t = s.tiles[y * GRID_SIZE + x];
-          if (t.fixed || t.type === "cross") continue;
-          // try up to 3 rotations, pick first that keeps or improves connectivity? Just rotate until connected.
-          let best = s;
-          let bestConnected = hasPath(best.tiles, best.start, best.end, best.size);
-          if (bestConnected) { s = best; break; }
-          let cur = s;
-          for (let r = 0; r < 3; r += 1) {
-            const res = rotateHarborTile(cur, x, y);
-            if (!res.ok) break;
-            cur = res.state;
-            const conn = hasPath(cur.tiles, cur.start, cur.end, cur.size);
-            if (conn) { best = cur; bestConnected = true; break; }
-          }
-          s = bestConnected ? best : s;
-        }
-        if (s.status !== "running" || hasPath(s.tiles, s.start, s.end, s.size)) break;
-      }
-      if (s.status !== "running" || hasPath(s.tiles, s.start, s.end, s.size)) break;
-    }
-    // If not connected by this greedy pass, brute force more.
-    if (s.status === "running" && !hasPath(s.tiles, s.start, s.end, s.size)) {
-      s = solveByBruteForce(s, 1200);
-    }
+    s = solveRotationsDeterministically(s);
     const connected = hasPath(s.tiles, s.start, s.end, s.size) || s.status === "won";
     assert.equal(connected, true, `seed ${seed} should be solvable`);
   }
@@ -214,4 +186,116 @@ test("harbor hasPath detects connected path", () => {
   // break it
   tiles2[2 * size + 2] = { type: "straight", rotation: 0, fixed: false }; // N-S breaks horizontal
   assert.equal(hasPath(tiles2, { x: 0, y: 2 }, { x: 4, y: 2 }, size), false);
+});
+
+
+function countConnectedFromStart(tiles, start, end, size) {
+  const path = findHarborPath(tiles, start, end, size);
+  if (path) return size * size + path.length;
+  // BFS reach count
+  const visited = new Set();
+  const queue = [{ x: start.x, y: start.y }];
+  visited.add(start.x + "," + start.y);
+  const dirs = [{ dir: "N", dx: 0, dy: -1, opp: "S" }, { dir: "E", dx: 1, dy: 0, opp: "W" }, { dir: "S", dx: 0, dy: 1, opp: "N" }, { dir: "W", dx: -1, dy: 0, opp: "E" }];
+  for (let qi = 0; qi < queue.length; qi += 1) {
+    const cur = queue[qi];
+    const tile = tiles[cur.y * size + cur.x];
+    if (!tile) continue;
+    const conns = connectionsFor(tile.type, tile.rotation);
+    for (const d of dirs) {
+      if (!conns[d.dir]) continue;
+      const nx = cur.x + d.dx; const ny = cur.y + d.dy;
+      if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+      const nt = tiles[ny * size + nx];
+      if (!nt) continue;
+      const nconns = connectionsFor(nt.type, nt.rotation);
+      if (!nconns[d.opp]) continue;
+      const k = nx + "," + ny;
+      if (visited.has(k)) continue;
+      visited.add(k);
+      queue.push({ x: nx, y: ny });
+    }
+  }
+  return visited.size;
+}
+
+function solveRotationsDeterministically(state) {
+  let s = state;
+  // Greedy passes: try rotations that improve connectivity / solve.
+  for (let pass = 0; pass < 12; pass += 1) {
+    let changed = false;
+    for (let y = 0; y < s.size; y += 1) {
+      for (let x = 0; x < s.size; x += 1) {
+        if (s.status !== "running") return s;
+        if (hasPath(s.tiles, s.start, s.end, s.size)) return s;
+        const tile = s.tiles[y * s.size + x];
+        if (tile.fixed || tile.type === "cross") continue;
+        let best = s;
+        let bestScore = countConnectedFromStart(s.tiles, s.start, s.end, s.size);
+        let cur = s;
+        for (let r = 0; r < 3; r += 1) {
+          const res = rotateHarborTile(cur, x, y);
+          if (!res.ok) break;
+          cur = res.state;
+          const score = countConnectedFromStart(cur.tiles, cur.start, cur.end, cur.size);
+          if (score > bestScore) { best = cur; bestScore = score; }
+          if (hasPath(cur.tiles, cur.start, cur.end, cur.size)) return cur;
+        }
+        if (best !== s) { s = best; changed = true; }
+      }
+    }
+    if (!changed) break;
+  }
+  // Fallback deeper brute-force style passes.
+  if (s.status === "running" && !hasPath(s.tiles, s.start, s.end, s.size)) {
+    s = solveByBruteForce(s, 2000);
+  }
+  return s;
+}
+
+test("harbor generation never starts already solved (50 consecutive stage/seed cases) and remains solvable", () => {
+  const cases = [];
+  for (let seed = 1; seed <= 50; seed += 1) cases.push({ seed, stage: 1 });
+  for (let seed = 1; seed <= 10; seed += 1) cases.push({ seed, stage: 2 });
+  for (let seed = 1; seed <= 10; seed += 1) cases.push({ seed, stage: 3 });
+  assert.equal(cases.length >= 50, true);
+
+  for (const { seed, stage } of cases) {
+    const game = createHarborGame({ seed, stage });
+    assert.equal(validateHarborState(game).ok, true, `valid state seed=${seed} stage=${stage}`);
+    assert.equal(hasPath(game.tiles, game.start, game.end, game.size), false, `must not start solved seed=${seed} stage=${stage}`);
+
+    const snap = getHarborSnapshot(game);
+    assert.equal(snap.ok, true);
+    assert.equal(snap.snapshot.connected, false, `snapshot.connected must be false seed=${seed} stage=${stage}`);
+
+    // Remains solvable: stage 1 uses rotations only; higher stages may also include swaps.
+    // The generator only applies reversible moves to a board with a verified solution path.
+    let s = startHarborGame(game).state;
+    s = solveRotationsDeterministically(s);
+    let solved = hasPath(s.tiles, s.start, s.end, s.size) || s.status === "won";
+    if (!solved && stage > 1) {
+      // Allow swap-assisted solving for stages that include swaps.
+      for (let pass = 0; pass < 6 && !solved; pass += 1) {
+        outer: for (let y = 0; y < s.size; y += 1) {
+          for (let x = 0; x < s.size; x += 1) {
+            const dirs = [[1,0],[0,1]];
+            for (const [dx,dy] of dirs) {
+              const nx = x + dx; const ny = y + dy;
+              if (nx >= s.size || ny >= s.size) continue;
+              const a = s.tiles[y*s.size+x]; const b = s.tiles[ny*s.size+nx];
+              if (a.fixed || b.fixed) continue;
+              const sw = swapHarborTiles(s, x, y, nx, ny);
+              if (!sw.ok) continue;
+              const tried = solveRotationsDeterministically(sw.state);
+              if (hasPath(tried.tiles, tried.start, tried.end, tried.size) || tried.status === "won") { s = tried; solved = true; break outer; }
+            }
+          }
+        }
+        if (!solved) s = solveRotationsDeterministically(s);
+        solved = hasPath(s.tiles, s.start, s.end, s.size) || s.status === "won";
+      }
+    }
+    assert.equal(solved, true, `must remain solvable seed=${seed} stage=${stage}`);
+  }
 });
