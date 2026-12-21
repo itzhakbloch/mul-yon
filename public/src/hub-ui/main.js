@@ -175,13 +175,13 @@ function showView(name) {
   }
 }
 
-function createExtrudedSlabSides() {
+function createExtrudedSides(prefix = "slab") {
   return [
-    el("span", { className: "slab-side-top", attrs: { "aria-hidden": "true" } }),
-    el("span", { className: "slab-side-bottom", attrs: { "aria-hidden": "true" } }),
-    el("span", { className: "slab-side-left", attrs: { "aria-hidden": "true" } }),
-    el("span", { className: "slab-side-right", attrs: { "aria-hidden": "true" } }),
-    el("span", { className: "slab-shadow", attrs: { "aria-hidden": "true" } })
+    el("span", { className: `${prefix}-side-top`, attrs: { "aria-hidden": "true" } }),
+    el("span", { className: `${prefix}-side-bottom`, attrs: { "aria-hidden": "true" } }),
+    el("span", { className: `${prefix}-side-left`, attrs: { "aria-hidden": "true" } }),
+    el("span", { className: `${prefix}-side-right`, attrs: { "aria-hidden": "true" } }),
+    el("span", { className: `${prefix}-shadow`, attrs: { "aria-hidden": "true" } })
   ];
 }
 
@@ -249,7 +249,7 @@ function renderHubGrid() {
         className: "slab-3d slab-3d--actions",
         dataset: { moduleId: mod.id },
         attrs: { "role": "group", "aria-label": ariaLabel }
-      }, [...createExtrudedSlabSides(), face]);
+      }, [...createExtrudedSides("slab"), face]);
     } else if (isEnabled) {
       const face = el("a", {
         className: "slab-face-front slab-face-link",
@@ -260,7 +260,7 @@ function renderHubGrid() {
       slab = el("div", {
         className: "slab-3d slab-3d--nav",
         dataset: { moduleId: mod.id }
-      }, [...createExtrudedSlabSides(), face]);
+      }, [...createExtrudedSides("slab"), face]);
     } else {
       const face = el("span", { className: "slab-face-front" }, faceChildren);
       slab = el("button", {
@@ -268,7 +268,7 @@ function renderHubGrid() {
         type: "button",
         dataset: { moduleId: mod.id },
         attrs: { "aria-label": ariaLabel, "aria-disabled": "true", "disabled": "" }
-      }, [...createExtrudedSlabSides(), face]);
+      }, [...createExtrudedSides("slab"), face]);
     }
 
     grid.appendChild(slab);
@@ -314,20 +314,25 @@ function renderGames() {
     grid.appendChild(el("p", { className: "empty-message", text: tr("games.empty") }));
   } else {
     for (const game of games) {
-      const card = el("article", { className: "game-card", dataset: { gameId: game.id } }, [
+      const face = el("div", { className: "game-card-face" }, [
         el("div", { className: "game-card-info" }, [
           el("span", { className: "game-mode-tag", text: tr("games.mode.standalone") }),
           el("h2", { text: game.titleEn }),
           el("p", { text: game.descriptionEn })
         ]),
         el("a", {
-          className: "slab-btn slab-btn-primary",
+          className: "slab-btn slab-btn-primary game-play-btn",
           href: game.entryTarget,
           draggable: "false",
           dataset: { gameLaunch: game.id },
           text: tr("games.play")
         })
       ]);
+      const card = el("article", {
+        className: "game-card",
+        draggable: "false",
+        dataset: { gameId: game.id, href: game.entryTarget }
+      }, [...createExtrudedSides("card"), face]);
       grid.appendChild(card);
     }
   }
@@ -394,21 +399,36 @@ function render() {
 }
 
 function wireEvents() {
-  byId("brand-home")?.addEventListener("click", () => navigate("#hub"));
-  byId("nav-home")?.addEventListener("click", () => navigate("#hub"));
+  const brandHome = byId("brand-home");
+  const navHome = byId("nav-home");
+  if (brandHome) brandHome.setAttribute("draggable", "false");
+  if (navHome) navHome.setAttribute("draggable", "false");
+  brandHome?.addEventListener("click", () => navigate("#hub"));
+  navHome?.addEventListener("click", () => navigate("#hub"));
 
   // One delegated handler for every module slab: a click anywhere inside a
-  // slab (face, extruded side, footer text) opens its route, so a moving 3D
-  // projection can never strand a slab without a working click target.
+  // slab (face, footer text) opens its route, while real links keep their own
+  // navigation without double-firing.
   byId("hub-grid")?.addEventListener("click", (event) => {
     const target = event.target;
     if (!target || typeof target.closest !== "function") return;
-    if (target.closest("a")) return; // real links keep their own navigation
+    if (target.closest("a")) return;
     const slab = target.closest("[data-module-id]");
     if (!slab || slab.getAttribute("aria-disabled") === "true") return;
     const moduleId = slab.dataset.moduleId;
     const mod = listHubModules().find((entry) => entry.id === moduleId);
     if (mod && mod.route) navigate(mod.route);
+  });
+
+  // Matching delegated handler for game cards so clicking anywhere on a card
+  // opens its game while the Play anchor keeps native navigation.
+  byId("games-grid")?.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (target.closest("a")) return;
+    const card = target.closest(".game-card[data-href]");
+    if (!card || !card.dataset.href) return;
+    window.location.href = card.dataset.href;
   });
 
   byId("shops-open-first")?.addEventListener("click", () => {
