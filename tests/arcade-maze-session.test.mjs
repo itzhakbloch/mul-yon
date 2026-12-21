@@ -1,15 +1,17 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
 import {
   LEADERBOARD_MAX,
+  LIFE_LOSS_PAUSE_MS,
   MAZE_SESSION_MODES,
   MAZE_SESSION_VERSION,
   MAZE_TICK_MS,
   MAZE_TICK_MS_MIN,
   MAX_DT_MS,
+  READY_PAUSE_MS,
   addLeaderboardEntry,
   createLeaderboardEntry,
   createMazeSession,
@@ -38,13 +40,15 @@ function playScript(seed, inputs) {
 test("session constants and default state", () => {
   assert.equal(MAZE_SESSION_VERSION, 1);
   assert.deepEqual([...MAZE_SESSION_MODES], ["ready", "playing", "paused", "gameover", "won"]);
-  assert.equal(MAZE_TICK_MS, 180);
-  assert.equal(MAZE_TICK_MS_MIN, 135);
+  assert.equal(MAZE_TICK_MS, 200);
+  assert.equal(MAZE_TICK_MS_MIN, 150);
   assert.equal(MAX_DT_MS, 250);
   assert.equal(LEADERBOARD_MAX, 10);
-  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 0 }), 180);
-  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 100 }), 135);
-  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 50 }), 158);
+  assert.equal(LIFE_LOSS_PAUSE_MS, 1400);
+  assert.equal(READY_PAUSE_MS, 1200);
+  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 0 }), 200);
+  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 100 }), 150);
+  assert.equal(getMazeTickMs({ totalDots: 100, dotsEaten: 50 }), 175);
 
   const session = createMazeSession({ seed: 42, tokenSpend: 0 });
   const st = session.getState();
@@ -55,6 +59,7 @@ test("session constants and default state", () => {
   assert.equal(st.accumulatorMs, 0);
   assert.equal(st.stepCount, 0);
   assert.equal(st.scoreRecorded, false);
+  assert.equal(st.respawnPauseMs, 0);
   assert.deepEqual(st.leaderboard, []);
   assert.equal(st.game.status, "ready");
   assert.equal(st.snapshot.status, "ready");
@@ -95,7 +100,7 @@ test("clamped dt prevents tunneling / spiral on extreme spike", () => {
   const result = session.step(5000); // extreme lag spike
   assert.equal(result.ok, true);
   assert.equal(result.dtMs, MAX_DT_MS);
-  // At 180ms base tick and MAX_DT_MS 250, at most 1 tick should run at game start.
+  // At 200ms base tick and MAX_DT_MS 250, at most 1 tick should run at game start.
   assert.equal(result.ticks <= 2, true);
   const after = session.getState();
   assert.equal(after.elapsedMs, MAX_DT_MS);
@@ -179,9 +184,12 @@ test("win and gameover transitions are exposed accurately", () => {
   winSession.start();
   // Walk the simple corridor to collect everything.
   const dirs = ["right", "right", "right", "right", "down", "down", "left", "left", "left", "left", "right", "right", "up", "up"]; 
-  for (let i = 0; i < 120 && winSession.getState().mode === "playing"; i += 1) {
-    const dir = dirs[i % dirs.length];
-    winSession.setDirection(dir);
+  for (let i = 0; i < 600 && ["playing", "paused"].includes(winSession.getState().mode); i += 1) {
+    const st = winSession.getState();
+    if (st.mode === "playing") {
+      const dir = dirs[i % dirs.length];
+      winSession.setDirection(dir);
+    }
     winSession.step(125);
   }
   const wonState = winSession.getState();
@@ -209,7 +217,7 @@ test("win and gameover transitions are exposed accurately", () => {
   });
   lossSession.start();
   // Step until gameover or max iterations.
-  for (let i = 0; i < 40 && lossSession.getState().mode === "playing"; i += 1) {
+  for (let i = 0; i < 200 && ["playing", "paused"].includes(lossSession.getState().mode); i += 1) {
     lossSession.step(125);
   }
   const lossState = lossSession.getState();
@@ -388,8 +396,9 @@ test("session records score once per finished run and resets on restart", () => 
     wrapY: false
   });
   small.start();
-  for (let i = 0; i < 200 && small.getState().mode === "playing"; i += 1) {
-    small.setDirection(["right", "down", "left", "up"][i % 4]);
+  for (let i = 0; i < 800 && ["playing", "paused"].includes(small.getState().mode); i += 1) {
+    const st = small.getState();
+    if (st.mode === "playing") small.setDirection(["right", "down", "left", "up"][i % 4]);
     small.step(125);
   }
   const endState = small.getState();
@@ -412,4 +421,93 @@ test("session records score once per finished run and resets on restart", () => 
     assert.equal(rec.ok, false);
     assert.equal(rec.code, "not-finished");
   }
+});
+
+test("life loss enters a brief respawn pause (no instant re-death) then auto-resumes", () => {
+  const session = createMazeSession({
+    seed: 2,
+    layout: [
+      "#######",
+      "#.....#",
+      "#.....#",
+      "#.....#",
+      "#.....#",
+      "#.....#",
+      "#######"
+    ],
+    playerSpawn: { x: 3, y: 3, direction: "left" },
+    botSpawns: [{ id: "amber", x: 2, y: 3, direction: "right", homeX: 2, homeY: 3 }],
+    wrapX: false,
+    wrapY: false
+  });
+  session.start();
+
+  let lifeLost = null;
+  for (let i = 0; i < 40 && !lifeLost; i += 1) {
+    const res = session.step(MAZE_TICK_MS);
+    if (res.ok && res.code === "life-lost") lifeLost = res;
+  }
+  assert.ok(lifeLost, "expected a life loss to occur");
+  assert.equal(lifeLost.state.mode, "paused");
+  assert.equal(lifeLost.state.respawnPauseMs, LIFE_LOSS_PAUSE_MS);
+  assert.equal(lifeLost.state.game.status, "paused");
+  assert.equal(lifeLost.state.snapshot.lives, 2);
+
+  // During the pause beat, stepping counts down but does not simulate movement.
+  const beforeTick = lifeLost.state.game.tick;
+  let mid = null;
+  const remaining = LIFE_LOSS_PAUSE_MS - 200;
+  for (let elapsed = 0; elapsed < remaining; elapsed += 100) {
+    mid = session.step(100);
+  }
+  assert.equal(mid.ok, true);
+  assert.equal(mid.code, "respawn-pause");
+  assert.equal(mid.state.mode, "paused");
+  assert.equal(mid.state.respawnPauseMs, 200);
+  assert.equal(mid.state.game.tick, beforeTick, "no simulation ticks during respawn pause");
+
+  // Finishing the pause auto-resumes into playing.
+  const resumed = session.step(200);
+  assert.equal(resumed.ok, true);
+  assert.equal(resumed.code, "respawn-resume");
+  assert.equal(resumed.state.mode, "playing");
+  assert.equal(resumed.state.respawnPauseMs, 0);
+  assert.equal(resumed.state.game.status, "running");
+});
+
+test("game over does not auto-restart; explicit restart required", () => {
+  const session = createMazeSession({
+    seed: 2,
+    layout: [
+      "#######",
+      "#.....#",
+      "#.....#",
+      "#.....#",
+      "#.....#",
+      "#.....#",
+      "#######"
+    ],
+    playerSpawn: { x: 3, y: 3, direction: "left" },
+    botSpawns: [{ id: "amber", x: 2, y: 3, direction: "right", homeX: 2, homeY: 3 }],
+    wrapX: false,
+    wrapY: false
+  });
+  session.start();
+  for (let i = 0; i < 800 && session.getState().mode !== "gameover"; i += 1) {
+    session.step(125);
+  }
+  const over = session.getState();
+  assert.equal(over.mode, "gameover");
+  // Stepping while gameover is rejected (no auto-restart).
+  const stepped = session.step(1000);
+  assert.equal(stepped.ok, false);
+  assert.equal(stepped.code, "not-playing");
+  assert.equal(session.getState().mode, "gameover");
+  // Explicit restart works.
+  const restarted = session.restart({ seed: 9 });
+  assert.equal(restarted.ok, true);
+  assert.equal(restarted.state.mode, "ready");
+  const started = session.start();
+  assert.equal(started.ok, true);
+  assert.equal(session.getState().mode, "playing");
 });

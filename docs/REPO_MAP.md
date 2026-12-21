@@ -19,7 +19,7 @@ Summary: 198 source/tool scripts, 102 test files, 47 web/data assets, 28 markdow
   - imports: ../src/arcade-rally-session.js
 - `public/games/harbor-tiles-main.js` (515 lines)
   - imports: ../src/arcade-blocks-session.js, ../src/arcade-blocks.js
-- `public/games/neon-alley-main.js` (870 lines)
+- `public/games/neon-alley-main.js` (985 lines)
   - imports: ../src/arcade-maze-session.js
 - `public/games/play-host.js` (140 lines)
   - imports: ../src/hub/games-index.js
@@ -44,15 +44,15 @@ Summary: 198 source/tool scripts, 102 test files, 47 web/data assets, 28 markdow
   - exports: DIRS, DIR_VECTORS, GRID_SIZE, HARBOR_STATUS, HARBOR_VERSION, MAX_MOVES, MAX_STAGE, OPPOSITE, TILE_TYPES, connectionsFor, createHarborGame, getHarborSnapshot, hasPath, moveHarborCursor, nextRandom, parseHarborState (+10) | usedBy: 4
 - `public/src/arcade-cabinets.js` (425 lines) — Arcade cabinet registry and local high-score/token store
   - exports: ARCADE_CABINETS_VERSION, ARCADE_CONTROL_IDS, ARCADE_GAME_IDS, ARCADE_STORE_VERSION, ARCADE_TOKEN_REASONS, DEFAULT_LEADERBOARD_SIZE, DEFAULT_STARTER_TOKENS, MAX_ARCADE_CABINETS, MAX_ARCADE_SCORE, MAX_LEADERBOARD_SIZE, MAX_TOKEN_BALANCE, MAX_TOKEN_EVENTS, MAX_TOKEN_EVENT_AMOUNT, MAX_TOTAL_SCORES, applyArcadeTokenEvent, createArcadeScoreStore (+11) | usedBy: 5
-- `public/src/arcade-maze-session.js` (390 lines) — Pure headless session bridge for Neon Alley (arcade-maze.js)
-  - exports: DEFAULT_TOKEN_SPEND, LEADERBOARD_MAX, LEADERBOARD_TAG_MAX, MAX_DT_MS, MAZE_SESSION_MODES, MAZE_SESSION_VERSION, MAZE_TICK_MS, MAZE_TICK_MS_MIN, MIN_DT_MS, addLeaderboardEntry, createLeaderboardEntry, createMazeSession, getMazeSessionSnapshot, getMazeTickMs, normalizeLeaderboardTag, parseLeaderboard (+2) | imports: ./arcade-maze.js | usedBy: 2
-- `public/src/arcade-maze.js` (1154 lines) — Deterministic Neon Alley maze-chase state machine
+- `public/src/arcade-maze-session.js` (437 lines) — Pure headless session bridge for Neon Alley (arcade-maze.js)
+  - exports: DEFAULT_TOKEN_SPEND, LEADERBOARD_MAX, LEADERBOARD_TAG_MAX, LIFE_LOSS_PAUSE_MS, MAX_DT_MS, MAZE_SESSION_MODES, MAZE_SESSION_VERSION, MAZE_TICK_MS, MAZE_TICK_MS_MIN, MIN_DT_MS, READY_PAUSE_MS, addLeaderboardEntry, createLeaderboardEntry, createMazeSession, getMazeSessionSnapshot, getMazeTickMs (+4) | imports: ./arcade-maze.js | usedBy: 2
+- `public/src/arcade-maze.js` (1157 lines) — Deterministic Neon Alley maze-chase state machine
   - exports: ARCADE_MAZE_VERSION, DEFAULT_MAZE_BOT_SPAWNS, DEFAULT_MAZE_LAYOUT, DEFAULT_MAZE_LIVES, DEFAULT_MAZE_PLAYER_SPAWN, DEFAULT_MAZE_SEED, DEFAULT_MAZE_WRAP_X, DEFAULT_MAZE_WRAP_Y, DEFAULT_POINTS_PER_BOT, DEFAULT_POINTS_PER_DOT, DEFAULT_POINTS_PER_POWER, DEFAULT_POWER_DURATION_TICKS, DEFAULT_RESPAWN_INVULNERABLE_TICKS, MAX_MAZE_HEIGHT, MAX_MAZE_LIVES, MAX_MAZE_SCORE (+29) | usedBy: 2
 - `public/src/arcade-rally-session.js` (404 lines) — Court Rally session bridge (arcade-rally.js)
   - exports: DEFAULT_TOKEN_SPEND, LEADERBOARD_MAX, LEADERBOARD_TAG_MAX, MAX_DT_MS, MIN_DT_MS, RALLY_SESSION_MODES, RALLY_SESSION_VERSION, RALLY_TICK_MS, addLeaderboardEntry, createLeaderboardEntry, createRallySession, normalizeLeaderboardTag, parseLeaderboard, serializeLeaderboard, sortLeaderboard | imports: ./arcade-rally.js | usedBy: 3
 - `public/src/arcade-rally.js` (630 lines) — Court Rally — original deterministic paddle-and-ball harmonic bounce arena
   - exports: ARENA_H, ARENA_W, COMBO_MAX, COMBO_WINDOW_TICKS, DEFAULT_LIVES, MAX_LIVES, MAX_SCORE, MAX_TICK, PADDLE_H, PADDLE_SPEED, PADDLE_W, PADDLE_Y, PUCK_R, PUCK_SPEED_BASE, PUCK_SPEED_MAX, PUCK_SPEED_STEP (+18) | usedBy: 2
-- `public/src/arcade-session.js` (393 lines) — Playable arcade cabinet session for Mul-Yon
+- `public/src/arcade-session.js` (405 lines) — Playable arcade cabinet session for Mul-Yon
   - exports: ARCADE_DEFAULT_CABINET_ID, ARCADE_INITIALS, ARCADE_MAX_DELTA_MS, ARCADE_MAX_STEPS_PER_CALL, ARCADE_SESSION_STATUSES, ARCADE_SESSION_VERSION, ARCADE_TICK_MS, createArcadeSession, describeArcadeSession, exitArcadeSession, getArcadeSessionLeaderboard, getWorldArcadeRegistry, pauseArcadeSession, queueArcadeDirection, restartArcadeSession, resumeArcadeSession (+3) | imports: ./arcade-cabinets.js, ./arcade-snake.js | usedBy: 3
 - `public/src/arcade-snake.js` (409 lines) — Deterministic Snake mini-game state machine
   - exports: ARCADE_SNAKE_VERSION, DEFAULT_SNAKE_HEIGHT, DEFAULT_SNAKE_POINTS_PER_FOOD, DEFAULT_SNAKE_SEED, DEFAULT_SNAKE_WIDTH, MAX_SNAKE_GRID_SIZE, MAX_SNAKE_POINTS_PER_FOOD, MIN_SNAKE_GRID_SIZE, SNAKE_DIRECTIONS, SNAKE_OPPOSITES, SNAKE_START_LENGTH, SNAKE_STATUSES, createSnakeGame, describeSnakeGame, exitSnakeGame, parseSnakeGame (+8) | usedBy: 2
@@ -165,7 +165,7 @@ Summary: 198 source/tool scripts, 102 test files, 47 web/data assets, 28 markdow
 
 ### `public/src/app`
 
-- `public/src/app/arcade-panel.js` (388 lines)
+- `public/src/app/arcade-panel.js` (517 lines)
   - exports: createArcadePanelController | imports: ../arcade-cabinets.js, ../arcade-session.js | usedBy: 2
 - `public/src/app/audio-bridge.js` (405 lines) — Browser-shell bridge between the spatial-audio pillar and a guarded WebAudio
   - exports: AUDIO_BRIDGE_VERSION, AUDIO_MASTER_GAIN, AUDIO_STATUS, buildAudioSnapshot, createAudioBridge, createAudioPillar, describeAudioStatus, findListenerZone | imports: ../pillars/spatial-audio/index.js | usedBy: 2
@@ -263,7 +263,7 @@ Summary: 198 source/tool scripts, 102 test files, 47 web/data assets, 28 markdow
 
 ### `public/src/hub-ui`
 
-- `public/src/hub-ui/grid-viper-host.js` (542 lines)
+- `public/src/hub-ui/grid-viper-host.js` (675 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
 - `public/src/hub-ui/main.js` (490 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
@@ -533,11 +533,11 @@ Total: 15 vendored files across 2 libraries.
 - `tests/arcade-blocks.test.mjs` (217 lines)
 - `tests/arcade-cabinets.test.mjs` (380 lines)
 - `tests/arcade-games-pack-hygiene.test.mjs` (186 lines)
-- `tests/arcade-maze-session.test.mjs` (415 lines)
-- `tests/arcade-maze.test.mjs` (462 lines)
+- `tests/arcade-maze-session.test.mjs` (513 lines)
+- `tests/arcade-maze.test.mjs` (561 lines)
 - `tests/arcade-rally-session.test.mjs` (201 lines)
 - `tests/arcade-rally.test.mjs` (272 lines)
-- `tests/arcade-session.test.mjs` (203 lines)
+- `tests/arcade-session.test.mjs` (301 lines)
 - `tests/arcade-snake.test.mjs` (313 lines)
 - `tests/assets-provenance.test.mjs` (499 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)

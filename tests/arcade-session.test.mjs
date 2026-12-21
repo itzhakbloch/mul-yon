@@ -201,3 +201,101 @@ test("the diner cabinet faces the room clear of the doorway and matches the regi
   const distance = Math.hypot(cabinet.position[0] - doorway.x, cabinet.position[2] - doorway.z);
   assert.ok(distance > 3.5, `cabinet blocks the doorway (${distance.toFixed(2)}m)`);
 });
+
+test("restart from paused and from game-over is deterministic across rapid cycles", () => {
+  const runCycles = (fromState) => {
+    let session = started(200, AT_MS);
+    if (fromState === "paused") {
+      const paused = pauseArcadeSession(session);
+      assert.equal(paused.ok, true);
+      session = paused.session;
+      assert.equal(session.status, "paused");
+    } else {
+      session = stepArcadeSession(forceWallCrash(session), ARCADE_TICK_MS).session;
+      assert.equal(session.status, "game-over");
+    }
+
+    const seen = [];
+    for (let i = 0; i < 20; i += 1) {
+      const restarted = restartArcadeSession(session, { atMs: AT_MS + 1000 + i, seed: 100 + i });
+      assert.equal(restarted.ok, true, `cycle ${i} restart failed: ${restarted.error}`);
+      session = restarted.session;
+      assert.equal(session.status, "playing", `cycle ${i} status`);
+      assert.equal(session.game.status, "running", `cycle ${i} game status`);
+      assert.equal(session.tickAccumulatorMs, 0, `cycle ${i} accumulator reset`);
+      assert.equal(session.elapsedMs, 0, `cycle ${i} elapsed reset`);
+      assert.equal(session.startedAtMs, AT_MS + 1000 + i, `cycle ${i} startedAt`);
+      assert.equal(session.lastOutcome, null, `cycle ${i} lastOutcome cleared`);
+      assert.deepEqual(session.game.pendingDirection, session.game.direction, `cycle ${i} direction queue clean`);
+
+      // Immediate progression on tick 1 (no freeze).
+      const stepped = stepArcadeSession(session, ARCADE_TICK_MS);
+      assert.equal(stepped.ok, true, `cycle ${i} step ok`);
+      assert.equal(stepped.steps, 1, `cycle ${i} immediate step`);
+      assert.equal(stepped.session.game.tick, 1, `cycle ${i} tick advanced`);
+      assert.equal(stepped.session.status, "playing", `cycle ${i} still playing`);
+
+      // Queue a direction after restart and ensure it is accepted (not stuck).
+      const queued = queueArcadeDirection(stepped.session, "up");
+      if (queued.ok) {
+        assert.equal(queued.session.game.pendingDirection, "up");
+        session = queueArcadeDirection(queued.session, "right").ok ? queueArcadeDirection(queued.session, "right").session : queued.session;
+      } else {
+        // Direction may be invalid relative to current heading; that's not a freeze.
+        assert.notEqual(queued.code, "not-playing");
+        session = stepped.session;
+      }
+
+      seen.push({
+        status: session.status,
+        tick: session.game.tick,
+        score: session.game.score,
+        seed: session.game.seed
+      });
+
+      // Alternate ending states to hammer both transitions.
+      if (i % 2 === 0) {
+        const paused = pauseArcadeSession(session);
+        assert.equal(paused.ok, true, `cycle ${i} pause`);
+        session = paused.session;
+      } else {
+        session = stepArcadeSession(forceWallCrash(session), ARCADE_TICK_MS).session;
+        assert.equal(session.status, "game-over", `cycle ${i} forced game-over`);
+      }
+    }
+    return seen;
+  };
+
+  const fromPaused = runCycles("paused");
+  const fromGameOver = runCycles("game-over");
+  assert.equal(fromPaused.length, 20);
+  assert.equal(fromGameOver.length, 20);
+  // Deterministic: same path yields same observations.
+  assert.deepEqual(fromPaused, runCycles("paused"));
+  assert.deepEqual(fromGameOver, runCycles("game-over"));
+});
+
+test("restart from paused keeps a clean running game (no stuck pause)", () => {
+  let session = started(5, AT_MS);
+  // advance a bit so we prove state resets
+  session = stepArcadeSession(session, ARCADE_TICK_MS * 2).session;
+  assert.equal(session.game.tick, 2);
+  const paused = pauseArcadeSession(session);
+  assert.equal(paused.ok, true);
+  assert.equal(paused.session.status, "paused");
+  assert.equal(paused.session.game.status, "paused");
+
+  const restarted = restartArcadeSession(paused.session, { atMs: AT_MS + 500, seed: 99 });
+  assert.equal(restarted.ok, true);
+  assert.equal(restarted.session.status, "playing");
+  assert.equal(restarted.session.game.status, "running");
+  assert.equal(restarted.session.game.tick, 0);
+  assert.equal(restarted.session.game.score, 0);
+  assert.equal(restarted.session.tickAccumulatorMs, 0);
+  assert.equal(restarted.session.game.pendingDirection, restarted.session.game.direction);
+
+  const stepped = stepArcadeSession(restarted.session, ARCADE_TICK_MS);
+  assert.equal(stepped.ok, true);
+  assert.equal(stepped.steps, 1);
+  assert.equal(stepped.session.game.tick, 1);
+});

@@ -1017,13 +1017,16 @@ export function stepMazeGame(state) {
   if (MAZE_DIRECTIONS.includes(next.player.pendingDirection)) tryDirs.push(next.player.pendingDirection);
   if (!tryDirs.includes(next.player.direction)) tryDirs.push(next.player.direction);
   let moved = false;
+  const queuedDir = next.player.pendingDirection;
   for (const dir of tryDirs) {
     const move = resolveMove(next.player, dir, grid, wrap, wallSet);
     if (move.ok) {
       next.player.x = move.cell.x;
       next.player.y = move.cell.y;
       next.player.direction = dir;
-      next.player.pendingDirection = dir;
+      // Preserve a buffered turn when we had to fall back to current direction so
+      // players can pre-turn before an intersection (no wall-stop required).
+      next.player.pendingDirection = (dir === queuedDir) ? dir : queuedDir;
       moved = true;
       break;
     }
