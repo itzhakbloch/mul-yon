@@ -231,6 +231,7 @@ export function createBrooklynRuntime({
     const mode = physics.getMode();
     actors.step({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
+    vehicles.updateAmbient?.(dt, { reducedMotion, playerPosition: eyePos });
     entries?.update?.(dt, runtime.simTime, reducedMotion);
     if (mode === "exterior") streetProps.animatePortalRings(runtime.simTime, reducedMotion);
 
