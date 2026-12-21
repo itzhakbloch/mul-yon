@@ -1,4 +1,5 @@
 import {
+  ARCADE_TICK_MS,
   createArcadeSession,
   exitArcadeSession,
   getArcadeSessionLeaderboard,
@@ -59,7 +60,10 @@ const state = {
   popCell: null,
   popUntil: 0,
   popProgress: 0,
-  reducedMotion: false
+  reducedMotion: false,
+  prevSnake: null,
+  prevTick: -1,
+  prevFood: null
 };
 
 function byId(id) {
@@ -146,19 +150,111 @@ function ensureTokens(session) {
   return { ...session, store: granted.store };
 }
 
+function resetRenderState() {
+  state.lastScore = 0;
+  state.popCell = null;
+  state.popUntil = 0;
+  state.popProgress = 0;
+  state.prevSnake = null;
+  state.prevTick = -1;
+  state.prevFood = null;
+}
+
+function syncRenderSnapshot(session) {
+  const game = session?.game;
+  if (!game) {
+    state.prevSnake = null;
+    state.prevTick = -1;
+    state.prevFood = null;
+    return;
+  }
+  state.prevSnake = game.snake.map((segment) => ({ x: segment.x, y: segment.y }));
+  state.prevTick = game.tick;
+  state.prevFood = game.food ? { x: game.food.x, y: game.food.y } : null;
+}
+
+function snapshotBeforeStep() {
+  const game = state.session?.game;
+  if (!game) return null;
+  return {
+    snake: game.snake.map((segment) => ({ x: segment.x, y: segment.y })),
+    tick: game.tick,
+    food: game.food ? { x: game.food.x, y: game.food.y } : null
+  };
+}
+
+function captureStepTransition(before, result) {
+  if (!before || !result?.ok || result.steps <= 0) return;
+  const game = result.session?.game;
+  if (!game) return;
+  // Only interpolate clean single-step transitions; multi-step catch-up snaps.
+  if (result.steps !== 1) {
+    syncRenderSnapshot(result.session);
+    return;
+  }
+  state.prevSnake = before.snake;
+  state.prevTick = before.tick;
+  state.prevFood = before.food;
+  // If the snake didn't move (shouldn't happen on a step), keep snap in sync.
+  if (game.tick === before.tick) {
+    syncRenderSnapshot(result.session);
+  }
+}
+
+function interpolationAlpha() {
+  if (state.reducedMotion) return 1;
+  const session = state.session;
+  const game = session?.game;
+  if (!session || session.status !== "playing" || !game || game.status !== "running") return 1;
+  if (!state.prevSnake || state.prevTick !== game.tick - 1) return 1;
+  const alpha = session.tickAccumulatorMs / ARCADE_TICK_MS;
+  if (!Number.isFinite(alpha)) return 1;
+  return Math.max(0, Math.min(1, alpha));
+}
+
+function interpolatedSnake(game, alpha) {
+  const current = game.snake;
+  const prev = state.prevSnake;
+  if (!prev || alpha >= 1 || alpha <= 0) return current.map((segment) => ({ x: segment.x, y: segment.y, interp: false }));
+  const sameLength = prev.length === current.length;
+  const grewByOne = prev.length + 1 === current.length;
+  if (!sameLength && !grewByOne) {
+    return current.map((segment) => ({ x: segment.x, y: segment.y, interp: false }));
+  }
+  return current.map((segment, index) => {
+    const prevSeg = prev[index] ?? prev[prev.length - 1] ?? segment;
+    // Guard against grid wrap (not used in this game) or any discontinuity.
+    if (Math.abs(segment.x - prevSeg.x) > 1 || Math.abs(segment.y - prevSeg.y) > 1) {
+      return { x: segment.x, y: segment.y, interp: false };
+    }
+    return {
+      x: prevSeg.x + (segment.x - prevSeg.x) * alpha,
+      y: prevSeg.y + (segment.y - prevSeg.y) * alpha,
+      interp: alpha > 0 && alpha < 1
+    };
+  });
+}
+
 function startRun() {
+  resetRenderState();
   const base = createArcadeSession({
     cabinetId: "grid-viper",
     registry: getWorldArcadeRegistry(),
     store: loadArcadeStore()
   });
-  const started = startArcadeSession(base, { atMs: Date.now() });
+  const prepared = ensureTokens(base);
+  const started = startArcadeSession(prepared, { atMs: Date.now() });
   if (started.ok) {
     state.session = started.session;
     saveArcadeStore(state.session.store);
   } else {
-    state.session = base;
+    // Keep a ready/idle session rather than a broken one; replenish+retry once.
+    const retryBase = ensureTokens(base);
+    const retry = startArcadeSession(retryBase, { atMs: Date.now() });
+    state.session = retry.ok ? retry.session : { ...base, store: retryBase.store, message: started.error };
+    if (retry.ok) saveArcadeStore(state.session.store);
   }
+  syncRenderSnapshot(state.session);
   state.dirty = true;
   renderUI();
   byId("grid-viper-canvas")?.focus();
@@ -170,13 +266,26 @@ function restartRun() {
     return;
   }
   const replenished = ensureTokens(state.session);
-  const result = restartArcadeSession(replenished, { atMs: Date.now() });
+  let result = restartArcadeSession(replenished, { atMs: Date.now() });
+  if (!result.ok && result.code === "insufficient-tokens") {
+    const retryStore = ensureTokens({ ...replenished, store: replenished.store }).store;
+    result = restartArcadeSession({ ...replenished, store: retryStore }, { atMs: Date.now() });
+  }
   if (!result.ok) {
-    const statusLine = byId("gv-status-line");
-    if (statusLine) statusLine.textContent = result.error;
+    // Keep the session valid and idle; never leave a stale paused/running loop behind.
+    state.session = result.session && result.session.version === 1
+      ? { ...result.session, status: result.session.status === "playing" ? "idle" : result.session.status }
+      : createArcadeSession({ cabinetId: "grid-viper", registry: getWorldArcadeRegistry(), store: replenished.store });
+    state.session = { ...state.session, message: result.error || state.session.message };
+    resetRenderState();
+    syncRenderSnapshot(state.session);
+    state.dirty = true;
+    renderUI();
     return;
   }
   state.session = result.session;
+  resetRenderState();
+  syncRenderSnapshot(state.session);
   saveArcadeStore(state.session.store);
   state.dirty = true;
   renderUI();
@@ -313,14 +422,17 @@ function drawCanvas() {
     ctx.fill();
   }
 
-  // Snake segments (beveled)
-  game.snake.forEach((segment, index) => {
+  // Snake segments (beveled) — interpolated visually between fixed-timestep ticks.
+  const alpha = interpolationAlpha();
+  const renderSnake = interpolatedSnake(game, alpha);
+  renderSnake.forEach((segment, index) => {
     const sx = originX + segment.x * cell;
     const sy = originY + segment.y * cell;
     const inset = 1.5;
     const w = cell - inset * 2;
     const h = cell - inset * 2;
     const sideH = Math.max(2, cell * 0.18);
+    const radius = Math.max(2, Math.min(5, cell * 0.22));
     ctx.fillStyle = "rgba(0,0,0,0.18)";
     ctx.fillRect(sx + inset + 2, sy + inset + 3, w, h);
     ctx.fillStyle = index === 0 ? "#2f8f6f" : "#1f6a52";
@@ -330,23 +442,42 @@ function drawCanvas() {
     else if (index % 2) { top.addColorStop(0, "#8fe8bf"); top.addColorStop(1, "#3fa87a"); }
     else { top.addColorStop(0, "#a8f0cf"); top.addColorStop(1, "#4fbe90"); }
     ctx.fillStyle = top;
-    ctx.fillRect(sx + inset, sy + inset, w, h - sideH);
-    ctx.strokeStyle = "rgba(255,255,255,0.45)";
-    ctx.lineWidth = 1;
-    ctx.strokeRect(sx + inset + 0.5, sy + inset + 0.5, w - 1, h - sideH - 1);
+    // Rounded top face for smoother motion.
+    const tx = sx + inset;
+    const ty = sy + inset;
+    const th = h - sideH;
+    const r = Math.min(radius, th / 2, w / 2);
+    if (typeof ctx.beginPath === "function" && typeof ctx.arcTo === "function") {
+      ctx.beginPath();
+      ctx.moveTo(tx + r, ty);
+      ctx.arcTo(tx + w, ty, tx + w, ty + th, r);
+      ctx.arcTo(tx + w, ty + th, tx, ty + th, r);
+      ctx.arcTo(tx, ty + th, tx, ty, r);
+      ctx.arcTo(tx, ty, tx + w, ty, r);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    } else {
+      ctx.fillRect(tx, ty, w, th);
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tx + 0.5, ty + 0.5, w - 1, th - 1);
+    }
     if (index === 0) {
       const vec = DIRECTION_VECTORS[game.direction] || DIRECTION_VECTORS.right;
       const ex = sx + cell / 2 + vec.x * (cell * 0.18);
       const ey = sy + cell / 2 + vec.y * (cell * 0.18);
       const sideX = -vec.y;
       const sideY = vec.x;
-      const r = Math.max(1.8, cell * 0.1);
+      const er = Math.max(1.8, cell * 0.1);
       ctx.fillStyle = "#1a3a2f";
-      ctx.beginPath(); ctx.arc(ex + sideX * cell * 0.16, ey + sideY * cell * 0.16, r, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(ex - sideX * cell * 0.16, ey - sideY * cell * 0.16, r, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex + sideX * cell * 0.16, ey + sideY * cell * 0.16, er, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex - sideX * cell * 0.16, ey - sideY * cell * 0.16, er, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = "#fff7cf";
-      ctx.beginPath(); ctx.arc(ex + sideX * cell * 0.16 - r * 0.25, ey + sideY * cell * 0.16 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(ex - sideX * cell * 0.16 - r * 0.25, ey - sideY * cell * 0.16 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex + sideX * cell * 0.16 - er * 0.25, ey + sideY * cell * 0.16 - er * 0.25, er * 0.35, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(ex - sideX * cell * 0.16 - er * 0.25, ey - sideY * cell * 0.16 - er * 0.25, er * 0.35, 0, Math.PI * 2); ctx.fill();
     }
   });
 
@@ -454,17 +585,19 @@ function loop(nowMs) {
   state.lastFrameMs = nowMs;
 
   if (state.session && state.session.status === "playing") {
+    const before = snapshotBeforeStep();
     const result = stepArcadeSession(state.session, deltaMs);
     if (result.ok) {
+      captureStepTransition(before, result);
       state.session = result.session;
-      if (result.steps > 0) state.dirty = true;
       if (result.code === "finished") {
         saveArcadeStore(state.session.store);
         if (state.session.game && state.session.game.score > 0) {
           saveHubScore(state.session.game.score, Date.now());
         }
-        state.dirty = true;
       }
+      // Render every playing frame for smooth interpolation (alpha changes each frame).
+      state.dirty = true;
     }
   }
 

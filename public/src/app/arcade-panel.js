@@ -1,4 +1,5 @@
 import {
+  ARCADE_TICK_MS,
   createArcadeSession,
   exitArcadeSession,
   getArcadeSessionLeaderboard,
@@ -10,7 +11,7 @@ import {
   startArcadeSession,
   stepArcadeSession
 } from "../arcade-session.js";
-import { getArcadeCabinet, parseArcadeScoreStore, serializeArcadeScoreStore } from "../arcade-cabinets.js";
+import { applyArcadeTokenEvent, getArcadeCabinet, parseArcadeScoreStore, serializeArcadeScoreStore } from "../arcade-cabinets.js";
 
 const ARCADE_STORE_KEY = "mulyon.arcade.store.v1";
 
@@ -55,6 +56,88 @@ export function createArcadePanelController({
   let arcadeSession = null;
   let arcadeDirty = false;
   let arcadeReturnFocus = null;
+  let arcadePrevSnake = null;
+  let arcadePrevTick = -1;
+
+  function arcadeReducedMotion() {
+    try {
+      return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    } catch {
+      return false;
+    }
+  }
+
+  function resetArcadeRenderState() {
+    arcadePrevSnake = null;
+    arcadePrevTick = -1;
+  }
+
+  function syncArcadeRenderSnapshot(session) {
+    const game = session?.game;
+    arcadePrevSnake = game ? game.snake.map((segment) => ({ x: segment.x, y: segment.y })) : null;
+    arcadePrevTick = game ? game.tick : -1;
+  }
+
+  function snapshotArcadeBeforeStep() {
+    const game = arcadeSession?.game;
+    if (!game) return null;
+    return { snake: game.snake.map((segment) => ({ x: segment.x, y: segment.y })), tick: game.tick };
+  }
+
+  function captureArcadeStepTransition(before, result) {
+    if (!before || !result?.ok || result.steps <= 0) return;
+    if (result.steps !== 1) {
+      syncArcadeRenderSnapshot(result.session);
+      return;
+    }
+    const game = result.session?.game;
+    if (!game || game.tick === before.tick) {
+      syncArcadeRenderSnapshot(result.session);
+      return;
+    }
+    arcadePrevSnake = before.snake;
+    arcadePrevTick = before.tick;
+  }
+
+  function arcadeInterpolationAlpha() {
+    if (arcadeReducedMotion()) return 1;
+    const game = arcadeSession?.game;
+    if (!arcadeSession || arcadeSession.status !== "playing" || !game || game.status !== "running") return 1;
+    if (!arcadePrevSnake || arcadePrevTick !== game.tick - 1) return 1;
+    const alpha = arcadeSession.tickAccumulatorMs / ARCADE_TICK_MS;
+    if (!Number.isFinite(alpha)) return 1;
+    return Math.max(0, Math.min(1, alpha));
+  }
+
+  function arcadeInterpolatedSnake(game, alpha) {
+    const current = game.snake;
+    const prev = arcadePrevSnake;
+    if (!prev || alpha >= 1 || alpha <= 0) return current.map((segment) => ({ x: segment.x, y: segment.y }));
+    const sameLength = prev.length === current.length;
+    const grewByOne = prev.length + 1 === current.length;
+    if (!sameLength && !grewByOne) return current.map((segment) => ({ x: segment.x, y: segment.y }));
+    return current.map((segment, index) => {
+      const prevSeg = prev[index] ?? prev[prev.length - 1] ?? segment;
+      if (Math.abs(segment.x - prevSeg.x) > 1 || Math.abs(segment.y - prevSeg.y) > 1) {
+        return { x: segment.x, y: segment.y };
+      }
+      return {
+        x: prevSeg.x + (segment.x - prevSeg.x) * alpha,
+        y: prevSeg.y + (segment.y - prevSeg.y) * alpha
+      };
+    });
+  }
+
+  function ensureArcadeTokens(session) {
+    if (!session || session.store.tokenBalance >= 1) return session;
+    const granted = applyArcadeTokenEvent(session.store, {
+      kind: "earn",
+      amount: 20,
+      reason: "starter-grant",
+      atMs: Date.now()
+    });
+    return granted.ok ? { ...session, store: granted.store } : session;
+  }
 
   function loadArcadeStore() {
     try {
@@ -175,13 +258,17 @@ export function createArcadePanelController({
     }
 
     // Beveled snake segments: side face, gradient top, rim light, head eyes.
-    game.snake.forEach((segment, index) => {
+    // Interpolated visually between fixed-timestep ticks (snaps on reduced motion).
+    const alpha = arcadeInterpolationAlpha();
+    const renderSnake = arcadeInterpolatedSnake(game, alpha);
+    renderSnake.forEach((segment, index) => {
       const sx = originX + segment.x * cell;
       const sy = originY + segment.y * cell;
       const inset = 1.5;
       const w = cell - inset * 2;
       const h = cell - inset * 2;
       const sideH = Math.max(2, cell * 0.18);
+      const radius = Math.max(2, Math.min(5, cell * 0.22));
       ctx.fillStyle = "rgba(0,0,0,0.18)";
       ctx.fillRect(sx + inset + 2, sy + inset + 3, w, h);
       ctx.fillStyle = index === 0 ? "#2f8f6f" : "#1f6a52";
@@ -191,10 +278,29 @@ export function createArcadePanelController({
       else if (index % 2) { top.addColorStop(0, "#8fe8bf"); top.addColorStop(1, "#3fa87a"); }
       else { top.addColorStop(0, "#a8f0cf"); top.addColorStop(1, "#4fbe90"); }
       ctx.fillStyle = top;
-      ctx.fillRect(sx + inset, sy + inset, w, h - sideH);
-      ctx.strokeStyle = "rgba(255,255,255,0.45)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(sx + inset + 0.5, sy + inset + 0.5, w - 1, h - sideH - 1);
+      const tx = sx + inset;
+      const ty = sy + inset;
+      const th = h - sideH;
+      const rr = Math.min(radius, th / 2, w / 2);
+      ctx.fillStyle = top;
+      if (typeof ctx.beginPath === "function" && typeof ctx.arcTo === "function") {
+        ctx.beginPath();
+        ctx.moveTo(tx + rr, ty);
+        ctx.arcTo(tx + w, ty, tx + w, ty + th, rr);
+        ctx.arcTo(tx + w, ty + th, tx, ty + th, rr);
+        ctx.arcTo(tx, ty + th, tx, ty, rr);
+        ctx.arcTo(tx, ty, tx + w, ty, rr);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = "rgba(255,255,255,0.45)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.fillRect(tx, ty, w, th);
+        ctx.strokeStyle = "rgba(255,255,255,0.45)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(tx + 0.5, ty + 0.5, w - 1, th - 1);
+      }
       if (index === 0) {
         const vec = ARCADE_DIRECTION_VECTORS[game.direction] || ARCADE_DIRECTION_VECTORS.right;
         const ex = sx + cell / 2 + vec.x * cell * 0.16;
@@ -257,18 +363,24 @@ export function createArcadePanelController({
     if (actions.isCompanionOpen()) actions.closeCompanion(false);
     if (!newspaperPanel.hidden) actions.closeNewspaper(false);
     if (!storefrontPanel.hidden) actions.closeStorefrontCard(false);
-    arcadeSession = createArcadeSession({
+    resetArcadeRenderState();
+    const base = createArcadeSession({
       cabinetId,
       registry: getWorldArcadeRegistry(),
       store: loadArcadeStore()
     });
-    const started = startArcadeSession(arcadeSession, { atMs: Date.now() });
+    const prepared = ensureArcadeTokens(base);
+    let started = startArcadeSession(prepared, { atMs: Date.now() });
+    if (!started.ok && started.code === "insufficient-tokens") {
+      started = startArcadeSession(ensureArcadeTokens(prepared), { atMs: Date.now() });
+    }
     if (started.ok) {
       arcadeSession = started.session;
       saveArcadeStore(arcadeSession.store);
     } else {
-      arcadeSession = { ...arcadeSession, message: started.error };
+      arcadeSession = { ...prepared, message: started.error };
     }
+    syncArcadeRenderSnapshot(arcadeSession);
     arcadePanel.hidden = false;
     moduleRegistry.notifyOverlayOpen("arcade", getModuleContext());
     state.keys.clear();
@@ -308,18 +420,30 @@ export function createArcadePanelController({
       : pauseArcadeSession(arcadeSession);
     if (!result.ok) return;
     arcadeSession = result.session;
+    arcadeDirty = true;
     renderArcadePanel();
   }
 
   function restartArcade() {
     if (!arcadeSession) return;
-    const result = restartArcadeSession(arcadeSession, { atMs: Date.now() });
+    const replenished = ensureArcadeTokens(arcadeSession);
+    let result = restartArcadeSession(replenished, { atMs: Date.now() });
+    if (!result.ok && result.code === "insufficient-tokens") {
+      result = restartArcadeSession(ensureArcadeTokens(replenished), { atMs: Date.now() });
+    }
     if (!result.ok) {
-      arcadeStatus.textContent = result.error;
+      arcadeSession = result.session ?? { ...replenished, status: "idle", game: null, message: result.error };
+      resetArcadeRenderState();
+      syncArcadeRenderSnapshot(arcadeSession);
+      arcadeDirty = true;
+      renderArcadePanel();
       return;
     }
     arcadeSession = result.session;
+    resetArcadeRenderState();
+    syncArcadeRenderSnapshot(arcadeSession);
     saveArcadeStore(arcadeSession.store);
+    arcadeDirty = true;
     renderArcadePanel();
     arcadeCanvas.focus();
   }
@@ -356,12 +480,17 @@ export function createArcadePanelController({
   }
 
   function updateArcade(delta) {
-    if (arcadePanel.hidden || !arcadeSession || arcadeSession.status !== "playing") return;
-    const result = stepArcadeSession(arcadeSession, delta * 1000);
-    if (!result.ok) return;
-    arcadeSession = result.session;
-    if (result.steps > 0) arcadeDirty = true;
-    if (result.code === "finished") saveArcadeStore(arcadeSession.store);
+    if (arcadePanel.hidden || !arcadeSession) return;
+    if (arcadeSession.status === "playing") {
+      const before = snapshotArcadeBeforeStep();
+      const result = stepArcadeSession(arcadeSession, delta * 1000);
+      if (result.ok) {
+        captureArcadeStepTransition(before, result);
+        arcadeSession = result.session;
+        if (result.code === "finished") saveArcadeStore(arcadeSession.store);
+        arcadeDirty = true;
+      }
+    }
     if (arcadeDirty) {
       renderArcadePanel();
       arcadeDirty = false;

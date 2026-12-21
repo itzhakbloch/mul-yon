@@ -352,12 +352,24 @@ export function resumeArcadeSession(session) {
 export function restartArcadeSession(session, options = {}) {
   const errors = validateArcadeSession(session);
   if (errors.length) return sessionFailure("invalid-session", errors[0], session);
-  let base = session;
-  if (session.game && session.status !== "game-over") {
-    const exited = exitSnakeGame(session.game);
-    base = { ...session, game: exited.ok ? exited.state : null, status: "idle", tickAccumulatorMs: 0 };
+  let game = session.game;
+  if (game && session.status !== "game-over" && session.status !== "exited") {
+    const exited = exitSnakeGame(game);
+    if (exited.ok) game = exited.state;
   }
-  return startArcadeSession({ ...base, status: "idle", game: null }, options);
+  // Always rebuild from a clean idle base so paused/game-over/exited transitions
+  // cannot leak stale accumulators, elapsed time, or a running game into the next run.
+  const base = {
+    ...session,
+    status: "idle",
+    game: null,
+    tickAccumulatorMs: 0,
+    elapsedMs: 0,
+    startedAtMs: null,
+    lastOutcome: null,
+    message: "Insert a token to play Grid Viper."
+  };
+  return startArcadeSession(base, options);
 }
 
 /** Leave the cabinet and stop the game. */
