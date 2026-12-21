@@ -222,16 +222,73 @@ function buildSubmarine({ THREE, parent, disposables, pier }) {
   group.add(propeller);
 
   // Moored broadside along the pier, bow pointing east.
+  group.rotation.order = "YXZ";
   group.rotation.y = Math.PI / 2;
   group.position.set(1.6, -0.15, pier.pierEndZ - 1.7);
   parent.add(group);
 
+  // Pooled translucent surface foam rings expanded during the dive cutscene.
+  const foamRings = [];
+  const foamMats = [];
+  for (let i = 0; i < 2; i += 1) {
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xf4fafc,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    const ringGeo = new THREE.TorusGeometry(1.7 + i * 0.8, 0.08 + i * 0.03, 6, 28);
+    ringGeo.rotateX(Math.PI / 2);
+    const ring = new THREE.Mesh(ringGeo, ringMat);
+    ring.name = `submarine-foam-ring-${i}`;
+    ring.position.set(group.position.x, WATER_Y + 0.03, group.position.z);
+    ring.visible = false;
+    parent.add(ring);
+    disposables.push(ringGeo, ringMat);
+    foamRings.push(ring);
+    foamMats.push(ringMat);
+  }
+
   const baseY = group.position.y;
+  let cutsceneActive = false;
+
+  function resetCutscene() {
+    cutsceneActive = false;
+    group.position.y = baseY;
+    group.rotation.x = 0;
+    group.rotation.z = 0;
+    for (let i = 0; i < foamRings.length; i += 1) {
+      foamRings[i].visible = false;
+      foamMats[i].opacity = 0;
+    }
+  }
+
+  function applyCutscene(frame, dt = 0.016) {
+    if (!frame || frame.kind !== "submarine") return;
+    cutsceneActive = true;
+    group.position.y = baseY + frame.diveY;
+    group.rotation.x = frame.pitchRad;
+    group.rotation.z = 0;
+    propeller.rotation.z += frame.propSpeed * dt;
+    const expand = frame.foamExpand;
+    for (let i = 0; i < foamRings.length; i += 1) {
+      const ring = foamRings[i];
+      ring.visible = expand > 0.01;
+      const scale = 0.65 + expand * (1.25 + i * 0.55);
+      ring.scale.set(scale * 1.45, 1, scale);
+      foamMats[i].opacity = Math.max(0, (1 - expand * 0.65) * (i === 0 ? 0.55 : 0.36));
+    }
+  }
+
   return {
     group,
     propeller,
     beacon,
-    update(_dt, simTime, reducedMotion) {
+    origin: [group.position.x, baseY, group.position.z],
+    applyCutscene,
+    resetCutscene,
+    update(dt, simTime, reducedMotion) {
+      if (cutsceneActive) return;
       if (reducedMotion) {
         group.position.y = baseY;
         group.rotation.z = 0;
@@ -241,7 +298,7 @@ function buildSubmarine({ THREE, parent, disposables, pier }) {
       group.position.y = baseY + Math.sin(simTime * 0.8) * 0.06;
       group.rotation.z = Math.sin(simTime * 0.55) * 0.015;
       group.rotation.x = Math.cos(simTime * 0.7) * 0.01;
-      propeller.rotation.z += 0.35 * _dt;
+      propeller.rotation.z += 0.35 * dt;
     }
   };
 }
@@ -271,25 +328,31 @@ function buildLaunchpad({ THREE, parent, disposables, unitBoxGeo }) {
   hazardRing.position.y = 0.17;
   group.add(hazardRing);
 
+  // Moving shuttle stack lifted vertically during the launch cutscene while the
+  // pad, hazard ring, tether cables, and pad beacons remain grounded.
+  const shuttleStack = new THREE.Group();
+  shuttleStack.name = "launchpad-shuttle-stack";
+  group.add(shuttleStack);
+
   // Shuttle stack: engine bell, fuselage, nose cone, canopy.
   const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.5, 0.55, 16), darkMat);
   bell.position.y = 0.48;
-  group.add(bell);
+  shuttleStack.add(bell);
   const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 2.1, 18), hullMat);
   fuselage.position.y = 1.78;
   fuselage.castShadow = true;
-  group.add(fuselage);
+  shuttleStack.add(fuselage);
   const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.53, 0.53, 0.24, 18), accentMat);
   stripe.position.y = 1.32;
-  group.add(stripe);
+  shuttleStack.add(stripe);
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.45, 18), hullMat);
   nose.position.y = 3.55;
   nose.castShadow = true;
-  group.add(nose);
+  shuttleStack.add(nose);
   const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), glassMat);
   canopy.scale.set(0.9, 0.7, 1.25);
   canopy.position.set(0, 2.6, 0.34);
-  group.add(canopy);
+  shuttleStack.add(canopy);
 
   // Three fins at 120 degrees, tether cables, and landing legs.
   for (let i = 0; i < 3; i += 1) {
@@ -297,15 +360,15 @@ function buildLaunchpad({ THREE, parent, disposables, unitBoxGeo }) {
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.62), accentMat);
     fin.position.set(Math.sin(angle) * 0.62, 0.72, Math.cos(angle) * 0.62);
     fin.rotation.y = angle;
-    group.add(fin);
+    shuttleStack.add(fin);
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.8, 6), darkMat);
     leg.position.set(Math.sin(angle) * 1.0, 0.3, Math.cos(angle) * 1.0);
     leg.rotation.z = Math.cos(angle) * 0.45;
     leg.rotation.x = -Math.sin(angle) * 0.45;
-    group.add(leg);
+    shuttleStack.add(leg);
     const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.06, 10), darkMat);
     foot.position.set(Math.sin(angle) * 1.16, 0.19, Math.cos(angle) * 1.16);
-    group.add(foot);
+    shuttleStack.add(foot);
     const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.5, 5), darkMat);
     cable.position.set(Math.sin(angle) * 1.5, 0.85, Math.cos(angle) * 1.5);
     cable.rotation.z = Math.cos(angle) * 0.55;
@@ -317,17 +380,17 @@ function buildLaunchpad({ THREE, parent, disposables, unitBoxGeo }) {
   for (let rung = 0; rung < 5; rung += 1) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.3), darkMat);
     bar.position.set(-0.68, 0.6 + rung * 0.36, 0);
-    group.add(bar);
+    shuttleStack.add(bar);
   }
   for (const z of [-0.16, 0.16]) {
     const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.7, 0.05), darkMat);
     rail.position.set(-0.68, 1.32, z);
-    group.add(rail);
+    shuttleStack.add(rail);
   }
 
   const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), beaconMat);
   beacon.position.y = 4.42;
-  group.add(beacon);
+  shuttleStack.add(beacon);
   const padBeacons = [];
   for (let i = 0; i < 4; i += 1) {
     const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
@@ -340,7 +403,44 @@ function buildLaunchpad({ THREE, parent, disposables, unitBoxGeo }) {
   const shimmer = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.9, 12, 1, true), shimmerMat);
   shimmer.position.y = -0.02;
   shimmer.rotation.x = Math.PI;
-  group.add(shimmer);
+  shuttleStack.add(shimmer);
+
+  // Bright warm thruster flame cone + pooled exhaust smoke puffs (cutscene only).
+  const flameMat = new THREE.MeshBasicMaterial({
+    color: 0xffb354,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending
+  });
+  const flameGeo = new THREE.ConeGeometry(0.55, 1.9, 14);
+  flameGeo.rotateX(Math.PI);
+  const flameMesh = new THREE.Mesh(flameGeo, flameMat);
+  flameMesh.name = "shuttle-thruster-flame";
+  flameMesh.position.y = -0.55;
+  flameMesh.visible = false;
+  shuttleStack.add(flameMesh);
+  disposables.push(flameGeo, flameMat);
+
+  const exhaustGeo = new THREE.SphereGeometry(0.45, 10, 8);
+  const exhaustPuffs = [];
+  const exhaustMats = [];
+  for (let i = 0; i < 8; i += 1) {
+    const puffMat = new THREE.MeshBasicMaterial({
+      color: i % 2 === 0 ? 0xf2dfc8 : 0xd4b69e,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false
+    });
+    const puff = new THREE.Mesh(exhaustGeo, puffMat);
+    puff.name = `shuttle-exhaust-puff-${i}`;
+    puff.visible = false;
+    group.add(puff);
+    exhaustPuffs.push(puff);
+    exhaustMats.push(puffMat);
+    disposables.push(puffMat);
+  }
+  disposables.push(exhaustGeo);
 
   group.position.set(LAUNCHPAD_BOARDING.position[0], 0, LAUNCHPAD_BOARDING.position[1]);
   parent.add(group);
@@ -351,16 +451,56 @@ function buildLaunchpad({ THREE, parent, disposables, unitBoxGeo }) {
     { p: [LAUNCHPAD_BOARDING.position[0] - 2.0, 0.02, LAUNCHPAD_BOARDING.position[1] - 2.0], s: [0.5, 0.04, 1.4] }
   ]);
 
+  let cutsceneActive = false;
+
+  function resetCutscene() {
+    cutsceneActive = false;
+    shuttleStack.position.set(0, 0, 0);
+    flameMesh.visible = false;
+    for (let i = 0; i < exhaustPuffs.length; i += 1) {
+      exhaustPuffs[i].visible = false;
+      exhaustMats[i].opacity = 0;
+    }
+  }
+
+  function applyCutscene(frame) {
+    if (!frame || frame.kind !== "spaceship") return;
+    cutsceneActive = true;
+    const rumbleX = frame.rumble > 0 ? Math.sin(frame.t * 140) * 0.06 * frame.rumble : 0;
+    const rumbleZ = frame.rumble > 0 ? Math.cos(frame.t * 165) * 0.06 * frame.rumble : 0;
+    shuttleStack.position.set(rumbleX, frame.liftY, rumbleZ);
+    flameMesh.visible = frame.flameScale > 0.05;
+    flameMesh.scale.set(0.8 + frame.flameScale * 0.16, frame.flameScale, 0.8 + frame.flameScale * 0.16);
+    flameMesh.position.y = 0.28 - 0.95 * frame.flameScale;
+    const expand = frame.smokeExpand;
+    for (let i = 0; i < exhaustPuffs.length; i += 1) {
+      const puff = exhaustPuffs[i];
+      const angle = (i / exhaustPuffs.length) * Math.PI * 2;
+      const dist = 0.65 + expand * (2.6 + (i % 3) * 0.95);
+      const scale = 0.85 + expand * (2.0 + (i % 2) * 0.7);
+      puff.visible = expand > 0.01;
+      puff.position.set(Math.cos(angle) * dist, 0.35 + expand * (0.4 + (i % 3) * 0.32), Math.sin(angle) * dist);
+      puff.scale.set(scale, scale * 0.7, scale);
+      exhaustMats[i].opacity = Math.max(0, (1 - expand * 0.52) * 0.62);
+    }
+  }
+
   return {
     group,
+    shuttleStack,
     beacon,
     padBeacons,
     shimmer,
+    origin: [LAUNCHPAD_BOARDING.position[0], 0, LAUNCHPAD_BOARDING.position[1]],
+    applyCutscene,
+    resetCutscene,
     update(_dt, simTime, reducedMotion) {
       const pulse = reducedMotion ? 0.7 : 0.55 + Math.sin(simTime * 2.2) * 0.45;
       beaconMat.emissiveIntensity = 0.6 + pulse * 1.1;
       shimmerMat.opacity = reducedMotion ? 0.08 : 0.1 + Math.abs(Math.sin(simTime * 3.1)) * 0.12;
       shimmer.scale.y = reducedMotion ? 1 : 0.85 + Math.abs(Math.sin(simTime * 2.4)) * 0.4;
+      if (cutsceneActive) return;
+      shuttleStack.position.set(0, 0, 0);
     }
   };
 }
@@ -405,6 +545,15 @@ export function buildWorldEntries({
     boardings: [PIER_BOARDING, LAUNCHPAD_BOARDING],
     submarine,
     launchpad,
+    applyCutscene(frame, dt = 0.016) {
+      if (!frame) return;
+      if (frame.kind === "spaceship") launchpad.applyCutscene(frame);
+      else if (frame.kind === "submarine") submarine.applyCutscene(frame, dt);
+    },
+    resetCutscene() {
+      launchpad.resetCutscene();
+      submarine.resetCutscene();
+    },
     update(dt, simTime, isReducedMotion) {
       waterfront.uniforms.uTime.value = simTime;
       submarine.update(dt, simTime, isReducedMotion);

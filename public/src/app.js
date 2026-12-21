@@ -337,6 +337,8 @@ window.__MULYON_STAGE2B__ = Object.freeze({
   getGlError: () => window.__MULYON_STAGE2A__.getGlError(),
   getSceneStats: () => window.__MULYON_STAGE2A__.getSceneStats(),
   triggerPortal: portalId => window.__MULYON_STAGE2A__.triggerPortal(portalId),
+  triggerBoardingCutscene: kind => (state.threeEngine ? state.threeEngine.triggerBoardingCutscene(kind) : { ok: false }),
+  skipBoardingCutscene: () => (state.threeEngine ? state.threeEngine.skipBoardingCutscene() : false),
   triggerPrompt: () => {
     const p = state.threeEngine?.getNearbyPrompt?.();
     if (!p) return null;

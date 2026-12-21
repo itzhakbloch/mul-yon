@@ -12,7 +12,8 @@ import { getNightAmountForHour } from "./brooklyn-look.js";
 import { clamp } from "./brooklyn-common.js";
 import { buildInteriorGroup } from "./brooklyn-architecture.js";
 import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
-import { resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
+import { PARALLEL_ALLEY, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
+import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
 
 function formatClockDayLabel(clockHour) {
   if (clockHour >= 5 && clockHour < 8) return "DAWN";
@@ -25,7 +26,7 @@ function formatClockDayLabel(clockHour) {
  * Keep the camera safely inside building facades, interior walls, and below
  * the interior ceiling. Writes into `out` when provided (zero allocation).
  */
-export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = null, activeHome = null, cameraMode = "third-person", out = null } = {}) {
+export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = null, activeHome = null, cameraMode = "third-person", parallelOffsetX = 0, out = null } = {}) {
   const target = out || { x: 0, y: 0, z: 0 };
   let x = Number.isFinite(pos?.x) ? pos.x : 0;
   let y = Number.isFinite(pos?.y) ? pos.y : 1.65;
@@ -43,11 +44,23 @@ export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = n
     y = clamp(y, minY, 24);
     if (bounds && cameraMode !== "overhead") {
       // Keep third-person cameras clear of building wall planes by 0.45m when
-      // inside the main straight block envelope.
+      // inside the main straight block envelope, while allowing traversal
+      // through the mid-block parallel alley and onto the sibling block.
       const pad = 0.45;
       const nearMainZ = z >= (bounds.minZ - 2) && z <= (bounds.maxZ + 2);
       if (nearMainZ) {
-        x = clamp(x, bounds.minX + pad, bounds.maxX - pad);
+        if (parallelOffsetX > 0) {
+          const inAlleyZ = z >= (PARALLEL_ALLEY.minZ - 0.5) && z <= (PARALLEL_ALLEY.maxZ + 0.5);
+          if (inAlleyZ) {
+            x = clamp(x, bounds.minX + pad, parallelOffsetX + bounds.maxX - pad);
+          } else if (x >= parallelOffsetX * 0.5) {
+            x = clamp(x, parallelOffsetX + bounds.minX + pad, parallelOffsetX + bounds.maxX - pad);
+          } else {
+            x = clamp(x, bounds.minX + pad, bounds.maxX - pad);
+          }
+        } else {
+          x = clamp(x, bounds.minX + pad, bounds.maxX - pad);
+        }
       }
     }
   }
@@ -70,6 +83,7 @@ export function createBrooklynRuntime({
   vehicles,
   streetProps,
   entries,
+  cutsceneState = null,
   skyLighting,
   architecture,
   skyline,
@@ -92,6 +106,16 @@ export function createBrooklynRuntime({
   const rigAnchorScratch = { x: 0, y: 0, z: 0 };
   const rigInputScratch = { mode: "third-person", look: { x: 0, y: 0 } };
   const rigContextScratch = { anchor: rigAnchorScratch, obstacles: [] };
+  const cutsceneFrameScratch = createCutsceneFrameScratch();
+  const parallelOffsetX = parallelBlock ? parallelBlock.offsetX : 0;
+  let lastFadeWritten = 0;
+
+  function setCutsceneFade(value) {
+    const v = clamp(Number.isFinite(value) ? value : 0, 0, 1);
+    if (Math.abs(v - lastFadeWritten) < 0.002) return;
+    lastFadeWritten = v;
+    domRefs?.shell?.style?.setProperty?.("--cutscene-fade", v.toFixed(3));
+  }
   let rigState = createCameraRigState({
     mode: "third-person",
     position: { x: startPos[0], y: startPos[1], z: startPos[2] },
@@ -193,6 +217,32 @@ export function createBrooklynRuntime({
     runtime.simTime += dt;
     const nowMs = Number.isFinite(time) ? time : runtime.simTime * 1000;
 
+    // Skippable boarding cutscene (spaceship liftoff / submarine dive).
+    if (cutsceneState) {
+      const cutFrame = stepBoardingCutscene(cutsceneState, dt, cutsceneFrameScratch);
+      if (cutFrame.active) {
+        actors.playerAvatar.group.visible = false;
+        entries?.applyCutscene?.(cutFrame, dt);
+        if (cutFrame.kind === "submarine") {
+          parallelBlock?.submarine?.applyCutscene?.(cutFrame, dt);
+        }
+        camera.position.set(cutFrame.camPos[0], cutFrame.camPos[1], cutFrame.camPos[2]);
+        camera.lookAt(cutFrame.lookAt[0], cutFrame.lookAt[1], cutFrame.lookAt[2]);
+        setCutsceneFade(cutFrame.fade);
+        syncSharedWorldState();
+        return;
+      }
+      if (cutFrame.ended) {
+        setCutsceneFade(cutFrame.fireTransition ? 1 : 0);
+        if (cutFrame.fireTransition && cutFrame.targetPortal) {
+          actions.transitionThroughPortal?.(cutFrame.targetPortal);
+          return;
+        }
+      } else if (lastFadeWritten !== 0) {
+        setCutsceneFade(0);
+      }
+    }
+
     // Look deltas
     const lookX = Number.isFinite(rawInput?.lookX) ? rawInput.lookX : 0;
     const lookY = Number.isFinite(rawInput?.lookY) ? rawInput.lookY : 0;
@@ -288,6 +338,7 @@ export function createBrooklynRuntime({
         bounds: activeBounds,
         activeHome,
         cameraMode: runtime.cameraMode,
+        parallelOffsetX,
         out: cameraClampScratch
       });
       camera.position.set(clamped.x, clamped.y, clamped.z);
@@ -381,5 +432,9 @@ export function createBrooklynRuntime({
     syncSharedWorldState();
   }
 
-  return { update, syncSharedWorldState };
+  return {
+    update,
+    syncSharedWorldState,
+    resetFade: () => setCutsceneFade(0)
+  };
 }
