@@ -203,6 +203,9 @@ export function createMazeSession(options = {}) {
     // Non-negative ms remaining in an automatic respawn/ready pause.
     // Manual pause uses mode "paused" with respawnPauseMs === 0.
     respawnPauseMs: 0,
+    // When true, the run is active but actors stay parked until the player
+    // presses a first direction (start and post-loss respawn). No timer.
+    awaitingDirection: false,
     game: createMazeGame({
       layout: resolved.layout,
       seed: resolved.seed,
@@ -229,6 +232,7 @@ export function createMazeSession(options = {}) {
       stepCount: state.stepCount,
       scoreRecorded: state.scoreRecorded,
       respawnPauseMs: state.respawnPauseMs,
+      awaitingDirection: state.awaitingDirection,
       leaderboard: clone(state.leaderboard),
       game: clone(state.game),
       snapshot: snap.ok ? snap.snapshot : null
@@ -240,6 +244,8 @@ export function createMazeSession(options = {}) {
     if (result.ok) {
       state.game = result.state;
       state.respawnPauseMs = 0;
+      state.awaitingDirection = true;
+      state.accumulatorMs = 0;
       syncMode();
     }
     return { ok: result.ok, code: result.code, error: result.error, state: snapshot() };
@@ -249,6 +255,7 @@ export function createMazeSession(options = {}) {
     const result = setMazeDirection(state.game, direction);
     if (result.ok) {
       state.game = result.state;
+      if (state.awaitingDirection) state.awaitingDirection = false;
       syncMode();
     }
     return { ok: result.ok, code: result.code, error: result.error, state: snapshot() };
@@ -306,6 +313,7 @@ export function createMazeSession(options = {}) {
       state.stepCount = 0;
       state.scoreRecorded = false;
       state.respawnPauseMs = 0;
+      state.awaitingDirection = false;
       syncMode();
     }
     return { ok: result.ok, code: result.code, error: result.error, state: snapshot() };
@@ -349,6 +357,8 @@ export function createMazeSession(options = {}) {
         if (resumed.ok) {
           state.game = resumed.state;
           state.respawnPauseMs = 0;
+          state.awaitingDirection = true;
+          state.accumulatorMs = 0;
           syncMode();
           return { ok: true, code: "respawn-resume", error: "", ticks: 0, dtMs: clamped, tickMs: getMazeTickMs(state.game), state: snapshot() };
         }
@@ -359,6 +369,11 @@ export function createMazeSession(options = {}) {
       return { ok: false, code: "not-playing", error: "Session can only step while playing.", state: snapshot() };
     }
     const clamped = clampDt(dtMs);
+    if (state.awaitingDirection) {
+      // Parked at start/respawn until the player gives a first direction.
+      state.accumulatorMs = 0;
+      return { ok: true, code: "awaiting-direction", error: "", ticks: 0, dtMs: clamped, tickMs: getMazeTickMs(state.game), state: snapshot() };
+    }
     state.elapsedMs += clamped;
     state.accumulatorMs += clamped;
     let ticks = 0;
@@ -384,6 +399,7 @@ export function createMazeSession(options = {}) {
           state.game = paused.state;
           state.respawnPauseMs = LIFE_LOSS_PAUSE_MS;
           state.accumulatorMs = 0;
+          state.awaitingDirection = false;
         }
         syncMode();
         return {
