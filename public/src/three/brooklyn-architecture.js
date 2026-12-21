@@ -244,24 +244,26 @@ export function buildArchitecture({
         height: 160
       });
       const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
-      const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.68, bd * 0.68), signMat);
-      signMesh.position.set(faceX + dir * 0.14, 3.12, cz);
+      const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, bd * 0.64), signMat);
+      signMesh.position.set(faceX + dir * 0.14, 3.18, cz);
       signMesh.castShadow = true;
       parent.add(signMesh);
 
+      // Compact awning cleared cleanly from both the signboard above (y >= 2.93)
+      // and streetlamps along the curb (|x| = 5.9, z = -4).
       awningEntries.push({
-        p: [faceX + dir * 0.56, 2.7, cz],
-        r: [0, 0, dir > 0 ? -0.34 : 0.34],
-        s: [1.15, 0.08, bd * 0.72]
+        p: [faceX + dir * 0.22, 2.66, cz],
+        r: [0, 0, dir > 0 ? -0.3 : 0.3],
+        s: [0.44, 0.06, bd * 0.56]
       });
       awningEntries.push({
-        p: [faceX + dir * 1.08, 2.53, cz],
-        s: [0.05, 0.3, bd * 0.72]
+        p: [faceX + dir * 0.42, 2.52, cz],
+        s: [0.04, 0.18, bd * 0.56]
       });
       awningUnderEntries.push({
-        p: [faceX + dir * 0.56, 2.62, cz],
-        r: [0, 0, dir > 0 ? -0.34 : 0.34],
-        s: [1.08, 0.02, bd * 0.7]
+        p: [faceX + dir * 0.22, 2.62, cz],
+        r: [0, 0, dir > 0 ? -0.3 : 0.3],
+        s: [0.42, 0.02, bd * 0.54]
       });
 
       const displayCenter = doorZ <= cz ? cz + bd * 0.18 : cz - bd * 0.18;

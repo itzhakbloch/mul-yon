@@ -4,6 +4,7 @@
 
 import { buildPatrolObstacles, createPatrolStates, stepPatrolStates } from "../patrol.js";
 import { hash01, mutedRgb, rgbToHex, sharedGeometry } from "./brooklyn-common.js";
+import { createFamilyStrollerTrio, createSeatedReader } from "./brooklyn-cast-props.js";
 
 export const SMOKER_CYCLE_SECONDS = 6.4;
 
@@ -44,11 +45,19 @@ function createPersonMesh(THREE, person, shared = {}) {
     ? new THREE.MeshStandardMaterial({
         color: skinColor,
         map: shared.faceTexture,
-        roughness: 0.8,
+        emissive: skinColor,
+        emissiveIntensity: 0.08,
+        roughness: 0.78,
         metalness: 0,
-        envMapIntensity: 0.2
+        envMapIntensity: 0.45
       })
-    : skinMat;
+    : new THREE.MeshStandardMaterial({
+        color: skinColor,
+        emissive: skinColor,
+        emissiveIntensity: 0.06,
+        roughness: 0.78,
+        metalness: 0
+      });
   const hairMat = new THREE.MeshStandardMaterial({
     color: mutedRgb(person.hair, 0x3b2c24, { saturation: 0.7 }),
     roughness: 0.92,
@@ -174,6 +183,14 @@ function createPersonMesh(THREE, person, shared = {}) {
   head.position.y = 1.56;
   head.castShadow = true;
 
+  const nose = new THREE.Mesh(
+    geometry("person-nose-nub", () => new THREE.SphereGeometry(0.017, 6, 5)),
+    skinMat
+  );
+  nose.position.set(0, -0.014, -0.123);
+  nose.scale.set(0.85, 1.0, 1.25);
+  head.add(nose);
+
   const hair = new THREE.Mesh(
     geometry("person-hair", () => {
       const geo = new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
@@ -231,17 +248,19 @@ function createPersonMesh(THREE, person, shared = {}) {
     group.add(apron);
   }
   if (person.bag) {
+    // Slim body-hugging crossbody satchel tucked cleanly behind the hip.
+    const bagMat = shared.satchelMaterial || new THREE.MeshStandardMaterial({ color: 0x5b3c28, roughness: 0.72, metalness: 0.04 });
     const bag = new THREE.Mesh(
-      geometry("person-bag", () => new THREE.BoxGeometry(0.13, 0.24, 0.22)),
-      accentMat
+      geometry("person-satchel", () => new THREE.BoxGeometry(0.065, 0.19, 0.17)),
+      bagMat
     );
-    bag.position.set(0.275, 0.94, 0.02);
+    bag.position.set(0.165, 0.9, 0.075);
     const strap = new THREE.Mesh(
-      geometry("person-strap", () => new THREE.BoxGeometry(0.03, 0.42, 0.02)),
-      accentMat
+      geometry("person-strap", () => new THREE.BoxGeometry(0.022, 0.44, 0.018)),
+      bagMat
     );
-    strap.position.set(0.235, 1.2, 0.02);
-    strap.rotation.z = -0.18;
+    strap.position.set(0.125, 1.15, 0.06);
+    strap.rotation.z = -0.32;
     group.add(bag, strap);
   }
 
@@ -277,23 +296,37 @@ function createPersonMesh(THREE, person, shared = {}) {
     group.add(cap, band);
   }
 
-  // Cigarette with a warm ember tip held in the right hand.
+  // Crisp white cigarette cylinder with filter band and glowing ember mounted
+  // as a child of the cigarette mesh so the tip can never float detached.
+  let emberMesh = null;
   if (person.smoker) {
-    const emberMat = new THREE.MeshStandardMaterial({ color: 0xff8a4a, emissive: 0xff5a24, emissiveIntensity: 1.4, roughness: 0.5 });
-    const paperMat = new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.82 });
+    const emberMat = new THREE.MeshStandardMaterial({ color: 0xff9254, emissive: 0xff5a1f, emissiveIntensity: 1.6, roughness: 0.45 });
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.78 });
+    const filterMat = new THREE.MeshStandardMaterial({ color: 0xc9965c, roughness: 0.85 });
     const cigarette = new THREE.Mesh(
-      geometry("person-cigarette", () => new THREE.CylinderGeometry(0.008, 0.008, 0.11, 6)),
+      geometry("person-cigarette", () => new THREE.CylinderGeometry(0.0075, 0.0075, 0.095, 8)),
       paperMat
     );
-    cigarette.position.set(0, -0.34, -0.06);
-    cigarette.rotation.x = -0.9;
+    cigarette.position.set(0, -0.295, -0.048);
+    cigarette.rotation.x = -1.05;
     cigarette.name = "person-cigarette";
+
+    const filter = new THREE.Mesh(
+      geometry("person-cigarette-filter", () => new THREE.CylinderGeometry(0.0078, 0.0078, 0.026, 8)),
+      filterMat
+    );
+    filter.position.set(0, -0.035, 0);
+    cigarette.add(filter);
+
     const ember = new THREE.Mesh(
-      geometry("person-ember", () => new THREE.SphereGeometry(0.014, 6, 5)),
+      geometry("person-ember", () => new THREE.SphereGeometry(0.0095, 6, 5)),
       emberMat
     );
-    ember.position.set(0, -0.375, -0.105);
-    rightArmRig.elbow.add(cigarette, ember);
+    ember.position.set(0, 0.05, 0);
+    ember.name = "person-ember";
+    cigarette.add(ember);
+    emberMesh = ember;
+    rightArmRig.elbow.add(cigarette);
   }
 
   // Sculpted beard matching the hair tone.
@@ -359,117 +392,9 @@ function createPersonMesh(THREE, person, shared = {}) {
     leftElbow: leftArmRig.elbow,
     rightElbow: rightArmRig.elbow,
     rightHand: rightArmRig.hand,
+    ember: emberMesh,
     torso,
     head
-  };
-}
-
-/**
- * Seated bench reader: bent legs, grounded shoes, a coffee cup in one hand and
- * a folded newspaper in the other. Local origin sits on the bench seat.
- */
-function createSeatedReader(THREE, shared) {
-  const group = new THREE.Group();
-  const geometry = (key, factory) => sharedGeometry(shared, key, factory);
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xb98a63, roughness: 0.78 });
-  const coatMat = new THREE.MeshStandardMaterial({ color: 0x46545f, roughness: 0.9, envMapIntensity: 0.2 });
-  const trouserMat = new THREE.MeshStandardMaterial({ color: 0x2d323a, roughness: 0.94 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x372a22, roughness: 0.92 });
-  const shoeMat = shared.shoeMaterial || new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.62 });
-  const cupMat = new THREE.MeshStandardMaterial({ color: 0xf0ece2, roughness: 0.6 });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x8a5a3c, roughness: 0.85 });
-  const lidMat = new THREE.MeshStandardMaterial({ color: 0x2a2622, roughness: 0.5 });
-  const paperMat = new THREE.MeshStandardMaterial({ color: 0xe8e2d2, roughness: 0.95 });
-  const inkMat = new THREE.MeshStandardMaterial({ color: 0x6a675e, roughness: 0.95 });
-
-  const pelvis = new THREE.Mesh(geometry("reader-pelvis", () => new THREE.BoxGeometry(0.3, 0.14, 0.26)), trouserMat);
-  pelvis.position.set(0, 0.05, 0);
-  const torso = new THREE.Mesh(geometry("reader-torso", () => new THREE.CylinderGeometry(0.16, 0.19, 0.42, 10)), coatMat);
-  torso.position.set(0, 0.34, 0);
-  const neck = new THREE.Mesh(geometry("reader-neck", () => new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8)), skinMat);
-  neck.position.set(0, 0.575, 0);
-  const head = new THREE.Mesh(geometry("reader-head", () => new THREE.SphereGeometry(0.125, 12, 10)), skinMat);
-  head.position.set(0, 0.69, -0.01);
-  const hair = new THREE.Mesh(
-    geometry("reader-hair", () => {
-      const geo = new THREE.SphereGeometry(0.133, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54);
-      geo.scale(1.01, 1.05, 1.0);
-      return geo;
-    }),
-    hairMat
-  );
-  hair.position.set(0, 0.7, 0.012);
-  hair.rotation.x = 0.22;
-  group.add(pelvis, torso, neck, head, hair);
-
-  for (const side of [-1, 1]) {
-    const thigh = new THREE.Mesh(geometry("reader-thigh", () => new THREE.BoxGeometry(0.13, 0.13, 0.36)), trouserMat);
-    thigh.position.set(side * 0.09, 0.03, -0.18);
-    const shin = new THREE.Mesh(geometry("reader-shin", () => new THREE.CylinderGeometry(0.055, 0.045, 0.4, 8)), trouserMat);
-    shin.position.set(side * 0.09, -0.18, -0.35);
-    const shoe = new THREE.Mesh(geometry("reader-shoe", () => new THREE.BoxGeometry(0.13, 0.07, 0.24)), shoeMat);
-    shoe.position.set(side * 0.09, -0.41, -0.4);
-    group.add(thigh, shin, shoe);
-  }
-
-  // Left arm rests the folded newspaper on the knee.
-  const leftUpper = new THREE.Mesh(geometry("reader-arm", () => new THREE.CylinderGeometry(0.05, 0.045, 0.26, 8)), coatMat);
-  leftUpper.position.set(-0.2, 0.4, -0.08);
-  leftUpper.rotation.x = 0.75;
-  leftUpper.rotation.z = 0.28;
-  const leftFore = new THREE.Mesh(geometry("reader-forearm", () => new THREE.CylinderGeometry(0.04, 0.035, 0.24, 8)), coatMat);
-  leftFore.position.set(-0.16, 0.26, -0.2);
-  leftFore.rotation.x = 1.35;
-  const leftHand = new THREE.Mesh(geometry("reader-hand", () => new THREE.SphereGeometry(0.045, 8, 6)), skinMat);
-  leftHand.position.set(-0.13, 0.2, -0.27);
-  group.add(leftUpper, leftFore, leftHand);
-
-  // Right arm lifts the coffee cup near the chest.
-  const rightUpper = new THREE.Mesh(geometry("reader-arm", () => new THREE.CylinderGeometry(0.05, 0.045, 0.26, 8)), coatMat);
-  rightUpper.position.set(0.2, 0.42, -0.06);
-  rightUpper.rotation.x = -0.55;
-  rightUpper.rotation.z = -0.3;
-  const rightFore = new THREE.Mesh(geometry("reader-forearm", () => new THREE.CylinderGeometry(0.04, 0.035, 0.22, 8)), coatMat);
-  rightFore.position.set(0.17, 0.31, -0.16);
-  rightFore.rotation.x = 1.5;
-  const rightHand = new THREE.Mesh(geometry("reader-hand", () => new THREE.SphereGeometry(0.045, 8, 6)), skinMat);
-  rightHand.position.set(0.15, 0.27, -0.2);
-  group.add(rightUpper, rightFore, rightHand);
-
-  const cup = new THREE.Mesh(geometry("reader-cup", () => new THREE.CylinderGeometry(0.032, 0.028, 0.085, 10)), cupMat);
-  cup.position.set(0.15, 0.33, -0.22);
-  cup.name = "reader-coffee-cup";
-  const cupSleeve = new THREE.Mesh(geometry("reader-cup-sleeve", () => new THREE.CylinderGeometry(0.034, 0.034, 0.04, 10)), sleeveMat);
-  cupSleeve.position.set(0.15, 0.33, -0.22);
-  const cupLid = new THREE.Mesh(geometry("reader-cup-lid", () => new THREE.CylinderGeometry(0.034, 0.034, 0.014, 10)), lidMat);
-  cupLid.position.set(0.15, 0.378, -0.22);
-  group.add(cup, cupSleeve, cupLid);
-
-  const paper = new THREE.Mesh(geometry("reader-paper", () => new THREE.BoxGeometry(0.2, 0.26, 0.012)), paperMat);
-  paper.position.set(-0.12, 0.16, -0.32);
-  paper.rotation.set(0.5, 0.55, 0.12);
-  paper.name = "reader-newspaper";
-  const headline = new THREE.Mesh(geometry("reader-headline", () => new THREE.BoxGeometry(0.15, 0.03, 0.004)), inkMat);
-  headline.position.set(-0.12, 0.2, -0.327);
-  headline.rotation.set(0.5, 0.55, 0.12);
-  group.add(paper, headline);
-
-  if (shared.contactShadowMaterial && shared.contactShadowGeometry) {
-    const shadow = new THREE.Mesh(shared.contactShadowGeometry, shared.contactShadowMaterial);
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.set(0, -0.455, -0.2);
-    shadow.scale.set(0.8, 0.55, 1);
-    group.add(shadow);
-  }
-
-  return {
-    group,
-    torso,
-    update(simTime, reducedMotion) {
-      if (reducedMotion) return;
-      torso.rotation.x = Math.sin(simTime * 1.4) * 0.012;
-      head.rotation.y = Math.sin(simTime * 0.35) * 0.08;
-    }
   };
 }
 
@@ -482,14 +407,16 @@ export function buildActors({
   contactShadowMaterial,
   contactShadowGeometry,
   faceTex = null,
-  softParticleTex = null
+  softParticleTex = null,
+  disposables = null
 }) {
   const personShared = {
     geometryCache: new Map(),
     contactShadowMaterial,
     contactShadowGeometry,
     faceTexture: faceTex,
-    shoeMaterial: new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.62, metalness: 0.05 })
+    shoeMaterial: new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.62, metalness: 0.05 }),
+    satchelMaterial: new THREE.MeshStandardMaterial({ color: 0x5b3c28, roughness: 0.72, metalness: 0.04 })
   };
   const staticPeople = (data.people || []).filter(p => !p.patrol);
   const staticRigs = [];
@@ -513,26 +440,31 @@ export function buildActors({
     if (p.smoker) smokerRigs.push({ rig, anchor: p, phase: i * 0.9 });
   }
 
-  // Seated coffee & newspaper reader on the first bench (slot beside the centre).
+  // Seated cross-legged coffee & broadsheet reader on the first bench (top slat y = 0.645m).
   const benches = (data.streetFurniture || []).filter(item => item.type === "bench");
   const readerBench = benches[0] || null;
   let seatedReader = null;
   if (readerBench) {
-    seatedReader = createSeatedReader(THREE, personShared);
+    seatedReader = createSeatedReader(THREE, personShared, disposables);
     const face = readerBench.facing === -1 ? -1 : 1;
     seatedReader.group.position.set(
-      readerBench.position[0] + face * 0.1,
-      0.62,
-      readerBench.position[2] + 0.34
+      readerBench.position[0] + face * 0.12,
+      0.645,
+      readerBench.position[2] + 0.12
     );
     seatedReader.group.rotation.y = face === -1 ? Math.PI / 2 : -Math.PI / 2;
     parent.add(seatedReader.group);
   }
 
-  // Pooled cigarette puff sprites synchronized with the first smoker's arm.
+  // Modest 1984 family trio strolling calmly on the clear west sidewalk segment.
+  const familyTrio = data.id !== "greenpoint-1984"
+    ? createFamilyStrollerTrio(THREE, personShared, { x: -6.02, centerZ: 13.45, groundY: 0.18 })
+    : null;
+  if (familyTrio) parent.add(familyTrio.group);
+
+  // Pooled cigarette puff sprites emitted directly from the live ember tip.
   const puffCount = 3;
   const puffSprites = [];
-  const puffAnchors = [];
   for (let i = 0; i < puffCount; i += 1) {
     const puffMat = new THREE.SpriteMaterial({
       map: softParticleTex,
@@ -547,13 +479,7 @@ export function buildActors({
     puffSprites.push(sprite);
   }
   const leadSmoker = smokerRigs[0] || null;
-  if (leadSmoker) {
-    puffAnchors.push(
-      leadSmoker.anchor.position[0] + 0.18,
-      (leadSmoker.anchor.position[1] || 0) + 1.42,
-      leadSmoker.anchor.position[2] - 0.16
-    );
-  }
+  const smokeTipScratch = new THREE.Vector3();
 
   const patrolObstacles = buildPatrolObstacles(data);
   const patrolPeople = createPatrolStates((data.people || []).filter(p => p.patrol), data);
@@ -655,7 +581,10 @@ export function buildActors({
         entry.rig.rightElbow.rotation.x = pose.elbow;
         if (i === 0) leadPuff = pose.puff;
       }
-      if (leadSmoker) {
+      if (leadSmoker && leadSmoker.rig.ember) {
+        leadSmoker.rig.group.updateMatrixWorld(true);
+        leadSmoker.rig.ember.getWorldPosition(smokeTipScratch);
+        parent.worldToLocal(smokeTipScratch);
         for (let i = 0; i < puffSprites.length; i += 1) {
           const sprite = puffSprites[i];
           const amount = leadPuff * (1 - i / puffSprites.length);
@@ -663,15 +592,16 @@ export function buildActors({
           if (!sprite.visible) continue;
           sprite.material.opacity = amount * 0.32;
           sprite.position.set(
-            puffAnchors[0] + Math.sin(simTime * 1.7 + i) * 0.03,
-            puffAnchors[1] + i * 0.09 + amount * 0.12,
-            puffAnchors[2] - i * 0.03
+            smokeTipScratch.x + Math.sin(simTime * 1.6 + i) * 0.02 * (i + 1),
+            smokeTipScratch.y + i * 0.08 + amount * 0.1,
+            smokeTipScratch.z
           );
-          const scale = 0.14 + i * 0.05 + amount * 0.08;
+          const scale = 0.1 + i * 0.045 + amount * 0.06;
           sprite.scale.set(scale, scale, 1);
         }
       }
       seatedReader?.update(simTime, reducedMotion);
+      familyTrio?.update(simTime, reducedMotion);
     },
     updateSmoke(simTime, reducedMotion, mode) {
       const visible = mode === "exterior" && smokePoints.length > 0;
@@ -679,12 +609,21 @@ export function buildActors({
       if (!visible) return;
       const speedMul = reducedMotion ? 0.15 : 1.0;
       const arr = smokeGeo.attributes.position.array;
+      const hasLiveTip = Boolean(leadSmoker && leadSmoker.rig.ember);
+      if (hasLiveTip) {
+        leadSmoker.rig.group.updateMatrixWorld(true);
+        leadSmoker.rig.ember.getWorldPosition(smokeTipScratch);
+        parent.worldToLocal(smokeTipScratch);
+      }
       for (let i = 0; i < smokePoints.length; i += 1) {
         const sp = smokePoints[i];
         const t = ((simTime * sp.speed * speedMul + sp.phase) % 1);
-        arr[i * 3] = sp.origin[0] + Math.sin(simTime + sp.phase) * 0.08 * t;
-        arr[i * 3 + 1] = sp.origin[1] + t * sp.height * 0.7;
-        arr[i * 3 + 2] = sp.origin[2] + Math.cos(simTime * 0.9 + sp.phase) * 0.08 * t;
+        const ox = hasLiveTip && i < 8 ? smokeTipScratch.x : sp.origin[0];
+        const oy = hasLiveTip && i < 8 ? smokeTipScratch.y : sp.origin[1];
+        const oz = hasLiveTip && i < 8 ? smokeTipScratch.z : sp.origin[2];
+        arr[i * 3] = ox + Math.sin(simTime + sp.phase) * 0.05 * t;
+        arr[i * 3 + 1] = oy + t * sp.height * 0.55;
+        arr[i * 3 + 2] = oz + Math.cos(simTime * 0.9 + sp.phase) * 0.05 * t;
       }
       smokeGeo.attributes.position.needsUpdate = true;
     },

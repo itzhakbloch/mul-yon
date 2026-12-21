@@ -35,11 +35,17 @@ export function buildStreetProps({
   const SIDEWALK_Y = 0.18;
   let instancedPropCount = 0;
 
-  // Alley dressing
+  // Alley dressing: skip the open mid-block corridor connecting to the parallel
+  // street, and omit floating overhead fire-escape slabs so alley gaps stay clean.
+  const openAlleySide = streetIdentity.openAlleySide || "right";
   const alley = getAlleyDressingElements(data.buildings || [], { homes });
   if (alley.ok) {
     for (const el of alley.elements) {
       if (!Array.isArray(el.size) || !Array.isArray(el.position)) continue;
+      const inOpenEast = openAlleySide === "right" && el.position[0] > 0 && el.position[2] >= -2.1 && el.position[2] <= 0.1;
+      const inOpenWest = openAlleySide === "left" && el.position[0] < 0 && el.position[2] >= -2.1 && el.position[2] <= 0.1;
+      if (inOpenEast || inOpenWest) continue;
+      if (el.type === "landing" || el.type === "landing-rail" || el.type === "ladder") continue;
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(el.size[0], el.size[1], el.size[2]),
         new THREE.MeshStandardMaterial({ color: rgbToHex(el.color, 0x454545), roughness: 0.86 })

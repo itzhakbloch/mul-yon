@@ -138,83 +138,95 @@ export function createContactShadowTexture(THREE, disposables) {
  */
 export function createPersonFaceTexture(THREE, disposables) {
   if (!hasCanvasSupport()) return null;
-  const size = 256;
+  const size = 512;
   const canvas = makeCanvas(size, size);
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, size, size);
 
   const cx = size * 0.75;
-  const cy = size * 0.55;
+  const cy = size * 0.52;
 
-  // Soft temple / cheek warmth.
-  const cheek = ctx.createRadialGradient(cx, cy + 10, 4, cx, cy + 10, 38);
-  cheek.addColorStop(0, "rgba(122,72,52,0.10)");
-  cheek.addColorStop(1, "rgba(122,72,52,0)");
-  ctx.fillStyle = cheek;
-  ctx.fillRect(cx - 44, cy - 20, 88, 80);
-
-  // Soft brows.
+  // Soft warm cheek blush.
   for (const side of [-1, 1]) {
-    const bx = cx + side * 13;
-    const brow = ctx.createLinearGradient(bx - 9, 0, bx + 9, 0);
-    brow.addColorStop(0, "rgba(46,32,24,0)");
-    brow.addColorStop(0.5, "rgba(46,32,24,0.62)");
-    brow.addColorStop(1, "rgba(46,32,24,0)");
-    ctx.fillStyle = brow;
+    const chx = cx + side * 34;
+    const cheek = ctx.createRadialGradient(chx, cy + 20, 4, chx, cy + 20, 34);
+    cheek.addColorStop(0, "rgba(196,102,78,0.22)");
+    cheek.addColorStop(1, "rgba(196,102,78,0)");
+    ctx.fillStyle = cheek;
+    ctx.fillRect(chx - 36, cy - 16, 72, 72);
+  }
+
+  // Clear arched eyebrows.
+  for (const side of [-1, 1]) {
+    const bx = cx + side * 26;
+    ctx.fillStyle = "rgba(44,28,20,0.88)";
     ctx.beginPath();
-    ctx.ellipse(bx, cy - 12, 9, 2.2, side * -0.12, 0, Math.PI * 2);
+    ctx.ellipse(bx, cy - 26, 19, 4.8, side * -0.14, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Matte almond eyes with a faint warm iris (no glossy catchlights).
+  // Expressive almond eyes: off-white sclera, warm iris, pupil, bright catchlight.
   for (const side of [-1, 1]) {
-    const ex = cx + side * 13;
-    const ey = cy - 5;
-    ctx.fillStyle = "rgba(34,26,22,0.82)";
+    const ex = cx + side * 26;
+    const ey = cy - 8;
+    // Upper lash rim
+    ctx.fillStyle = "rgba(28,18,14,0.9)";
     ctx.beginPath();
-    ctx.ellipse(ex, ey, 5.2, 3.1, side * -0.08, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey - 1.5, 13.5, 8.2, side * -0.06, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(112,74,44,0.5)";
+    // Sclera
+    ctx.fillStyle = "#f4efe8";
     ctx.beginPath();
-    ctx.ellipse(ex, ey + 0.4, 2.4, 1.7, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey, 11.8, 6.8, side * -0.05, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "rgba(20,16,14,0.85)";
+    // Warm brown iris
+    ctx.fillStyle = "rgba(92,58,36,0.96)";
     ctx.beginPath();
-    ctx.ellipse(ex, ey + 0.4, 1.1, 1.3, 0, 0, Math.PI * 2);
+    ctx.ellipse(ex, ey + 0.6, 5.8, 5.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Pupil
+    ctx.fillStyle = "#16110e";
+    ctx.beginPath();
+    ctx.ellipse(ex, ey + 0.8, 3.0, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Crisp catchlight dot
+    ctx.fillStyle = "rgba(255,252,244,0.95)";
+    ctx.beginPath();
+    ctx.ellipse(ex + 2.2, ey - 2.0, 1.8, 1.8, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Nose bridge hint and soft nostril shadow.
-  const nose = ctx.createLinearGradient(cx, cy - 2, cx, cy + 14);
-  nose.addColorStop(0, "rgba(110,62,42,0.05)");
-  nose.addColorStop(0.6, "rgba(110,62,42,0.2)");
-  nose.addColorStop(1, "rgba(110,62,42,0)");
+  // Subtle sculpted nose bridge & tip shadow.
+  const nose = ctx.createLinearGradient(cx, cy - 6, cx, cy + 28);
+  nose.addColorStop(0, "rgba(118,68,46,0.08)");
+  nose.addColorStop(0.68, "rgba(118,68,46,0.28)");
+  nose.addColorStop(1, "rgba(118,68,46,0)");
   ctx.fillStyle = nose;
-  ctx.fillRect(cx - 3, cy - 2, 6, 16);
-  ctx.fillStyle = "rgba(88,44,32,0.28)";
+  ctx.fillRect(cx - 6, cy - 4, 12, 30);
+  ctx.fillStyle = "rgba(96,48,34,0.42)";
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 12, 4.6, 1.5, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 24, 10, 3.4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Muted mouth line with a subtle lower-lip highlight.
-  ctx.fillStyle = "rgba(118,52,44,0.62)";
+  // Warm readable mouth with soft smile curve and lower-lip highlight.
+  ctx.fillStyle = "rgba(150,68,58,0.86)";
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 21, 8.5, 2.4, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 44, 19, 5.8, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "rgba(70,30,26,0.5)";
-  ctx.fillRect(cx - 7, cy + 20.4, 14, 1.1);
-  ctx.fillStyle = "rgba(255,232,214,0.25)";
+  ctx.fillStyle = "rgba(74,30,26,0.72)";
+  ctx.fillRect(cx - 16, cy + 42.5, 32, 2.2);
+  ctx.fillStyle = "rgba(255,232,216,0.42)";
   ctx.beginPath();
-  ctx.ellipse(cx, cy + 23.4, 5.6, 1.2, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy + 48.2, 12, 2.2, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Chin shade.
-  const chin = ctx.createRadialGradient(cx, cy + 30, 2, cx, cy + 30, 16);
-  chin.addColorStop(0, "rgba(110,64,46,0.12)");
-  chin.addColorStop(1, "rgba(110,64,46,0)");
+  // Chin shading.
+  const chin = ctx.createRadialGradient(cx, cy + 62, 4, cx, cy + 62, 32);
+  chin.addColorStop(0, "rgba(116,66,46,0.16)");
+  chin.addColorStop(1, "rgba(116,66,46,0)");
   ctx.fillStyle = chin;
-  ctx.fillRect(cx - 18, cy + 16, 36, 28);
+  ctx.fillRect(cx - 34, cy + 32, 68, 56);
 
   return registerTexture(THREE, canvas, disposables, {
     srgb: true,
