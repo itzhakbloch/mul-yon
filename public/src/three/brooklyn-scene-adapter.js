@@ -342,7 +342,10 @@ export function createBrooklynSceneAdapter({
         materialCache: architectureMaterialCache
       })
     : null;
-  skyLighting.setLampPositions(streetProps.lamps);
+  skyLighting.setLampPositions([
+    ...(streetProps.lamps || []),
+    ...(parallelBlock?.lightFixtures || [])
+  ]);
   const instancedPropCount = streetScene.instancedPropCount + streetProps.instancedPropCount + vehicles.instancedPropCount;
 
   // Local Poly Haven street-prop GLBs replace their matching procedural

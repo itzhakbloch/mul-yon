@@ -3,13 +3,14 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { buildPatrolObstacles, createPatrolStates, stepPatrolStates } from "../patrol.js";
-import { hash01, mutedRgb, rgbToHex, sharedGeometry } from "./brooklyn-common.js";
+import { addInstancedMesh, hash01, mergeStaticGeometries, mutedRgb, rgbToHex, sharedGeometry } from "./brooklyn-common.js";
 import { createFamilyStrollerTrio, createSeatedReader } from "./brooklyn-cast-props.js";
 import { createSeatedBeggar, createCrossingElder, findWallSpot } from "./brooklyn-cast-vignettes.js";
 import {
   addHairStyle,
   addPacerDetails,
   addSoftNose,
+  createCurlClusterGeometry,
   createHandGeometry,
   createHeadArchetypeGeometry,
   createPersonHeadMaterial,
@@ -17,7 +18,10 @@ import {
   createShoulderCapGeometry,
   getShoeMaterial,
   HEAD_ARCHETYPES,
-  pickHeadArchetype
+  normalizeHairStyle,
+  pickHeadArchetype,
+  SHOE_COLORS,
+  SHOE_VARIANTS
 } from "./brooklyn-cast-looks.js";
 
 export const SMOKER_CYCLE_SECONDS = 6.4;
@@ -101,6 +105,352 @@ export function getSmokerPose(simTime, out = null) {
   return pose;
 }
 
+function buildSharedPersonGeometries(THREE, geometry, { shoeVariant, headArchetype }) {
+  return {
+    leg: geometry("person-leg", () => {
+      const profile = [
+        new THREE.Vector2(0.052, 0),
+        new THREE.Vector2(0.048, 0.08),
+        new THREE.Vector2(0.052, 0.18),
+        new THREE.Vector2(0.062, 0.3),
+        new THREE.Vector2(0.07, 0.45),
+        new THREE.Vector2(0.078, 0.62),
+        new THREE.Vector2(0.082, 0.74),
+        new THREE.Vector2(0.075, 0.78)
+      ];
+      return new THREE.LatheGeometry(profile, 8);
+    }),
+    shoe: geometry(`person-shoe-${shoeVariant}`, () => createShoeGeometry(THREE, shoeVariant)),
+    arm: geometry("person-arm", () => new THREE.CylinderGeometry(0.055, 0.052, 0.3, 8)),
+    forearm: geometry("person-forearm", () => new THREE.CylinderGeometry(0.052, 0.044, 0.28, 8)),
+    handLeft: geometry("person-hand-left", () => createHandGeometry(THREE, -1)),
+    handRight: geometry("person-hand-right", () => createHandGeometry(THREE, 1)),
+    torso: geometry("person-torso", () => {
+      const profile = [
+        new THREE.Vector2(0.0, 0),
+        new THREE.Vector2(0.185, 0),
+        new THREE.Vector2(0.195, 0.06),
+        new THREE.Vector2(0.172, 0.16),
+        new THREE.Vector2(0.158, 0.26),
+        new THREE.Vector2(0.17, 0.34),
+        new THREE.Vector2(0.195, 0.42),
+        new THREE.Vector2(0.205, 0.47),
+        new THREE.Vector2(0.185, 0.52),
+        new THREE.Vector2(0.12, 0.555),
+        new THREE.Vector2(0.055, 0.57),
+        new THREE.Vector2(0.0, 0.575)
+      ];
+      const geo = new THREE.LatheGeometry(profile, 12);
+      geo.scale(1, 1, 0.62);
+      return geo;
+    }),
+    belt: geometry("person-belt", () => {
+      const geo = new THREE.CylinderGeometry(0.203, 0.203, 0.032, 12);
+      geo.scale(1, 1, 0.635);
+      return geo;
+    }),
+    neck: geometry("person-neck", () => new THREE.CylinderGeometry(0.055, 0.06, 0.1, 8)),
+    head: geometry(`person-head-${headArchetype}`, () => createHeadArchetypeGeometry(THREE, headArchetype)),
+    collar: geometry("person-collar", () => new THREE.TorusGeometry(0.088, 0.018, 6, 10)),
+    shoulderCap: geometry("person-shoulder-cap", () => createShoulderCapGeometry(THREE)),
+    coatHem: geometry("person-coat-hem", () => {
+      const geo = new THREE.CylinderGeometry(0.188, 0.168, 0.16, 12, 1, false);
+      geo.scale(1, 1, 0.62);
+      return geo;
+    })
+  };
+}
+
+function getCachedHeadMaterial(THREE, shared, skinColor, faceTexture) {
+  if (!shared.headMaterials) shared.headMaterials = new Map();
+  const key = `${skinColor}:${faceTexture?.uuid || "none"}`;
+  if (!shared.headMaterials.has(key)) {
+    shared.headMaterials.set(key, createPersonHeadMaterial(THREE, skinColor, faceTexture));
+  }
+  return shared.headMaterials.get(key);
+}
+
+function createStaticPersonMesh(THREE, person, shared = {}) {
+  const group = new THREE.Group();
+  const h = person.height || 1.72;
+  const scaleFactor = h / 1.72;
+  group.scale.setScalar(scaleFactor);
+  const geometry = (key, factory) => sharedGeometry(shared, key, factory);
+
+  const skinColor = rgbToHex(person.skin, 0xc89a78);
+  const hairColor = mutedRgb(person.hair, 0x3b2c24, { saturation: 0.7 });
+  const shirtColor = mutedRgb(person.shirt, 0x5c6e7f, { saturation: 0.52, value: 0.9 });
+  const pantsColor = mutedRgb(person.pants, 0x323a46, { saturation: 0.48, value: 0.9 });
+  const accentColor = mutedRgb(person.shirt, 0x7a4a40, { saturation: 0.72, value: 0.76 });
+
+  const seedX = Math.round((person.position?.[0] || 0) * 100);
+  const seedZ = Math.round((person.position?.[2] || 0) * 100);
+  const faceVariants = Array.isArray(shared.faceTextures) && shared.faceTextures.length > 0
+    ? shared.faceTextures
+    : (shared.faceTexture ? [shared.faceTexture] : []);
+  const faceTexture = faceVariants.length > 0
+    ? faceVariants[Math.floor(hash01(917, seedX, seedZ) * faceVariants.length) % faceVariants.length]
+    : null;
+  const headMat = getCachedHeadMaterial(THREE, shared, skinColor, faceTexture);
+  const shoeVariant = Math.floor(hash01(1301, seedX, seedZ) * SHOE_VARIANTS) % SHOE_VARIANTS;
+  const shoeColor = SHOE_COLORS[shoeVariant];
+  const headArchetype = pickHeadArchetype(seedX, seedZ, h);
+  const geos = buildSharedPersonGeometries(THREE, geometry, { shoeVariant, headArchetype });
+
+  const bodyParts = [];
+  const pushArmParts = (side) => {
+    const rotZ = -side * 0.055;
+    const armMat4 = new THREE.Matrix4().compose(
+      new THREE.Vector3(side * 0.15, 1.35, 0),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, rotZ)),
+      new THREE.Vector3(1, 1, 1)
+    );
+    const localMat4 = (y) => armMat4.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, 0));
+    bodyParts.push(
+      { geometry: geos.arm, matrix: localMat4(-0.15), color: shirtColor },
+      { geometry: geos.forearm, matrix: localMat4(-0.44), color: shirtColor },
+      { geometry: side < 0 ? geos.handLeft : geos.handRight, matrix: localMat4(-0.6), color: skinColor }
+    );
+  };
+
+  for (const side of [-1, 1]) {
+    bodyParts.push(
+      { geometry: geos.leg, position: [side * 0.085, 0.08, 0], color: pantsColor },
+      { geometry: geos.shoe, position: [side * 0.085, 0, 0], color: shoeColor },
+      { geometry: geos.shoulderCap, position: [side * 0.143, 1.345, 0], color: shirtColor }
+    );
+  }
+  pushArmParts(-1);
+  if (!person.smoker) pushArmParts(1);
+
+  bodyParts.push(
+    { geometry: geos.torso, position: [0, 0.84, 0], color: shirtColor },
+    { geometry: geos.belt, position: [0, 0.9, 0], color: accentColor },
+    { geometry: geos.neck, position: [0, 1.43, 0], color: skinColor },
+    { geometry: geos.collar, position: [0, 1.415, 0], rotation: [Math.PI / 2, 0, 0], color: accentColor },
+    { geometry: geos.coatHem, position: [0, 0.8, 0], color: accentColor }
+  );
+
+  if (person.apron) {
+    bodyParts.push({
+      geometry: geometry("person-apron", () => {
+        const geo = new THREE.CylinderGeometry(0.182, 0.198, 0.22, 10, 1, true, Math.PI - 0.6, 1.2);
+        geo.scale(1, 1, 0.64);
+        return geo;
+      }),
+      position: [0, 0.93, 0],
+      color: accentColor
+    });
+  }
+  if (person.bag) {
+    bodyParts.push(
+      { geometry: geometry("person-satchel", () => new THREE.BoxGeometry(0.065, 0.19, 0.17)), position: [0.165, 0.9, 0.075], color: 0x5b3c28 },
+      { geometry: geometry("person-strap", () => new THREE.BoxGeometry(0.022, 0.44, 0.018)), position: [0.125, 1.15, 0.06], rotation: [0, 0, -0.32], color: 0x5b3c28 }
+    );
+  }
+  if (person.dress) {
+    const dressColor = mutedRgb(person.shirt, 0x8a5a62, { saturation: 0.62, value: 0.82 });
+    bodyParts.push(
+      { geometry: geometry("person-dress-skirt", () => new THREE.CylinderGeometry(0.17, 0.3, 0.82, 14, 1, true)), position: [0, 0.5, 0], color: dressColor },
+      { geometry: geometry("person-dress-belt", () => new THREE.CylinderGeometry(0.178, 0.178, 0.05, 14)), position: [0, 0.9, 0], color: accentColor }
+    );
+    const dressMarker = new THREE.Object3D();
+    dressMarker.name = "person-dress-skirt";
+    group.add(dressMarker);
+  }
+
+  const bodyMat = shared.staticBodyMat || new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.9,
+    metalness: 0,
+    envMapIntensity: 0.22
+  });
+  const bodyGeo = mergeStaticGeometries(THREE, bodyParts, { bakeColor: true, includeUv: false });
+  const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
+  bodyMesh.name = "person-body";
+  bodyMesh.castShadow = true;
+  group.add(bodyMesh);
+
+  // Articulated right arm kept solely for the cigarette smoker animation.
+  let rightArm = null;
+  let rightElbow = null;
+  let rightHand = null;
+  let emberMesh = null;
+  if (person.smoker) {
+    if (!shared.smokerMats) {
+      shared.smokerMats = {
+        emberMat: new THREE.MeshStandardMaterial({ color: 0xff9254, emissive: 0xff5a1f, emissiveIntensity: 1.6, roughness: 0.45 }),
+        paperMat: new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.78 }),
+        filterMat: new THREE.MeshStandardMaterial({ color: 0xc9965c, roughness: 0.85 })
+      };
+    }
+    const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.92, metalness: 0, envMapIntensity: 0.22 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.78, metalness: 0, envMapIntensity: 0.25 });
+    rightArm = new THREE.Group();
+    rightArm.position.set(0.15, 1.35, 0);
+    rightArm.rotation.z = -0.055;
+    const sleeve = new THREE.Mesh(geos.arm, shirtMat);
+    sleeve.position.y = -0.15;
+    rightElbow = new THREE.Group();
+    rightElbow.position.y = -0.3;
+    const forearm = new THREE.Mesh(geos.forearm, shirtMat);
+    forearm.position.y = -0.14;
+    rightHand = new THREE.Mesh(geos.handRight, skinMat);
+    rightHand.name = "person-hand";
+    rightHand.position.y = -0.3;
+    const cigarette = new THREE.Mesh(
+      geometry("person-cigarette", () => new THREE.CylinderGeometry(0.0075, 0.0075, 0.095, 8)),
+      shared.smokerMats.paperMat
+    );
+    cigarette.position.set(0, -0.295, -0.048);
+    cigarette.rotation.x = -1.05;
+    cigarette.name = "person-cigarette";
+    const filter = new THREE.Mesh(
+      geometry("person-cigarette-filter", () => new THREE.CylinderGeometry(0.0078, 0.0078, 0.026, 8)),
+      shared.smokerMats.filterMat
+    );
+    filter.position.set(0, -0.035, 0);
+    cigarette.add(filter);
+    emberMesh = new THREE.Mesh(
+      geometry("person-ember", () => new THREE.SphereGeometry(0.0095, 6, 5)),
+      shared.smokerMats.emberMat
+    );
+    emberMesh.position.set(0, 0.05, 0);
+    emberMesh.name = "person-ember";
+    cigarette.add(emberMesh);
+    rightElbow.add(forearm, rightHand, cigarette);
+    rightArm.add(sleeve, rightElbow);
+    group.add(rightArm);
+  }
+
+  // Head remains separate for staggered turn/nod animation, castShadow disabled
+  // (covered by body shadow). All hair/hat/beard/nose accessories merge into 1 mesh.
+  const head = new THREE.Mesh(geos.head, headMat);
+  head.position.y = 1.56;
+  head.name = "person-head";
+  head.userData.archetype = HEAD_ARCHETYPES[headArchetype]?.id || "round-child";
+  head.userData.angular = Boolean(HEAD_ARCHETYPES[headArchetype]?.angular);
+  head.castShadow = false;
+
+  const headParts = [
+    {
+      geometry: geometry("person-nose-nub", () => new THREE.SphereGeometry(0.017, 8, 6)),
+      position: [0, -0.006, -0.119],
+      scale: [0.76, 1.12, 0.92],
+      color: skinColor
+    }
+  ];
+  const style = normalizeHairStyle(person.hairStyle);
+  if (style === "bald") {
+    const marker = new THREE.Object3D();
+    marker.name = "person-hair-bald";
+    head.add(marker);
+  } else {
+    const headPositions = geos.head.getAttribute("position");
+    let headRadius = 0;
+    if (headPositions) {
+      for (let i = 0; i < headPositions.count; i += 1) {
+        headRadius = Math.max(headRadius, Math.hypot(headPositions.getX(i), headPositions.getZ(i)));
+      }
+    }
+    const fit = HEAD_ARCHETYPES[headArchetype]?.hairScale ?? 1;
+    const hairFit = Math.max(
+      Number.isFinite(fit) && fit > 0 ? fit : 1,
+      (headRadius + 0.012) / (0.138 * Math.sin(Math.PI * 0.44))
+    );
+    headParts.push({
+      geometry: geometry("person-hair", () => {
+        const geo = new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.44);
+        geo.scale(1.01, 1.08, 1.0);
+        return geo;
+      }),
+      position: [0, 0.005, 0.012],
+      rotation: [0.24, 0, 0],
+      scale: [hairFit, hairFit, hairFit],
+      color: hairColor
+    });
+    if (style === "curly") {
+      headParts.push({
+        geometry: geometry("person-hair-curly", () => createCurlClusterGeometry(THREE)),
+        position: [0, 0.02, 0.01],
+        color: hairColor
+      });
+      const marker = new THREE.Object3D();
+      marker.name = "person-hair-curly";
+      head.add(marker);
+    } else if (style === "long") {
+      headParts.push({
+        geometry: geometry("person-hair-long-back", () => new THREE.CylinderGeometry(0.085, 0.115, 0.46, 8, 1, true)),
+        position: [0, -0.2, 0.075],
+        rotation: [-0.12, 0, 0],
+        color: hairColor
+      });
+      const strandGeo = geometry("person-hair-long-side", () => new THREE.CylinderGeometry(0.028, 0.02, 0.34, 6));
+      for (const side of [-1, 1]) {
+        headParts.push({
+          geometry: strandGeo,
+          position: [side * 0.1, -0.17, 0.02],
+          rotation: [0, 0, side * 0.07],
+          color: hairColor
+        });
+      }
+      const marker = new THREE.Object3D();
+      marker.name = "person-hair-long";
+      head.add(marker);
+    }
+  }
+
+  const hatRoll = hash01(73, seedX, seedZ);
+  if (person.hat && hatRoll > 0.42) {
+    headParts.push(
+      { geometry: geometry("person-hat-brim", () => new THREE.CylinderGeometry(0.2, 0.2, 0.022, 12)), position: [0, 0.07, 0], color: 0x3b3530 },
+      { geometry: geometry("person-hat-crown", () => new THREE.CylinderGeometry(0.12, 0.135, 0.11, 10)), position: [0, 0.135, 0], color: 0x3b3530 }
+    );
+  } else if (person.hat || hatRoll > 0.86) {
+    const beanieColor = mutedRgb(person.hair, 0x4a4f56, { saturation: 0.7, value: 0.8 });
+    headParts.push(
+      { geometry: geometry("person-beanie", () => new THREE.SphereGeometry(0.14, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52)), position: [0, 0.01, 0], color: beanieColor },
+      { geometry: geometry("person-beanie-band", () => new THREE.CylinderGeometry(0.143, 0.143, 0.05, 10)), position: [0, 0.03, 0], color: beanieColor }
+    );
+  }
+  if (person.beard) {
+    headParts.push(
+      {
+        geometry: geometry("person-beard", () => {
+          const geo = new THREE.SphereGeometry(0.09, 10, 8, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.4);
+          geo.scale(1, 1.05, 0.72);
+          return geo;
+        }),
+        position: [0, -0.07, -0.075],
+        color: hairColor
+      },
+      { geometry: geometry("person-moustache", () => new THREE.BoxGeometry(0.07, 0.018, 0.02)), position: [0, -0.025, -0.118], color: hairColor }
+    );
+    const marker = new THREE.Object3D();
+    marker.name = "person-beard";
+    head.add(marker);
+  }
+  if (person.dress) {
+    headParts.push({
+      geometry: geometry("person-bun", () => new THREE.SphereGeometry(0.075, 8, 6)),
+      position: [0, 0.04, 0.105],
+      color: hairColor
+    });
+  }
+
+  const headAccGeo = mergeStaticGeometries(THREE, headParts, { bakeColor: true, includeUv: false });
+  if (headAccGeo) {
+    const headAccMesh = new THREE.Mesh(headAccGeo, bodyMat);
+    headAccMesh.name = "person-head-accessories";
+    headAccMesh.castShadow = false;
+    head.add(headAccMesh);
+  }
+  group.add(head);
+
+  return { group, rightArm, rightElbow, rightHand, ember: emberMesh, torso: bodyMesh, head, scaleFactor };
+}
+
 function createPersonMesh(THREE, person, shared = {}) {
   const group = new THREE.Group();
   const h = person.height || 1.72;
@@ -179,7 +529,7 @@ function createPersonMesh(THREE, person, shared = {}) {
     );
     shoe.position.y = -0.86;
     trouser.castShadow = true;
-    shoe.castShadow = true;
+    shoe.castShadow = false;
     shoe.name = "person-shoe";
     leg.add(trouser, shoe);
     return leg;
@@ -208,7 +558,7 @@ function createPersonMesh(THREE, person, shared = {}) {
     );
     hand.name = "person-hand";
     hand.position.y = -0.3;
-    sleeve.castShadow = true;
+    sleeve.castShadow = false;
     elbow.add(forearm, hand);
     arm.add(sleeve, elbow);
     arm.rotation.z = -side * 0.055;
@@ -275,7 +625,7 @@ function createPersonMesh(THREE, person, shared = {}) {
   head.name = "person-head";
   head.userData.archetype = HEAD_ARCHETYPES[headArchetype]?.id || "round-child";
   head.userData.angular = Boolean(HEAD_ARCHETYPES[headArchetype]?.angular);
-  head.castShadow = true;
+  head.castShadow = false;
 
   addSoftNose({ THREE, head, skinMat, geometry });
 
@@ -314,7 +664,7 @@ function createPersonMesh(THREE, person, shared = {}) {
     );
     cap.position.set(side * 0.143, 1.345, 0);
     cap.name = "person-shoulder-cap";
-    cap.castShadow = true;
+    cap.castShadow = false;
     shoulders.add(cap);
   }
   const coatHem = new THREE.Mesh(
@@ -561,8 +911,17 @@ export function buildActors({
   disposables = null,
   includeHeroVignettes = true
 }) {
+  const staticBodyMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    roughness: 0.9,
+    metalness: 0,
+    envMapIntensity: 0.22
+  });
   const personShared = {
     geometryCache: new Map(),
+    headMaterials: new Map(),
+    staticBodyMat,
     contactShadowMaterial,
     contactShadowGeometry,
     faceTexture: faceTex,
@@ -580,6 +939,7 @@ export function buildActors({
   const staticPeople = (data.people || []).filter(p => !p.patrol && (includeHeroVignettes || !p.smoker));
   const staticRigs = [];
   const smokerRigs = [];
+  const staticContactShadows = [];
   const eligible = [];
   for (let i = 0; i < staticPeople.length; i += 1) if (!staticPeople[i].smoker) eligible.push(i);
   const beardIndex = eligible.length > 0 ? eligible[0] : -1;
@@ -592,11 +952,19 @@ export function buildActors({
     if (i === beardIndex) styled.beard = true;
     if (i === dressIndex) styled.dress = true;
     styled.hairStyle = p.hairStyle || STATIC_HAIR_STYLES[i % STATIC_HAIR_STYLES.length];
-    const rig = createPersonMesh(THREE, styled, personShared);
-    const standY = p.position[1] || streetSurfaceY(p.position[0]);
-    rig.group.position.set(p.position[0], resolveStoopSurfaceY(p.position[0], p.position[2], data, standY), p.position[2]);
-    rig.group.rotation.y = resolveStaticFacing(p.position[0], i);
+    const rig = createStaticPersonMesh(THREE, styled, personShared);
+    const standY = resolveStoopSurfaceY(p.position[0], p.position[2], data, p.position[1] || streetSurfaceY(p.position[0]));
+    const yaw = resolveStaticFacing(p.position[0], i);
+    rig.group.position.set(p.position[0], standY, p.position[2]);
+    rig.group.rotation.y = yaw;
     parent.add(rig.group);
+    if (contactShadowMaterial && contactShadowGeometry) {
+      staticContactShadows.push({
+        p: [p.position[0], standY + 0.006, p.position[2]],
+        r: [-Math.PI / 2, 0, -yaw],
+        s: [0.72 * rig.scaleFactor, 0.5 * rig.scaleFactor, 1]
+      });
+    }
     staticRigs.push({ rig, phase: i * 1.37 });
     if (p.smoker) smokerRigs.push({ rig, anchor: p, phase: i * 0.9 });
   }
@@ -716,25 +1084,44 @@ export function buildActors({
 
   for (const animal of data.animals || []) {
     if (animal.type !== "dog") continue;
-    const dGroup = new THREE.Group();
-    dGroup.position.set(animal.position[0], streetSurfaceY(animal.position[0]), animal.position[2]);
-    const coat = new THREE.MeshStandardMaterial({ color: rgbToHex(animal.coat, 0x855b3d), roughness: 0.9 });
-    const collar = new THREE.MeshStandardMaterial({ color: rgbToHex(animal.collar, 0x9d342b), roughness: 0.5 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.62), coat);
-    body.position.y = 0.34;
-    body.castShadow = true;
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.26), coat);
-    head.position.set(0, 0.48, -0.34);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.08), collar);
-    band.position.set(0, 0.41, -0.22);
-    const paws = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.42), coat);
-    paws.position.set(0, 0.1, 0.02);
-    const dogShadow = new THREE.Mesh(contactShadowGeometry, contactShadowMaterial);
-    dogShadow.rotation.x = -Math.PI / 2;
-    dogShadow.position.y = 0.005;
-    dogShadow.scale.set(0.7, 0.9, 1);
-    dGroup.add(body, head, band, paws, dogShadow);
-    parent.add(dGroup);
+    const dogY = streetSurfaceY(animal.position[0]);
+    const coatColor = rgbToHex(animal.coat, 0x855b3d);
+    const collarColor = rgbToHex(animal.collar, 0x9d342b);
+    const dogGeo = mergeStaticGeometries(THREE, [
+      { geometry: new THREE.BoxGeometry(0.28, 0.28, 0.62), position: [0, 0.34, 0], color: coatColor },
+      { geometry: new THREE.BoxGeometry(0.22, 0.22, 0.26), position: [0, 0.48, -0.34], color: coatColor },
+      { geometry: new THREE.BoxGeometry(0.24, 0.06, 0.08), position: [0, 0.41, -0.22], color: collarColor },
+      { geometry: new THREE.BoxGeometry(0.22, 0.1, 0.42), position: [0, 0.1, 0.02], color: coatColor }
+    ], { bakeColor: true, includeUv: false, disposeSources: true });
+    const dogMesh = new THREE.Mesh(dogGeo, personShared.staticBodyMat);
+    dogMesh.name = "static-dog";
+    dogMesh.position.set(animal.position[0], dogY, animal.position[2]);
+    dogMesh.castShadow = true;
+    parent.add(dogMesh);
+    if (contactShadowMaterial && contactShadowGeometry) {
+      staticContactShadows.push({
+        p: [animal.position[0], dogY + 0.005, animal.position[2]],
+        r: [-Math.PI / 2, 0, 0],
+        s: [0.7, 0.9, 1]
+      });
+    }
+  }
+  if (staticContactShadows.length > 0 && contactShadowMaterial && contactShadowGeometry) {
+    const shadowInst = addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, staticContactShadows);
+    if (shadowInst) shadowInst.name = "static-actor-shadows";
+  }
+
+  if (Array.isArray(disposables)) {
+    disposables.push(
+      personShared.staticBodyMat,
+      personShared.shoeMaterial,
+      personShared.satchelMaterial,
+      personShared.pacerMetalMaterial,
+      ...personShared.headMaterials.values(),
+      ...(personShared.shoeMaterials || []),
+      ...(personShared.smokerMats ? Object.values(personShared.smokerMats) : []),
+      ...personShared.geometryCache.values()
+    );
   }
 
   // Ambient smoke particles

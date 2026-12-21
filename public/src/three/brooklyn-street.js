@@ -2,7 +2,7 @@
 // manholes, and drain grates. Also owns the sidewalk-aware ground height.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
-import { addInstancedMesh, rgbToHex, setTextureRepeat } from "./brooklyn-common.js";
+import { addInstancedMesh, mergeStaticGeometries, rgbToHex, setTextureRepeat } from "./brooklyn-common.js";
 import { tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 
 export const SIDEWALK_Y = 0.18;
@@ -101,13 +101,15 @@ export function buildStreet({
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1
   });
-  for (const side of [-1, 1]) {
-    const gutter = new THREE.Mesh(new THREE.PlaneGeometry(0.75, street.length), gutterMat);
-    gutter.rotation.x = -Math.PI / 2;
-    gutter.position.set(side * (roadHalf - 0.375), 0.028, street.centerZ);
-    gutter.scale.x = -side;
-    parent.add(gutter);
-  }
+  const gutterGeo = mergeStaticGeometries(THREE, [-1, 1].map(side => ({
+    geometry: new THREE.PlaneGeometry(0.75, street.length),
+    position: [side * (roadHalf - 0.375), 0.028, street.centerZ],
+    rotation: [-Math.PI / 2, 0, 0],
+    scale: [-side, 1, 1]
+  })), { includeUv: true, disposeSources: true });
+  const gutters = new THREE.Mesh(gutterGeo, gutterMat);
+  gutters.name = "street-gutters";
+  parent.add(gutters);
 
   const sidewalkMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xb8b2a6,
@@ -119,13 +121,14 @@ export function buildStreet({
     metalness: 0,
     envMapIntensity: 0.3
   }), "concrete");
-  const curbMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.curb, 0xad9e8f), roughness: 0.86, envMapIntensity: 0.25 });
-  const curbFaceMat = new THREE.MeshStandardMaterial({ color: 0x6f665c, roughness: 0.94 });
-  const curbSeamMat = new THREE.MeshStandardMaterial({ color: 0x3a3630, roughness: 0.96 });
+  const curbHex = rgbToHex(street.curb, 0xad9e8f);
+  const curbTrimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, envMapIntensity: 0.25 });
 
   // A cross street cuts one sidewalk/curb run into two segments so a real
   // driveway can pass through it (the avenue keeps its continuous asphalt).
-  function addSideStrip({ width, height, material, x, y, side, castShadow = false }) {
+  const sidewalkParts = [];
+  const curbParts = [];
+  function collectSideStrip(target, { width, height, x, y, side, color = 0xffffff }) {
     const spanStart = street.centerZ - street.length * 0.5;
     const spanEnd = street.centerZ + street.length * 0.5;
     const pieces = [];
@@ -139,49 +142,36 @@ export function buildStreet({
     for (const [from, to] of pieces) {
       const length = to - from;
       if (length <= 0.05) continue;
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, length), material);
-      mesh.position.set(x, y, from + length * 0.5);
-      mesh.receiveShadow = true;
-      mesh.castShadow = castShadow;
-      parent.add(mesh);
+      target.push({
+        geometry: new THREE.BoxGeometry(width, height, length),
+        position: [x, y, from + length * 0.5],
+        color
+      });
     }
   }
 
   for (const side of [-1, 1]) {
-    addSideStrip({
-      width: swOuter,
-      height: 0.18,
-      material: sidewalkMat,
-      x: side * (roadHalf + swOuter * 0.5),
-      y: 0.09,
-      side
-    });
-    addSideStrip({
-      width: 0.18,
-      height: 0.2,
-      material: curbMat,
-      x: side * (roadHalf - 0.08),
-      y: 0.1,
-      side,
-      castShadow: true
-    });
-    addSideStrip({
-      width: 0.02,
-      height: 0.16,
-      material: curbFaceMat,
-      x: side * (roadHalf - 0.175),
-      y: 0.1,
-      side
-    });
-    addSideStrip({
-      width: 0.2,
-      height: 0.012,
-      material: curbSeamMat,
-      x: side * (roadHalf - 0.08),
-      y: 0.196,
-      side
-    });
+    collectSideStrip(sidewalkParts, { width: swOuter, height: 0.18, x: side * (roadHalf + swOuter * 0.5), y: 0.09, side });
+    collectSideStrip(curbParts, { width: 0.18, height: 0.2, x: side * (roadHalf - 0.08), y: 0.1, side, color: curbHex });
+    collectSideStrip(curbParts, { width: 0.02, height: 0.16, x: side * (roadHalf - 0.175), y: 0.1, side, color: 0x6f665c });
+    collectSideStrip(curbParts, { width: 0.2, height: 0.012, x: side * (roadHalf - 0.08), y: 0.196, side, color: 0x3a3630 });
   }
+  const sidewalks = new THREE.Mesh(
+    mergeStaticGeometries(THREE, sidewalkParts, { includeUv: true, disposeSources: true }),
+    sidewalkMat
+  );
+  sidewalks.name = "street-sidewalks";
+  sidewalks.receiveShadow = true;
+  parent.add(sidewalks);
+
+  const curbs = new THREE.Mesh(
+    mergeStaticGeometries(THREE, curbParts, { bakeColor: true, includeUv: false, disposeSources: true }),
+    curbTrimMat
+  );
+  curbs.name = "street-curbs";
+  curbs.receiveShadow = true;
+  curbs.castShadow = true;
+  parent.add(curbs);
 
   const streetSurfaceY = x => {
     const dist = Math.abs(x);

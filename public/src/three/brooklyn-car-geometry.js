@@ -3,6 +3,8 @@
 // hoods, raked windshields, tapered rooflines, fender lips, and spoked rims instead
 // of stacked rectangular boxes. Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
+import { mergeStaticGeometries } from "./brooklyn-common.js";
+
 export const CAR_VARIANTS = Object.freeze([
   Object.freeze({
     id: "sedan",
@@ -192,27 +194,19 @@ export function createContouredRoofGeometry(THREE, variantId = "sedan", disposab
  * Rounded tire + recessed alloy rim + five spokes + chrome center hub.
  */
 export function buildSpokedWheel(THREE, {
-  radius = 0.31,
-  width = 0.22,
   tireMat,
   rimMat,
   chromeMat,
   tireGeo,
   rimGeo,
-  spokeGeo,
-  capGeo
+  chromeGeo
 }) {
   const group = new THREE.Group();
   const tire = new THREE.Mesh(tireGeo, tireMat);
   tire.castShadow = true;
   const rim = new THREE.Mesh(rimGeo, rimMat);
-  const cap = new THREE.Mesh(capGeo, chromeMat);
-  group.add(tire, rim, cap);
-  for (let i = 0; i < 5; i += 1) {
-    const spoke = new THREE.Mesh(spokeGeo, chromeMat);
-    spoke.rotation.x = (i / 5) * Math.PI * 2;
-    group.add(spoke);
-  }
+  const chrome = new THREE.Mesh(chromeGeo, chromeMat);
+  group.add(tire, rim, chrome);
   return group;
 }
 
@@ -224,6 +218,13 @@ export function createSharedWheelGeometries(THREE, radius = 0.31, width = 0.22, 
   const capGeo = new THREE.CylinderGeometry(radius * 0.26, radius * 0.26, width + 0.028, 10);
   capGeo.rotateZ(Math.PI / 2);
   const spokeGeo = new THREE.BoxGeometry(width + 0.022, radius * 1.15, 0.032);
-  if (disposables) disposables.push(tireGeo, rimGeo, capGeo, spokeGeo);
-  return { tireGeo, rimGeo, capGeo, spokeGeo };
+  const chromeParts = [{ geometry: capGeo }];
+  for (let i = 0; i < 5; i += 1) {
+    chromeParts.push({ geometry: spokeGeo, rotation: [(i / 5) * Math.PI * 2, 0, 0] });
+  }
+  const chromeGeo = mergeStaticGeometries(THREE, chromeParts, { includeUv: false });
+  capGeo.dispose();
+  spokeGeo.dispose();
+  if (disposables) disposables.push(tireGeo, rimGeo, chromeGeo);
+  return { tireGeo, rimGeo, chromeGeo };
 }

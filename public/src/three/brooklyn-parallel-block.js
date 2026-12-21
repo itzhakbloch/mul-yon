@@ -2,7 +2,7 @@
 // lit mid-block alleyway (zero street-to-street teleport portal!).
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
-import { rgbToHex } from "./brooklyn-common.js";
+import { mergeStaticGeometries, rgbToHex } from "./brooklyn-common.js";
 import { tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 
 export const PARALLEL_STREET_OFFSET_X = 26;
@@ -130,8 +130,7 @@ export function buildParallelAlleyway({
     roughness: 0.3
   });
   const crateMat = new THREE.MeshStandardMaterial({ color: 0x6f4f36, roughness: 0.88 });
-  const pipeMat = new THREE.MeshStandardMaterial({ color: 0x3b4042, metalness: 0.55, roughness: 0.5 });
-  disposables.push(floorMat, wallMat, copingMat, sconceMetalMat, sconceGlowMat, crateMat, pipeMat);
+  disposables.push(floorMat, wallMat, copingMat, sconceMetalMat, sconceGlowMat, crateMat);
 
   // Paved floor connecting both sidewalks seamlessly at y = 0.18m.
   const floor = new THREE.Mesh(new THREE.BoxGeometry(spanX + 0.6, 0.2, alleyWidth + 0.16), floorMat);
@@ -141,44 +140,58 @@ export function buildParallelAlleyway({
   group.add(floor);
 
   // Brick side walls flanking the corridor with stone coping caps.
-  for (const wallZ of [PARALLEL_ALLEY.wallZNorth - 0.12, PARALLEL_ALLEY.wallZSouth + 0.12]) {
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(spanX, 11.2, 0.24), wallMat);
-    wall.position.set(centerX, 5.6, wallZ);
-    wall.receiveShadow = true;
-    wall.castShadow = true;
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(spanX + 0.12, 0.22, 0.36), copingMat);
-    cap.position.set(centerX, 11.28, wallZ);
-    group.add(wall, cap);
-  }
+  const wallZList = [PARALLEL_ALLEY.wallZNorth - 0.12, PARALLEL_ALLEY.wallZSouth + 0.12];
+  const wallGeo = mergeStaticGeometries(THREE, wallZList.map(wallZ => ({
+    geometry: new THREE.BoxGeometry(spanX, 11.2, 0.24),
+    position: [centerX, 5.6, wallZ]
+  })), { includeUv: true, disposeSources: true });
+  const walls = new THREE.Mesh(wallGeo, wallMat);
+  walls.receiveShadow = true;
+  walls.castShadow = true;
+  const copingGeo = mergeStaticGeometries(THREE, wallZList.map(wallZ => ({
+    geometry: new THREE.BoxGeometry(spanX + 0.12, 0.22, 0.36),
+    position: [centerX, 11.28, wallZ]
+  })), { includeUv: true, disposeSources: true });
+  group.add(walls, new THREE.Mesh(copingGeo, copingMat));
 
-  // Warm wall-mounted sconce lanterns along the north brick wall + subtle fill light.
-  const sconceLights = [];
-  for (const sx of [8.6, 13.0, 17.4]) {
-    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.26, 0.12), sconceMetalMat);
-    bracket.position.set(sx, 2.55, PARALLEL_ALLEY.wallZNorth + 0.08);
-    const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), sconceGlowMat);
-    lantern.position.set(sx, 2.52, PARALLEL_ALLEY.wallZNorth + 0.18);
-    const light = new THREE.PointLight(0xffb968, 7.5, 9, 1.8);
-    light.position.set(sx, 2.52, PARALLEL_ALLEY.wallZNorth + 0.42);
-    group.add(bracket, lantern, light);
-    sconceLights.push(light);
-  }
-
-  // Slim tucked drainpipe & low crate flush against the south wall (>1.55m clear walkway!).
-  const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 9.0, 8), pipeMat);
-  pipe.position.set(11.4, 4.68, PARALLEL_ALLEY.wallZSouth - 0.06);
+  // Warm wall-mounted sconce lanterns along the north brick wall + pooled fixtures.
+  const sconceXs = [8.6, 13.0, 17.4];
+  const lightFixtures = sconceXs.map(sx => ({
+    x: sx,
+    y: 2.52,
+    z: PARALLEL_ALLEY.wallZNorth + 0.42,
+    color: 0xffb968,
+    distance: 9,
+    decay: 1.8,
+    dayEnabled: true,
+    baseIntensity: 4.5,
+    nightIntensity: 9,
+    fadeStartSq: 18 * 18,
+    fadeEndSq: 32 * 32
+  }));
+  const sconceMetalGeo = mergeStaticGeometries(THREE, [
+    ...sconceXs.map(sx => ({
+      geometry: new THREE.BoxGeometry(0.14, 0.26, 0.12),
+      position: [sx, 2.55, PARALLEL_ALLEY.wallZNorth + 0.08]
+    })),
+    { geometry: new THREE.CylinderGeometry(0.045, 0.045, 9.0, 8), position: [11.4, 4.68, PARALLEL_ALLEY.wallZSouth - 0.06] }
+  ], { includeUv: false, disposeSources: true });
+  const sconceGlowGeo = mergeStaticGeometries(THREE, sconceXs.map(sx => ({
+    geometry: new THREE.SphereGeometry(0.11, 10, 8),
+    position: [sx, 2.52, PARALLEL_ALLEY.wallZNorth + 0.18]
+  })), { includeUv: false, disposeSources: true });
   const crate = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.34), crateMat);
   crate.position.set(15.2, floorY + 0.21, PARALLEL_ALLEY.wallZSouth - 0.19);
-  group.add(pipe, crate);
+  group.add(new THREE.Mesh(sconceMetalGeo, sconceMetalMat), new THREE.Mesh(sconceGlowGeo, sconceGlowMat), crate);
+  disposables.push(wallGeo, copingGeo, sconceMetalGeo, sconceGlowGeo);
 
   parent.add(group);
   return {
     group,
-    sconceLights,
+    sconceLights: [],
+    lightFixtures,
     setAtmosphere(atmo) {
-      const intensity = 0.8 + (atmo?.nightAmount || 0) * 1.1;
-      sconceGlowMat.emissiveIntensity = intensity;
-      for (const light of sconceLights) light.intensity = 4.5 + (atmo?.nightAmount || 0) * 9;
+      sconceGlowMat.emissiveIntensity = 0.8 + (atmo?.nightAmount || 0) * 1.1;
     }
   };
 }
@@ -207,12 +220,13 @@ export function buildRearConnector({
     roughness: 0.96,
     metalness: 0.02
   });
-  const curbMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.curb, 0xad9e8f), roughness: 0.86 });
-  const sidewalkMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.sidewalk, 0x8f887c), roughness: 0.92 });
-  const dashMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.laneMarking, 0xc9b06a), roughness: 0.7 });
+  const curbHex = rgbToHex(street.curb, 0xad9e8f);
+  const sidewalkHex = rgbToHex(street.sidewalk, 0x8f887c);
+  const dashHex = rgbToHex(street.laneMarking, 0xc9b06a);
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.86 });
   const lampMat = new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.5, metalness: 0.6 });
   const glowMat = new THREE.MeshStandardMaterial({ color: 0xffe6b0, emissive: 0xffcf80, emissiveIntensity: 0.8, roughness: 0.3 });
-  disposables.push(asphaltMat, curbMat, sidewalkMat, dashMat, lampMat, glowMat);
+  disposables.push(asphaltMat, trimMat, lampMat, glowMat);
 
   // Connector roadway (its top plane matches the avenue asphalt at y = 0.02).
   const road = new THREE.Mesh(new THREE.BoxGeometry(width, 0.04, halfWidthZ * 2), asphaltMat);
@@ -221,51 +235,56 @@ export function buildRearConnector({
   road.receiveShadow = true;
   group.add(road);
 
+  const trimParts = [];
   for (const side of [-1, 1]) {
-    const apron = new THREE.Mesh(new THREE.BoxGeometry(innerWidth, 0.18, sidewalkDepth), sidewalkMat);
-    apron.position.set(centerX, 0.09, centerZ + side * (halfWidthZ + sidewalkDepth * 0.5));
-    apron.receiveShadow = true;
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(innerWidth, 0.18, 0.18), curbMat);
-    curb.position.set(centerX, 0.09, centerZ + side * (halfWidthZ + 0.09));
-    curb.receiveShadow = true;
-    group.add(apron, curb);
+    trimParts.push(
+      { geometry: new THREE.BoxGeometry(innerWidth, 0.18, sidewalkDepth), position: [centerX, 0.09, centerZ + side * (halfWidthZ + sidewalkDepth * 0.5)], color: sidewalkHex },
+      { geometry: new THREE.BoxGeometry(innerWidth, 0.18, 0.18), position: [centerX, 0.09, centerZ + side * (halfWidthZ + 0.09)], color: curbHex }
+    );
   }
-
-  // Broken center line between the two avenue intersections.
   for (let dx = 8.2; dx <= 18.2; dx += 2.5) {
-    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.012, 0.08), dashMat);
-    dash.position.set(dx, 0.045, centerZ);
-    group.add(dash);
+    trimParts.push({ geometry: new THREE.BoxGeometry(1.15, 0.012, 0.08), position: [dx, 0.045, centerZ], color: dashHex });
   }
+  const trimGeo = mergeStaticGeometries(THREE, trimParts, { bakeColor: true, includeUv: false, disposeSources: true });
+  const trimMesh = new THREE.Mesh(trimGeo, trimMat);
+  trimMesh.receiveShadow = true;
+  group.add(trimMesh);
 
-  // Warm streetlamps on both edges with two pooled point lights.
-  const lampPositions = [
-    [8.4, -1], [11.6, 1], [14.4, -1], [17.6, 1]
-  ];
-  const lights = [];
-  for (const [lx, side] of lampPositions) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 8), lampMat);
-    pole.position.set(lx, 2.1, centerZ + side * (halfWidthZ + 0.7));
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), glowMat);
-    globe.position.set(lx, 4.25, centerZ + side * (halfWidthZ + 0.7));
-    group.add(pole, globe);
-  }
-  for (const lx of [10.2, 15.8]) {
-    const light = new THREE.PointLight(0xffb968, 6, 15, 1.7);
-    light.position.set(lx, 4.1, centerZ);
-    group.add(light);
-    lights.push(light);
-  }
+  // Warm streetlamps on both edges with pooled light fixture descriptors.
+  const lampPositions = [[8.4, -1], [11.6, 1], [14.4, -1], [17.6, 1]];
+  const polesGeo = mergeStaticGeometries(THREE, lampPositions.map(([lx, side]) => ({
+    geometry: new THREE.CylinderGeometry(0.06, 0.08, 4.2, 8),
+    position: [lx, 2.1, centerZ + side * (halfWidthZ + 0.7)]
+  })), { includeUv: false, disposeSources: true });
+  const globesGeo = mergeStaticGeometries(THREE, lampPositions.map(([lx, side]) => ({
+    geometry: new THREE.SphereGeometry(0.16, 10, 8),
+    position: [lx, 4.25, centerZ + side * (halfWidthZ + 0.7)]
+  })), { includeUv: false, disposeSources: true });
+  group.add(new THREE.Mesh(polesGeo, lampMat), new THREE.Mesh(globesGeo, glowMat));
+  disposables.push(trimGeo, polesGeo, globesGeo);
+
+  const lightFixtures = [10.2, 15.8].map(lx => ({
+    x: lx,
+    y: 4.1,
+    z: centerZ,
+    color: 0xffb968,
+    distance: 15,
+    decay: 1.7,
+    dayEnabled: true,
+    baseIntensity: 1.2,
+    nightIntensity: 7,
+    fadeStartSq: 22 * 22,
+    fadeEndSq: 38 * 38
+  }));
 
   parent.add(group);
   return {
     group,
     centerX,
     lampCount: lampPositions.length,
+    lightFixtures,
     setAtmosphere(atmo) {
-      const night = atmo?.nightAmount || 0;
-      glowMat.emissiveIntensity = 0.45 + night * 1.2;
-      for (const light of lights) light.intensity = 1.2 + night * 7;
+      glowMat.emissiveIntensity = 0.45 + (atmo?.nightAmount || 0) * 1.2;
     }
   };
 }
@@ -416,11 +435,21 @@ export function buildParallelBlock({
     }
   }
 
+  const siblingLampFixtures = (props.lamps || []).map(lamp => ({
+    ...lamp,
+    position: [lamp.position[0] + offsetX, lamp.position[1], lamp.position[2]]
+  }));
+
   return {
     siblingGroup,
     alley,
     rearConnector,
     streetProps: props,
+    lightFixtures: [
+      ...(alley.lightFixtures || []),
+      ...(rearConnector.lightFixtures || []),
+      ...siblingLampFixtures
+    ],
     streetSurfaceY: streetScene.streetSurfaceY,
     boardings: extraBoardings,
     submarine: siblingPier?.submarine || null,

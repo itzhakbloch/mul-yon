@@ -7,7 +7,7 @@ import { getAlleyDressingElements } from "../alley-dressing.js";
 import { getPortalThresholdElements, getZoneBoundaryElements } from "../zone-visuals.js";
 import { createSignboardTexture } from "./brooklyn-pbr.js";
 import { tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
-import { addInstancedMesh, groundShadow, hash01, mutedRgb, rgbToHex } from "./brooklyn-common.js";
+import { addInstancedMesh, groundShadow, hash01, mergeStaticGeometries, mutedRgb, rgbToHex } from "./brooklyn-common.js";
 import { isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
 
 /**
@@ -49,75 +49,74 @@ export function buildStreetProps({
   const openAlleySide = streetIdentity.openAlleySide || "right";
   const alley = getAlleyDressingElements(data.buildings || [], { homes });
   if (alley.ok) {
+    const clutterTransforms = [];
     for (const el of alley.elements) {
       if (!Array.isArray(el.size) || !Array.isArray(el.position)) continue;
       const inOpenEast = openAlleySide === "right" && el.position[0] > 0 && el.position[2] >= -2.1 && el.position[2] <= 0.1;
       const inOpenWest = openAlleySide === "left" && el.position[0] < 0 && el.position[2] >= -2.1 && el.position[2] <= 0.1;
       if (inOpenEast || inOpenWest) continue;
       if (el.type === "landing" || el.type === "landing-rail" || el.type === "ladder") continue;
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(el.size[0], el.size[1], el.size[2]),
-        new THREE.MeshStandardMaterial({ color: rgbToHex(el.color, 0x454545), roughness: 0.86 })
-      );
-      m.position.set(el.position[0], el.position[1] + el.size[1] * 0.5, el.position[2]);
-      parent.add(m);
+      clutterTransforms.push({
+        p: [el.position[0], el.position[1] + el.size[1] * 0.5, el.position[2]],
+        s: [el.size[0], el.size[1], el.size[2]],
+        color: new THREE.Color(rgbToHex(el.color, 0x454545))
+      });
+    }
+    if (clutterTransforms.length > 0) {
+      const alleyClutterMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 });
+      const clutterMesh = addInstancedMesh(THREE, parent, unitBoxGeo, alleyClutterMat, clutterTransforms);
+      if (clutterMesh) clutterMesh.name = "alley-clutter-instanced";
+      disposables.push(alleyClutterMat);
     }
   }
 
-  function addZoneOrPortalElement(el, emissiveHex = 0x000000, emissiveIntensity = 0) {
+  const paintBuckets = new Map();
+  const signPartTransforms = [];
+  const zoneBoxBuckets = new Map();
+  const colorScratch = new THREE.Color();
+
+  function collectZoneOrPortalElement(el, emissiveHex = 0x000000, emissiveIntensity = 0) {
     if (!el) return;
+    const key = `${emissiveHex}:${emissiveIntensity}`;
     if (el.kind === "paint" && Array.isArray(el.quads)) {
-      const mat = new THREE.MeshStandardMaterial({
-        color: rgbToHex(el.color, 0xc8a44d),
-        emissive: emissiveHex,
-        emissiveIntensity,
-        roughness: 0.72,
-        side: THREE.DoubleSide
-      });
+      if (!paintBuckets.has(key)) paintBuckets.set(key, { emissiveHex, emissiveIntensity, positions: [], colors: [] });
+      const bucket = paintBuckets.get(key);
+      colorScratch.setHex(rgbToHex(el.color, 0xc8a44d));
       for (const quad of el.quads) {
         if (!Array.isArray(quad) || quad.length < 4) continue;
-        const pos = new Float32Array([
+        bucket.positions.push(
           quad[0][0], quad[0][1], quad[0][2],
           quad[1][0], quad[1][1], quad[1][2],
           quad[2][0], quad[2][1], quad[2][2],
           quad[0][0], quad[0][1], quad[0][2],
           quad[2][0], quad[2][1], quad[2][2],
           quad[3][0], quad[3][1], quad[3][2]
-        ]);
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-        geo.computeVertexNormals();
-        parent.add(new THREE.Mesh(geo, mat));
+        );
+        for (let v = 0; v < 6; v += 1) bucket.colors.push(colorScratch.r, colorScratch.g, colorScratch.b);
       }
     } else if (el.kind === "sign") {
       for (const part of [el.post, el.board, el.face]) {
         if (!part?.size || !part?.position) continue;
-        const m = new THREE.Mesh(
-          new THREE.BoxGeometry(part.size[0], part.size[1], part.size[2]),
-          new THREE.MeshStandardMaterial({ color: rgbToHex(part.color, 0x3b4448), roughness: 0.68 })
-        );
-        m.position.set(part.position[0], part.position[1] + part.size[1] * 0.5, part.position[2]);
-        parent.add(m);
+        signPartTransforms.push({
+          p: [part.position[0], part.position[1] + part.size[1] * 0.5, part.position[2]],
+          s: [part.size[0], part.size[1], part.size[2]],
+          color: new THREE.Color(rgbToHex(part.color, 0x3b4448))
+        });
       }
     } else if (Array.isArray(el.size) && Array.isArray(el.position)) {
-      const m = new THREE.Mesh(
-        new THREE.BoxGeometry(el.size[0], Math.max(0.02, el.size[1]), el.size[2]),
-        new THREE.MeshStandardMaterial({
-          color: rgbToHex(el.color, 0xc8a44d),
-          emissive: emissiveHex,
-          emissiveIntensity,
-          roughness: 0.78
-        })
-      );
-      m.position.set(el.position[0], el.position[1], el.position[2]);
-      parent.add(m);
+      if (!zoneBoxBuckets.has(key)) zoneBoxBuckets.set(key, { emissiveHex, emissiveIntensity, transforms: [] });
+      zoneBoxBuckets.get(key).transforms.push({
+        p: [el.position[0], el.position[1], el.position[2]],
+        s: [el.size[0], Math.max(0.02, el.size[1]), el.size[2]],
+        color: new THREE.Color(rgbToHex(el.color, 0xc8a44d))
+      });
     }
   }
 
   if (data.zones) {
     const zv = getZoneBoundaryElements(data.zones, { street });
     if (zv.ok) {
-      for (const el of zv.elements) addZoneOrPortalElement(el);
+      for (const el of zv.elements) collectZoneOrPortalElement(el);
     }
   }
 
@@ -128,8 +127,44 @@ export function buildStreetProps({
   if (visiblePortals.length) {
     const pv = getPortalThresholdElements(visiblePortals, { street });
     if (pv.ok) {
-      for (const el of pv.elements) addZoneOrPortalElement(el, 0x2f7d6e, 0.35);
+      for (const el of pv.elements) collectZoneOrPortalElement(el, 0x2f7d6e, 0.35);
     }
+  }
+
+  for (const bucket of paintBuckets.values()) {
+    if (bucket.positions.length === 0) continue;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(bucket.positions, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(bucket.colors, 3));
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      emissive: bucket.emissiveHex,
+      emissiveIntensity: bucket.emissiveIntensity,
+      roughness: 0.72,
+      side: THREE.DoubleSide
+    });
+    const paintMesh = new THREE.Mesh(geo, mat);
+    paintMesh.name = bucket.emissiveIntensity > 0 ? "portal-boundary-paint" : "zone-boundary-paint";
+    parent.add(paintMesh);
+    disposables.push(geo, mat);
+  }
+  if (signPartTransforms.length > 0) {
+    const signPartMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.68 });
+    const signInst = addInstancedMesh(THREE, parent, unitBoxGeo, signPartMat, signPartTransforms);
+    if (signInst) signInst.name = "zone-signs-instanced";
+    disposables.push(signPartMat);
+  }
+  for (const bucket of zoneBoxBuckets.values()) {
+    const boxMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: bucket.emissiveHex,
+      emissiveIntensity: bucket.emissiveIntensity,
+      roughness: 0.78
+    });
+    addInstancedMesh(THREE, parent, unitBoxGeo, boxMat, bucket.transforms);
+    disposables.push(boxMat);
   }
   for (const portal of visiblePortals) {
     const [px, pz] = portal.position;
@@ -197,32 +232,35 @@ export function buildStreetProps({
   const ironMat = new THREE.MeshStandardMaterial({ color: 0x24282a, metalness: 0.62, roughness: 0.48, envMapIntensity: 0.6 });
   const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x1d2523, metalness: 0.55, roughness: 0.48, envMapIntensity: 0.55 });
   const lampGlobeMat = new THREE.MeshStandardMaterial({ color: 0xffe6b0, emissive: 0xffb958, emissiveIntensity: 0.2, roughness: 0.32, metalness: 0, envMapIntensity: 0.3 });
-  disposables.push(lampGlobeMat);
+  disposables.push(ironMat, lampPoleMat, lampGlobeMat);
+  const allPropShadows = [];
 
   if (lamps.length > 0) {
-    const bases = [], collars = [], poles = [], necks = [], arms = [], hoods = [], finials = [], globes = [], shadows = [];
+    const lampTransforms = [];
+    const poles = [];
+    const globes = [];
     for (const item of lamps) {
       const [lx, , lz] = item.position;
       const inward = lx < 0 ? 1 : -1;
-      bases.push({ p: [lx, SIDEWALK_Y + 0.12, lz] });
-      collars.push({ p: [lx, SIDEWALK_Y + 0.29, lz] });
+      lampTransforms.push({ p: [lx, SIDEWALK_Y, lz], r: [0, inward > 0 ? 0 : Math.PI, 0] });
       poles.push({ p: [lx, SIDEWALK_Y + 0.34 + 2.25, lz] });
-      necks.push({ p: [lx, SIDEWALK_Y + 4.86, lz] });
-      arms.push({ p: [lx + inward * 0.55, SIDEWALK_Y + 5.02, lz] });
-      hoods.push({ p: [lx + inward * 1.05, SIDEWALK_Y + 4.94, lz] });
-      finials.push({ p: [lx + inward * 1.05, SIDEWALK_Y + 5.1, lz] });
       globes.push({ p: [lx + inward * 1.05, SIDEWALK_Y + 4.78, lz] });
-      shadows.push(groundShadow(lx, lz, 0.9, 0.9, SIDEWALK_Y + 0.004));
+      allPropShadows.push(groundShadow(lx, lz, 0.9, 0.9, SIDEWALK_Y + 0.004));
     }
-    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.16, 0.2, 0.24, 8), ironMat, bases, { castShadow: true }));
-    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.09, 0.13, 0.1, 8), ironMat, collars));
-    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.045, 0.075, 4.5, 8), lampPoleMat, poles, { castShadow: true }));
-    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.06, 0.045, 0.12, 8), ironMat, necks));
-    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.1, 0.06, 0.06), ironMat, arms));
-    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.ConeGeometry(0.26, 0.2, 10, 1, true), ironMat, hoods));
-    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.035, 8, 6), ironMat, finials));
-    trackProp("lamp", addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.15, 10, 8), lampGlobeMat, globes));
-    addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
+    const lampHardwareGeo = mergeStaticGeometries(THREE, [
+      { geometry: new THREE.CylinderGeometry(0.16, 0.2, 0.24, 8), position: [0, 0.12, 0] },
+      { geometry: new THREE.CylinderGeometry(0.09, 0.13, 0.1, 8), position: [0, 0.29, 0] },
+      { geometry: new THREE.CylinderGeometry(0.06, 0.045, 0.12, 8), position: [0, 4.86, 0] },
+      { geometry: new THREE.BoxGeometry(1.1, 0.06, 0.06), position: [0.55, 5.02, 0] },
+      { geometry: new THREE.ConeGeometry(0.26, 0.2, 10, 1, true), position: [1.05, 4.94, 0] },
+      { geometry: new THREE.SphereGeometry(0.035, 8, 6), position: [1.05, 5.1, 0] }
+    ], { includeUv: false, disposeSources: true });
+    const lampPoleGeo = new THREE.CylinderGeometry(0.045, 0.075, 4.5, 8);
+    const lampGlobeGeo = new THREE.SphereGeometry(0.15, 10, 8);
+    trackProp("lamp", addInstancedMesh(THREE, parent, lampHardwareGeo, ironMat, lampTransforms, { castShadow: true }));
+    trackProp("lamp", addInstancedMesh(THREE, parent, lampPoleGeo, lampPoleMat, poles, { castShadow: true }));
+    trackProp("lamp", addInstancedMesh(THREE, parent, lampGlobeGeo, lampGlobeMat, globes));
+    disposables.push(lampHardwareGeo, lampPoleGeo, lampGlobeGeo);
     instancedPropCount += lamps.length;
   }
 
@@ -325,160 +363,175 @@ export function buildStreetProps({
       roughness: 1,
       envMapIntensity: 0.25
     }), "wood");
-    const seatSlats = [], backSlats = [], frames = [], armrests = [], shadows = [];
+    const woodParts = [];
+    const ironParts = [];
     for (const item of benches) {
       const [bx, , bz] = item.position;
       const face = item.facing === -1 ? -1 : 1;
       const woodColor = new THREE.Color(mutedRgb(item.color, 0x744e33, { saturation: 0.7, value: 0.9 }));
       for (let s = 0; s < 4; s += 1) {
-        seatSlats.push({ p: [bx + face * 0.02 + (s - 1.5) * 0.12, SIDEWALK_Y + 0.44, bz], s: [0.11, 0.05, 1.44], color: woodColor });
+        woodParts.push({ p: [bx + face * 0.02 + (s - 1.5) * 0.12, SIDEWALK_Y + 0.44, bz], s: [0.11, 0.05, 1.44], color: woodColor });
       }
       for (let s = 0; s < 3; s += 1) {
-        backSlats.push({ p: [bx - face * 0.27, SIDEWALK_Y + 0.6 + s * 0.14, bz], s: [0.05, 0.1, 1.44], color: woodColor });
+        woodParts.push({ p: [bx - face * 0.27, SIDEWALK_Y + 0.6 + s * 0.14, bz], s: [0.05, 0.1, 1.44], color: woodColor });
       }
       for (const side of [-1, 1]) {
-        frames.push({ p: [bx + face * 0.05, SIDEWALK_Y + 0.22, bz + side * 0.66], s: [0.5, 0.44, 0.08] });
-        armrests.push({ p: [bx + face * 0.05, SIDEWALK_Y + 0.47, bz + side * 0.66], s: [0.5, 0.05, 0.07] });
+        ironParts.push({ p: [bx + face * 0.05, SIDEWALK_Y + 0.22, bz + side * 0.66], s: [0.5, 0.44, 0.08] });
+        ironParts.push({ p: [bx + face * 0.05, SIDEWALK_Y + 0.47, bz + side * 0.66], s: [0.5, 0.05, 0.07] });
       }
-      shadows.push(groundShadow(bx, bz, 1.0, 1.7, SIDEWALK_Y + 0.004));
+      allPropShadows.push(groundShadow(bx, bz, 1.0, 1.7, SIDEWALK_Y + 0.004));
     }
-    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, benchWoodMat, seatSlats, { castShadow: true, receiveShadow: true }));
-    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, benchWoodMat, backSlats, { castShadow: true }));
-    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, ironMat, frames, { castShadow: true }));
-    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, ironMat, armrests));
-    addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
+    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, benchWoodMat, woodParts, { castShadow: true, receiveShadow: true }));
+    trackProp("bench", addInstancedMesh(THREE, parent, unitBoxGeo, ironMat, ironParts, { castShadow: true }));
+    disposables.push(benchWoodMat);
     instancedPropCount += benches.length;
   }
 
   if (hydrants.length > 0) {
     const hydMat = new THREE.MeshStandardMaterial({ color: 0x8d221c, roughness: 0.52, metalness: 0.35, envMapIntensity: 0.4 });
     const hydDarkMat = new THREE.MeshStandardMaterial({ color: 0x5c1714, roughness: 0.62, metalness: 0.3 });
-    const bases = [], bolts = [], barrels = [], ribs = [], bonnets = [], nuts = [], nozzles = [], caps = [], pumpers = [], shadows = [];
+    const hydTransforms = [];
     for (const item of hydrants) {
       const [hx, , hz] = item.position;
       const inward = hx < 0 ? 1 : -1;
-      bases.push({ p: [hx, SIDEWALK_Y + 0.035, hz] });
-      bolts.push({ p: [hx, SIDEWALK_Y + 0.08, hz], r: [Math.PI / 2, 0, 0] });
-      barrels.push({ p: [hx, SIDEWALK_Y + 0.34, hz] });
-      for (let k = 0; k < 3; k += 1) ribs.push({ p: [hx, SIDEWALK_Y + 0.2 + k * 0.16, hz], r: [Math.PI / 2, 0, 0] });
-      bonnets.push({ p: [hx, SIDEWALK_Y + 0.66, hz] });
-      nuts.push({ p: [hx, SIDEWALK_Y + 0.82, hz] });
-      for (const side of [-1, 1]) {
-        nozzles.push({ p: [hx, SIDEWALK_Y + 0.42, hz + side * 0.15], r: [Math.PI / 2, 0, 0] });
-        caps.push({ p: [hx, SIDEWALK_Y + 0.42, hz + side * 0.24], r: [Math.PI / 2, 0, 0] });
-      }
-      pumpers.push({ p: [hx + inward * 0.15, SIDEWALK_Y + 0.32, hz], r: [0, 0, Math.PI / 2] });
-      shadows.push(groundShadow(hx, hz, 0.7, 0.7, SIDEWALK_Y + 0.004));
+      hydTransforms.push({ p: [hx, SIDEWALK_Y, hz], r: [0, inward > 0 ? 0 : Math.PI, 0] });
+      allPropShadows.push(groundShadow(hx, hz, 0.7, 0.7, SIDEWALK_Y + 0.004));
     }
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.19, 0.21, 0.07, 10), hydMat, bases, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.TorusGeometry(0.17, 0.014, 6, 12), hydDarkMat, bolts);
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.12, 0.145, 0.46, 10), hydMat, barrels, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.TorusGeometry(0.14, 0.012, 5, 12), hydMat, ribs);
-    addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), hydMat, bonnets);
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.055, 0.065, 0.07, 5), hydDarkMat, nuts);
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.05, 0.05, 0.14, 8), hydMat, nozzles);
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.065, 0.065, 0.035, 8), hydDarkMat, caps);
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), hydMat, pumpers);
-    addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
+    const ribGeo = new THREE.TorusGeometry(0.14, 0.012, 5, 12);
+    const nozzleGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.14, 8);
+    const capGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.035, 8);
+    const hydBodyGeo = mergeStaticGeometries(THREE, [
+      { geometry: new THREE.CylinderGeometry(0.19, 0.21, 0.07, 10), position: [0, 0.035, 0], dispose: true },
+      { geometry: new THREE.CylinderGeometry(0.12, 0.145, 0.46, 10), position: [0, 0.34, 0], dispose: true },
+      { geometry: ribGeo, position: [0, 0.2, 0], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: ribGeo, position: [0, 0.36, 0], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: ribGeo, position: [0, 0.52, 0], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), position: [0, 0.66, 0], dispose: true },
+      { geometry: nozzleGeo, position: [0, 0.42, -0.15], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: nozzleGeo, position: [0, 0.42, 0.15], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), position: [0.15, 0.32, 0], rotation: [0, 0, Math.PI / 2], dispose: true }
+    ], { includeUv: false });
+    const hydDarkGeo = mergeStaticGeometries(THREE, [
+      { geometry: new THREE.TorusGeometry(0.17, 0.014, 6, 12), position: [0, 0.08, 0], rotation: [Math.PI / 2, 0, 0], dispose: true },
+      { geometry: new THREE.CylinderGeometry(0.055, 0.065, 0.07, 5), position: [0, 0.82, 0], dispose: true },
+      { geometry: capGeo, position: [0, 0.42, -0.24], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: capGeo, position: [0, 0.42, 0.24], rotation: [Math.PI / 2, 0, 0] }
+    ], { includeUv: false });
+    ribGeo.dispose();
+    nozzleGeo.dispose();
+    capGeo.dispose();
+    addInstancedMesh(THREE, parent, hydBodyGeo, hydMat, hydTransforms, { castShadow: true });
+    addInstancedMesh(THREE, parent, hydDarkGeo, hydDarkMat, hydTransforms);
+    disposables.push(hydMat, hydDarkMat, hydBodyGeo, hydDarkGeo);
     instancedPropCount += hydrants.length;
   }
 
   if (mailboxes.length > 0) {
     const mailMat = new THREE.MeshStandardMaterial({ color: 0x27476f, roughness: 0.42, metalness: 0.55, envMapIntensity: 0.5 });
     const mailDark = new THREE.MeshStandardMaterial({ color: 0x172b42, roughness: 0.55, metalness: 0.45 });
-    const bodies = [], tops = [], legs = [], slots = [], plates = [], shadows = [];
+    const mailTransforms = [];
     for (const item of mailboxes) {
       const [mx, , mz] = item.position;
-      bodies.push({ p: [mx, SIDEWALK_Y + 0.63, mz] });
-      tops.push({ p: [mx, SIDEWALK_Y + 1.05, mz] });
-      for (const sx of [-0.15, 0.15]) {
-        for (const sz of [-0.15, 0.15]) legs.push({ p: [mx + sx, SIDEWALK_Y + 0.18, mz + sz] });
-      }
-      slots.push({ p: [mx, SIDEWALK_Y + 0.95, mz - 0.226] });
-      plates.push({ p: [mx, SIDEWALK_Y + 0.8, mz - 0.231] });
-      shadows.push(groundShadow(mx, mz, 0.75, 0.75, SIDEWALK_Y + 0.004));
+      mailTransforms.push({ p: [mx, SIDEWALK_Y, mz] });
+      allPropShadows.push(groundShadow(mx, mz, 0.75, 0.75, SIDEWALK_Y + 0.004));
     }
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.46, 0.86, 0.44), mailMat, bodies, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.23, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), mailMat, tops);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.05, 0.4, 0.05), mailDark, legs);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.26, 0.035, 0.012), mailDark, slots);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.2, 0.12, 0.014), mailDark, plates);
-    addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
+    const mailBodyGeo = mergeStaticGeometries(THREE, [
+      { geometry: new THREE.BoxGeometry(0.46, 0.86, 0.44), position: [0, 0.63, 0] },
+      { geometry: new THREE.SphereGeometry(0.23, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), position: [0, 1.05, 0] }
+    ], { includeUv: false, disposeSources: true });
+    const legGeo = new THREE.BoxGeometry(0.05, 0.4, 0.05);
+    const mailDarkGeo = mergeStaticGeometries(THREE, [
+      { geometry: legGeo, position: [-0.15, 0.18, -0.15] },
+      { geometry: legGeo, position: [-0.15, 0.18, 0.15] },
+      { geometry: legGeo, position: [0.15, 0.18, -0.15] },
+      { geometry: legGeo, position: [0.15, 0.18, 0.15] },
+      { geometry: new THREE.BoxGeometry(0.26, 0.035, 0.012), position: [0, 0.95, -0.226], dispose: true },
+      { geometry: new THREE.BoxGeometry(0.2, 0.12, 0.014), position: [0, 0.8, -0.231], dispose: true }
+    ], { includeUv: false });
+    legGeo.dispose();
+    addInstancedMesh(THREE, parent, mailBodyGeo, mailMat, mailTransforms, { castShadow: true });
+    addInstancedMesh(THREE, parent, mailDarkGeo, mailDark, mailTransforms);
+    disposables.push(mailMat, mailDark, mailBodyGeo, mailDarkGeo);
     instancedPropCount += mailboxes.length;
   }
 
   if (trashes.length > 0) {
     const trashMat = new THREE.MeshStandardMaterial({ color: 0x33413a, roughness: 0.62, metalness: 0.4, envMapIntensity: 0.45 });
     const trashDark = new THREE.MeshStandardMaterial({ color: 0x1f2a24, roughness: 0.7, metalness: 0.35 });
-    const bodies = [], ribs = [], rims = [], lids = [], finials = [], shadows = [];
+    const trashTransforms = [];
+    const bodies = [];
+    const lids = [];
     for (const item of trashes) {
       const [tx, , tz] = item.position;
+      trashTransforms.push({ p: [tx, SIDEWALK_Y, tz] });
       bodies.push({ p: [tx, SIDEWALK_Y + 0.39, tz] });
-      for (let k = 0; k < 3; k += 1) ribs.push({ p: [tx, SIDEWALK_Y + 0.17 + k * 0.2, tz], r: [Math.PI / 2, 0, 0] });
-      rims.push({ p: [tx, SIDEWALK_Y + 0.78, tz], r: [Math.PI / 2, 0, 0] });
       lids.push({ p: [tx, SIDEWALK_Y + 0.78, tz], s: [1, 0.5, 1] });
-      finials.push({ p: [tx, SIDEWALK_Y + 0.9, tz] });
-      shadows.push(groundShadow(tx, tz, 0.8, 0.8, SIDEWALK_Y + 0.004));
+      allPropShadows.push(groundShadow(tx, tz, 0.8, 0.8, SIDEWALK_Y + 0.004));
     }
-    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.29, 0.25, 0.78, 12), trashMat, bodies, { castShadow: true }));
-    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.TorusGeometry(0.285, 0.012, 5, 12), trashDark, ribs));
-    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.TorusGeometry(0.3, 0.02, 6, 14), trashDark, rims));
-    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.SphereGeometry(0.3, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5), trashMat, lids));
-    trackProp("trash", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.03, 0.03, 0.08, 8), trashDark, finials));
-    addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
+    const trashBodyGeo = new THREE.CylinderGeometry(0.29, 0.25, 0.78, 12);
+    const trashLidGeo = new THREE.SphereGeometry(0.3, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
+    const ribGeo = new THREE.TorusGeometry(0.285, 0.012, 5, 12);
+    const trashDarkGeo = mergeStaticGeometries(THREE, [
+      { geometry: ribGeo, position: [0, 0.17, 0], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: ribGeo, position: [0, 0.37, 0], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: ribGeo, position: [0, 0.57, 0], rotation: [Math.PI / 2, 0, 0] },
+      { geometry: new THREE.TorusGeometry(0.3, 0.02, 6, 14), position: [0, 0.78, 0], rotation: [Math.PI / 2, 0, 0], dispose: true },
+      { geometry: new THREE.CylinderGeometry(0.03, 0.03, 0.08, 8), position: [0, 0.9, 0], dispose: true }
+    ], { includeUv: false });
+    ribGeo.dispose();
+    trackProp("trash", addInstancedMesh(THREE, parent, trashBodyGeo, trashMat, bodies, { castShadow: true }));
+    trackProp("trash", addInstancedMesh(THREE, parent, trashLidGeo, trashMat, lids));
+    trackProp("trash", addInstancedMesh(THREE, parent, trashDarkGeo, trashDark, trashTransforms));
+    disposables.push(trashMat, trashDark, trashBodyGeo, trashLidGeo, trashDarkGeo);
     instancedPropCount += trashes.length;
   }
 
   // Newsstand booth: glazed street-facing window, magazine rack, stacked papers.
-  for (const ns of newsstands) {
-    const nsGroup = new THREE.Group();
-    nsGroup.position.set(ns.position[0], streetSurfaceY(ns.position[0]), ns.position[2]);
-    const inward = ns.position[0] < 0 ? 1 : -1;
-    const nsMat = new THREE.MeshStandardMaterial({ color: 0x2f5348, roughness: 0.68, metalness: 0.08 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(1.28, 2.1, 1.28), nsMat);
-    body.position.y = 1.05;
-    body.castShadow = true;
-    body.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.16, 1.56), ironMat);
-    roof.position.y = 2.18;
-    roof.castShadow = true;
-    const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.05, 1.62), ironMat);
-    roofCap.position.y = 2.28;
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 1.1), ironMat);
-    counter.position.set(inward * 0.72, 1.02, 0);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.82), windowMaterials[0]);
-    glass.position.set(inward * 0.646, 1.5, 0);
-    glass.rotation.y = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
-    const rackMat = new THREE.MeshStandardMaterial({ color: 0x1d2b26, roughness: 0.8 });
-    const racks = [];
-    for (let r = 0; r < 3; r += 1) {
-      const rack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.92), rackMat);
-      rack.position.set(inward * 0.69, 1.2 - r * 0.16, 0);
-      racks.push(rack);
+  if (newsstands.length > 0) {
+    const nsBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.72, metalness: 0.12 });
+    disposables.push(nsBodyMat);
+    for (const ns of newsstands) {
+      const nsGroup = new THREE.Group();
+      nsGroup.name = "newsstand";
+      const ny = streetSurfaceY(ns.position[0]);
+      nsGroup.position.set(ns.position[0], ny, ns.position[2]);
+      const inward = ns.position[0] < 0 ? 1 : -1;
+      const bodyGeo = mergeStaticGeometries(THREE, [
+        { geometry: new THREE.BoxGeometry(1.28, 2.1, 1.28), position: [0, 1.05, 0], color: 0x2f5348 },
+        { geometry: new THREE.BoxGeometry(1.56, 0.16, 1.56), position: [0, 2.18, 0], color: 0x24282a },
+        { geometry: new THREE.BoxGeometry(1.62, 0.05, 1.62), position: [0, 2.28, 0], color: 0x24282a },
+        { geometry: new THREE.BoxGeometry(0.22, 0.1, 1.1), position: [inward * 0.72, 1.02, 0], color: 0x24282a },
+        { geometry: new THREE.BoxGeometry(0.08, 0.03, 0.92), position: [inward * 0.69, 1.2, 0], color: 0x1d2b26 },
+        { geometry: new THREE.BoxGeometry(0.08, 0.03, 0.92), position: [inward * 0.69, 1.04, 0], color: 0x1d2b26 },
+        { geometry: new THREE.BoxGeometry(0.08, 0.03, 0.92), position: [inward * 0.69, 0.88, 0], color: 0x1d2b26 },
+        { geometry: new THREE.BoxGeometry(0.46, 0.16, 0.34), position: [inward * 0.72, 1.1, 0.43], color: 0xe6dcc2 }
+      ], { bakeColor: true, includeUv: false, disposeSources: true });
+      const body = new THREE.Mesh(bodyGeo, nsBodyMat);
+      body.castShadow = true;
+      body.receiveShadow = true;
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.82), windowMaterials[0]);
+      glass.position.set(inward * 0.646, 1.5, 0);
+      glass.rotation.y = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
+      const signTex = createSignboardTexture(THREE, disposables, {
+        text: "NEWS",
+        bgRgb: [36, 58, 50],
+        trimRgb: [214, 196, 158],
+        width: 256,
+        height: 64
+      });
+      const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5 });
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 1.0), signMat);
+      sign.position.set(inward * 0.68, 2.0, 0);
+      nsGroup.add(body, glass, sign);
+      parent.add(nsGroup);
+      disposables.push(bodyGeo, signMat);
+      allPropShadows.push(groundShadow(ns.position[0], ns.position[2], 1.7, 1.7, ny + 0.004));
     }
-    const paperStack = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.16, 0.34),
-      new THREE.MeshStandardMaterial({ color: 0xe6dcc2, roughness: 0.9 })
-    );
-    paperStack.position.set(inward * 0.72, 1.1, 0.43);
-    const signTex = createSignboardTexture(THREE, disposables, {
-      text: "NEWS",
-      bgRgb: [36, 58, 50],
-      trimRgb: [214, 196, 158],
-      width: 256,
-      height: 64
-    });
-    const sign = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 0.24, 1.0),
-      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5 })
-    );
-    sign.position.set(inward * 0.68, 2.0, 0);
-    const shadow = new THREE.Mesh(contactShadowGeometry, contactShadowMaterial);
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = 0.004;
-    shadow.scale.set(1.7, 1.7, 1);
-    nsGroup.add(body, roof, roofCap, counter, glass, ...racks, paperStack, sign, shadow);
-    parent.add(nsGroup);
+  }
+
+  if (allPropShadows.length > 0 && contactShadowGeometry && contactShadowMaterial) {
+    const shadowInst = addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, allPropShadows);
+    if (shadowInst) shadowInst.name = "street-prop-shadows";
   }
 
   return {
@@ -501,6 +554,7 @@ export function buildStreetProps({
 
 export function createVinylCrateMesh(THREE, woodTex) {
   const group = new THREE.Group();
+  group.name = "vinyl-crate";
   const woodMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xa67449,
     map: woodTex.map,
@@ -510,35 +564,32 @@ export function createVinylCrateMesh(THREE, woodTex) {
     roughness: 0.85
   }), "wood");
 
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.5), woodMat);
-  base.position.set(0, 0.02, 0);
-  base.castShadow = true;
-  group.add(base);
-
   const sideGeo = new THREE.BoxGeometry(0.03, 0.3, 0.5);
-  for (const sx of [-0.295, 0.295]) {
-    const s = new THREE.Mesh(sideGeo, woodMat);
-    s.position.set(sx, 0.17, 0);
-    s.castShadow = true;
-    group.add(s);
-  }
   const endGeo = new THREE.BoxGeometry(0.62, 0.24, 0.03);
-  for (const sz of [-0.235, 0.235]) {
-    const e = new THREE.Mesh(endGeo, woodMat);
-    e.position.set(0, 0.14, sz);
-    e.castShadow = true;
-    group.add(e);
-  }
+  const crateGeo = mergeStaticGeometries(THREE, [
+    { geometry: new THREE.BoxGeometry(0.62, 0.04, 0.5), position: [0, 0.02, 0], dispose: true },
+    { geometry: sideGeo, position: [-0.295, 0.17, 0] },
+    { geometry: sideGeo, position: [0.295, 0.17, 0] },
+    { geometry: endGeo, position: [0, 0.14, -0.235] },
+    { geometry: endGeo, position: [0, 0.14, 0.235] }
+  ], { includeUv: true });
+  sideGeo.dispose();
+  endGeo.dispose();
+  const crateMesh = new THREE.Mesh(crateGeo, woodMat);
+  crateMesh.castShadow = true;
+  group.add(crateMesh);
 
   const sleeveColors = [0xc94e3f, 0x3b6e8c, 0xd8a845, 0x4f7d58, 0x7b5280, 0xd9d2bf];
   const sleeveGeo = new THREE.BoxGeometry(0.46, 0.34, 0.018);
-  sleeveColors.forEach((col, i) => {
-    const sm = new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 });
-    const sleeve = new THREE.Mesh(sleeveGeo, sm);
-    sleeve.position.set(0, 0.21, -0.15 + i * 0.058);
-    sleeve.rotation.x = (i % 2 === 0 ? -0.12 : 0.08);
-    group.add(sleeve);
-  });
+  const sleevesGeo = mergeStaticGeometries(THREE, sleeveColors.map((color, i) => ({
+    geometry: sleeveGeo,
+    position: [0, 0.21, -0.15 + i * 0.058],
+    rotation: [i % 2 === 0 ? -0.12 : 0.08, 0, 0],
+    color
+  })), { bakeColor: true, includeUv: false });
+  sleeveGeo.dispose();
+  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.55 });
+  group.add(new THREE.Mesh(sleevesGeo, sleeveMat));
 
   return group;
 }

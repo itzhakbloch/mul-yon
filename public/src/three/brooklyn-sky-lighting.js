@@ -143,23 +143,62 @@ export function createSkyLighting({
   starField.visible = false;
   scene.add(starField);
 
-  // Pooled warm street-lamp point lights. Only the nearest lamps to the player
-  // are lit, and the selection buffer is reused so no array is allocated per frame.
+  // Unified pooled exterior point lights (street lamps, alley sconces, and rear
+  // connector fixtures). At most LAMP_LIGHT_COUNT = 4 lights exist in the scene,
+  // and all selection buffers are preallocated (zero per-frame allocations).
   const lampPointLights = [];
   let lampList = [];
   const nearestLamps = new Array(LAMP_LIGHT_COUNT).fill(null);
   const nearestDistSq = new Array(LAMP_LIGHT_COUNT).fill(Infinity);
-  const lampCache = { x: Infinity, z: Infinity, mode: "", nightOn: false, glow: -1, lampCount: -1 };
+  const lampCache = { x: Infinity, z: Infinity, mode: "", nightAmount: -1, glow: -1, lampCount: -1 };
 
-  function selectNearestLamps(px, pz) {
+  function normalizeFixture(item) {
+    if (!item) return null;
+    if (Number.isFinite(item.x) && Number.isFinite(item.z)) {
+      return {
+        x: item.x,
+        y: Number.isFinite(item.y) ? item.y : 4.2,
+        z: item.z,
+        color: Number.isFinite(item.color) ? item.color : 0xffb85f,
+        distance: Number.isFinite(item.distance) ? item.distance : 20,
+        decay: Number.isFinite(item.decay) ? item.decay : 1.6,
+        dayEnabled: Boolean(item.dayEnabled),
+        baseIntensity: Number.isFinite(item.baseIntensity) ? item.baseIntensity : 0,
+        nightIntensity: Number.isFinite(item.nightIntensity) ? item.nightIntensity : 0,
+        glowScale: Number.isFinite(item.glowScale) ? item.glowScale : 0,
+        fadeStartSq: Number.isFinite(item.fadeStartSq) ? item.fadeStartSq : 20 * 20,
+        fadeEndSq: Number.isFinite(item.fadeEndSq) ? item.fadeEndSq : 38 * 38
+      };
+    }
+    if (!Array.isArray(item.position)) return null;
+    const lx = item.position[0];
+    const inward = lx < 0 ? 1 : -1;
+    return {
+      x: lx + inward * 1.05,
+      y: 4.85,
+      z: item.position[2],
+      color: 0xffb85f,
+      distance: 20,
+      decay: 1.6,
+      dayEnabled: false,
+      baseIntensity: 0,
+      nightIntensity: 0,
+      glowScale: 8,
+      fadeStartSq: 20 * 20,
+      fadeEndSq: 38 * 38
+    };
+  }
+
+  function selectNearestLamps(px, pz, nightOn) {
     for (let i = 0; i < LAMP_LIGHT_COUNT; i += 1) {
       nearestLamps[i] = null;
       nearestDistSq[i] = Infinity;
     }
     for (let l = 0; l < lampList.length; l += 1) {
-      const lamp = lampList[l];
-      const dx = lamp.position[0] - px;
-      const dz = lamp.position[2] - pz;
+      const fixture = lampList[l];
+      if (!fixture.dayEnabled && !nightOn) continue;
+      const dx = fixture.x - px;
+      const dz = fixture.z - pz;
       const d2 = dx * dx + dz * dz;
       if (d2 >= nearestDistSq[LAMP_LIGHT_COUNT - 1]) continue;
       let slot = LAMP_LIGHT_COUNT - 1;
@@ -169,12 +208,19 @@ export function createSkyLighting({
         slot -= 1;
       }
       nearestDistSq[slot] = d2;
-      nearestLamps[slot] = lamp;
+      nearestLamps[slot] = fixture;
     }
   }
 
   function setLampPositions(list) {
-    lampList = Array.isArray(list) ? list : [];
+    const normalized = [];
+    if (Array.isArray(list)) {
+      for (let i = 0; i < list.length; i += 1) {
+        const fixture = normalizeFixture(list[i]);
+        if (fixture) normalized.push(fixture);
+      }
+    }
+    lampList = normalized;
     const count = Math.min(LAMP_LIGHT_COUNT, lampList.length);
     for (const light of lampPointLights) scene.remove(light);
     lampPointLights.length = 0;
@@ -187,7 +233,8 @@ export function createSkyLighting({
   }
 
   function updateLampLights(playerPosition, mode, nightAmount) {
-    const nightOn = mode === "exterior" && nightAmount >= 0.18;
+    const isExterior = mode === "exterior";
+    const nightOn = isExterior && nightAmount >= 0.18;
     const px = playerPosition?.[0] ?? 0;
     const pz = playerPosition?.[2] ?? 0;
     const glow = currentAtmosphere?.lampGlow ?? 0;
@@ -195,7 +242,7 @@ export function createSkyLighting({
     if (
       movedSq <= LAMP_MOVE_EPSILON_SQ &&
       mode === lampCache.mode &&
-      nightOn === lampCache.nightOn &&
+      Math.abs(nightAmount - lampCache.nightAmount) <= ATMOSPHERE_NIGHT_EPSILON &&
       Math.abs(glow - lampCache.glow) <= LAMP_GLOW_EPSILON &&
       lampList.length === lampCache.lampCount
     ) {
@@ -204,20 +251,35 @@ export function createSkyLighting({
     lampCache.x = px;
     lampCache.z = pz;
     lampCache.mode = mode;
-    lampCache.nightOn = nightOn;
+    lampCache.nightAmount = nightAmount;
     lampCache.glow = glow;
     lampCache.lampCount = lampList.length;
-    selectNearestLamps(px, pz);
+    if (!isExterior) {
+      for (let i = 0; i < lampPointLights.length; i += 1) lampPointLights[i].intensity = 0;
+      return;
+    }
+    selectNearestLamps(px, pz, nightOn);
     for (let i = 0; i < lampPointLights.length; i += 1) {
       const light = lampPointLights[i];
-      const lamp = nearestLamps[i];
-      if (!lamp || !nightOn) {
+      const fixture = nearestLamps[i];
+      if (!fixture) {
         light.intensity = 0;
         continue;
       }
-      const inward = lamp.position[0] < 0 ? 1 : -1;
-      light.position.set(lamp.position[0] + inward * 1.05, 4.85, lamp.position[2]);
-      light.intensity = glow * 8;
+      const d2 = nearestDistSq[i];
+      let fade = 1;
+      if (d2 > fixture.fadeStartSq) {
+        const span = Math.max(1, fixture.fadeEndSq - fixture.fadeStartSq);
+        fade = Math.max(0, 1 - (d2 - fixture.fadeStartSq) / span);
+      }
+      const base = fixture.glowScale > 0
+        ? (nightOn ? glow * fixture.glowScale : 0)
+        : (fixture.baseIntensity + nightAmount * fixture.nightIntensity);
+      light.position.set(fixture.x, fixture.y, fixture.z);
+      light.color.setHex(fixture.color);
+      light.distance = fixture.distance;
+      light.decay = fixture.decay;
+      light.intensity = base * fade;
     }
   }
 
