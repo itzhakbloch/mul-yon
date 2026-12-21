@@ -2,6 +2,8 @@
 // lit mid-block alleyway (zero street-to-street teleport portal!).
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
+import { rgbToHex } from "./brooklyn-common.js";
+
 export const PARALLEL_STREET_OFFSET_X = 26;
 export const PARALLEL_ALLEY = Object.freeze({
   minX: 6.2,
@@ -12,6 +14,38 @@ export const PARALLEL_ALLEY = Object.freeze({
   wallZNorth: -2.0,
   wallZSouth: 0.0
 });
+
+// Wide rear cross street behind the end buildings. Together with the mid-block
+// alley it turns the two avenues into a real navigable neighborhood loop.
+export const REAR_CONNECTOR = Object.freeze({
+  // Fits the 6m strip between the movement bound (-44) and the last building
+  // wall (-38): roadway plus a sidewalk apron on each side, zero facade clip.
+  centerZ: -41.05,
+  halfWidthZ: 2.15,
+  sidewalkDepth: 0.8,
+  roadMinX: 5.5,
+  roadMaxX: PARALLEL_STREET_OFFSET_X - 5.5,
+  surfaceY: 0.02,
+  sidewalkY: 0.18
+});
+
+/** True when (x, z) lies on the rear connector roadway. */
+export function isInRearConnector(x, z, radius = 0) {
+  const pad = Math.max(0, Number.isFinite(radius) ? radius : 0);
+  const span = REAR_CONNECTOR;
+  const inset = Math.min(pad, 0.3);
+  return (
+    x >= span.roadMinX - pad &&
+    x <= span.roadMaxX + pad &&
+    z >= span.centerZ - span.halfWidthZ + inset &&
+    z <= span.centerZ + span.halfWidthZ - inset
+  );
+}
+
+/** Curb-cut descriptor for one avenue's inner sidewalk. */
+export function rearConnectorCut(side) {
+  return { side, centerZ: REAR_CONNECTOR.centerZ, halfWidth: REAR_CONNECTOR.halfWidthZ };
+}
 
 const STREET_TO_STREET_RE = /(?:atlantic-ave|greenpoint)\.json$/i;
 const STREET_TO_STREET_IDS = new Set(["atlantic-to-greenpoint", "greenpoint-to-atlantic"]);
@@ -141,6 +175,93 @@ export function buildParallelAlleyway({
 }
 
 /**
+ * Wide, warmly lit rear cross street joining the far ends of Atlantic Ave and
+ * Greenpoint Ave behind the end buildings. The two avenue sidewalks are
+ * curb-cut by buildStreet(), so players and cars roll straight through.
+ */
+export function buildRearConnector({
+  THREE,
+  parent,
+  disposables,
+  street = {},
+  offsetX = PARALLEL_STREET_OFFSET_X
+}) {
+  const group = new THREE.Group();
+  group.name = "rear-connector-street";
+  const { centerZ, halfWidthZ, sidewalkDepth, roadMinX, roadMaxX } = REAR_CONNECTOR;
+  const width = roadMaxX - roadMinX;
+  const centerX = (roadMinX + roadMaxX) * 0.5;
+  const innerWidth = width - 2.7; // between the two curb-cut sidewalks
+
+  const asphaltMat = new THREE.MeshStandardMaterial({
+    color: rgbToHex(street.asphalt, 0x25282a),
+    roughness: 0.96,
+    metalness: 0.02
+  });
+  const curbMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.curb, 0xad9e8f), roughness: 0.86 });
+  const sidewalkMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.sidewalk, 0x8f887c), roughness: 0.92 });
+  const dashMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.laneMarking, 0xc9b06a), roughness: 0.7 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x22262a, roughness: 0.5, metalness: 0.6 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0xffe6b0, emissive: 0xffcf80, emissiveIntensity: 0.8, roughness: 0.3 });
+  disposables.push(asphaltMat, curbMat, sidewalkMat, dashMat, lampMat, glowMat);
+
+  // Connector roadway (its top plane matches the avenue asphalt at y = 0.02).
+  const road = new THREE.Mesh(new THREE.BoxGeometry(width, 0.04, halfWidthZ * 2), asphaltMat);
+  road.name = "rear-connector-road";
+  road.position.set(centerX, 0, centerZ);
+  road.receiveShadow = true;
+  group.add(road);
+
+  for (const side of [-1, 1]) {
+    const apron = new THREE.Mesh(new THREE.BoxGeometry(innerWidth, 0.18, sidewalkDepth), sidewalkMat);
+    apron.position.set(centerX, 0.09, centerZ + side * (halfWidthZ + sidewalkDepth * 0.5));
+    apron.receiveShadow = true;
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(innerWidth, 0.18, 0.18), curbMat);
+    curb.position.set(centerX, 0.09, centerZ + side * (halfWidthZ + 0.09));
+    curb.receiveShadow = true;
+    group.add(apron, curb);
+  }
+
+  // Broken center line between the two avenue intersections.
+  for (let dx = 8.2; dx <= 18.2; dx += 2.5) {
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.012, 0.08), dashMat);
+    dash.position.set(dx, 0.045, centerZ);
+    group.add(dash);
+  }
+
+  // Warm streetlamps on both edges with two pooled point lights.
+  const lampPositions = [
+    [8.4, -1], [11.6, 1], [14.4, -1], [17.6, 1]
+  ];
+  const lights = [];
+  for (const [lx, side] of lampPositions) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.2, 8), lampMat);
+    pole.position.set(lx, 2.1, centerZ + side * (halfWidthZ + 0.7));
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), glowMat);
+    globe.position.set(lx, 4.25, centerZ + side * (halfWidthZ + 0.7));
+    group.add(pole, globe);
+  }
+  for (const lx of [10.2, 15.8]) {
+    const light = new THREE.PointLight(0xffb968, 6, 15, 1.7);
+    light.position.set(lx, 4.1, centerZ);
+    group.add(light);
+    lights.push(light);
+  }
+
+  parent.add(group);
+  return {
+    group,
+    centerX,
+    lampCount: lampPositions.length,
+    setAtmosphere(atmo) {
+      const night = atmo?.nightAmount || 0;
+      glowMat.emissiveIntensity = 0.45 + night * 1.2;
+      for (const light of lights) light.intensity = 1.2 + night * 7;
+    }
+  };
+}
+
+/**
  * Mount the sibling parallel Brooklyn street alongside the primary avenue at
  * x = +PARALLEL_STREET_OFFSET_X, linked through the walkable alley corridor.
  */
@@ -173,6 +294,13 @@ export function buildParallelBlock({
     disposables,
     brickTex: textures.brickTex,
     sidewalkTex: textures.sidewalkTex,
+    offsetX
+  });
+  const rearConnector = buildRearConnector({
+    THREE,
+    parent,
+    disposables,
+    street: siblingData.street,
     offsetX
   });
 
@@ -208,7 +336,8 @@ export function buildParallelBlock({
     crosswalkTex: textures.crosswalkTex,
     edgeShadowTex: textures.edgeShadowTex,
     manholeTex: textures.manholeTex,
-    grateTex: textures.grateTex
+    grateTex: textures.grateTex,
+    crossStreetCut: rearConnectorCut(-1)
   });
   const props = buildStreetProps({
     THREE,
@@ -275,6 +404,7 @@ export function buildParallelBlock({
   return {
     siblingGroup,
     alley,
+    rearConnector,
     boardings: extraBoardings,
     submarine: siblingPier?.submarine || null,
     bauhausBuildingId: arch.bauhausBuildingId,
@@ -298,6 +428,7 @@ export function buildParallelBlock({
       parkedVehicles.setAtmosphere(atmo);
       actors.setAtmosphere(atmo);
       alley.setAtmosphere(atmo);
+      rearConnector.setAtmosphere(atmo);
     }
   };
 }

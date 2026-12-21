@@ -17,7 +17,8 @@ export function buildStreet({
   crosswalkTex,
   edgeShadowTex,
   manholeTex,
-  grateTex
+  grateTex,
+  crossStreetCut = null
 }) {
   // Ground base
   const floorSize = (data.floor?.size ?? 80) * 2.4;
@@ -120,25 +121,65 @@ export function buildStreet({
   const curbMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.curb, 0xad9e8f), roughness: 0.86, envMapIntensity: 0.25 });
   const curbFaceMat = new THREE.MeshStandardMaterial({ color: 0x6f665c, roughness: 0.94 });
   const curbSeamMat = new THREE.MeshStandardMaterial({ color: 0x3a3630, roughness: 0.96 });
+
+  // A cross street cuts one sidewalk/curb run into two segments so a real
+  // driveway can pass through it (the avenue keeps its continuous asphalt).
+  function addSideStrip({ width, height, material, x, y, side, castShadow = false }) {
+    const spanStart = street.centerZ - street.length * 0.5;
+    const spanEnd = street.centerZ + street.length * 0.5;
+    const pieces = [];
+    if (crossStreetCut && crossStreetCut.side === side && Number.isFinite(crossStreetCut.centerZ)) {
+      const half = Math.max(0.2, crossStreetCut.halfWidth ?? 2.6);
+      pieces.push([spanStart, crossStreetCut.centerZ - half]);
+      pieces.push([crossStreetCut.centerZ + half, spanEnd]);
+    } else {
+      pieces.push([spanStart, spanEnd]);
+    }
+    for (const [from, to] of pieces) {
+      const length = to - from;
+      if (length <= 0.05) continue;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, length), material);
+      mesh.position.set(x, y, from + length * 0.5);
+      mesh.receiveShadow = true;
+      mesh.castShadow = castShadow;
+      parent.add(mesh);
+    }
+  }
+
   for (const side of [-1, 1]) {
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(swOuter, 0.18, street.length), sidewalkMat);
-    sw.position.set(side * (roadHalf + swOuter * 0.5), 0.09, street.centerZ);
-    sw.receiveShadow = true;
-    parent.add(sw);
-
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, street.length), curbMat);
-    curb.position.set(side * (roadHalf - 0.08), 0.1, street.centerZ);
-    curb.receiveShadow = true;
-    curb.castShadow = true;
-    parent.add(curb);
-
-    // Dark curb face toward the asphalt + a recessed top seam.
-    const face = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, street.length), curbFaceMat);
-    face.position.set(side * (roadHalf - 0.175), 0.1, street.centerZ);
-    parent.add(face);
-    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.012, street.length), curbSeamMat);
-    seam.position.set(side * (roadHalf - 0.08), 0.196, street.centerZ);
-    parent.add(seam);
+    addSideStrip({
+      width: swOuter,
+      height: 0.18,
+      material: sidewalkMat,
+      x: side * (roadHalf + swOuter * 0.5),
+      y: 0.09,
+      side
+    });
+    addSideStrip({
+      width: 0.18,
+      height: 0.2,
+      material: curbMat,
+      x: side * (roadHalf - 0.08),
+      y: 0.1,
+      side,
+      castShadow: true
+    });
+    addSideStrip({
+      width: 0.02,
+      height: 0.16,
+      material: curbFaceMat,
+      x: side * (roadHalf - 0.175),
+      y: 0.1,
+      side
+    });
+    addSideStrip({
+      width: 0.2,
+      height: 0.012,
+      material: curbSeamMat,
+      x: side * (roadHalf - 0.08),
+      y: 0.196,
+      side
+    });
   }
 
   const streetSurfaceY = x => {
