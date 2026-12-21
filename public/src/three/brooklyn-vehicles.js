@@ -13,15 +13,20 @@ import {
 } from "./brooklyn-car-geometry.js";
 
 export const AMBIENT_TRAFFIC = Object.freeze({
-  intervalSeconds: 120,
-  firstPassSeconds: 5.5,
+  intervalSeconds: 52,
+  firstPassSeconds: 0.8,
+  // First car spawns this far ahead of the player and drives toward them, so a
+  // moving car crosses the view within ~3-5 seconds of entering the street.
+  firstPassLeadZ: 26,
   cruiseSpeed: 7,
   slowSpeed: 2.4,
   stopSpeed: 0,
   laneOffset: 2.0,
-  slowAheadZ: 14,
-  slowLaneX: 3.2,
-  stopAheadZ: 4.5
+  slowAheadZ: 10,
+  // Narrow yield cone: only a body actually in (or beside) the lane stops traffic,
+  // so walking down the middle of the street can never freeze the first car.
+  slowLaneX: 1.3,
+  stopAheadZ: 3.6
 });
 
 const AMBIENT_VARIANTS = CAR_VARIANTS;
@@ -49,7 +54,12 @@ export function createAmbientTrafficState() {
  * (zero per-frame allocation). One car passes roughly every 120 seconds,
  * alternating direction and rotating car variants; reduced motion holds it.
  */
-export function stepAmbientTraffic(state, dt, { reducedMotion = false, playerPosition = null, bounds = null } = {}) {
+export function stepAmbientTraffic(state, dt, {
+  reducedMotion = false,
+  playerPosition = null,
+  crossingGuard = null,
+  bounds = null
+} = {}) {
   if (!state || typeof state !== "object" || !Number.isFinite(state.elapsed)) return createAmbientTrafficState();
   const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
   if (reducedMotion) {
@@ -63,9 +73,16 @@ export function stepAmbientTraffic(state, dt, { reducedMotion = false, playerPos
   if (!state.active && state.elapsed >= state.nextPassAt) {
     state.active = true;
     state.passCount += 1;
-    state.direction = state.passCount % 2 === 1 ? -1 : 1;
+    // Odd passes drive +Z toward a player facing down the avenue (spawn yaw 0),
+    // even passes alternate back in the opposite lane.
+    state.direction = state.passCount % 2 === 1 ? 1 : -1;
     state.variantIndex = (state.variantIndex + 1) % AMBIENT_VARIANTS.length;
-    state.z = state.direction < 0 ? maxZ + 8 : minZ - 8;
+    if (state.passCount === 1) {
+      const anchorZ = Array.isArray(playerPosition) ? playerPosition[2] : maxZ - 4;
+      state.z = Math.max(minZ - 8, Math.min(maxZ + 8, anchorZ - AMBIENT_TRAFFIC.firstPassLeadZ));
+    } else {
+      state.z = state.direction < 0 ? maxZ + 8 : minZ - 8;
+    }
     state.speed = AMBIENT_TRAFFIC.cruiseSpeed;
   }
   if (!state.active) return state;
@@ -74,8 +91,16 @@ export function stepAmbientTraffic(state, dt, { reducedMotion = false, playerPos
   if (Array.isArray(playerPosition)) {
     const laneX = getAmbientLaneX(state.direction);
     const ahead = (playerPosition[2] - state.z) * state.direction;
-    if (Math.abs(playerPosition[0] - laneX) <= AMBIENT_TRAFFIC.slowLaneX && ahead > 0 && ahead < AMBIENT_TRAFFIC.slowAheadZ) {
+    if (Math.abs(playerPosition[0] - laneX) <= AMBIENT_TRAFFIC.slowLaneX && ahead > 0.5 && ahead < AMBIENT_TRAFFIC.slowAheadZ) {
       targetSpeed = ahead < AMBIENT_TRAFFIC.stopAheadZ ? AMBIENT_TRAFFIC.stopSpeed : AMBIENT_TRAFFIC.slowSpeed;
+    }
+  }
+  // Yield to the elder (or anyone) in the crosswalk / lane ahead.
+  if (Array.isArray(crossingGuard)) {
+    const laneX = getAmbientLaneX(state.direction);
+    const ahead = (crossingGuard[2] - state.z) * state.direction;
+    if (Math.abs(crossingGuard[0] - laneX) <= 3.4 && ahead > 2 && ahead < AMBIENT_TRAFFIC.slowAheadZ + 6) {
+      targetSpeed = Math.min(targetSpeed, ahead < 8 ? AMBIENT_TRAFFIC.stopSpeed : AMBIENT_TRAFFIC.slowSpeed);
     }
   }
   const blend = Math.min(1, delta * 2.5);
