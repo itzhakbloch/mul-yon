@@ -177,7 +177,7 @@ Simultaneous agents MUST stay inside their assigned lane paths. Only the Integra
 - **Zero external runtime URLs/CDNs, zero root-absolute paths:** Everything resolves relatively for GitHub Pages subpaths.
 - **Zero `innerHTML`:** Build DOM with `createElement`, `textContent`, and attributes.
 - **Zero `transmission > 0`:** Do not use `MeshPhysicalMaterial` transmission (expensive refraction); fake glass with opacity/emissive/additive layers.
-- **Asset ledger:** Every file under `public/assets/` must be listed in `public/assets/PROVENANCE.json` with `kind`, relative `path`, `source`, `author`, `license`, credential-free `url`, `verifiedDate`, and a lowercase-hex `sha256` that matches the file. No unlisted binaries, no forbidden licenses.
+- **Asset ledger:** Every file under `public/assets/` must be listed in `public/assets/PROVENANCE.json` with `kind`, relative `path`, `source`, `license`, `verifiedDate`, and a lowercase-hex `sha256` that matches the file. `author` and credential-free `url` are required for non-CC0 licenses; for `CC0-1.0`, they may be omitted or empty, but any provided URL must use HTTPS. No unlisted binaries, no forbidden licenses.
 - **Disposal invariants:** Scene exit must return geometry/texture counts to baseline; no leaked render targets, PMREM environments, physics bodies, event listeners, or timers.
 
 ## 12. Verification & Repo Sync Gates
