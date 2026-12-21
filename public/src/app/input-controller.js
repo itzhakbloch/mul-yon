@@ -36,6 +36,42 @@ export function readVehicleKeyIntent(keys) {
   };
 }
 
+/**
+ * Tap-only Ctrl camera toggle. Holding Ctrl for a shortcut (Ctrl+C, Ctrl+R,
+ * Ctrl+W, Ctrl+Tab, Ctrl+Shift+I) must never cycle the camera, so the tracker
+ * only arms on a Control keydown, disarms as soon as any other key goes down,
+ * and reports a toggle only for a short, unchorded tap on keyup.
+ */
+export const CAMERA_CONTROL_TAP_MAX_MS = 450;
+
+function isControlCode(code) {
+  return code === "ControlLeft" || code === "ControlRight";
+}
+
+export function createCameraControlTapState() {
+  return { active: false, startedAt: 0, chorded: false };
+}
+
+export function stepCameraControlTapDown(state, event, nowMs) {
+  const code = event?.code;
+  if (isControlCode(code)) {
+    if (state.active || event.repeat) return state;
+    return { active: true, startedAt: Number.isFinite(nowMs) ? nowMs : 0, chorded: false };
+  }
+  if (state.active && !state.chorded) {
+    return { active: true, startedAt: state.startedAt, chorded: true };
+  }
+  return state;
+}
+
+export function stepCameraControlTapUp(state, event, nowMs) {
+  if (!isControlCode(event?.code) || !state.active) return { state, toggle: false };
+  const now = Number.isFinite(nowMs) ? nowMs : state.startedAt;
+  const elapsed = now - state.startedAt;
+  const toggle = !state.chorded && elapsed >= 0 && elapsed <= CAMERA_CONTROL_TAP_MAX_MS;
+  return { state: createCameraControlTapState(), toggle };
+}
+
 export function createInputController({ dom, state, renderer, actions }) {
   const {
     canvas,
@@ -254,6 +290,7 @@ export function createInputController({ dom, state, renderer, actions }) {
   }
 
   function bindEvents() {
+    let controlTapState = createCameraControlTapState();
     document.addEventListener("pointerlockerror", handlePointerLockBlocked);
     resumeLookButton.addEventListener("click", () => {
       if (!lockPointer()) updateResumeLook();
@@ -368,6 +405,7 @@ export function createInputController({ dom, state, renderer, actions }) {
     });
 
     window.addEventListener("keydown", event => {
+      controlTapState = stepCameraControlTapDown(controlTapState, event, event.timeStamp);
       if (!arcadePanel.hidden) {
         actions.handleArcadeKey(event);
         return;
@@ -425,8 +463,18 @@ export function createInputController({ dom, state, renderer, actions }) {
         state.keys.add(event.code);
       }
     });
-    window.addEventListener("keyup", event => state.keys.delete(event.code));
+    window.addEventListener("keyup", event => {
+      state.keys.delete(event.code);
+      const tap = stepCameraControlTapUp(controlTapState, event, event.timeStamp);
+      controlTapState = tap.state;
+      if (!tap.toggle) return;
+      if (state.activeEngine !== "three") return;
+      if (isTypingTarget(event.target) || !arcadePanel.hidden || !newspaperPanel.hidden || !storefrontPanel.hidden) return;
+      if (actions.isAnyOverlayOpen?.() || actions.isMenuOpen?.() || actions.isCompanionOpen?.()) return;
+      actions.handleThreeKeyAction?.("KeyV");
+    });
     window.addEventListener("blur", () => {
+      controlTapState = createCameraControlTapState();
       state.keys.clear();
       state.pendingLookDelta = [0, 0];
       resetTouchState();
@@ -434,6 +482,7 @@ export function createInputController({ dom, state, renderer, actions }) {
     });
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) return;
+      controlTapState = createCameraControlTapState();
       state.keys.clear();
       state.pendingLookDelta = [0, 0];
       resetTouchState();
