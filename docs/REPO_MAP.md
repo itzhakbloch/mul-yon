@@ -624,7 +624,7 @@ Total: 15 vendored files across 2 libraries.
 
 ## Documentation Index
 
-- `AGENTS.md` (186 lines)
+- `AGENTS.md` (192 lines)
 - `ARCHITECTURE.md` (120 lines)
 - `CLA.md` (63 lines)
 - `COMMERCIAL.md` (59 lines)
@@ -632,8 +632,8 @@ Total: 15 vendored files across 2 libraries.
 - `CONTRIBUTORS.md` (48 lines)
 - `OVERNIGHT_670_679_REPORT.md` (57 lines)
 - `QUEUE.md` (148 lines)
-- `README.md` (128 lines)
-- `THIRD_PARTY_LICENSES.md` (106 lines)
+- `README.md` (132 lines)
+- `THIRD_PARTY_LICENSES.md` (131 lines)
 - `docs/BUILD_A_MODULE.md` (121 lines)
 - `docs/CLEANUP_AUDIT.md` (66 lines)
 - `docs/EXPANSIONS_DESIGN.md` (625 lines)
