@@ -19,14 +19,11 @@ const SHOE_COLORS = Object.freeze([0x241f1b, 0x3a2a1e, 0x2b2f33, 0x4a3428]);
  */
 export function createShoeGeometry(THREE, variant = 0) {
   const v = ((variant % SHOE_VARIANTS) + SHOE_VARIANTS) % SHOE_VARIANTS;
-  const toe = 1.4 + (v % 3) * 0.09;
-  const heelHeight = 0.05 + (v % 2) * 0.012;
+  const toe = [1, 1.04, 1.08, 0.98][v];
   return mergeCastGeometry(THREE, [
-    { geometry: new THREE.BoxGeometry(0.14, 0.024, 0.25), position: [0, 0.012, -0.03] },
-    { geometry: new THREE.BoxGeometry(0.15, 0.018, 0.265), position: [0, 0.028, -0.03] },
-    { geometry: new THREE.SphereGeometry(0.06, 8, 6), position: [0, 0.054, -0.095], scale: [1.02, 0.72, toe] },
-    { geometry: new THREE.BoxGeometry(0.11, heelHeight, 0.075), position: [0, 0.03 + heelHeight * 0.5, 0.065] },
-    { geometry: new THREE.CylinderGeometry(0.045, 0.058, 0.06, 8), position: [0, 0.084, 0.015] }
+    { geometry: new THREE.BoxGeometry(0.116, 0.014, 0.21), position: [0, 0.007, -0.015] },
+    { geometry: new THREE.SphereGeometry(0.058, 10, 8), position: [0, 0.056, -0.015], scale: [1, 0.76, 1.68 * toe] },
+    { geometry: new THREE.SphereGeometry(0.039, 8, 6), position: [0, 0.041, 0.055], scale: [1, 0.82, 0.72] }
   ]);
 }
 
@@ -48,10 +45,10 @@ export function getShoeMaterial(shared, THREE, variant = 0) {
  */
 export const HEAD_ARCHETYPES = Object.freeze([
   Object.freeze({ id: "squared-jaw", angular: true, hairScale: 1.02 }),
-  Object.freeze({ id: "narrow-oval", angular: true, hairScale: 0.96 }),
+  Object.freeze({ id: "narrow-oval", angular: true, hairScale: 0.98 }),
   Object.freeze({ id: "chiseled-diamond", angular: true, hairScale: 1.04 }),
   Object.freeze({ id: "soft-trapezoid", angular: true, hairScale: 1.0 }),
-  Object.freeze({ id: "round-child", angular: false, hairScale: 0.92 })
+  Object.freeze({ id: "round-child", angular: false, hairScale: 0.98 })
 ]);
 
 export function pickHeadArchetype(seedX = 0, seedZ = 0, height = 1.72) {
@@ -63,48 +60,43 @@ export function pickHeadArchetype(seedX = 0, seedZ = 0, height = 1.72) {
 }
 
 export function createHeadArchetypeGeometry(THREE, index = 0) {
-  switch (index) {
-    case 0: {
-      const geo = new THREE.CylinderGeometry(0.118, 0.1, 0.24, 6);
-      geo.scale(1, 1, 0.92);
-      return geo;
+  const geo = new THREE.SphereGeometry(0.122, 12, 10);
+  const positions = geo.getAttribute("position");
+  const archetype = ((index % HEAD_ARCHETYPES.length) + HEAD_ARCHETYPES.length) % HEAD_ARCHETYPES.length;
+  for (let i = 0; i < positions.count; i += 1) {
+    const y = positions.getY(i) / 0.122;
+    const jaw = Math.max(0, Math.min(1, (0.18 - y) / 0.9));
+    const cheek = Math.exp(-(((y + 0.08) / 0.42) ** 2));
+    let width = 1;
+    let depth = 1;
+    if (archetype === 0) {
+      width = 0.94 + jaw * 0.06;
+      depth = 0.98;
+    } else if (archetype === 1) {
+      width = 0.9 + cheek * 0.035;
+      depth = 0.94;
+    } else if (archetype === 2) {
+      width = 0.91 + cheek * 0.09 - jaw * 0.045;
+      depth = 0.95 + cheek * 0.05;
+    } else if (archetype === 3) {
+      width = 0.94 + (1 - jaw) * 0.06;
+      depth = 0.97;
+    } else {
+      width = 0.98 + cheek * 0.02;
     }
-    case 1: {
-      const geo = new THREE.SphereGeometry(0.118, 8, 6);
-      geo.scale(0.86, 1.1, 0.9);
-      return geo;
-    }
-    case 2: {
-      const geo = new THREE.OctahedronGeometry(0.145, 0);
-      geo.scale(0.8, 0.98, 0.82);
-      return geo;
-    }
-    case 3: {
-      const geo = new THREE.CylinderGeometry(0.128, 0.092, 0.235, 5);
-      geo.scale(1, 1, 0.9);
-      return geo;
-    }
-    default: {
-      const geo = new THREE.SphereGeometry(0.11, 10, 8);
-      geo.scale(1, 1.05, 0.95);
-      return geo;
-    }
+    positions.setX(i, positions.getX(i) * width);
+    positions.setZ(i, positions.getZ(i) * depth);
   }
+  positions.needsUpdate = true;
+  geo.computeVertexNormals();
+  geo.computeBoundingBox();
+  geo.computeBoundingSphere();
+  return geo;
 }
 
-/**
- * Sloped shoulder cap: a tapered deltoid wedge from the neck line down over the
- * sleeve, replacing the old ball-joint pads. Mirrored per side by yawing the
- * mesh 180 degrees, never by negative scale.
- */
 export function createShoulderCapGeometry(THREE) {
-  const geo = mergeCastGeometry(THREE, [
-    { geometry: new THREE.CylinderGeometry(0.05, 0.078, 0.15, 8), rotation: [0, 0, -1.15] },
-    { geometry: new THREE.SphereGeometry(0.06, 8, 6), position: [0.055, -0.032, 0], scale: [0.9, 0.7, 0.95] }
-  ]);
-  // Flatten across the shoulder line so the cap slopes over the sleeve instead
-  // of bulging out like a ball joint.
-  geo.scale(1, 0.62, 0.95);
+  const geo = new THREE.SphereGeometry(0.062, 8, 6);
+  geo.scale(1, 0.9, 0.92);
   return geo;
 }
 
@@ -207,15 +199,27 @@ export function addHairStyle({ THREE, head, hairMat, hairStyle, geometry, fit = 
 
   const cap = new THREE.Mesh(
     geometry("person-hair", () => {
-      const geo = new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+      const geo = new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.44);
       geo.scale(1.01, 1.08, 1.0);
       return geo;
     }),
     hairMat
   );
+  const headPositions = head.geometry?.getAttribute("position");
+  let headRadius = 0;
+  if (headPositions) {
+    for (let i = 0; i < headPositions.count; i += 1) {
+      headRadius = Math.max(headRadius, Math.hypot(headPositions.getX(i), headPositions.getZ(i)));
+    }
+  }
+  const hairFit = Math.max(
+    Number.isFinite(fit) && fit > 0 ? fit : 1,
+    (headRadius + 0.012) / (0.138 * Math.sin(Math.PI * 0.44))
+  );
+  cap.name = "person-hair-cap";
   cap.position.set(0, 0.005, 0.012);
   cap.rotation.x = 0.24;
-  cap.scale.setScalar(Number.isFinite(fit) && fit > 0 ? fit : 1);
+  cap.scale.setScalar(hairFit);
   head.add(cap);
 
   if (style === "curly") {

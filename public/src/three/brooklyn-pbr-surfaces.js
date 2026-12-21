@@ -11,9 +11,9 @@ import {
 // Bump is intentionally absent: per-fragment bump derivatives on dense, far-
 // repeating brick courses alias into crawling speckle no mipmap can fix.
 export const BROOKLYN_BRICK_TONES = Object.freeze({
-  mortar: 164,
-  brickMin: 198,
-  brickMax: 242
+  mortar: 178,
+  brickMin: 190,
+  brickMax: 218
 });
 
 export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
@@ -36,7 +36,7 @@ export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
 
   const rowH = size / rows;
   const colW = size / cols;
-  const mortar = Math.max(2, Math.round(size / 170));
+  const mortar = Math.max(3, Math.round(size / 128));
 
   for (let r = 0; r < rows; r += 1) {
     const offset = (r % 2) * (colW * 0.5);
@@ -44,9 +44,8 @@ export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
       const keyX = (c + cols) % cols;
       const n = hash2D(1984, keyX, r);
       const n2 = hash2D(4219, keyX, r * 3 + 1);
-      const n3 = hash2D(8623, keyX, r * 7 + 5);
       const tone = Math.round(lerp(tones.brickMin, tones.brickMax, n));
-      const warm = Math.round(lerp(-8, 10, n2));
+      const warm = Math.round(lerp(-4, 4, n2));
       const cr = clamp(tone + warm, tones.brickMin - 10, 255);
       const cg = clamp(tone - 5 + Math.round(warm * 0.25), tones.brickMin - 16, 250);
       const cb = clamp(tone - 16 - Math.max(0, warm * 0.4), tones.brickMin - 30, 242);
@@ -59,23 +58,17 @@ export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
       ctxM.fillStyle = `rgb(${cr},${cg},${cb})`;
       ctxM.fillRect(x, y, w, h);
 
-      // Chipped top edge + subtle bottom shadow keeps courses readable.
-      ctxM.fillStyle = "rgba(58,46,40,0.12)";
-      ctxM.fillRect(x, y, w, 1);
-      ctxM.fillStyle = "rgba(255,244,228,0.07)";
-      ctxM.fillRect(x, y + h - 1, w, 1);
-
-      const rough = Math.round(lerp(184, 222, n2) + (n3 > 0.82 ? 22 : 0));
+      const rough = Math.round(lerp(206, 232, n2));
       ctxR.fillStyle = `rgb(${rough},${rough},${rough})`;
       ctxR.fillRect(x, y, w, h);
 
-      // Per-brick weathering flecks / lime bloom
-      for (let f = 0; f < 7; f += 1) {
+      // Broad, faint weathering stays calm under close-up minification.
+      for (let f = 0; f < 2; f += 1) {
         const fx = x + hash2D(101 + f, keyX + 10, r) * w;
         const fy = y + hash2D(307 + f, keyX + 10, r) * h;
         const dark = hash2D(709 + f, keyX + 10, r) > 0.45;
-        ctxM.fillStyle = dark ? "rgba(52,44,38,0.1)" : "rgba(255,248,234,0.08)";
-        ctxM.fillRect(fx, fy, 3 + (f % 4), 1 + (f % 3));
+        ctxM.fillStyle = dark ? "rgba(52,44,38,0.035)" : "rgba(255,248,234,0.035)";
+        ctxM.fillRect(fx, fy, 8 + (f % 2) * 4, 3 + f);
       }
     }
   }
@@ -83,14 +76,14 @@ export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
   // Soot/rain streaks and a grimy base wash.
   for (let s = 0; s < 18; s += 1) {
     const sx = hash2D(9101, s, 5) * size;
-    const width = 2 + hash2D(9203, s, 9) * 9;
+    const width = 8 + hash2D(9203, s, 9) * 18;
     const grad = ctxM.createLinearGradient(0, 0, 0, size);
     grad.addColorStop(0, "rgba(34,28,24,0.1)");
     grad.addColorStop(0.55, "rgba(34,28,24,0.04)");
     grad.addColorStop(1, "rgba(34,28,24,0.02)");
     ctxM.fillStyle = grad;
     ctxM.fillRect(sx, 0, width, size);
-    ctxR.fillStyle = "rgba(236,236,236,0.5)";
+    ctxR.fillStyle = "rgb(224,224,224)";
     ctxR.fillRect(sx, 0, width, size);
   }
   const baseGrad = ctxM.createLinearGradient(0, size * 0.7, 0, size);
@@ -98,8 +91,6 @@ export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
   baseGrad.addColorStop(1, "rgba(30,26,22,0.12)");
   ctxM.fillStyle = baseGrad;
   ctxM.fillRect(0, size * 0.7, size, size * 0.3);
-  grain(ctxM, size, size, 1400, 3301, 0.06);
-
   return {
     map: registerTexture(THREE, cMap, disposables, { srgb: true, repeat }),
     roughnessMap: registerTexture(THREE, cRough, disposables, { repeat })

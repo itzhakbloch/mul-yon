@@ -6,7 +6,12 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { sharedGeometry } from "./brooklyn-common.js";
-import { addSoftNose, createHandGeometry, createPersonHeadMaterial } from "./brooklyn-cast-looks.js";
+import {
+  addSoftNose,
+  createHandGeometry,
+  createPersonHeadMaterial,
+  createShoeGeometry
+} from "./brooklyn-cast-looks.js";
 
 const ELDER_CROSS_SPEED = 0.58;
 const ELDER_WAIT_SECONDS = 1.4;
@@ -122,8 +127,8 @@ export function createCrossingElder(THREE, shared = {}, {
     knee.position.y = -0.42;
     const shin = new THREE.Mesh(geometry("elder-shin", () => new THREE.CylinderGeometry(0.048, 0.04, 0.4, 8)), trouserMat);
     shin.position.y = -0.6;
-    const shoe = new THREE.Mesh(geometry("elder-shoe", () => new THREE.BoxGeometry(0.13, 0.075, 0.24)), mats.shoe);
-    shoe.position.set(0, -0.795, -0.04);
+    const shoe = new THREE.Mesh(geometry("elder-shoe", () => createShoeGeometry(THREE, 0)), mats.shoe);
+    shoe.position.set(0, -0.82, -0.04);
     leg.add(thigh, knee, shin, shoe);
     hips.add(leg);
     legs.push(leg);
@@ -390,8 +395,8 @@ export function createSeatedBeggar(THREE, shared = {}, {
     const shin = new THREE.Mesh(geometry("beggar-shin", () => new THREE.CylinderGeometry(0.05, 0.044, 0.36, 8)), underMat);
     shin.rotation.x = -0.12;
     shin.position.set(side * 0.1, -0.03, -0.44);
-    const shoe = new THREE.Mesh(geometry("beggar-shoe", () => new THREE.BoxGeometry(0.12, 0.07, 0.23)), mats.shoe);
-    shoe.position.set(side * 0.1, -0.1, -0.56);
+    const shoe = new THREE.Mesh(geometry("beggar-shoe", () => createShoeGeometry(THREE, 1)), mats.shoe);
+    shoe.position.set(side * 0.1, -0.135, -0.56);
     hips.add(thigh, shin, shoe);
   }
 

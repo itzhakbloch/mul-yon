@@ -94,7 +94,7 @@ function collectBenches(worldData) {
         benchId: id,
         x: x + facing * 0.18,
         z: z + offset,
-        yaw: facing >= 0 ? Math.PI / 2 : -Math.PI / 2,
+        yaw: facing >= 0 ? -Math.PI / 2 : Math.PI / 2,
         exitX: x + facing * 0.48
       });
     }
@@ -288,7 +288,7 @@ export function createPatrolStates(patrolPeople, worldData) {
       targetZ,
       direction,
       pauseTimer: 0,
-      yaw: direction >= 0 ? 0 : Math.PI,
+      yaw: patrolYawForMovement(0, direction),
       walkIntensity: 1,
       radius: DEFAULT_PATROL_RADIUS,
       phase: deterministicPhase(laneX, initialZ),
@@ -434,6 +434,17 @@ function normalizeAngle(angle) {
   return angle;
 }
 
+export function patrolYawForMovement(dx, dz) {
+  if (Math.abs(dx) + Math.abs(dz) <= 1e-9) return 0;
+  return normalizeAngle(Math.atan2(dx, dz) + Math.PI);
+}
+
+function facePatrolMovement(person, startX, startZ) {
+  const dx = person.currentX - startX;
+  const dz = person.currentZ - startZ;
+  if (Math.hypot(dx, dz) > 1e-6) person.yaw = patrolYawForMovement(dx, dz);
+}
+
 function updateYawToward(person, targetYaw, delta, rate = 6) {
   const diff = normalizeAngle(targetYaw - person.yaw);
   person.yaw += diff * Math.min(1, delta * rate);
@@ -454,8 +465,10 @@ function stepHorizonWalker(person, obstacles, playerPos, delta, patrolStates) {
   person.offDuty = false;
   person.resting = false;
   person.pauseTimer = 0;
+  const startX = person.currentX;
+  const startZ = person.currentZ;
   const speed = person.patrol.speed || 0.8;
-  updateYawToward(person, person.direction >= 0 ? 0 : Math.PI, delta, 9);
+  updateYawToward(person, patrolYawForMovement(0, person.direction), delta, 9);
 
   const { x: desiredX } = chooseTargetLaneX(person, obstacles, patrolStates);
   const dx = desiredX - person.currentX;
@@ -507,16 +520,22 @@ function stepHorizonWalker(person, obstacles, playerPos, delta, patrolStates) {
     person.currentZ = person.direction >= 0 ? person.horizonMinZ : person.horizonMaxZ;
     person.stuckTimer = 0;
     person.fade = 0;
+    person.yaw = patrolYawForMovement(0, person.direction);
     return;
   }
 
   // Recycle only after crossing the far boundary in the travel direction
   // (always fully faded out by then).
+  let recycled = false;
   if (person.direction >= 0 && person.currentZ >= person.horizonMaxZ) {
     person.currentZ = person.horizonMinZ;
+    recycled = true;
   } else if (person.direction < 0 && person.currentZ <= person.horizonMinZ) {
     person.currentZ = person.horizonMaxZ;
+    recycled = true;
   }
+  if (recycled) person.yaw = patrolYawForMovement(0, person.direction);
+  else facePatrolMovement(person, startX, startZ);
   person.fade = horizonFade(person);
 }
 
@@ -524,6 +543,8 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
   if (!patrolStates || patrolStates.length === 0) return;
 
   for (const person of patrolStates) {
+    const frameStartX = person.currentX;
+    const frameStartZ = person.currentZ;
     if (person.mode === "horizon") {
       stepHorizonWalker(person, obstacles, playerPos, delta, patrolStates);
       continue;
@@ -548,7 +569,11 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
         person.currentX += (slot.x - person.currentX) * settle;
         person.currentZ += (slot.z - person.currentZ) * settle;
         person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
-        updateYawToward(person, slot.yaw, delta, 5);
+        if (Math.hypot(person.currentX - frameStartX, person.currentZ - frameStartZ) > 1e-6) {
+          facePatrolMovement(person, frameStartX, frameStartZ);
+        } else {
+          updateYawToward(person, slot.yaw, delta, 5);
+        }
         continue;
       }
       // Rest window ended: step out smoothly (no teleport snap) toward the bench exit.
@@ -593,7 +618,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
             person.targetZ = startZ;
           }
           person.pauseTimer = 0.1;
-          person.yaw = person.direction >= 0 ? 0 : Math.PI;
+          person.yaw = patrolYawForMovement(0, person.direction);
         } else {
           const nextX = person.currentX + Math.sign(dx) * maxStep;
           const lateralClear = isLateralPathClear(
@@ -620,8 +645,9 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
           }
           person.walkIntensity += ((lateralClear ? 0.45 : 0) - person.walkIntensity) * Math.min(1, delta * 10);
           // Face the exit direction while stepping out.
-          const exitYaw = dx >= 0 ? Math.PI / 2 : -Math.PI / 2;
-          updateYawToward(person, exitYaw, delta, 6);
+          const exitYaw = patrolYawForMovement(Math.sign(dx), 0);
+          if (lateralClear) facePatrolMovement(person, frameStartX, frameStartZ);
+          else updateYawToward(person, exitYaw, delta, 6);
         }
         continue;
       }
@@ -659,6 +685,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
           person.currentZ = slot.z;
           const dx = slot.x - person.currentX;
           const maxStep = 0.75 * delta;
+          let lateralMoved = false;
           if (Math.abs(dx) <= Math.max(0.02, maxStep)) {
             person.currentX = slot.x;
             person.resting = true;
@@ -673,6 +700,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
             if (lateralClear) {
               person.currentX = nextX;
               person.stuckTimer = 0;
+              lateralMoved = true;
             } else {
               person.stuckTimer += delta;
               if (person.stuckTimer > 1.2) {
@@ -684,13 +712,15 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
             }
             person.walkIntensity += ((lateralClear ? 0.45 : 0) - person.walkIntensity) * Math.min(1, delta * 10);
           }
-          updateYawToward(person, slot.yaw, delta, 6);
+          if (person.resting) updateYawToward(person, slot.yaw, delta, 6);
+          else if (lateralMoved) facePatrolMovement(person, frameStartX, frameStartZ);
+          else updateYawToward(person, slot.yaw, delta, 6);
           continue;
         }
       }
     }
 
-    const targetYaw = person.direction >= 0 ? 0 : Math.PI;
+    const targetYaw = patrolYawForMovement(0, person.direction);
     updateYawToward(person, targetYaw, delta, 9);
 
     if (person.pauseTimer > 0) {
@@ -746,6 +776,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
         person.stuckTimer = 0;
         person.pauseTimer = .4;
       }
+      facePatrolMovement(person, frameStartX, frameStartZ);
       continue;
     }
     person.stuckTimer = 0;
@@ -754,6 +785,7 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
       const reachedRestZ = person.direction > 0 ? nextZ >= person.targetZ : nextZ <= person.targetZ;
       person.currentZ = reachedRestZ ? person.targetZ : nextZ;
       person.walkIntensity += (0.75 - person.walkIntensity) * Math.min(1, delta * 10);
+      facePatrolMovement(person, frameStartX, frameStartZ);
       continue;
     }
 
@@ -767,13 +799,11 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
       person.targetZ = targetZForDirection(person, person.direction);
       person.pauseTimer = person.patrol.pauseAtEnds ?? 1.5;
       person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
-      person.yaw = normalizeAngle(person.yaw);
+      facePatrolMovement(person, frameStartX, frameStartZ);
     } else {
       person.currentZ = nextZ;
       person.walkIntensity += (1 - person.walkIntensity) * Math.min(1, delta * 10);
-      const moveYaw = Math.atan2(dx * 0.45, person.direction);
-      const activeDiff = normalizeAngle(moveYaw - person.yaw);
-      person.yaw += activeDiff * Math.min(1, delta * 6);
+      facePatrolMovement(person, frameStartX, frameStartZ);
     }
   }
 }

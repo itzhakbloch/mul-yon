@@ -536,8 +536,19 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   const wSkirt = new THREE.Mesh(geometry("woman-skirt", () => new THREE.CylinderGeometry(0.15, 0.21, 0.68, 14)), dressMat);
   wSkirt.position.y = 0.56;
   wSkirt.castShadow = true;
-  const wBodice = new THREE.Mesh(geometry("woman-bodice", () => new THREE.CylinderGeometry(0.152, 0.122, 0.44, 12)), cardiganMat);
+  const wBodice = new THREE.Mesh(geometry("woman-bodice", () => new THREE.LatheGeometry([
+    new THREE.Vector2(0, -0.22),
+    new THREE.Vector2(0.122, -0.22),
+    new THREE.Vector2(0.13, -0.17),
+    new THREE.Vector2(0.138, -0.08),
+    new THREE.Vector2(0.152, 0.08),
+    new THREE.Vector2(0.15, 0.15),
+    new THREE.Vector2(0.138, 0.2),
+    new THREE.Vector2(0.105, 0.22),
+    new THREE.Vector2(0, 0.22)
+  ], 12)), cardiganMat);
   wBodice.position.y = 1.1;
+  wBodice.name = "woman-bodice";
   wBodice.castShadow = true;
   const wNeck = new THREE.Mesh(geometry("woman-neck", () => new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8)), womanSkin);
   wNeck.position.y = 1.36;
@@ -551,6 +562,14 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   for (const side of [-1, 1]) {
     const arm = new THREE.Group();
     arm.position.set(side * 0.185, 1.24, -0.02);
+    const shoulderCap = new THREE.Mesh(
+      geometry("woman-shoulder-cap", () => new THREE.SphereGeometry(0.05, 8, 6)),
+      cardiganMat
+    );
+    shoulderCap.position.copy(arm.position);
+    shoulderCap.scale.set(0.95, 0.85, 0.85);
+    shoulderCap.name = "woman-shoulder-cap";
+    woman.add(shoulderCap);
     const sleeve = new THREE.Mesh(geometry("woman-arm", () => new THREE.CylinderGeometry(0.048, 0.04, 0.46, 8)), cardiganMat);
     sleeve.position.y = -0.23;
     const hand = addFingeredHand(THREE, geometry, side, womanSkin, -0.47);

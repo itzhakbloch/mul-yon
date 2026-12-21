@@ -420,6 +420,8 @@ test("stroller family is present, visible, and unblocked on the main atlantic si
   const stroller = trio.getObjectByName("family-stroller");
   const woman = trio.getObjectByName("family-woman");
   assert.ok(baby && girl && stroller && woman);
+  assert.equal(woman.children.filter(child => child.name === "woman-shoulder-cap").length, 2);
+  assert.equal(woman.getObjectByName("woman-bodice").geometry.type, "LatheGeometry");
   const babyForward = new THREE.Vector3(0, 0, -1)
     .applyQuaternion(baby.getWorldQuaternion(new THREE.Quaternion()));
   assert.ok(babyForward.x < -0.5, `baby faces the street (${babyForward.x.toFixed(2)})`);
