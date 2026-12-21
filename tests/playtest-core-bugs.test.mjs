@@ -334,9 +334,9 @@ test("app.js Three.js branch ticks arcade, hub disables OPEN footer, CSS frames 
   }
   assert.equal(balance, 0, "styles.css braces must be balanced");
   assert.match(styles, /#arcade-canvas\s*\{[^}]*max-height:\s*44vh/);
-  assert.match(styles, /\.menu-panel\s*\{[^}]*border:\s*2px solid #5a8f88/);
-  assert.match(styles, /\.menu-button\s*\{[^}]*border:\s*2px solid #5a8f88/);
-  assert.match(styles, /\.resume-look-button\s*\{[^}]*border:\s*2px solid #63a496/);
+  assert.match(styles, /\.menu-panel\s*\{[^}]*border:\s*2px solid #b65341/);
+  assert.match(styles, /\.menu-button\s*\{[^}]*border:\s*2px solid #b65341/);
+  assert.match(styles, /\.resume-look-button\s*\{[^}]*border:\s*2px solid #b65341/);
   assert.match(styles, /\.interaction-prompt\s*\{[^}]*border:\s*2px solid #b89150/);
 
   const html = readText("public/index.html");

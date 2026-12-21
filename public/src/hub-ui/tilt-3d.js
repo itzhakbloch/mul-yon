@@ -1,9 +1,9 @@
 // Damped pointer-driven 3D camera parallax controller for the Launcher Hub stage.
 
-const BASE_RX = 8.5;
-const BASE_RY = -7.0;
-const MAX_RX_DELTA = 3.5;
-const MAX_RY_DELTA = 5.0;
+const BASE_RX = 3.5;
+const BASE_RY = -3.0;
+const MAX_RX_DELTA = 1.6;
+const MAX_RY_DELTA = 2.2;
 const DAMPING = 0.085;
 
 export function mountCameraTilt({ stageEl, onParallax } = {}) {
