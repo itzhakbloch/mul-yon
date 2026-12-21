@@ -68,14 +68,26 @@ function makeTile(type, rotation) {
 function indexOf(x, y, size = GRID_SIZE) { return y * size + x; }
 function inBounds(x, y, size = GRID_SIZE) { return x >= 0 && y >= 0 && x < size && y < size; }
 
-export function hasPath(stateOrGrid, start, end, size = GRID_SIZE) {
+export function findHarborPath(stateOrGrid, start, end, size = GRID_SIZE) {
   const grid = Array.isArray(stateOrGrid) ? stateOrGrid : stateOrGrid.tiles;
-  const visited = new Set();
+  const startKey = `${start.x},${start.y}`;
+  const endKey = `${end.x},${end.y}`;
+  const prev = new Map();
   const queue = [{ x: start.x, y: start.y }];
-  visited.add(`${start.x},${start.y}`);
-  while (queue.length > 0) {
-    const cur = queue.shift();
-    if (cur.x === end.x && cur.y === end.y) return true;
+  prev.set(startKey, null);
+  for (let qi = 0; qi < queue.length; qi += 1) {
+    const cur = queue[qi];
+    if (cur.x === end.x && cur.y === end.y) {
+      const path = [];
+      let k = endKey;
+      while (k !== null) {
+        const [x, y] = k.split(",").map(Number);
+        path.push({ x, y });
+        k = prev.get(k) ?? null;
+      }
+      path.reverse();
+      return path;
+    }
     const tile = grid[indexOf(cur.x, cur.y, size)];
     if (!tile) continue;
     const conns = connectionsFor(tile.type, tile.rotation);
@@ -90,12 +102,16 @@ export function hasPath(stateOrGrid, start, end, size = GRID_SIZE) {
       const nConns = connectionsFor(nTile.type, nTile.rotation);
       if (!nConns[OPPOSITE[dir]]) continue;
       const key = `${nx},${ny}`;
-      if (visited.has(key)) continue;
-      visited.add(key);
+      if (prev.has(key)) continue;
+      prev.set(key, `${cur.x},${cur.y}`);
       queue.push({ x: nx, y: ny });
     }
   }
-  return false;
+  return null;
+}
+
+export function hasPath(stateOrGrid, start, end, size = GRID_SIZE) {
+  return findHarborPath(stateOrGrid, start, end, size) !== null;
 }
 
 // Build a solved base layout with a guaranteed path, then scramble.
@@ -248,6 +264,121 @@ function scrambleTiles(tiles, start, end, rngState, stage) {
   return { tiles: out, rngState: rng >>> 0 };
 }
 
+function isBreakableTile(tile) {
+  if (!tile || tile.fixed) return false;
+  // Cross is symmetric under all 90-degree rotations; rotating it never changes connections.
+  if (tile.type === "cross") return false;
+  return true;
+}
+
+function rotateTile(tile, steps = 1) {
+  tile.rotation = ((tile.rotation + steps) % 4 + 4) % 4;
+}
+
+function ensureScrambleNotSolved(tiles, start, end, size, stage, rngState, solutionPath = []) {
+  let rng = rngState >>> 0;
+  const minMovesTarget = stage <= 1 ? 2 : 3;
+  let safety = 0;
+
+  const connectedPath = () => findHarborPath(tiles, start, end, size);
+
+  // Break any currently connected path by rotating non-symmetric tiles along it.
+  // Each rotation is reversible, so the puzzle remains solvable.
+  let path = connectedPath();
+  while (path && safety < 200) {
+    safety += 1;
+    let changed = false;
+    // Prefer interior path tiles (not start/end) so we break the route, not anchors.
+    for (let i = path.length - 2; i >= 1 && !changed; i -= 1) {
+      const p = path[i];
+      const tile = tiles[indexOf(p.x, p.y, size)];
+      if (!isBreakableTile(tile)) continue;
+      rotateTile(tile, 1);
+      changed = true;
+    }
+    // Fallback: any breakable non-anchor tile on the board.
+    if (!changed) {
+      outer: for (let y = 0; y < size; y += 1) {
+        for (let x = 0; x < size; x += 1) {
+          if ((x === start.x && y === start.y) || (x === end.x && y === end.y)) continue;
+          const tile = tiles[indexOf(x, y, size)];
+          if (!isBreakableTile(tile)) continue;
+          rotateTile(tile, 1);
+          changed = true;
+          break outer;
+        }
+      }
+    }
+    if (!changed) break; // no breakable tiles at all (should not happen)
+    path = connectedPath();
+  }
+
+  // Ensure at least 2-3 moves are needed where possible by disturbing extra
+  // non-symmetric tiles along the known solution path (then any others).
+  if (!connectedPath()) {
+    const preferred = [];
+    const seen = new Set();
+    const push = (x, y) => {
+      const k = x + "," + y;
+      if (seen.has(k)) return;
+      if ((x === start.x && y === start.y) || (x === end.x && y === end.y)) return;
+      if (!inBounds(x, y, size)) return;
+      seen.add(k);
+      preferred.push({ x, y });
+    };
+    for (const p of solutionPath) push(p.x, p.y);
+    for (let y = 0; y < size; y += 1) for (let x = 0; x < size; x += 1) push(x, y);
+
+    let disturbed = 0;
+    for (const p of preferred) {
+      if (disturbed >= minMovesTarget) break;
+      const tile = tiles[indexOf(p.x, p.y, size)];
+      if (!isBreakableTile(tile)) continue;
+      const before = tile.rotation;
+      const roll = rngInt(rng, 1, 3);
+      rng = roll.rngState;
+      rotateTile(tile, roll.value);
+      if (connectedPath()) {
+        // revert if we accidentally solved it again
+        tile.rotation = before;
+        continue;
+      }
+      disturbed += 1;
+    }
+    // Second pass: guarantee at least one extra move when possible.
+    if (disturbed < minMovesTarget) {
+      for (const p of preferred) {
+        if (disturbed >= minMovesTarget) break;
+        const tile = tiles[indexOf(p.x, p.y, size)];
+        if (!isBreakableTile(tile)) continue;
+        const before = tile.rotation;
+        rotateTile(tile, 1);
+        if (connectedPath()) { tile.rotation = before; continue; }
+        disturbed += 1;
+      }
+    }
+  }
+
+  // Final guard: never return a solved board.
+  let guard = 0;
+  while (connectedPath() && guard < 400) {
+    guard += 1;
+    let changed = false;
+    for (let y = 0; y < size && !changed; y += 1) {
+      for (let x = 0; x < size && !changed; x += 1) {
+        if ((x === start.x && y === start.y) || (x === end.x && y === end.y)) continue;
+        const tile = tiles[indexOf(x, y, size)];
+        if (!isBreakableTile(tile)) continue;
+        rotateTile(tile, 1);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  return rng >>> 0;
+}
+
 function createInitialState(options = {}) {
   const seed = normalizeSeed(options.seed);
   if (seed === null) throw new Error("createHarborGame: seed must be an unsigned 32-bit integer");
@@ -262,33 +393,23 @@ function createInitialState(options = {}) {
     // Verify solved layout has a path (BFS/DFS check).
     if (!hasPath(built.tiles, built.start, built.end, GRID_SIZE)) { attempt += 1; continue; }
     const scrambled = scrambleTiles(built.tiles, built.start, built.end, built.rngState, stage);
-    // The scrambled board is solvable by construction (reverse rotations/swaps). We also ensure it's not already solved.
-    const alreadySolved = hasPath(scrambled.tiles, built.start, built.end, GRID_SIZE);
-    // If already solved after scramble, rotate one non-fixed tile to break it.
-    if (alreadySolved) {
-      for (let y = 0; y < GRID_SIZE; y += 1) {
-        let broke = false;
-        for (let x = 0; x < GRID_SIZE; x += 1) {
-          if ((x === built.start.x && y === built.start.y) || (x === built.end.x && y === built.end.y)) continue;
-          const t = scrambled.tiles[indexOf(x, y)];
-          if (t.fixed) continue;
-          if (t.type === "cross") continue;
-          t.rotation = (t.rotation + 1) % 4;
-          broke = true; break;
-        }
-        if (broke) break;
-      }
-    }
-    // Final solvability guarantee: solved reference had a path, and we only used reversible moves.
-    // (Construction guarantee.) We also re-verify the solved reference path existed.
+    // The scrambled board is solvable by construction (reverse rotations/swaps).
+    // Ensure it is NOT already solved and needs a few moves where possible.
+    const ensuredRng = ensureScrambleNotSolved(scrambled.tiles, built.start, built.end, GRID_SIZE, stage, scrambled.rngState, built.path);
+    scrambled.rngState = ensuredRng;
+    // Absolute safety: never emit an already-solved board.
+    if (hasPath(scrambled.tiles, built.start, built.end, GRID_SIZE)) { attempt += 1; continue; }
     chosen = { tiles: scrambled.tiles, start: built.start, end: built.end, rngState: scrambled.rngState, solutionPath: built.path };
     attempt += 1;
   }
   if (!chosen) {
-    // Fallback: simple straight-line solved board.
+    // Deterministic fallback: build a simple line then break it.
     const tiles = [];
     for (let y = 0; y < GRID_SIZE; y += 1) for (let x = 0; x < GRID_SIZE; x += 1) tiles.push(makeTile("straight", 0));
     for (let x = 0; x < GRID_SIZE; x += 1) tiles[indexOf(x, 2)] = { type: "straight", rotation: 1, fixed: x === 0 || x === 4 };
+    // break two interior tiles so it is not already solved
+    rotateTile(tiles[indexOf(1, 2)], 1);
+    rotateTile(tiles[indexOf(3, 2)], 1);
     chosen = { tiles, start: { x: 0, y: 2 }, end: { x: 4, y: 2 }, rngState: seed >>> 0, solutionPath: [] };
   }
 

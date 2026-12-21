@@ -19,7 +19,7 @@ Summary: 198 source/tool scripts, 102 test files, 47 web/data assets, 28 markdow
   - imports: ../src/arcade-rally-session.js
 - `public/games/harbor-tiles-main.js` (515 lines)
   - imports: ../src/arcade-blocks-session.js, ../src/arcade-blocks.js
-- `public/games/neon-alley-main.js` (985 lines)
+- `public/games/neon-alley-main.js` (1131 lines)
   - imports: ../src/arcade-maze-session.js
 - `public/games/play-host.js` (140 lines)
   - imports: ../src/hub/games-index.js
@@ -40,11 +40,11 @@ Summary: 198 source/tool scripts, 102 test files, 47 web/data assets, 28 markdow
   - exports: ARENA_H, ARENA_W, BASTION_STATUS, BASTION_VERSION, BURST_MAX, DEFAULT_LIVES, MAX_LIVES, MAX_SCORE, MAX_TICK, SHIELD_COOLDOWN_TICKS, SHIELD_DURATION_TICKS, SHOT_COOLDOWN_TICKS, SHOT_RADIUS, SHOT_SPEED, STAGE_MAX, TOWER_COUNT (+22) | usedBy: 2
 - `public/src/arcade-blocks-session.js` (184 lines) — Harbor Tiles session bridge (arcade-blocks.js)
   - exports: HARBOR_SESSION_MODES, HARBOR_SESSION_VERSION, HARBOR_TICK_MS, LEADERBOARD_MAX, MAX_DT_MS, addLeaderboardEntry, createHarborSession, createLeaderboardEntry, normalizeLeaderboardTag, parseLeaderboard, serializeLeaderboard, sortLeaderboard | imports: ./arcade-blocks.js | usedBy: 3
-- `public/src/arcade-blocks.js` (509 lines) — Harbor Tiles — original deterministic short-session signal-route puzzle
-  - exports: DIRS, DIR_VECTORS, GRID_SIZE, HARBOR_STATUS, HARBOR_VERSION, MAX_MOVES, MAX_STAGE, OPPOSITE, TILE_TYPES, connectionsFor, createHarborGame, getHarborSnapshot, hasPath, moveHarborCursor, nextRandom, parseHarborState (+10) | usedBy: 4
+- `public/src/arcade-blocks.js` (630 lines) — Harbor Tiles — original deterministic short-session signal-route puzzle
+  - exports: DIRS, DIR_VECTORS, GRID_SIZE, HARBOR_STATUS, HARBOR_VERSION, MAX_MOVES, MAX_STAGE, OPPOSITE, TILE_TYPES, connectionsFor, createHarborGame, findHarborPath, getHarborSnapshot, hasPath, moveHarborCursor, nextRandom (+11) | usedBy: 4
 - `public/src/arcade-cabinets.js` (425 lines) — Arcade cabinet registry and local high-score/token store
   - exports: ARCADE_CABINETS_VERSION, ARCADE_CONTROL_IDS, ARCADE_GAME_IDS, ARCADE_STORE_VERSION, ARCADE_TOKEN_REASONS, DEFAULT_LEADERBOARD_SIZE, DEFAULT_STARTER_TOKENS, MAX_ARCADE_CABINETS, MAX_ARCADE_SCORE, MAX_LEADERBOARD_SIZE, MAX_TOKEN_BALANCE, MAX_TOKEN_EVENTS, MAX_TOKEN_EVENT_AMOUNT, MAX_TOTAL_SCORES, applyArcadeTokenEvent, createArcadeScoreStore (+11) | usedBy: 5
-- `public/src/arcade-maze-session.js` (437 lines) — Pure headless session bridge for Neon Alley (arcade-maze.js)
+- `public/src/arcade-maze-session.js` (453 lines) — Pure headless session bridge for Neon Alley (arcade-maze.js)
   - exports: DEFAULT_TOKEN_SPEND, LEADERBOARD_MAX, LEADERBOARD_TAG_MAX, LIFE_LOSS_PAUSE_MS, MAX_DT_MS, MAZE_SESSION_MODES, MAZE_SESSION_VERSION, MAZE_TICK_MS, MAZE_TICK_MS_MIN, MIN_DT_MS, READY_PAUSE_MS, addLeaderboardEntry, createLeaderboardEntry, createMazeSession, getMazeSessionSnapshot, getMazeTickMs (+4) | imports: ./arcade-maze.js | usedBy: 2
 - `public/src/arcade-maze.js` (1157 lines) — Deterministic Neon Alley maze-chase state machine
   - exports: ARCADE_MAZE_VERSION, DEFAULT_MAZE_BOT_SPAWNS, DEFAULT_MAZE_LAYOUT, DEFAULT_MAZE_LIVES, DEFAULT_MAZE_PLAYER_SPAWN, DEFAULT_MAZE_SEED, DEFAULT_MAZE_WRAP_X, DEFAULT_MAZE_WRAP_Y, DEFAULT_POINTS_PER_BOT, DEFAULT_POINTS_PER_DOT, DEFAULT_POINTS_PER_POWER, DEFAULT_POWER_DURATION_TICKS, DEFAULT_RESPAWN_INVULNERABLE_TICKS, MAX_MAZE_HEIGHT, MAX_MAZE_LIVES, MAX_MAZE_SCORE (+29) | usedBy: 2
@@ -530,10 +530,10 @@ Total: 15 vendored files across 2 libraries.
 - `tests/arcade-bastion-session.test.mjs` (81 lines)
 - `tests/arcade-bastion.test.mjs` (177 lines)
 - `tests/arcade-blocks-session.test.mjs` (85 lines)
-- `tests/arcade-blocks.test.mjs` (217 lines)
+- `tests/arcade-blocks.test.mjs` (301 lines)
 - `tests/arcade-cabinets.test.mjs` (380 lines)
 - `tests/arcade-games-pack-hygiene.test.mjs` (186 lines)
-- `tests/arcade-maze-session.test.mjs` (513 lines)
+- `tests/arcade-maze-session.test.mjs` (572 lines)
 - `tests/arcade-maze.test.mjs` (561 lines)
 - `tests/arcade-rally-session.test.mjs` (201 lines)
 - `tests/arcade-rally.test.mjs` (272 lines)
