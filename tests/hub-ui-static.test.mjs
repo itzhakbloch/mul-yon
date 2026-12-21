@@ -186,33 +186,100 @@ test("no innerHTML or external URLs across hub-ui and game host, and pure hub/ m
   }
 });
 
-test("launcher slab click surface stays hit-testable and the tilt camera never captures clicks", () => {
+test("launcher slabs and game cards preserve interactive 3D motion, pass-through wrappers, and drag-safe clicks", () => {
   const css = read("public/launcher.css");
   const ruleBody = (selector) => {
     const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const match = css.match(new RegExp(`(?:^|\\n)\\s*${escaped}[^{]*\\{([^}]*)\\}`));
-    return match ? match[1] : "";
+    const re = new RegExp(`(?:^|\\n)\\s*(?:[^{]*,\\s*)?${escaped}\\s*(?:,[^{]*)?\\{([^}]*)\\}`, "g");
+    const chunks = [];
+    let match;
+    while ((match = re.exec(css)) !== null) {
+      chunks.push(match[1]);
+    }
+    return chunks.join("\n");
   };
 
-  // Decorative extruded layers must never intercept a slab click.
-  for (const sel of [".slab-side-top", ".slab-side-bottom", ".slab-side-left", ".slab-side-right", ".slab-shadow"]) {
+  // Interactive 3D perspective & motion stay active (never flattened to transform: none).
+  const rig = ruleBody(".hub-rig");
+  assert.match(rig, /transform-style:\s*preserve-3d/);
+  assert.match(rig, /--cam-rx/);
+  assert.match(rig, /--cam-ry/);
+  assert.match(rig, /pointer-events:\s*none/);
+
+  // Non-interactive 3D layout wrappers pass clicks straight through.
+  for (const sel of [".hub-grid", ".subview", ".subview-panel", ".panel-face", ".games-grid"]) {
+    const body = ruleBody(sel);
+    assert.match(body, /transform-style:\s*preserve-3d/, `${sel} must preserve 3D space`);
+    assert.match(body, /pointer-events:\s*none/, `${sel} must stay pointer-events: none`);
+  }
+
+  // Decorative extruded sides and shadows must never intercept clicks.
+  for (const sel of [
+    ".slab-side-top", ".slab-side-bottom", ".slab-side-left", ".slab-side-right", ".slab-shadow",
+    ".card-side-top", ".card-side-bottom", ".card-side-left", ".card-side-right", ".card-shadow",
+    ".panel-extrude-top", ".panel-extrude-bottom", ".panel-extrude-left", ".panel-extrude-right", ".panel-shadow"
+  ]) {
     assert.match(ruleBody(sel), /pointer-events:\s*none/, `${sel} must stay pointer-events: none`);
   }
-  // The visible face is the click surface: explicit pointer-events, no backface culling.
+
+  // Active interactive faces/cards stay hit-testable and immune to HTML5 drag-click cancellation.
   const face = ruleBody(".slab-face-front");
   assert.match(face, /pointer-events:\s*auto/);
+  assert.match(face, /-webkit-user-drag:\s*none/);
+  assert.match(face, /user-select:\s*none/);
   assert.doesNotMatch(face, /backface-visibility:\s*hidden/);
 
-  // The tilt camera only reads pointer motion; it never cancels or synthesizes clicks.
+  const gameCard = ruleBody(".game-card");
+  assert.match(gameCard, /transform-style:\s*preserve-3d/);
+  assert.match(gameCard, /pointer-events:\s*auto/);
+  assert.match(gameCard, /-webkit-user-drag:\s*none/);
+  assert.match(gameCard, /user-select:\s*none/);
+  assert.match(gameCard, /--card-rx/);
+  assert.match(gameCard, /--card-ry/);
+  assert.match(gameCard, /--card-lift/);
+
+  const gameFace = ruleBody(".game-card-face");
+  assert.match(gameFace, /pointer-events:\s*auto/);
+  assert.match(gameFace, /transform-style:\s*preserve-3d/);
+
+  const gameLink = ruleBody(".game-card a");
+  assert.match(gameLink, /pointer-events:\s*auto/);
+  assert.match(gameLink, /-webkit-user-drag:\s*none/);
+  assert.match(gameLink, /user-select:\s*none/);
+
+  const slabBtn = ruleBody(".slab-btn");
+  assert.match(slabBtn, /pointer-events:\s*auto/);
+  assert.match(slabBtn, /-webkit-user-drag:\s*none/);
+  assert.match(slabBtn, /user-select:\s*none/);
+
+  // Disabled slabs stay clearly non-clickable.
+  assert.match(ruleBody(".slab-3d.is-disabled"), /pointer-events:\s*none/);
+
+  // No expensive backdrop-filter blur anywhere, and reduced motion disables 3D motion.
+  assert.doesNotMatch(css, /backdrop-filter\s*:\s*blur/i);
+  const reducedBlock = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(reducedBlock, "missing prefers-reduced-motion block");
+  assert.match(reducedBlock[1], /\.hub-rig[\s\S]*transform:\s*none\s*!important/);
+
+  // The tilt camera drives live stage + card variables, pauses on pointerdown,
+  // respects reduced motion, and never cancels or synthesizes clicks.
   const tilt = read("public/src/hub-ui/tilt-3d.js");
   assert.doesNotMatch(tilt, /preventDefault|stopPropagation|stopImmediatePropagation/);
   assert.doesNotMatch(tilt, /\.click\s*\(/);
+  for (const prop of ["--cam-rx", "--cam-ry", "--card-rx", "--card-ry", "--card-lift"]) {
+    assert.ok(tilt.includes(prop), `tilt-3d.js must drive ${prop}`);
+  }
   assert.match(tilt, /pointerdown/);
   assert.match(tilt, /pointerup/);
+  assert.match(tilt, /pointercancel/);
+  assert.match(tilt, /prefers-reduced-motion/);
 
-  // One delegated click handler on the grid, not per-slab listeners that can be stranded.
+  // Delegated click handlers guard native anchors and disable drag on links/cards.
   const main = read("public/src/hub-ui/main.js");
   assert.match(main, /byId\("hub-grid"\)\?\.addEventListener\("click"/);
+  assert.match(main, /byId\("games-grid"\)\?\.addEventListener\("click"/);
+  assert.match(main, /draggable:\s*"false"/);
+  assert.match(main, /"aria-disabled":\s*"true"/);
   assert.doesNotMatch(main, /slab\.addEventListener\("click"/);
 });
 
