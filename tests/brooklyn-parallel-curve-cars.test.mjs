@@ -16,6 +16,7 @@ import { createAvenuePathSpec, evaluateAvenuePath } from "../public/src/three/br
 import {
   PARALLEL_ALLEY,
   PARALLEL_STREET_OFFSET_X,
+  REAR_CONNECTOR,
   isInParallelAlley,
   isInRearConnector,
   isStreetToStreetBrooklynPortal,
@@ -153,6 +154,17 @@ test("rear connector street lets players and cars loop between Atlantic and Gree
   });
   assert.equal(isInRearConnector(13, -40), true);
   assert.equal(isInRearConnector(13, -1), false, "mid-block alley is a separate opening");
+  assert.ok(REAR_CONNECTOR.centerZ - REAR_CONNECTOR.halfWidthZ > atlanticData.movementBounds.minZ);
+  assert.ok(REAR_CONNECTOR.centerZ + REAR_CONNECTOR.halfWidthZ < -38, "connector roadway stays behind the end buildings");
+  for (const world of [atlanticData, greenpointData]) {
+    for (const building of world.buildings || []) {
+      const overlaps = REAR_CONNECTOR.roadMaxX > building.position[0] - building.size[0] * 0.5 &&
+        REAR_CONNECTOR.roadMinX < building.position[0] + building.size[0] * 0.5 &&
+        REAR_CONNECTOR.centerZ + REAR_CONNECTOR.halfWidthZ > building.position[1] - building.size[2] * 0.5 &&
+        REAR_CONNECTOR.centerZ - REAR_CONNECTOR.halfWidthZ < building.position[1] + building.size[2] * 0.5;
+      assert.equal(overlaps, false, `rear connector clears ${building.id}`);
+    }
+  }
   assert.equal(physics.isBlocked(13, -40), false, "rear connector roadway is walkable");
   assert.equal(physics.isCarBlocked(13, -40, 0), false, "rear connector roadway is drivable");
 
