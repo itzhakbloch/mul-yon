@@ -215,6 +215,10 @@ test("parallel block exposes sibling masses and the Bauhaus shell is registered"
   assert.match(runtime, /push\("main:", architecture\.buildingMasses, 0\)/);
   assert.match(runtime, /push\("sibling:", parallelBlock\?\.buildingMasses, parallelOffsetX\)/);
   assert.match(runtime, /restoreHiddenBuildingMasses\(\)/);
+  assert.match(runtime, /hideStreetGroup\(parallelBlock\?\.siblingGroup\)/);
+  assert.match(runtime, /hideStreetGroup\(parallelBlock\?\.alley\?\.group\)/);
+  assert.match(runtime, /hideStreetGroup\(parallelBlock\?\.rearConnector\?\.group\)/);
+  assert.match(runtime, /restoreStreetGroups\(\)/);
 });
 
 test("interior shell is inset and every furnishing is clamped clear of the walls", () => {

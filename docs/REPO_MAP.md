@@ -343,7 +343,7 @@ Summary: 198 source/tool scripts, 104 test files, 47 web/data assets, 28 markdow
 
 - `public/src/three/asset-loader.js` (361 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
-- `public/src/three/brooklyn-actors.js` (903 lines) — Brooklyn residents, patrolling pedestrians, dogs, ambient smoke, and the
+- `public/src/three/brooklyn-actors.js` (905 lines) — Brooklyn residents, patrolling pedestrians, dogs, ambient smoke, and the
   - exports: SMOKER_CYCLE_SECONDS, buildActors, computeHeadTurn, computeStrideSwing, getSmokerPose, resolveStaticFacing, resolveStoopSurfaceY | imports: ../patrol.js, ./brooklyn-cast-looks.js, ./brooklyn-cast-props.js, ./brooklyn-cast-vignettes.js, ./brooklyn-common.js | usedBy: 4
 - `public/src/three/brooklyn-architecture.js` (557 lines) — Brooklyn building facades: brick masses, cornices, plinths, window bays,
   - exports: BROOKLYN_FACADE_OFFSETS, buildArchitecture, buildInteriorGroup, clampInteriorFurnishing, createWindowMaterials, resolveAwningLayout | imports: ../storefront-hours.js, ./brooklyn-bauhaus.js, ./brooklyn-common.js, ./brooklyn-pbr.js | usedBy: 4
@@ -381,7 +381,7 @@ Summary: 198 source/tool scripts, 104 test files, 47 web/data assets, 28 markdow
   - exports: BROOKLYN_BRICK_TONES, createBrooklynAsphaltTextures, createBrooklynBrickTextures, createBrooklynSidewalkTextures, createCrosswalkTexture, createDrainGrateTextures, createLaneStripeTexture, createManholeTextures, createWoodPlankTextures | imports: ./brooklyn-pbr-common.js | usedBy: 2
 - `public/src/three/brooklyn-pbr.js` (8 lines) — Brooklyn procedural PBR texture generators - barrel module
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 5
-- `public/src/three/brooklyn-runtime.js` (554 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
+- `public/src/three/brooklyn-runtime.js` (573 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
   - exports: INTERIOR_EXTERIOR_FACADE_GAP, clampBrooklynCameraPosition, collectIntersectingMassIds, createBrooklynRuntime, getInteriorExteriorRoomBounds | imports: ../camera/camera-rig.js, ../patrol.js, ../zone-rules.js, ./brooklyn-architecture.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js | usedBy: 4
 - `public/src/three/brooklyn-scene-adapter.js` (564 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../patrol.js, ./asset-loader.js, ./brooklyn-actors.js, ./brooklyn-architecture.js, ./brooklyn-avenue-bend.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-entries.js, ./brooklyn-interactions.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js, ./brooklyn-runtime.js, ./brooklyn-sky-lighting.js, ./brooklyn-skyline.js, ./brooklyn-street-props.js, ./brooklyn-street.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js | usedBy: 3
@@ -549,7 +549,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/brooklyn-cutscenes.test.mjs` (227 lines)
 - `tests/brooklyn-diegetic-entries.test.mjs` (152 lines)
 - `tests/brooklyn-parallel-curve-cars.test.mjs` (209 lines)
-- `tests/brooklyn-polish-stage1.test.mjs` (232 lines)
+- `tests/brooklyn-polish-stage1.test.mjs` (236 lines)
 - `tests/brooklyn-stage5.test.mjs` (141 lines)
 - `tests/build-repo-map.test.mjs` (204 lines)
 - `tests/car-controller.test.mjs` (99 lines)

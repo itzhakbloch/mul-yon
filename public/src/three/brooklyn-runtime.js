@@ -143,6 +143,7 @@ export function createBrooklynRuntime({
   let interiorLoadedHomeId = null;
   let exteriorAlignedHomeId = null;
   const hiddenBuildingMasses = [];
+  const hiddenStreetGroups = [];
   const startPos = physics.getPlayerPosition();
   const cameraClampScratch = { x: 0, y: 0, z: 0 };
   const rigAnchorScratch = { x: 0, y: 0, z: 0 };
@@ -188,6 +189,17 @@ export function createBrooklynRuntime({
     hiddenBuildingMasses.length = 0;
   }
 
+  function hideStreetGroup(group) {
+    if (!group || group.visible === false) return;
+    group.visible = false;
+    hiddenStreetGroups.push(group);
+  }
+
+  function restoreStreetGroups() {
+    for (const group of hiddenStreetGroups) group.visible = true;
+    hiddenStreetGroups.length = 0;
+  }
+
   // Every exterior shell (main avenue, sibling parallel street, and the
   // Bauhaus reskin) as an exterior-local AABB. Box masses expose their size
   // through geometry parameters, so this stays allocation-light and never
@@ -229,6 +241,12 @@ export function createBrooklynRuntime({
     // street-facing wall (a 30cm gap keeps plinth/trim/door layers from sharing
     // the wall slab plane), then cull every shell that intersects the room.
     restoreHiddenBuildingMasses();
+    // The sibling street, its walkable alley, and the rear cross street sit
+    // behind the active facade; their walls would otherwise slice through the
+    // room volume, so they are hidden for the duration of the visit.
+    hideStreetGroup(parallelBlock?.siblingGroup);
+    hideStreetGroup(parallelBlock?.alley?.group);
+    hideStreetGroup(parallelBlock?.rearConnector?.group);
     const building = (data.buildings || []).find(entry => entry.id === home.buildingId);
     const [roomW, roomH, roomD] = home.interior?.size || [8, 3.2, 11];
     const halfD = roomD * 0.5;
@@ -277,6 +295,7 @@ export function createBrooklynRuntime({
   function showExterior() {
     interiorGroup.visible = false;
     restoreHiddenBuildingMasses();
+    restoreStreetGroups();
     if (exteriorAlignedHomeId) {
       exteriorAlignedHomeId = null;
       exteriorGroup.position.set(0, 0, 0);

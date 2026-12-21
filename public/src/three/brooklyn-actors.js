@@ -28,7 +28,9 @@ export const SMOKER_CYCLE_SECONDS = 6.4;
  * the lit storefront window behind them. Never parallel to a blank wall.
  */
 export function resolveStaticFacing(x, index = 0) {
-  const towardStreet = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+  // This yaw feeds group.rotation.y, whose front is -z: the street side is
+  // +PI/2 for the east sidewalk and -PI/2 for the west one.
+  const towardStreet = x < 0 ? -Math.PI / 2 : Math.PI / 2;
   const variant = Math.abs(Math.floor(index)) % 4;
   if (variant === 3) return towardStreet + Math.PI;
   return towardStreet + (variant === 1 ? 0.32 : variant === 2 ? -0.32 : 0);

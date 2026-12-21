@@ -252,7 +252,7 @@ test("stationary cast faces the street or a storefront, never along a blank wall
     const yaw = resolveStaticFacing(x, i);
     assert.ok(Math.abs(Math.sin(yaw)) > 0.94, `actor ${i} faces across the avenue (yaw ${yaw.toFixed(2)})`);
     assert.equal(yaw, resolveStaticFacing(x, i), "deterministic");
-    const facesStreet = x > 0 ? Math.sin(yaw) < 0 : Math.sin(yaw) > 0;
+    const facesStreet = x > 0 ? Math.sin(yaw) > 0 : Math.sin(yaw) < 0;
     if (facesStreet) street += 1;
     else storefront += 1;
   }
