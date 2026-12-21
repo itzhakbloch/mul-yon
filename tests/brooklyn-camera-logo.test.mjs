@@ -8,10 +8,32 @@ import {
   createBrooklynInteractions,
   cycleBrooklynCameraMode
 } from "../public/src/three/brooklyn-interactions.js";
+import { getCameraModeFov } from "../public/src/camera/camera-rig.js";
 import { clampBrooklynCameraPosition } from "../public/src/three/brooklyn-runtime.js";
 import { getModeControls } from "../public/src/app/ui-panels.js";
 
 const ROOT = process.cwd();
+
+test("camera lenses stay comfortable and aspect/DPR stay continuously synced", () => {
+  const third = getCameraModeFov("third-person");
+  const overhead = getCameraModeFov("overhead");
+  const first = getCameraModeFov("first-person");
+  assert.ok(third >= 50 && third <= 58, `third-person FOV ${third} stays in the comfortable band`);
+  assert.ok(overhead < third, "overhead hover view uses a tighter lens");
+  assert.ok(first > third, "first-person opens up slightly wider");
+  assert.equal(getCameraModeFov("bogus"), third, "unknown modes fall back to third-person");
+
+  const engine = fs.readFileSync(path.join(ROOT, "public/src/three/three-engine.js"), "utf8");
+  assert.match(engine, /ResizeObserver/, "canvas size changes must re-sync the projection");
+  assert.match(engine, /resolution: \$\{window\.devicePixelRatio/, "DPR changes must re-sync the projection");
+  assert.match(engine, /activeAdapter\.camera\.aspect = width \/ height/);
+  assert.doesNotMatch(engine, /16 \/ 9/, "the engine must never hardcode a widescreen aspect");
+
+  const adapter = fs.readFileSync(path.join(ROOT, "public/src/three/brooklyn-scene-adapter.js"), "utf8");
+  assert.doesNotMatch(adapter, /16 \/ 9/, "the Brooklyn camera must be sized from the real canvas box");
+  assert.match(adapter, /cameraMode: "third-person"/, "exterior spawn defaults to behind-the-player third-person");
+  assert.match(adapter, /new THREE\.PerspectiveCamera\(55,/);
+});
 
 test("V camera cycles cleanly through third-person, overhead, and first-person", () => {
   assert.deepEqual(BROOKLYN_CAMERA_MODES, ["third-person", "overhead", "first-person"]);

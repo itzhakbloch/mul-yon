@@ -5,7 +5,7 @@
 
 import { clockHourFromPhase } from "../patrol.js";
 import { describeZoneResolution, resolveWorldZone } from "../zone-rules.js";
-import { createCameraRigState, getCameraPose, setCameraMode, stepCameraRig } from "../camera/camera-rig.js";
+import { createCameraRigState, getCameraModeFov, getCameraPose, setCameraMode, stepCameraRig } from "../camera/camera-rig.js";
 import { disposeObject3D } from "./disposal.js";
 import { PLAYER_EYE_HEIGHT } from "./physics-world.js";
 import { getNightAmountForHour } from "./brooklyn-look.js";
@@ -216,6 +216,14 @@ export function createBrooklynRuntime({
     const dt = clamp(Number.isFinite(delta) ? delta : 0.016, 0, 0.05);
     runtime.simTime += dt;
     const nowMs = Number.isFinite(time) ? time : runtime.simTime * 1000;
+
+    // Lens FOV follows the active camera mode; only touch the projection
+    // matrix when the value actually changes (zero per-frame churn).
+    const targetFov = getCameraModeFov(runtime.cameraMode);
+    if (camera.fov !== targetFov) {
+      camera.fov = targetFov;
+      camera.updateProjectionMatrix();
+    }
 
     // Skippable boarding cutscene (spaceship liftoff / submarine dive).
     if (cutsceneState) {

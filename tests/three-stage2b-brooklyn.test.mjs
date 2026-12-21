@@ -558,9 +558,18 @@ test("three adapter: atlantic-ave and greenpoint build, update, and dispose in a
       assert.ok(diagnostics.instancedPropCount > 0, "street furniture should be instanced");
       assert.equal(diagnostics.hasPmremEnv, false);
       assert.equal(diagnostics.anisotropy, 4);
+      assert.equal(diagnostics.cameraMode, "third-person", "exterior spawn defaults to behind-the-player view");
       assert.ok(adapter.scene.children.length > 0);
       adapter.update(0.016, 16, { throttle: 1, steer: 0 });
       adapter.update(0.016, 32, {});
+      assert.ok(adapter.camera.fov >= 50 && adapter.camera.fov <= 58, `third-person FOV ${adapter.camera.fov} stays comfortable`);
+      assert.equal(adapter.handleKeyAction("KeyV"), true);
+      adapter.update(0.016, 48, {});
+      assert.equal(adapter.getDiagnostics().cameraMode, "overhead");
+      assert.ok(adapter.camera.fov < 50, "overhead hover view uses a tighter lens");
+      adapter.handleKeyAction("KeyV");
+      adapter.update(0.016, 64, {});
+      assert.equal(adapter.getDiagnostics().cameraMode, "first-person");
       adapter.dispose();
       assert.equal(adapter.scene.children.length, 0, "dispose must clear the scene graph");
     }
