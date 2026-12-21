@@ -31,6 +31,36 @@ export const BROOKLYN_FACADE_OFFSETS = Object.freeze({
   brownstoneFrame: 0.12
 });
 
+/**
+ * Awning depth stack for one storefront. Pure geometry so tests can verify the
+ * clearances: the fabric clears the sign above and the brick behind, the
+ * underlay sits inside the fabric's tilted slab without piercing it, and the
+ * valance hangs below both.
+ */
+export function resolveAwningLayout({ faceX = 0, dir = 1, depth = 10, centerZ = 0 }) {
+  const tilt = dir > 0 ? -0.28 : 0.28;
+  return {
+    sign: { p: [faceX + dir * 0.14, 3.18, centerZ], s: [0.14, 0.5, depth * 0.64] },
+    fabric: { p: [faceX + dir * 0.3, 2.7, centerZ], r: [0, 0, tilt], s: [0.5, 0.05, depth * 0.56] },
+    valance: { p: [faceX + dir * 0.52, 2.47, centerZ], s: [0.04, 0.2, depth * 0.56] },
+    underlay: { p: [faceX + dir * 0.3, 2.645, centerZ], r: [0, 0, tilt], s: [0.36, 0.02, depth * 0.54] }
+  };
+}
+
+/**
+ * Clamp a furnishing footprint inside an inset interior shell with a 2cm
+ * breathing gap, so shelves and menu boards never slice through walls.
+ */
+export function clampInteriorFurnishing({ x = 0, z = 0, width = 1, depth = 1, halfWidth = 4, halfDepth = 5.5, wallInset = 0.05, gap = 0.02 }) {
+  const innerHalfW = Math.max(0.1, halfWidth - wallInset - 0.1);
+  const innerBackZ = -halfDepth + wallInset + 0.1;
+  const innerFrontZ = halfDepth - 0.1;
+  return {
+    x: Math.max(-innerHalfW + width * 0.5 + gap, Math.min(innerHalfW - width * 0.5 - gap, x)),
+    z: Math.max(innerBackZ + depth * 0.5 + gap, Math.min(innerFrontZ - depth * 0.5 - gap, z))
+  };
+}
+
 function getDoorZ(building, homes) {
   const home = homes.find(h => h.buildingId === building.id);
   if (home) return home.doorCenterZ;
@@ -128,7 +158,10 @@ export function buildArchitecture({
     // single non-home storefront; its footprint, doorway, and collider contract
     // stay exactly as declared in the world JSON.
     if (bauhausBuilding && building.id === bauhausBuilding.id) {
-      buildBauhausFacade({ THREE, parent, building, doorZ: getDoorZ(building, homes), disposables });
+      const bauhaus = buildBauhausFacade({ THREE, parent, building, doorZ: getDoorZ(building, homes), disposables });
+      // Register the mass so entering any interior can cull it like every other
+      // building shell (it is the only facade that bypasses the brick path).
+      if (bauhaus?.mass) buildingMasses.set(bauhaus.buildingId, bauhaus.mass);
       continue;
     }
 
@@ -247,24 +280,12 @@ export function buildArchitecture({
       signMesh.castShadow = true;
       parent.add(signMesh);
 
-      // Compact awning cleared cleanly from both the signboard above (y >= 2.93)
-      // and streetlamps along the curb (|x| = 5.9, z = -4).
-      awningEntries.push({
-        p: [faceX + dir * 0.22, 2.66, cz],
-        r: [0, 0, dir > 0 ? -0.3 : 0.3],
-        s: [0.44, 0.06, bd * 0.56]
-      });
-      awningEntries.push({
-        p: [faceX + dir * 0.42, 2.52, cz],
-        s: [0.04, 0.18, bd * 0.56]
-      });
-      // Sits 2cm under the awning fabric in the same rotated frame: any closer
-      // and the two boxes share a plane and shimmer against each other.
-      awningUnderEntries.push({
-        p: [faceX + dir * 0.22, 2.6, cz],
-        r: [0, 0, dir > 0 ? -0.3 : 0.3],
-        s: [0.4, 0.02, bd * 0.54]
-      });
+      // Layered awning with real clearance in the rotated frame (see
+      // resolveAwningLayout): fabric 6cm off the brick and under the sign,
+      // underlay 2cm inside the fabric, valance below both.
+      const awning = resolveAwningLayout({ faceX, dir, depth: bd, centerZ: cz });
+      awningEntries.push(awning.fabric, awning.valance);
+      awningUnderEntries.push(awning.underlay);
 
       const displayCenter = doorZ <= cz ? cz + bd * 0.18 : cz - bd * 0.18;
       displayEntries.push({
@@ -399,12 +420,16 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
   ceiling.position.y = h;
   group.add(ceiling);
 
+  // Shell walls sit 5cm inside the room envelope so no exterior facade layer
+  // (plinth, trim base, door frame) can share their plane when an interior is
+  // aligned to the street, and the inner faces never touch the floor edge.
+  const wallInset = 0.05;
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.2), wallMat);
-  backWall.position.set(0, h * 0.5, -halfD);
+  backWall.position.set(0, h * 0.5, -halfD + wallInset);
   const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, h, d), wallMat);
-  leftWall.position.set(-halfW, h * 0.5, 0);
+  leftWall.position.set(-halfW + wallInset, h * 0.5, 0);
   const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, h, d), wallMat);
-  rightWall.position.set(halfW, h * 0.5, 0);
+  rightWall.position.set(halfW - wallInset, h * 0.5, 0);
   group.add(backWall, leftWall, rightWall);
 
   // Street-facing wall is built around real apertures: an open doorway plus two
@@ -471,6 +496,13 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
   header.position.set(0, doorH + 0.07, halfD - 0.03);
   group.add(header);
 
+  // Street-to-interior threshold: the sidewalk sits at y = 0.18 while the wood
+  // floor is at y = 0, so a shallow sill bridges the seam instead of leaving a
+  // floating floor-edge gap in the doorway. It stays narrower than the jambs.
+  const threshold = new THREE.Mesh(new THREE.BoxGeometry(doorW - 0.06, 0.19, 0.4), trimMat);
+  threshold.position.set(0, 0.095, halfD - 0.02);
+  group.add(threshold);
+
   if (typeof interior.partitionZ === "number") {
     const opening = interior.partitionOpeningWidth || 1.9;
     const wingW = (w - opening) * 0.5;
@@ -505,8 +537,11 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
     else if (item.type === "jukebox") { fw = 0.82; fh = 1.52; fd = 0.62; }
     else if (item.type === "record-bin" || item.type === "pharmacy-shelf" || item.type === "grocery-shelf") { fw = 1.25; fh = 1.4; fd = 0.6; }
     else if (item.type === "laundry-machine") { fw = 0.85; fh = 1.05; fd = 0.8; }
+    // Keep every furnishing clear of the inset shell walls (2cm breathing room)
+    // so shelves, mirrors, and menu boards never slice into the back wall.
+    const clamped = clampInteriorFurnishing({ x: fx, z: fz, width: fw, depth: fd, halfWidth: halfW, halfDepth: halfD, wallInset });
     const box = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, fd), mat);
-    box.position.set(fx, item.type === "theater-screen" ? 1.55 : fh * 0.5, fz);
+    box.position.set(clamped.x, item.type === "theater-screen" ? 1.55 : fh * 0.5, clamped.z);
     group.add(box);
   }
 

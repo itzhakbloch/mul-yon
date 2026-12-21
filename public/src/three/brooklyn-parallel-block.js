@@ -408,6 +408,7 @@ export function buildParallelBlock({
     boardings: extraBoardings,
     submarine: siblingPier?.submarine || null,
     bauhausBuildingId: arch.bauhausBuildingId,
+    buildingMasses: arch.buildingMasses,
     offsetX,
     step({ eyePos, dt, clockHour, simTime, reducedMotion, mode }) {
       if (mode !== "exterior") return;

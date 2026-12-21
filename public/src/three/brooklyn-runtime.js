@@ -15,6 +15,45 @@ import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
 import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
 
+// Distance kept between an active building facade and the interior front wall
+// while inside: large enough that no facade layer (plinth 0.03, trim base 0.2,
+// door frame 0.11, handle 0.17) can touch the 0.1m-half wall slab.
+export const INTERIOR_EXTERIOR_FACADE_GAP = 0.3;
+
+/**
+ * Room volume expressed in exterior-local coordinates. When an interior is
+ * shown, the exterior group is rotated so the active facade faces the room's
+ * front wall; this helper maps the room back through that rigid transform so
+ * building shells that would slice through the room can be culled.
+ */
+export function getInteriorExteriorRoomBounds({ side, faceX, doorZ, halfWidth, halfDepth, height, facadeGap = 0, margin = 0.25 }) {
+  const w = Math.max(0.5, Number.isFinite(halfWidth) ? halfWidth : 4);
+  const d = Math.max(0.5, Number.isFinite(halfDepth) ? halfDepth : 5.5);
+  const h = Math.max(0.5, Number.isFinite(height) ? height : 3.2);
+  const gap = Math.max(0, Number.isFinite(facadeGap) ? facadeGap : 0);
+  const pad = Math.max(0, Number.isFinite(margin) ? margin : 0);
+  const frontX = faceX + (side === "left" ? -gap : gap);
+  return side === "left"
+    ? { xMin: frontX - d * 2 - pad, xMax: frontX + pad, yMin: -pad, yMax: h + pad, zMin: doorZ - w - pad, zMax: doorZ + w + pad }
+    : { xMin: frontX - pad, xMax: frontX + d * 2 + pad, yMin: -pad, yMax: h + pad, zMin: doorZ - w - pad, zMax: doorZ + w + pad };
+}
+
+/** Ids of axis-aligned boxes (`{ id, min: [x,y,z], max: [x,y,z] }`) touching bounds. */
+export function collectIntersectingMassIds(bounds, masses) {
+  const ids = [];
+  if (!bounds) return ids;
+  for (const entry of masses || []) {
+    const min = entry?.min;
+    const max = entry?.max;
+    if (!min || !max) continue;
+    if (max[0] < bounds.xMin || min[0] > bounds.xMax) continue;
+    if (max[1] < bounds.yMin || min[1] > bounds.yMax) continue;
+    if (max[2] < bounds.zMin || min[2] > bounds.zMax) continue;
+    ids.push(entry.id);
+  }
+  return ids;
+}
+
 function formatClockDayLabel(clockHour) {
   if (clockHour >= 5 && clockHour < 8) return "DAWN";
   if (clockHour >= 8 && clockHour < 16.5) return "DAY";
@@ -144,6 +183,38 @@ export function createBrooklynRuntime({
     }
   }
 
+  function restoreHiddenBuildingMasses() {
+    for (const mass of hiddenBuildingMasses) mass.visible = true;
+    hiddenBuildingMasses.length = 0;
+  }
+
+  // Every exterior shell (main avenue, sibling parallel street, and the
+  // Bauhaus reskin) as an exterior-local AABB. Box masses expose their size
+  // through geometry parameters, so this stays allocation-light and never
+  // walks the scene graph per frame.
+  function collectBuildingMassBoxes() {
+    const boxes = [];
+    const push = (prefix, map, offsetX) => {
+      if (!map) return;
+      for (const [id, mass] of map) {
+        const geo = mass?.geometry?.parameters;
+        if (!geo) continue;
+        const cx = mass.position.x + offsetX;
+        const cy = mass.position.y;
+        const cz = mass.position.z;
+        boxes.push({
+          id: `${prefix}${id}`,
+          mass,
+          min: [cx - geo.width * 0.5, cy - geo.height * 0.5, cz - geo.depth * 0.5],
+          max: [cx + geo.width * 0.5, cy + geo.height * 0.5, cz + geo.depth * 0.5]
+        });
+      }
+    };
+    push("main:", architecture.buildingMasses, 0);
+    push("sibling:", parallelBlock?.buildingMasses, parallelOffsetX);
+    return boxes;
+  }
+
   function showInteriorForHome(home) {
     if (interiorLoadedHomeId !== home.id) {
       // Protect shared exterior textures (wood planks are reused by benches and
@@ -154,25 +225,46 @@ export function createBrooklynRuntime({
       interiorLoadedHomeId = home.id;
     }
     // Keep the street alive outside the windows: align the exterior so the
-    // active building's facade sits on the interior's street-facing wall, and
-    // hide only that one building's solid mass.
-    hiddenBuildingMasses.length = 0;
-    const mass = architecture.buildingMasses?.get(home.buildingId);
-    if (mass) {
-      mass.visible = false;
-      hiddenBuildingMasses.push(mass);
-    }
+    // active building's facade sits just in front of the interior's
+    // street-facing wall (a 30cm gap keeps plinth/trim/door layers from sharing
+    // the wall slab plane), then cull every shell that intersects the room.
+    restoreHiddenBuildingMasses();
     const building = (data.buildings || []).find(entry => entry.id === home.buildingId);
+    const [roomW, roomH, roomD] = home.interior?.size || [8, 3.2, 11];
+    const halfD = roomD * 0.5;
     if (building) {
       const dir = building.side === "left" ? 1 : -1;
       const faceX = building.position[0] + dir * (building.size[0] * 0.5);
-      const halfD = (home.interior?.size?.[2] ?? 11) * 0.5;
+      const doorZ = Number.isFinite(home.doorCenterZ) ? home.doorCenterZ : building.position[1];
+      const bounds = getInteriorExteriorRoomBounds({
+        side: building.side,
+        faceX,
+        doorZ,
+        halfWidth: roomW * 0.5,
+        halfDepth: halfD,
+        height: roomH,
+        facadeGap: INTERIOR_EXTERIOR_FACADE_GAP
+      });
+      const boxes = collectBuildingMassBoxes();
+      const occluderIds = new Set(collectIntersectingMassIds(bounds, boxes));
+      for (const entry of boxes) {
+        if (!occluderIds.has(entry.id)) continue;
+        entry.mass.visible = false;
+        hiddenBuildingMasses.push(entry.mass);
+      }
+      // Always hide the home's own shell even if a bespoke mass shape sits
+      // outside the computed room volume.
+      const activeMass = architecture.buildingMasses?.get(home.buildingId);
+      if (activeMass && activeMass.visible) {
+        activeMass.visible = false;
+        hiddenBuildingMasses.push(activeMass);
+      }
       if (dir > 0) {
         exteriorGroup.rotation.y = -Math.PI / 2;
-        exteriorGroup.position.set(home.doorCenterZ, 0, halfD - faceX);
+        exteriorGroup.position.set(doorZ, 0, halfD + INTERIOR_EXTERIOR_FACADE_GAP - faceX);
       } else {
         exteriorGroup.rotation.y = Math.PI / 2;
-        exteriorGroup.position.set(-home.doorCenterZ, 0, halfD + faceX);
+        exteriorGroup.position.set(-doorZ, 0, halfD + INTERIOR_EXTERIOR_FACADE_GAP + faceX);
       }
       exteriorAlignedHomeId = home.id;
     }
@@ -184,8 +276,7 @@ export function createBrooklynRuntime({
 
   function showExterior() {
     interiorGroup.visible = false;
-    for (const mass of hiddenBuildingMasses) mass.visible = true;
-    hiddenBuildingMasses.length = 0;
+    restoreHiddenBuildingMasses();
     if (exteriorAlignedHomeId) {
       exteriorAlignedHomeId = null;
       exteriorGroup.position.set(0, 0, 0);
