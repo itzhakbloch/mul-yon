@@ -6,7 +6,7 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { sharedGeometry } from "./brooklyn-common.js";
-import { addHairStyle, addSoftNose, createHandGeometry, createPersonHeadMaterial } from "./brooklyn-cast-looks.js";
+import { addHairStyle, addSoftNose, createHandGeometry, createPersonHeadMaterial, createShoeGeometry, getShoeMaterial } from "./brooklyn-cast-looks.js";
 
 export const READER_PAGE_TURN_CYCLE = 6.0;
 export const READER_GREETING_RADIUS = 3.8;
@@ -244,8 +244,8 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
   leftThigh.position.set(-0.085, 0.075, -0.19);
   const leftShin = new THREE.Mesh(geometry("reader-shin", () => new THREE.CylinderGeometry(0.054, 0.045, 0.46, 8)), trouserMat);
   leftShin.position.set(-0.085, -0.175, -0.36);
-  const leftShoe = new THREE.Mesh(geometry("reader-shoe", () => new THREE.BoxGeometry(0.12, 0.075, 0.24)), shoeMat);
-  leftShoe.position.set(-0.085, -0.427, -0.415);
+  const leftShoe = new THREE.Mesh(geometry("reader-shoe-3", () => createShoeGeometry(THREE, 3)), shoeMat);
+  leftShoe.position.set(-0.085, -0.465, -0.415);
 
   const rightLegPivot = new THREE.Group();
   rightLegPivot.name = "reader-crossed-leg";
@@ -257,9 +257,9 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
   const rightShin = new THREE.Mesh(geometry("reader-shin", () => new THREE.CylinderGeometry(0.054, 0.045, 0.42, 8)), trouserMat);
   rightShin.rotation.set(0.32, 0, -0.38);
   rightShin.position.set(-0.145, -0.145, -0.41);
-  const rightShoe = new THREE.Mesh(geometry("reader-shoe", () => new THREE.BoxGeometry(0.12, 0.072, 0.22)), shoeMat);
+  const rightShoe = new THREE.Mesh(geometry("reader-shoe-crossed", () => createShoeGeometry(THREE, 1)), shoeMat);
   rightShoe.rotation.set(0.28, -0.25, -0.22);
-  rightShoe.position.set(-0.22, -0.32, -0.5);
+  rightShoe.position.set(-0.22, -0.38, -0.5);
   rightLegPivot.add(rightThigh, rightShin, rightShoe);
   group.add(leftThigh, leftShin, leftShoe, rightLegPivot);
 
@@ -398,7 +398,6 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   const girlDressMat = new THREE.MeshStandardMaterial({ color: 0x4c6876, roughness: 0.9 });
   const hairMat = new THREE.MeshStandardMaterial({ color: 0x3f2c22, roughness: 0.92 });
   const girlHairMat = new THREE.MeshStandardMaterial({ color: 0x4a3428, roughness: 0.92 });
-  const shoeMat = shared.shoeMaterial || new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.6 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.85, roughness: 0.28 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x191a1c, roughness: 0.92 });
   const pramMat = new THREE.MeshStandardMaterial({ color: 0x344856, roughness: 0.75 });
@@ -527,16 +526,17 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
     leg.position.set(side * 0.08, 0.62, 0);
     const calf = new THREE.Mesh(geometry("woman-calf", () => new THREE.CylinderGeometry(0.048, 0.038, 0.56, 8)), womanSkin);
     calf.position.y = -0.28;
-    const shoe = new THREE.Mesh(geometry("woman-shoe", () => new THREE.BoxGeometry(0.11, 0.06, 0.22)), shoeMat);
-    shoe.position.set(0, -0.59, -0.03);
+    const shoe = new THREE.Mesh(geometry("woman-shoe-1", () => createShoeGeometry(THREE, 1)), getShoeMaterial(shared, THREE, 1));
+    shoe.position.set(0, -0.62, -0.03);
+    shoe.scale.setScalar(0.82);
     leg.add(calf, shoe);
     woman.add(leg);
     wLegs.push(leg);
   }
-  const wSkirt = new THREE.Mesh(geometry("woman-skirt", () => new THREE.CylinderGeometry(0.155, 0.265, 0.68, 14)), dressMat);
+  const wSkirt = new THREE.Mesh(geometry("woman-skirt", () => new THREE.CylinderGeometry(0.15, 0.21, 0.68, 14)), dressMat);
   wSkirt.position.y = 0.56;
   wSkirt.castShadow = true;
-  const wBodice = new THREE.Mesh(geometry("woman-bodice", () => new THREE.CylinderGeometry(0.15, 0.145, 0.44, 12)), cardiganMat);
+  const wBodice = new THREE.Mesh(geometry("woman-bodice", () => new THREE.CylinderGeometry(0.152, 0.122, 0.44, 12)), cardiganMat);
   wBodice.position.y = 1.1;
   wBodice.castShadow = true;
   const wNeck = new THREE.Mesh(geometry("woman-neck", () => new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8)), womanSkin);
@@ -571,8 +571,9 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
     leg.position.set(side * 0.055, 0.36, 0);
     const calf = new THREE.Mesh(geometry("girl-calf", () => new THREE.CylinderGeometry(0.036, 0.03, 0.32, 8)), girlSkin);
     calf.position.y = -0.16;
-    const shoe = new THREE.Mesh(geometry("girl-shoe", () => new THREE.BoxGeometry(0.09, 0.05, 0.17)), shoeMat);
-    shoe.position.set(0, -0.335, -0.02);
+    const shoe = new THREE.Mesh(geometry("girl-shoe-2", () => createShoeGeometry(THREE, 2)), getShoeMaterial(shared, THREE, 2));
+    shoe.position.set(0, -0.36, -0.02);
+    shoe.scale.setScalar(0.55);
     leg.add(calf, shoe);
     girl.add(leg);
     gLegs.push(leg);

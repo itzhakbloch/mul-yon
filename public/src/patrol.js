@@ -5,6 +5,13 @@ const DEFAULT_LOOKAHEAD = 0.72;
 const DEFAULT_PLAYER_YIELD_DISTANCE = 1.15;
 
 /**
+ * Minimum center-to-center distance between two cast members. Walkers treat
+ * each other as blockers at this spacing, so nobody fuses with, stops on, or
+ * shoves through another actor (or the bench reader's seat).
+ */
+export const PATROL_MIN_SEPARATION = 0.68;
+
+/**
  * Ambient sidewalk behavior. Every patrol person is either the single pacer
  * (short back-and-forth spot by a stoop) or a horizon walker (one direction
  * forever, fading out at the street boundary and recycling at the far end).
@@ -311,9 +318,10 @@ function isLaneClearAtX(candidateX, zMin, zMax, radius, obstacles, otherPatrols,
   }
   for (const other of otherPatrols) {
     if (other.id === selfId) continue;
-    const minZ = other.currentZ - (radius + other.radius + 0.12);
-    const maxZ = other.currentZ + (radius + other.radius + 0.12);
-    if (zMax >= minZ && zMin <= maxZ && Math.abs(candidateX - other.currentX) < radius + other.radius + 0.1) {
+    const gap = Math.max(0.12, PATROL_MIN_SEPARATION - radius - other.radius);
+    const minZ = other.currentZ - (radius + other.radius + gap);
+    const maxZ = other.currentZ + (radius + other.radius + gap);
+    if (zMax >= minZ && zMin <= maxZ && Math.abs(candidateX - other.currentX) < PATROL_MIN_SEPARATION) {
       return false;
     }
   }
@@ -339,15 +347,30 @@ function isLateralPathClear(fromX, toX, currentZ, radius, obstacles, otherPatrol
   }
   for (const other of otherPatrols) {
     if (other.id === selfId) continue;
-    const minZ = other.currentZ - (radius + other.radius + 0.1);
-    const maxZ = other.currentZ + (radius + other.radius + 0.1);
-    const oxMin = other.currentX - (radius + other.radius + 0.08);
-    const oxMax = other.currentX + (radius + other.radius + 0.08);
+    const gap = Math.max(0.12, PATROL_MIN_SEPARATION - radius - other.radius);
+    const minZ = other.currentZ - (radius + other.radius + gap);
+    const maxZ = other.currentZ + (radius + other.radius + gap);
+    const oxMin = other.currentX - PATROL_MIN_SEPARATION;
+    const oxMax = other.currentX + PATROL_MIN_SEPARATION;
     if (zMax >= minZ && zMin <= maxZ && maxSampleX > oxMin && minSampleX < oxMax) {
       return false;
     }
   }
   return true;
+}
+
+/** Smallest center-to-center distance among current patrol positions. */
+export function measureMinPatrolSpacing(states) {
+  let min = Infinity;
+  for (let i = 0; i < (states?.length || 0); i += 1) {
+    for (let j = i + 1; j < states.length; j += 1) {
+      const dx = states[j].currentX - states[i].currentX;
+      const dz = states[j].currentZ - states[i].currentZ;
+      const dist = Math.hypot(dx, dz);
+      if (dist < min) min = dist;
+    }
+  }
+  return min;
 }
 
 function chooseTargetLaneX(person, obstacles, otherPatrols) {
