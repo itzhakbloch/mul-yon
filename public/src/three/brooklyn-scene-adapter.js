@@ -90,7 +90,12 @@ export function createBrooklynSceneAdapter({
   const startHour = clockHourFromPhase(startPhase);
   const startNightAmount = getNightAmountForHour(startHour);
 
-  const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.15, 520);
+  // Comfortable vertical FOV (not a fisheye). The initial aspect is measured
+  // from the live canvas box (never a hardcoded 16/9) and re-synced by
+  // three-engine.resize() on mount, resize, ResizeObserver, and DPR changes.
+  const initialCanvasWidth = Math.max(1, renderer?.domElement?.clientWidth || 1280);
+  const initialCanvasHeight = Math.max(1, renderer?.domElement?.clientHeight || 720);
+  const camera = new THREE.PerspectiveCamera(55, initialCanvasWidth / initialCanvasHeight, 0.15, 520);
   const avenuePathSpec = createAvenuePathSpec(data.street);
   const physics = createBrooklynPhysicsWorld({
     CANNON,
@@ -324,7 +329,7 @@ export function createBrooklynSceneAdapter({
   const runtime = {
     yaw: typeof initialPose?.yaw === "number" ? initialPose.yaw : (data.spawn?.yaw ?? 0),
     pitch: typeof initialPose?.pitch === "number" ? initialPose.pitch : 0,
-    cameraMode: "first-person",
+    cameraMode: "third-person",
     headlightsOn: true,
     clockPhase: startPhase,
     clockHour: startHour,

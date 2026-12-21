@@ -31,8 +31,11 @@ test("brick tone bands stay narrow enough to avoid high-frequency moire contrast
   assert.ok(tones.mortar >= 155, `mortar ${tones.mortar} must not be near-black`);
   assert.ok(tones.brickMin - tones.mortar <= 40, "mortar-to-brick albedo step stays gentle");
   assert.ok(tones.brickMax - tones.brickMin <= 50, "brick-to-brick albedo spread stays gentle");
-  assert.ok(tones.bumpMin - tones.bumpMortar <= 140, "bump heights stay a soft relief, not a cliff");
-  assert.ok(tones.bumpMax - tones.bumpMin <= 40);
+  // Bump derivatives on dense brick courses alias into crawling speckle, so the
+  // brick triplet deliberately ships albedo + roughness only.
+  assert.equal(tones.bumpMortar, undefined);
+  assert.equal(tones.bumpMin, undefined);
+  assert.equal(tones.bumpMax, undefined);
 });
 
 test("directional shadow bias is tuned against the shadow-map texel size", () => {

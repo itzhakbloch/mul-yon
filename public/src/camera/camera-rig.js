@@ -33,7 +33,7 @@ const MODE_PROFILES = Object.freeze({
     targetHeight: 0,
     pitchMin: -1.35,
     pitchMax: 1.35,
-    fov: 72,
+    fov: 68,
     collisionPadding: 0.06,
     avatarVisible: false
   }),
@@ -45,7 +45,7 @@ const MODE_PROFILES = Object.freeze({
     targetHeight: 0.12,
     pitchMin: -1.15,
     pitchMax: 0.55,
-    fov: 60,
+    fov: 56,
     collisionPadding: 0.28,
     avatarVisible: true
   }),
@@ -147,6 +147,11 @@ export function isCameraMode(value) {
 export function getCameraModeProfile(mode) {
   const profile = MODE_PROFILES[isCameraMode(mode) ? mode : "third-person"];
   return { ...profile };
+}
+
+/** Vertical FOV for a mode without allocating a profile copy (per-frame safe). */
+export function getCameraModeFov(mode) {
+  return MODE_PROFILES[isCameraMode(mode) ? mode : "third-person"].fov;
 }
 
 function normalizePose(pose) {
