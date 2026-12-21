@@ -44,8 +44,17 @@ import { buildStreetProps, createVinylCrateMesh } from "./brooklyn-street-props.
 import { buildActors } from "./brooklyn-actors.js";
 import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
+import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js";
+import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
+import { buildParallelBlock, isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
+import {
+  armBoardingReturnLatch,
+  createBoardingCutsceneState,
+  skipBoardingCutscene,
+  startBoardingCutscene
+} from "./brooklyn-cutscenes.js";
 
 export { BROOKLYN_FACADE_OFFSETS };
 
@@ -60,6 +69,7 @@ export function createBrooklynSceneAdapter({
   Sky = null,
   renderer,
   data,
+  siblingData = null,
   reducedMotion = false,
   coarsePointer = false,
   initialPose = null,
@@ -80,7 +90,15 @@ export function createBrooklynSceneAdapter({
   const startNightAmount = getNightAmountForHour(startHour);
 
   const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.15, 520);
-  const physics = createBrooklynPhysicsWorld({ CANNON, worldData: data, initialPose });
+  const avenuePathSpec = createAvenuePathSpec(data.street);
+  const physics = createBrooklynPhysicsWorld({
+    CANNON,
+    worldData: data,
+    initialPose,
+    avenuePathSpec,
+    siblingData,
+    parallelEnabled: true
+  });
   const assetLoader = createAssetLoader({ THREE, renderer, GLTFLoader, HDRLoader });
 
   const anisotropy = resolveMaxAnisotropy(renderer?.capabilities);
@@ -211,6 +229,21 @@ export function createBrooklynSceneAdapter({
     unitBoxGeo,
     disposables
   });
+  const entries = buildWorldEntries({
+    THREE,
+    parent: exteriorGroup,
+    street: streetScene.street,
+    unitBoxGeo,
+    disposables,
+    reducedMotion: isReducedMotion
+  });
+  const avenueBend = buildAvenueBend({
+    THREE,
+    parent: exteriorGroup,
+    street: streetScene.street,
+    unitBoxGeo,
+    disposables
+  });
   const vehicles = buildVehicles({
     THREE,
     parent: exteriorGroup,
@@ -227,8 +260,33 @@ export function createBrooklynSceneAdapter({
     contactShadowMaterial,
     contactShadowGeometry,
     faceTex,
-    softParticleTex
+    softParticleTex,
+    disposables
   });
+  const parallelBlock = siblingData
+    ? buildParallelBlock({
+        THREE,
+        parent: exteriorGroup,
+        disposables,
+        siblingData,
+        buildArchitecture,
+        buildStreet,
+        buildStreetProps,
+        buildActors,
+        buildVehicles,
+        textures: {
+          brickTex, asphaltTex, sidewalkTex, laneTex, crosswalkTex,
+          edgeShadowTex, manholeTex, grateTex, barkTex, foliageTex,
+          woodTex, faceTex, softParticleTex
+        },
+        windowMaterials,
+        contactShadowMaterial,
+        contactShadowGeometry,
+        unitBoxGeo,
+        unitPlaneGeo,
+        buildPierAndSubmarine
+      })
+    : null;
   skyLighting.setLampPositions(streetProps.lamps);
   const instancedPropCount = streetScene.instancedPropCount + streetProps.instancedPropCount + vehicles.instancedPropCount;
 
@@ -266,7 +324,66 @@ export function createBrooklynSceneAdapter({
     lastReleaseEvent: null
   };
 
-  const normalizedPortals = normalizePortalList(data.portals || [], { sourceRealmType: "era" }).portals;
+  const normalizedPortals = normalizePortalList(data.portals || [], { sourceRealmType: "era" })
+    .portals
+    .filter(p => !isStreetToStreetBrooklynPortal(p));
+  const combinedBoardings = [
+    ...entries.boardings,
+    ...(parallelBlock?.boardings || [])
+  ];
+
+  // Skippable boarding cutscene state + return latch so returning from Ocean
+  // or Space near a boarding anchor does not immediately re-trigger boarding.
+  const cutsceneState = createBoardingCutsceneState();
+  if (initialPose && Array.isArray(initialPose.position)) {
+    const px = initialPose.position[0];
+    const pz = initialPose.position[2];
+    for (const boarding of combinedBoardings) {
+      if (!Array.isArray(boarding?.position)) continue;
+      if (Math.hypot(px - boarding.position[0], pz - boarding.position[1]) <= (boarding.radius ?? 4.6) + 1.5) {
+        armBoardingReturnLatch(cutsceneState);
+        break;
+      }
+    }
+  }
+
+  function resolveVehicleOrigin(boarding) {
+    if (boarding.kind === "spaceship" && entries.launchpad?.origin) {
+      return entries.launchpad.origin;
+    }
+    if (boarding.kind === "submarine") {
+      if (boarding.position[0] > 10 && parallelBlock?.submarine?.origin) {
+        return parallelBlock.submarine.origin;
+      }
+      if (entries.submarine?.origin) return entries.submarine.origin;
+    }
+    return [boarding.position[0], 0, boarding.position[1]];
+  }
+
+  function triggerBoardingCutscene(kindOrBoarding, portalOverride = null) {
+    const boarding = typeof kindOrBoarding === "string"
+      ? (combinedBoardings.find(b => b.kind === kindOrBoarding) || combinedBoardings[0])
+      : kindOrBoarding;
+    if (!boarding) return { ok: false, reason: "No matching boarding anchor." };
+    const portal = portalOverride || {
+      id: boarding.id,
+      label: boarding.label,
+      targetWorldId: boarding.targetWorldId,
+      position: [boarding.position[0], 0, boarding.position[1]],
+      realmGate: true
+    };
+    const res = startBoardingCutscene(cutsceneState, {
+      kind: boarding.kind,
+      targetPortal: portal,
+      vehicleOrigin: resolveVehicleOrigin(boarding),
+      reducedMotion: isReducedMotion
+    });
+    if (res.ok && res.immediate) {
+      actions.transitionThroughPortal?.(portal);
+      cutsceneState.pendingImmediateTransition = null;
+    }
+    return res;
+  }
 
   const runtimeLoop = createBrooklynRuntime({
     THREE,
@@ -274,10 +391,14 @@ export function createBrooklynSceneAdapter({
     physics,
     actions,
     data,
+    siblingData,
+    parallelBlock,
     runtime,
     actors,
     vehicles,
     streetProps,
+    entries,
+    cutsceneState,
     skyLighting,
     architecture,
     skyline,
@@ -299,6 +420,10 @@ export function createBrooklynSceneAdapter({
     storefrontStates: architecture.storefrontStates,
     patrolPeople: actors.patrolPeople,
     normalizedPortals,
+    boardings: combinedBoardings,
+    cutsceneState,
+    onStartBoardingCutscene: (boarding, portal) => triggerBoardingCutscene(boarding, portal),
+    onSkipBoardingCutscene: () => skipBoardingCutscene(cutsceneState),
     runtime,
     getClockPhase: () => runtime.clockPhase,
     syncSharedWorldState: runtimeLoop.syncSharedWorldState
@@ -339,6 +464,12 @@ export function createBrooklynSceneAdapter({
       environmentIntensity: scene.environmentIntensity,
       toneMappingExposure: renderer?.toneMappingExposure,
       instancedPropCount,
+      bauhausBuildingId: architecture.bauhausBuildingId,
+      avenueBend: {
+        length: avenueBend.length,
+        buildings: avenueBend.buildingCount,
+        lamps: avenueBend.lampCount
+      },
       counts: {
         buildings: (data.buildings || []).length,
         homes: homes.length,
@@ -349,6 +480,13 @@ export function createBrooklynSceneAdapter({
       },
       physics: physStats,
       lastReleaseEvent: runtime.lastReleaseEvent,
+      cutscene: {
+        active: cutsceneState.active,
+        kind: cutsceneState.kind,
+        elapsed: cutsceneState.elapsed,
+        duration: cutsceneState.duration,
+        latched: cutsceneState.returnLatchSeconds > 0
+      },
       portals: normalizedPortals.map(p => ({ id: p.id, targetRef: p.targetRef, realmGate: p.realmGate }))
     };
   }
@@ -368,9 +506,12 @@ export function createBrooklynSceneAdapter({
     getTelemetryText,
     setReducedMotion,
     getDiagnostics,
+    triggerBoardingCutscene,
+    skipBoardingCutscene: () => skipBoardingCutscene(cutsceneState),
     dispose() {
       if (disposed) return;
       disposed = true;
+      runtimeLoop.resetFade();
       physics.dispose();
       assetLoader.dispose();
       if (renderer && previousToneMappingExposure !== null) {

@@ -135,6 +135,7 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
         Sky,
         renderer,
         data,
+        siblingData: options.siblingData ?? null,
         reducedMotion,
         coarsePointer,
         initialPose: options.initialPose ?? null,
@@ -194,6 +195,18 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     return activeAdapter ? activeAdapter.triggerPortal(portalId) : false;
   }
 
+  function triggerBoardingCutscene(kind) {
+    return activeAdapter && typeof activeAdapter.triggerBoardingCutscene === "function"
+      ? activeAdapter.triggerBoardingCutscene(kind)
+      : { ok: false, reason: "No active cutscene adapter." };
+  }
+
+  function skipBoardingCutscene() {
+    return activeAdapter && typeof activeAdapter.skipBoardingCutscene === "function"
+      ? activeAdapter.skipBoardingCutscene()
+      : false;
+  }
+
   function getMemoryInfo() {
     if (!renderer) {
       return { geometries: 0, textures: 0, programs: 0, calls: 0, triangles: 0, dpr: currentDpr };
@@ -250,6 +263,8 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     getNearbyPrompt,
     getTelemetryText,
     triggerPortal,
+    triggerBoardingCutscene,
+    skipBoardingCutscene,
     getMemoryInfo,
     getGlError,
     getDiagnostics,

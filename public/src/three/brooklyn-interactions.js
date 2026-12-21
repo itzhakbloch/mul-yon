@@ -3,6 +3,21 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { findNearbyTalkTarget, getNpcGreeting } from "../npc-greetings.js";
+import { isBoardingLatched } from "./brooklyn-cutscenes.js";
+
+export const BROOKLYN_CAMERA_MODES = Object.freeze(["third-person", "overhead", "first-person"]);
+
+const CAMERA_MODE_LABELS = Object.freeze({
+  "third-person": "Third-person",
+  overhead: "Overhead",
+  "first-person": "First-person"
+});
+
+export function cycleBrooklynCameraMode(current) {
+  const index = BROOKLYN_CAMERA_MODES.indexOf(current);
+  if (index === -1) return BROOKLYN_CAMERA_MODES[0];
+  return BROOKLYN_CAMERA_MODES[(index + 1) % BROOKLYN_CAMERA_MODES.length];
+}
 
 export function createBrooklynInteractions({
   physics,
@@ -12,6 +27,10 @@ export function createBrooklynInteractions({
   storefrontStates = {},
   patrolPeople = [],
   normalizedPortals = [],
+  boardings = [],
+  cutsceneState = null,
+  onStartBoardingCutscene = null,
+  onSkipBoardingCutscene = null,
   runtime,
   getClockPhase,
   syncSharedWorldState = () => {}
@@ -69,6 +88,37 @@ export function createBrooklynInteractions({
     }
 
     const pos = physics.getPlayerPosition();
+
+    // Diegetic vehicle entries: a moored submarine at the waterfront pier and
+    // a launch shuttle at the far end of the avenue. Suppressed while a
+    // boarding cutscene is running or immediately after returning from one.
+    if (!cutsceneState?.active && !isBoardingLatched(cutsceneState)) {
+      for (const boarding of boardings) {
+        if (!boarding || !Array.isArray(boarding.position)) continue;
+        const distance = Math.hypot(pos[0] - boarding.position[0], pos[2] - boarding.position[1]);
+        if (distance > (boarding.radius ?? 4.5)) continue;
+        return {
+          id: boarding.id,
+          label: boarding.label,
+          keyHint: "E",
+          onTrigger: () => {
+            const synthesizedPortal = {
+              id: boarding.id,
+              label: boarding.label,
+              targetWorldId: boarding.targetWorldId,
+              position: [boarding.position[0], 0, boarding.position[1]],
+              realmGate: true
+            };
+            if (typeof onStartBoardingCutscene === "function") {
+              onStartBoardingCutscene(boarding, synthesizedPortal);
+            } else {
+              actions.transitionThroughPortal?.(synthesizedPortal);
+            }
+          }
+        };
+      }
+    }
+
     const heroCar = physics.getHeroCar();
     if (heroCar && Math.hypot(pos[0] - heroCar.position[0], pos[2] - heroCar.position[2]) <= 3.4) {
       return {
@@ -158,9 +208,15 @@ export function createBrooklynInteractions({
   }
 
   function handleKeyAction(code) {
+    if (cutsceneState?.active && (code === "Space" || code === "Enter" || code === "Click")) {
+      if (typeof onSkipBoardingCutscene === "function") {
+        return Boolean(onSkipBoardingCutscene());
+      }
+      return false;
+    }
     if (code === "KeyV") {
-      runtime.cameraMode = runtime.cameraMode === "first-person" ? "third-person" : "first-person";
-      actions.showInteractionMessage?.(`Camera: ${runtime.cameraMode}`);
+      runtime.cameraMode = cycleBrooklynCameraMode(runtime.cameraMode);
+      actions.showInteractionMessage?.(`Camera: ${CAMERA_MODE_LABELS[runtime.cameraMode] || runtime.cameraMode}`);
       return true;
     }
     if (code === "KeyL") {
@@ -172,6 +228,9 @@ export function createBrooklynInteractions({
   }
 
   function handleEscape() {
+    if (cutsceneState?.active && typeof onSkipBoardingCutscene === "function") {
+      return Boolean(onSkipBoardingCutscene());
+    }
     if (physics.getInspectState().active) {
       const prop = physics.endInspectProp();
       actions.showInteractionMessage?.(prop ? `${prop.label} returned to its home anchor.` : "Prop returned.");

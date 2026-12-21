@@ -54,7 +54,12 @@ const state = {
   hubScores: parseScoreBoard(""),
   rafId: null,
   lastFrameMs: 0,
-  dirty: true
+  dirty: true,
+  lastScore: 0,
+  popCell: null,
+  popUntil: 0,
+  popProgress: 0,
+  reducedMotion: false
 };
 
 function byId(id) {
@@ -345,6 +350,17 @@ function drawCanvas() {
     }
   });
 
+  // Tactile eat pop: an expanding ring where the head just scored.
+  if (state.popCell && state.popProgress > 0 && state.popProgress < 1) {
+    const px = originX + state.popCell.x * cell + cell / 2;
+    const py = originY + state.popCell.y * cell + cell / 2;
+    ctx.strokeStyle = `rgba(255, 243, 207, ${(1 - state.popProgress) * 0.75})`;
+    ctx.lineWidth = Math.max(1, 3 * (1 - state.popProgress));
+    ctx.beginPath();
+    ctx.arc(px, py, cell * (0.35 + state.popProgress * 0.9), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   // Pause / end overlay
   if (game.status !== "running") {
     const bandY = originY + Math.floor(boardH / 2) - 30;
@@ -452,6 +468,28 @@ function loop(nowMs) {
     }
   }
 
+  if (state.session?.game) {
+    const score = state.session.game.score;
+    if (score > state.lastScore && !state.reducedMotion) {
+      const head = state.session.game.snake?.[0];
+      state.popCell = head ? { x: head.x, y: head.y } : null;
+      state.popUntil = nowMs + 240;
+      state.popProgress = 0;
+    }
+    state.lastScore = score;
+  }
+  if (state.popUntil) {
+    if (nowMs < state.popUntil) {
+      state.popProgress = 1 - (state.popUntil - nowMs) / 240;
+      state.dirty = true;
+    } else {
+      state.popUntil = 0;
+      state.popCell = null;
+      state.popProgress = 0;
+      state.dirty = true;
+    }
+  }
+
   if (state.dirty) {
     renderUI();
     state.dirty = false;
@@ -462,6 +500,9 @@ function loop(nowMs) {
 
 function init() {
   state.hubScores = loadHubScores();
+  state.reducedMotion = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    : false;
   applyLocale();
 
   const farCanvas = byId("starfield-far");

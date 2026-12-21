@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+import * as CANNON from "../public/vendor/cannon-es/cannon-es.js";
+import * as THREE from "../public/vendor/three/build/three.module.js";
+import {
+  CAR_VARIANTS,
+  createContouredBodyGeometry,
+  createContouredGreenhouseGeometry,
+  createContouredRoofGeometry
+} from "../public/src/three/brooklyn-car-geometry.js";
+import { buildVehicles, AMBIENT_TRAFFIC } from "../public/src/three/brooklyn-vehicles.js";
+import { createAvenuePathSpec, evaluateAvenuePath } from "../public/src/three/brooklyn-avenue-bend.js";
+import {
+  PARALLEL_ALLEY,
+  PARALLEL_STREET_OFFSET_X,
+  isInParallelAlley,
+  isStreetToStreetBrooklynPortal,
+  resolveParallelStreetLabel
+} from "../public/src/three/brooklyn-parallel-block.js";
+import { createBrooklynPhysicsWorld } from "../public/src/three/physics-world.js";
+import { disposeSceneResources } from "../public/src/three/disposal.js";
+
+const ROOT = process.cwd();
+const atlanticData = JSON.parse(fs.readFileSync(path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json"), "utf8"));
+const greenpointData = JSON.parse(fs.readFileSync(path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/greenpoint.json"), "utf8"));
+
+test("contoured beveled car geometries build for sedan, wagon, and coupe and dispose cleanly", () => {
+  const disposables = [];
+  for (const variant of CAR_VARIANTS) {
+    const body = createContouredBodyGeometry(THREE, variant.id, disposables);
+    const glass = createContouredGreenhouseGeometry(THREE, variant.id, disposables);
+    const roof = createContouredRoofGeometry(THREE, variant.id, disposables);
+    assert.equal(body.type, "ExtrudeGeometry");
+    assert.equal(glass.type, "ExtrudeGeometry");
+    assert.equal(roof.type, "ExtrudeGeometry");
+    assert.ok(body.attributes.position.count > 100, `${variant.id} body has contoured vertices`);
+  }
+  assert.ok(AMBIENT_TRAFFIC.firstPassSeconds <= 6.0, "first passing car arrives within 6s");
+
+  const parent = new THREE.Group();
+  const vehicles = buildVehicles({ THREE, parent, data: atlanticData });
+  assert.ok(vehicles.heroRig, "hero sedan exists");
+  const heroBody = parent.getObjectByName("hero-sedan-body");
+  assert.equal(heroBody.geometry.type, "ExtrudeGeometry", "hero sedan uses extruded beveled profile");
+  vehicles.heroRig.setCockpitView(true);
+  assert.equal(vehicles.heroRig.glassCore.visible, false, "cockpit hides greenhouse glass");
+  vehicles.heroRig.setCockpitView(false);
+  assert.equal(vehicles.heroRig.glassCore.visible, true);
+
+  disposeSceneResources(parent, disposables);
+  assert.equal(parent.children.length, 0);
+});
+
+test("walkable curved avenue and continuation allow walking continuously past the straight block end", () => {
+  const spec = createAvenuePathSpec(atlanticData.street);
+  assert.ok(spec, "path spec builds from street");
+  assert.ok(spec.totalLength > 55, `bend + continuation length ${spec.totalLength}`);
+
+  const out = {};
+  const atStart = evaluateAvenuePath(0, spec.startZ + 0.5, spec, { out });
+  assert.equal(atStart.inside, true);
+  assert.equal(evaluateAvenuePath(0, spec.startZ + 0.5, spec, { out }), out, "reuses scratch object");
+
+  // Sample far along the straight continuation past the bend.
+  const lastSeg = spec.segments[spec.segments.length - 1];
+  const midContX = (lastSeg.ax + lastSeg.bx) * 0.5;
+  const midContZ = (lastSeg.az + lastSeg.bz) * 0.5;
+  const onCont = evaluateAvenuePath(midContX, midContZ, spec);
+  assert.equal(onCont.inside, true, "continuation segment after the curve is walkable");
+  assert.ok(onCont.alongDist > 35, "player travels well past the bend");
+
+  // Physics lets player walk past z = 26 without hitting an invisible wall.
+  const physics = createBrooklynPhysicsWorld({ CANNON, worldData: atlanticData });
+  physics.setPlayerPose([0, 1.65, 25.4], Math.PI); // yaw PI faces +Z
+  let res = null;
+  for (let i = 0; i < 40; i += 1) {
+    res = physics.stepPlayer(0.05, { forward: 1, strafe: 0, sprint: true, yaw: Math.PI, nowMs: i * 50 });
+  }
+  assert.ok(res.position[2] > 28, `player walked past z=26 onto curved bend (${res.position[2]})`);
+  physics.dispose();
+});
+
+test("parallel streets connect via the walkable mid-block alley with zero street-to-street teleport", () => {
+  assert.equal(isStreetToStreetBrooklynPortal({ id: "atlantic-to-greenpoint", targetWorld: "era/1980s/nyc/brooklyn/greenpoint.json" }), true);
+  assert.equal(isStreetToStreetBrooklynPortal({ id: "board-submarine", targetWorldId: "real-world:ocean:harbor-reef-dive" }), false);
+
+  assert.equal(isInParallelAlley(13.0, -1.0), true);
+  assert.equal(isInParallelAlley(13.0, -6.0), false);
+  assert.equal(resolveParallelStreetLabel(5.0, "Atlantic", "Greenpoint", PARALLEL_STREET_OFFSET_X), "Atlantic");
+  assert.equal(resolveParallelStreetLabel(PARALLEL_ALLEY.midX + 0.5, "Atlantic", "Greenpoint", PARALLEL_STREET_OFFSET_X), "Greenpoint");
+
+  const physics = createBrooklynPhysicsWorld({
+    CANNON,
+    worldData: atlanticData,
+    siblingData: greenpointData,
+    parallelEnabled: true
+  });
+
+  // Walk continuously east from Atlantic sidewalk through alley to Greenpoint sidewalk.
+  physics.setPlayerPose([5.5, 1.65, -1.0], Math.PI / 2); // yaw +PI/2 faces +X
+  let res = null;
+  for (let i = 0; i < 120; i += 1) {
+    res = physics.stepPlayer(0.05, { forward: 1, strafe: 0, sprint: true, yaw: Math.PI / 2, nowMs: i * 50 });
+    assert.equal(res.transition, null, "zero teleport portal while walking between parallel streets");
+  }
+  assert.ok(res.position[0] > 19.5, `player crossed alley onto Greenpoint (${res.position[0]})`);
+  assert.equal(physics.isBlocked(13.0, -1.0), false, "mid-alley is unobstructed");
+  assert.equal(physics.isBlocked(26.0, 10.0), false, "Greenpoint roadway is walkable");
+  assert.equal(physics.isBlocked(26.0 - 9.5, 5.0), true, "Greenpoint buildings still collide");
+  physics.dispose();
+});

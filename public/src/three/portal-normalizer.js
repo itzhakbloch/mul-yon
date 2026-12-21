@@ -144,17 +144,28 @@ export function normalizePortalEntry(raw, options = {}) {
 
   const hasTargetWorld = typeof raw.targetWorld === "string" && raw.targetWorld.trim().length > 0;
   const hasTargetWorldId = typeof raw.targetWorldId === "string" && raw.targetWorldId.trim().length > 0;
-  if (!hasTargetWorld && !hasTargetWorldId) {
+  // Already-normalized portals (from an adapter's triggerPortal) carry
+  // targetRef instead of the raw target fields; accept them for round-tripping.
+  const carriedTargetRef = typeof raw.targetRef === "string" ? raw.targetRef.trim() : "";
+  if (!hasTargetWorld && !hasTargetWorldId && !carriedTargetRef) {
     errors.push("portal: targetWorld or targetWorldId is required");
   }
 
-  const schema = hasTargetWorldId && !hasTargetWorld ? "expansion" : "brooklyn";
-  const targetRef = (hasTargetWorldId ? raw.targetWorldId : raw.targetWorld)?.trim?.() ?? "";
+  const schema = raw.schema === "expansion" || (hasTargetWorldId && !hasTargetWorld)
+    ? "expansion"
+    : "brooklyn";
+  const targetRef = (hasTargetWorldId ? raw.targetWorldId : raw.targetWorld)?.trim?.() ?? carriedTargetRef;
 
   let position3D = [0, 0, 0];
   let position2D = [0, 0];
   if (raw.position === undefined) {
-    if (id !== "menu-travel") {
+    if (Array.isArray(raw.position3D) && raw.position3D.length === 3 && raw.position3D.every(isFiniteNumber)) {
+      position3D = [raw.position3D[0], raw.position3D[1], raw.position3D[2]];
+      position2D = [position3D[0], position3D[2]];
+    } else if (Array.isArray(raw.position2D) && raw.position2D.length === 2 && raw.position2D.every(isFiniteNumber)) {
+      position2D = [raw.position2D[0], raw.position2D[1]];
+      position3D = [position2D[0], 0, position2D[1]];
+    } else if (id !== "menu-travel") {
       errors.push("portal.position: required [x, z] or [x, y, z] array");
     }
   } else if (Array.isArray(raw.position) && raw.position.length === 2 && raw.position.every(isFiniteNumber)) {

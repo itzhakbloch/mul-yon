@@ -19,6 +19,21 @@ import {
 
 const WORLD_ROOT = "worlds/";
 
+export function resolveInitialBrooklynEnginePreference(searchString = "", preferredEngine = null) {
+  if (typeof preferredEngine === "string" && (preferredEngine === "three" || preferredEngine === "webgl1")) {
+    return preferredEngine;
+  }
+  try {
+    const params = new URLSearchParams(searchString || "");
+    const pref = (params.get("renderer") || params.get("engine") || params.get("brooklyn") || "").toLowerCase();
+    if (pref === "webgl1" || pref === "legacy" || pref === "classic" || pref === "gl1") return "webgl1";
+    if (pref === "three" || pref === "threejs" || pref === "pbr") return "three";
+  } catch {
+    // ignore invalid URL search strings in minimal environments
+  }
+  return "three";
+}
+
 export function createWorldTravelController({
   dom,
   state,
@@ -259,21 +274,31 @@ export function createWorldTravelController({
   }
 
   function readInitialBrooklynEnginePreference() {
-    if (typeof state.preferredBrooklynEngine === "string" && (state.preferredBrooklynEngine === "three" || state.preferredBrooklynEngine === "webgl1")) {
-      return state.preferredBrooklynEngine;
-    }
-    try {
-      const params = new URLSearchParams(window.location?.search || "");
-      const pref = (params.get("renderer") || params.get("engine") || params.get("brooklyn") || "").toLowerCase();
-      if (pref === "three" || pref === "threejs" || pref === "pbr") return "three";
-    } catch {
-      // ignore invalid URL search strings in minimal environments
-    }
-    return "webgl1";
+    return resolveInitialBrooklynEnginePreference(
+      window.location?.search || "",
+      state.preferredBrooklynEngine
+    );
   }
 
   function isBrooklynStreetData(data) {
     return Boolean(data && data.street && Array.isArray(data.buildings));
+  }
+
+  async function fetchSiblingBrooklynData(data) {
+    if (!isBrooklynStreetData(data) || typeof fetch !== "function") return null;
+    const siblingRef = data.id === "atlantic-1984" || data.id === "brooklyn-1984"
+      ? "era/1980s/nyc/brooklyn/greenpoint.json"
+      : data.id === "greenpoint-1984"
+        ? "era/1980s/nyc/brooklyn/atlantic-ave.json"
+        : null;
+    if (!siblingRef) return null;
+    try {
+      const response = await fetch(worldUrl(siblingRef));
+      if (!response.ok) return null;
+      return await response.json();
+    } catch {
+      return null;
+    }
   }
 
   async function switchBrooklynEngine(targetEngine, { announce = true } = {}) {
@@ -316,7 +341,8 @@ export function createWorldTravelController({
           activeHome: null,
           transitioning: false
         };
-        threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom });
+        const siblingData = await fetchSiblingBrooklynData(data);
+        threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom, siblingData });
         state.activeEngine = "three";
         state.camera.position = [...pose.position];
         state.camera.yaw = pose.yaw;
@@ -365,10 +391,10 @@ export function createWorldTravelController({
     const isThree = state.activeEngine === "three" && isBrooklynStreetData(state.world?.data);
     return {
       isThree,
-      label: isThree ? "Brooklyn 3D · Three.js PBR" : "Brooklyn 3D · WebGL 1",
+      label: isThree ? "Brooklyn 3D · Three.js (Default)" : "Brooklyn 3D · WebGL 1 (Fallback)",
       description: isThree
-        ? "Switch back to the classic WebGL 1 renderer."
-        : "Switch to the Three.js PBR + cannon-es preview."
+        ? "Switch to the classic WebGL 1 fallback renderer."
+        : "Switch back to the default Three.js PBR renderer."
     };
   }
 
@@ -466,6 +492,7 @@ export function createWorldTravelController({
           portalLabel: normalized.label,
           realmGate: normalized.realmGate
         }));
+        actions.showBoardingCue?.(data.environment === "ocean" ? "submarine" : "spaceship");
         moduleRegistry.notifyWorldLoad(getModuleContext());
         return;
       }
@@ -498,10 +525,12 @@ export function createWorldTravelController({
               transitioning: false,
               portals: data.portals || []
             };
+            const siblingData = await fetchSiblingBrooklynData(data);
             threeEngine.loadWorld(data, {
               initialPose: { position: [...spawn], yaw: targetYaw, pitch: 0 },
               stateRef: state,
-              domRefs: dom
+              domRefs: dom,
+              siblingData
             });
             state.activeEngine = "three";
             state.camera.position = [...spawn];

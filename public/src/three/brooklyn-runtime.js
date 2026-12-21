@@ -12,6 +12,8 @@ import { getNightAmountForHour } from "./brooklyn-look.js";
 import { clamp } from "./brooklyn-common.js";
 import { buildInteriorGroup } from "./brooklyn-architecture.js";
 import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
+import { PARALLEL_ALLEY, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
+import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
 
 function formatClockDayLabel(clockHour) {
   if (clockHour >= 5 && clockHour < 8) return "DAWN";
@@ -20,16 +22,68 @@ function formatClockDayLabel(clockHour) {
   return "NIGHT";
 }
 
+/**
+ * Keep the camera safely inside building facades, interior walls, and below
+ * the interior ceiling. Writes into `out` when provided (zero allocation).
+ */
+export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = null, activeHome = null, cameraMode = "third-person", parallelOffsetX = 0, out = null } = {}) {
+  const target = out || { x: 0, y: 0, z: 0 };
+  let x = Number.isFinite(pos?.x) ? pos.x : 0;
+  let y = Number.isFinite(pos?.y) ? pos.y : 1.65;
+  let z = Number.isFinite(pos?.z) ? pos.z : 0;
+
+  if (mode === "interior" && activeHome?.interior?.size) {
+    const [w, h, d] = activeHome.interior.size;
+    const halfW = w * 0.5 - 0.35;
+    const halfD = d * 0.5 - 0.35;
+    x = clamp(x, -halfW, halfW);
+    z = clamp(z, -halfD, halfD);
+    y = clamp(y, 0.55, Math.max(0.8, h - 0.32));
+  } else {
+    const minY = cameraMode === "overhead" ? 3.5 : 0.85;
+    y = clamp(y, minY, 24);
+    if (bounds && cameraMode !== "overhead") {
+      // Keep third-person cameras clear of building wall planes by 0.45m when
+      // inside the main straight block envelope, while allowing traversal
+      // through the mid-block parallel alley and onto the sibling block.
+      const pad = 0.45;
+      const nearMainZ = z >= (bounds.minZ - 2) && z <= (bounds.maxZ + 2);
+      if (nearMainZ) {
+        if (parallelOffsetX > 0) {
+          const inAlleyZ = z >= (PARALLEL_ALLEY.minZ - 0.5) && z <= (PARALLEL_ALLEY.maxZ + 0.5);
+          if (inAlleyZ) {
+            x = clamp(x, bounds.minX + pad, parallelOffsetX + bounds.maxX - pad);
+          } else if (x >= parallelOffsetX * 0.5) {
+            x = clamp(x, parallelOffsetX + bounds.minX + pad, parallelOffsetX + bounds.maxX - pad);
+          } else {
+            x = clamp(x, bounds.minX + pad, bounds.maxX - pad);
+          }
+        } else {
+          x = clamp(x, bounds.minX + pad, bounds.maxX - pad);
+        }
+      }
+    }
+  }
+  target.x = x;
+  target.y = y;
+  target.z = z;
+  return target;
+}
+
 export function createBrooklynRuntime({
   THREE,
   camera,
   physics,
   actions = {},
   data,
+  siblingData = null,
+  parallelBlock = null,
   runtime,
   actors,
   vehicles,
   streetProps,
+  entries,
+  cutsceneState = null,
   skyLighting,
   architecture,
   skyline,
@@ -43,8 +97,25 @@ export function createBrooklynRuntime({
   isReducedMotion = () => false
 }) {
   let currentZone = null;
+  let currentStreetName = data.name;
   let interiorLoadedHomeId = null;
+  let exteriorAlignedHomeId = null;
+  const hiddenBuildingMasses = [];
   const startPos = physics.getPlayerPosition();
+  const cameraClampScratch = { x: 0, y: 0, z: 0 };
+  const rigAnchorScratch = { x: 0, y: 0, z: 0 };
+  const rigInputScratch = { mode: "third-person", look: { x: 0, y: 0 } };
+  const rigContextScratch = { anchor: rigAnchorScratch, obstacles: [] };
+  const cutsceneFrameScratch = createCutsceneFrameScratch();
+  const parallelOffsetX = parallelBlock ? parallelBlock.offsetX : 0;
+  let lastFadeWritten = 0;
+
+  function setCutsceneFade(value) {
+    const v = clamp(Number.isFinite(value) ? value : 0, 0, 1);
+    if (Math.abs(v - lastFadeWritten) < 0.002) return;
+    lastFadeWritten = v;
+    domRefs?.shell?.style?.setProperty?.("--cutscene-fade", v.toFixed(3));
+  }
   let rigState = createCameraRigState({
     mode: "third-person",
     position: { x: startPos[0], y: startPos[1], z: startPos[2] },
@@ -79,14 +150,44 @@ export function createBrooklynRuntime({
       interiorGroup.add(buildInteriorGroup({ THREE, home, woodTex, disposables }));
       interiorLoadedHomeId = home.id;
     }
-    exteriorGroup.visible = false;
+    // Keep the street alive outside the windows: align the exterior so the
+    // active building's facade sits on the interior's street-facing wall, and
+    // hide only that one building's solid mass.
+    hiddenBuildingMasses.length = 0;
+    const mass = architecture.buildingMasses?.get(home.buildingId);
+    if (mass) {
+      mass.visible = false;
+      hiddenBuildingMasses.push(mass);
+    }
+    const building = (data.buildings || []).find(entry => entry.id === home.buildingId);
+    if (building) {
+      const dir = building.side === "left" ? 1 : -1;
+      const faceX = building.position[0] + dir * (building.size[0] * 0.5);
+      const halfD = (home.interior?.size?.[2] ?? 11) * 0.5;
+      if (dir > 0) {
+        exteriorGroup.rotation.y = -Math.PI / 2;
+        exteriorGroup.position.set(home.doorCenterZ, 0, halfD - faceX);
+      } else {
+        exteriorGroup.rotation.y = Math.PI / 2;
+        exteriorGroup.position.set(-home.doorCenterZ, 0, halfD + faceX);
+      }
+      exteriorAlignedHomeId = home.id;
+    }
+    exteriorGroup.visible = true;
     interiorGroup.visible = true;
     actions.recordJournalEntry?.("home", home.id, home.name);
-    actions.showInteractionMessage?.(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
+    actions.showInteractionMessage?.(`Welcome inside ${home.name}. Step through the doorway to return to the street.`);
   }
 
   function showExterior() {
     interiorGroup.visible = false;
+    for (const mass of hiddenBuildingMasses) mass.visible = true;
+    hiddenBuildingMasses.length = 0;
+    if (exteriorAlignedHomeId) {
+      exteriorAlignedHomeId = null;
+      exteriorGroup.position.set(0, 0, 0);
+      exteriorGroup.rotation.set(0, 0, 0);
+    }
     exteriorGroup.visible = true;
     actions.showInteractionMessage?.("You are back on the street.");
   }
@@ -115,6 +216,32 @@ export function createBrooklynRuntime({
     const dt = clamp(Number.isFinite(delta) ? delta : 0.016, 0, 0.05);
     runtime.simTime += dt;
     const nowMs = Number.isFinite(time) ? time : runtime.simTime * 1000;
+
+    // Skippable boarding cutscene (spaceship liftoff / submarine dive).
+    if (cutsceneState) {
+      const cutFrame = stepBoardingCutscene(cutsceneState, dt, cutsceneFrameScratch);
+      if (cutFrame.active) {
+        actors.playerAvatar.group.visible = false;
+        entries?.applyCutscene?.(cutFrame, dt);
+        if (cutFrame.kind === "submarine") {
+          parallelBlock?.submarine?.applyCutscene?.(cutFrame, dt);
+        }
+        camera.position.set(cutFrame.camPos[0], cutFrame.camPos[1], cutFrame.camPos[2]);
+        camera.lookAt(cutFrame.lookAt[0], cutFrame.lookAt[1], cutFrame.lookAt[2]);
+        setCutsceneFade(cutFrame.fade);
+        syncSharedWorldState();
+        return;
+      }
+      if (cutFrame.ended) {
+        setCutsceneFade(cutFrame.fireTransition ? 1 : 0);
+        if (cutFrame.fireTransition && cutFrame.targetPortal) {
+          actions.transitionThroughPortal?.(cutFrame.targetPortal);
+          return;
+        }
+      } else if (lastFadeWritten !== 0) {
+        setCutsceneFade(0);
+      }
+    }
 
     // Look deltas
     const lookX = Number.isFinite(rawInput?.lookX) ? rawInput.lookX : 0;
@@ -177,27 +304,58 @@ export function createBrooklynRuntime({
       }
     }
 
-    // Camera sync (first-person or third-person chase via camera-rig.js)
+    // Camera sync (third-person, overhead, or first-person via camera-rig.js)
     const walkVel = physics.getPlayerVelocity();
     const walkSpeed = Math.hypot(walkVel[0], walkVel[2]);
     const bob = (!reducedMotion && !drivingState.active && !inspectState.active && walkSpeed > 0.4)
       ? Math.sin(runtime.simTime * (walkSpeed > 5 ? 11.5 : 8.2)) * 0.035
       : 0;
+    const activeMode = physics.getMode();
+    const activeHome = physics.getActiveHome();
+    const activeBounds = physics.getActiveBounds?.() || data.movementBounds || null;
 
-    if (runtime.cameraMode === "third-person") {
-      const targetPos = drivingState.active && vehicles.heroRig
-        ? { x: vehicles.heroRig.group.position.x, y: 1.35, z: vehicles.heroRig.group.position.z }
-        : { x: eyePos[0], y: PLAYER_EYE_HEIGHT, z: eyePos[2] };
-      rigState = setCameraMode(rigState, "third-person");
+    if (runtime.cameraMode === "third-person" || runtime.cameraMode === "overhead") {
+      if (drivingState.active && vehicles.heroRig) {
+        rigAnchorScratch.x = vehicles.heroRig.group.position.x;
+        rigAnchorScratch.y = 1.35;
+        rigAnchorScratch.z = vehicles.heroRig.group.position.z;
+      } else {
+        rigAnchorScratch.x = eyePos[0];
+        rigAnchorScratch.y = PLAYER_EYE_HEIGHT;
+        rigAnchorScratch.z = eyePos[2];
+      }
+      const isOverhead = runtime.cameraMode === "overhead";
+      rigState = setCameraMode(rigState, isOverhead ? "overhead" : "third-person");
       rigState.yaw = runtime.yaw;
-      rigState.pitch = clamp(runtime.pitch - 0.14, -0.8, 0.5);
-      rigState = stepCameraRig(rigState, { mode: "third-person", look: { x: 0, y: 0 } }, { anchor: targetPos, obstacles: [] }, dt);
-      const pose = getCameraPose(rigState, { anchor: targetPos });
-      camera.position.set(pose.position.x, Math.max(0.85, pose.position.y), pose.position.z);
+      rigState.pitch = isOverhead
+        ? -1.16
+        : clamp(runtime.pitch - 0.14, -0.8, 0.5);
+      rigInputScratch.mode = isOverhead ? "overhead" : "third-person";
+      rigState = stepCameraRig(rigState, rigInputScratch, rigContextScratch, dt);
+      const pose = getCameraPose(rigState, rigContextScratch);
+      const clamped = clampBrooklynCameraPosition(pose.position, {
+        mode: activeMode,
+        bounds: activeBounds,
+        activeHome,
+        cameraMode: runtime.cameraMode,
+        parallelOffsetX,
+        out: cameraClampScratch
+      });
+      camera.position.set(clamped.x, clamped.y, clamped.z);
       camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
-      actors.playerAvatar.group.visible = !drivingState.active;
-      actors.playerAvatar.group.position.set(eyePos[0], surfaceY, eyePos[2]);
-      actors.playerAvatar.group.rotation.y = -runtime.yaw;
+
+      const showAvatar = !drivingState.active;
+      actors.playerAvatar.group.visible = showAvatar;
+      if (showAvatar) {
+        actors.playerAvatar.group.position.set(eyePos[0], surfaceY, eyePos[2]);
+        actors.playerAvatar.group.rotation.y = -runtime.yaw;
+        const walkAmt = reducedMotion ? 0 : clamp(walkSpeed / 4, 0, 1);
+        const swing = Math.sin(runtime.simTime * (walkSpeed > 5 ? 9.5 : 6.4)) * 0.42 * walkAmt;
+        if (actors.playerAvatar.leftLeg) actors.playerAvatar.leftLeg.rotation.x = swing;
+        if (actors.playerAvatar.rightLeg) actors.playerAvatar.rightLeg.rotation.x = -swing;
+        if (actors.playerAvatar.leftArm) actors.playerAvatar.leftArm.rotation.x = -swing * 0.72;
+        if (actors.playerAvatar.rightArm) actors.playerAvatar.rightArm.rotation.x = swing * 0.72;
+      }
     } else {
       actors.playerAvatar.group.visible = false;
       camera.position.set(eyePos[0], eyePos[1] + bob, eyePos[2]);
@@ -230,7 +388,20 @@ export function createBrooklynRuntime({
     const mode = physics.getMode();
     actors.step({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
+    parallelBlock?.step?.({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
+    vehicles.updateAmbient?.(dt, { reducedMotion, playerPosition: eyePos });
+    entries?.update?.(dt, runtime.simTime, reducedMotion);
     if (mode === "exterior") streetProps.animatePortalRings(runtime.simTime, reducedMotion);
+
+    // Seamless parallel-street HUD switch when walking across the alley midline.
+    if (parallelBlock && siblingData && mode === "exterior") {
+      const nextName = resolveParallelStreetLabel(eyePos[0], data.name, siblingData.name, parallelBlock.offsetX);
+      if (nextName && nextName !== currentStreetName) {
+        currentStreetName = nextName;
+        if (domRefs?.worldName) domRefs.worldName.textContent = nextName;
+        if (stateRef?.world) stateRef.world.name = nextName;
+      }
+    }
 
     // Clock + dirty-checked atmosphere.
     const duration = Math.max(30, data.dayNight?.durationSeconds ?? 90);
@@ -243,7 +414,8 @@ export function createBrooklynRuntime({
       mode,
       reducedMotion,
       simTime: runtime.simTime,
-      playerPosition: eyePos
+      playerPosition: eyePos,
+      skyVisible: exteriorGroup.visible
     });
     if (atmo) {
       architecture.setAtmosphere(atmo);
@@ -251,6 +423,8 @@ export function createBrooklynRuntime({
       vehicles.setAtmosphere(atmo);
       actors.setAtmosphere(atmo);
       skyline.setAtmosphere(atmo);
+      entries?.setAtmosphere?.(atmo);
+      parallelBlock?.setAtmosphere?.(atmo);
     }
 
     architecture.refreshStorefrontStates(nowMs);
@@ -258,5 +432,9 @@ export function createBrooklynRuntime({
     syncSharedWorldState();
   }
 
-  return { update, syncSharedWorldState };
+  return {
+    update,
+    syncSharedWorldState,
+    resetFade: () => setCutsceneFade(0)
+  };
 }

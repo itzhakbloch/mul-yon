@@ -214,15 +214,12 @@ test("brooklyn Three.js adapter: mouse look right increases yaw, car turns right
       let glassCoreMesh = null;
       let windshieldMesh = null;
       adapter.scene.traverse(obj => {
-        if (obj.isMesh && obj.geometry?.type === "BoxGeometry") {
-          const p = obj.geometry.parameters;
-          if (Math.abs(p.width - 1.6) < 0.01 && Math.abs(p.height - 0.42) < 0.01 && Math.abs(p.depth - 1.72) < 0.01) {
-            glassCoreMesh = obj;
-            heroGroup = obj.parent;
-          }
-          if (Math.abs(p.width - 1.42) < 0.01 && Math.abs(p.height - 0.44) < 0.01 && Math.abs(p.depth - 0.035) < 0.01) {
-            windshieldMesh = obj;
-          }
+        if (obj.name === "hero-sedan-glass-core") {
+          glassCoreMesh = obj;
+          heroGroup = obj.parent;
+        }
+        if (obj.name === "hero-sedan-windshield") {
+          windshieldMesh = obj;
         }
       });
       assert.ok(heroGroup, "hero sedan group should exist");
@@ -240,18 +237,22 @@ test("brooklyn Three.js adapter: mouse look right increases yaw, car turns right
       assert.equal(glassCoreMesh.visible, true, "exterior glass core must be restored after exiting car");
       assert.ok(windshieldMesh.material.opacity >= 0.8, `exterior windshield must stay dark/tinted, got ${windshieldMesh.material.opacity}`);
 
-      // Confirm person limbs taper top-wider (hip > ankle, shoulder > wrist)
+      // Confirm person limbs taper top-wider (hip > ankle, shoulder > wrist).
+      // Arms are two segments (upper arm + forearm around the elbow joint).
       let legGeo = null;
       let armGeo = null;
+      let foreArmGeo = null;
       adapter.scene.traverse(obj => {
         if (obj.isMesh && obj.geometry?.type === "CylinderGeometry") {
           const p = obj.geometry.parameters;
           if (Math.abs(p.height - 0.78) < 0.01) legGeo = p;
-          if (Math.abs(p.height - 0.56) < 0.01) armGeo = p;
+          if (Math.abs(p.height - 0.3) < 0.01) armGeo = p;
+          if (Math.abs(p.height - 0.28) < 0.01) foreArmGeo = p;
         }
       });
       assert.ok(legGeo && legGeo.radiusTop > legGeo.radiusBottom, `leg cylinder must taper narrower toward ankle: ${JSON.stringify(legGeo)}`);
-      assert.ok(armGeo && armGeo.radiusTop > armGeo.radiusBottom, `arm cylinder must taper narrower toward wrist: ${JSON.stringify(armGeo)}`);
+      assert.ok(armGeo && armGeo.radiusTop > armGeo.radiusBottom, `upper arm must taper toward the elbow: ${JSON.stringify(armGeo)}`);
+      assert.ok(foreArmGeo && foreArmGeo.radiusTop > foreArmGeo.radiusBottom, `forearm must taper narrower toward wrist: ${JSON.stringify(foreArmGeo)}`);
     } finally {
       adapter.dispose();
     }
@@ -330,9 +331,9 @@ test("app.js Three.js branch ticks arcade, hub disables OPEN footer, CSS frames 
   }
   assert.equal(balance, 0, "styles.css braces must be balanced");
   assert.match(styles, /#arcade-canvas\s*\{[^}]*max-height:\s*44vh/);
-  assert.match(styles, /\.menu-panel\s*\{[^}]*border:\s*2px solid #5a8f88/);
-  assert.match(styles, /\.menu-button\s*\{[^}]*border:\s*2px solid #5a8f88/);
-  assert.match(styles, /\.resume-look-button\s*\{[^}]*border:\s*2px solid #63a496/);
+  assert.match(styles, /\.menu-panel\s*\{[^}]*border:\s*2px solid #b65341/);
+  assert.match(styles, /\.menu-button\s*\{[^}]*border:\s*2px solid #b65341/);
+  assert.match(styles, /\.resume-look-button\s*\{[^}]*border:\s*2px solid #b65341/);
   assert.match(styles, /\.interaction-prompt\s*\{[^}]*border:\s*2px solid #b89150/);
 
   const html = readText("public/index.html");

@@ -3,6 +3,170 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { addInstancedMesh, groundShadow, mutedRgb } from "./brooklyn-common.js";
+import {
+  CAR_VARIANTS,
+  buildSpokedWheel,
+  createContouredBodyGeometry,
+  createContouredGreenhouseGeometry,
+  createContouredRoofGeometry,
+  createSharedWheelGeometries
+} from "./brooklyn-car-geometry.js";
+
+export const AMBIENT_TRAFFIC = Object.freeze({
+  intervalSeconds: 120,
+  firstPassSeconds: 5.5,
+  cruiseSpeed: 7,
+  slowSpeed: 2.4,
+  stopSpeed: 0,
+  laneOffset: 2.0,
+  slowAheadZ: 14,
+  slowLaneX: 3.2,
+  stopAheadZ: 4.5
+});
+
+const AMBIENT_VARIANTS = CAR_VARIANTS;
+
+export function getAmbientLaneX(direction) {
+  return direction < 0 ? -AMBIENT_TRAFFIC.laneOffset : AMBIENT_TRAFFIC.laneOffset;
+}
+
+/** Fresh deterministic traffic runner state (first pass arrives quickly). */
+export function createAmbientTrafficState() {
+  return {
+    elapsed: 0,
+    nextPassAt: AMBIENT_TRAFFIC.firstPassSeconds,
+    active: false,
+    direction: -1,
+    variantIndex: -1,
+    z: 0,
+    speed: 0,
+    passCount: 0
+  };
+}
+
+/**
+ * Advance the ambient traffic runner. Mutates and returns the same state object
+ * (zero per-frame allocation). One car passes roughly every 120 seconds,
+ * alternating direction and rotating car variants; reduced motion holds it.
+ */
+export function stepAmbientTraffic(state, dt, { reducedMotion = false, playerPosition = null, bounds = null } = {}) {
+  if (!state || typeof state !== "object" || !Number.isFinite(state.elapsed)) return createAmbientTrafficState();
+  const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+  if (reducedMotion) {
+    state.speed = 0;
+    return state;
+  }
+  state.elapsed += delta;
+  const minZ = Number.isFinite(bounds?.minZ) ? bounds.minZ : -44;
+  const maxZ = Number.isFinite(bounds?.maxZ) ? bounds.maxZ : 26;
+
+  if (!state.active && state.elapsed >= state.nextPassAt) {
+    state.active = true;
+    state.passCount += 1;
+    state.direction = state.passCount % 2 === 1 ? -1 : 1;
+    state.variantIndex = (state.variantIndex + 1) % AMBIENT_VARIANTS.length;
+    state.z = state.direction < 0 ? maxZ + 8 : minZ - 8;
+    state.speed = AMBIENT_TRAFFIC.cruiseSpeed;
+  }
+  if (!state.active) return state;
+
+  let targetSpeed = AMBIENT_TRAFFIC.cruiseSpeed;
+  if (Array.isArray(playerPosition)) {
+    const laneX = getAmbientLaneX(state.direction);
+    const ahead = (playerPosition[2] - state.z) * state.direction;
+    if (Math.abs(playerPosition[0] - laneX) <= AMBIENT_TRAFFIC.slowLaneX && ahead > 0 && ahead < AMBIENT_TRAFFIC.slowAheadZ) {
+      targetSpeed = ahead < AMBIENT_TRAFFIC.stopAheadZ ? AMBIENT_TRAFFIC.stopSpeed : AMBIENT_TRAFFIC.slowSpeed;
+    }
+  }
+  const blend = Math.min(1, delta * 2.5);
+  state.speed += (targetSpeed - state.speed) * blend;
+  state.z += state.direction * state.speed * delta;
+
+  const beyond = state.direction < 0 ? state.z < minZ - 8 : state.z > maxZ + 8;
+  if (beyond) {
+    state.active = false;
+    state.speed = 0;
+    state.nextPassAt = state.elapsed + AMBIENT_TRAFFIC.intervalSeconds;
+  }
+  return state;
+}
+
+function createAmbientCarRig(THREE, variant, shared = {}) {
+  const group = new THREE.Group();
+  group.name = `ambient-car-${variant.id}`;
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: mutedRgb(
+      [(variant.color >> 16) & 255, (variant.color >> 8) & 255, variant.color & 255],
+      variant.color,
+      { saturation: 0.72, value: 0.9 }
+    ),
+    metalness: 0.22,
+    roughness: 0.44,
+    envMapIntensity: 0.5
+  });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.25, roughness: 0.14, envMapIntensity: 0.85 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.9, roughness: 0.22 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0x90969a, metalness: 0.85, roughness: 0.28 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.7 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.2, roughness: 0.2 });
+  const blinkerMat = new THREE.MeshStandardMaterial({ color: 0xf09b32, emissive: 0xd97a16, emissiveIntensity: 0.18, roughness: 0.28 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.2, roughness: 0.24 });
+
+  const bodyGeo = createContouredBodyGeometry(THREE, variant.id);
+  const glassGeo = createContouredGreenhouseGeometry(THREE, variant.id);
+  const roofGeo = createContouredRoofGeometry(THREE, variant.id);
+  const bodyMesh = new THREE.Mesh(bodyGeo, paintMat);
+  bodyMesh.castShadow = true;
+  bodyMesh.receiveShadow = true;
+  bodyMesh.name = `ambient-body-${variant.id}`;
+  const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+  const roofMesh = new THREE.Mesh(roofGeo, paintMat);
+  roofMesh.castShadow = true;
+  group.add(bodyMesh, glassMesh, roofMesh);
+
+  const part = (w, h, d, mat, p) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(p[0], p[1], p[2]);
+    group.add(mesh);
+    return mesh;
+  };
+  const halfB = variant.bumperZ;
+  part(variant.width + 0.06, 0.11, 0.16, chromeMat, [0, 0.39, -halfB]);
+  part(variant.width + 0.06, 0.11, 0.16, chromeMat, [0, 0.39, halfB]);
+  part(variant.width + 0.08, 0.04, 0.17, darkMat, [0, 0.39, -halfB - 0.01]);
+  part(variant.width + 0.08, 0.04, 0.17, darkMat, [0, 0.39, halfB + 0.01]);
+  part(variant.width - 0.34, 0.14, 0.06, darkMat, [0, 0.59, -halfB + 0.04]);
+  // Full-width taillight bar & recessed headlamps with amber blinkers
+  part(variant.width - 0.28, 0.1, 0.05, tailMat, [0, 0.62, halfB - 0.03]);
+  for (const side of [-1, 1]) {
+    part(0.3, 0.12, 0.04, headMat, [side * (variant.width * 0.32), 0.61, -halfB + 0.04]);
+    part(0.11, 0.09, 0.045, blinkerMat, [side * (variant.width * 0.44), 0.61, -halfB + 0.05]);
+    part(0.09, 0.055, 0.12, paintMat, [side * (variant.width * 0.47), 0.96, -0.58]);
+  }
+
+  const wheelGeos = createSharedWheelGeometries(THREE, 0.3, 0.2);
+  const wheelZ = variant.id === "coupe" ? 1.08 : variant.id === "wagon" ? 1.38 : 1.3;
+  const wheelX = variant.width * 0.49;
+  const wheels = [];
+  for (const [wx, wz] of [[-wheelX, -wheelZ], [wheelX, -wheelZ], [-wheelX, wheelZ], [wheelX, wheelZ]]) {
+    const wheel = buildSpokedWheel(THREE, { radius: 0.3, width: 0.2, tireMat, rimMat, chromeMat, ...wheelGeos });
+    wheel.position.set(wx, 0.3, wz);
+    group.add(wheel);
+    wheels.push(wheel);
+  }
+
+  if (shared.contactShadowMaterial && shared.contactShadowGeometry) {
+    const shadow = new THREE.Mesh(shared.contactShadowGeometry, shared.contactShadowMaterial);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02;
+    shadow.scale.set(variant.width + 0.45, variant.length + 0.35, 1);
+    group.add(shadow);
+  }
+
+  return { group, wheels, headMat, tailMat };
+}
+
 
 function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   const group = new THREE.Group();
@@ -49,50 +213,42 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   const box = (w, h, d, material, position, rotation = null, shadow = true) =>
     part(new THREE.BoxGeometry(w, h, d), material, position, rotation, shadow);
 
-  // Lower body, rocker, hood, trunk, and nose/tail panels.
-  box(1.9, 0.58, 4.06, paintMat, [0, 0.63, 0]);
-  box(1.96, 0.14, 3.7, darkMat, [0, 0.36, 0], null, false);
-  box(1.8, 0.1, 1.2, paintMat, [0, 0.9, -1.38]);
-  box(1.8, 0.1, 0.95, paintMat, [0, 0.9, 1.5]);
-  box(1.88, 0.3, 0.18, paintMat, [0, 0.7, -1.98]);
-  box(1.88, 0.3, 0.16, paintMat, [0, 0.7, 2.02]);
-  box(1.92, 0.03, 4.0, chromeMat, [0, 0.92, 0], null, false);
+  // Contoured beveled sedan lower body, rocker trim, and belt chrome molding.
+  const bodyGeo = createContouredBodyGeometry(THREE, "sedan");
+  const bodyMesh = part(bodyGeo, paintMat, [0, 0, 0]);
+  bodyMesh.receiveShadow = true;
+  bodyMesh.name = "hero-sedan-body";
+  box(1.9, 0.12, 3.62, darkMat, [0, 0.34, 0], null, false);
+  box(1.94, 0.03, 3.7, chromeMat, [0, 0.87, 0.04], null, false);
 
-  // Greenhouse: tinted glass core, painted roof, and A/B/C pillars.
+  // Contoured raked greenhouse: glass core, painted roof, and A/B/C pillars.
   const cockpitHiddenMeshes = [];
-  const glassCore = box(1.6, 0.42, 1.72, glassMat, [0, 1.12, 0.18], null, false);
-  const roofMesh = box(1.58, 0.07, 1.72, paintMat, [0, 1.35, 0.18]);
+  const glassCore = part(createContouredGreenhouseGeometry(THREE, "sedan"), glassMat, [0, 0, 0], null, false);
+  glassCore.name = "hero-sedan-glass-core";
+  const roofMesh = part(createContouredRoofGeometry(THREE, "sedan"), paintMat, [0, 0, 0]);
   cockpitHiddenMeshes.push(glassCore, roofMesh);
   for (const sx of [-1, 1]) {
     cockpitHiddenMeshes.push(
-      box(0.05, 0.46, 0.07, paintMat, [sx * 0.81, 1.14, -0.75], [0.5, 0, 0]),
-      box(0.05, 0.44, 0.06, paintMat, [sx * 0.81, 1.13, 0.18]),
-      box(0.05, 0.44, 0.07, paintMat, [sx * 0.81, 1.14, 1.02], [-0.46, 0, 0])
+      box(0.05, 0.48, 0.06, paintMat, [sx * 0.77, 1.09, -0.64], [0.58, 0, 0]),
+      box(0.05, 0.44, 0.055, paintMat, [sx * 0.77, 1.09, 0.08]),
+      box(0.05, 0.46, 0.07, paintMat, [sx * 0.77, 1.09, 0.98], [-0.52, 0, 0])
     );
   }
+  const frontWindshield = box(1.38, 0.46, 0.03, paneGlassMat, [0, 1.1, -0.68], [0.58, 0, 0], false);
+  frontWindshield.name = "hero-sedan-windshield";
   cockpitHiddenMeshes.push(
-    box(1.42, 0.44, 0.035, paneGlassMat, [0, 1.14, -0.82], [0.5, 0, 0], false),
-    box(1.4, 0.4, 0.035, paneGlassMat, [0, 1.14, 1.1], [-0.46, 0, 0], false)
+    frontWindshield,
+    box(1.36, 0.44, 0.03, paneGlassMat, [0, 1.1, 1.0], [-0.52, 0, 0], false)
   );
   for (const sx of [-1, 1]) {
-    cockpitHiddenMeshes.push(
-      box(0.03, 0.32, 0.7, paneGlassMat, [sx * 0.795, 1.14, -0.34], null, false),
-      box(0.03, 0.3, 0.65, paneGlassMat, [sx * 0.795, 1.13, 0.62], null, false)
-    );
-
     // Door seams, chrome side trim, handles, and mirrors.
-    box(0.015, 0.5, 0.02, darkMat, [sx * 0.956, 0.62, -0.5], null, false);
-    box(0.015, 0.45, 0.02, darkMat, [sx * 0.956, 0.6, 0.45], null, false);
-    box(0.02, 0.05, 3.7, chromeMat, [sx * 0.956, 0.68, 0], null, false);
-    box(0.09, 0.03, 0.02, chromeMat, [sx * 0.965, 0.86, -0.28], null, false);
-    box(0.09, 0.03, 0.02, chromeMat, [sx * 0.965, 0.86, 0.62], null, false);
-    box(0.1, 0.07, 0.14, paintMat, [sx * 0.88, 1.0, -0.62]);
-    box(0.04, 0.04, 0.1, chromeMat, [sx * 0.84, 0.98, -0.64], null, false);
-
-    // Wheel-arch shadow framing.
-    for (const wz of [-1.32, 1.28]) {
-      box(0.06, 0.46, 0.95, darkMat, [sx * 0.95, 0.45, wz], null, false);
-    }
+    box(0.015, 0.48, 0.02, darkMat, [sx * 0.946, 0.62, -0.45], null, false);
+    box(0.015, 0.44, 0.02, darkMat, [sx * 0.946, 0.6, 0.46], null, false);
+    box(0.02, 0.045, 3.3, chromeMat, [sx * 0.946, 0.64, 0], null, false);
+    box(0.09, 0.03, 0.02, chromeMat, [sx * 0.955, 0.82, -0.24], null, false);
+    box(0.09, 0.03, 0.02, chromeMat, [sx * 0.955, 0.82, 0.6], null, false);
+    box(0.11, 0.065, 0.14, paintMat, [sx * 0.88, 0.97, -0.62]);
+    box(0.04, 0.04, 0.1, chromeMat, [sx * 0.84, 0.95, -0.64], null, false);
   }
 
   // Chrome bumpers with dark rub strips, grille, and lamps.
@@ -123,18 +279,10 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   box(0.5, 0.16, 0.5, interiorMat, [-0.35, 0.86, 0.15], null, false);
 
   const wheels = [];
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 18);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const hubGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.235, 14);
-  hubGeo.rotateZ(Math.PI / 2);
-  const capGeo = new THREE.CylinderGeometry(0.105, 0.105, 0.248, 10);
-  capGeo.rotateZ(Math.PI / 2);
-  for (const [wx, wz] of [[-0.96, -1.32], [0.96, -1.32], [-0.96, 1.28], [0.96, 1.28]]) {
-    const wGroup = new THREE.Group();
+  const wheelGeos = createSharedWheelGeometries(THREE, 0.32, 0.22);
+  for (const [wx, wz] of [[-0.95, -1.32], [0.95, -1.32], [-0.95, 1.28], [0.95, 1.28]]) {
+    const wGroup = buildSpokedWheel(THREE, { radius: 0.32, width: 0.22, tireMat, rimMat, chromeMat, ...wheelGeos });
     wGroup.position.set(wx, 0.32, wz);
-    const tire = new THREE.Mesh(wheelGeo, tireMat);
-    tire.castShadow = true;
-    wGroup.add(tire, new THREE.Mesh(hubGeo, rimMat), new THREE.Mesh(capGeo, chromeMat));
     wheels.push(wGroup);
     group.add(wGroup);
   }
@@ -202,7 +350,8 @@ export function buildVehicles({
   parent,
   data,
   contactShadowMaterial,
-  contactShadowGeometry
+  contactShadowGeometry,
+  includeAmbient = true
 }) {
   const heroCarData = (data.cars || []).find(c => c.drivable === true) || null;
   const parkedCars = (data.cars || []).filter(c => c !== heroCarData);
@@ -223,62 +372,92 @@ export function buildVehicles({
   let instancedPropCount = 0;
 
   if (parkedCars.length > 0) {
-    const pPaintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.12, roughness: 0.55, envMapIntensity: 0.35 });
-    const pGlassMat = new THREE.MeshStandardMaterial({ color: 0x1b252d, metalness: 0.2, roughness: 0.12, envMapIntensity: 0.9 });
+    const pPaintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.2, roughness: 0.46, envMapIntensity: 0.48 });
+    const pGlassMat = new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.25, roughness: 0.14, envMapIntensity: 0.9 });
     const pChromeMat = new THREE.MeshStandardMaterial({ color: 0xb9bec2, metalness: 0.88, roughness: 0.24, envMapIntensity: 1.0 });
     const pTireMat = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94, metalness: 0 });
     const pHeadMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.1, roughness: 0.2 });
     const pTailMat = new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.12, roughness: 0.24 });
     lensMaterials.push(pHeadMat, pTailMat);
 
-    const bodies = [], hoods = [], trunks = [], glassBands = [], roofs = [], bumpersF = [], bumpersR = [];
+    const bodies = [], glassBands = [], roofs = [], bumpersF = [], bumpersR = [];
     const wheels = [], hubs = [], heads = [], tails = [], mirrors = [], shadows = [];
     for (const car of parkedCars) {
       const [cx, , cz] = car.position;
-      const paint = new THREE.Color(mutedRgb(car.color, 0x3b5868, { saturation: 0.66, value: 0.88 }));
-      bodies.push({ p: [cx, 0.63, cz], color: paint });
-      hoods.push({ p: [cx, 0.9, cz - 1.35], color: paint });
-      trunks.push({ p: [cx, 0.9, cz + 1.5], color: paint });
-      glassBands.push({ p: [cx, 1.11, cz + 0.18] });
-      roofs.push({ p: [cx, 1.33, cz + 0.18], color: paint });
-      bumpersF.push({ p: [cx, 0.4, cz - 2.08] });
-      bumpersR.push({ p: [cx, 0.4, cz + 2.08] });
-      for (const [wx, wz] of [[-0.96, -1.3], [0.96, -1.3], [-0.96, 1.28], [0.96, 1.28]]) {
-        wheels.push({ p: [cx + wx, 0.32, cz + wz] });
-        hubs.push({ p: [cx + wx * 1.03, 0.32, cz + wz] });
+      const paint = new THREE.Color(mutedRgb(car.color, 0x3b5868, { saturation: 0.68, value: 0.88 }));
+      bodies.push({ p: [cx, 0, cz], color: paint });
+      glassBands.push({ p: [cx, 0, cz] });
+      roofs.push({ p: [cx, 0, cz], color: paint });
+      bumpersF.push({ p: [cx, 0.39, cz - 2.1] });
+      bumpersR.push({ p: [cx, 0.39, cz + 2.1] });
+      for (const [wx, wz] of [[-0.95, -1.3], [0.95, -1.3], [-0.95, 1.28], [0.95, 1.28]]) {
+        wheels.push({ p: [cx + wx, 0.31, cz + wz] });
+        hubs.push({ p: [cx + wx * 1.03, 0.31, cz + wz] });
       }
       for (const sx of [-1, 1]) {
-        heads.push({ p: [cx + sx * 0.62, 0.64, cz - 2.06] });
-        tails.push({ p: [cx + sx * 0.62, 0.62, cz + 2.06] });
-        mirrors.push({ p: [cx + sx * 0.86, 1.0, cz - 0.6] });
+        heads.push({ p: [cx + sx * 0.62, 0.61, cz - 2.06] });
+        tails.push({ p: [cx + sx * 0.62, 0.6, cz + 2.06] });
+        mirrors.push({ p: [cx + sx * 0.86, 0.96, cz - 0.6] });
       }
       shadows.push(groundShadow(cx, cz, 2.35, 4.5, 0.025));
     }
 
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.9, 0.58, 4.06), pPaintMat, bodies, { castShadow: true, receiveShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.8, 0.1, 1.2), pPaintMat, hoods);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.8, 0.1, 0.95), pPaintMat, trunks);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.6, 0.42, 1.9), pGlassMat, glassBands);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.48, 0.07, 1.62), pPaintMat, roofs, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.98, 0.12, 0.16), pChromeMat, bumpersF);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.98, 0.12, 0.16), pChromeMat, bumpersR);
+    const pBodyGeo = createContouredBodyGeometry(THREE, "sedan");
+    const pGlassGeo = createContouredGreenhouseGeometry(THREE, "sedan");
+    const pRoofGeo = createContouredRoofGeometry(THREE, "sedan");
+    addInstancedMesh(THREE, parent, pBodyGeo, pPaintMat, bodies, { castShadow: true, receiveShadow: true });
+    addInstancedMesh(THREE, parent, pGlassGeo, pGlassMat, glassBands);
+    addInstancedMesh(THREE, parent, pRoofGeo, pPaintMat, roofs, { castShadow: true });
+    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.94, 0.11, 0.16), pChromeMat, bumpersF);
+    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.94, 0.11, 0.16), pChromeMat, bumpersR);
 
-    const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 14);
+    const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 16);
     wheelGeo.rotateZ(Math.PI / 2);
-    const hubGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.23, 12);
+    const hubGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.235, 12);
     hubGeo.rotateZ(Math.PI / 2);
     addInstancedMesh(THREE, parent, wheelGeo, pTireMat, wheels, { castShadow: true });
     addInstancedMesh(THREE, parent, hubGeo, pChromeMat, hubs);
     addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.3, 0.12, 0.05), pHeadMat, heads);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.3, 0.11, 0.05), pTailMat, tails);
+    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.34, 0.1, 0.05), pTailMat, tails);
     addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.08, 0.06, 0.12), pChromeMat, mirrors);
     addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
     instancedPropCount += parkedCars.length;
   }
 
+  const ambientState = createAmbientTrafficState();
+  const ambientPool = includeAmbient
+    ? AMBIENT_VARIANTS.map(variant => createAmbientCarRig(THREE, variant, {
+        contactShadowMaterial,
+        contactShadowGeometry
+      }))
+    : [];
+  for (const rig of ambientPool) {
+    rig.group.visible = false;
+    parent.add(rig.group);
+    lensMaterials.push(rig.headMat, rig.tailMat);
+  }
+  const ambientBounds = data.movementBounds || null;
+
+  function updateAmbient(dt, { reducedMotion = false, playerPosition = null } = {}) {
+    if (!includeAmbient) return;
+    stepAmbientTraffic(ambientState, dt, { reducedMotion, playerPosition, bounds: ambientBounds });
+    for (let i = 0; i < ambientPool.length; i += 1) {
+      const rig = ambientPool[i];
+      const active = ambientState.active && ambientState.variantIndex === i;
+      rig.group.visible = active;
+      if (!active) continue;
+      rig.group.position.set(getAmbientLaneX(ambientState.direction), 0, ambientState.z);
+      rig.group.rotation.y = ambientState.direction < 0 ? 0 : Math.PI;
+      const spin = ambientState.speed * dt * 2.6;
+      for (const wheel of rig.wheels) wheel.rotation.x -= spin;
+    }
+  }
+
   return {
     heroRig,
     instancedPropCount,
+    ambientState,
+    updateAmbient,
     setAtmosphere(atmo) {
       for (const mat of lensMaterials) mat.emissiveIntensity = 0.08 + atmo.nightAmount * 1.1;
       if (!heroRig) return;

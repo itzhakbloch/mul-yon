@@ -204,14 +204,16 @@ function renderHubGrid() {
           el("a", {
             className: "slab-link slab-link-primary",
             href: mod.entryTarget,
+            draggable: "false",
             dataset: { launch: "world" },
             text: tr("action.launch")
           }),
           el("a", {
             className: "slab-link slab-link-secondary",
-            href: "./index.html?renderer=three",
-            dataset: { launch: "world-three-preview" },
-            text: "Three.js Preview"
+            href: "./index.html?renderer=webgl1",
+            draggable: "false",
+            dataset: { launch: "world-webgl1-fallback" },
+            text: "Classic WebGL 1"
           })
         ]
       : [
@@ -236,27 +238,31 @@ function renderHubGrid() {
       faceChildren.push(el("span", { className: isMultiverse ? "slab-footer slab-footer-links" : "slab-footer" }, footerChildren));
     }
 
-    const face = el("span", { className: "slab-face-front" }, faceChildren);
     const ariaLabel = isEnabled
       ? `${tr(mod.titleKey)} — ${tr(mod.subtitleKey)}`
       : `${tr(mod.titleKey)} — ${tr(mod.subtitleKey)} — ${tr("status.comingSoon")}`;
 
     let slab;
     if (isMultiverse) {
+      const face = el("span", { className: "slab-face-front" }, faceChildren);
       slab = el("div", {
         className: "slab-3d slab-3d--actions",
         dataset: { moduleId: mod.id },
         attrs: { "role": "group", "aria-label": ariaLabel }
       }, [...createExtrudedSlabSides(), face]);
     } else if (isEnabled) {
-      slab = el("button", {
-        className: "slab-3d",
-        type: "button",
-        dataset: { moduleId: mod.id },
+      const face = el("a", {
+        className: "slab-face-front slab-face-link",
+        href: mod.route || "#games",
+        draggable: "false",
         attrs: { "aria-label": ariaLabel }
+      }, faceChildren);
+      slab = el("div", {
+        className: "slab-3d slab-3d--nav",
+        dataset: { moduleId: mod.id }
       }, [...createExtrudedSlabSides(), face]);
-      slab.addEventListener("click", () => navigate(mod.route));
     } else {
+      const face = el("span", { className: "slab-face-front" }, faceChildren);
       slab = el("button", {
         className: "slab-3d is-disabled",
         type: "button",
@@ -317,6 +323,7 @@ function renderGames() {
         el("a", {
           className: "slab-btn slab-btn-primary",
           href: game.entryTarget,
+          draggable: "false",
           dataset: { gameLaunch: game.id },
           text: tr("games.play")
         })
@@ -389,6 +396,20 @@ function render() {
 function wireEvents() {
   byId("brand-home")?.addEventListener("click", () => navigate("#hub"));
   byId("nav-home")?.addEventListener("click", () => navigate("#hub"));
+
+  // One delegated handler for every module slab: a click anywhere inside a
+  // slab (face, extruded side, footer text) opens its route, so a moving 3D
+  // projection can never strand a slab without a working click target.
+  byId("hub-grid")?.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (target.closest("a")) return; // real links keep their own navigation
+    const slab = target.closest("[data-module-id]");
+    if (!slab || slab.getAttribute("aria-disabled") === "true") return;
+    const moduleId = slab.dataset.moduleId;
+    const mod = listHubModules().find((entry) => entry.id === moduleId);
+    if (mod && mod.route) navigate(mod.route);
+  });
 
   byId("shops-open-first")?.addEventListener("click", () => {
     const panel = byId("shops-onboarding-panel");
