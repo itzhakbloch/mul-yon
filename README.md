@@ -93,12 +93,14 @@ Reserved for Heavy/Architect-tier sessions (see [`ARCHITECTURE.md`](./ARCHITECTU
 
 Phases `670–679` and the standalone arcade pack are integrated and verified on `master` (see [`QUEUE.md`](./QUEUE.md) and [`docs/HISTORY.md`](./docs/HISTORY.md)). Speculative schemas and pillars (`education`, `home-editor`, `moderation`) are **frozen (bugfix-only)** until live 3D visual upgrades pass human browser verification.
 
-**Post-playtest queue #1 and #2 are merged:** Brooklyn adapter split, per-frame budget, and backdrop-blur removal (`c8771a8`; merge `bfe812e`), plus vibrant Canvas 2.5D arcade themes, slower `Neon Alley`, and consistent Hub 3D framing (`bf0206a`; merge `3236cf0`). Verified baseline: **91 test files, 625 passing tests**. Stage 2B remains merged: Brooklyn renders through the Three.js path (`?renderer=three`) with PBR materials, HDR/PMREM lighting, `cannon-es` physics, and provenance-tracked `CC0` assets; the WebGL 1 renderer remains the default fallback.
+**Post-playtest queue #1 and #2 are merged:** Brooklyn adapter split, per-frame budget, and backdrop-blur removal (`c8771a8`; merge `bfe812e`), plus vibrant Canvas 2.5D arcade themes, slower `Neon Alley`, and consistent Hub 3D framing (`bf0206a`; merge `3236cf0`). Stage 2B remains merged: Brooklyn renders through the Three.js path (`?renderer=three`) with PBR materials, HDR/PMREM lighting, `cannon-es` physics, and provenance-tracked `CC0` assets; the WebGL 1 renderer remains the default fallback.
+
+**Overnight living-world branch (`feat/overnight-living-world`, checkpointed through `00b905e`):** in-world Town-to-Orbit M brand mark, mode-aware unified `M` menu with submarine/vehicle controls, diegetic submarine-at-the-pier and shuttle-at-the-street-end boarding (Ocean and Space removed from the Travel menu), a living Brooklyn cast and ambient passing traffic, see-through interior windows, one Bauhaus facade, a sweeping curved avenue bend, diner `Grid Viper` 2.5D parity, and the ocean/`brooklyn-pbr` module splits. Verified on the branch: **95 test files, 647 passing tests**.
 
 Work the following in order:
 
-1. **Human visual playtest:** merged Canvas 2.5D games, `Neon Alley` pacing, cockpit/steering, and the `?renderer=three` default decision.
-2. **Diner cabinet parity:** mirror the new `Grid Viper` 2.5D look inside the diner cabinet (`public/src/app/arcade-panel.js`).
+1. **Human visual playtest:** merged Canvas 2.5D games, `Neon Alley` pacing, cockpit/steering, the new waterfront/launchpad/interior-window visuals, and the `?renderer=three` default decision.
+2. **Remaining split pass:** `ocean-scene-adapter.js` is down to 751 lines; extract the reef/kelp/fish environment builders to reach the 300-450 target.
 3. **Classic module and assets:** plan the Classic WebGL 1 "How It Started" module and an optional `CC0` glTF asset pass.
 
 ## Key Docs
