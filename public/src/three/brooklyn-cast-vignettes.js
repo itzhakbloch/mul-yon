@@ -132,7 +132,9 @@ export function createCrossingElder(THREE, shared = {}, {
   // Stooped torso: the jacket and head lean forward over the cane.
   const spine = new THREE.Group();
   spine.position.set(0, 0.92, 0);
-  spine.rotation.x = 0.2;
+  // Negative pitch leans the upper body toward the walking direction (-Z
+  // locally), so the elder reads as genuinely hunched over his cane.
+  spine.rotation.x = -0.2;
   const torso = new THREE.Mesh(
     geometry("elder-torso", () => new THREE.CylinderGeometry(0.15, 0.185, 0.5, 10)),
     coatMat
@@ -145,7 +147,8 @@ export function createCrossingElder(THREE, shared = {}, {
   neck.position.y = 0.55;
   const head = new THREE.Mesh(geometry("elder-head", () => new THREE.SphereGeometry(0.128, 14, 12)), headMat);
   head.position.set(0, 0.66, -0.02);
-  head.rotation.x = -0.1;
+  // Lift the face back toward the horizon while the spine stays stooped.
+  head.rotation.x = 0.12;
   addSoftNose({ THREE, head, skinMat: mats.skin, geometry });
   const hair = new THREE.Mesh(
     geometry("elder-hair", () => new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)),
@@ -250,7 +253,7 @@ export function createCrossingElder(THREE, shared = {}, {
     armRig[0].shoulder.rotation.x = 0.12 + (reducedMotion ? 0 : swing * 0.45);
     // The cane arm stays deliberately calm so the ferrule stays planted.
     armRig[1].shoulder.rotation.x = 0.12 + (reducedMotion ? 0 : -swing * 0.18);
-    spine.rotation.x = 0.2 + (walking && !reducedMotion ? Math.abs(swing) * 0.04 : 0);
+    spine.rotation.x = -0.2 - (walking && !reducedMotion ? Math.abs(swing) * 0.04 : 0);
     // Counter-rotate the hand-held cane so the shaft stays vertical and the
     // ferrule keeps kissing the pavement through the whole stride.
     cane.rotation.x = -(spine.rotation.x + armRig[1].shoulder.rotation.x + armRig[1].elbow.rotation.x);

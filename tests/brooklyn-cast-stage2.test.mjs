@@ -219,7 +219,7 @@ test("crossing elder has contiguous joints, a hand-held cane, and respawns each 
   assert.ok(pelvis, "pelvis bridges torso and legs");
   const spine = pelvis.parent.parent.children.find(child => child.children?.some(c => c.name === "elder-shoulder-right"));
   assert.ok(spine, "arms live inside the stooped spine");
-  assert.ok(spine.rotation.x >= 0.15, "elder keeps a forward-hunched posture");
+  assert.ok(spine.rotation.x <= -0.15, "elder keeps a forward-hunched posture");
 
   // Cane ferrule kisses the pavement plane at rest.
   elder.group.updateMatrixWorld(true);
@@ -408,8 +408,9 @@ test("stroller family is present, visible, and unblocked on the main atlantic si
   }
   const worldPos = new THREE.Vector3();
   trio.getWorldPosition(worldPos);
-  assert.ok(worldPos.x < -5.5 && worldPos.x > -6.5, `on the west sidewalk (x=${worldPos.x})`);
+  assert.ok(worldPos.x > 5.5 && worldPos.x < 6.5, `on the east sidewalk (x=${worldPos.x})`);
   assert.ok(worldPos.z >= atlanticData.movementBounds.minZ && worldPos.z <= atlanticData.movementBounds.maxZ);
+  assert.ok(worldPos.z < atlanticData.spawn.position[2] - 4, `ahead of spawn facing down the avenue (z=${worldPos.z})`);
   const obstacles = buildPatrolObstacles(atlanticData);
   for (const box of [...obstacles.doorways, ...obstacles.props]) {
     const overlaps = worldPos.z + 0.9 > box.minZ && worldPos.z - 0.9 < box.maxZ &&
