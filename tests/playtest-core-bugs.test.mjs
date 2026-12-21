@@ -210,6 +210,14 @@ test("brooklyn Three.js adapter: mouse look right increases yaw, car turns right
       assert.ok(diag.yaw > 0.05, `driving right should increase yaw, got ${diag.yaw}`);
       assert.ok(diag.physics.carPosition[0] > car.position[0], "car should steer +X (right)");
 
+      // Exterior spawn is third-person now; V cycles overhead then cockpit.
+      assert.equal(diag.cameraMode, "third-person");
+      adapter.handleKeyAction("KeyV");
+      adapter.handleKeyAction("KeyV");
+      adapter.update(0.016, 800, {});
+      diag = adapter.getDiagnostics();
+      assert.equal(diag.cameraMode, "first-person");
+
       // Find hero sedan group by locating the steeringWheel child group with rotation.x === 0.25
       let heroGroup = null;
       let glassCoreMesh = null;

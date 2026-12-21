@@ -17,6 +17,17 @@ import {
 export const SMOKER_CYCLE_SECONDS = 6.4;
 
 /**
+ * Stride swing strictly derived from actual displacement. A walker pinned by a
+ * curb, prop, or another walker (moved = 0) gets a perfectly still pose, while a
+ * free walker gets the full stride amplitude.
+ */
+export function computeStrideSwing(strideDistance, moved, expectedStep, phaseOffset = 0) {
+  if (!(moved > 1e-5)) return 0;
+  const gait = expectedStep > 1e-6 ? Math.min(1, moved / expectedStep) : 1;
+  return Math.sin(strideDistance * 7.2 + phaseOffset) * 0.34 * gait;
+}
+
+/**
  * Deterministic cigarette-lift cycle. Writes into `out` when provided so the
  * render loop can reuse one object (zero per-frame allocation).
  */
@@ -413,6 +424,35 @@ function createPersonMesh(THREE, person, shared = {}) {
   };
 }
 
+/**
+ * Standing residents near a brownstone stoop must stand ON the tread, not sink
+ * inside it. Mirrors the three stepped trim slabs built in brooklyn-architecture.
+ */
+export function resolveStoopSurfaceY(x, z, data, baseY = 0) {
+  const buildings = data?.buildings || [];
+  const homes = data?.homes || [];
+  let best = Number.isFinite(baseY) ? baseY : 0;
+  for (const home of homes) {
+    const building = buildings.find(candidate => candidate.id === home.buildingId);
+    if (!building || building.type !== "brownstone") continue;
+    const doorZ = Number.isFinite(home.doorCenterZ) ? home.doorCenterZ : null;
+    if (doorZ === null) continue;
+    if (Math.abs(z - doorZ) > (home.doorwayWidth || 1.45) / 2 + 0.35) continue;
+    const faceX = building.position[0] + (building.side === "left" ? 1 : -1) * building.size[0] / 2;
+    const dir = building.side === "left" ? 1 : -1;
+    const treads = [
+      { offset: 0.375, halfWidth: 0.375, top: 0.35 },
+      { offset: 0.25, halfWidth: 0.25, top: 0.52 },
+      { offset: 0.15, halfWidth: 0.15, top: 0.69 }
+    ];
+    for (const tread of treads) {
+      const center = faceX + dir * tread.offset;
+      if (Math.abs(x - center) <= tread.halfWidth && tread.top > best) best = tread.top;
+    }
+  }
+  return best;
+}
+
 export function buildActors({
   THREE,
   parent,
@@ -455,7 +495,8 @@ export function buildActors({
     if (i === dressIndex) styled.dress = true;
     styled.hairStyle = p.hairStyle || STATIC_HAIR_STYLES[i % STATIC_HAIR_STYLES.length];
     const rig = createPersonMesh(THREE, styled, personShared);
-    rig.group.position.set(p.position[0], p.position[1] || streetSurfaceY(p.position[0]), p.position[2]);
+    const standY = p.position[1] || streetSurfaceY(p.position[0]);
+    rig.group.position.set(p.position[0], resolveStoopSurfaceY(p.position[0], p.position[2], data, standY), p.position[2]);
     rig.group.rotation.y = p.position[0] < 0 ? -Math.PI / 2 : Math.PI / 2;
     parent.add(rig.group);
     staticRigs.push({ rig, phase: i * 1.37 });
@@ -481,7 +522,7 @@ export function buildActors({
   // Modest 1984 family trio strolling calmly on the clear west sidewalk segment
   // (kept north of the crosswalk so the crossing elder owns that curb).
   const familyTrio = data.id !== "greenpoint-1984"
-    ? createFamilyStrollerTrio(THREE, personShared, { x: -6.02, centerZ: 18.0, groundY: 0.18 })
+    ? createFamilyStrollerTrio(THREE, personShared, { x: -6.05, centerZ: 23.2, groundY: 0.18 })
     : null;
   if (familyTrio) parent.add(familyTrio.group);
 
@@ -556,6 +597,11 @@ export function buildActors({
     });
     rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
     rig.group.rotation.y = (p.yaw ?? 0) + Math.PI;
+    // Stride is driven by ACTUAL displacement, never wall-clock time: a walker
+    // wedged against a curb, prop, or another walker stands perfectly still.
+    p.lastX = p.currentX;
+    p.lastZ = p.currentZ;
+    p.strideDistance = 0;
     parent.add(rig.group);
     return rig;
   });
@@ -669,8 +715,15 @@ export function buildActors({
         rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
         rig.group.rotation.y = (p.yaw ?? 0) + Math.PI;
         rig.setFade?.(p.fade ?? 1);
-        const walkAmt = p.resting || p.offDuty || reducedMotion ? 0 : Math.min(1, Math.max(0, p.walkIntensity ?? 1));
-        const swing = Math.sin(simTime * 5.4 + i) * 0.34 * walkAmt;
+        const moved = Math.hypot(p.currentX - p.lastX, p.currentZ - p.lastZ);
+        p.lastX = p.currentX;
+        p.lastZ = p.currentZ;
+        p.strideDistance += moved;
+        if (p.strideDistance > 4096) p.strideDistance -= 4096;
+        const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));
+        const swing = reducedMotion
+          ? 0
+          : computeStrideSwing(p.strideDistance, moved, expected, i);
         rig.leftLeg.rotation.x = swing;
         rig.rightLeg.rotation.x = -swing;
         rig.leftArm.rotation.x = -swing * 0.7;
