@@ -4,6 +4,151 @@
 
 import { addInstancedMesh, groundShadow, mutedRgb } from "./brooklyn-common.js";
 
+export const AMBIENT_TRAFFIC = Object.freeze({
+  intervalSeconds: 120,
+  firstPassSeconds: 18,
+  cruiseSpeed: 7,
+  slowSpeed: 2.4,
+  stopSpeed: 0,
+  laneOffset: 2.0,
+  slowAheadZ: 14,
+  slowLaneX: 3.2,
+  stopAheadZ: 4.5
+});
+
+const AMBIENT_VARIANTS = Object.freeze([
+  Object.freeze({ id: "sedan", body: [1.9, 0.54, 4.0], cabin: [1.52, 0.4, 1.66], roof: [1.44, 0.06, 1.5], color: 0x6d4638 }),
+  Object.freeze({ id: "wagon", body: [2.0, 0.6, 4.46], cabin: [1.66, 0.46, 2.36], roof: [1.56, 0.07, 2.1], color: 0x3f545a }),
+  Object.freeze({ id: "coupe", body: [1.74, 0.46, 3.46], cabin: [1.32, 0.36, 1.28], roof: [1.24, 0.05, 1.14], color: 0x76663a })
+]);
+
+export function getAmbientLaneX(direction) {
+  return direction < 0 ? -AMBIENT_TRAFFIC.laneOffset : AMBIENT_TRAFFIC.laneOffset;
+}
+
+/** Fresh deterministic traffic runner state (first pass arrives quickly). */
+export function createAmbientTrafficState() {
+  return {
+    elapsed: 0,
+    nextPassAt: AMBIENT_TRAFFIC.firstPassSeconds,
+    active: false,
+    direction: -1,
+    variantIndex: -1,
+    z: 0,
+    speed: 0,
+    passCount: 0
+  };
+}
+
+/**
+ * Advance the ambient traffic runner. Mutates and returns the same state object
+ * (zero per-frame allocation). One car passes roughly every 120 seconds,
+ * alternating direction and rotating car variants; reduced motion holds it.
+ */
+export function stepAmbientTraffic(state, dt, { reducedMotion = false, playerPosition = null, bounds = null } = {}) {
+  if (!state || typeof state !== "object" || !Number.isFinite(state.elapsed)) return createAmbientTrafficState();
+  const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+  if (reducedMotion) {
+    state.speed = 0;
+    return state;
+  }
+  state.elapsed += delta;
+  const minZ = Number.isFinite(bounds?.minZ) ? bounds.minZ : -44;
+  const maxZ = Number.isFinite(bounds?.maxZ) ? bounds.maxZ : 26;
+
+  if (!state.active && state.elapsed >= state.nextPassAt) {
+    state.active = true;
+    state.passCount += 1;
+    state.direction = state.passCount % 2 === 1 ? -1 : 1;
+    state.variantIndex = (state.variantIndex + 1) % AMBIENT_VARIANTS.length;
+    state.z = state.direction < 0 ? maxZ + 8 : minZ - 8;
+    state.speed = AMBIENT_TRAFFIC.cruiseSpeed;
+  }
+  if (!state.active) return state;
+
+  let targetSpeed = AMBIENT_TRAFFIC.cruiseSpeed;
+  if (Array.isArray(playerPosition)) {
+    const laneX = getAmbientLaneX(state.direction);
+    const ahead = (playerPosition[2] - state.z) * state.direction;
+    if (Math.abs(playerPosition[0] - laneX) <= AMBIENT_TRAFFIC.slowLaneX && ahead > 0 && ahead < AMBIENT_TRAFFIC.slowAheadZ) {
+      targetSpeed = ahead < AMBIENT_TRAFFIC.stopAheadZ ? AMBIENT_TRAFFIC.stopSpeed : AMBIENT_TRAFFIC.slowSpeed;
+    }
+  }
+  const blend = Math.min(1, delta * 2.5);
+  state.speed += (targetSpeed - state.speed) * blend;
+  state.z += state.direction * state.speed * delta;
+
+  const beyond = state.direction < 0 ? state.z < minZ - 8 : state.z > maxZ + 8;
+  if (beyond) {
+    state.active = false;
+    state.speed = 0;
+    state.nextPassAt = state.elapsed + AMBIENT_TRAFFIC.intervalSeconds;
+  }
+  return state;
+}
+
+function createAmbientCarRig(THREE, variant, shared = {}) {
+  const group = new THREE.Group();
+  group.name = `ambient-car-${variant.id}`;
+  const paintMat = new THREE.MeshStandardMaterial({
+    color: mutedRgb(
+      [(variant.color >> 16) & 255, (variant.color >> 8) & 255, variant.color & 255],
+      variant.color,
+      { saturation: 0.7, value: 0.9 }
+    ),
+    metalness: 0.14,
+    roughness: 0.52,
+    envMapIntensity: 0.35
+  });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x16202a, metalness: 0.2, roughness: 0.16, envMapIntensity: 0.8 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xb9bec2, metalness: 0.88, roughness: 0.24 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.7 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.2, roughness: 0.2 });
+  const tailMat = new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.2, roughness: 0.24 });
+
+  const part = (w, h, d, mat, p) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(p[0], p[1], p[2]);
+    group.add(mesh);
+    return mesh;
+  };
+  part(variant.body[0], variant.body[1], variant.body[2], paintMat, [0, 0.62, 0]);
+  part(variant.cabin[0], variant.cabin[1], variant.cabin[2], glassMat, [0, 1.06, 0.16]);
+  part(variant.roof[0], variant.roof[1], variant.roof[2], paintMat, [0, 1.3, 0.16]);
+  part(variant.body[0] + 0.06, 0.1, 0.16, chromeMat, [0, 0.4, -variant.body[2] / 2 - 0.02]);
+  part(variant.body[0] + 0.06, 0.1, 0.16, chromeMat, [0, 0.4, variant.body[2] / 2 + 0.02]);
+  part(variant.body[0] - 0.24, 0.12, 0.05, darkMat, [0, 0.64, -variant.body[2] / 2 - 0.03]);
+  for (const side of [-1, 1]) {
+    part(0.3, 0.13, 0.04, headMat, [side * 0.6, 0.66, -variant.body[2] / 2 - 0.04]);
+    part(0.28, 0.12, 0.04, tailMat, [side * 0.6, 0.62, variant.body[2] / 2 + 0.04]);
+  }
+
+  const wheelGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 14);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const hubGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.21, 10);
+  hubGeo.rotateZ(Math.PI / 2);
+  const wheels = [];
+  for (const [wx, wz] of [[-0.94, -1.28], [0.94, -1.28], [-0.94, 1.26], [0.94, 1.26]]) {
+    const wheel = new THREE.Group();
+    wheel.position.set(wx, 0.3, wz);
+    wheel.add(new THREE.Mesh(wheelGeo, tireMat), new THREE.Mesh(hubGeo, chromeMat));
+    group.add(wheel);
+    wheels.push(wheel);
+  }
+
+  if (shared.contactShadowMaterial && shared.contactShadowGeometry) {
+    const shadow = new THREE.Mesh(shared.contactShadowGeometry, shared.contactShadowMaterial);
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.02;
+    shadow.scale.set(2.3, 4.4, 1);
+    group.add(shadow);
+  }
+
+  return { group, wheels, headMat, tailMat };
+}
+
+
 function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   const group = new THREE.Group();
 
@@ -276,9 +421,37 @@ export function buildVehicles({
     instancedPropCount += parkedCars.length;
   }
 
+  const ambientState = createAmbientTrafficState();
+  const ambientPool = AMBIENT_VARIANTS.map(variant => createAmbientCarRig(THREE, variant, {
+    contactShadowMaterial,
+    contactShadowGeometry
+  }));
+  for (const rig of ambientPool) {
+    rig.group.visible = false;
+    parent.add(rig.group);
+    lensMaterials.push(rig.headMat, rig.tailMat);
+  }
+  const ambientBounds = data.movementBounds || null;
+
+  function updateAmbient(dt, { reducedMotion = false, playerPosition = null } = {}) {
+    stepAmbientTraffic(ambientState, dt, { reducedMotion, playerPosition, bounds: ambientBounds });
+    for (let i = 0; i < ambientPool.length; i += 1) {
+      const rig = ambientPool[i];
+      const active = ambientState.active && ambientState.variantIndex === i;
+      rig.group.visible = active;
+      if (!active) continue;
+      rig.group.position.set(getAmbientLaneX(ambientState.direction), 0, ambientState.z);
+      rig.group.rotation.y = ambientState.direction < 0 ? 0 : Math.PI;
+      const spin = ambientState.speed * dt * 2.6;
+      for (const wheel of rig.wheels) wheel.rotation.x -= spin;
+    }
+  }
+
   return {
     heroRig,
     instancedPropCount,
+    ambientState,
+    updateAmbient,
     setAtmosphere(atmo) {
       for (const mat of lensMaterials) mat.emissiveIntensity = 0.08 + atmo.nightAmount * 1.1;
       if (!heroRig) return;

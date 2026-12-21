@@ -240,18 +240,22 @@ test("brooklyn Three.js adapter: mouse look right increases yaw, car turns right
       assert.equal(glassCoreMesh.visible, true, "exterior glass core must be restored after exiting car");
       assert.ok(windshieldMesh.material.opacity >= 0.8, `exterior windshield must stay dark/tinted, got ${windshieldMesh.material.opacity}`);
 
-      // Confirm person limbs taper top-wider (hip > ankle, shoulder > wrist)
+      // Confirm person limbs taper top-wider (hip > ankle, shoulder > wrist).
+      // Arms are two segments (upper arm + forearm around the elbow joint).
       let legGeo = null;
       let armGeo = null;
+      let foreArmGeo = null;
       adapter.scene.traverse(obj => {
         if (obj.isMesh && obj.geometry?.type === "CylinderGeometry") {
           const p = obj.geometry.parameters;
           if (Math.abs(p.height - 0.78) < 0.01) legGeo = p;
-          if (Math.abs(p.height - 0.56) < 0.01) armGeo = p;
+          if (Math.abs(p.height - 0.3) < 0.01) armGeo = p;
+          if (Math.abs(p.height - 0.28) < 0.01) foreArmGeo = p;
         }
       });
       assert.ok(legGeo && legGeo.radiusTop > legGeo.radiusBottom, `leg cylinder must taper narrower toward ankle: ${JSON.stringify(legGeo)}`);
-      assert.ok(armGeo && armGeo.radiusTop > armGeo.radiusBottom, `arm cylinder must taper narrower toward wrist: ${JSON.stringify(armGeo)}`);
+      assert.ok(armGeo && armGeo.radiusTop > armGeo.radiusBottom, `upper arm must taper toward the elbow: ${JSON.stringify(armGeo)}`);
+      assert.ok(foreArmGeo && foreArmGeo.radiusTop > foreArmGeo.radiusBottom, `forearm must taper narrower toward wrist: ${JSON.stringify(foreArmGeo)}`);
     } finally {
       adapter.dispose();
     }
