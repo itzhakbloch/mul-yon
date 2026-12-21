@@ -460,3 +460,102 @@ pauseMazeGame(imm);
 assert.deepEqual(imm, immCopy, "functions must not mutate input state");
 
 console.log("Neon Alley tests OK: determinism, validation, walls, wrap, queued turns, scoring, power window, collisions, invulnerability, pause/resume/exit, win/loss, restart, serialization, immutability.");
+
+// ---- Buffered turn (pre-turn before intersection) + 180 reversal ----
+{
+  const layout = [
+    "#######",
+    "#######",
+    "#.....#",
+    "###.###",
+    "#.....#",
+    "#######",
+    "#######"
+  ];
+  // Player starts moving right along row 2. Down is blocked at (1,2),(2,2) but open at (3,2).
+  let state = startMazeGame(createMazeGame({
+    seed: 1,
+    layout,
+    playerSpawn: { x: 1, y: 2, direction: "right" },
+    botSpawns: [{ id: "amber", x: 5, y: 4, direction: "left", homeX: 5, homeY: 4 }],
+    wrapX: false,
+    wrapY: false
+  })).state;
+  // Clear dots around path to make movement deterministic/easy to assert.
+  state = clone(state);
+  state.dots = state.dots.filter(d => !((d.y === 2 && d.x >= 1 && d.x <= 4) || (d.x === 3 && d.y >= 2 && d.y <= 4)));
+  state.powers = [];
+  state.totalDots = state.dots.length;
+  state.invulnerableTicksRemaining = 30;
+  assert.deepEqual(validateMazeGame(state), []);
+
+  // Press DOWN well before the intersection (while at x=1, down is blocked).
+  state = setMazeDirection(state, "down").state;
+  assert.equal(state.player.pendingDirection, "down");
+  assert.equal(state.player.direction, "right");
+
+  // Step 1: moves right to (2,2); down still blocked at (2,2) so buffer must persist.
+  let res = stepMazeGame(state);
+  assert.equal(res.ok, true);
+  assert.deepEqual({ x: res.state.player.x, y: res.state.player.y }, { x: 2, y: 2 });
+  assert.equal(res.state.player.direction, "right", "still moving right before intersection");
+  assert.equal(res.state.player.pendingDirection, "down", "queued turn must persist across blocked ticks");
+
+  // Step 2: moves right to (3,2); down still blocked at (2,2) was why we fell back, but now at (3,2) down is open.
+  res = stepMazeGame(res.state);
+  assert.equal(res.ok, true);
+  assert.deepEqual({ x: res.state.player.x, y: res.state.player.y }, { x: 3, y: 2 });
+  assert.equal(res.state.player.direction, "right");
+  assert.equal(res.state.player.pendingDirection, "down", "queued turn must persist until intersection is reached");
+
+  // Step 3: at intersection (3,2) buffered DOWN executes immediately (no wall-stop needed).
+  res = stepMazeGame(res.state);
+  assert.equal(res.ok, true);
+  assert.deepEqual({ x: res.state.player.x, y: res.state.player.y }, { x: 3, y: 3 }, "must turn down at intersection");
+  assert.equal(res.state.player.direction, "down");
+
+  // 180° reversal mid-corridor: moving down at (3,3), press UP and it should reverse immediately.
+  const rev = setMazeDirection(res.state, "up").state;
+  const revStep = stepMazeGame(rev);
+  assert.equal(revStep.ok, true);
+  assert.deepEqual({ x: revStep.state.player.x, y: revStep.state.player.y }, { x: 3, y: 2 }, "180 reversal must be immediate");
+  assert.equal(revStep.state.player.direction, "up");
+}
+
+// ---- Buffered turn can be overwritten by a second tap before arrival ----
+{
+  const layout = [
+    "#######",
+    "#######",
+    "#.....#",
+    "###.###",
+    "#.....#",
+    "#######",
+    "#######"
+  ];
+  let state = startMazeGame(createMazeGame({
+    seed: 2,
+    layout,
+    playerSpawn: { x: 1, y: 2, direction: "right" },
+    botSpawns: [{ id: "amber", x: 5, y: 4, direction: "left", homeX: 5, homeY: 4 }],
+    wrapX: false,
+    wrapY: false
+  })).state;
+  state = clone(state);
+  state.dots = state.dots.filter(d => !((d.y === 2 && d.x >= 1 && d.x <= 5) || (d.x === 3 && (d.y === 3 || d.y === 4))));
+  state.powers = [];
+  state.totalDots = state.dots.length;
+  state.invulnerableTicksRemaining = 30;
+  assert.deepEqual(validateMazeGame(state), []);
+
+  // Queue down early, then overwrite with up before intersection is reached.
+  state = setMazeDirection(state, "down").state;
+  state = stepMazeGame(state).state; // moved to (2,2), still buffered down
+  assert.equal(state.player.pendingDirection, "down");
+  // Overwrite with up (also blocked here, but it's the latest intent).
+  state = setMazeDirection(state, "up").state;
+  assert.equal(state.player.pendingDirection, "up");
+  const stepped = stepMazeGame(state).state; // reaches (3,2), up is blocked there but right is open; pending should remain up
+  assert.deepEqual({ x: stepped.player.x, y: stepped.player.y }, { x: 3, y: 2 });
+  assert.equal(stepped.player.pendingDirection, "up", "latest tap overwrites previous queued direction");
+}

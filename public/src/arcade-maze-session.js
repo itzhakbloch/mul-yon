@@ -20,13 +20,15 @@ import {
 
 export const MAZE_SESSION_VERSION = 1;
 export const MAZE_SESSION_MODES = Object.freeze(["ready", "playing", "paused", "gameover", "won"]);
-export const MAZE_TICK_MS = 180; // base: 5.56 ticks/sec, readable starting pace
-export const MAZE_TICK_MS_MIN = 135; // gentle ramp floor as the board clears
+export const MAZE_TICK_MS = 200; // base: 5 ticks/sec, readable starting pace
+export const MAZE_TICK_MS_MIN = 150; // gentle ramp floor as the board clears
 export const MAX_DT_MS = 250; // clamp lag spikes (prevents tunneling/spiral)
 export const MIN_DT_MS = 0;
 export const DEFAULT_TOKEN_SPEND = 0;
 export const LEADERBOARD_MAX = 10;
 export const LEADERBOARD_TAG_MAX = 3;
+export const LIFE_LOSS_PAUSE_MS = 1400; // brief hit-freeze / death beat before respawn resumes
+export const READY_PAUSE_MS = 1200; // grace beat after restart/start-ready before chasing resumes
 const TAG_PATTERN = /^[A-Z0-9]{1,3}$/;
 const LEADERBOARD_ENTRY_KEYS = new Set(["tag", "score", "elapsedMs", "seed", "won"]);
 
@@ -198,6 +200,9 @@ export function createMazeSession(options = {}) {
     stepCount: 0,
     scoreRecorded: false,
     leaderboard,
+    // Non-negative ms remaining in an automatic respawn/ready pause.
+    // Manual pause uses mode "paused" with respawnPauseMs === 0.
+    respawnPauseMs: 0,
     game: createMazeGame({
       layout: resolved.layout,
       seed: resolved.seed,
@@ -223,6 +228,7 @@ export function createMazeSession(options = {}) {
       accumulatorMs: state.accumulatorMs,
       stepCount: state.stepCount,
       scoreRecorded: state.scoreRecorded,
+      respawnPauseMs: state.respawnPauseMs,
       leaderboard: clone(state.leaderboard),
       game: clone(state.game),
       snapshot: snap.ok ? snap.snapshot : null
@@ -233,6 +239,7 @@ export function createMazeSession(options = {}) {
     const result = startMazeGame(state.game);
     if (result.ok) {
       state.game = result.state;
+      state.respawnPauseMs = 0;
       syncMode();
     }
     return { ok: result.ok, code: result.code, error: result.error, state: snapshot() };
@@ -251,6 +258,7 @@ export function createMazeSession(options = {}) {
     const result = pauseMazeGame(state.game);
     if (result.ok) {
       state.game = result.state;
+      state.respawnPauseMs = 0; // manual pause cancels any auto-respawn beat
       syncMode();
     }
     return { ok: result.ok, code: result.code, error: result.error, state: snapshot() };
@@ -260,6 +268,7 @@ export function createMazeSession(options = {}) {
     const result = resumeMazeGame(state.game);
     if (result.ok) {
       state.game = result.state;
+      state.respawnPauseMs = 0;
       syncMode();
     }
     return { ok: result.ok, code: result.code, error: result.error, state: snapshot() };
@@ -296,6 +305,7 @@ export function createMazeSession(options = {}) {
       state.accumulatorMs = 0;
       state.stepCount = 0;
       state.scoreRecorded = false;
+      state.respawnPauseMs = 0;
       syncMode();
     }
     return { ok: result.ok, code: result.code, error: result.error, state: snapshot() };
@@ -327,6 +337,24 @@ export function createMazeSession(options = {}) {
     if (!Number.isFinite(dtMs)) {
       return { ok: false, code: "invalid-dt", error: "dt must be a finite number of milliseconds.", state: snapshot() };
     }
+    // Automatic respawn beat: paused with a pending timer, not a manual pause.
+    if (state.mode === "paused" && state.respawnPauseMs > 0) {
+      const clamped = clampDt(dtMs);
+      state.elapsedMs += clamped;
+      // Count the full (safely capped) frame toward the beat; simulation stays clamped above.
+      const pauseDt = Math.max(0, Math.min(Number(dtMs) || 0, 1000));
+      state.respawnPauseMs = Math.max(0, state.respawnPauseMs - pauseDt);
+      if (state.respawnPauseMs === 0) {
+        const resumed = resumeMazeGame(state.game);
+        if (resumed.ok) {
+          state.game = resumed.state;
+          state.respawnPauseMs = 0;
+          syncMode();
+          return { ok: true, code: "respawn-resume", error: "", ticks: 0, dtMs: clamped, tickMs: getMazeTickMs(state.game), state: snapshot() };
+        }
+      }
+      return { ok: true, code: "respawn-pause", error: "", ticks: 0, dtMs: clamped, tickMs: getMazeTickMs(state.game), state: snapshot() };
+    }
     if (state.mode !== "playing") {
       return { ok: false, code: "not-playing", error: "Session can only step while playing.", state: snapshot() };
     }
@@ -349,6 +377,25 @@ export function createMazeSession(options = {}) {
       state.stepCount += 1;
       ticks += 1;
       lastResult = result;
+      if (result.code === "life-lost") {
+        // Brief, forgivable hit-freeze/ready beat: pause the engine and auto-resume.
+        const paused = pauseMazeGame(state.game);
+        if (paused.ok) {
+          state.game = paused.state;
+          state.respawnPauseMs = LIFE_LOSS_PAUSE_MS;
+          state.accumulatorMs = 0;
+        }
+        syncMode();
+        return {
+          ok: true,
+          code: "life-lost",
+          error: "",
+          ticks,
+          dtMs: clamped,
+          tickMs: getMazeTickMs(state.game),
+          state: snapshot()
+        };
+      }
       if (state.game.status !== "running") break;
       tickMs = getMazeTickMs(state.game);
     }
