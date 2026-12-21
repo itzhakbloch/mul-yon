@@ -622,6 +622,44 @@ export function buildActors({
     patrolPeople,
     playerAvatar,
     getCrossingGuardPosition: () => elder.getPosition(),
+    // QA-only snapshot (allocates on demand, never in the frame loop).
+    getLiveCastState() {
+      const walkers = [];
+      for (const person of patrolPeople) {
+        walkers.push({
+          id: person.id,
+          mode: person.mode,
+          z: Math.round(person.currentZ * 100) / 100,
+          fade: Math.round((person.fade ?? 1) * 100) / 100,
+          direction: person.direction
+        });
+      }
+      const markers = {
+        curlyHair: 0, bald: 0, longHair: 0, ponytail: 0, earring: 0,
+        cane: 0, babyEyes: 0, babyHands: 0, canopy: 0, beggarGuitar: 0
+      };
+      parent.traverse(object => {
+        switch (object.name) {
+          case "person-hair-curly": markers.curlyHair += 1; break;
+          case "person-hair-bald": markers.bald += 1; break;
+          case "person-hair-long": markers.longHair += 1; break;
+          case "person-ponytail": markers.ponytail += 1; break;
+          case "person-earring": markers.earring += 1; break;
+          case "elder-cane": markers.cane += 1; break;
+          case "baby-eye": markers.babyEyes += 1; break;
+          case "baby-hand": markers.babyHands += 1; break;
+          case "stroller-canopy": markers.canopy += 1; break;
+          case "beggar-guitar": markers.beggarGuitar += 1; break;
+          default: break;
+        }
+      });
+      return {
+        crossingElder: { position: elder.getPosition(), phase: elder.getPhase() },
+        readerWave: seatedReader ? Math.round(seatedReader.getWaveAmount() * 100) / 100 : 0,
+        markers,
+        walkers
+      };
+    },
     step({ eyePos, dt, clockHour, simTime, reducedMotion, mode, ambientTraffic = null }) {
       if (mode !== "exterior") return;
       stepPatrolStates(patrolPeople, patrolObstacles, eyePos, dt, clockHour);

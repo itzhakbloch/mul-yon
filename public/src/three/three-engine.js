@@ -223,6 +223,10 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     return gl && typeof gl.getError === "function" ? gl.getError() : 0;
   }
 
+  function getLiveState() {
+    return activeAdapter?.getLiveState?.() ?? null;
+  }
+
   function getDiagnostics() {
     const base = activeAdapter ? activeAdapter.getDiagnostics() : null;
     return {
@@ -268,6 +272,7 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     getMemoryInfo,
     getGlError,
     getDiagnostics,
+    getLiveState,
     dispose
   };
 }

@@ -517,6 +517,26 @@ export function createBrooklynSceneAdapter({
     getDiagnostics,
     triggerBoardingCutscene,
     skipBoardingCutscene: () => skipBoardingCutscene(cutsceneState),
+    // QA-only snapshot (allocates on demand, never in the frame loop).
+    getLiveState() {
+      const traffic = vehicles.ambientState;
+      return {
+        ambientTraffic: {
+          active: Boolean(traffic?.active),
+          z: Math.round((traffic?.z ?? 0) * 100) / 100,
+          direction: traffic?.direction ?? 0,
+          speed: Math.round((traffic?.speed ?? 0) * 100) / 100,
+          passCount: traffic?.passCount ?? 0
+        },
+        brickTexture: {
+          anisotropy: brickTex.map?.anisotropy ?? 0,
+          minFilter: brickTex.map?.minFilter ?? 0,
+          magFilter: brickTex.map?.magFilter ?? 0,
+          generateMipmaps: Boolean(brickTex.map?.generateMipmaps)
+        },
+        cast: actors.getLiveCastState()
+      };
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

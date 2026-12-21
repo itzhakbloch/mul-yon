@@ -32,7 +32,7 @@ Summary: 181 source/tool scripts, 100 test files, 47 web/data assets, 28 markdow
   - exports: ACCOUNT_STORE_VERSION, DEFAULT_ACCOUNT_SESSION_TTL_MS, MAX_ACCOUNT_PROFILES, MAX_ACCOUNT_SESSION_TTL_MS, MIN_ACCOUNT_SESSION_TTL_MS, createAccountStore, describeAccountStore, endAccountSession, findAccountProfile, getAccountSessionStatus, parseAccountStore, serializeAccountStore, startAccountSession, upsertAccountProfile, validateAccountStore | imports: ./avatar-builder.js, ./iris-verifier.js | usedBy: 1
 - `public/src/alley-dressing.js` (241 lines) — Pure, deterministic alley dressing for Mul-Yon's 2m building gaps
   - exports: ALLEY_GAP_WIDTH, ALLEY_MOUTH_X, ALLEY_PROP_X, ALLEY_SIDEWALK_EDGE, MAX_ALLEY_GAP, MIN_ALLEY_GAP, getAlleyDressingElements, getAlleyGaps | usedBy: 5
-- `public/src/app.js` (372 lines)
+- `public/src/app.js` (373 lines)
   - imports: ./app/arcade-panel.js, ./app/audio-bridge.js, ./app/avatar-panel.js, ./app/education-panel.js, ./app/home-editor-panel.js, ./app/input-controller.js, ./app/interaction-controller.js, ./app/moderation-panel.js, ./app/theater-panel.js, ./app/ui-panels.js, ./app/world-travel.js, ./companion-context.js, ./companion-ui.js, ./door-transitions.js, ./expansion-registry.js, ./mobile-controls.js, ./module-registry.js, ./patrol.js, ./sparring-ring.js, ./world-renderer.js
 - `public/src/arcade-bastion-session.js` (191 lines) — Signal Bastion session bridge (arcade-bastion.js)
   - exports: BASTION_SESSION_MODES, BASTION_SESSION_VERSION, BASTION_TICK_MS, LEADERBOARD_MAX, MAX_DT_MS, addLeaderboardEntry, createBastionSession, createLeaderboardEntry, normalizeLeaderboardTag, parseLeaderboard, serializeLeaderboard, sortLeaderboard | imports: ./arcade-bastion.js | usedBy: 3
@@ -329,7 +329,7 @@ Summary: 181 source/tool scripts, 100 test files, 47 web/data assets, 28 markdow
 
 - `public/src/three/asset-loader.js` (361 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
-- `public/src/three/brooklyn-actors.js` (709 lines) — Brooklyn residents, patrolling pedestrians, dogs, ambient smoke, and the
+- `public/src/three/brooklyn-actors.js` (747 lines) — Brooklyn residents, patrolling pedestrians, dogs, ambient smoke, and the
   - exports: SMOKER_CYCLE_SECONDS, buildActors, getSmokerPose | imports: ../patrol.js, ./brooklyn-cast-looks.js, ./brooklyn-cast-props.js, ./brooklyn-cast-vignettes.js, ./brooklyn-common.js | usedBy: 3
 - `public/src/three/brooklyn-architecture.js` (524 lines) — Brooklyn building facades: brick masses, cornices, plinths, window bays,
   - exports: BROOKLYN_FACADE_OFFSETS, buildArchitecture, buildInteriorGroup, createWindowMaterials | imports: ../storefront-hours.js, ./brooklyn-bauhaus.js, ./brooklyn-common.js, ./brooklyn-pbr.js | usedBy: 3
@@ -369,7 +369,7 @@ Summary: 181 source/tool scripts, 100 test files, 47 web/data assets, 28 markdow
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 5
 - `public/src/three/brooklyn-runtime.js` (452 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
   - exports: clampBrooklynCameraPosition, createBrooklynRuntime | imports: ../camera/camera-rig.js, ../patrol.js, ../zone-rules.js, ./brooklyn-architecture.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js | usedBy: 3
-- `public/src/three/brooklyn-scene-adapter.js` (535 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
+- `public/src/three/brooklyn-scene-adapter.js` (555 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../patrol.js, ./asset-loader.js, ./brooklyn-actors.js, ./brooklyn-architecture.js, ./brooklyn-avenue-bend.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-entries.js, ./brooklyn-interactions.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js, ./brooklyn-runtime.js, ./brooklyn-sky-lighting.js, ./brooklyn-skyline.js, ./brooklyn-street-props.js, ./brooklyn-street.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js | usedBy: 3
 - `public/src/three/brooklyn-sky-lighting.js` (289 lines) — Brooklyn sky dome, PMREM environment, sun/hemisphere lights, night starfield,
   - exports: createSkyLighting | imports: ./brooklyn-common.js, ./brooklyn-look.js | usedBy: 2
@@ -403,7 +403,7 @@ Summary: 181 source/tool scripts, 100 test files, 47 web/data assets, 28 markdow
   - exports: createCausticsTexture, createCoralTextures, createEarthTextures, createMoonTextures, createRustedSteelTextures, createSeafloorPbrTextures, createSoftParticleTexture, createStationMetalTextures, createSubmarineHullTextures, createWeatheredWoodTextures | imports: ../biomes/rng.js | usedBy: 3
 - `public/src/three/space-scene-adapter.js` (821 lines) — Realistic Three.js orbital vertical slice for real-world:space:solar-orbit
   - exports: createSpaceSceneAdapter | imports: ../biomes/orbital-mechanics.js, ../biomes/rng.js, ../biomes/space-scene.js, ../vehicles/spaceship-controller.js, ../vehicles/vehicle-contract.js, ./disposal.js, ./portal-normalizer.js, ./procedural-pbr.js | usedBy: 1
-- `public/src/three/three-engine.js` (273 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
+- `public/src/three/three-engine.js` (278 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
   - exports: createThreeEngine | imports: ./brooklyn-scene-adapter.js, ./disposal.js, ./ocean-scene-adapter.js, ./space-scene-adapter.js
 
 ### `public/src/vehicles`
