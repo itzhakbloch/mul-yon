@@ -69,11 +69,9 @@ export function buildParallelAlleyway({
   const floorY = 0.18;
 
   const floorMat = new THREE.MeshStandardMaterial({
-    color: 0x8b8478,
-    map: sidewalkTex?.map || null,
-    bumpMap: sidewalkTex?.bumpMap || null,
-    bumpScale: 0.025,
-    roughness: 0.92
+    color: 0x6f685f,
+    roughness: 0.94,
+    metalness: 0
   });
   const wallMat = new THREE.MeshStandardMaterial({
     color: 0x7e4d3f,

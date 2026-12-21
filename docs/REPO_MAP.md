@@ -257,7 +257,7 @@ Summary: 179 source/tool scripts, 98 test files, 47 web/data assets, 28 markdown
   - exports: mountDualStarfield | usedBy: 2
 - `public/src/hub-ui/storage-safe.js` (60 lines)
   - exports: getBrowserStorage, loadJson, safeGetItem, safeRemoveItem, safeSetItem, saveJson | usedBy: 2
-- `public/src/hub-ui/tilt-3d.js` (155 lines) — Damped pointer-driven 3D camera parallax controller for the Launcher Hub stage
+- `public/src/hub-ui/tilt-3d.js` (158 lines) — Damped pointer-driven 3D camera parallax controller for the Launcher Hub stage
   - exports: mountCameraTilt | usedBy: 1
 
 ### `public/src/pillars/education`
@@ -351,11 +351,11 @@ Summary: 179 source/tool scripts, 98 test files, 47 web/data assets, 28 markdown
   - exports: BROOKLYN_CAMERA_MODES, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../npc-greetings.js, ./brooklyn-cutscenes.js | usedBy: 4
 - `public/src/three/brooklyn-look.js` (198 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
   - exports: BROOKLYN_LOOK_VERSION, getBrooklynAtmosphere, getDuskAmount, getLampGlow, getNightAmountForHour, getStarOpacity, getWindowGlow, resolveMaxAnisotropy | usedBy: 4
-- `public/src/three/brooklyn-parallel-block.js` (306 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
+- `public/src/three/brooklyn-parallel-block.js` (304 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
   - exports: PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, buildParallelAlleyway, buildParallelBlock, isInParallelAlley, isStreetToStreetBrooklynPortal, resolveParallelStreetLabel | usedBy: 6
 - `public/src/three/brooklyn-pbr-common.js` (66 lines) — Shared helpers for the Brooklyn procedural PBR texture generators
   - exports: clamp, emptyTriplet, grain, hasCanvasSupport, hash2D, lerp, makeCanvas, registerTexture | usedBy: 4
-- `public/src/three/brooklyn-pbr-facades.js` (306 lines) — Facade PBR maps: storefront windows, awnings, signboards, skyline facades
+- `public/src/three/brooklyn-pbr-facades.js` (307 lines) — Facade PBR maps: storefront windows, awnings, signboards, skyline facades
   - exports: createAwningStripeTexture, createSignboardTexture, createSkylineFacadeTextures, createStorefrontWindowTextures | imports: ./brooklyn-pbr-common.js | usedBy: 1
 - `public/src/three/brooklyn-pbr-props.js` (271 lines) — Prop PBR maps: foliage, bark, contact shadow, person face, edge shadow
   - exports: createContactShadowTexture, createEdgeShadowTexture, createFoliageClusterTexture, createPersonFaceTexture, createTreeBarkTextures | imports: ./brooklyn-pbr-common.js | usedBy: 1
@@ -505,7 +505,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/avatar-builder.test.mjs` (236 lines)
 - `tests/brooklyn-camera-logo.test.mjs` (101 lines)
 - `tests/brooklyn-cast-traffic.test.mjs` (198 lines)
-- `tests/brooklyn-cutscenes.test.mjs` (221 lines)
+- `tests/brooklyn-cutscenes.test.mjs` (227 lines)
 - `tests/brooklyn-diegetic-entries.test.mjs` (152 lines)
 - `tests/brooklyn-parallel-curve-cars.test.mjs` (114 lines)
 - `tests/brooklyn-stage5.test.mjs` (141 lines)

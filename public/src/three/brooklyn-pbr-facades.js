@@ -218,20 +218,21 @@ export function createSignboardTexture(
 
   const cleanText = String(text || "").slice(0, 36);
   const fontSize = Math.round((cleanText.length > 22 ? 40 : cleanText.length > 15 ? 48 : 58) * scale);
+  const maxW = width - m * 4.2;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
   const textY = subtext ? height * 0.42 : height * 0.52;
 
   ctx.fillStyle = "rgba(16,12,10,0.55)";
-  ctx.fillText(cleanText, width * 0.5 + 2 * scale, textY + 2 * scale);
+  ctx.fillText(cleanText, width * 0.5 + 2 * scale, textY + 2 * scale, maxW);
   ctx.fillStyle = "#f4ebd5";
-  ctx.fillText(cleanText, width * 0.5, textY);
+  ctx.fillText(cleanText, width * 0.5, textY, maxW);
 
   if (subtext) {
     ctx.fillStyle = `rgb(${tr},${tg},${tb})`;
     ctx.font = `600 ${Math.round(20 * scale)}px "Segoe UI", system-ui, sans-serif`;
-    ctx.fillText(String(subtext).slice(0, 42), width * 0.5, height * 0.76);
+    ctx.fillText(String(subtext).slice(0, 42), width * 0.5, height * 0.76, maxW);
   }
 
   return registerTexture(THREE, canvas, disposables, {
