@@ -4,6 +4,20 @@
 
 import { findNearbyTalkTarget, getNpcGreeting } from "../npc-greetings.js";
 
+export const BROOKLYN_CAMERA_MODES = Object.freeze(["third-person", "overhead", "first-person"]);
+
+const CAMERA_MODE_LABELS = Object.freeze({
+  "third-person": "Third-person",
+  overhead: "Overhead",
+  "first-person": "First-person"
+});
+
+export function cycleBrooklynCameraMode(current) {
+  const index = BROOKLYN_CAMERA_MODES.indexOf(current);
+  if (index === -1) return BROOKLYN_CAMERA_MODES[0];
+  return BROOKLYN_CAMERA_MODES[(index + 1) % BROOKLYN_CAMERA_MODES.length];
+}
+
 export function createBrooklynInteractions({
   physics,
   data,
@@ -184,8 +198,8 @@ export function createBrooklynInteractions({
 
   function handleKeyAction(code) {
     if (code === "KeyV") {
-      runtime.cameraMode = runtime.cameraMode === "first-person" ? "third-person" : "first-person";
-      actions.showInteractionMessage?.(`Camera: ${runtime.cameraMode}`);
+      runtime.cameraMode = cycleBrooklynCameraMode(runtime.cameraMode);
+      actions.showInteractionMessage?.(`Camera: ${CAMERA_MODE_LABELS[runtime.cameraMode] || runtime.cameraMode}`);
       return true;
     }
     if (code === "KeyL") {
