@@ -12,7 +12,7 @@ import { getNightAmountForHour } from "./brooklyn-look.js";
 import { clamp } from "./brooklyn-common.js";
 import { buildInteriorGroup } from "./brooklyn-architecture.js";
 import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
-import { PARALLEL_ALLEY, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
+import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
 
 function formatClockDayLabel(clockHour) {
@@ -51,7 +51,10 @@ export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = n
       if (nearMainZ) {
         if (parallelOffsetX > 0) {
           const inAlleyZ = z >= (PARALLEL_ALLEY.minZ - 0.5) && z <= (PARALLEL_ALLEY.maxZ + 0.5);
-          if (inAlleyZ) {
+          if (isInRearConnector(x, z)) {
+            // The rear cross street runs between both avenues: no wall-plane
+            // clamp on either side, so the camera sweeps the whole loop.
+          } else if (inAlleyZ) {
             x = clamp(x, bounds.minX + pad, parallelOffsetX + bounds.maxX - pad);
           } else if (x >= parallelOffsetX * 0.5) {
             x = clamp(x, parallelOffsetX + bounds.minX + pad, parallelOffsetX + bounds.maxX - pad);

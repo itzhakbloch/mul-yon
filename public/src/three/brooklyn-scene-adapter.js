@@ -47,7 +47,7 @@ import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
 import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js";
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
-import { buildParallelBlock, isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
+import { buildParallelBlock, isStreetToStreetBrooklynPortal, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import {
@@ -212,7 +212,8 @@ export function createBrooklynSceneAdapter({
     crosswalkTex,
     edgeShadowTex,
     manholeTex,
-    grateTex
+    grateTex,
+    crossStreetCut: siblingData ? rearConnectorCut(1) : null
   });
   const streetProps = buildStreetProps({
     THREE,
