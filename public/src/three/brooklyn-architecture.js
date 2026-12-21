@@ -144,8 +144,6 @@ export function buildArchitecture({
     const bBrickMat = new THREE.MeshStandardMaterial({
       color: brickColor,
       map: brickTex.map,
-      bumpMap: brickTex.bumpMap,
-      bumpScale: 0.045,
       roughnessMap: brickTex.roughnessMap,
       roughness: 1.0,
       metalness: 0.02,

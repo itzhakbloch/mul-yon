@@ -47,7 +47,7 @@ import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
 import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js";
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
-import { buildParallelBlock, isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
+import { buildParallelBlock, isStreetToStreetBrooklynPortal, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import {
@@ -90,7 +90,12 @@ export function createBrooklynSceneAdapter({
   const startHour = clockHourFromPhase(startPhase);
   const startNightAmount = getNightAmountForHour(startHour);
 
-  const camera = new THREE.PerspectiveCamera(62, 16 / 9, 0.15, 520);
+  // Comfortable vertical FOV (not a fisheye). The initial aspect is measured
+  // from the live canvas box (never a hardcoded 16/9) and re-synced by
+  // three-engine.resize() on mount, resize, ResizeObserver, and DPR changes.
+  const initialCanvasWidth = Math.max(1, renderer?.domElement?.clientWidth || 1280);
+  const initialCanvasHeight = Math.max(1, renderer?.domElement?.clientHeight || 720);
+  const camera = new THREE.PerspectiveCamera(55, initialCanvasWidth / initialCanvasHeight, 0.15, 520);
   const avenuePathSpec = createAvenuePathSpec(data.street);
   const physics = createBrooklynPhysicsWorld({
     CANNON,
@@ -207,7 +212,8 @@ export function createBrooklynSceneAdapter({
     crosswalkTex,
     edgeShadowTex,
     manholeTex,
-    grateTex
+    grateTex,
+    crossStreetCut: siblingData ? rearConnectorCut(1) : null
   });
   const streetProps = buildStreetProps({
     THREE,
@@ -324,7 +330,7 @@ export function createBrooklynSceneAdapter({
   const runtime = {
     yaw: typeof initialPose?.yaw === "number" ? initialPose.yaw : (data.spawn?.yaw ?? 0),
     pitch: typeof initialPose?.pitch === "number" ? initialPose.pitch : 0,
-    cameraMode: "first-person",
+    cameraMode: "third-person",
     headlightsOn: true,
     clockPhase: startPhase,
     clockHour: startHour,
@@ -465,6 +471,8 @@ export function createBrooklynSceneAdapter({
       yaw: runtime.yaw,
       pitch: runtime.pitch,
       cameraMode: runtime.cameraMode,
+      cameraFov: camera.fov,
+      cameraAspect: camera.aspect,
       reducedMotion: isReducedMotion,
       coarsePointer: isCoarsePointer,
       shadowMapSize: skyLighting.shadowSize,
@@ -532,7 +540,8 @@ export function createBrooklynSceneAdapter({
           anisotropy: brickTex.map?.anisotropy ?? 0,
           minFilter: brickTex.map?.minFilter ?? 0,
           magFilter: brickTex.map?.magFilter ?? 0,
-          generateMipmaps: Boolean(brickTex.map?.generateMipmaps)
+          generateMipmaps: Boolean(brickTex.map?.generateMipmaps),
+          hasBumpMap: Boolean(brickTex.bumpMap)
         },
         cast: actors.getLiveCastState()
       };

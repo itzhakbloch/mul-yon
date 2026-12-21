@@ -8,13 +8,12 @@ import {
 // Brick tone bands. Deliberately narrow and mid-value: a wide bright-brick /
 // dark-mortar split turns into moire shimmer on distant, grazing facades even
 // with mipmaps and anisotropy, so mortar stays only slightly darker than brick.
+// Bump is intentionally absent: per-fragment bump derivatives on dense, far-
+// repeating brick courses alias into crawling speckle no mipmap can fix.
 export const BROOKLYN_BRICK_TONES = Object.freeze({
   mortar: 164,
   brickMin: 198,
-  brickMax: 242,
-  bumpMortar: 108,
-  bumpMin: 206,
-  bumpMax: 240
+  brickMax: 242
 });
 
 export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
@@ -25,17 +24,13 @@ export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
   const repeat = options.repeat || [4, 4];
   const tones = BROOKLYN_BRICK_TONES;
   const cMap = makeCanvas(size, size);
-  const cBump = makeCanvas(size, size);
   const cRough = makeCanvas(size, size);
   const ctxM = cMap.getContext("2d");
-  const ctxB = cBump.getContext("2d");
   const ctxR = cRough.getContext("2d");
 
   // Mortar bed (kept close to the brick value so mip levels blend smoothly).
   ctxM.fillStyle = `rgb(${tones.mortar},${tones.mortar - 6},${tones.mortar - 15})`;
   ctxM.fillRect(0, 0, size, size);
-  ctxB.fillStyle = `rgb(${tones.bumpMortar},${tones.bumpMortar},${tones.bumpMortar})`;
-  ctxB.fillRect(0, 0, size, size);
   ctxR.fillStyle = "rgb(247,247,247)";
   ctxR.fillRect(0, 0, size, size);
 
@@ -69,14 +64,6 @@ export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
       ctxM.fillRect(x, y, w, 1);
       ctxM.fillStyle = "rgba(255,244,228,0.07)";
       ctxM.fillRect(x, y + h - 1, w, 1);
-
-      const bump = Math.round(lerp(tones.bumpMin, tones.bumpMax, n));
-      ctxB.fillStyle = `rgb(${bump},${bump},${bump})`;
-      ctxB.fillRect(x + 1, y + 1, w - 2, h - 2);
-      ctxB.fillStyle = "rgba(28,28,28,0.32)";
-      ctxB.fillRect(x, y + h - 1, w, 1);
-      ctxB.fillStyle = "rgba(255,255,255,0.22)";
-      ctxB.fillRect(x, y + 1, w, 1);
 
       const rough = Math.round(lerp(184, 222, n2) + (n3 > 0.82 ? 22 : 0));
       ctxR.fillStyle = `rgb(${rough},${rough},${rough})`;
@@ -112,11 +99,9 @@ export function createBrooklynBrickTextures(THREE, disposables, options = {}) {
   ctxM.fillStyle = baseGrad;
   ctxM.fillRect(0, size * 0.7, size, size * 0.3);
   grain(ctxM, size, size, 1400, 3301, 0.06);
-  grain(ctxB, size, size, 600, 4409, 0.05);
 
   return {
     map: registerTexture(THREE, cMap, disposables, { srgb: true, repeat }),
-    bumpMap: registerTexture(THREE, cBump, disposables, { repeat }),
     roughnessMap: registerTexture(THREE, cRough, disposables, { repeat })
   };
 }
@@ -400,13 +385,15 @@ export function createCrosswalkTexture(THREE, disposables) {
   }
 
   ctx.globalCompositeOperation = "destination-out";
-  for (let i = 0; i < 1600; i += 1) {
+  // Gentle wear only: hard 1-5px chips at high alpha sparkle into noisy dots
+  // once mip levels kick in, so keep the erosion low-contrast and small.
+  for (let i = 0; i < 260; i += 1) {
     const x = hash2D(1201, i, 2) * width;
     const y = hash2D(1213, i, 5) * height;
     const edge = Math.abs(((x % 64) - 32));
     if (edge < 15 && hash2D(1231, i, 7) > 0.2) continue;
-    ctx.fillStyle = `rgba(0,0,0,${0.2 + hash2D(1249, i, 11) * 0.6})`;
-    ctx.fillRect(x, y, 1 + hash2D(1277, i, 13) * 4, 1 + hash2D(1289, i, 17) * 3);
+    ctx.fillStyle = `rgba(0,0,0,${0.08 + hash2D(1249, i, 11) * 0.14})`;
+    ctx.fillRect(x, y, 1 + hash2D(1277, i, 13), 1 + hash2D(1289, i, 17));
   }
   ctx.globalCompositeOperation = "source-over";
 
