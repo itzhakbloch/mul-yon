@@ -124,8 +124,8 @@ Summary: 198 source/tool scripts, 104 test files, 47 web/data assets, 28 markdow
   - exports: LAMP_ARM_REACH, LAMP_HEAD_HEIGHT, LAMP_POOL_Y, MAX_NIGHT_LAMPS, NIGHT_LIGHTING_VERSION, ROAD_GLOW_Y, getHeroCarLightElements, getLampHeadPosition, getNightAmount, getNightLampElements, getNightLighting, transformCarLocalPoint | usedBy: 4
 - `public/src/npc-greetings.js` (230 lines) — Pure ambient NPC greetings for Mul-Yon's 1984 Brooklyn block
   - exports: MAX_GREETING_LENGTH, MAX_TALK_CANDIDATES, NPC_GREETINGS_VERSION, NPC_GREETING_PERIODS, NPC_GREETING_STATES, NPC_TALK_RADIUS, STOREFRONT_GREETING_STATES, findNearbyTalkTarget, getGreetingPeriod, getGreetingPeriodFromPhase, getNpcGreeting | imports: ./companion-context.js, ./patrol.js | usedBy: 3
-- `public/src/patrol.js` (779 lines)
-  - exports: HORIZON_WALKER, PATROL_MIN_SEPARATION, buildPatrolObstacles, clockHourFromPhase, createPatrolStates, isHourInWindow, measureMinPatrolSpacing, stepPatrolStates | usedBy: 14
+- `public/src/patrol.js` (809 lines)
+  - exports: HORIZON_WALKER, PATROL_MIN_SEPARATION, buildPatrolObstacles, clockHourFromPhase, createPatrolStates, isHourInWindow, measureMinPatrolSpacing, patrolYawForMovement, stepPatrolStates | usedBy: 14
 - `public/src/procedural-textures.js` (969 lines) — procedural-textures.js
   - exports: POT_SIZES, PROCEDURAL_TEXTURES_VERSION, PROCEDURAL_TEXTURE_RECIPES, TEXTURE_VARIANTS, createCanvasTexture, createProceduralTextureRegistry, createSeededRandom, drawProceduralTexture, getProceduralTextureManifest, getProceduralTextureRecipe, getTextureCacheKey, isPowerOfTwo, listProceduralTextureKeys, resolveTextureOptions, validateAllProceduralTextureRecipes, validateTextureRecipe | usedBy: 2
 - `public/src/prop-inspector.js` (454 lines) — Inspectable world prop and shelf metadata validator
@@ -343,7 +343,7 @@ Summary: 198 source/tool scripts, 104 test files, 47 web/data assets, 28 markdow
 
 - `public/src/three/asset-loader.js` (361 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
-- `public/src/three/brooklyn-actors.js` (905 lines) — Brooklyn residents, patrolling pedestrians, dogs, ambient smoke, and the
+- `public/src/three/brooklyn-actors.js` (916 lines) — Brooklyn residents, patrolling pedestrians, dogs, ambient smoke, and the
   - exports: SMOKER_CYCLE_SECONDS, buildActors, computeHeadTurn, computeStrideSwing, getSmokerPose, resolveStaticFacing, resolveStoopSurfaceY | imports: ../patrol.js, ./brooklyn-cast-looks.js, ./brooklyn-cast-props.js, ./brooklyn-cast-vignettes.js, ./brooklyn-common.js | usedBy: 4
 - `public/src/three/brooklyn-architecture.js` (557 lines) — Brooklyn building facades: brick masses, cornices, plinths, window bays,
   - exports: BROOKLYN_FACADE_OFFSETS, buildArchitecture, buildInteriorGroup, clampInteriorFurnishing, createWindowMaterials, resolveAwningLayout | imports: ../storefront-hours.js, ./brooklyn-bauhaus.js, ./brooklyn-common.js, ./brooklyn-pbr.js | usedBy: 4
@@ -353,11 +353,11 @@ Summary: 198 source/tool scripts, 104 test files, 47 web/data assets, 28 markdow
   - exports: buildBauhausFacade, pickBauhausBuilding | imports: ./brooklyn-common.js | usedBy: 2
 - `public/src/three/brooklyn-car-geometry.js` (229 lines) — Reusable contoured beveled 1980s vehicle geometry builders (sedan, wagon, coupe)
   - exports: CAR_VARIANTS, buildSpokedWheel, createContouredBodyGeometry, createContouredGreenhouseGeometry, createContouredRoofGeometry, createSharedWheelGeometries, getCarVariant | usedBy: 2
-- `public/src/three/brooklyn-cast-looks.js` (312 lines) — Shared Brooklyn cast look primitives: hair silhouettes (short, long loose,
+- `public/src/three/brooklyn-cast-looks.js` (316 lines) — Shared Brooklyn cast look primitives: hair silhouettes (short, long loose,
   - exports: HAIR_STYLES, HEAD_ARCHETYPES, SHOE_VARIANTS, addHairStyle, addPacerDetails, addSoftNose, createHandGeometry, createHeadArchetypeGeometry, createPersonHeadMaterial, createShoeGeometry, createShoulderCapGeometry, getShoeMaterial, mergeCastGeometry, normalizeHairStyle, pickHeadArchetype | imports: ./brooklyn-common.js | usedBy: 4
-- `public/src/three/brooklyn-cast-props.js` (644 lines) — Articulated Brooklyn cast props & hero vignettes
+- `public/src/three/brooklyn-cast-props.js` (663 lines) — Articulated Brooklyn cast props & hero vignettes
   - exports: READER_GREETING_RADIUS, READER_PAGE_TURN_CYCLE, READER_WAVE_COOLDOWN_SECONDS, READER_WAVE_SECONDS, createFamilyStrollerTrio, createReaderWaveState, createSeatedReader, getReaderPageTurnAngle, stepReaderWaveState | imports: ./brooklyn-cast-looks.js, ./brooklyn-common.js | usedBy: 3
-- `public/src/three/brooklyn-cast-vignettes.js` (590 lines) — Brooklyn cast vignettes: an elderly man crossing the avenue at the painted
+- `public/src/three/brooklyn-cast-vignettes.js` (595 lines) — Brooklyn cast vignettes: an elderly man crossing the avenue at the painted
   - exports: ELDER_CYCLE_SECONDS, createCrossingElder, createSeatedBeggar, findWallSpot | imports: ./brooklyn-cast-looks.js, ./brooklyn-common.js | usedBy: 2
 - `public/src/three/brooklyn-common.js` (96 lines) — Shared pure helpers for the Brooklyn Three.js adapter modules
   - exports: addInstancedMesh, applyTextureAnisotropy, clamp, groundShadow, hash01, mutedRgb, rgbToHex, setTextureRepeat, sharedGeometry, textureMapsOf | usedBy: 16
@@ -369,7 +369,7 @@ Summary: 198 source/tool scripts, 104 test files, 47 web/data assets, 28 markdow
   - exports: BROOKLYN_CAMERA_MODES, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../npc-greetings.js, ./brooklyn-cutscenes.js | usedBy: 4
 - `public/src/three/brooklyn-look.js` (198 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
   - exports: BROOKLYN_LOOK_VERSION, getBrooklynAtmosphere, getDuskAmount, getLampGlow, getNightAmountForHour, getStarOpacity, getWindowGlow, resolveMaxAnisotropy | usedBy: 4
-- `public/src/three/brooklyn-parallel-block.js` (435 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
+- `public/src/three/brooklyn-parallel-block.js` (436 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
   - exports: PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, REAR_CONNECTOR, buildParallelAlleyway, buildParallelBlock, buildRearConnector, isInParallelAlley, isInRearConnector, isStreetToStreetBrooklynPortal, rearConnectorCut, resolveParallelStreetLabel | imports: ./brooklyn-common.js | usedBy: 6
 - `public/src/three/brooklyn-pbr-common.js` (72 lines) — Shared helpers for the Brooklyn procedural PBR texture generators
   - exports: clamp, emptyTriplet, grain, hasCanvasSupport, hash2D, lerp, makeCanvas, registerTexture | usedBy: 5
@@ -377,7 +377,7 @@ Summary: 198 source/tool scripts, 104 test files, 47 web/data assets, 28 markdow
   - exports: createAwningStripeTexture, createSignboardTexture, createSkylineFacadeTextures, createStorefrontWindowTextures | imports: ./brooklyn-pbr-common.js | usedBy: 1
 - `public/src/three/brooklyn-pbr-props.js` (312 lines) — Prop PBR maps: foliage, bark, contact shadow, person face, edge shadow
   - exports: FACE_IRIS_PALETTES, createContactShadowTexture, createEdgeShadowTexture, createFoliageClusterTexture, createPersonFaceTexture, createTreeBarkTextures | imports: ./brooklyn-pbr-common.js | usedBy: 1
-- `public/src/three/brooklyn-pbr-surfaces.js` (672 lines) — Street and ground PBR surfaces: brick, asphalt, sidewalk, lane, crosswalk, wood, manhole, grate
+- `public/src/three/brooklyn-pbr-surfaces.js` (663 lines) — Street and ground PBR surfaces: brick, asphalt, sidewalk, lane, crosswalk, wood, manhole, grate
   - exports: BROOKLYN_BRICK_TONES, createBrooklynAsphaltTextures, createBrooklynBrickTextures, createBrooklynSidewalkTextures, createCrosswalkTexture, createDrainGrateTextures, createLaneStripeTexture, createManholeTextures, createWoodPlankTextures | imports: ./brooklyn-pbr-common.js | usedBy: 2
 - `public/src/three/brooklyn-pbr.js` (8 lines) — Brooklyn procedural PBR texture generators - barrel module
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 5
@@ -541,10 +541,10 @@ Total: 15 vendored files across 2 libraries.
 - `tests/arcade-snake.test.mjs` (313 lines)
 - `tests/assets-provenance.test.mjs` (499 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)
-- `tests/brooklyn-brick-shimmer.test.mjs` (59 lines)
+- `tests/brooklyn-brick-shimmer.test.mjs` (97 lines)
 - `tests/brooklyn-camera-logo.test.mjs` (123 lines)
-- `tests/brooklyn-cast-polish-stage2.test.mjs` (275 lines)
-- `tests/brooklyn-cast-stage2.test.mjs` (497 lines)
+- `tests/brooklyn-cast-polish-stage2.test.mjs` (397 lines)
+- `tests/brooklyn-cast-stage2.test.mjs` (499 lines)
 - `tests/brooklyn-cast-traffic.test.mjs` (219 lines)
 - `tests/brooklyn-cutscenes.test.mjs` (227 lines)
 - `tests/brooklyn-diegetic-entries.test.mjs` (152 lines)

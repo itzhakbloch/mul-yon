@@ -19,6 +19,7 @@ import {
   buildPatrolObstacles,
   createPatrolStates,
   measureMinPatrolSpacing,
+  patrolYawForMovement,
   stepPatrolStates
 } from "../public/src/patrol.js";
 import { disposeSceneResources } from "../public/src/three/disposal.js";
@@ -26,6 +27,9 @@ import { disposeSceneResources } from "../public/src/three/disposal.js";
 const ROOT = process.cwd();
 const atlanticData = JSON.parse(
   fs.readFileSync(path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json"), "utf8")
+);
+const greenpointData = JSON.parse(
+  fs.readFileSync(path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/greenpoint.json"), "utf8")
 );
 
 function makeCanvasMock() {
@@ -61,20 +65,21 @@ function withDocument(fn) {
   }
 }
 
-function buildCast() {
+function buildCast(data = atlanticData, options = {}) {
   const parent = new THREE.Group();
   const scene = new THREE.Group();
   const actors = buildActors({
     THREE,
     parent,
     scene,
-    data: atlanticData,
+    data,
     streetSurfaceY: () => 0.18,
     contactShadowMaterial: new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.5 }),
     contactShadowGeometry: new THREE.PlaneGeometry(1, 1),
     faceTex: null,
     faceTextures: null,
-    softParticleTex: null
+    softParticleTex: null,
+    ...options
   });
   return { parent, scene, actors };
 }
@@ -83,7 +88,7 @@ const DEG = Math.PI / 180;
 
 test("head archetypes are deterministic, cached, and majority angular", () => {
   assert.equal(HEAD_ARCHETYPES.length, 5);
-  assert.ok(HEAD_ARCHETYPES.filter(entry => entry.angular).length >= 4);
+  assert.equal(HEAD_ARCHETYPES.filter(entry => entry.angular).length, 4);
   let total = 0;
   let angular = 0;
   for (let x = -8; x <= 8; x += 1) {
@@ -102,7 +107,19 @@ test("head archetypes are deterministic, cached, and majority angular", () => {
   }
   assert.ok(childRound / 40 > 0.5, "children lean round");
   const geometries = new Set();
-  for (let i = 0; i < 5; i += 1) geometries.add(createHeadArchetypeGeometry(THREE, i));
+  for (let i = 0; i < 5; i += 1) {
+    const geometry = createHeadArchetypeGeometry(THREE, i);
+    assert.equal(geometry.type, "SphereGeometry", "all archetypes preserve spherical front UVs");
+    const positions = geometry.getAttribute("position");
+    const uvs = geometry.getAttribute("uv");
+    let frontIndex = 0;
+    for (let vertex = 1; vertex < positions.count; vertex += 1) {
+      if (positions.getZ(vertex) < positions.getZ(frontIndex)) frontIndex = vertex;
+    }
+    assert.ok(Math.abs(uvs.getX(frontIndex) - 0.75) < 1e-6, "u=0.75 remains centered on the -Z face");
+    geometries.add(geometry.getAttribute("position").array.join(","));
+    geometry.dispose();
+  }
   assert.equal(geometries.size, 5, "each archetype is its own geometry");
 });
 
@@ -114,7 +131,8 @@ test("shoe variants are sculpted, grounded, distinct, and material-cached", () =
     shoe.computeBoundingBox();
     const box = shoe.boundingBox;
     assert.ok(Math.abs(box.min.y) < 1e-6, `sole flush at the surface for variant ${v}`);
-    assert.ok(box.min.z < -0.15, "rounded toe reaches forward of the ankle");
+    assert.ok(box.max.x - box.min.x <= 0.118, "sole and upper stay compact");
+    assert.ok(box.min.z < -0.1, "rounded toe reaches forward of the ankle");
     assert.ok(box.max.z > 0.05, "heel cap reaches behind the ankle");
     assert.ok(shoe.getAttribute("position").count > 150, "shoe is sculpted, not a box");
     shoes.push(shoe);
@@ -127,6 +145,66 @@ test("shoe variants are sculpted, grounded, distinct, and material-cached", () =
   assert.notEqual(first, getShoeMaterial(shared, THREE, 3));
   assert.equal(shared.shoeMaterials.length, SHOE_VARIANTS);
 });
+
+test("patrol yaw keeps the local -Z face aligned with both travel directions", () => {
+  for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0], [-0.4, 1], [0.4, -1]]) {
+    const yaw = patrolYawForMovement(dx, dz);
+    const front = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const velocity = new THREE.Vector3(dx, 0, dz).normalize();
+    assert.ok(front.dot(velocity) > 0.99, `velocity (${dx}, ${dz}) dot ${front.dot(velocity)}`);
+  }
+});
+
+test("live patrol rigs apply the matching face yaw at spawn and during motion", () => withDocument(() => {
+  const { parent, scene, actors } = buildCast();
+  const rigs = new Map();
+  parent.traverse(object => {
+    if (object.name === "person-patrol") rigs.set(object.userData.patrolId, object);
+  });
+  const verifyFacing = () => {
+    for (const direction of [-1, 1]) {
+      const person = actors.patrolPeople.find(candidate => candidate.direction === direction);
+      assert.ok(person, `patrol exists for direction ${direction}`);
+      const rig = rigs.get(person.id);
+      assert.ok(rig, `rig exists for ${person.id}`);
+      const front = new THREE.Vector3(0, 0, -1)
+        .applyQuaternion(rig.getWorldQuaternion(new THREE.Quaternion()));
+      assert.ok(front.dot(new THREE.Vector3(0, 0, direction)) > 0.99, `rig faces direction ${direction}`);
+    }
+  };
+  verifyFacing();
+  for (let frame = 0; frame < 180; frame += 1) {
+    const previous = new Map(actors.patrolPeople.map(person => [
+      person.id,
+      { x: person.currentX, z: person.currentZ }
+    ]));
+    actors.step({
+      eyePos: [100, 1.65, 100],
+      dt: 1 / 60,
+      clockHour: 9,
+      simTime: (frame + 1) / 60,
+      reducedMotion: true,
+      mode: "exterior"
+    });
+    for (const person of actors.patrolPeople) {
+      if (person.resting || person.offDuty) continue;
+      const start = previous.get(person.id);
+      const dx = person.currentX - start.x;
+      const dz = person.currentZ - start.z;
+      if (Math.hypot(dx, dz) <= 1e-6) continue;
+      const rig = rigs.get(person.id);
+      const front = new THREE.Vector3(0, 0, -1)
+        .applyQuaternion(rig.getWorldQuaternion(new THREE.Quaternion()));
+      const velocity = new THREE.Vector3(dx, 0, dz).normalize();
+      assert.ok(
+        front.dot(velocity) > 0.99,
+        `${person.id} facing disagrees with movement (${dx.toFixed(3)}, ${dz.toFixed(3)})`
+      );
+    }
+  }
+  disposeSceneResources(parent, []);
+  disposeSceneResources(scene, []);
+}));
 
 test("head turns are staggered, bounded, held, returned, and frozen under reduced motion", () => {
   assert.deepEqual(computeHeadTurn(2.3, 11), computeHeadTurn(2.3, 11), "deterministic");
@@ -169,19 +247,42 @@ test("live cast uses tapered torsos, sloped shoulders, tailored hems, and angula
   let torsoGeo = null;
   let shoulderGeo = null;
   let hemGeo = null;
+  let beltGeo = null;
   let heads = 0;
   let angularHeads = 0;
+  let hairCaps = 0;
   parent.traverse(object => {
     if (object.name === "person-torso") torsoGeo = object.geometry;
     else if (object.name === "person-shoulder-cap") shoulderGeo = object.geometry;
     else if (object.name === "person-coat-hem") hemGeo = object.geometry;
+    else if (object.name === "person-belt") beltGeo = object.geometry;
     else if (object.name === "person-head") {
       heads += 1;
       if (object.userData.angular) angularHeads += 1;
+      const cap = object.children.find(child => child.name === "person-hair-cap");
+      if (cap) {
+        hairCaps += 1;
+        assert.ok(cap.geometry.parameters.thetaLength <= Math.PI * 0.46);
+        const headPositions = object.geometry.getAttribute("position");
+        const capPositions = cap.geometry.getAttribute("position");
+        let headRadius = 0;
+        let capRadius = 0;
+        for (let i = 0; i < headPositions.count; i += 1) {
+          headRadius = Math.max(headRadius, Math.hypot(headPositions.getX(i), headPositions.getZ(i)));
+        }
+        for (let i = 0; i < capPositions.count; i += 1) {
+          capRadius = Math.max(
+            capRadius,
+            Math.hypot(capPositions.getX(i) * cap.scale.x, capPositions.getZ(i) * cap.scale.z)
+          );
+        }
+        assert.ok(capRadius >= headRadius + 0.012 - 1e-4, "hair clears each sculpted head with a margin");
+      }
     }
   });
   assert.ok(heads >= 8, `cast head count ${heads}`);
   assert.ok(angularHeads >= Math.ceil(heads * 0.6), `angular heads ${angularHeads}/${heads}`);
+  assert.ok(hairCaps > 0);
 
   const radiusAt = (geometry, targetY) => {
     const pos = geometry.getAttribute("position");
@@ -200,9 +301,14 @@ test("live cast uses tapered torsos, sloped shoulders, tailored hems, and angula
 
   shoulderGeo.computeBoundingBox();
   const shoulderSize = shoulderGeo.boundingBox.getSize(new THREE.Vector3());
-  assert.ok(shoulderSize.x > shoulderSize.y * 1.4, "shoulder cap is a sloped wedge, not a ball");
+  assert.equal(shoulderGeo.type, "SphereGeometry", "rounded caps blend into the upper arm");
+  assert.ok(shoulderSize.x <= 0.124, "shoulder cap stays within the shoulder line");
+  assert.ok(0.143 + shoulderSize.x / 2 <= 0.205 + 1e-6, "outer shoulder line stays compact");
+  assert.ok(beltGeo.type === "CylinderGeometry", "belt follows the elliptical waist curve");
 
   hemGeo.computeBoundingBox();
+  assert.equal(hemGeo.parameters.openEnded, false, "hem is capped");
+  assert.ok(hemGeo.boundingBox.getSize(new THREE.Vector3()).z < hemGeo.boundingBox.getSize(new THREE.Vector3()).x * 0.7, "hem matches the torso depth");
   const hemRadius = y => {
     const pos = hemGeo.getAttribute("position");
     let best = 0;
@@ -214,6 +320,22 @@ test("live cast uses tapered torsos, sloped shoulders, tailored hems, and angula
   };
   assert.ok(hemRadius(hemGeo.boundingBox.max.y) > hemRadius(hemGeo.boundingBox.min.y), "coat hem tapers in at the bottom");
 
+  disposeSceneResources(parent, []);
+  disposeSceneResources(scene, []);
+}));
+
+test("sibling actors omit hero vignettes and smokers but retain regular residents and walkers", () => withDocument(() => {
+  const { parent, scene, actors } = buildCast(greenpointData, { includeHeroVignettes: false });
+  assert.ok(actors.patrolPeople.length > 0, "Greenpoint keeps its own patrol walkers");
+  assert.ok(parent.getObjectByName("person-head"), "Greenpoint keeps regular residents");
+  assert.equal(parent.getObjectByName("reader-crossed-leg"), undefined);
+  assert.equal(parent.getObjectByName("street-beggar"), undefined);
+  assert.equal(parent.getObjectByName("crossing-elder"), undefined);
+  assert.equal(parent.getObjectByName("family-stroller-trio"), undefined);
+  assert.equal(parent.getObjectByName("person-cigarette"), undefined, "sibling smokers are not cloned");
+  assert.equal(actors.getLiveCastState().markers.beggarGuitar, 0);
+  assert.equal(actors.getLiveCastState().crossingElder, null);
+  assert.equal(actors.getCrossingGuardPosition(), null);
   disposeSceneResources(parent, []);
   disposeSceneResources(scene, []);
 }));

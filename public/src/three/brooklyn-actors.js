@@ -188,9 +188,9 @@ function createPersonMesh(THREE, person, shared = {}) {
   // Two-segment arm: shoulder swing plus an elbow the smoker can fold.
   function buildArm(side) {
     const arm = new THREE.Group();
-    arm.position.set(side * 0.205, 1.35, 0);
+    arm.position.set(side * 0.15, 1.35, 0);
     const sleeve = new THREE.Mesh(
-      geometry("person-arm", () => new THREE.CylinderGeometry(0.068, 0.054, 0.3, 8)),
+      geometry("person-arm", () => new THREE.CylinderGeometry(0.055, 0.052, 0.3, 8)),
       shirtMat
     );
     sleeve.position.y = -0.15;
@@ -251,9 +251,14 @@ function createPersonMesh(THREE, person, shared = {}) {
   torso.castShadow = true;
 
   const belt = new THREE.Mesh(
-    geometry("person-belt", () => new THREE.BoxGeometry(0.31, 0.04, 0.235)),
+    geometry("person-belt", () => {
+      const geo = new THREE.CylinderGeometry(0.203, 0.203, 0.032, 12);
+      geo.scale(1, 1, 0.635);
+      return geo;
+    }),
     accentMat
   );
+  belt.name = "person-belt";
   belt.position.y = 0.9;
 
   const neck = new THREE.Mesh(
@@ -307,14 +312,17 @@ function createPersonMesh(THREE, person, shared = {}) {
       geometry("person-shoulder-cap", () => createShoulderCapGeometry(THREE)),
       shirtMat
     );
-    cap.position.set(side * 0.165, 1.345, 0);
-    cap.rotation.y = side > 0 ? 0 : Math.PI;
+    cap.position.set(side * 0.143, 1.345, 0);
     cap.name = "person-shoulder-cap";
     cap.castShadow = true;
     shoulders.add(cap);
   }
   const coatHem = new THREE.Mesh(
-    geometry("person-coat-hem", () => new THREE.CylinderGeometry(0.19, 0.168, 0.16, 12, 1, true)),
+    geometry("person-coat-hem", () => {
+      const geo = new THREE.CylinderGeometry(0.188, 0.168, 0.16, 12, 1, false);
+      geo.scale(1, 1, 0.62);
+      return geo;
+    }),
     accentMat
   );
   coatHem.name = "person-coat-hem";
@@ -322,16 +330,7 @@ function createPersonMesh(THREE, person, shared = {}) {
 
   group.add(leftLeg, rightLeg, leftArm, rightArm, torso, belt, neck, head, collar, shoulders, coatHem);
 
-  // Lapels / scarf / apron / bag add silhouette contrast without extra colliders.
-  for (const side of [-1, 1]) {
-    const lapel = new THREE.Mesh(
-      geometry("person-lapel", () => new THREE.BoxGeometry(0.042, 0.16, 0.012)),
-      accentMat
-    );
-    lapel.position.set(side * 0.045, 1.24, -0.114);
-    lapel.rotation.z = side * -0.22;
-    group.add(lapel);
-  }
+  // Scarf / apron / bag add silhouette contrast without extra colliders.
   if (person.apron) {
     // A thin curved shell hugging the torso instead of a flat chest slab.
     const apron = new THREE.Mesh(
@@ -559,7 +558,8 @@ export function buildActors({
   faceTex = null,
   faceTextures = null,
   softParticleTex = null,
-  disposables = null
+  disposables = null,
+  includeHeroVignettes = true
 }) {
   const personShared = {
     geometryCache: new Map(),
@@ -577,7 +577,7 @@ export function buildActors({
   // Cycled silhouettes guarantee a visibly diverse cast: rich curls, a clean
   // bald scalp, and several long loose manes among the short cuts.
   const STATIC_HAIR_STYLES = ["long", "short", "curly", "short", "long", "bald", "short", "long", "short", "long", "curly", "short", "bald", "long", "short", "short"];
-  const staticPeople = (data.people || []).filter(p => !p.patrol);
+  const staticPeople = (data.people || []).filter(p => !p.patrol && (includeHeroVignettes || !p.smoker));
   const staticRigs = [];
   const smokerRigs = [];
   const eligible = [];
@@ -605,7 +605,7 @@ export function buildActors({
   const benches = (data.streetFurniture || []).filter(item => item.type === "bench");
   const readerBench = benches[0] || null;
   let seatedReader = null;
-  if (readerBench) {
+  if (includeHeroVignettes && readerBench) {
     seatedReader = createSeatedReader(THREE, personShared, disposables);
     const face = readerBench.facing === -1 ? -1 : 1;
     seatedReader.group.position.set(
@@ -619,13 +619,14 @@ export function buildActors({
 
   // Modest 1984 family trio ahead of spawn on the clear east sidewalk, between
   // the crossing and the tree so the player meets them on the first walk.
-  const familyTrio = data.id !== "greenpoint-1984"
+  const familyTrio = includeHeroVignettes && data.id !== "greenpoint-1984"
     ? createFamilyStrollerTrio(THREE, personShared, { x: 5.82, centerZ: 9.75, groundY: 0.18, facingStreet: -1, heading: Math.PI })
     : null;
   if (familyTrio) parent.add(familyTrio.group);
 
   // Pooled cigarette puff sprites emitted directly from the live ember tip.
-  const puffCount = 3;
+  const leadSmoker = smokerRigs[0] || null;
+  const puffCount = leadSmoker ? 3 : 0;
   const puffSprites = [];
   for (let i = 0; i < puffCount; i += 1) {
     const puffMat = new THREE.SpriteMaterial({
@@ -640,48 +641,55 @@ export function buildActors({
     parent.add(sprite);
     puffSprites.push(sprite);
   }
-  const leadSmoker = smokerRigs[0] || null;
   const smokeTipScratch = new THREE.Vector3();
 
   const patrolObstacles = buildPatrolObstacles(data);
 
   // Seated musician against a clear stretch of brick wall. He owns a patrol
   // obstacle footprint so walkers steer around him instead of clipping through.
-  const beggarSpot = findWallSpot({
-    doorways: patrolObstacles.doorways,
-    props: patrolObstacles.props,
-    street: data.street,
-    movementBounds: data.movementBounds,
-    crosswalkZ: data.street?.crosswalkAt,
-    preferredZ: -31,
-    side: -1
-  });
-  const beggar = createSeatedBeggar(THREE, personShared, {
-    x: beggarSpot.x,
-    z: beggarSpot.z,
-    groundY: streetSurfaceY(beggarSpot.x),
-    rotationY: beggarSpot.side < 0 ? -Math.PI / 2 : Math.PI / 2
-  });
-  parent.add(beggar.group);
-  patrolObstacles.props.push({
-    kind: "beggar",
-    minX: beggarSpot.x - 0.4,
-    maxX: beggarSpot.x + 0.4,
-    minZ: beggarSpot.z - 0.8,
-    maxZ: beggarSpot.z + 0.8
-  });
+  let beggar = null;
+  if (includeHeroVignettes) {
+    const beggarSpot = findWallSpot({
+      doorways: patrolObstacles.doorways,
+      props: patrolObstacles.props,
+      street: data.street,
+      movementBounds: data.movementBounds,
+      crosswalkZ: data.street?.crosswalkAt,
+      preferredZ: -31,
+      side: -1
+    });
+    beggar = createSeatedBeggar(THREE, personShared, {
+      x: beggarSpot.x,
+      z: beggarSpot.z,
+      groundY: streetSurfaceY(beggarSpot.x),
+      rotationY: beggarSpot.side < 0 ? -Math.PI / 2 : Math.PI / 2
+    });
+    parent.add(beggar.group);
+    patrolObstacles.props.push({
+      kind: "beggar",
+      minX: beggarSpot.x - 0.4,
+      maxX: beggarSpot.x + 0.4,
+      minZ: beggarSpot.z - 0.8,
+      maxZ: beggarSpot.z + 0.8
+    });
+  }
 
   // Elderly crosser: waits on the west curb, yields to passing traffic, then
   // crosses the painted crosswalk with a rhythmically planted cane.
-  const elder = createCrossingElder(THREE, personShared, {
-    crosswalkZ: Number.isFinite(data.street?.crosswalkAt) ? data.street.crosswalkAt : 13,
-    nearX: -6.05,
-    farX: 6.05,
-    groundY: 0.18
-  });
-  parent.add(elder.group);
+  const elder = includeHeroVignettes
+    ? createCrossingElder(THREE, personShared, {
+      crosswalkZ: Number.isFinite(data.street?.crosswalkAt) ? data.street.crosswalkAt : 13,
+      nearX: -6.05,
+      farX: 6.05,
+      groundY: 0.18
+    })
+    : null;
+  if (elder) parent.add(elder.group);
 
-  const patrolPeople = createPatrolStates((data.people || []).filter(p => p.patrol), data);
+  const patrolPeople = createPatrolStates(
+    (data.people || []).filter(p => p.patrol && (includeHeroVignettes || !p.smoker)),
+    data
+  );
   const PATROL_HAIR = ["long", "curly", "short"];
   const patrolRigs = patrolPeople.map((p, index) => {
     p.hairStyle = p.pacer ? "short" : PATROL_HAIR[index % PATROL_HAIR.length];
@@ -693,8 +701,10 @@ export function buildActors({
       shoeMaterial: undefined,
       satchelMaterial: undefined
     });
+    rig.group.name = "person-patrol";
+    rig.group.userData.patrolId = p.id;
     rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
-    rig.group.rotation.y = (p.yaw ?? 0) + Math.PI;
+    rig.group.rotation.y = p.yaw ?? 0;
     // Stride is driven by ACTUAL displacement, never wall-clock time: a walker
     // wedged against a curb, prop, or another walker stands perfectly still.
     p.lastX = p.currentX;
@@ -766,7 +776,7 @@ export function buildActors({
   return {
     patrolPeople,
     playerAvatar,
-    getCrossingGuardPosition: () => elder.getPosition(),
+    getCrossingGuardPosition: () => elder?.getPosition() ?? null,
     // QA-only snapshot (allocates on demand, never in the frame loop).
     getLiveCastState() {
       const walkers = [];
@@ -775,6 +785,7 @@ export function buildActors({
           id: person.id,
           mode: person.mode,
           z: Math.round(person.currentZ * 100) / 100,
+          yaw: Math.round(person.yaw * 10000) / 10000,
           fade: Math.round((person.fade ?? 1) * 100) / 100,
           direction: person.direction
         });
@@ -799,7 +810,7 @@ export function buildActors({
         }
       });
       return {
-        crossingElder: { position: elder.getPosition(), phase: elder.getPhase() },
+        crossingElder: elder ? { position: elder.getPosition(), phase: elder.getPhase() } : null,
         readerWave: seatedReader ? Math.round(seatedReader.getWaveAmount() * 100) / 100 : 0,
         markers,
         walkers
@@ -812,7 +823,7 @@ export function buildActors({
         const p = patrolPeople[i];
         const rig = patrolRigs[i];
         rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
-        rig.group.rotation.y = (p.yaw ?? 0) + Math.PI;
+        rig.group.rotation.y = p.yaw ?? 0;
         rig.setFade?.(p.fade ?? 1);
         const moved = Math.hypot(p.currentX - p.lastX, p.currentZ - p.lastZ);
         p.lastX = p.currentX;
@@ -869,8 +880,8 @@ export function buildActors({
       }
       seatedReader?.update(simTime, reducedMotion, dt, eyePos);
       familyTrio?.update(simTime, reducedMotion);
-      beggar.update(simTime, reducedMotion);
-      elder.update(dt, simTime, reducedMotion, ambientTraffic);
+      beggar?.update(simTime, reducedMotion);
+      elder?.update(dt, simTime, reducedMotion, ambientTraffic);
     },
     updateSmoke(simTime, reducedMotion, mode) {
       const visible = mode === "exterior" && smokePoints.length > 0;

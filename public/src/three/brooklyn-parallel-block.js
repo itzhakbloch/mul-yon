@@ -377,7 +377,8 @@ export function buildParallelBlock({
     faceTex: textures.faceTex,
     faceTextures: textures.faceTextures,
     softParticleTex: textures.softParticleTex,
-    disposables
+    disposables,
+    includeHeroVignettes: false
   });
 
   // Hide the sibling's duplicate playerAvatar slot cleanly.
