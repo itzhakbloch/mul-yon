@@ -4,20 +4,21 @@ This file tracks all third-party code, libraries, engines, fonts, textures, 3D m
 
 ## Current Status
 
-**Two permissively licensed libraries are now bundled locally under `public/vendor/` (both `MIT`) for the Stage 2 3D vertical slice. All remaining runtime code is first-party and all remaining assets are procedural; there are still no CDN imports, no `package.json`, and no `node_modules/`.**
+**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). All remaining runtime code is first-party; there are still no CDN imports, no `package.json`, and no `node_modules/`. No external third-party visual, audio, or font assets are committed yet.**
 
 Verified on disk:
 - `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
 - `public/vendor/cannon-es/` — `cannon-es` **`0.20.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/cannon-es/VERSION_META.json`.
-- No third-party fonts, image textures, 3D models, or audio assets are bundled yet; browser rendering runs the WebGL 1 renderer (`public/src/world-renderer.js`) as the default and a side-by-side Three.js renderer (`?renderer=three`, `public/src/three/`), with procedural meshes/textures and inline first-party SVGs (`public/index.html`).
+- No third-party fonts, image textures, 3D models, or audio assets are bundled yet. The vendored Three.js tree includes selected official addons; these are listed in the vendored file inventory below.
 - `public/assets/PROVENANCE.json` is the machine-checked ledger for future `CC0-1.0` glTF 2.0 / PBR assets; it currently ships with an empty `assets` array and tracked `models/`, `textures/`, and `hdri/` placeholder directories.
 - *(CI tooling note only: `.github/workflows/main.yml` invokes standard GitHub-maintained deployment actions `actions/checkout@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` during GitHub Pages builds; none are bundled into runtime application code.)*
 
-## Approved Permissive License Policy
+## License and Attribution Policy
 
-- **Allowed licenses (commercial-safe, locally vendored):** `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `CC0-1.0` (plus `zlib` / `Unlicense` where applicable).
-- **Strictly forbidden:** `GPL`, `AGPL`, `LGPL`, `CC-BY-NC`, editorial-only, noncommercial-only, unlicensed/"anonymous" code or assets, and royalty or revenue-sharing engines.
-- **Vendoring rules:** no external runtime CDNs, no bundler required, subpath-safe relative paths only, and every bundled package keeps its own `LICENSE` file next to a `VERSION_META.json` recording `name`, `version`, `license`, and `homepage`.
+- **Third-party code:** Use an explicitly verified permissive license (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `zlib`, or `Unlicense`). Preserve the applicable license and copyright notices.
+- **Visual, audio, and font assets:** Prefer `CC0`; attribution is not required, though optional record-keeping is welcome. `CC-BY` is allowed only when the actual creator (not a sponsor or donor), source URL, license name/version, and changes made are recorded here. Credit the creator as required by the license.
+- **Prohibited:** All `NC` (non-commercial) assets, `GPL`, `AGPL`, `LGPL`, editorial-only or unlicensed/"anonymous" work, and royalty or revenue-sharing engines without explicit owner approval.
+- **Runtime and vendoring:** No external runtime URLs, CDNs, remote fonts, or external runtime dependencies. Local static files and dev-only tools are allowed. A bundler is not required; use subpath-safe relative paths. Keep vendored packages' license files and `VERSION_META.json` together.
 
 ## Bundled Third-Party Code (Verified on Disk)
 
@@ -43,6 +44,30 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 | Name | Type (`code`/`engine`/`font`/`texture`/`model`/`audio`) | Target Path | Version / License Status | Notice / Attribution Requirement | Commercial-Use Safe? |
 | --- | --- | --- | --- | --- | --- |
 | `CC0 glTF 2.0 & PBR Assets` | `model` / `texture` / `hdri` | `public/assets/` | **PLANNED** — tracked in `public/assets/PROVENANCE.json` (`CC0-1.0`) | Record `id`, `kind`, `path`, `source`, `author`, `license`, `url`, `verifiedDate`, `sha256` for every asset in `public/assets/PROVENANCE.json`; paths stay relative to `public/assets/` and each `kind` (`model`, `texture`, `hdri`) must match its directory | Pending Stage 2 asset verification |
+
+### Asset Record Templates
+
+CC0 is attribution-free; use this optional template for record-keeping:
+
+```text
+Asset:
+Creator (optional):
+Source URL:
+License: CC0 1.0 Universal
+Changes made:
+Runtime path:
+```
+
+For CC-BY, record and credit the actual creator:
+
+```text
+Asset:
+Creator:
+Source URL:
+License: CC BY <version>
+Changes made:
+Runtime path:
+```
 
 ## Preservation & Attribution Rules
 
