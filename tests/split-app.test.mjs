@@ -582,7 +582,7 @@ test('ui-panels.js declutters the menu into a main view, Controls cheat sheet, a
     assert.equal(controlsToggle.getAttribute('aria-expanded'), 'true');
     const controlsPanel = findById(dom.menuSections, 'menu-controls');
     assert.equal(controlsPanel.hidden, false);
-    assert.equal(controlsPanel._children.length, 8);
+    assert.equal(controlsPanel._children.length, 9);
 
     findById(dom.menuSections, 'menu-advanced-open')._listeners.get('click')();
     const advancedIds = collectIds(dom.menuSections);
