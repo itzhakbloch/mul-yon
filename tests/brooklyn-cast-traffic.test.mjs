@@ -84,18 +84,27 @@ test("smoker hand cycle advances over dt, puffs, and freezes under reduced motio
   assert.equal(elbow.rotation.x, 0, "reduced motion keeps a static pose");
 });
 
-test("ambient passing car arrives early, alternates direction, and rotates variants every ~120s", () => {
+test("ambient passing car spawns in the player's sightline, crosses them in ~3-5s, then alternates ~52s passes", () => {
   const state = createAmbientTrafficState();
-  for (let i = 0; i < 45; i += 1) stepAmbientTraffic(state, 0.1, {});
-  assert.equal(state.active, false, "no car before the first delay (~5.5s)");
-  for (let i = 0; i < 15; i += 1) stepAmbientTraffic(state, 0.1, {});
+  const player = [0, 1.65, 19];
+  for (let i = 0; i < 5; i += 1) stepAmbientTraffic(state, 0.1, { playerPosition: player });
+  assert.equal(state.active, false, "no car before the first delay (~0.8s)");
+  for (let i = 0; i < 5; i += 1) stepAmbientTraffic(state, 0.1, { playerPosition: player });
   assert.equal(state.active, true);
-  assert.equal(state.direction, -1);
+  assert.equal(state.direction, 1);
   assert.equal(state.variantIndex, 0);
-  assert.ok(state.z <= 26 + 8, "car starts beyond the street end and drives in");
+  assert.ok(state.z < player[2], "first car starts ahead of the player, inside the forward view");
+
+  const spawnElapsed = state.elapsed;
+  let guard = 0;
+  while (state.z < player[2] && guard < 300) {
+    stepAmbientTraffic(state, 0.05, { playerPosition: player });
+    guard += 1;
+  }
+  const passSeconds = state.elapsed - spawnElapsed;
+  assert.ok(passSeconds >= 3 && passSeconds <= 5, `first car crosses the player in ${passSeconds.toFixed(2)}s`);
 
   // Drive the car off the far end.
-  let guard = 0;
   while (state.active && guard < 3000) {
     stepAmbientTraffic(state, 0.1, {});
     guard += 1;
@@ -103,11 +112,11 @@ test("ambient passing car arrives early, alternates direction, and rotates varia
   assert.equal(state.active, false, "car despawns at the street end");
   const intervalStart = state.elapsed;
 
-  for (let i = 0; i < 1190; i += 1) stepAmbientTraffic(state, 0.1, {});
-  assert.equal(state.active, false, "waits out the ~120s interval");
+  for (let i = 0; i < 510; i += 1) stepAmbientTraffic(state, 0.1, {});
+  assert.equal(state.active, false, "waits out the ~52s interval");
   for (let i = 0; i < 15; i += 1) stepAmbientTraffic(state, 0.1, {});
   assert.equal(state.active, true);
-  assert.equal(state.direction, 1, "direction alternates each pass");
+  assert.equal(state.direction, -1, "direction alternates each pass");
   assert.equal(state.variantIndex, 1, "a different car variant each pass");
   assert.ok(state.elapsed - intervalStart >= AMBIENT_TRAFFIC.intervalSeconds - 0.5);
 });
@@ -122,12 +131,24 @@ test("ambient traffic reuses its state object, holds under reduced motion, and s
   assert.equal(held.speed, 0);
 
   const yielding = createAmbientTrafficState();
-  for (let i = 0; i < 200; i += 1) stepAmbientTraffic(yielding, 0.1, {});
+  for (let i = 0; i < 9; i += 1) stepAmbientTraffic(yielding, 0.1, {});
+  assert.equal(yielding.active, true);
   const laneX = getAmbientLaneX(yielding.direction);
   for (let i = 0; i < 30; i += 1) {
-    stepAmbientTraffic(yielding, 0.1, { playerPosition: [laneX, 1.65, yielding.z - 6] });
+    stepAmbientTraffic(yielding, 0.1, { playerPosition: [laneX, 1.65, yielding.z + yielding.direction * 6] });
   }
   assert.ok(yielding.speed < AMBIENT_TRAFFIC.cruiseSpeed * 0.6, `car yields to the player (speed ${yielding.speed})`);
+});
+
+test("ambient traffic stops for a crossing guard in the crosswalk", () => {
+  const state = createAmbientTrafficState();
+  for (let i = 0; i < 9; i += 1) stepAmbientTraffic(state, 0.1, {});
+  const laneX = getAmbientLaneX(state.direction);
+  const crosswalkZ = state.z + state.direction * 12;
+  for (let i = 0; i < 40; i += 1) {
+    stepAmbientTraffic(state, 0.1, { crossingGuard: [laneX, 0.18, crosswalkZ] });
+  }
+  assert.ok(state.speed < AMBIENT_TRAFFIC.cruiseSpeed * 0.35, `car stops for the elder (speed ${state.speed})`);
 });
 
 test("cast and traffic rigs dispose back to zero", () => {
