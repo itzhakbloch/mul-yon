@@ -14,9 +14,11 @@
 | --- | --- | --- | --- | --- |
 | **1** | `DONE` | Split the Brooklyn adapter and cut per-frame work - **merged `bfe812e` (`c8771a8`)** | `public/src/three/brooklyn-*.js` (+ focused modules), `tests/three-stage2b-brooklyn.test.mjs` | The adapter is split by responsibility; no per-frame `[...lamps].sort(...)`; sky/fog/uniform updates are dirty-checked; 3D update/render pauses while a full overlay covers the canvas; suite stays green |
 | **2** | `DONE` | Arcade 2.5D themes, Neon Alley speed, Hub framing - **merged `3236cf0` (`bf0206a`)** | `public/games/*`, `public/src/arcade-*.js`, `public/launcher.css`, `public/src/hub-ui/*` | The 5 standalone games have vibrant, distinct Canvas 2.5D themes (zero WebGL, no `shadowBlur`); Neon Alley starts slower; Hub subviews/cards share consistent extruded 3D framing |
-| **3** | `OPEN` | Human visual playtest | Browser QA notes | Desktop/mobile pass over the merged 2.5D games, `Neon Alley` pacing, cockpit/steering, plus the `?renderer=three` default decision |
-| **4** | `OPEN` | Diner cabinet 2.5D parity | `public/src/app/arcade-panel.js` | The new `Grid Viper` 2.5D look is mirrored inside the diner cabinet |
+| **3** | `OPEN` | Human visual playtest | Browser QA notes | Desktop/mobile pass over the merged 2.5D games, `Neon Alley` pacing, cockpit/steering, the overnight waterfront/launchpad/interior-window visuals, plus the `?renderer=three` default decision |
+| **4** | `DONE` | Diner cabinet 2.5D parity | `public/src/app/arcade-panel.js` | The new `Grid Viper` 2.5D look is mirrored inside the diner cabinet (overnight branch `89bca91`) |
 | **5** | `OPEN` | Classic module + asset plan | `docs/THREE_JS_MIGRATION_PLAN.md` | The Classic WebGL 1 "How It Started" module is scoped and an optional `CC0` glTF asset pass is planned (plan only, no code) |
+
+> **Overnight living-world branch (`feat/overnight-living-world`, 2026-12-21):** checkpointed through `00b905e` with 8 commits - hub/brand fixes, unified mode-aware menu, diegetic submarine/shuttle boarding, living cast + ambient traffic, see-through interior windows/Bauhaus/curved bend, diner arcade parity, and the ocean/`brooklyn-pbr` splits. Verified: **95 test files, 647 passing tests**. Awaiting human visual playtest before merge to `master`.
 
 ---
 

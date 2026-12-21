@@ -1,16 +1,16 @@
 {
   "project": "Mul-Yon",
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-21",
   "phase": 16,
-  "state": "post-playtest-merges-docs-creator-drafts",
+  "state": "overnight-living-world-branch-checkpointed",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Post-playtest queue items #1 and #2 are merged on master: the Brooklyn Three.js adapter is split into focused modules with per-frame allocations and backdrop-filter blur removed (c8771a8; merge bfe812e), and the 5 standalone arcade games now have vibrant Canvas 2.5D themes with slower Neon Alley pacing and consistent Hub 3D framing (bf0206a; merge 3236cf0). Creator-facing Track A draft principles and docs/BUILD_A_MODULE.md are in place, explicitly non-binding pending legal counsel. Verified baseline: 91 test files, 625 passing tests.",
+  "summary": "Branch feat/overnight-living-world (8 checkpoint commits through 00b905e) delivers the in-world Town-to-Orbit M brand mark, a mode-aware unified M menu with submarine/vehicle controls, diegetic submarine and shuttle boarding (Ocean and Space leave the Travel menu), a living Brooklyn cast with ambient passing traffic, see-through interior windows, one Bauhaus facade, a sweeping curved avenue bend, diner Grid Viper 2.5D parity, and the ocean/brooklyn-pbr module splits. Verified on the branch: 95 test files, 647 passing tests.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
-    "testFiles": 91,
-    "passingTests": 625,
+    "testFiles": 95,
+    "passingTests": 647,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 13,
@@ -28,7 +28,8 @@
     "Playtest core-bug fix merged (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport fix, disabled card footers, and raised 3D bezels.",
     "Renderer decomposition and per-frame budget merged (c8771a8; merge bfe812e): split the Brooklyn Three.js adapter into focused modules, removed per-frame allocations, and dropped backdrop-filter blur. 15 files, +3137/-2544.",
     "Arcade 2.5D visual upgrade merged (bf0206a; merge 3236cf0): vibrant distinct Canvas 2.5D themes for the 5 standalone games, slower Neon Alley start, and consistent Hub 3D framing. 14 files, +966/-1097.",
-    "Creator-facing docs draft: Track A independent-module principles across COMMERCIAL.md, CLA.md (Track B scope note), CONTRIBUTORS.md, and README.md, plus the docs/BUILD_A_MODULE.md plug-in socket guide - explicitly non-binding pending counsel review."
+    "Creator-facing docs draft: Track A independent-module principles across COMMERCIAL.md, CLA.md (Track B scope note), CONTRIBUTORS.md, and README.md, plus the docs/BUILD_A_MODULE.md plug-in socket guide - explicitly non-binding pending counsel review.",
+    "Overnight living-world branch feat/overnight-living-world (2026-12-21, 8 commits through 00b905e, verified 95 test files / 647 passing tests): in-world Town-to-Orbit M brand mark with world-logo- ids, hub Games click hardening, W3C-SVG-only validator narrowing; unified mode-aware M menu and submarine/vehicle control sheet; diegetic submarine and shuttle boarding with Ocean/Space removed from Travel; living Brooklyn cast and ambient traffic; see-through interior windows, Bauhaus facade, curved avenue bend; diner Grid Viper 2.5D parity; ocean-scene-adapter and brooklyn-pbr module splits."
   ],
   "decisions": [
     "Permissive local-vendoring policy: allow locally vendored MIT/Apache-2.0/BSD/ISC/CC0-1.0 libraries and assets under public/vendor/ and public/assets/ (Three.js, cannon-es, CC0 glTF 2.0) - zero external CDNs, zero bundler, subpath-safe relative paths, zero GPL/AGPL/LGPL/CC-BY-NC. Three.js 0.187.0 + cannon-es 0.20.0 are vendored under public/vendor/ with verbatim licenses and a PROVENANCE.json asset ledger.",
@@ -53,5 +54,8 @@
     "Fixed Brooklyn look-dev regressions on master: window-sill z-fighting, Greenpoint glow, and missing stylized NPC faces (f71e260: 76ffd84, 014095f).",
     "Fixed playtest core bugs on master (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport, disabled card footers, and raised 3D bezels."
   ],
-  "nextTask": "1) Human visual playtest of the merged Canvas 2.5D games, Neon Alley pacing, cockpit/steering, and the ?renderer=three default decision. 2) Mirror the new Grid Viper 2.5D look inside the diner cabinet (public/src/app/arcade-panel.js). 3) Plan the Classic WebGL 1 'How It Started' module and an optional CC0 glTF asset pass. Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md creator terms remains pending before external PRs or commercial launch."
+  "nextTask": "1) Human visual playtest of the overnight living-world branch (waterfront submarine, launchpad shuttle, see-through interior windows, Bauhaus facade, curved avenue bend, Brooklyn cast, ambient traffic, diner Grid Viper cabinet), plus the merged Canvas 2.5D games, Neon Alley pacing, cockpit/steering, and the ?renderer=three default decision. 2) Finish the ocean-scene-adapter split: it is 751 lines with ocean-common/ocean-shaders/ocean-submarine/ocean-environment/ocean-surface extracted; pull the reef/kelp/fish environment builders to reach the 300-450 target. 3) Plan the Classic WebGL 1 'How It Started' module and an optional CC0 glTF asset pass. Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md creator terms remains pending before external PRs or commercial launch.",
+  "knownIssues": [
+    "The Harbor Reef Three.js adapter leaks one 1024x1024 shadow-map DepthTexture per load inside Three.js r187's shadow render-target teardown: geometry counts stay flat (50 ocean / 132 Greenpoint) and glError stays 0, but renderer.info textures grows by 1 per ocean round trip. Identified by instrumenting Texture.dispose in the browser; app-level disposal cannot reach the already-detached depth texture. Needs an upstream Three.js check or a renderer-level workaround."
+  ]
 }
