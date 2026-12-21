@@ -244,7 +244,8 @@ export function createBrooklynSceneAdapter({
     contactShadowMaterial,
     contactShadowGeometry,
     faceTex,
-    softParticleTex
+    softParticleTex,
+    disposables
   });
   skyLighting.setLampPositions(streetProps.lamps);
   const instancedPropCount = streetScene.instancedPropCount + streetProps.instancedPropCount + vehicles.instancedPropCount;

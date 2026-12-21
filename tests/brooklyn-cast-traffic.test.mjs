@@ -3,6 +3,7 @@ import test from "node:test";
 
 import * as THREE from "../public/vendor/three/build/three.module.js";
 import { buildActors, getSmokerPose, SMOKER_CYCLE_SECONDS } from "../public/src/three/brooklyn-actors.js";
+import { getReaderPageTurnAngle, READER_PAGE_TURN_CYCLE } from "../public/src/three/brooklyn-cast-props.js";
 import {
   AMBIENT_TRAFFIC,
   createAmbientTrafficState,
@@ -152,4 +153,46 @@ test("cast and traffic rigs dispose back to zero", () => {
   assert.equal(disposedGeometries.size, geometries.size, "geometries -> 0");
   assert.equal(parent.children.length, 0);
   assert.equal(scene.children.length, 0);
+});
+
+test("Stage 3 cast: cross-legged reader, page-turn cycle, grounded cup, child ember, and family stroller trio", () => {
+  const { parent, actors } = buildCast();
+
+  // Cross-legged reader + open broadsheet + page-turn leaf + grounded coffee cup.
+  assert.ok(parent.getObjectByName("reader-crossed-leg"), "reader sits cross-legged");
+  assert.ok(parent.getObjectByName("reader-newspaper"), "wide open broadsheet newspaper exists");
+  const leaf = parent.getObjectByName("reader-newspaper-turn-leaf");
+  assert.ok(leaf, "hinged page-turn leaf exists");
+  const cup = parent.getObjectByName("reader-coffee-cup");
+  assert.ok(cup, "coffee cup exists");
+  assert.equal(cup.position.y, 0, "coffee cup sits flat on the bench slat (local y = 0)");
+
+  assert.equal(getReaderPageTurnAngle(0, false), 0);
+  assert.equal(getReaderPageTurnAngle(READER_PAGE_TURN_CYCLE - 1.05, true), 0, "reduced motion freezes page turn");
+  const midTurn = getReaderPageTurnAngle(READER_PAGE_TURN_CYCLE - 1.05, false);
+  assert.ok(midTurn > 0.4 && midTurn < Math.PI - 0.1, `expected mid-turn angle, got ${midTurn}`);
+  actors.step({ ...stepOptions, simTime: READER_PAGE_TURN_CYCLE - 1.05, reducedMotion: false });
+  assert.ok(leaf.rotation.y > 0.4, "leaf rotates during active page turn");
+  actors.step({ ...stepOptions, simTime: READER_PAGE_TURN_CYCLE - 1.05, reducedMotion: true });
+  assert.equal(leaf.rotation.y, 0, "reduced motion flattens page leaf");
+
+  // Smoker ember is a child of the white cigarette cylinder (never floats detached).
+  const cigarette = parent.getObjectByName("person-cigarette");
+  const ember = parent.getObjectByName("person-ember");
+  assert.ok(cigarette && ember, "cigarette and ember exist");
+  assert.equal(ember.parent, cigarette, "ember is parented to the cigarette cylinder");
+
+  // Family stroller trio: woman, stroller, baby, little girl holding side rail, 4 grounded wheels.
+  assert.ok(parent.getObjectByName("family-stroller-trio"), "family trio root exists");
+  assert.ok(parent.getObjectByName("family-woman"), "woman exists");
+  assert.ok(parent.getObjectByName("family-baby"), "baby exists");
+  assert.ok(parent.getObjectByName("family-little-girl"), "little girl exists");
+  assert.ok(parent.getObjectByName("stroller-side-rail"), "side rail exists");
+  assert.ok(parent.getObjectByName("girl-grip-arm"), "girl grip arm exists");
+  const stroller = parent.getObjectByName("family-stroller");
+  const wheelGroups = stroller.children.filter(c => c.type === "Group" && c.children.length === 2);
+  assert.equal(wheelGroups.length, 4, "stroller has 4 wheels");
+  for (const wg of wheelGroups) {
+    assert.ok(Math.abs(wg.position.y - 0.11) < 1e-6, "wheel axle matches radius (grounded at y = 0)");
+  }
 });
