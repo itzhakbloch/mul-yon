@@ -7,6 +7,7 @@ import { getAlleyDressingElements } from "../alley-dressing.js";
 import { getPortalThresholdElements, getZoneBoundaryElements } from "../zone-visuals.js";
 import { createSignboardTexture } from "./brooklyn-pbr.js";
 import { addInstancedMesh, groundShadow, hash01, mutedRgb, rgbToHex } from "./brooklyn-common.js";
+import { isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
 
 /**
  * Build every instanced street prop and the alley/zone/portal dressing around
@@ -35,11 +36,17 @@ export function buildStreetProps({
   const SIDEWALK_Y = 0.18;
   let instancedPropCount = 0;
 
-  // Alley dressing
+  // Alley dressing: skip the open mid-block corridor connecting to the parallel
+  // street, and omit floating overhead fire-escape slabs so alley gaps stay clean.
+  const openAlleySide = streetIdentity.openAlleySide || "right";
   const alley = getAlleyDressingElements(data.buildings || [], { homes });
   if (alley.ok) {
     for (const el of alley.elements) {
       if (!Array.isArray(el.size) || !Array.isArray(el.position)) continue;
+      const inOpenEast = openAlleySide === "right" && el.position[0] > 0 && el.position[2] >= -2.1 && el.position[2] <= 0.1;
+      const inOpenWest = openAlleySide === "left" && el.position[0] < 0 && el.position[2] >= -2.1 && el.position[2] <= 0.1;
+      if (inOpenEast || inOpenWest) continue;
+      if (el.type === "landing" || el.type === "landing-rail" || el.type === "ladder") continue;
       const m = new THREE.Mesh(
         new THREE.BoxGeometry(el.size[0], el.size[1], el.size[2]),
         new THREE.MeshStandardMaterial({ color: rgbToHex(el.color, 0x454545), roughness: 0.86 })
@@ -106,15 +113,17 @@ export function buildStreetProps({
     }
   }
 
-  // Portals
+  // Portals: omit street-to-street Brooklyn teleport arches (Atlantic Ave and
+  // Greenpoint Ave sit side-by-side connected by the walkable mid-block alley).
   const portalRings = [];
-  if (data.portals?.length) {
-    const pv = getPortalThresholdElements(data.portals, { street });
+  const visiblePortals = (data.portals || []).filter(p => !isStreetToStreetBrooklynPortal(p));
+  if (visiblePortals.length) {
+    const pv = getPortalThresholdElements(visiblePortals, { street });
     if (pv.ok) {
       for (const el of pv.elements) addZoneOrPortalElement(el, 0x2f7d6e, 0.35);
     }
   }
-  for (const portal of data.portals || []) {
+  for (const portal of visiblePortals) {
     const [px, pz] = portal.position;
     const pw = portal.width || 2.8;
     const ph = portal.height || 3.1;
@@ -163,7 +172,12 @@ export function buildStreetProps({
   }
 
   // ---- Street furniture, instanced by part so the avenue stays light ----
-  const furniture = Array.isArray(data.streetFurniture) ? data.streetFurniture : [];
+  const furniture = (Array.isArray(data.streetFurniture) ? data.streetFurniture : []).filter(item => {
+    const [x, , z] = item.position || [0, 0, 0];
+    if (openAlleySide === "right" && x > 4.8 && z >= -2.2 && z <= 0.3) return false;
+    if (openAlleySide === "left" && x < -4.8 && z >= -2.2 && z <= 0.3) return false;
+    return true;
+  });
   const lamps = furniture.filter(i => i.type === "lamp");
   const trees = furniture.filter(i => i.type === "tree");
   const benches = furniture.filter(i => i.type === "bench");

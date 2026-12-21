@@ -23,7 +23,7 @@ export function buildStreet({
   const floorSize = (data.floor?.size ?? 80) * 2.4;
   const baseGround = new THREE.Mesh(
     new THREE.PlaneGeometry(floorSize, floorSize),
-    new THREE.MeshStandardMaterial({ color: rgbToHex(data.floor?.color, 0x181c20), roughness: 0.96, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.96, metalness: 0.0 })
   );
   baseGround.rotation.x = -Math.PI / 2;
   baseGround.position.y = -0.02;
@@ -47,8 +47,8 @@ export function buildStreet({
     bumpScale: 0.045,
     roughnessMap: asphaltTex.roughnessMap,
     roughness: 1.0,
-    metalness: 0.04,
-    envMapIntensity: 0.25
+    metalness: 0.0,
+    envMapIntensity: 0.08
   });
   const road = new THREE.Mesh(new THREE.PlaneGeometry(street.width, street.length), roadMat);
   road.rotation.x = -Math.PI / 2;

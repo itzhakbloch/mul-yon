@@ -25,6 +25,8 @@
       "label": "Greenpoint Pier ladder",
       "position": [0, -3, 95],
       "targetWorldId": "greenpoint-1984",
+      "targetSpawn": [0, 1.65, -34],
+      "targetYaw": 0,
       "realmGate": true
     }
   ],

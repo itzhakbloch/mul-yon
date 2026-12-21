@@ -199,17 +199,18 @@ export function createSkyLighting({
   }
 
   let currentAtmosphere = initialAtmosphere;
-  const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false };
+  const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false, skyVisible: null };
 
-  function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime }) {
+  function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime, skyVisible = null }) {
     // Solar arc: elevation from the atmosphere curve, azimuth drifting with the clock.
     const azimuth = Math.cos(clockPhase * Math.PI * 2) * 0.9 - 0.2;
     const elevation = atmo.sunElevation;
     const cosEl = Math.cos(elevation);
     sunDirection.set(Math.sin(azimuth) * cosEl, Math.sin(elevation), -Math.cos(azimuth) * cosEl).normalize();
+    const skyOn = skyVisible === null ? mode === "exterior" : Boolean(skyVisible);
 
     if (skyMesh) {
-      skyMesh.visible = mode === "exterior";
+      skyMesh.visible = skyOn;
       const u = skyMesh.material.uniforms;
       u.sunPosition.value.copy(sunDirection).multiplyScalar(400);
       u.turbidity.value = atmo.skyUniforms.turbidity;
@@ -246,28 +247,31 @@ export function createSkyLighting({
 
     // Stars are strictly night-only so a bright sky can never show specks.
     starMat.opacity = atmo.starOpacity;
-    starField.visible = atmo.starOpacity > 0.02 && mode === "exterior";
+    starField.visible = atmo.starOpacity > 0.02 && skyOn;
   }
 
   /**
    * Advance the atmosphere visuals. Returns the freshly computed atmosphere only
    * when the dirty check crossed an epsilon (or on the first frame), else null.
    */
-  function update({ clockPhase, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null } = {}) {
+  function update({ clockPhase, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null, skyVisible = null } = {}) {
+    const skyVisibleNow = skyVisible === null ? mode === "exterior" : Boolean(skyVisible);
     const atmosphereChanged =
       !Number.isFinite(applied.night) ||
       Math.abs(nightAmount - applied.night) > ATMOSPHERE_NIGHT_EPSILON ||
       Math.abs(clockPhase - applied.phase) > ATMOSPHERE_PHASE_EPSILON ||
       mode !== applied.mode ||
+      skyVisibleNow !== applied.skyVisible ||
       reducedMotion !== applied.reducedMotion;
     let changedAtmosphere = null;
     if (atmosphereChanged) {
       applied.night = nightAmount;
       applied.phase = clockPhase;
       applied.mode = mode;
+      applied.skyVisible = skyVisibleNow;
       applied.reducedMotion = reducedMotion;
       currentAtmosphere = getBrooklynAtmosphere(nightAmount);
-      applyAtmosphere(currentAtmosphere, { clockPhase, mode, reducedMotion, simTime });
+      applyAtmosphere(currentAtmosphere, { clockPhase, mode, reducedMotion, simTime, skyVisible: skyVisibleNow });
       changedAtmosphere = currentAtmosphere;
     }
     updateLampLights(playerPosition, mode, nightAmount);

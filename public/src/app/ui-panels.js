@@ -34,6 +34,19 @@ export function getLauncherHubHref(baseHref = "http://localhost/") {
   return new URL("launcher.html", baseHref).href;
 }
 
+// Deep link straight into the launcher's Games subview.
+export function getArcadeHubHref(baseHref = "http://localhost/") {
+  return new URL("launcher.html#games", baseHref).href;
+}
+
+// Ocean and space are boarded physically in the street (submarine at the
+// Greenpoint pier, shuttle at the far end), so they never appear in the Travel
+// menu. Brooklyn street worlds keep their normal travel entries.
+export const DIGETIC_ONLY_WORLD_IDS = Object.freeze(new Set([
+  "real-world:ocean:harbor-reef-dive",
+  "real-world:space:solar-orbit"
+]));
+
 function isUnrenderedExpansionWorld(world) {
   return isExpansionWorld(world) && !isRenderableExpansionWorld(world);
 }
@@ -47,14 +60,6 @@ export function createInitialMenuRegistry() {
   // Only real, working entries are registered today. Future modules can register
   // their own items (see public/src/ui-menu.js) and map their actionId here.
   return createMenuRegistry([
-    { id: "help-move", group: "help", label: "Move", hint: "WASD / Arrows", order: 10 },
-    { id: "help-look", group: "help", label: "Look around", hint: "Mouse", order: 20 },
-    { id: "help-sprint", group: "help", label: "Move faster", hint: "Shift", order: 30 },
-    { id: "help-interact", group: "help", label: "Interact", hint: "E", order: 40 },
-    { id: "help-doorways", group: "help", label: "Enter/leave building", hint: "Doorway", order: 50 },
-    { id: "help-companion", group: "help", label: "Companion", hint: "C", order: 60 },
-    { id: "help-menu", group: "help", label: "Menu", hint: "M", order: 70 },
-    { id: "help-escape", group: "help", label: "Close/Intro", hint: "Esc", order: 80 },
     {
       id: "companion-toggle",
       group: "world",
@@ -121,8 +126,8 @@ export function createInitialMenuRegistry() {
     {
       id: "brooklyn-engine-toggle",
       group: "world",
-      label: "Brooklyn 3D · WebGL 1",
-      description: "Switch to the Three.js PBR + cannon-es preview.",
+      label: "Brooklyn 3D · Three.js (Default)",
+      description: "Switch to the classic WebGL 1 fallback renderer.",
       actionId: "toggle-brooklyn-engine",
       order: 78,
       when: context => Boolean(context.isBrooklynStreet)
@@ -174,6 +179,14 @@ export function createInitialMenuRegistry() {
       description: "Return to the standalone Mul-Yon launcher.",
       actionId: "open-launcher-hub",
       order: 95
+    },
+    {
+      id: "arcade-hub",
+      group: "world",
+      label: "Arcade Hub",
+      description: "Jump straight to the standalone games.",
+      actionId: "open-arcade-hub",
+      order: 96
     }
   ]);
 }
@@ -183,6 +196,7 @@ export function createInitialMenuRegistry() {
 // everyday Menu, the Controls cheat sheet, and the Advanced submenu.
 const MAIN_MENU_ITEM_IDS = Object.freeze([
   "launcher-hub",
+  "arcade-hub",
   "pointer-lock",
   "companion-toggle",
   "avatar-studio",
@@ -201,6 +215,70 @@ const CONTROL_HELP_ITEM_IDS = Object.freeze([
   "help-menu",
   "help-escape"
 ]);
+
+// The collapsible Controls cheat sheet follows the active play mode. Rows are
+// plain data so the sheet stays a pure render of [label, keys] pairs.
+export const PLAY_MODES = Object.freeze(["walking", "driving", "submarine", "spaceship"]);
+
+export const MODE_CONTROLS = Object.freeze({
+  walking: Object.freeze([
+    Object.freeze({ label: "Move", keys: "WASD / Arrows" }),
+    Object.freeze({ label: "Look around", keys: "Mouse" }),
+    Object.freeze({ label: "Move faster", keys: "Shift" }),
+    Object.freeze({ label: "Camera", keys: "V (3rd / High / 1st)" }),
+    Object.freeze({ label: "Interact", keys: "E" }),
+    Object.freeze({ label: "Enter/leave building", keys: "Doorway" }),
+    Object.freeze({ label: "Companion", keys: "C" }),
+    Object.freeze({ label: "Menu", keys: "M" }),
+    Object.freeze({ label: "Close/Intro", keys: "Esc" })
+  ]),
+  driving: Object.freeze([
+    Object.freeze({ label: "Accelerate", keys: "W / Up" }),
+    Object.freeze({ label: "Brake / reverse", keys: "S / Down" }),
+    Object.freeze({ label: "Steer", keys: "A / D" }),
+    Object.freeze({ label: "Camera", keys: "V (3rd / High / 1st)" }),
+    Object.freeze({ label: "Step out", keys: "E" }),
+    Object.freeze({ label: "Companion", keys: "C" }),
+    Object.freeze({ label: "Menu", keys: "M" }),
+    Object.freeze({ label: "Close/Intro", keys: "Esc" })
+  ]),
+  submarine: Object.freeze([
+    Object.freeze({ label: "Ascend", keys: "Space / R" }),
+    Object.freeze({ label: "Dive", keys: "Shift / Q / Ctrl" }),
+    Object.freeze({ label: "Steer", keys: "A / D" }),
+    Object.freeze({ label: "Throttle", keys: "W / S" }),
+    Object.freeze({ label: "Sonar", keys: "G / P" }),
+    Object.freeze({ label: "Light", keys: "L" }),
+    Object.freeze({ label: "Camera", keys: "V" }),
+    Object.freeze({ label: "Surface/Dock", keys: "E" })
+  ]),
+  spaceship: Object.freeze([
+    Object.freeze({ label: "Throttle", keys: "W / S" }),
+    Object.freeze({ label: "Steer", keys: "A / D" }),
+    Object.freeze({ label: "Roll", keys: "F / Q" }),
+    Object.freeze({ label: "Brake", keys: "Shift / X" }),
+    Object.freeze({ label: "Boost", keys: "Space" }),
+    Object.freeze({ label: "Camera", keys: "V" }),
+    Object.freeze({ label: "Flight mode", keys: "I" }),
+    Object.freeze({ label: "Transit", keys: "E" })
+  ])
+});
+
+export const MODE_LABELS = Object.freeze({
+  walking: "Walking",
+  driving: "Driving Car",
+  submarine: "Piloting Submarine",
+  spaceship: "Flying Spaceship"
+});
+
+export const MODE_BOARDING_CUES = Object.freeze({
+  submarine: "Submarine boarded. Space/R ascend, Shift/Q dive, W/S throttle, A/D steer, G sonar, L light, V camera, E dock.",
+  spaceship: "Spaceship boarded. W/S throttle, A/D steer, F/Q roll, Space boost, Shift brake, V camera, I flight mode, E transit."
+});
+
+export function getModeControls(mode) {
+  return MODE_CONTROLS[mode] || MODE_CONTROLS.walking;
+}
 
 const ADVANCED_MENU_SECTIONS = Object.freeze([
   Object.freeze({
@@ -289,6 +367,12 @@ export function createUIPanels({
     interactionTimeout = setTimeout(() => interactionMessage.classList.remove("is-visible"), 2400);
   }
 
+  // Brief, unobtrusive control cue shown when a vehicle is boarded.
+  function showBoardingCue(mode) {
+    const cue = MODE_BOARDING_CUES[mode];
+    if (cue) showInteractionMessage(cue);
+  }
+
   function isMenuOpen() {
     return !menuPanel.hidden;
   }
@@ -324,12 +408,21 @@ export function createUIPanels({
     coordinates.textContent = `X ${state.camera.position[0].toFixed(1)} · Z ${state.camera.position[2].toFixed(1)}`;
   }
 
+  function getPlayMode() {
+    if (state.world?.driving?.active) return "driving";
+    const environment = state.world?.data?.environment ?? state.world?.environment;
+    if (environment === "ocean") return "submarine";
+    if (environment === "space") return "spaceship";
+    return "walking";
+  }
+
   function getMenuContext() {
     const activeCanvas = getActiveCanvas();
     return {
       worldId: state.world?.data?.id ?? null,
       worldPath: state.currentWorldPath,
       mode: state.world?.mode ?? "exterior",
+      playMode: getPlayMode(),
       isPlaying: shell.classList.contains("is-playing"),
       isBrooklynStreet: Boolean(state.world?.data?.street && Array.isArray(state.world?.data?.buildings)),
       companionOpen: actions.isCompanionOpen(),
@@ -344,6 +437,7 @@ export function createUIPanels({
     let order = 60;
     for (const world of worldRegistryIndex.worlds) {
       if (isUnrenderedExpansionWorld(world)) continue;
+      if (DIGETIC_ONLY_WORLD_IDS.has(world.worldId)) continue;
       const itemId = `travel-${world.worldId
         .replace(/[^a-z0-9]+/gi, "-")
         .replace(/^-+|-+$/g, "")
@@ -567,6 +661,9 @@ export function createUIPanels({
     } else if (item.actionId === "open-launcher-hub") {
       closeMenu({ restoreFocus: false, relock: false });
       window.location.assign(getLauncherHubHref(document.baseURI));
+    } else if (item.actionId === "open-arcade-hub") {
+      closeMenu({ restoreFocus: false, relock: false });
+      window.location.assign(getArcadeHubHref(document.baseURI));
     }
   }
 
@@ -681,17 +778,16 @@ export function createUIPanels({
     controlsPanel.className = "menu-controls";
     controlsPanel.id = "menu-controls";
     controlsPanel.hidden = !controlsExpanded;
-    for (const id of CONTROL_HELP_ITEM_IDS) {
-      const item = visible.get(id);
-      if (!item) continue;
+    const playMode = getPlayMode();
+    for (const control of getModeControls(playMode)) {
       const row = document.createElement("div");
       row.className = "menu-control";
       const label = document.createElement("span");
-      label.textContent = item.label;
+      label.textContent = control.label;
       row.append(label);
-      if (item.hint) {
+      if (control.keys) {
         const hint = document.createElement("kbd");
-        hint.textContent = item.hint;
+        hint.textContent = control.keys;
         row.append(hint);
       }
       controlsPanel.append(row);
@@ -700,7 +796,7 @@ export function createUIPanels({
     const controlsButton = appendUtilityButton(list, {
       id: "menu-controls-toggle",
       label: "Controls",
-      description: "Keybind cheat sheet.",
+      description: `Keybind cheat sheet · ${MODE_LABELS[playMode]}.`,
       indicator: controlsExpanded ? "▾" : "▸",
       onActivate: ({ button, indicator }) => {
         controlsExpanded = !controlsExpanded;
@@ -959,6 +1055,8 @@ export function createUIPanels({
   return {
     showError,
     showInteractionMessage,
+    showBoardingCue,
+    getPlayMode,
     isMenuOpen,
     isAnyOverlayOpen,
     toggleHudVisibility,

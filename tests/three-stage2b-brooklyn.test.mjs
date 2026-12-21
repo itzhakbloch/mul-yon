@@ -52,7 +52,7 @@ import {
   createTreeBarkTextures,
   createWoodPlankTextures
 } from "../public/src/three/brooklyn-pbr.js";
-import { createWorldTravelController } from "../public/src/app/world-travel.js";
+import { createWorldTravelController, resolveInitialBrooklynEnginePreference } from "../public/src/app/world-travel.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
 
 const ROOT = process.cwd();
@@ -368,6 +368,16 @@ test("world-travel: switchBrooklynEngine gracefully falls back to WebGL 1 when T
     globalThis.window = prevWin;
     globalThis.document = prevDoc;
   }
+});
+
+test("world-travel: default Brooklyn engine is Three.js and ?renderer=webgl1 selects the fallback", () => {
+  assert.equal(resolveInitialBrooklynEnginePreference("", null), "three");
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=three", null), "three");
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=webgl1", null), "webgl1");
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=legacy", null), "webgl1");
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=classic", null), "webgl1");
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=webgl1", "three"), "three");
+  assert.equal(resolveInitialBrooklynEnginePreference("", "webgl1"), "webgl1");
 });
 
 test("Stage 2B guardrails: zero Hebrew, zero external URLs, zero innerHTML, and zero vendor-internal imports under public/src/three", () => {

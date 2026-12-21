@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { createArcadePanelController } from '../public/src/app/arcade-panel.js';
 import { createInteractionController } from '../public/src/app/interaction-controller.js';
-import { createUIPanels } from '../public/src/app/ui-panels.js';
+import { createUIPanels, MODE_CONTROLS } from '../public/src/app/ui-panels.js';
 import { createWorldTravelController } from '../public/src/app/world-travel.js';
 import { createInputController } from '../public/src/app/input-controller.js';
 import { createModuleRegistry } from '../public/src/module-registry.js';
@@ -60,7 +60,11 @@ function makeFakeElement(id = '', tagName = 'DIV') {
       if (kind !== '2d') return null;
       return {
         fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
-        fillRect() {}, strokeRect() {}, fillText() {}
+        fillRect() {}, strokeRect() {}, fillText() {},
+        beginPath() {}, closePath() {}, arc() {}, ellipse() {}, fill() {}, stroke() {},
+        save() {}, restore() {}, translate() {}, rotate() {},
+        createLinearGradient() { return { addColorStop() {} }; },
+        createRadialGradient() { return { addColorStop() {} }; }
       };
     },
     _children: children,
@@ -578,7 +582,7 @@ test('ui-panels.js declutters the menu into a main view, Controls cheat sheet, a
     assert.equal(controlsToggle.getAttribute('aria-expanded'), 'true');
     const controlsPanel = findById(dom.menuSections, 'menu-controls');
     assert.equal(controlsPanel.hidden, false);
-    assert.equal(controlsPanel._children.length, 8);
+    assert.equal(controlsPanel._children.length, 9);
 
     findById(dom.menuSections, 'menu-advanced-open')._listeners.get('click')();
     const advancedIds = collectIds(dom.menuSections);
@@ -594,6 +598,103 @@ test('ui-panels.js declutters the menu into a main view, Controls cheat sheet, a
 
     findById(dom.menuSections, 'menu-advanced-back')._listeners.get('click')();
     assert.ok(collectIds(dom.menuSections).includes('launcher-hub'));
+  });
+});
+
+test('ui-panels.js keeps one menu structure across street, ocean, and space and swaps Controls by mode', () => {
+  withDomGlobals(() => {
+    const dom = {
+      canvas: makeFakeElement('world', 'CANVAS'),
+      shell: makeFakeElement('shell'),
+      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
+      newspaperPanel: makeFakeElement('newspaper-panel'),
+      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
+      storefrontPanel: makeFakeElement('storefront-panel'),
+      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
+      arcadePanel: makeFakeElement('arcade-panel'),
+      interactionMessage: makeFakeElement('interaction-message'),
+      menuButton: makeFakeElement('menu-button', 'BUTTON'),
+      menuPanel: makeFakeElement('menu-panel'),
+      menuClose: makeFakeElement('menu-close', 'BUTTON'),
+      menuSections: makeFakeElement('menu-sections'),
+      connection: makeFakeElement('connection'),
+      connectionLabel: makeFakeElement('connection-label'),
+      errorMessage: makeFakeElement('error-message'),
+      coordinates: makeFakeElement('world-coordinates')
+    };
+    dom.canvas.requestPointerLock = () => Promise.resolve();
+    const state = {
+      camera: { position: [0, 1.65, 0] },
+      keys: new Set(),
+      dragging: false,
+      touchMode: false,
+      world: { data: { id: 'brooklyn-1984', street: {}, buildings: [] }, mode: 'exterior' }
+    };
+    const ui = createUIPanels({
+      dom,
+      state,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      getBrowserStorage: () => null,
+      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
+    });
+
+    const findById = (node, id) => {
+      if (node?.id === id) return node;
+      for (const child of node?._children || []) {
+        const found = findById(child, id);
+        if (found) return found;
+      }
+      return null;
+    };
+    const readMenu = () => {
+      ui.openMenu();
+      const ids = [];
+      (function walk(node) {
+        if (node?.dataset?.menuItemId) ids.push(node.dataset.menuItemId);
+        for (const child of node?._children || []) walk(child);
+      })(dom.menuSections);
+      const headingCount = dom.menuSections._children.filter(child => child.className === 'menu-section').length;
+      const controlsToggle = findById(dom.menuSections, 'menu-controls-toggle');
+      controlsToggle._listeners.get('click')();
+      const rows = findById(dom.menuSections, 'menu-controls')._children
+        .map(row => [row._children[0].textContent, row._children[1]?.textContent]);
+      const hasAdvanced = Boolean(findById(dom.menuSections, 'menu-advanced-open'));
+      ui.closeMenu({ restoreFocus: false, relock: false });
+      return { ids, headingCount, rows, hasAdvanced };
+    };
+    const asRows = list => list.map(entry => [entry.label, entry.keys]);
+
+    const street = readMenu();
+    state.world = { data: { id: 'real-world:ocean:harbor-reef-dive', environment: 'ocean' }, mode: 'exterior' };
+    const ocean = readMenu();
+    state.world = { data: { id: 'real-world:space:solar-orbit', environment: 'space' }, mode: 'exterior' };
+    const space = readMenu();
+    state.world = { data: { id: 'brooklyn-1984', street: {}, buildings: [] }, mode: 'exterior', driving: { active: true } };
+    const driving = readMenu();
+
+    assert.deepEqual(ocean.ids, street.ids, 'ocean menu keeps the same entries');
+    assert.deepEqual(space.ids, street.ids, 'space menu keeps the same entries');
+    assert.deepEqual(driving.ids, street.ids, 'driving keeps the same entries');
+    assert.equal(new Set([street.headingCount, ocean.headingCount, space.headingCount, driving.headingCount]).size, 1, 'same section structure');
+    assert.ok(street.hasAdvanced && ocean.hasAdvanced && space.hasAdvanced && driving.hasAdvanced);
+
+    assert.deepEqual(street.rows, asRows(MODE_CONTROLS.walking));
+    assert.deepEqual(ocean.rows, asRows(MODE_CONTROLS.submarine));
+    assert.deepEqual(space.rows, asRows(MODE_CONTROLS.spaceship));
+    assert.deepEqual(driving.rows, asRows(MODE_CONTROLS.driving));
+    assert.deepEqual(
+      ocean.rows.map(row => row[0]),
+      ['Ascend', 'Dive', 'Steer', 'Throttle', 'Sonar', 'Light', 'Camera', 'Surface/Dock']
+    );
+    assert.deepEqual(ocean.rows[0], ['Ascend', 'Space / R']);
+    assert.deepEqual(ocean.rows[1], ['Dive', 'Shift / Q / Ctrl']);
+
+    ui.showBoardingCue('submarine');
+    assert.match(dom.interactionMessage.textContent, /Space\/R ascend/);
+    assert.equal(dom.interactionMessage.classList.contains('is-visible'), true);
+    ui.showBoardingCue('spaceship');
+    assert.match(dom.interactionMessage.textContent, /W\/S throttle/);
   });
 });
 
@@ -793,13 +894,11 @@ test('travel menu gates unrendered ocean, deep-sea, and space worlds while keepi
     collect(dom.menuSections);
 
     assert.ok(menuIds.includes('travel-era-1980s-nyc-brooklyn-greenpoint'));
-    assert.ok(menuIds.includes('travel-real-world-ocean-harbor-reef-dive'));
-    assert.ok(menuIds.includes('travel-real-world-space-solar-orbit'));
+    // Ocean and space are boarded physically in the street, never menu-teleported.
+    assert.equal(menuIds.includes('travel-real-world-ocean-harbor-reef-dive'), false);
+    assert.equal(menuIds.includes('travel-real-world-space-solar-orbit'), false);
     for (const id of menuIds) {
-      if (id === 'travel-real-world-ocean-harbor-reef-dive' || id === 'travel-real-world-space-solar-orbit') {
-        continue;
-      }
-      assert.doesNotMatch(id, /^travel-.*(?:ocean|deep-sea|space)/i, `unexpected unrendered travel entry: ${id}`);
+      assert.doesNotMatch(id, /^travel-.*(?:ocean|deep-sea|space)/i, `unexpected travel entry: ${id}`);
     }
   });
 });

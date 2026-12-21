@@ -84,47 +84,145 @@ export function createArcadePanelController({
   function drawArcadeCanvas() {
     const width = arcadeCanvas.width;
     const height = arcadeCanvas.height;
-    arcadeContext.fillStyle = "#0c1012";
-    arcadeContext.fillRect(0, 0, width, height);
-    arcadeContext.font = "16px 'DM Mono', Consolas, monospace";
-    arcadeContext.textAlign = "center";
+    const ctx = arcadeContext;
+
+    // Warm cabinet face: sunlit terracotta with a deep jade playfield.
+    const bg = ctx.createLinearGradient(0, 0, 0, height);
+    bg.addColorStop(0, "#f2c78a");
+    bg.addColorStop(0.55, "#d8a46a");
+    bg.addColorStop(1, "#8a5a3a");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.font = "700 16px 'DM Mono', Consolas, monospace";
+    ctx.textAlign = "center";
     const game = arcadeSession?.game;
     if (!game) {
-      arcadeContext.fillStyle = "#5e7a6d";
-      arcadeContext.fillText("INSERT TOKEN", width / 2, height / 2);
+      ctx.fillStyle = "#5a3a1e";
+      ctx.fillText("INSERT TOKEN", width / 2, height / 2);
       return;
     }
+
     const cell = Math.max(6, Math.floor(Math.min((width - 48) / game.grid.width, (height - 96) / game.grid.height)));
-    const originX = Math.floor((width - cell * game.grid.width) / 2);
+    const boardW = cell * game.grid.width;
+    const boardH = cell * game.grid.height;
+    const originX = Math.floor((width - boardW) / 2);
     const originY = 52;
-    arcadeContext.fillStyle = "#10181a";
-    arcadeContext.fillRect(originX, originY, cell * game.grid.width, cell * game.grid.height);
-    arcadeContext.strokeStyle = "#1d2a26";
-    arcadeContext.lineWidth = 1;
-    arcadeContext.strokeRect(originX - .5, originY - .5, cell * game.grid.width + 1, cell * game.grid.height + 1);
-    if (game.food) {
-      arcadeContext.fillStyle = "#e9b96e";
-      arcadeContext.fillRect(originX + game.food.x * cell + 2, originY + game.food.y * cell + 2, cell - 4, cell - 4);
+
+    // Raised wooden bezel with a drop shadow and a lit top edge.
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(originX + 5, originY + 7, boardW, boardH);
+    ctx.fillStyle = "#6a3f2a";
+    ctx.fillRect(originX - 4, originY + boardH, boardW + 8, 9);
+    ctx.fillStyle = "#8a5638";
+    ctx.fillRect(originX - 4, originY - 4, boardW + 8, boardH + 8);
+
+    const field = ctx.createLinearGradient(originX, originY, originX, originY + boardH);
+    field.addColorStop(0, "#2f7a63");
+    field.addColorStop(1, "#1f5a48");
+    ctx.fillStyle = field;
+    ctx.fillRect(originX, originY, boardW, boardH);
+
+    // Tiled depth: alternating tile wash plus a one-pixel top highlight.
+    for (let gy = 0; gy < game.grid.height; gy += 1) {
+      for (let gx = 0; gx < game.grid.width; gx += 1) {
+        const px = originX + gx * cell;
+        const py = originY + gy * cell;
+        ctx.fillStyle = ((gx + gy) % 2 === 0) ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)";
+        ctx.fillRect(px, py, cell, cell);
+        ctx.fillStyle = "rgba(255,255,255,0.05)";
+        ctx.fillRect(px + 1, py + 1, cell - 2, 1);
+      }
     }
+    ctx.strokeStyle = "#f3d39a";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(originX - 1, originY - 1, boardW + 2, boardH + 2);
+
+    // Amber fruit with a radial highlight, shadow, stem, and leaf.
+    if (game.food) {
+      const cx = originX + game.food.x * cell + cell / 2;
+      const cy = originY + game.food.y * cell + cell / 2;
+      const r = Math.max(4, cell * 0.34);
+      ctx.fillStyle = "rgba(0,0,0,0.22)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + r * 0.55, r * 0.9, r * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      const g = ctx.createRadialGradient(cx - r * 0.35, cy - r * 0.35, r * 0.2, cx, cy, r);
+      g.addColorStop(0, "#fff6bf");
+      g.addColorStop(0.45, "#ffcc5a");
+      g.addColorStop(1, "#d9781f");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#fff0a8";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.fillStyle = "#7a4a1a";
+      ctx.fillRect(cx - 1, cy - r - 2, 2, 4);
+      ctx.fillStyle = "#7fd06a";
+      ctx.beginPath();
+      ctx.ellipse(cx + 3, cy - r - 1, 3, 1.5, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Beveled snake segments: side face, gradient top, rim light, head eyes.
     game.snake.forEach((segment, index) => {
-      arcadeContext.fillStyle = index === 0 ? "#b8f0d8" : index % 2 ? "#5fa77f" : "#7bc79a";
-      arcadeContext.fillRect(originX + segment.x * cell + 1, originY + segment.y * cell + 1, cell - 2, cell - 2);
+      const sx = originX + segment.x * cell;
+      const sy = originY + segment.y * cell;
+      const inset = 1.5;
+      const w = cell - inset * 2;
+      const h = cell - inset * 2;
+      const sideH = Math.max(2, cell * 0.18);
+      ctx.fillStyle = "rgba(0,0,0,0.18)";
+      ctx.fillRect(sx + inset + 2, sy + inset + 3, w, h);
+      ctx.fillStyle = index === 0 ? "#2f8f6f" : "#1f6a52";
+      ctx.fillRect(sx + inset, sy + inset + h - sideH, w, sideH);
+      const top = ctx.createLinearGradient(sx, sy, sx, sy + h);
+      if (index === 0) { top.addColorStop(0, "#cffff0"); top.addColorStop(1, "#5fd6a8"); }
+      else if (index % 2) { top.addColorStop(0, "#8fe8bf"); top.addColorStop(1, "#3fa87a"); }
+      else { top.addColorStop(0, "#a8f0cf"); top.addColorStop(1, "#4fbe90"); }
+      ctx.fillStyle = top;
+      ctx.fillRect(sx + inset, sy + inset, w, h - sideH);
+      ctx.strokeStyle = "rgba(255,255,255,0.45)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(sx + inset + 0.5, sy + inset + 0.5, w - 1, h - sideH - 1);
+      if (index === 0) {
+        const ex = sx + cell / 2;
+        const ey = sy + cell / 2;
+        const r = Math.max(1.6, cell * 0.09);
+        ctx.fillStyle = "#1a3a2f";
+        ctx.beginPath(); ctx.arc(ex - cell * 0.14, ey - cell * 0.1, r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex + cell * 0.14, ey - cell * 0.1, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#fff7cf";
+        ctx.beginPath(); ctx.arc(ex - cell * 0.14 - r * 0.25, ey - cell * 0.1 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex + cell * 0.14 - r * 0.25, ey - cell * 0.1 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
+      }
     });
-    arcadeContext.textAlign = "left";
-    arcadeContext.fillStyle = "#9de3d0";
-    arcadeContext.fillText(`SCORE ${game.score}`, 16, 24);
-    arcadeContext.textAlign = "right";
-    arcadeContext.fillStyle = "#8fb3a1";
-    arcadeContext.fillText(game.status.toUpperCase(), width - 16, 24);
+
+    // HUD on the cabinet face.
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#4a2c12";
+    ctx.fillText(`SCORE ${game.score}`, 16, 26);
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#6a3f2a";
+    ctx.fillText(game.status.toUpperCase(), width - 16, 26);
+
     if (game.status !== "running") {
-      arcadeContext.fillStyle = "#0c1012cc";
-      arcadeContext.fillRect(0, originY + cell * game.grid.height / 2 - 26, width, 52);
-      arcadeContext.textAlign = "center";
-      arcadeContext.fillStyle = "#e9d9a8";
-      arcadeContext.fillText(
+      const bandY = originY + Math.floor(boardH / 2) - 26;
+      ctx.fillStyle = "rgba(42, 24, 12, 0.72)";
+      ctx.fillRect(originX, bandY, boardW, 52);
+      ctx.fillStyle = "rgba(255, 243, 210, 0.12)";
+      ctx.fillRect(originX, bandY, boardW, 2);
+      ctx.strokeStyle = "#f3d39a";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(originX + 1, bandY + 1, boardW - 2, 50);
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff3cf";
+      ctx.fillText(
         game.status === "paused" ? "PAUSED" : game.status === "won" ? "BOARD CLEARED" : "GAME OVER",
         width / 2,
-        originY + cell * game.grid.height / 2 + 6
+        bandY + 32
       );
     }
   }

@@ -12,7 +12,7 @@ reference is [`STANDALONE_GAMES_GUIDE.md`](./STANDALONE_GAMES_GUIDE.md).
 
 - Preferred drop-in layout: `public/games/<id>/index.html` plus sibling `*.css`, `*-main.js`, and
   local assets. A single file such as `public/games/<id>.html` also works (all 5 current games do this).
-- Use **relative paths only** (`./main.js`, `../launcher.css`). Never `./`-rooted absolute paths such
+- Use **relative paths only** (`./main.js`, `../launcher.css`). Never `/`-rooted absolute paths such
   as `/games/main.js` - they break GitHub Pages subpaths.
 - Keep a drop-in folder self-contained (no `..` traversal); shared shell files are the only exception.
 - Start from this shell:

@@ -91,6 +91,33 @@ function isExternalUrl(value) {
   return false;
 }
 
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+
+// The W3C SVG namespace is the only external-looking URL a standalone game may
+// embed, and only as an xmlns attribute value (inline SVG or an SVG favicon).
+// Mask it with same-length spaces so the URL scan skips it while line numbers
+// for every other finding stay exact.
+function maskAllowedSvgNamespace(text) {
+  return text.replace(
+    /(\bxmlns\s*=\s*["'])http:\/\/www\.w3\.org\/2000\/svg(["'])/gi,
+    (_match, open, close) => open + " ".repeat(SVG_NAMESPACE.length) + close
+  );
+}
+
+// A data: URL is tolerated only for an SVG favicon: data:image/svg+xml inside a
+// <link rel="icon" href="..."> tag. Every other data: URL (data:text/html,
+// data:image/png, an <img src="data:...">, ...) stays a hard error.
+function isAllowedIconDataUri(text, index, value) {
+  if (!/^data:image\/svg\+xml[;,]/i.test(value)) return false;
+  const open = text.lastIndexOf("<", index);
+  if (open === -1) return false;
+  const close = text.indexOf(">", index);
+  const tag = text.slice(open, close === -1 ? text.length : close);
+  if (!/^<link\b/i.test(tag)) return false;
+  if (!/\brel\s*=\s*["']icon["']/i.test(tag)) return false;
+  return tag.includes(value);
+}
+
 function isIgnorableRef(value) {
   if (!value) return true;
   const v = value.trim();
@@ -109,6 +136,7 @@ function normalizeRef(value) {
 function checkRelativeRef(ref, sourceFile, text, errors, warnings) {
   const raw = ref.value.trim();
   if (raw.startsWith("data:")) {
+    if (isAllowedIconDataUri(text, ref.index, raw)) return;
     errors.push(`${sourceFile}:${lineForIndex(text, ref.index)} data: URL found (embed assets locally instead)`);
     return;
   }
@@ -139,10 +167,12 @@ function checkRelativeRef(ref, sourceFile, text, errors, warnings) {
 }
 
 function scanTextForIssues(relFile, text, errors, warnings) {
-  // External URLs in code/text (beyond refs we already parse)
+  // External URLs in code/text (beyond refs we already parse). The W3C SVG
+  // namespace inside xmlns attributes is masked first (see above).
+  const urlText = maskAllowedSvgNamespace(text);
   const urlRe = /https?:\/\/[^\s"'`<>)]+/gi;
   let m;
-  while ((m = urlRe.exec(text)) !== null) {
+  while ((m = urlRe.exec(urlText)) !== null) {
     errors.push(`${relFile}:${lineForIndex(text, m.index)} external URL: ${m[0]}`);
   }
 
