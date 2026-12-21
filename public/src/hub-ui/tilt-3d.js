@@ -1,9 +1,7 @@
 // Damped pointer-driven 3D camera parallax controller for the Launcher Hub stage.
 
-const BASE_RX = 3.5;
-const BASE_RY = -3.0;
-const MAX_RX_DELTA = 1.6;
-const MAX_RY_DELTA = 2.2;
+const BASE_RX = 3.2;
+const BASE_RY = -2.4;
 const DAMPING = 0.085;
 
 export function mountCameraTilt({ stageEl, onParallax } = {}) {
@@ -31,13 +29,17 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
   // still under the cursor for the whole click instead of damping mid-press.
   let pressed = false;
 
+  // Apply static architectural 3D framing once so Chromium's preserve-3d
+  // compositor never shifts interactive slab hit-boxes mid-click. Smooth
+  // pointer parallax continues driving the dual starfield background layers.
+  function applyStaticStage() {
+    stageEl.style.setProperty("--cam-rx", `${BASE_RX.toFixed(2)}deg`);
+    stageEl.style.setProperty("--cam-ry", `${BASE_RY.toFixed(2)}deg`);
+    stageEl.style.setProperty("--cam-px", "0px");
+    stageEl.style.setProperty("--cam-py", "0px");
+  }
+
   function apply() {
-    const rx = BASE_RX - currentY * MAX_RX_DELTA;
-    const ry = BASE_RY + currentX * MAX_RY_DELTA;
-    stageEl.style.setProperty("--cam-rx", `${rx.toFixed(2)}deg`);
-    stageEl.style.setProperty("--cam-ry", `${ry.toFixed(2)}deg`);
-    stageEl.style.setProperty("--cam-px", `${(currentX * -12).toFixed(2)}px`);
-    stageEl.style.setProperty("--cam-py", `${(currentY * -8).toFixed(2)}px`);
     if (typeof onParallax === "function") {
       onParallax(currentX, currentY);
     }
@@ -119,6 +121,7 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
     }
   }
 
+  applyStaticStage();
   apply();
   window.addEventListener("pointermove", onPointerMove, { passive: true });
   window.addEventListener("pointerdown", onPointerDown, { passive: true });
