@@ -40,6 +40,8 @@ const dom = {
   arcadeRestart: document.querySelector("#arcade-restart"),
   interactionMessage: document.querySelector("#interaction-message"),
   menuButton: document.querySelector("#menu-button"),
+  cameraButton: document.querySelector("#camera-toggle-button"),
+  cameraToggleLabel: document.querySelector("#camera-toggle-label"),
   resumeLookButton: document.querySelector("#resume-look-button"),
   menuPanel: document.querySelector("#menu-panel"),
   menuClose: document.querySelector("#menu-close"),
@@ -234,8 +236,15 @@ Object.assign(actions, {
   resetTouchState: input.resetTouchState,
   syncTouchControls: input.syncTouchControls,
   releaseVehicleControls: eventName => state.threeEngine?.releaseControls(eventName),
-  handleThreeKeyAction: code => state.threeEngine?.handleKeyAction(code),
-  handleThreeEscape: () => Boolean(state.threeEngine?.handleEscape?.())
+  handleThreeKeyAction: code => {
+    const handled = state.threeEngine?.handleKeyAction(code);
+    if (handled && code === "KeyV") actions.syncCameraButton?.();
+    return handled;
+  },
+  handleThreeEscape: () => Boolean(state.threeEngine?.handleEscape?.()),
+  cycleCameraMode: () => Boolean(state.threeEngine?.handleKeyAction?.("KeyV")),
+  getCameraMode: () => state.threeEngine?.getDiagnostics?.().cameraMode || "third-person",
+  syncCameraButton: () => uiPanels.syncCameraToggle?.()
 });
 
 function updatePatrol(delta) {
