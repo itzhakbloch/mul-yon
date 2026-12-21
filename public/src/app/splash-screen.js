@@ -1,0 +1,277 @@
+// Boot splash progress: a DOM-free stage machine plus a thin DOM adapter.
+// Stages are reported by the real boot path (app.js -> world-travel.js) and
+// the overlay always leaves on its own via a failsafe timer.
+
+export const SPLASH_FAILSAFE_MS = 9000;
+export const SPLASH_FADE_MS = 900;
+export const SPLASH_PREVIEW_HOLD_MS = 6000;
+
+export const SPLASH_STAGES = Object.freeze([
+  Object.freeze({ id: "boot", label: "Initializing engine...", progress: 6 }),
+  Object.freeze({ id: "world", label: "Opening the multiverse...", progress: 18 }),
+  Object.freeze({ id: "street", label: "Building Brooklyn street...", progress: 38 }),
+  Object.freeze({ id: "dusk", label: "Lighting dusk sky...", progress: 62 }),
+  Object.freeze({ id: "details", label: "Loading street details...", progress: 86 }),
+  Object.freeze({ id: "ready", label: "Ready", progress: 100 })
+]);
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const SPLASH_STAR_COUNT = 30;
+const SPLASH_TONES = Object.freeze(["gold", "rose", "ice"]);
+
+function clampProgress(value) {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.max(0, Math.min(100, Math.round(numeric)));
+}
+
+function defaultSchedule(callback, delay) {
+  if (typeof setTimeout !== "function") return null;
+  const handle = setTimeout(callback, delay);
+  // Node tests must not be kept alive by the failsafe timer.
+  handle?.unref?.();
+  return handle;
+}
+
+function defaultCancel(handle) {
+  if (handle !== null && handle !== undefined && typeof clearTimeout === "function") {
+    clearTimeout(handle);
+  }
+}
+
+/**
+ * Monotonic 0..100 stage progress with an idempotent dismiss and failsafe.
+ * Pure: timers are injectable so the whole machine is testable in Node.
+ */
+export function createSplashProgress({
+  stages = SPLASH_STAGES,
+  failsafeMs = SPLASH_FAILSAFE_MS,
+  onDismiss = null,
+  schedule = defaultSchedule,
+  cancel = defaultCancel
+} = {}) {
+  const normalizedStages = (Array.isArray(stages) && stages.length ? stages : SPLASH_STAGES).map((stage, index) => ({
+    id: typeof stage?.id === "string" && stage.id ? stage.id : `stage-${index}`,
+    label: typeof stage?.label === "string" ? stage.label : "",
+    progress: clampProgress(stage?.progress)
+  }));
+  const byId = new Map(normalizedStages.map(stage => [stage.id, stage]));
+  const firstStage = normalizedStages[0];
+  const readyStage = byId.get("ready") ?? normalizedStages[normalizedStages.length - 1];
+
+  let current = firstStage;
+  let progress = firstStage.progress;
+  let dismissed = false;
+  let expired = false;
+  let disposed = false;
+  let timer = null;
+
+  function getSnapshot() {
+    return Object.freeze({
+      stageId: current.id,
+      label: current.label,
+      progress,
+      dismissed,
+      expired
+    });
+  }
+
+  function cancelFailsafe() {
+    if (timer === null) return;
+    cancel(timer);
+    timer = null;
+  }
+
+  function dismiss(reason = "ready") {
+    if (dismissed || disposed) return false;
+    dismissed = true;
+    cancelFailsafe();
+    if (typeof onDismiss === "function") {
+      onDismiss(Object.freeze({ ...getSnapshot(), reason }));
+    }
+    return true;
+  }
+
+  function setStage(id) {
+    if (dismissed || disposed) return null;
+    const stage = byId.get(id);
+    if (!stage || stage.progress <= progress) return null;
+    current = stage;
+    progress = stage.progress;
+    return getSnapshot();
+  }
+
+  function ready() {
+    setStage("ready");
+    return dismiss("ready");
+  }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    cancelFailsafe();
+  }
+
+  if (failsafeMs > 0 && typeof schedule === "function") {
+    timer = schedule(() => {
+      timer = null;
+      expired = true;
+      current = readyStage;
+      progress = readyStage.progress;
+      dismiss("failsafe");
+    }, failsafeMs);
+  }
+
+  return { setStage, dismiss, ready, dispose, getSnapshot };
+}
+
+function createSeedRandom(seed) {
+  let value = seed >>> 0;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+}
+
+function buildSplashStars(documentRef, host, count = SPLASH_STAR_COUNT) {
+  if (!host || typeof documentRef?.createElement !== "function") return;
+  const random = createSeedRandom(19841013);
+  for (let index = 0; index < count; index += 1) {
+    const tone = SPLASH_TONES[index % SPLASH_TONES.length];
+    const isGlint = index % 3 === 0;
+    let element;
+    if (isGlint) {
+      element = documentRef.createElementNS(SVG_NS, "svg");
+      element.setAttribute("viewBox", "0 0 12 12");
+      const path = documentRef.createElementNS(SVG_NS, "path");
+      path.setAttribute("d", "M6 0C6.6 3.4 8.6 5.4 12 6 8.6 6.6 6.6 8.6 6 12 5.4 8.6 3.4 6.6 0 6 3.4 5.4 5.4 3.4 6 0Z");
+      element.appendChild(path);
+    } else {
+      element = documentRef.createElement("span");
+    }
+    element.setAttribute("class", `splash-star splash-star--${tone}${isGlint ? " splash-star--glint" : ""}`);
+    element.setAttribute("aria-hidden", "true");
+    element.style.setProperty("--star-x", `${(random() * 100).toFixed(2)}%`);
+    element.style.setProperty("--star-y", `${(6 + random() * 78).toFixed(2)}%`);
+    element.style.setProperty("--star-size", `${(isGlint ? 7 + random() * 7 : 1.5 + random() * 2.5).toFixed(2)}px`);
+    element.style.setProperty("--star-delay", `${(random() * -9).toFixed(2)}s`);
+    element.style.setProperty("--star-duration", `${(4 + random() * 5).toFixed(2)}s`);
+    element.style.setProperty("--star-rise", `${(-8 - random() * 16).toFixed(2)}px`);
+    element.style.setProperty("--star-peak", `${(0.45 + random() * 0.5).toFixed(2)}`);
+    host.appendChild(element);
+  }
+}
+
+function readPreviewFlag(locationRef) {
+  try {
+    return new URLSearchParams(locationRef?.search || "").get("splashPreview") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function createInactiveSplash() {
+  return Object.freeze({
+    isSupported: false,
+    setStage: () => null,
+    dismiss: () => false,
+    ready: () => false,
+    dispose: () => {},
+    getSnapshot: () => Object.freeze({
+      stageId: SPLASH_STAGES[0].id,
+      label: SPLASH_STAGES[0].label,
+      progress: 0,
+      dismissed: true,
+      expired: false
+    })
+  });
+}
+
+/**
+ * DOM adapter for the static #splash-screen markup. Returns an inert
+ * controller when no document exists, so headless imports never crash.
+ */
+export function mountSplashScreen({
+  documentRef = globalThis.document,
+  locationRef = globalThis.location,
+  failsafeMs = SPLASH_FAILSAFE_MS,
+  schedule = defaultSchedule,
+  cancel = defaultCancel
+} = {}) {
+  const root = documentRef?.getElementById?.("splash-screen");
+  if (!root) return createInactiveSplash();
+
+  const fill = documentRef.getElementById("splash-progress-fill");
+  const bar = documentRef.getElementById("splash-progress");
+  const status = documentRef.getElementById("splash-status");
+  const percent = documentRef.getElementById("splash-percent");
+  const starsHost = documentRef.getElementById("splash-stars");
+  const preview = readPreviewFlag(locationRef);
+
+  buildSplashStars(documentRef, starsHost);
+
+  let leaveTimer = null;
+
+  function applySnapshot(snapshot) {
+    if (!snapshot) return;
+    const value = clampProgress(snapshot.progress);
+    if (fill) fill.style.transform = `scaleX(${value / 100})`;
+    if (status) status.textContent = snapshot.label;
+    if (percent) percent.textContent = `${value}%`;
+    if (bar) bar.setAttribute("aria-valuenow", String(value));
+  }
+
+  const progress = createSplashProgress({
+    failsafeMs,
+    schedule,
+    cancel,
+    onDismiss: snapshot => {
+      applySnapshot({
+        ...snapshot,
+        progress: 100,
+        label: snapshot.reason === "error" ? "Starting anyway..." : "Ready"
+      });
+      root.setAttribute("aria-hidden", "true");
+      const beginFade = () => {
+        root.classList.add("is-leaving");
+        leaveTimer = schedule(() => {
+          leaveTimer = null;
+          root.hidden = true;
+          root.parentNode?.removeChild?.(root);
+        }, SPLASH_FADE_MS);
+      };
+      if (preview) {
+        leaveTimer = schedule(() => {
+          leaveTimer = null;
+          beginFade();
+        }, SPLASH_PREVIEW_HOLD_MS);
+      } else {
+        beginFade();
+      }
+    }
+  });
+
+  function setStage(id) {
+    const snapshot = progress.setStage(id);
+    applySnapshot(snapshot);
+    return snapshot;
+  }
+
+  return {
+    isSupported: true,
+    setStage,
+    dismiss: reason => progress.dismiss(reason),
+    ready: () => {
+      setStage("ready");
+      return progress.dismiss("ready");
+    },
+    dispose: () => {
+      progress.dispose();
+      if (leaveTimer !== null) {
+        cancel(leaveTimer);
+        leaveTimer = null;
+      }
+    },
+    getSnapshot: progress.getSnapshot
+  };
+}

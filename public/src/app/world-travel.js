@@ -697,12 +697,14 @@ export function createWorldTravelController({
 
   async function loadInitialWorld(onReady) {
     if (!renderer.isSupported()) {
+      actions.dismissSplash?.("error");
       actions.showError("This browser does not support WebGL. Try a current version of Chrome, Edge, or Firefox.");
       return;
     }
 
     try {
       await loadWorldRegistry();
+      actions.reportSplashStage?.("world");
       state.currentWorldPath = resolveWorldReference("mulyon");
       const response = await fetch(resolveWorldUrl("mulyon"));
       if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
@@ -711,6 +713,7 @@ export function createWorldTravelController({
       state.webgl1World = state.world;
       state.activeEngine = "webgl1";
       renderer.buildWorldGeometry(state.world, data);
+      actions.reportSplashStage?.("street");
       setActiveScene(state.world.exterior, "exterior");
       state.camera.position = [...data.spawn.position];
       state.camera.yaw = data.spawn.yaw;
@@ -721,11 +724,14 @@ export function createWorldTravelController({
       const validation = validateWorldDocument(data);
       if (!validation.ok) console.warn("World validation:", validation.errors[0]);
       if (readInitialBrooklynEnginePreference() === "three" && isBrooklynStreetData(data)) {
+        actions.reportSplashStage?.("dusk");
         await switchBrooklynEngine("three", { announce: false });
       }
+      actions.reportSplashStage?.("details");
       moduleRegistry.notifyWorldLoad(getModuleContext());
       onReady();
     } catch (error) {
+      actions.dismissSplash?.("error");
       actions.showError(`Unable to start the world: ${error.message}`);
     }
   }
