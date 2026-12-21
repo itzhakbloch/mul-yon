@@ -492,7 +492,11 @@ function drawPrisms(prisms) {
 function drawPaddle(paddle) {
   ctx.fillStyle = "rgba(0,0,0,0.22)";
   ctx.beginPath();
-  ctx.ellipse(paddle.x + paddle.w / 2, paddle.y + paddle.h + 6, paddle.w * 0.52, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(paddle.x + paddle.w / 2, paddle.y + paddle.h + 9, paddle.w * 0.52, 5, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Extruded underside gives the paddle real thickness.
+  ctx.fillStyle = "#7a3608";
+  drawRoundedRect(paddle.x, paddle.y + 4, paddle.w, paddle.h, 7);
   ctx.fill();
   const g = ctx.createLinearGradient(paddle.x, paddle.y, paddle.x, paddle.y + paddle.h);
   g.addColorStop(0, "#ffd08a");
@@ -530,15 +534,26 @@ function drawPuck(puck) {
   ctx.beginPath();
   ctx.arc(puck.x + 2, puck.y + 3, puck.r + 1, 0, Math.PI * 2);
   ctx.fill();
+  // Extruded brass side wall under the puck's top face.
+  ctx.fillStyle = "#9a5a14";
+  ctx.beginPath();
+  ctx.arc(puck.x, puck.y + 3, puck.r, 0, Math.PI * 2);
+  ctx.fill();
   const g = ctx.createRadialGradient(puck.x - puck.r * 0.35, puck.y - puck.r * 0.35, puck.r * 0.2, puck.x, puck.y, puck.r);
   g.addColorStop(0, "#fff8d0");
-  g.addColorStop(1, COLORS.puck);
+  g.addColorStop(0.6, COLORS.puck);
+  g.addColorStop(1, "#d98a24");
   ctx.fillStyle = g;
   ctx.beginPath();
   ctx.arc(puck.x, puck.y, puck.r, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = COLORS.puckEdge;
   ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.strokeStyle = "#ffffffcc";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.arc(puck.x, puck.y, puck.r - 1, Math.PI * 1.05, Math.PI * 1.75);
   ctx.stroke();
 }
 

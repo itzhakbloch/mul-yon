@@ -15,15 +15,15 @@ Summary: 181 source/tool scripts, 100 test files, 47 web/data assets, 28 markdow
 
 ### `public/games`
 
-- `public/games/court-rally-main.js` (602 lines)
+- `public/games/court-rally-main.js` (617 lines)
   - imports: ../src/arcade-rally-session.js
-- `public/games/harbor-tiles-main.js` (508 lines)
+- `public/games/harbor-tiles-main.js` (515 lines)
   - imports: ../src/arcade-blocks-session.js, ../src/arcade-blocks.js
-- `public/games/neon-alley-main.js` (861 lines)
+- `public/games/neon-alley-main.js` (870 lines)
   - imports: ../src/arcade-maze-session.js
 - `public/games/play-host.js` (140 lines)
   - imports: ../src/hub/games-index.js
-- `public/games/signal-bastion-main.js` (543 lines)
+- `public/games/signal-bastion-main.js` (586 lines)
   - imports: ../src/arcade-bastion-session.js
 
 ### `public/src`
@@ -151,7 +151,7 @@ Summary: 181 source/tool scripts, 100 test files, 47 web/data assets, 28 markdow
 
 ### `public/src/app`
 
-- `public/src/app/arcade-panel.js` (377 lines)
+- `public/src/app/arcade-panel.js` (388 lines)
   - exports: createArcadePanelController | imports: ../arcade-cabinets.js, ../arcade-session.js | usedBy: 2
 - `public/src/app/audio-bridge.js` (405 lines) — Browser-shell bridge between the spatial-audio pillar and a guarded WebAudio
   - exports: AUDIO_BRIDGE_VERSION, AUDIO_MASTER_GAIN, AUDIO_STATUS, buildAudioSnapshot, createAudioBridge, createAudioPillar, describeAudioStatus, findListenerZone | imports: ../pillars/spatial-audio/index.js | usedBy: 2
@@ -379,7 +379,7 @@ Summary: 181 source/tool scripts, 100 test files, 47 web/data assets, 28 markdow
   - exports: buildStreetProps, createVinylCrateMesh | imports: ../alley-dressing.js, ../zone-visuals.js, ./brooklyn-common.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js | usedBy: 1
 - `public/src/three/brooklyn-street.js` (201 lines) — Brooklyn road surface: asphalt, worn markings, gutter AO, sidewalks, curbs,
   - exports: ROAD_Y, SIDEWALK_Y, buildStreet | imports: ./brooklyn-common.js | usedBy: 1
-- `public/src/three/brooklyn-vehicles.js` (487 lines) — Brooklyn vehicles: the hero drivable sedan rig (with first-person cockpit
+- `public/src/three/brooklyn-vehicles.js` (512 lines) — Brooklyn vehicles: the hero drivable sedan rig (with first-person cockpit
   - exports: AMBIENT_TRAFFIC, buildVehicles, createAmbientTrafficState, getAmbientLaneX, stepAmbientTraffic, syncHeroDriving, syncHeroWalking | imports: ./brooklyn-car-geometry.js, ./brooklyn-common.js | usedBy: 4
 - `public/src/three/disposal.js` (192 lines) — Deterministic disposal helpers, DPR clamping, and renderer memory snapshots
   - exports: TEXTURE_MATERIAL_KEYS, computeCappedDpr, disposeMaterial, disposeObject3D, disposeSceneResources, getMemorySnapshot | usedBy: 14
@@ -510,7 +510,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/brooklyn-brick-shimmer.test.mjs` (56 lines)
 - `tests/brooklyn-camera-logo.test.mjs` (101 lines)
 - `tests/brooklyn-cast-stage2.test.mjs` (309 lines)
-- `tests/brooklyn-cast-traffic.test.mjs` (198 lines)
+- `tests/brooklyn-cast-traffic.test.mjs` (219 lines)
 - `tests/brooklyn-cutscenes.test.mjs` (227 lines)
 - `tests/brooklyn-diegetic-entries.test.mjs` (152 lines)
 - `tests/brooklyn-parallel-curve-cars.test.mjs` (114 lines)
