@@ -11,10 +11,62 @@ import {
   addPacerDetails,
   addSoftNose,
   createHandGeometry,
-  createPersonHeadMaterial
+  createHeadArchetypeGeometry,
+  createPersonHeadMaterial,
+  createShoeGeometry,
+  createShoulderCapGeometry,
+  getShoeMaterial,
+  HEAD_ARCHETYPES,
+  pickHeadArchetype
 } from "./brooklyn-cast-looks.js";
 
 export const SMOKER_CYCLE_SECONDS = 6.4;
+
+/**
+ * Purposeful idle facing for a stationary resident: always across the avenue
+ * (perpendicular to the wall), either people-watching the street or turned to
+ * the lit storefront window behind them. Never parallel to a blank wall.
+ */
+export function resolveStaticFacing(x, index = 0) {
+  const towardStreet = x < 0 ? Math.PI / 2 : -Math.PI / 2;
+  const variant = Math.abs(Math.floor(index)) % 4;
+  if (variant === 3) return towardStreet + Math.PI;
+  return towardStreet + (variant === 1 ? 0.32 : variant === 2 ? -0.32 : 0);
+}
+
+/**
+ * Deterministic staggered head turns: every actor glances aside on its own
+ * 4-9s period, holds 1.5-3.5s, then smoothly returns. Pure and allocation-free
+ * with an `out` scratch; frozen completely under reduced motion.
+ */
+export function computeHeadTurn(simTime, seed = 0, reducedMotion = false, out = null) {
+  const pose = out || { yaw: 0, pitch: 0 };
+  if (reducedMotion) {
+    pose.yaw = 0;
+    pose.pitch = 0;
+    return pose;
+  }
+  const s = Math.abs(Math.floor(seed)) || 0;
+  const period = 4 + hash01(1201, s, 1) * 5;
+  const hold = 1.5 + hash01(1211, s, 3) * 2;
+  const ramp = 0.55;
+  const window = ramp * 2 + hold;
+  const cycle = Math.max(period, window + 1.1);
+  const t = ((simTime % cycle) + hash01(1217, s, 5) * cycle) % cycle;
+  if (t > window) {
+    pose.yaw = 0;
+    pose.pitch = 0;
+    return pose;
+  }
+  let env = t < ramp ? t / ramp : t < ramp + hold ? 1 : 1 - (t - ramp - hold) / ramp;
+  env = env * env * (3 - 2 * env);
+  const dir = hash01(1223, s, 7) < 0.5 ? -1 : 1;
+  const yaw = ((18 + hash01(1229, s, 9) * 18) * Math.PI) / 180;
+  const pitch = ((hash01(1231, s, 11) * 2 - 1) * 5 * Math.PI) / 180;
+  pose.yaw = dir * yaw * env;
+  pose.pitch = pitch * env;
+  return pose;
+}
 
 /**
  * Stride swing strictly derived from actual displacement. A walker pinned by a
@@ -92,22 +144,41 @@ function createPersonMesh(THREE, person, shared = {}) {
     roughness: 0.9,
     metalness: 0
   });
-  const shoeMat = shared.shoeMaterial || new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.62, metalness: 0.05 });
+  const shoeVariant = Math.floor(hash01(1301, seedX, seedZ) * 4) % 4;
+  const shoeMaterial = shared.fadeable
+    ? new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.62, metalness: 0.05 })
+    : getShoeMaterial(shared, THREE, shoeVariant);
+  const headArchetype = pickHeadArchetype(seedX, seedZ, h);
 
   function buildLeg(side) {
     const leg = new THREE.Group();
     leg.position.set(side * 0.085, 0.86, 0);
     const trouser = new THREE.Mesh(
-      geometry("person-leg", () => new THREE.CylinderGeometry(0.078, 0.052, 0.78, 8)),
+      geometry("person-leg", () => {
+        // Tapered leg with a calf swell: ankle 5cm, knee 6.6cm, thigh 8cm.
+        const profile = [
+          new THREE.Vector2(0.052, 0),
+          new THREE.Vector2(0.048, 0.08),
+          new THREE.Vector2(0.052, 0.18),
+          new THREE.Vector2(0.062, 0.3),
+          new THREE.Vector2(0.07, 0.45),
+          new THREE.Vector2(0.078, 0.62),
+          new THREE.Vector2(0.082, 0.74),
+          new THREE.Vector2(0.075, 0.78)
+        ];
+        return new THREE.LatheGeometry(profile, 8);
+      }),
       pantsMat
     );
-    trouser.position.y = -0.39;
+    trouser.position.y = -0.78;
     const shoe = new THREE.Mesh(
-      geometry("person-shoe", () => new THREE.BoxGeometry(0.14, 0.08, 0.25)),
-      shoeMat
+      geometry(`person-shoe-${shoeVariant}`, () => createShoeGeometry(THREE, shoeVariant)),
+      shoeMaterial
     );
-    shoe.position.set(0, -0.82, -0.045);
+    shoe.position.y = -0.86;
     trouser.castShadow = true;
+    shoe.castShadow = true;
+    shoe.name = "person-shoe";
     leg.add(trouser, shoe);
     return leg;
   }
@@ -155,11 +226,13 @@ function createPersonMesh(THREE, person, shared = {}) {
     geometry("person-torso", () => {
       const profile = [
         new THREE.Vector2(0.0, 0),
-        new THREE.Vector2(0.165, 0),
-        new THREE.Vector2(0.19, 0.08),
-        new THREE.Vector2(0.168, 0.22),
-        new THREE.Vector2(0.185, 0.36),
-        new THREE.Vector2(0.21, 0.47),
+        new THREE.Vector2(0.185, 0),
+        new THREE.Vector2(0.195, 0.06),
+        new THREE.Vector2(0.172, 0.16),
+        new THREE.Vector2(0.158, 0.26),
+        new THREE.Vector2(0.17, 0.34),
+        new THREE.Vector2(0.195, 0.42),
+        new THREE.Vector2(0.205, 0.47),
         new THREE.Vector2(0.185, 0.52),
         new THREE.Vector2(0.12, 0.555),
         new THREE.Vector2(0.055, 0.57),
@@ -172,6 +245,7 @@ function createPersonMesh(THREE, person, shared = {}) {
     shirtMat
   );
   torso.position.y = 0.84;
+  torso.name = "person-torso";
   torso.castShadow = true;
 
   const belt = new THREE.Mesh(
@@ -187,19 +261,25 @@ function createPersonMesh(THREE, person, shared = {}) {
   neck.position.y = 1.43;
 
   const head = new THREE.Mesh(
-    geometry("person-head", () => {
-      const geo = new THREE.SphereGeometry(0.13, 12, 10);
-      geo.scale(1, 1.08, 0.95);
-      return geo;
-    }),
+    geometry(`person-head-${headArchetype}`, () => createHeadArchetypeGeometry(THREE, headArchetype)),
     headMat
   );
   head.position.y = 1.56;
+  head.name = "person-head";
+  head.userData.archetype = HEAD_ARCHETYPES[headArchetype]?.id || "round-child";
+  head.userData.angular = Boolean(HEAD_ARCHETYPES[headArchetype]?.angular);
   head.castShadow = true;
 
   addSoftNose({ THREE, head, skinMat, geometry });
 
-  addHairStyle({ THREE, head, hairMat, hairStyle: person.hairStyle, geometry });
+  addHairStyle({
+    THREE,
+    head,
+    hairMat,
+    hairStyle: person.hairStyle,
+    geometry,
+    fit: HEAD_ARCHETYPES[headArchetype]?.hairScale ?? 1
+  });
   if (person.pacer) {
     addPacerDetails({
       THREE,
@@ -217,24 +297,26 @@ function createPersonMesh(THREE, person, shared = {}) {
   collar.rotation.x = Math.PI / 2;
   collar.position.y = 1.415;
 
-  // Rounded shoulders and a soft layered jacket hem keep the silhouette from
-  // reading as stacked boxes.
+  // Sloped shoulder caps and a tailored coat hem keep the silhouette from
+  // reading as stacked boxes or a bell skirt.
   const shoulders = new THREE.Group();
   for (const side of [-1, 1]) {
-    const pad = new THREE.Mesh(
-      geometry("person-shoulder", () => new THREE.SphereGeometry(0.082, 10, 8)),
+    const cap = new THREE.Mesh(
+      geometry("person-shoulder-cap", () => createShoulderCapGeometry(THREE)),
       shirtMat
     );
-    // Overlap the sleeve's top cap so the shoulder reads as one rounded joint.
-    pad.position.set(side * 0.17, 1.34, 0);
-    pad.scale.set(1, 0.84, 0.9);
-    shoulders.add(pad);
+    cap.position.set(side * 0.165, 1.345, 0);
+    cap.rotation.y = side > 0 ? 0 : Math.PI;
+    cap.name = "person-shoulder-cap";
+    cap.castShadow = true;
+    shoulders.add(cap);
   }
   const coatHem = new THREE.Mesh(
-    geometry("person-coat-hem", () => new THREE.CylinderGeometry(0.175, 0.205, 0.14, 12, 1, true)),
+    geometry("person-coat-hem", () => new THREE.CylinderGeometry(0.19, 0.168, 0.16, 12, 1, true)),
     accentMat
   );
-  coatHem.position.y = 0.84;
+  coatHem.name = "person-coat-hem";
+  coatHem.position.y = 0.8;
 
   group.add(leftLeg, rightLeg, leftArm, rightArm, torso, belt, neck, head, collar, shoulders, coatHem);
 
@@ -290,26 +372,26 @@ function createPersonMesh(THREE, person, shared = {}) {
       geometry("person-hat-brim", () => new THREE.CylinderGeometry(0.2, 0.2, 0.022, 12)),
       hatMat
     );
-    brim.position.y = 1.63;
+    brim.position.y = 0.07;
     const crown = new THREE.Mesh(
       geometry("person-hat-crown", () => new THREE.CylinderGeometry(0.12, 0.135, 0.11, 10)),
       hatMat
     );
-    crown.position.y = 1.695;
-    group.add(brim, crown);
+    crown.position.y = 0.135;
+    head.add(brim, crown);
   } else if (person.hat || hatRoll > 0.86) {
     const beanieMat = new THREE.MeshStandardMaterial({ color: mutedRgb(person.hair, 0x4a4f56, { saturation: 0.7, value: 0.8 }), roughness: 0.95 });
     const cap = new THREE.Mesh(
       geometry("person-beanie", () => new THREE.SphereGeometry(0.14, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.52)),
       beanieMat
     );
-    cap.position.y = 1.57;
+    cap.position.y = 0.01;
     const band = new THREE.Mesh(
       geometry("person-beanie-band", () => new THREE.CylinderGeometry(0.143, 0.143, 0.05, 10)),
       beanieMat
     );
-    band.position.y = 1.59;
-    group.add(cap, band);
+    band.position.y = 0.03;
+    head.add(cap, band);
   }
 
   // Crisp white cigarette cylinder with filter band and glowing ember mounted
@@ -355,14 +437,14 @@ function createPersonMesh(THREE, person, shared = {}) {
       }),
       hairMat
     );
-    beard.position.set(0, 1.49, -0.075);
+    beard.position.set(0, -0.07, -0.075);
     beard.name = "person-beard";
     const moustache = new THREE.Mesh(
       geometry("person-moustache", () => new THREE.BoxGeometry(0.07, 0.018, 0.02)),
       hairMat
     );
-    moustache.position.set(0, 1.535, -0.118);
-    group.add(beard, moustache);
+    moustache.position.set(0, -0.025, -0.118);
+    head.add(beard, moustache);
   }
 
   // Classic 1984 midi dress: skirt, sleeves, soft collar, belt, and a bun.
@@ -387,8 +469,9 @@ function createPersonMesh(THREE, person, shared = {}) {
       geometry("person-bun", () => new THREE.SphereGeometry(0.075, 8, 6)),
       hairMat
     );
-    bun.position.set(0, 1.6, 0.105);
-    group.add(skirt, beltSash, bun);
+    bun.position.set(0, 0.04, 0.105);
+    head.add(bun);
+    group.add(skirt, beltSash);
   }
 
   if (shared.contactShadowMaterial && shared.contactShadowGeometry) {
@@ -486,6 +569,9 @@ export function buildActors({
     satchelMaterial: new THREE.MeshStandardMaterial({ color: 0x5b3c28, roughness: 0.72, metalness: 0.04 }),
     pacerMetalMaterial: new THREE.MeshStandardMaterial({ color: 0xd8b56a, metalness: 0.9, roughness: 0.3 })
   };
+  // Prime the shared shoe-material palette once so per-rig shallow copies all
+  // reference the same four cached materials.
+  getShoeMaterial(personShared, THREE, 0);
   // Cycled silhouettes guarantee a visibly diverse cast: rich curls, a clean
   // bald scalp, and several long loose manes among the short cuts.
   const STATIC_HAIR_STYLES = ["long", "short", "curly", "short", "long", "bald", "short", "long", "short", "long", "curly", "short", "bald", "long", "short", "short"];
@@ -507,7 +593,7 @@ export function buildActors({
     const rig = createPersonMesh(THREE, styled, personShared);
     const standY = p.position[1] || streetSurfaceY(p.position[0]);
     rig.group.position.set(p.position[0], resolveStoopSurfaceY(p.position[0], p.position[2], data, standY), p.position[2]);
-    rig.group.rotation.y = p.position[0] < 0 ? -Math.PI / 2 : Math.PI / 2;
+    rig.group.rotation.y = resolveStaticFacing(p.position[0], i);
     parent.add(rig.group);
     staticRigs.push({ rig, phase: i * 1.37 });
     if (p.smoker) smokerRigs.push({ rig, anchor: p, phase: i * 0.9 });
@@ -673,6 +759,7 @@ export function buildActors({
   playerAvatar.group.visible = false;
   scene.add(playerAvatar.group);
   const smokerPoseScratch = {};
+  const headTurnScratch = { yaw: 0, pitch: 0 };
 
   return {
     patrolPeople,
@@ -738,12 +825,18 @@ export function buildActors({
         rig.rightLeg.rotation.x = -swing;
         rig.leftArm.rotation.x = -swing * 0.7;
         rig.rightArm.rotation.x = swing * 0.7;
+        computeHeadTurn(simTime, 40 + i * 13, reducedMotion, headTurnScratch);
+        rig.head.rotation.y = headTurnScratch.yaw;
+        rig.head.rotation.x = headTurnScratch.pitch;
       }
       // Idle breathing keeps the standing cast alive without any new objects.
       for (let i = 0; i < staticRigs.length; i += 1) {
         const entry = staticRigs[i];
         const breathe = reducedMotion ? 0 : Math.sin(simTime * 1.5 + entry.phase) * 0.008;
         entry.rig.torso.scale.y = 1 + breathe;
+        computeHeadTurn(simTime, 200 + i * 7, reducedMotion, headTurnScratch);
+        entry.rig.head.rotation.y = headTurnScratch.yaw;
+        entry.rig.head.rotation.x = headTurnScratch.pitch;
       }
       let leadPuff = 0;
       for (let i = 0; i < smokerRigs.length; i += 1) {
