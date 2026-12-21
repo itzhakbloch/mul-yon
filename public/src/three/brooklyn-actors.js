@@ -222,11 +222,12 @@ function createPersonMesh(THREE, person, shared = {}) {
   const shoulders = new THREE.Group();
   for (const side of [-1, 1]) {
     const pad = new THREE.Mesh(
-      geometry("person-shoulder", () => new THREE.SphereGeometry(0.075, 8, 6)),
+      geometry("person-shoulder", () => new THREE.SphereGeometry(0.082, 10, 8)),
       shirtMat
     );
-    pad.position.set(side * 0.165, 1.345, 0);
-    pad.scale.set(1, 0.72, 0.82);
+    // Overlap the sleeve's top cap so the shoulder reads as one rounded joint.
+    pad.position.set(side * 0.17, 1.34, 0);
+    pad.scale.set(1, 0.84, 0.9);
     shoulders.add(pad);
   }
   const coatHem = new THREE.Mesh(
@@ -248,11 +249,19 @@ function createPersonMesh(THREE, person, shared = {}) {
     group.add(lapel);
   }
   if (person.apron) {
+    // A thin curved shell hugging the torso instead of a flat chest slab.
     const apron = new THREE.Mesh(
-      geometry("person-apron", () => new THREE.BoxGeometry(0.34, 0.42, 0.02)),
+      geometry("person-apron", () => {
+        const geo = new THREE.CylinderGeometry(
+          0.168, 0.19, 0.31, 10, 1, true,
+          Math.PI - 0.92, 1.84
+        );
+        geo.scale(1, 1, 0.64);
+        return geo;
+      }),
       accentMat
     );
-    apron.position.set(0, 0.96, -0.142);
+    apron.position.set(0, 0.995, 0);
     group.add(apron);
   }
   if (person.bag) {
@@ -519,10 +528,10 @@ export function buildActors({
     parent.add(seatedReader.group);
   }
 
-  // Modest 1984 family trio strolling calmly on the clear west sidewalk segment
-  // (kept north of the crosswalk so the crossing elder owns that curb).
+  // Modest 1984 family trio ahead of spawn on the clear east sidewalk, between
+  // the crossing and the tree so the player meets them on the first walk.
   const familyTrio = data.id !== "greenpoint-1984"
-    ? createFamilyStrollerTrio(THREE, personShared, { x: -6.05, centerZ: 23.2, groundY: 0.18 })
+    ? createFamilyStrollerTrio(THREE, personShared, { x: 5.82, centerZ: 9.75, groundY: 0.18 })
     : null;
   if (familyTrio) parent.add(familyTrio.group);
 
