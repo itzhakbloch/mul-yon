@@ -5,6 +5,14 @@
 import { buildPatrolObstacles, createPatrolStates, stepPatrolStates } from "../patrol.js";
 import { hash01, mutedRgb, rgbToHex, sharedGeometry } from "./brooklyn-common.js";
 import { createFamilyStrollerTrio, createSeatedReader } from "./brooklyn-cast-props.js";
+import { createSeatedBeggar, createCrossingElder, findWallSpot } from "./brooklyn-cast-vignettes.js";
+import {
+  addHairStyle,
+  addPacerDetails,
+  addSoftNose,
+  createHandGeometry,
+  createPersonHeadMaterial
+} from "./brooklyn-cast-looks.js";
 
 export const SMOKER_CYCLE_SECONDS = 6.4;
 
@@ -41,23 +49,16 @@ function createPersonMesh(THREE, person, shared = {}) {
     metalness: 0,
     envMapIntensity: 0.25
   });
-  const headMat = shared.faceTexture
-    ? new THREE.MeshStandardMaterial({
-        color: skinColor,
-        map: shared.faceTexture,
-        emissive: skinColor,
-        emissiveIntensity: 0.08,
-        roughness: 0.78,
-        metalness: 0,
-        envMapIntensity: 0.45
-      })
-    : new THREE.MeshStandardMaterial({
-        color: skinColor,
-        emissive: skinColor,
-        emissiveIntensity: 0.06,
-        roughness: 0.78,
-        metalness: 0
-      });
+  // Stable per-person seed drives face variant, hair style, and headwear rolls.
+  const seedX = Math.round((person.position?.[0] || 0) * 100);
+  const seedZ = Math.round((person.position?.[2] || 0) * 100);
+  const faceVariants = Array.isArray(shared.faceTextures) && shared.faceTextures.length > 0
+    ? shared.faceTextures
+    : (shared.faceTexture ? [shared.faceTexture] : []);
+  const faceTexture = faceVariants.length > 0
+    ? faceVariants[Math.floor(hash01(917, seedX, seedZ) * faceVariants.length) % faceVariants.length]
+    : null;
+  const headMat = createPersonHeadMaterial(THREE, skinColor, faceTexture);
   const hairMat = new THREE.MeshStandardMaterial({
     color: mutedRgb(person.hair, 0x3b2c24, { saturation: 0.7 }),
     roughness: 0.92,
@@ -116,10 +117,12 @@ function createPersonMesh(THREE, person, shared = {}) {
       shirtMat
     );
     forearm.position.y = -0.14;
+    // Sculpted palm + fanned fingers + opposed thumb, merged into one draw call.
     const hand = new THREE.Mesh(
-      geometry("person-hand", () => new THREE.SphereGeometry(0.055, 8, 6)),
+      geometry(side < 0 ? "person-hand-left" : "person-hand-right", () => createHandGeometry(THREE, side)),
       skinMat
     );
+    hand.name = "person-hand";
     hand.position.y = -0.3;
     sleeve.castShadow = true;
     elbow.add(forearm, hand);
@@ -183,24 +186,18 @@ function createPersonMesh(THREE, person, shared = {}) {
   head.position.y = 1.56;
   head.castShadow = true;
 
-  const nose = new THREE.Mesh(
-    geometry("person-nose-nub", () => new THREE.SphereGeometry(0.017, 6, 5)),
-    skinMat
-  );
-  nose.position.set(0, -0.014, -0.123);
-  nose.scale.set(0.85, 1.0, 1.25);
-  head.add(nose);
+  addSoftNose({ THREE, head, skinMat, geometry });
 
-  const hair = new THREE.Mesh(
-    geometry("person-hair", () => {
-      const geo = new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
-      geo.scale(1.01, 1.08, 1.0);
-      return geo;
-    }),
-    hairMat
-  );
-  hair.position.set(0, 1.565, 0.012);
-  hair.rotation.x = 0.24;
+  addHairStyle({ THREE, head, hairMat, hairStyle: person.hairStyle, geometry });
+  if (person.pacer) {
+    addPacerDetails({
+      THREE,
+      head,
+      hairMat,
+      metalMat: shared.pacerMetalMaterial || new THREE.MeshStandardMaterial({ color: 0xd8b56a, metalness: 0.9, roughness: 0.3 }),
+      geometry
+    });
+  }
 
   const collar = new THREE.Mesh(
     geometry("person-collar", () => new THREE.TorusGeometry(0.088, 0.018, 6, 10)),
@@ -227,7 +224,7 @@ function createPersonMesh(THREE, person, shared = {}) {
   );
   coatHem.position.y = 0.84;
 
-  group.add(leftLeg, rightLeg, leftArm, rightArm, torso, belt, neck, head, hair, collar, shoulders, coatHem);
+  group.add(leftLeg, rightLeg, leftArm, rightArm, torso, belt, neck, head, collar, shoulders, coatHem);
 
   // Lapels / scarf / apron / bag add silhouette contrast without extra colliders.
   for (const side of [-1, 1]) {
@@ -265,8 +262,6 @@ function createPersonMesh(THREE, person, shared = {}) {
   }
 
   // Deterministic headwear: brimmed hat, beanie, or bare hair.
-  const seedX = Math.round((person.position?.[0] || 0) * 100);
-  const seedZ = Math.round((person.position?.[2] || 0) * 100);
   const hatRoll = hash01(73, seedX, seedZ);
   if (person.hat && hatRoll > 0.42) {
     const hatMat = new THREE.MeshStandardMaterial({ color: 0x3b3530, roughness: 0.9, metalness: 0.02 });
@@ -383,6 +378,20 @@ function createPersonMesh(THREE, person, shared = {}) {
     group.add(shadow);
   }
 
+  // Horizon walkers fade at the street boundary instead of popping. Transparent
+  // is enabled once at build time so per-frame opacity edits never recompile.
+  const fadeMaterials = [];
+  if (shared.fadeable) {
+    group.traverse(object => {
+      if (!object.material) return;
+      for (const mat of Array.isArray(object.material) ? object.material : [object.material]) {
+        if (!mat || mat === shared.contactShadowMaterial || fadeMaterials.includes(mat)) continue;
+        mat.transparent = true;
+        fadeMaterials.push(mat);
+      }
+    });
+  }
+
   return {
     group,
     leftLeg,
@@ -394,7 +403,13 @@ function createPersonMesh(THREE, person, shared = {}) {
     rightHand: rightArmRig.hand,
     ember: emberMesh,
     torso,
-    head
+    head,
+    setFade(value) {
+      if (fadeMaterials.length === 0) return;
+      const opacity = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 1));
+      group.visible = opacity > 0.02;
+      for (const mat of fadeMaterials) mat.opacity = opacity;
+    }
   };
 }
 
@@ -407,6 +422,7 @@ export function buildActors({
   contactShadowMaterial,
   contactShadowGeometry,
   faceTex = null,
+  faceTextures = null,
   softParticleTex = null,
   disposables = null
 }) {
@@ -415,9 +431,14 @@ export function buildActors({
     contactShadowMaterial,
     contactShadowGeometry,
     faceTexture: faceTex,
+    faceTextures: Array.isArray(faceTextures) && faceTextures.length > 0 ? faceTextures : (faceTex ? [faceTex] : []),
     shoeMaterial: new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.62, metalness: 0.05 }),
-    satchelMaterial: new THREE.MeshStandardMaterial({ color: 0x5b3c28, roughness: 0.72, metalness: 0.04 })
+    satchelMaterial: new THREE.MeshStandardMaterial({ color: 0x5b3c28, roughness: 0.72, metalness: 0.04 }),
+    pacerMetalMaterial: new THREE.MeshStandardMaterial({ color: 0xd8b56a, metalness: 0.9, roughness: 0.3 })
   };
+  // Cycled silhouettes guarantee a visibly diverse cast: rich curls, a clean
+  // bald scalp, and several long loose manes among the short cuts.
+  const STATIC_HAIR_STYLES = ["long", "short", "curly", "short", "long", "bald", "short", "long", "short", "long", "curly", "short", "bald", "long", "short", "short"];
   const staticPeople = (data.people || []).filter(p => !p.patrol);
   const staticRigs = [];
   const smokerRigs = [];
@@ -432,6 +453,7 @@ export function buildActors({
     const styled = { ...p };
     if (i === beardIndex) styled.beard = true;
     if (i === dressIndex) styled.dress = true;
+    styled.hairStyle = p.hairStyle || STATIC_HAIR_STYLES[i % STATIC_HAIR_STYLES.length];
     const rig = createPersonMesh(THREE, styled, personShared);
     rig.group.position.set(p.position[0], p.position[1] || streetSurfaceY(p.position[0]), p.position[2]);
     rig.group.rotation.y = p.position[0] < 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -456,9 +478,10 @@ export function buildActors({
     parent.add(seatedReader.group);
   }
 
-  // Modest 1984 family trio strolling calmly on the clear west sidewalk segment.
+  // Modest 1984 family trio strolling calmly on the clear west sidewalk segment
+  // (kept north of the crosswalk so the crossing elder owns that curb).
   const familyTrio = data.id !== "greenpoint-1984"
-    ? createFamilyStrollerTrio(THREE, personShared, { x: -6.02, centerZ: 13.45, groundY: 0.18 })
+    ? createFamilyStrollerTrio(THREE, personShared, { x: -6.02, centerZ: 18.0, groundY: 0.18 })
     : null;
   if (familyTrio) parent.add(familyTrio.group);
 
@@ -482,9 +505,55 @@ export function buildActors({
   const smokeTipScratch = new THREE.Vector3();
 
   const patrolObstacles = buildPatrolObstacles(data);
+
+  // Seated musician against a clear stretch of brick wall. He owns a patrol
+  // obstacle footprint so walkers steer around him instead of clipping through.
+  const beggarSpot = findWallSpot({
+    doorways: patrolObstacles.doorways,
+    props: patrolObstacles.props,
+    street: data.street,
+    movementBounds: data.movementBounds,
+    crosswalkZ: data.street?.crosswalkAt,
+    preferredZ: -31,
+    side: -1
+  });
+  const beggar = createSeatedBeggar(THREE, personShared, {
+    x: beggarSpot.x,
+    z: beggarSpot.z,
+    groundY: streetSurfaceY(beggarSpot.x),
+    rotationY: beggarSpot.side < 0 ? -Math.PI / 2 : Math.PI / 2
+  });
+  parent.add(beggar.group);
+  patrolObstacles.props.push({
+    kind: "beggar",
+    minX: beggarSpot.x - 0.4,
+    maxX: beggarSpot.x + 0.4,
+    minZ: beggarSpot.z - 0.8,
+    maxZ: beggarSpot.z + 0.8
+  });
+
+  // Elderly crosser: waits on the west curb, yields to passing traffic, then
+  // crosses the painted crosswalk with a rhythmically planted cane.
+  const elder = createCrossingElder(THREE, personShared, {
+    crosswalkZ: Number.isFinite(data.street?.crosswalkAt) ? data.street.crosswalkAt : 13,
+    nearX: -6.05,
+    farX: 6.05,
+    groundY: 0.18
+  });
+  parent.add(elder.group);
+
   const patrolPeople = createPatrolStates((data.people || []).filter(p => p.patrol), data);
-  const patrolRigs = patrolPeople.map(p => {
-    const rig = createPersonMesh(THREE, p, personShared);
+  const PATROL_HAIR = ["long", "curly", "short"];
+  const patrolRigs = patrolPeople.map((p, index) => {
+    p.hairStyle = p.pacer ? "short" : PATROL_HAIR[index % PATROL_HAIR.length];
+    // Walkers get their own shoe/satchel materials so the horizon fade never
+    // touches a shared material, and transparent is pre-enabled at build time.
+    const rig = createPersonMesh(THREE, p, {
+      ...personShared,
+      fadeable: p.mode === "horizon",
+      shoeMaterial: undefined,
+      satchelMaterial: undefined
+    });
     rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
     rig.group.rotation.y = (p.yaw ?? 0) + Math.PI;
     parent.add(rig.group);
@@ -552,7 +621,8 @@ export function buildActors({
   return {
     patrolPeople,
     playerAvatar,
-    step({ eyePos, dt, clockHour, simTime, reducedMotion, mode }) {
+    getCrossingGuardPosition: () => elder.getPosition(),
+    step({ eyePos, dt, clockHour, simTime, reducedMotion, mode, ambientTraffic = null }) {
       if (mode !== "exterior") return;
       stepPatrolStates(patrolPeople, patrolObstacles, eyePos, dt, clockHour);
       for (let i = 0; i < patrolPeople.length; i += 1) {
@@ -560,6 +630,7 @@ export function buildActors({
         const rig = patrolRigs[i];
         rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
         rig.group.rotation.y = (p.yaw ?? 0) + Math.PI;
+        rig.setFade?.(p.fade ?? 1);
         const walkAmt = p.resting || p.offDuty || reducedMotion ? 0 : Math.min(1, Math.max(0, p.walkIntensity ?? 1));
         const swing = Math.sin(simTime * 5.4 + i) * 0.34 * walkAmt;
         rig.leftLeg.rotation.x = swing;
@@ -600,8 +671,10 @@ export function buildActors({
           sprite.scale.set(scale, scale, 1);
         }
       }
-      seatedReader?.update(simTime, reducedMotion);
+      seatedReader?.update(simTime, reducedMotion, dt, eyePos);
       familyTrio?.update(simTime, reducedMotion);
+      beggar.update(simTime, reducedMotion);
+      elder.update(dt, simTime, reducedMotion, ambientTraffic);
     },
     updateSmoke(simTime, reducedMotion, mode) {
       const visible = mode === "exterior" && smokePoints.length > 0;
