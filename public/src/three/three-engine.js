@@ -58,6 +58,10 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
   let supported = false;
   let activeAdapter = null;
   let currentDpr = 1;
+  let lastCanvasWidth = 0;
+  let lastCanvasHeight = 0;
+  let resizeObserver = null;
+  let dprQuery = null;
 
   try {
     renderer = new THREE.WebGLRenderer({
@@ -78,10 +82,17 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     supported = false;
   }
 
+  if (supported) {
+    observeCanvasSize();
+    watchDevicePixelRatio();
+  }
+
   function resize() {
     if (!renderer || !supported) return;
     const width = Math.max(1, canvas.clientWidth || shell?.clientWidth || window.innerWidth || 1280);
     const height = Math.max(1, canvas.clientHeight || shell?.clientHeight || window.innerHeight || 720);
+    lastCanvasWidth = width;
+    lastCanvasHeight = height;
     const coarsePointer = Boolean(coarsePointerQuery?.matches);
     currentDpr = computeCappedDpr({
       devicePixelRatio: window.devicePixelRatio || 1,
@@ -91,9 +102,33 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(width, height, false);
     if (activeAdapter?.camera) {
+      // The projection aspect must always match the live CSS box: a stale
+      // aspect is what smears the whole street sideways after any layout or
+      // device-pixel-ratio change. Never hardcode 16/9 here.
       activeAdapter.camera.aspect = width / height;
       activeAdapter.camera.updateProjectionMatrix();
     }
+  }
+
+  // Browser zoom, monitor swaps, and devtools emulation can change DPR without
+  // firing a window resize, so re-arm a resolution media query each time.
+  function watchDevicePixelRatio() {
+    if (typeof window.matchMedia !== "function") return;
+    dprQuery?.removeEventListener?.("change", onDevicePixelRatioChange);
+    dprQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    dprQuery.addEventListener?.("change", onDevicePixelRatioChange);
+  }
+
+  function onDevicePixelRatioChange() {
+    resize();
+    watchDevicePixelRatio();
+  }
+
+  function observeCanvasSize() {
+    if (typeof ResizeObserver !== "function") return;
+    resizeObserver?.disconnect?.();
+    resizeObserver = new ResizeObserver(() => resize());
+    resizeObserver.observe(canvas);
   }
 
   function unloadScene() {
@@ -155,6 +190,15 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
 
   function update(delta, time, controlInput = {}) {
     if (!supported || !renderer || !activeAdapter) return;
+    // ResizeObserver covers normal layout changes, but browser zoom, window
+    // bounds under automation, and DPR emulation can move the CSS box without a
+    // delivered observer callback. One integer compare per frame guarantees the
+    // drawing buffer and projection aspect never stay mismatched (no smear).
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    if (width > 0 && height > 0 && (width !== lastCanvasWidth || height !== lastCanvasHeight)) {
+      resize();
+    }
     activeAdapter.update(delta, time, controlInput);
     renderer.render(activeAdapter.scene, activeAdapter.camera);
   }
@@ -242,6 +286,10 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
   function dispose() {
     coarsePointerQuery?.removeEventListener?.("change", onCoarsePointerChange);
     reducedMotionQuery?.removeEventListener?.("change", onReducedMotionChange);
+    resizeObserver?.disconnect?.();
+    resizeObserver = null;
+    dprQuery?.removeEventListener?.("change", onDevicePixelRatioChange);
+    dprQuery = null;
     unloadScene();
     if (renderer) {
       renderer.dispose();

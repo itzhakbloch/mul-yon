@@ -474,9 +474,18 @@ function stepHorizonWalker(person, obstacles, playerPos, delta, patrolStates) {
   } else {
     // Never U-turn and never back up: hold position while the lateral logic
     // steps around the blocker, then continue in the same direction.
-    person.walkIntensity += (0.15 - person.walkIntensity) * Math.min(1, delta * 10);
+    person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
   }
   person.stuckTimer = immediateClear ? 0 : person.stuckTimer + delta;
+
+  // Last-resort rescue: if a prop cluster seals the lane for several seconds,
+  // recycle invisibly at the far horizon instead of freezing forever.
+  if (person.stuckTimer > 6) {
+    person.currentZ = person.direction >= 0 ? person.horizonMinZ : person.horizonMaxZ;
+    person.stuckTimer = 0;
+    person.fade = 0;
+    return;
+  }
 
   // Recycle only after crossing the far boundary in the travel direction
   // (always fully faded out by then).

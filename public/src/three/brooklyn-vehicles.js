@@ -298,10 +298,67 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   exhaustGeo.rotateX(Math.PI / 2);
   part(exhaustGeo, chromeMat, [0.55, 0.28, 2.12], null, false);
 
-  // Visible cabin furniture through the glass.
+  // Visible cabin furniture through the glass: period bucket seats, head
+  // restraints, a rear bench, parcel shelf, door cards, and a center console.
+  // The cockpit camera sits at (-0.35, 1.22, -0.12), so everything behind and
+  // beside it stays in frame when the driver looks right or over a shoulder.
+  const seatMat = new THREE.MeshStandardMaterial({ color: 0x5a4232, roughness: 0.86 });
+  const seatTrimMat = new THREE.MeshStandardMaterial({ color: 0x3d2c22, roughness: 0.8 });
+  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.92 });
   box(1.3, 0.12, 0.5, interiorMat, [0, 0.95, -0.1], null, false);
   box(0.5, 0.16, 0.5, interiorMat, [0.35, 0.86, 0.15], null, false);
   box(0.5, 0.16, 0.5, interiorMat, [-0.35, 0.86, 0.15], null, false);
+
+  // Everything below is cockpit-only: in the exterior view the real roofline
+  // stays intact (no headrests poking through the roof).
+  const cockpitFurniture = new THREE.Group();
+  cockpitFurniture.name = "hero-cockpit-furniture";
+  cockpitFurniture.visible = false;
+  group.add(cockpitFurniture);
+  const cabinBox = (...args) => {
+    const mesh = box(...args);
+    cockpitFurniture.add(mesh);
+    return mesh;
+  };
+
+  // Driver + passenger backrests with head restraints. The passenger seat sits
+  // ahead of the camera so it reads as a seat (not a wall) when looking right;
+  // the driver's backrest is far enough behind to never swallow the view.
+  for (const sx of [-1, 1]) {
+    const seatZ = sx < 0 ? 0.48 : 0.06;
+    const back = cabinBox(0.44, 0.42, 0.12, seatMat, [sx * 0.35, 0.96, seatZ], [-0.12, 0, 0], false);
+    back.name = sx < 0 ? "hero-seat-driver-back" : "hero-seat-passenger-back";
+    const restraint = cabinBox(0.26, 0.13, 0.1, seatMat, [sx * 0.35, 1.16, seatZ + 0.06], null, false);
+    restraint.name = sx < 0 ? "hero-headrest-driver" : "hero-headrest-passenger";
+    cabinBox(0.02, 0.02, 0.02, chromeMat, [sx * 0.35, 1.08, seatZ + 0.06], null, false);
+    // Cushions sit low so the street stays visible over the cabin.
+    cabinBox(0.46, 0.1, 0.44, seatMat, [sx * 0.35, 0.72, seatZ - 0.24], null, false);
+  }
+  // Rear bench + head restraints + parcel shelf.
+  const rearBench = cabinBox(1.34, 0.13, 0.42, seatMat, [0, 0.72, 1.06], null, false);
+  rearBench.name = "hero-seat-rear-bench";
+  cabinBox(1.34, 0.3, 0.12, seatMat, [0, 0.84, 1.24], [-0.1, 0, 0], false);
+  for (const sx of [-0.44, 0, 0.44]) {
+    const rearRestraint = cabinBox(0.24, 0.12, 0.1, seatMat, [sx, 1.02, 1.29], null, false);
+    rearRestraint.name = "hero-headrest-rear";
+  }
+  const parcelShelf = cabinBox(1.5, 0.04, 0.3, shelfMat, [0, 0.9, 1.58], null, false);
+  parcelShelf.name = "hero-parcel-shelf";
+  // Dashboard and center console keep the driver inside a cabin, not on a hood.
+  const dashboard = cabinBox(1.58, 0.16, 0.3, interiorMat, [0, 0.86, -0.62], null, false);
+  dashboard.name = "hero-dashboard";
+  cabinBox(1.46, 0.035, 0.22, seatTrimMat, [0, 0.95, -0.58], null, false);
+  cabinBox(0.4, 0.13, 0.07, seatTrimMat, [-0.35, 0.98, -0.68], null, false);
+  for (const gx of [-0.45, -0.25]) {
+    const gauge = cabinBox(0.09, 0.09, 0.02, darkMat, [gx, 0.99, -0.72], null, false);
+    gauge.name = "hero-gauge";
+  }
+  cabinBox(0.22, 0.18, 0.5, seatTrimMat, [0, 0.68, 0.28], null, false);
+  cabinBox(0.1, 0.04, 0.14, chromeMat, [0, 0.79, 0.42], null, false);
+  for (const sx of [-1, 1]) {
+    cabinBox(0.03, 0.28, 1.3, seatTrimMat, [sx * 0.9, 0.76, 0.55], null, false);
+    cabinBox(0.04, 0.05, 0.24, chromeMat, [sx * 0.88, 0.86, 0.2], null, false);
+  }
 
   const wheels = [];
   const wheelGeos = createSharedWheelGeometries(THREE, 0.32, 0.22);
@@ -329,6 +386,7 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
     for (const mesh of cockpitHiddenMeshes) {
       mesh.visible = !inFirstPerson;
     }
+    cockpitFurniture.visible = inFirstPerson;
     if (inFirstPerson) {
       paneGlassMat.color.setHex(0x88b4c8);
       paneGlassMat.opacity = 0.16;
@@ -359,6 +417,7 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
     group,
     wheels,
     steeringWheel,
+    cockpitFurniture,
     glassCore,
     paneGlassMat,
     setCockpitView,
@@ -394,6 +453,7 @@ export function buildVehicles({
   }
 
   const lensMaterials = [];
+  const parkedLensMaterials = [];
   let instancedPropCount = 0;
 
   if (parkedCars.length > 0) {
@@ -401,9 +461,11 @@ export function buildVehicles({
     const pGlassMat = new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.25, roughness: 0.14, envMapIntensity: 0.9 });
     const pChromeMat = new THREE.MeshStandardMaterial({ color: 0xb9bec2, metalness: 0.88, roughness: 0.24, envMapIntensity: 1.0 });
     const pTireMat = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94, metalness: 0 });
-    const pHeadMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.1, roughness: 0.2 });
-    const pTailMat = new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.12, roughness: 0.24 });
-    lensMaterials.push(pHeadMat, pTailMat);
+    const pHeadMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.03, roughness: 0.2 });
+    const pTailMat = new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.04, roughness: 0.24 });
+    // Parked cars keep dim glass lenses: only moving traffic and the hero car
+    // light up at night.
+    parkedLensMaterials.push(pHeadMat, pTailMat);
 
     const bodies = [], glassBands = [], roofs = [], bumpersF = [], bumpersR = [];
     const wheels = [], hubs = [], heads = [], tails = [], mirrors = [], shadows = [];
@@ -482,9 +544,14 @@ export function buildVehicles({
     heroRig,
     instancedPropCount,
     ambientState,
+    parkedLensMaterials,
+    ambientLensMaterials: lensMaterials,
     updateAmbient,
     setAtmosphere(atmo) {
+      // Moving ambient traffic: lenses ON at night.
       for (const mat of lensMaterials) mat.emissiveIntensity = 0.08 + atmo.nightAmount * 1.1;
+      // Parked cars: dim glass only, never a glow beam.
+      for (const mat of parkedLensMaterials) mat.emissiveIntensity = 0.02 + atmo.nightAmount * 0.04;
       if (!heroRig) return;
       heroRig.headMat.emissiveIntensity = 0.16 + atmo.nightAmount * 1.35;
       heroRig.tailMat.emissiveIntensity = 0.2 + atmo.nightAmount * 1.05;

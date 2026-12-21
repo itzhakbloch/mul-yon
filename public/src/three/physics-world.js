@@ -12,7 +12,9 @@ import { AVENUE_DRIVE_HALF, AVENUE_WALK_HALF, createAvenuePathSpec, evaluateAven
 import {
   PARALLEL_ALLEY,
   PARALLEL_STREET_OFFSET_X,
+  REAR_CONNECTOR,
   isInParallelAlley,
+  isInRearConnector,
   isStreetToStreetBrooklynPortal
 } from "./brooklyn-parallel-block.js";
 import {
@@ -414,8 +416,22 @@ export function createBrooklynPhysicsWorld({
       { minX: bounds.minX - t, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: bounds.minZ }
     ];
     if (openEastAlley) {
-      walls.push({ minX: bounds.maxX, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: PARALLEL_ALLEY.minZ });
-      walls.push({ minX: bounds.maxX, maxX: bounds.maxX + t, minZ: PARALLEL_ALLEY.maxZ, maxZ: bounds.maxZ + t });
+      // Two real openings on the east wall: the mid-block alley and the wide
+      // rear connector street behind the end buildings.
+      const gaps = [
+        [PARALLEL_ALLEY.minZ, PARALLEL_ALLEY.maxZ],
+        [REAR_CONNECTOR.centerZ - REAR_CONNECTOR.halfWidthZ, REAR_CONNECTOR.centerZ + REAR_CONNECTOR.halfWidthZ]
+      ].sort((a, b) => a[0] - b[0]);
+      let cursor = bounds.minZ - t;
+      for (const [gapMin, gapMax] of gaps) {
+        if (gapMin > cursor) {
+          walls.push({ minX: bounds.maxX, maxX: bounds.maxX + t, minZ: cursor, maxZ: gapMin });
+        }
+        cursor = Math.max(cursor, gapMax);
+      }
+      if (cursor < bounds.maxZ + t) {
+        walls.push({ minX: bounds.maxX, maxX: bounds.maxX + t, minZ: cursor, maxZ: bounds.maxZ + t });
+      }
     } else {
       walls.push({ minX: bounds.maxX, maxX: bounds.maxX + t, minZ: bounds.minZ - t, maxZ: bounds.maxZ + t });
     }
@@ -496,6 +512,10 @@ export function createBrooklynPhysicsWorld({
         return true;
       }
     }
+    // Rear cross street bridges the gap between both parallel avenues.
+    if (hasSibling && isInRearConnector(x, z, radius)) {
+      return true;
+    }
     if (resolvedPathSpec && z > activeBounds.maxZ - 0.5) {
       // Short straight apron connecting maxZ (e.g. 26) to the curve startZ (27.5).
       const halfW = isCar ? (resolvedPathSpec.driveHalfWidth || AVENUE_DRIVE_HALF) : (resolvedPathSpec.walkHalfWidth || AVENUE_WALK_HALF);
@@ -508,6 +528,7 @@ export function createBrooklynPhysicsWorld({
 
   function resolveSurfaceY(x, z) {
     if (mode !== "exterior") return 0;
+    if (hasSibling && isInRearConnector(x, z, 0)) return REAR_CONNECTOR.surfaceY;
     if (hasSibling) {
       if (isInParallelAlley(x, z, 0)) return 0.18;
       if (x >= parallelOffsetX * 0.5 && siblingData?.street) {

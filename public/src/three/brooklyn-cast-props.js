@@ -10,7 +10,53 @@ import { addHairStyle, addSoftNose, createHandGeometry, createPersonHeadMaterial
 
 export const READER_PAGE_TURN_CYCLE = 6.0;
 export const READER_GREETING_RADIUS = 3.8;
+export const READER_WAVE_SECONDS = 3.0;
+export const READER_WAVE_COOLDOWN_SECONDS = 2.0;
 const PAGE_TURN_DURATION = 0.9;
+
+/**
+ * Reader greeting state machine. A wave lasts exactly READER_WAVE_SECONDS,
+ * then the arm lowers and the newspaper resumes. He only re-arms after the
+ * player has left the greeting radius, so he never spasmodically re-waves.
+ */
+export function createReaderWaveState() {
+  return { phase: "reading", timer: 0, waveAmount: 0, armed: true };
+}
+
+export function stepReaderWaveState(state, near, reducedMotion, dt) {
+  const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0.016;
+  if (reducedMotion) {
+    state.phase = "reading";
+    state.timer = 0;
+    state.armed = true;
+    state.waveAmount = near ? 1 : 0;
+    return state;
+  }
+  if (!near) state.armed = true;
+  if (state.phase === "reading") {
+    if (near && state.armed) {
+      state.phase = "waving";
+      state.timer = READER_WAVE_SECONDS;
+      state.armed = false;
+    }
+  } else if (state.phase === "waving") {
+    state.timer = Math.max(0, state.timer - delta);
+    if (state.timer === 0) {
+      state.phase = "cooldown";
+      state.timer = READER_WAVE_COOLDOWN_SECONDS;
+    }
+  } else if (state.phase === "cooldown") {
+    state.timer = Math.max(0, state.timer - delta);
+    // A full cooldown plus a distance gate: lingering nearby never re-triggers.
+    if (state.timer === 0 && !near) state.phase = "reading";
+  }
+  const target = state.phase === "waving" ? 1 : 0;
+  const rate = target > state.waveAmount ? 6.5 : 3.4;
+  state.waveAmount += (target - state.waveAmount) * Math.min(1, delta * rate);
+  if (state.phase === "waving" && state.waveAmount > 0.995) state.waveAmount = 1;
+  if (state.phase !== "waving" && state.waveAmount < 0.005) state.waveAmount = 0;
+  return state;
+}
 
 /**
  * Smooth hinged page-turn angle in radians [0 .. PI] over a ~6s cycle.
@@ -185,6 +231,9 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
   const rightArmRig = buildReaderArm(1);
   const leftArm = leftArmRig.group;
   const rightArm = rightArmRig.group;
+  // Left hand rests on the outer lower edge of the broadsheet, never inside it.
+  leftArm.rotation.set(0.6, 0.12, -0.07);
+  leftArmRig.elbow.rotation.set(0.78, -0.22, 0);
   torsoPivot.add(torso, collar, neck, head, leftArm, rightArm);
   group.add(pelvis, torsoPivot);
 
@@ -267,13 +316,14 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
     group.add(shadow);
   }
 
-  let waveAmount = 0;
+  const waveState = createReaderWaveState();
   return {
     group,
     torso: torsoPivot,
     turnLeaf: turnPivot,
     rightArm: rightArmRig,
-    getWaveAmount: () => waveAmount,
+    getWaveAmount: () => waveState.waveAmount,
+    getWavePhase: () => waveState.phase,
     update(simTime, reducedMotion, dt = 0.016, playerPosition = null) {
       const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0.016;
       let dx = 0;
@@ -284,14 +334,11 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
         dz = playerPosition[2] - group.position.z;
         near = dx * dx + dz * dz <= READER_GREETING_RADIUS * READER_GREETING_RADIUS;
       }
-      const target = near ? 1 : 0;
-      waveAmount = reducedMotion
-        ? target
-        : waveAmount + (target - waveAmount) * Math.min(1, delta * 3.4);
-      const look = waveAmount;
+      stepReaderWaveState(waveState, near, reducedMotion, delta);
+      const look = waveState.waveAmount;
 
-      // Lift the gaze from the broadsheet toward the approaching player.
-      head.rotation.x = -0.2 - look * 0.5 + (reducedMotion ? 0 : Math.sin(simTime * 1.4) * 0.01 * (1 - look));
+      // Lift the gaze from the broadsheet up toward the approaching player.
+      head.rotation.x = -0.2 + look * 0.5 + (reducedMotion ? 0 : Math.sin(simTime * 1.4) * 0.01 * (1 - look));
       const cos = Math.cos(group.rotation.y);
       const sin = Math.sin(group.rotation.y);
       const localX = dx * cos - dz * sin;
@@ -300,13 +347,16 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
       const idleYaw = reducedMotion ? 0 : Math.sin(simTime * 0.42) * 0.06;
       head.rotation.y = (1 - look) * idleYaw + look * Math.max(-0.7, Math.min(0.7, faceYaw));
 
-      // Free hand rises into a gentle wave; the newspaper settles toward the lap.
-      rightArmRig.group.rotation.x = 0.72 + look * 1.45;
-      rightArmRig.group.rotation.z = -0.18 - look * 0.5;
-      rightArmRig.elbow.rotation.x = 0.78 + look * 0.35;
-      rightArmRig.elbow.rotation.z = look * (reducedMotion ? 0 : Math.sin(simTime * 7.2) * 0.4);
-      paperGroup.position.y = 0.29 - look * 0.07;
-      paperGroup.rotation.x = -0.36 + look * 0.22;
+      // The right arm raises OUT to the side (never across the face): the
+      // shoulder swings up and outward while the forearm oscillates at
+      // shoulder/ear height.
+      rightArmRig.group.rotation.x = 0.72 * (1 - look) + 0.16 * look;
+      rightArmRig.group.rotation.z = -0.18 * (1 - look) + 1.95 * look;
+      rightArmRig.elbow.rotation.x = 0.78 * (1 - look) + 0.05 * look;
+      rightArmRig.elbow.rotation.z = look * (0.35 + (reducedMotion ? 0 : Math.sin(simTime * 7.2) * 0.25));
+      // The broadsheet stays anchored to the left hand: only a whisper of tilt.
+      paperGroup.position.y = 0.29 - look * 0.015;
+      paperGroup.rotation.x = -0.36 + look * 0.03;
       turnPivot.rotation.y = reducedMotion ? 0 : getReaderPageTurnAngle(simTime, false) * (1 - look);
 
       torsoPivot.rotation.x = reducedMotion ? 0 : Math.sin(simTime * 1.4) * 0.012 * (1 - look);
@@ -321,13 +371,16 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
  * - Baby peeking under a cozy blanket wearing a soft knit cap
  * - Little girl beside the stroller holding the side rail with one hand
  */
-export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, centerZ = 13.45, groundY = 0.18 } = {}) {
+export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, centerZ = 13.45, groundY = 0.18, facingStreet = 1, heading = 0 } = {}) {
   const root = new THREE.Group();
   root.name = "family-stroller-trio";
   root.position.set(x, groundY, centerZ);
-  // Facing +Z (0 -> wait, local forward is -Z so rotation.y = Math.PI faces +Z;
-  // facing -Z down Atlantic Ave keeps them oriented straight along the sidewalk).
-  root.rotation.y = 0;
+  // +1 when the street is on the trio's +X side (west sidewalk), -1 on the east
+  // sidewalk. Baby, girl, and side rail all stay on the street-facing side.
+  const streetSide = facingStreet < 0 ? -1 : 1;
+  const streetLocalX = streetSide * Math.cos(heading);
+  const girlSide = streetLocalX < 0 ? -1 : 1;
+  root.rotation.y = heading;
 
   const geometry = (key, factory) => sharedGeometry(shared, key, factory);
   const womanSkinColor = 0xd6a584;
@@ -391,10 +444,10 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   handleBar.position.set(0, 0.86, 0.56);
   stroller.add(handleBar);
 
-  // Side rail grip for the little girl on the +X (street-facing) side.
+  // Side rail grip for the little girl on the street-facing side.
   const sideRail = new THREE.Mesh(geometry("pram-side-rail", () => new THREE.CylinderGeometry(0.014, 0.014, 0.58, 8)), chromeMat);
   sideRail.rotation.x = Math.PI / 2;
-  sideRail.position.set(0.255, 0.52, 0.02);
+  sideRail.position.set(streetLocalX * 0.255, 0.52, 0.02);
   sideRail.name = "stroller-side-rail";
   stroller.add(sideRail);
 
@@ -425,7 +478,8 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   baby.name = "family-baby";
   baby.position.set(0, 0.6, -0.02);
   baby.rotation.order = "YXZ";
-  baby.rotation.set(0.4, -Math.PI / 2, 0);
+  // Face the street in world space, whatever direction the trio is heading.
+  baby.rotation.set(0.4, -Math.PI / 2 * streetSide - heading, 0);
 
   const blanket = new THREE.Mesh(geometry("baby-blanket", () => new THREE.BoxGeometry(0.36, 0.1, 0.4)), blanketMat);
   blanket.position.set(0, 0.52, -0.2);
@@ -509,7 +563,7 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   // ---- Little girl beside stroller holding its side rail ----
   const girl = new THREE.Group();
   girl.name = "family-little-girl";
-  girl.position.set(0.49, 0, -0.46);
+  girl.position.set(girlSide * 0.49, 0, -0.46);
 
   const gLegs = [];
   for (const side of [-1, 1]) {
@@ -537,24 +591,24 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   gHair.rotation.x = 0.18;
   gHead.add(gHair);
 
-  // Inner (-X) arm reaches directly over to grip stroller-side-rail at local x = -0.235, y = 0.52.
+  // Street-side arm reaches over to grip the stroller side rail.
   const gripArm = new THREE.Group();
   gripArm.name = "girl-grip-arm";
-  gripArm.position.set(-0.12, 0.66, 0);
+  gripArm.position.set(-girlSide * 0.12, 0.66, 0);
   const gripSleeve = new THREE.Mesh(geometry("girl-arm", () => new THREE.CylinderGeometry(0.033, 0.028, 0.24, 8)), girlDressMat);
   gripSleeve.position.y = -0.12;
-  const gripHand = addFingeredHand(THREE, geometry, -1, girlSkin, -0.24);
+  const gripHand = addFingeredHand(THREE, geometry, -girlSide, girlSkin, -0.24);
   gripArm.add(gripSleeve, gripHand);
-  gripArm.rotation.z = -0.82;
+  gripArm.rotation.z = -girlSide * 0.82;
   gripArm.rotation.x = 0.25;
 
   const outerArm = new THREE.Group();
-  outerArm.position.set(0.12, 0.66, 0);
+  outerArm.position.set(girlSide * 0.12, 0.66, 0);
   const outerSleeve = new THREE.Mesh(geometry("girl-arm", () => new THREE.CylinderGeometry(0.033, 0.028, 0.24, 8)), girlDressMat);
   outerSleeve.position.y = -0.12;
-  const outerHand = addFingeredHand(THREE, geometry, 1, girlSkin, -0.24);
+  const outerHand = addFingeredHand(THREE, geometry, girlSide, girlSkin, -0.24);
   outerArm.add(outerSleeve, outerHand);
-  outerArm.rotation.z = 0.12;
+  outerArm.rotation.z = girlSide * 0.12;
 
   girl.add(gDress, gHead, gripArm, outerArm);
 
@@ -566,7 +620,7 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
     update(simTime, reducedMotion) {
       if (reducedMotion) {
         root.position.z = centerZ;
-        root.rotation.y = 0;
+        root.rotation.y = heading;
         for (const leg of wLegs) leg.rotation.x = 0;
         for (const leg of gLegs) leg.rotation.x = 0;
         outerArm.rotation.x = 0;
