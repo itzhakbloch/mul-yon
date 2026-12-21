@@ -18,7 +18,7 @@ Mul-Yon (Multi-Universe) aims to be a fun, free-to-explore 3D multiverse rich wi
 
 ## Visual Direction & Local Asset Pipeline
 
-Brooklyn is transitioning from its frozen procedural prototype to local PBR textures, HDRI lighting, and `.glb` assets for a warm, realistic 1980s atmosphere. Other modules may remain cute or stylized. Runtime uses no external URLs or CDNs. The intended runtime layout is under `public/assets/`; raw downloads and working files, including 2K sources, stay outside Git in `E:\mul-yon-project\asset-sources\`. The Brooklyn asset folders are a planned structure; the `.glb` and HDRI assets are not yet committed or integrated. See [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) for attribution and license requirements.
+Brooklyn is transitioning from its frozen procedural prototype to local PBR textures, HDRI lighting, and `.glb` assets for a warm, realistic 1980s atmosphere. Other modules may remain cute or stylized. Runtime uses no external URLs or CDNs. The intended runtime layout is `public/assets/{textures,hdri,models}/<module>/`; raw downloads and working files, including 2K sources, stay outside Git in `E:\mul-yon-project\asset-sources\`. The Brooklyn asset folders are a planned structure; the `.glb` and HDRI assets are not yet committed or integrated. See [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) for attribution and license requirements.
 
 ## For Builders & Creators
 

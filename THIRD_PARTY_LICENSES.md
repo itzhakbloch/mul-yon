@@ -4,13 +4,13 @@ This file tracks all third-party code, libraries, engines, fonts, textures, 3D m
 
 ## Current Status
 
-**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). All remaining runtime code is first-party; there are still no CDN imports, no `package.json`, and no `node_modules/`. No external third-party visual, audio, or font assets are committed yet.**
+**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Six Poly Haven CC0-1.0 Brooklyn PBR/HDRI assets are bundled under `public/assets/`; there are still no CDN imports, no `package.json`, and no `node_modules/`.**
 
 Verified on disk:
 - `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
 - `public/vendor/cannon-es/` — `cannon-es` **`0.20.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/cannon-es/VERSION_META.json`.
-- No third-party fonts, image textures, 3D models, or audio assets are bundled yet. The vendored Three.js tree includes selected official addons; these are listed in the vendored file inventory below.
-- `public/assets/PROVENANCE.json` is the machine-checked ledger for future `CC0-1.0` glTF 2.0 / PBR assets; it currently ships with an empty `assets` array and tracked `models/`, `textures/`, and `hdri/` placeholder directories.
+- No third-party fonts, 3D models, or audio assets are bundled yet. The vendored Three.js tree includes selected official addons; these are listed in the vendored file inventory below.
+- `public/assets/PROVENANCE.json` is the machine-checked ledger for `CC0-1.0` assets; it records every bundled map and environment file along with its path and SHA-256.
 - *(CI tooling note only: `.github/workflows/main.yml` invokes standard GitHub-maintained deployment actions `actions/checkout@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` during GitHub Pages builds; none are bundled into runtime application code.)*
 
 ## License and Attribution Policy
@@ -39,11 +39,24 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 - New code **must** import `HDRLoader.js` from `public/vendor/three/examples/jsm/loaders/HDRLoader.js`.
 - `RGBELoader.js` may be deleted as soon as no call site imports it; until then it stays in the inventory above so the bundled file count matches disk.
 
+## Bundled Poly Haven CC0-1.0 Assets
+
+| Asset set | Files | Creator(s) | License | Source page |
+| --- | --- | --- | --- | --- |
+| `red_brick` | `public/assets/textures/brooklyn/red_brick_*_1k.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/red_brick |
+| `asphalt_02` | `public/assets/textures/brooklyn/asphalt_02_*_1k.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/asphalt_02 |
+| `concrete_layers` | `public/assets/textures/brooklyn/concrete_layers_*_1k.jpg` | Amal Kumar | CC0-1.0 | https://polyhaven.com/a/concrete_layers |
+| `coated_pine` | `public/assets/textures/brooklyn/coated_pine_*_1k.jpg` | Charlotte Baglioni, Rico Cilliers | CC0-1.0 | https://polyhaven.com/a/coated_pine |
+| `plastered_stone_wall` | `public/assets/textures/brooklyn/plastered_stone_wall_*_1k.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/plastered_stone_wall |
+| `qwantani_dusk_2_puresky` | `public/assets/hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr` | Greg Zaal, Jarod Guest | CC0-1.0 | https://polyhaven.com/a/qwantani_dusk_2_puresky |
+
+These CC0 assets do not require attribution; creator and source details are retained here and in the machine-checked provenance ledger.
+
 ## Planned Third-Party Assets (Not Yet Bundled)
 
 | Name | Type (`code`/`engine`/`font`/`texture`/`model`/`audio`) | Target Path | Version / License Status | Notice / Attribution Requirement | Commercial-Use Safe? |
 | --- | --- | --- | --- | --- | --- |
-| `CC0 glTF 2.0 & PBR Assets` | `model` / `texture` / `hdri` | `public/assets/` | **PLANNED** — tracked in `public/assets/PROVENANCE.json` (`CC0-1.0`) | Record `id`, `kind`, `path`, `source`, `author`, `license`, `url`, `verifiedDate`, `sha256` for every asset in `public/assets/PROVENANCE.json`; paths stay relative to `public/assets/` and each `kind` (`model`, `texture`, `hdri`) must match its directory | Pending Stage 2 asset verification |
+| `CC0 glTF 2.0 models` | `model` | `public/assets/models/<module>/` | **PLANNED** — tracked in `public/assets/PROVENANCE.json` (`CC0-1.0`) | Record `id`, `kind`, `path`, `source`, `author`, `license`, `url`, `verifiedDate`, `sha256` for every asset in `public/assets/PROVENANCE.json`; paths stay relative to `public/assets/` and each `kind` (`model`, `texture`, `hdri`) must match its directory | Pending Stage 2 asset verification |
 
 ### Asset Record Templates
 
