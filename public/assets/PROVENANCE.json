@@ -233,6 +233,15 @@
       "url": "https://polyhaven.com/a/exterior_aircon_unit",
       "verifiedDate": "2026-12-21",
       "sha256": "53dad9fa8cfd6addb6ec858bcf4731e42b8816eea6f97c036f4bb36909544e6a"
+    },
+    {
+      "id": "brooklyn-renault-5",
+      "kind": "model",
+      "path": "models/brooklyn/renault-5.glb",
+      "source": "Sketchfab",
+      "license": "CC0-1.0",
+      "verifiedDate": "2026-12-21",
+      "sha256": "c06bd89d3fdb291f756455ac5f8d26afe70f8c4a1e6dda856d7b4b6b719eb08c"
     }
   ]
 }

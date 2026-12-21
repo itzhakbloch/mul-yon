@@ -4,7 +4,7 @@ This file tracks all third-party code, libraries, engines, fonts, textures, 3D m
 
 ## Current Status
 
-**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Eleven Poly Haven CC0-1.0 Brooklyn PBR/HDRI/model assets are bundled under `public/assets/`; there are still no CDN imports, no `package.json`, and no `node_modules/`.**
+**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Eleven Poly Haven and one Sketchfab CC0-1.0 Brooklyn asset sets are bundled under `public/assets/`; there are still no CDN imports, no `package.json`, and no `node_modules/`.**
 
 Verified on disk:
 - `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
@@ -56,6 +56,10 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 | `exterior_aircon_unit` | `public/assets/models/brooklyn/exterior_aircon_unit.glb` | Monsta3D | CC0-1.0 | https://polyhaven.com/a/exterior_aircon_unit |
 
 These CC0 assets do not require attribution; creator and source details are retained here and in the machine-checked provenance ledger.
+
+### Other Bundled CC0-1.0 Assets
+
+- `renault-5.glb` — `public/assets/models/brooklyn/renault-5.glb`, source recorded as Sketchfab, license `CC0-1.0`; attribution is not required.
 
 ## Planned Third-Party Assets (Not Yet Bundled)
 

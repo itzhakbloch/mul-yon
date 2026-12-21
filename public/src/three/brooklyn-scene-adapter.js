@@ -65,6 +65,8 @@ import {
 
 export { BROOKLYN_FACADE_OFFSETS };
 
+const BROOKLYN_RENAULT5_PARKED_CAR_SLOTS = Object.freeze([0, 2]);
+
 function resolveBrooklynLocalPbrRepeats(data, siblingData) {
   const buildings = [...(data.buildings || []), ...(siblingData?.buildings || [])];
   const dimensions = buildings.filter(building => Array.isArray(building.size) && building.size.length >= 3);
@@ -295,7 +297,8 @@ export function createBrooklynSceneAdapter({
     parent: exteriorGroup,
     data,
     contactShadowMaterial,
-    contactShadowGeometry
+    contactShadowGeometry,
+    localParkedCarSlots: proceduralRenderer ? [] : BROOKLYN_RENAULT5_PARKED_CAR_SLOTS
   });
   const actors = buildActors({
     THREE,
@@ -352,6 +355,12 @@ export function createBrooklynSceneAdapter({
     { x: 9.4, y: 2.35, wallZ: PARALLEL_ALLEY.wallZSouth, facing: -1 }
   ];
   localModels.place({ parent: exteriorGroup, streetProps, airconMounts: alleyAirconMounts }).catch(() => {});
+  localModels.placeRenault5({
+    parent: exteriorGroup,
+    slots: vehicles.parkedCarSlots,
+    roadSurfaceY: streetScene.streetSurfaceY,
+    hideProceduralSlot: vehicles.hideParkedCarSlot
+  }).catch(() => {});
   if (parallelBlock?.streetProps) {
     localModels.place({ parent: parallelBlock.siblingGroup, streetProps: parallelBlock.streetProps }).catch(() => {});
   }
