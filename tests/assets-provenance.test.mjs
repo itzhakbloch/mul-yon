@@ -17,7 +17,8 @@ const MANIFEST_PATH = path.join(ASSETS_DIR, "PROVENANCE.json");
 const SCHEMA_VERSION = 1;
 const REQUIRED_ALLOWED_LICENSES = ["CC0-1.0", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"];
 const REQUIRED_FORBIDDEN_LICENSES = ["GPL", "AGPL", "LGPL", "CC-BY-NC", "editorial-only", "unlicensed"];
-const REQUIRED_ASSET_FIELDS = ["id", "kind", "path", "source", "author", "license", "url", "verifiedDate", "sha256"];
+const REQUIRED_ASSET_FIELDS = ["id", "kind", "path", "source", "license", "verifiedDate", "sha256"];
+const ASSET_FIELDS = [...REQUIRED_ASSET_FIELDS, "author", "url"];
 
 // Every approved asset kind owns one directory and a small extension allowlist.
 // Brooklyn props are glTF 2.0 models plus PBR texture sets and HDRI environments.
@@ -183,11 +184,17 @@ function validateProvenance(manifest) {
       errors.push(`${label}: expected a plain object`);
       return;
     }
+    const isCc0 = asset.license === "CC0-1.0";
     for (const key of Object.keys(asset)) {
-      if (!REQUIRED_ASSET_FIELDS.includes(key)) errors.push(`${label}.${key}: unknown field`);
+      if (!ASSET_FIELDS.includes(key)) errors.push(`${label}.${key}: unknown field`);
     }
     for (const field of REQUIRED_ASSET_FIELDS) {
       if (!(field in asset)) errors.push(`${label}.${field}: missing field`);
+    }
+    if (!isCc0) {
+      for (const field of ["author", "url"]) {
+        if (!(field in asset)) errors.push(`${label}.${field}: missing field`);
+      }
     }
 
     if (typeof asset.id !== "string" || asset.id.length > 64 || !ID_PATTERN.test(asset.id)) {
@@ -208,7 +215,6 @@ function validateProvenance(manifest) {
     }
 
     if (!isPrintableText(asset.source, 2, 200)) errors.push(`${label}.source: expected 2-200 printable characters`);
-    if (!isPrintableText(asset.author, 2, 120)) errors.push(`${label}.author: expected 2-120 printable characters`);
 
     if (typeof asset.license !== "string" || !LICENSE_TOKEN.test(asset.license)) {
       errors.push(`${label}.license: expected a license identifier`);
@@ -218,7 +224,12 @@ function validateProvenance(manifest) {
       errors.push(`${label}.license: unknown license "${asset.license}"`);
     }
 
-    validateAssetUrl(asset.url, `${label}.url`, errors);
+    if (!(isCc0 && (asset.url === undefined || (typeof asset.url === "string" && asset.url.trim() === "")))) {
+      validateAssetUrl(asset.url, `${label}.url`, errors);
+    }
+    if (!(isCc0 && (asset.author === undefined || (typeof asset.author === "string" && asset.author.trim() === "")))) {
+      if (!isPrintableText(asset.author, 2, 120)) errors.push(`${label}.author: expected 2-120 printable characters`);
+    }
     validateVerifiedDate(asset.verifiedDate, `${label}.verifiedDate`, errors);
     validateSha256(asset.sha256, `${label}.sha256`, errors);
   });
@@ -348,7 +359,7 @@ test("manifest schema rejects wrong version, unknown fields, and overlapping lic
   assert.ok(validateProvenance(missingAssets).some((error) => /manifest.assets/.test(error)));
 });
 
-test("asset entries require every documented field", () => {
+test("asset entries require every core field", () => {
   for (const field of REQUIRED_ASSET_FIELDS) {
     const manifest = validManifest();
     delete manifest.assets[0][field];
@@ -361,6 +372,31 @@ test("asset entries require every documented field", () => {
   const unknownAssetField = validManifest();
   unknownAssetField.assets[0].credits = "extra";
   assert.ok(validateProvenance(unknownAssetField).some((error) => /credits: unknown field/.test(error)));
+});
+
+test("CC0 entries may omit author and url while other licenses require both", () => {
+  const cc0WithoutAttribution = validManifest();
+  delete cc0WithoutAttribution.assets[0].author;
+  delete cc0WithoutAttribution.assets[0].url;
+  assert.deepEqual(validateProvenance(cc0WithoutAttribution), []);
+
+  const cc0WithEmptyAttribution = validManifest();
+  cc0WithEmptyAttribution.assets[0].author = "";
+  cc0WithEmptyAttribution.assets[0].url = "";
+  assert.deepEqual(validateProvenance(cc0WithEmptyAttribution), []);
+
+  const nonCc0WithoutAttribution = validManifest();
+  nonCc0WithoutAttribution.assets[0].license = "MIT";
+  delete nonCc0WithoutAttribution.assets[0].author;
+  delete nonCc0WithoutAttribution.assets[0].url;
+  const errors = validateProvenance(nonCc0WithoutAttribution);
+  assert.ok(errors.some((error) => /author: missing field/.test(error)));
+  assert.ok(errors.some((error) => /url: missing field/.test(error)));
+  assert.ok(errors.some((error) => /url: expected an https URL/.test(error)));
+
+  const cc0WithInvalidUrl = validManifest();
+  cc0WithInvalidUrl.assets[0].url = "http://example.com/asset";
+  assert.ok(validateProvenance(cc0WithInvalidUrl).some((error) => /url:/.test(error)));
 });
 
 test("glTF 2.0 models, PBR textures, and HDRI environments validate per kind", () => {
@@ -492,6 +528,7 @@ test("asset urls must be credential-free https and dates must be real and not in
   }
 
   const missingAuthor = validManifest();
+  missingAuthor.assets[0].license = "MIT";
   missingAuthor.assets[0].author = "   ";
   assert.ok(validateProvenance(missingAuthor).some((error) => /author:/.test(error)));
 });

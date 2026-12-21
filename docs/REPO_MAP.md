@@ -543,7 +543,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/arcade-rally.test.mjs` (272 lines)
 - `tests/arcade-session.test.mjs` (301 lines)
 - `tests/arcade-snake.test.mjs` (313 lines)
-- `tests/assets-provenance.test.mjs` (499 lines)
+- `tests/assets-provenance.test.mjs` (536 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)
 - `tests/brooklyn-brick-shimmer.test.mjs` (97 lines)
 - `tests/brooklyn-camera-logo.test.mjs` (123 lines)
