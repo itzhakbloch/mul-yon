@@ -2,5 +2,182 @@
   "schemaVersion": 1,
   "allowedLicenses": ["CC0-1.0", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"],
   "forbiddenLicenses": ["GPL", "AGPL", "LGPL", "CC-BY-NC", "editorial-only", "unlicensed"],
-  "assets": []
+  "assets": [
+    {
+      "id": "brooklyn-red-brick-diff-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/red_brick_diff_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/red_brick",
+      "verifiedDate": "2026-12-21",
+      "sha256": "77c602ed84e0223c0bd0180b57e05f2c1fdf2eafe20030be2b3bd1d8bb022960"
+    },
+    {
+      "id": "brooklyn-red-brick-nor-gl-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/red_brick_nor_gl_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/red_brick",
+      "verifiedDate": "2026-12-21",
+      "sha256": "e68ea945f2cae28736b8303b3d1cb0aac6105549638ba23b626f5e67991ffa4d"
+    },
+    {
+      "id": "brooklyn-red-brick-rough-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/red_brick_rough_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/red_brick",
+      "verifiedDate": "2026-12-21",
+      "sha256": "17883cc759aa87500fcb97649f4ebf7e26135fee0fece0557580a50f2c9381dc"
+    },
+    {
+      "id": "brooklyn-asphalt-02-diff-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/asphalt_02_diff_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/asphalt_02",
+      "verifiedDate": "2026-12-21",
+      "sha256": "2fad044c82dd928a4f2441ed53504be3819e00621cb5ddc6fc59b47ad4e73f3f"
+    },
+    {
+      "id": "brooklyn-asphalt-02-nor-gl-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/asphalt_02_nor_gl_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/asphalt_02",
+      "verifiedDate": "2026-12-21",
+      "sha256": "f54437742a4589476f037108d06a00885744e51a94a40a9db010676ed3e6cf60"
+    },
+    {
+      "id": "brooklyn-asphalt-02-rough-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/asphalt_02_rough_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/asphalt_02",
+      "verifiedDate": "2026-12-21",
+      "sha256": "cd199836575221e3684a58b1b16e2911a74e96c56777062895cc5fe8474af96b"
+    },
+    {
+      "id": "brooklyn-concrete-layers-diff-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/concrete_layers_diff_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Amal Kumar",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/concrete_layers",
+      "verifiedDate": "2026-12-21",
+      "sha256": "502423ee5a6e9e60c9af771ad82cac9cd3af7ac8bfe126cad3b6025109b4ea36"
+    },
+    {
+      "id": "brooklyn-concrete-layers-nor-gl-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/concrete_layers_nor_gl_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Amal Kumar",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/concrete_layers",
+      "verifiedDate": "2026-12-21",
+      "sha256": "f3056fc973c25f9edc44af463a5ff6875312c71940a32131ebc84937c008a4ea"
+    },
+    {
+      "id": "brooklyn-concrete-layers-rough-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/concrete_layers_rough_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Amal Kumar",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/concrete_layers",
+      "verifiedDate": "2026-12-21",
+      "sha256": "8549d4a10d1731f5c5fce858fd1cf7a5ed8f135b75c68c1a55733d66baa20a2f"
+    },
+    {
+      "id": "brooklyn-coated-pine-diff-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/coated_pine_diff_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Charlotte Baglioni, Rico Cilliers",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/coated_pine",
+      "verifiedDate": "2026-12-21",
+      "sha256": "8a724404a39b2ffc701839a39827dbaaaef8d1b522b3a74d9f7b5851899d5e63"
+    },
+    {
+      "id": "brooklyn-coated-pine-nor-gl-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/coated_pine_nor_gl_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Charlotte Baglioni, Rico Cilliers",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/coated_pine",
+      "verifiedDate": "2026-12-21",
+      "sha256": "cc7bf19c362b746e4187896caf1efc947915091ef904c4caca3c710b4eb46ba6"
+    },
+    {
+      "id": "brooklyn-coated-pine-rough-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/coated_pine_rough_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Charlotte Baglioni, Rico Cilliers",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/coated_pine",
+      "verifiedDate": "2026-12-21",
+      "sha256": "c1987a61f2616355adf41cbfab917b53287734d1cc01032a60951bdf28464873"
+    },
+    {
+      "id": "brooklyn-plastered-stone-wall-diff-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/plastered_stone_wall_diff_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/plastered_stone_wall",
+      "verifiedDate": "2026-12-21",
+      "sha256": "f0f04bef9be160a33c796ede3ce8f7a3eb21e44074520793253c9f1f23317461"
+    },
+    {
+      "id": "brooklyn-plastered-stone-wall-nor-gl-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/plastered_stone_wall_nor_gl_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/plastered_stone_wall",
+      "verifiedDate": "2026-12-21",
+      "sha256": "39108d8b0fd1a1491fd0e0f53f5602c9a132611d42722aaa287ca65489815857"
+    },
+    {
+      "id": "brooklyn-plastered-stone-wall-rough-1k",
+      "kind": "texture",
+      "path": "textures/brooklyn/plastered_stone_wall_rough_1k.jpg",
+      "source": "Poly Haven",
+      "author": "Rob Tuytel",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/plastered_stone_wall",
+      "verifiedDate": "2026-12-21",
+      "sha256": "2d3e50eb4ef159d86bbb1ea0f25d7cc9ec5e21c73d43927e8454cae282df4016"
+    },
+    {
+      "id": "brooklyn-golden-hour",
+      "kind": "hdri",
+      "path": "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr",
+      "source": "Poly Haven",
+      "author": "Greg Zaal, Jarod Guest",
+      "license": "CC0-1.0",
+      "url": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
+      "verifiedDate": "2026-12-21",
+      "sha256": "440d1b5d29c79bea0985a13777642df6829e80399602a9d5f39bc20203ae6d1b"
+    }
+  ]
 }

@@ -3,6 +3,7 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { rgbToHex } from "./brooklyn-common.js";
+import { tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 
 export const PARALLEL_STREET_OFFSET_X = 26;
 export const PARALLEL_ALLEY = Object.freeze({
@@ -91,6 +92,7 @@ export function buildParallelAlleyway({
   disposables,
   brickTex,
   sidewalkTex,
+  stoneTex = sidewalkTex,
   offsetX = PARALLEL_STREET_OFFSET_X
 }) {
   const group = new THREE.Group();
@@ -107,12 +109,19 @@ export function buildParallelAlleyway({
     roughness: 0.94,
     metalness: 0
   });
-  const wallMat = new THREE.MeshStandardMaterial({
+  const wallMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0x7e4d3f,
     map: brickTex?.map || null,
     roughness: 0.94
-  });
-  const copingMat = new THREE.MeshStandardMaterial({ color: 0xb5a489, roughness: 0.8 });
+  }), "brick");
+  const copingMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
+    color: 0xb5a489,
+    map: stoneTex?.map || null,
+    bumpMap: stoneTex?.bumpMap || null,
+    bumpScale: 0.012,
+    roughnessMap: stoneTex?.roughnessMap || null,
+    roughness: 1.0
+  }), "stone");
   const sconceMetalMat = new THREE.MeshStandardMaterial({ color: 0x242628, metalness: 0.65, roughness: 0.45 });
   const sconceGlowMat = new THREE.MeshStandardMaterial({
     color: 0xffe4b2,
@@ -294,6 +303,7 @@ export function buildParallelBlock({
     disposables,
     brickTex: textures.brickTex,
     sidewalkTex: textures.sidewalkTex,
+    stoneTex: textures.stoneTex,
     offsetX
   });
   const rearConnector = buildRearConnector({
@@ -321,6 +331,7 @@ export function buildParallelBlock({
     streetIdentity: siblingIdentity,
     brickTex: textures.brickTex,
     sidewalkTex: textures.sidewalkTex,
+    stoneTex: textures.stoneTex,
     edgeShadowTex: textures.edgeShadowTex,
     windowMaterials,
     unitBoxGeo,

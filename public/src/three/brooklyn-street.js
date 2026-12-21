@@ -3,6 +3,7 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { addInstancedMesh, rgbToHex, setTextureRepeat } from "./brooklyn-common.js";
+import { tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 
 export const SIDEWALK_Y = 0.18;
 export const ROAD_Y = 0.02;
@@ -41,7 +42,7 @@ export function buildStreet({
   setTextureRepeat(asphaltTex, Math.max(1, street.width / 5.5), Math.max(1, street.length / 5.5));
   setTextureRepeat(sidewalkTex, Math.max(0.4, swOuter / 2.4), Math.max(1, street.length / 2.4));
 
-  const roadMat = new THREE.MeshStandardMaterial({
+  const roadMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: asphaltTex.map,
     bumpMap: asphaltTex.bumpMap,
@@ -50,7 +51,7 @@ export function buildStreet({
     roughness: 1.0,
     metalness: 0.0,
     envMapIntensity: 0.08
-  });
+  }), "asphalt");
   const road = new THREE.Mesh(new THREE.PlaneGeometry(street.width, street.length), roadMat);
   road.rotation.x = -Math.PI / 2;
   road.position.set(0, 0.02, street.centerZ);
@@ -108,7 +109,7 @@ export function buildStreet({
     parent.add(gutter);
   }
 
-  const sidewalkMat = new THREE.MeshStandardMaterial({
+  const sidewalkMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xb8b2a6,
     map: sidewalkTex.map,
     bumpMap: sidewalkTex.bumpMap,
@@ -117,7 +118,7 @@ export function buildStreet({
     roughness: 1.0,
     metalness: 0,
     envMapIntensity: 0.3
-  });
+  }), "concrete");
   const curbMat = new THREE.MeshStandardMaterial({ color: rgbToHex(street.curb, 0xad9e8f), roughness: 0.86, envMapIntensity: 0.25 });
   const curbFaceMat = new THREE.MeshStandardMaterial({ color: 0x6f665c, roughness: 0.94 });
   const curbSeamMat = new THREE.MeshStandardMaterial({ color: 0x3a3630, roughness: 0.96 });

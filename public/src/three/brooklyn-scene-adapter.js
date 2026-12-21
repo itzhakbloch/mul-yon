@@ -32,6 +32,11 @@ import {
   createWoodPlankTextures
 } from "./brooklyn-pbr.js";
 import { createSoftParticleTexture } from "./procedural-pbr.js";
+import {
+  BROOKLYN_LOCAL_PBR_NORMAL_SCALES,
+  isBrooklynProceduralRenderer,
+  loadBrooklynLocalPbrTextures
+} from "./brooklyn-local-pbr.js";
 import { getNightAmountForHour, resolveMaxAnisotropy } from "./brooklyn-look.js";
 import { applyTextureAnisotropy } from "./brooklyn-common.js";
 import { createSkyLighting } from "./brooklyn-sky-lighting.js";
@@ -59,6 +64,25 @@ import {
 
 export { BROOKLYN_FACADE_OFFSETS };
 
+function resolveBrooklynLocalPbrRepeats(data, siblingData) {
+  const buildings = [...(data.buildings || []), ...(siblingData?.buildings || [])];
+  const dimensions = buildings.filter(building => Array.isArray(building.size) && building.size.length >= 3);
+  const facadeWidth = dimensions.length
+    ? dimensions.reduce((total, building) => total + building.size[2], 0) / dimensions.length
+    : 1.4;
+  const facadeHeight = dimensions.length
+    ? dimensions.reduce((total, building) => total + building.size[1], 0) / dimensions.length
+    : 1.4;
+  const street = data.street || { width: 11, length: 96, sidewalkWidth: 1 };
+  return {
+    brick: [Math.max(1, facadeWidth / 1.4), Math.max(1, facadeHeight / 1.4)],
+    asphalt: [Math.max(1, street.width / 5.5), Math.max(1, street.length / 5.5)],
+    concrete: [Math.max(0.4, Math.max(street.sidewalkWidth || 1, 1.35) / 2.4), Math.max(1, street.length / 2.4)],
+    wood: [2, 2],
+    stone: [1.5, 1.5]
+  };
+}
+
 /**
  * Create the Three.js + cannon-es Brooklyn scene adapter.
  */
@@ -83,6 +107,9 @@ export function createBrooklynSceneAdapter({
   const disposables = [];
   const scene = new THREE.Scene();
   let disposed = false;
+  const proceduralRenderer = isBrooklynProceduralRenderer(
+    typeof globalThis.location?.search === "string" ? globalThis.location.search : ""
+  );
 
   // Shared 24h clock seed. The clock advances in brooklyn-runtime.js while the
   // atmosphere visuals are dirty-checked downstream.
@@ -123,16 +150,19 @@ export function createBrooklynSceneAdapter({
     isCoarsePointer
   });
 
-  // Non-blocking optional provenance-gated HDR override (no 404 when PROVENANCE.json is empty)
-  assetLoader.loadOptionalHdrEnvironment("brooklyn-golden-hour").then(hdr => {
-    if (!hdr || disposed) return;
-    scene.environment = hdr.envMap;
-  }).catch(() => {});
+  // The procedural renderer uses the procedural Sky environment and textures.
+  if (!proceduralRenderer) {
+    assetLoader.loadOptionalHdrEnvironment("brooklyn-golden-hour").then(hdr => {
+      if (!hdr || disposed) return;
+      scene.environment = hdr.envMap;
+    }).catch(() => {});
+  }
 
   // Shared PBR textures (all registered in disposables for world unload)
   const brickTex = createBrooklynBrickTextures(THREE, disposables, { repeat: [4, 4] });
   const asphaltTex = createBrooklynAsphaltTextures(THREE, disposables);
   const sidewalkTex = createBrooklynSidewalkTextures(THREE, disposables);
+  const stoneTex = createBrooklynSidewalkTextures(THREE, disposables);
   const windowTexVariants = [0, 1, 2].map(variant => createStorefrontWindowTextures(THREE, disposables, { variant }));
   const woodTex = createWoodPlankTextures(THREE, disposables);
   const foliageTex = createFoliageClusterTexture(THREE, disposables);
@@ -154,7 +184,7 @@ export function createBrooklynSceneAdapter({
   }));
   const faceTex = faceTextures[0] || null;
   applyTextureAnisotropy([
-    brickTex, asphaltTex, sidewalkTex, woodTex, barkTex, manholeTex, grateTex, skylineTex,
+    brickTex, asphaltTex, sidewalkTex, stoneTex, woodTex, barkTex, manholeTex, grateTex, skylineTex,
     ...windowTexVariants,
     { map: foliageTex },
     { map: laneTex },
@@ -197,6 +227,7 @@ export function createBrooklynSceneAdapter({
     streetIdentity,
     brickTex,
     sidewalkTex,
+    stoneTex,
     edgeShadowTex,
     windowMaterials,
     unitBoxGeo,
@@ -291,7 +322,7 @@ export function createBrooklynSceneAdapter({
         buildVehicles,
         textures: {
           brickTex, asphaltTex, sidewalkTex, laneTex, crosswalkTex,
-          edgeShadowTex, manholeTex, grateTex, barkTex, foliageTex,
+          stoneTex, edgeShadowTex, manholeTex, grateTex, barkTex, foliageTex,
           woodTex, faceTex, faceTextures, softParticleTex
         },
         windowMaterials,
@@ -325,6 +356,34 @@ export function createBrooklynSceneAdapter({
       mesh.add(gltfRoot);
     }).catch(() => {});
   }
+
+  const localPbrRepeats = resolveBrooklynLocalPbrRepeats(data, siblingData);
+  const localPbrTextures = loadBrooklynLocalPbrTextures(THREE, {
+    disposables,
+    anisotropy,
+    repeats: localPbrRepeats,
+    enabled: !proceduralRenderer,
+    onTexture(surface, channel, texture) {
+      scene.traverse(node => {
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        for (const material of materials) {
+          if (material?.userData?.brooklynLocalPbrSurface !== surface) continue;
+          if (channel === "diffuse") {
+            material.map = texture;
+          } else if (channel === "normal") {
+            material.normalMap = texture;
+            material.normalScale.setScalar(BROOKLYN_LOCAL_PBR_NORMAL_SCALES[surface]);
+            material.bumpMap = null;
+            material.bumpScale = 0;
+          } else {
+            material.roughnessMap = texture;
+            material.roughness = 1.0;
+          }
+          material.needsUpdate = true;
+        }
+      });
+    }
+  });
 
   // Shared mutable player state: camera controls, clock, and HUD sync.
   const runtime = {
@@ -549,6 +608,7 @@ export function createBrooklynSceneAdapter({
     dispose() {
       if (disposed) return;
       disposed = true;
+      localPbrTextures.dispose();
       runtimeLoop.resetFade();
       physics.dispose();
       assetLoader.dispose();

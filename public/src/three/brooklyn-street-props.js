@@ -6,6 +6,7 @@
 import { getAlleyDressingElements } from "../alley-dressing.js";
 import { getPortalThresholdElements, getZoneBoundaryElements } from "../zone-visuals.js";
 import { createSignboardTexture } from "./brooklyn-pbr.js";
+import { tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 import { addInstancedMesh, groundShadow, hash01, mutedRgb, rgbToHex } from "./brooklyn-common.js";
 import { isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
 
@@ -308,7 +309,7 @@ export function buildStreetProps({
   }
 
   if (benches.length > 0) {
-    const benchWoodMat = new THREE.MeshStandardMaterial({
+    const benchWoodMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: woodTex.map,
       bumpMap: woodTex.bumpMap,
@@ -316,7 +317,7 @@ export function buildStreetProps({
       roughnessMap: woodTex.roughnessMap,
       roughness: 1,
       envMapIntensity: 0.25
-    });
+    }), "wood");
     const seatSlats = [], backSlats = [], frames = [], armrests = [], shadows = [];
     for (const item of benches) {
       const [bx, , bz] = item.position;
@@ -491,14 +492,14 @@ export function buildStreetProps({
 
 export function createVinylCrateMesh(THREE, woodTex) {
   const group = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({
+  const woodMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xa67449,
     map: woodTex.map,
     bumpMap: woodTex.bumpMap,
     bumpScale: 0.015,
     roughnessMap: woodTex.roughnessMap,
     roughness: 0.85
-  });
+  }), "wood");
 
   const base = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.5), woodMat);
   base.position.set(0, 0.02, 0);
