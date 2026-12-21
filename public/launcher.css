@@ -272,11 +272,9 @@ svg {
 
 .hub-rig {
   width: 100%;
-  transform-style: preserve-3d;
-  transform: translate3d(var(--cam-px, 0px), var(--cam-py, 0px), 0)
-    rotateX(var(--cam-rx, 3.5deg))
-    rotateY(var(--cam-ry, -3deg));
-  will-change: transform;
+  transform-style: flat;
+  transform: none;
+  will-change: auto;
 }
 
 /* Subviews stay completely flat so every game card link has a 1:1 native 2D hit box. */
@@ -292,7 +290,7 @@ body:not([data-view="hub"]) .hub-rig {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 36px 34px;
   width: 100%;
-  transform-style: preserve-3d;
+  transform-style: flat;
 }
 
 .slab-3d {
@@ -372,15 +370,21 @@ body:not([data-view="hub"]) .hub-rig {
   min-height: 196px;
   padding: 24px 24px 22px;
   border: 1px solid var(--slab-accent-edge);
-  border-top-color: rgba(244, 189, 134, 0.55);
+  border-top-color: rgba(244, 189, 134, 0.65);
+  border-left-color: rgba(236, 138, 82, 0.55);
+  border-right-color: #6b2920;
+  border-bottom-color: #4f1d18;
   border-radius: 4px;
   background:
     linear-gradient(155deg, rgba(244, 189, 134, 0.08) 0%, rgba(255, 255, 255, 0) 38%),
     linear-gradient(180deg, var(--slab-face-top) 0%, var(--slab-face-mid) 52%, var(--slab-face-bot) 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 224, 196, 0.18),
+    inset 0 1px 0 rgba(255, 224, 196, 0.22),
     inset 1px 0 0 rgba(255, 224, 196, 0.08),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.62);
+    inset 0 -1px 0 rgba(0, 0, 0, 0.62),
+    3px 4px 0 0 #5b251e,
+    6px 8px 0 0 #311312,
+    10px 16px 26px rgba(0, 0, 0, 0.72);
   transform: none;
   pointer-events: auto;
   text-decoration: none;
@@ -390,6 +394,8 @@ body:not([data-view="hub"]) .hub-rig {
 
 .slab-face-link {
   cursor: pointer;
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .slab-3d:hover .slab-face-front,
@@ -613,6 +619,12 @@ body:not([data-view="hub"]) .hub-rig {
   gap: 10px;
   flex-wrap: wrap;
   justify-content: flex-start;
+}
+
+.slab-link,
+.game-card a {
+  -webkit-user-drag: none;
+  user-select: none;
 }
 
 .slab-link {
