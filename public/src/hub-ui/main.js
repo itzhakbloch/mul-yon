@@ -204,12 +204,14 @@ function renderHubGrid() {
           el("a", {
             className: "slab-link slab-link-primary",
             href: mod.entryTarget,
+            draggable: "false",
             dataset: { launch: "world" },
             text: tr("action.launch")
           }),
           el("a", {
             className: "slab-link slab-link-secondary",
             href: "./index.html?renderer=webgl1",
+            draggable: "false",
             dataset: { launch: "world-webgl1-fallback" },
             text: "Classic WebGL 1"
           })
@@ -252,6 +254,7 @@ function renderHubGrid() {
       const face = el("a", {
         className: "slab-face-front slab-face-link",
         href: mod.route || "#games",
+        draggable: "false",
         attrs: { "aria-label": ariaLabel }
       }, faceChildren);
       slab = el("div", {
@@ -320,6 +323,7 @@ function renderGames() {
         el("a", {
           className: "slab-btn slab-btn-primary",
           href: game.entryTarget,
+          draggable: "false",
           dataset: { gameLaunch: game.id },
           text: tr("games.play")
         })

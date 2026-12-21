@@ -251,7 +251,7 @@ Summary: 179 source/tool scripts, 98 test files, 47 web/data assets, 28 markdown
 
 - `public/src/hub-ui/grid-viper-host.js` (542 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
-- `public/src/hub-ui/main.js` (466 lines)
+- `public/src/hub-ui/main.js` (470 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
 - `public/src/hub-ui/starfield-3d.js` (197 lines) — Dual-layer crisp pinpoint starfield renderer (no blurry blobs, no external assets)
   - exports: mountDualStarfield | usedBy: 2
@@ -444,7 +444,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/signal-bastion.css` (88 lines)
 - `public/games/signal-bastion.html` (97 lines)
 - `public/index.html` (614 lines)
-- `public/launcher.css` (1212 lines)
+- `public/launcher.css` (1224 lines)
 - `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
 - `public/media/rights/theater-corner-rights.json` (25 lines)
