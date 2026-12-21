@@ -151,7 +151,7 @@ Summary: 166 source/tool scripts, 95 test files, 47 web/data assets, 28 markdown
 
 ### `public/src/app`
 
-- `public/src/app/arcade-panel.js` (279 lines)
+- `public/src/app/arcade-panel.js` (377 lines)
   - exports: createArcadePanelController | imports: ../arcade-cabinets.js, ../arcade-session.js | usedBy: 2
 - `public/src/app/audio-bridge.js` (405 lines) — Browser-shell bridge between the spatial-audio pillar and a guarded WebAudio
   - exports: AUDIO_BRIDGE_VERSION, AUDIO_MASTER_GAIN, AUDIO_STATUS, buildAudioSnapshot, createAudioBridge, createAudioPillar, describeAudioStatus, findListenerZone | imports: ../pillars/spatial-audio/index.js | usedBy: 2
@@ -249,7 +249,7 @@ Summary: 166 source/tool scripts, 95 test files, 47 web/data assets, 28 markdown
 
 ### `public/src/hub-ui`
 
-- `public/src/hub-ui/grid-viper-host.js` (501 lines)
+- `public/src/hub-ui/grid-viper-host.js` (542 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
 - `public/src/hub-ui/main.js` (462 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
@@ -431,7 +431,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/src/pillars/home-editor/pillar.json` (43 lines)
 - `public/src/pillars/moderation/pillar.json` (41 lines)
 - `public/src/pillars/spatial-audio/pillar.json` (27 lines)
-- `public/styles.css` (514 lines)
+- `public/styles.css` (518 lines)
 - `public/texture-preview.html` (212 lines)
 - `public/worlds/era/1980s/manifest.json` (26 lines)
 - `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` (551 lines)
@@ -529,7 +529,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/server-content-types.test.mjs` (37 lines)
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (464 lines)
-- `tests/split-app.test.mjs` (938 lines)
+- `tests/split-app.test.mjs` (942 lines)
 - `tests/split-renderer.test.mjs` (269 lines)
 - `tests/stage2b-seams.test.mjs` (218 lines)
 - `tests/storefront-catalog.test.mjs` (201 lines)
