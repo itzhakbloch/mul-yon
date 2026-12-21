@@ -587,8 +587,8 @@ Total: 15 vendored files across 2 libraries.
 - `CONTRIBUTING.md` (83 lines)
 - `CONTRIBUTORS.md` (48 lines)
 - `OVERNIGHT_670_679_REPORT.md` (57 lines)
-- `QUEUE.md` (146 lines)
-- `README.md` (126 lines)
+- `QUEUE.md` (148 lines)
+- `README.md` (128 lines)
 - `THIRD_PARTY_LICENSES.md` (106 lines)
 - `docs/BUILD_A_MODULE.md` (121 lines)
 - `docs/CLEANUP_AUDIT.md` (66 lines)
@@ -606,7 +606,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1475 lines)
+- `docs/HISTORY.md` (1488 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)
