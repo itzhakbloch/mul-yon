@@ -315,6 +315,7 @@ export function createInputController({ dom, state, renderer, actions }) {
       if (event.pointerType === "touch") return;
       if (event.target !== canvas && event.target !== state.threeCanvas) return;
       if (actions.isAnyOverlayOpen()) return;
+      if (state.activeEngine === "three" && actions.handleThreeKeyAction?.("Click")) return;
       state.dragging = true;
       state.previousPointer = [event.clientX, event.clientY];
     });
@@ -406,6 +407,12 @@ export function createInputController({ dom, state, renderer, actions }) {
         event.preventDefault();
         currentInteraction.onTrigger();
         return;
+      }
+      if (state.activeEngine === "three" && !event.repeat && (event.code === "Space" || event.code === "Enter")) {
+        if (actions.handleThreeKeyAction?.(event.code)) {
+          event.preventDefault();
+          return;
+        }
       }
       if (state.activeEngine === "three" && !event.repeat && ["KeyV", "KeyG", "KeyP", "KeyL", "KeyI"].includes(event.code)) {
         event.preventDefault();

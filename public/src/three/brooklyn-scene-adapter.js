@@ -49,6 +49,12 @@ import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js
 import { buildParallelBlock, isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
+import {
+  armBoardingReturnLatch,
+  createBoardingCutsceneState,
+  skipBoardingCutscene,
+  startBoardingCutscene
+} from "./brooklyn-cutscenes.js";
 
 export { BROOKLYN_FACADE_OFFSETS };
 
@@ -326,6 +332,59 @@ export function createBrooklynSceneAdapter({
     ...(parallelBlock?.boardings || [])
   ];
 
+  // Skippable boarding cutscene state + return latch so returning from Ocean
+  // or Space near a boarding anchor does not immediately re-trigger boarding.
+  const cutsceneState = createBoardingCutsceneState();
+  if (initialPose && Array.isArray(initialPose.position)) {
+    const px = initialPose.position[0];
+    const pz = initialPose.position[2];
+    for (const boarding of combinedBoardings) {
+      if (!Array.isArray(boarding?.position)) continue;
+      if (Math.hypot(px - boarding.position[0], pz - boarding.position[1]) <= (boarding.radius ?? 4.6) + 1.5) {
+        armBoardingReturnLatch(cutsceneState);
+        break;
+      }
+    }
+  }
+
+  function resolveVehicleOrigin(boarding) {
+    if (boarding.kind === "spaceship" && entries.launchpad?.origin) {
+      return entries.launchpad.origin;
+    }
+    if (boarding.kind === "submarine") {
+      if (boarding.position[0] > 10 && parallelBlock?.submarine?.origin) {
+        return parallelBlock.submarine.origin;
+      }
+      if (entries.submarine?.origin) return entries.submarine.origin;
+    }
+    return [boarding.position[0], 0, boarding.position[1]];
+  }
+
+  function triggerBoardingCutscene(kindOrBoarding, portalOverride = null) {
+    const boarding = typeof kindOrBoarding === "string"
+      ? (combinedBoardings.find(b => b.kind === kindOrBoarding) || combinedBoardings[0])
+      : kindOrBoarding;
+    if (!boarding) return { ok: false, reason: "No matching boarding anchor." };
+    const portal = portalOverride || {
+      id: boarding.id,
+      label: boarding.label,
+      targetWorldId: boarding.targetWorldId,
+      position: [boarding.position[0], 0, boarding.position[1]],
+      realmGate: true
+    };
+    const res = startBoardingCutscene(cutsceneState, {
+      kind: boarding.kind,
+      targetPortal: portal,
+      vehicleOrigin: resolveVehicleOrigin(boarding),
+      reducedMotion: isReducedMotion
+    });
+    if (res.ok && res.immediate) {
+      actions.transitionThroughPortal?.(portal);
+      cutsceneState.pendingImmediateTransition = null;
+    }
+    return res;
+  }
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -339,6 +398,7 @@ export function createBrooklynSceneAdapter({
     vehicles,
     streetProps,
     entries,
+    cutsceneState,
     skyLighting,
     architecture,
     skyline,
@@ -361,6 +421,9 @@ export function createBrooklynSceneAdapter({
     patrolPeople: actors.patrolPeople,
     normalizedPortals,
     boardings: combinedBoardings,
+    cutsceneState,
+    onStartBoardingCutscene: (boarding, portal) => triggerBoardingCutscene(boarding, portal),
+    onSkipBoardingCutscene: () => skipBoardingCutscene(cutsceneState),
     runtime,
     getClockPhase: () => runtime.clockPhase,
     syncSharedWorldState: runtimeLoop.syncSharedWorldState
@@ -417,6 +480,13 @@ export function createBrooklynSceneAdapter({
       },
       physics: physStats,
       lastReleaseEvent: runtime.lastReleaseEvent,
+      cutscene: {
+        active: cutsceneState.active,
+        kind: cutsceneState.kind,
+        elapsed: cutsceneState.elapsed,
+        duration: cutsceneState.duration,
+        latched: cutsceneState.returnLatchSeconds > 0
+      },
       portals: normalizedPortals.map(p => ({ id: p.id, targetRef: p.targetRef, realmGate: p.realmGate }))
     };
   }
@@ -436,9 +506,12 @@ export function createBrooklynSceneAdapter({
     getTelemetryText,
     setReducedMotion,
     getDiagnostics,
+    triggerBoardingCutscene,
+    skipBoardingCutscene: () => skipBoardingCutscene(cutsceneState),
     dispose() {
       if (disposed) return;
       disposed = true;
+      runtimeLoop.resetFade();
       physics.dispose();
       assetLoader.dispose();
       if (renderer && previousToneMappingExposure !== null) {
