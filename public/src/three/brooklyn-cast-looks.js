@@ -4,12 +4,12 @@
 // the whole cast stays at a handful of draw calls per feature.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
-import { hash01 } from "./brooklyn-common.js";
+import { hash01, mergeStaticGeometries } from "./brooklyn-common.js";
 
 export const HAIR_STYLES = Object.freeze(["short", "long", "curly", "bald"]);
 
 export const SHOE_VARIANTS = 4;
-const SHOE_COLORS = Object.freeze([0x241f1b, 0x3a2a1e, 0x2b2f33, 0x4a3428]);
+export const SHOE_COLORS = Object.freeze([0x241f1b, 0x3a2a1e, 0x2b2f33, 0x4a3428]);
 
 /**
  * One sculpted low-poly shoe: outsole, welt rim, tapered vamp with rounded toe,
@@ -20,11 +20,18 @@ const SHOE_COLORS = Object.freeze([0x241f1b, 0x3a2a1e, 0x2b2f33, 0x4a3428]);
 export function createShoeGeometry(THREE, variant = 0) {
   const v = ((variant % SHOE_VARIANTS) + SHOE_VARIANTS) % SHOE_VARIANTS;
   const toe = [1, 1.04, 1.08, 0.98][v];
-  return mergeCastGeometry(THREE, [
-    { geometry: new THREE.BoxGeometry(0.116, 0.014, 0.21), position: [0, 0.007, -0.015] },
-    { geometry: new THREE.SphereGeometry(0.058, 10, 8), position: [0, 0.056, -0.015], scale: [1, 0.76, 1.68 * toe] },
-    { geometry: new THREE.SphereGeometry(0.039, 8, 6), position: [0, 0.041, 0.055], scale: [1, 0.82, 0.72] }
+  const sole = new THREE.BoxGeometry(0.116, 0.014, 0.21);
+  const vamp = new THREE.SphereGeometry(0.058, 10, 8);
+  const heel = new THREE.SphereGeometry(0.039, 8, 6);
+  const merged = mergeCastGeometry(THREE, [
+    { geometry: sole, position: [0, 0.007, -0.015] },
+    { geometry: vamp, position: [0, 0.056, -0.015], scale: [1, 0.76, 1.68 * toe] },
+    { geometry: heel, position: [0, 0.041, 0.055], scale: [1, 0.82, 0.72] }
   ]);
+  sole.dispose();
+  vamp.dispose();
+  heel.dispose();
+  return merged;
 }
 
 export function getShoeMaterial(shared, THREE, variant = 0) {
@@ -109,38 +116,7 @@ export function normalizeHairStyle(style) {
  * whole hand or curl cluster costs a single draw call. Build-time only.
  */
 export function mergeCastGeometry(THREE, parts) {
-  const prepared = [];
-  for (const part of parts) {
-    const source = part.geometry;
-    if (!source) continue;
-    const geo = source.index ? source.toNonIndexed() : source.clone();
-    const matrix = new THREE.Matrix4();
-    const quaternion = new THREE.Quaternion().setFromEuler(
-      new THREE.Euler(...(part.rotation || [0, 0, 0]))
-    );
-    matrix.compose(
-      new THREE.Vector3(...(part.position || [0, 0, 0])),
-      quaternion,
-      new THREE.Vector3(...(part.scale || [1, 1, 1]))
-    );
-    geo.applyMatrix4(matrix);
-    prepared.push(geo);
-  }
-  const merged = new THREE.BufferGeometry();
-  for (const name of ["position", "normal", "uv"]) {
-    const attributes = prepared.map(geo => geo.getAttribute(name)).filter(Boolean);
-    if (attributes.length === 0) continue;
-    const total = attributes.reduce((sum, attr) => sum + attr.array.length, 0);
-    const out = new Float32Array(total);
-    let offset = 0;
-    for (const attr of attributes) {
-      out.set(attr.array, offset);
-      offset += attr.array.length;
-    }
-    merged.setAttribute(name, new THREE.BufferAttribute(out, attributes[0].itemSize));
-  }
-  for (const geo of prepared) geo.dispose();
-  return merged;
+  return mergeStaticGeometries(THREE, parts, { bakeColor: false, includeUv: true });
 }
 
 /**
@@ -165,10 +141,14 @@ export function createHandGeometry(THREE, side) {
     position: [side * 0.032, -0.045, 0.006],
     rotation: [0.35, 0, side * -0.95]
   });
-  return mergeCastGeometry(THREE, parts);
+  const merged = mergeCastGeometry(THREE, parts);
+  palm.dispose();
+  finger.dispose();
+  thumb.dispose();
+  return merged;
 }
 
-function createCurlClusterGeometry(THREE) {
+export function createCurlClusterGeometry(THREE) {
   const curl = new THREE.IcosahedronGeometry(0.036, 0);
   const offsets = [
     [0, 0.085, 0.02], [-0.06, 0.07, 0.01], [0.06, 0.07, 0.01],
@@ -176,11 +156,13 @@ function createCurlClusterGeometry(THREE) {
     [0.075, -0.02, 0.03], [0, 0.04, 0.07], [-0.04, -0.015, 0.075],
     [0.04, -0.015, 0.075], [0, 0.1, -0.04]
   ];
-  return mergeCastGeometry(THREE, offsets.map((position, index) => ({
+  const merged = mergeCastGeometry(THREE, offsets.map((position, index) => ({
     geometry: curl,
     position,
     scale: [1 + (index % 3) * 0.12, 0.9 + (index % 2) * 0.18, 1]
   })));
+  curl.dispose();
+  return merged;
 }
 
 /**

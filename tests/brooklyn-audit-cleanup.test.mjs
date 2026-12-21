@@ -217,11 +217,10 @@ test("buildArchitecture deduplicates brick, trim, and plinth materials across ma
   const sharedData = {
     buildings: [
       { id: "b1", name: "Shop One", type: "store", side: "left", position: [-9.5, 5], size: [6, 12, 10], brick: [130, 72, 58], trim: [200, 170, 130], floors: 3 },
-      { id: "b2", name: "Shop Two", type: "store", side: "right", position: [9.5, 5], size: [6, 12, 10], brick: [130, 72, 58], trim: [200, 170, 130], floors: 3 }
+      { id: "b2", name: "Shop Two", type: "store", side: "right", position: [9.5, 5], size: [6, 12, 10], brick: [130, 72, 58], trim: [200, 170, 130], floors: 3 },
+      { id: "b3", name: "Shop Three", type: "store", side: "left", position: [-9.5, -9], size: [6, 12, 10], brick: [148, 84, 66], trim: [212, 184, 144], floors: 3 }
     ]
   };
-  // Use identical color on both buildings; hash jitter differs by index within one call,
-  // so sharing materialCache across two identical block builds guarantees identical keys.
   const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
   const unitPlaneGeo = new THREE.PlaneGeometry(1, 1);
   const windowVariants = [0, 1, 2].map(() => ({ map: null, emissiveMap: null, roughnessMap: null }));
@@ -243,18 +242,24 @@ test("buildArchitecture deduplicates brick, trim, and plinth materials across ma
     edgeShadowTex: null, windowMaterials, unitBoxGeo, unitPlaneGeo, materialCache
   });
 
-  const massA = parentA.getObjectByName("building-mass-b2");
-  const massB = parentB.getObjectByName("building-mass-b2");
-  assert.ok(massA && massB);
-  assert.equal(massA.material, massB.material, "identical building brick material is reused via materialCache");
+  const massA2 = parentA.getObjectByName("building-mass-b2");
+  const massA3 = parentA.getObjectByName("building-mass-b3");
+  const massB2 = parentB.getObjectByName("building-mass-b2");
+  assert.ok(massA2 && massA3 && massB2);
+  assert.equal(massA2.material, massA3.material, "distinct brick buildings inside one block share one vertex-colored brick material");
+  assert.equal(massA2.material, massB2.material, "shared brick material is reused across blocks via materialCache");
+  assert.equal(massA2.material.vertexColors, true, "shared brick material uses per-building vertex colors");
+  assert.ok(massA2.geometry.getAttribute("color"), "building mass bakes tint into vertex colors");
 
-  const plinthsA = parentA.children.filter(c => c.geometry?.parameters?.width === 0.12 && c.geometry?.parameters?.height === 0.9);
-  const plinthsB = parentB.children.filter(c => c.geometry?.parameters?.width === 0.12 && c.geometry?.parameters?.height === 0.9);
-  assert.equal(plinthsA[0].material, plinthsB[0].material, "identical plinth material is reused via materialCache");
+  const plinthsA = parentA.getObjectByName("building-plinths");
+  const plinthsB = parentB.getObjectByName("building-plinths");
+  assert.ok(plinthsA?.isInstancedMesh && plinthsB?.isInstancedMesh);
+  assert.equal(plinthsA.material, plinthsB.material, "shared plinth material is reused via materialCache");
 
-  const beltsA = parentA.children.filter(c => c.geometry?.parameters?.width === 0.18 && c.geometry?.parameters?.height === 0.22);
-  const beltsB = parentB.children.filter(c => c.geometry?.parameters?.width === 0.18 && c.geometry?.parameters?.height === 0.22);
-  assert.equal(beltsA[0].material, beltsB[0].material, "identical trim material is reused via materialCache");
+  const trimA = parentA.getObjectByName("building-trim-courses");
+  const trimB = parentB.getObjectByName("building-trim-courses");
+  assert.ok(trimA?.isInstancedMesh && trimB?.isInstancedMesh);
+  assert.equal(trimA.material, trimB.material, "shared trim material is reused via materialCache");
 
   const cachedMats = [...materialCache.values()];
   for (const mat of cachedMats) {

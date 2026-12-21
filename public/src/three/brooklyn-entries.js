@@ -4,7 +4,7 @@
 // plus boarding anchors consumed by brooklyn-interactions.js.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
-import { addInstancedMesh, clamp, hash01 } from "./brooklyn-common.js";
+import { addInstancedMesh, clamp, hash01, mergeStaticGeometries } from "./brooklyn-common.js";
 
 export const SUBMARINE_WORLD_ID = "real-world:ocean:harbor-reef-dive";
 export const SPACESHIP_WORLD_ID = "real-world:space:solar-orbit";
@@ -153,8 +153,8 @@ function buildPier({ THREE, parent, disposables, street, unitBoxGeo }) {
 function buildSubmarine({ THREE, parent, disposables, pier }) {
   const group = new THREE.Group();
   const hullMat = new THREE.MeshStandardMaterial({ color: 0x3d4c54, roughness: 0.4, metalness: 0.42 });
+  const subMetalMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.38, metalness: 0.58 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x1f2a30, roughness: 0.36, metalness: 0.7 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xdfe7ea, roughness: 0.34, metalness: 0.45 });
   const domeMat = new THREE.MeshStandardMaterial({
     color: 0x8be8f8,
     roughness: 0.08,
@@ -165,61 +165,54 @@ function buildSubmarine({ THREE, parent, disposables, pier }) {
     emissiveIntensity: 0.6
   });
   const beaconMat = new THREE.MeshStandardMaterial({ color: 0xff6b52, emissive: 0xff4a30, emissiveIntensity: 1.2, roughness: 0.5 });
-  disposables.push(hullMat, darkMat, trimMat, domeMat, beaconMat);
+  disposables.push(hullMat, subMetalMat, darkMat, domeMat, beaconMat);
 
   const hullGeo = new THREE.CapsuleGeometry(0.9, 3.2, 10, 20);
   hullGeo.rotateX(Math.PI / 2);
   const hull = new THREE.Mesh(hullGeo, hullMat);
   hull.castShadow = true;
   group.add(hull);
+  disposables.push(hullGeo);
 
-  const bowDome = new THREE.Mesh(new THREE.SphereGeometry(0.7, 18, 14), domeMat);
+  const bowDomeGeo = new THREE.SphereGeometry(0.7, 18, 14);
+  const bowDome = new THREE.Mesh(bowDomeGeo, domeMat);
   bowDome.position.set(0, 0.04, -1.85);
   group.add(bowDome);
-  const bowRing = new THREE.Mesh(new THREE.TorusGeometry(0.68, 0.07, 10, 24), darkMat);
-  bowRing.position.set(0, 0.04, -1.7);
-  group.add(bowRing);
+  disposables.push(bowDomeGeo);
 
-  const sail = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, 0.8, 14), hullMat);
-  sail.position.set(0, 0.98, -0.1);
-  sail.scale.set(0.72, 1, 1.5);
-  sail.castShadow = true;
-  group.add(sail);
+  const subParts = [
+    { geometry: new THREE.TorusGeometry(0.68, 0.07, 10, 24), position: [0, 0.04, -1.7], color: 0x1f2a30 },
+    { geometry: new THREE.CylinderGeometry(0.3, 0.4, 0.8, 14), position: [0, 0.98, -0.1], scale: [0.72, 1, 1.5], color: 0x3d4c54 },
+    { geometry: new THREE.CylinderGeometry(0.26, 0.28, 0.1, 14), position: [0, 1.4, -0.1], color: 0xdfe7ea },
+    { geometry: new THREE.CylinderGeometry(0.03, 0.04, 0.66, 8), position: [0, 1.72, -0.16], color: 0x1f2a30 }
+  ];
+  for (const side of [-1, 1]) {
+    subParts.push(
+      { geometry: new THREE.BoxGeometry(1.0, 0.08, 0.5), position: [side * 1.08, -0.02, 0.1], rotation: [0, 0, side * -0.05], color: 0x1f2a30 },
+      { geometry: new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), position: [side * 0.56, -0.92, 0], rotation: [Math.PI / 2, 0, 0], color: 0x1f2a30 }
+    );
+  }
+  const subPartsGeo = mergeStaticGeometries(THREE, subParts, { bakeColor: true, includeUv: false, disposeSources: true });
+  group.add(new THREE.Mesh(subPartsGeo, subMetalMat));
+  disposables.push(subPartsGeo);
 
-  const hatch = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.1, 14), trimMat);
-  hatch.position.set(0, 1.4, -0.1);
-  group.add(hatch);
-
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.66, 8), darkMat);
-  mast.position.set(0, 1.72, -0.16);
-  group.add(mast);
-
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), beaconMat);
+  const beaconGeo = new THREE.SphereGeometry(0.07, 8, 6);
+  const beacon = new THREE.Mesh(beaconGeo, beaconMat);
   beacon.position.set(0, 2.06, -0.16);
   group.add(beacon);
+  disposables.push(beaconGeo);
 
-  for (const side of [-1, 1]) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.5), darkMat);
-    fin.position.set(side * 1.08, -0.02, 0.1);
-    fin.rotation.z = side * -0.05;
-    group.add(fin);
-    const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), darkMat);
-    skid.rotation.x = Math.PI / 2;
-    skid.position.set(side * 0.56, -0.92, 0);
-    group.add(skid);
-  }
-
-  const propeller = new THREE.Group();
-  for (let blade = 0; blade < 4; blade += 1) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.04), darkMat);
-    fin.position.y = 0.26;
-    const holder = new THREE.Group();
-    holder.rotation.z = (blade / 4) * Math.PI * 2;
-    holder.add(fin);
-    propeller.add(holder);
-  }
+  const bladeGeo = new THREE.BoxGeometry(0.1, 0.5, 0.04);
+  const propParts = [0, 1, 2, 3].map(blade => {
+    const angle = (blade / 4) * Math.PI * 2;
+    return { geometry: bladeGeo, position: [-Math.sin(angle) * 0.26, Math.cos(angle) * 0.26, 0], rotation: [0, 0, angle] };
+  });
+  const propGeo = mergeStaticGeometries(THREE, propParts, { includeUv: false });
+  bladeGeo.dispose();
+  const propeller = new THREE.Mesh(propGeo, darkMat);
   propeller.position.set(0, 0, 1.85);
   group.add(propeller);
+  disposables.push(propGeo);
 
   // Moored broadside along the pier, bow pointing east.
   group.rotation.order = "YXZ";
@@ -305,11 +298,9 @@ function buildSubmarine({ THREE, parent, disposables, pier }) {
 
 function buildLaunchpad({ THREE, parent, disposables, unitBoxGeo }) {
   const group = new THREE.Group();
-  const padMat = new THREE.MeshStandardMaterial({ color: 0x33383c, roughness: 0.88, metalness: 0.08 });
+  const padBaseMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.78, metalness: 0.22 });
   const hazardMat = new THREE.MeshStandardMaterial({ color: 0xc9a24a, roughness: 0.7, metalness: 0.15 });
-  const hullMat = new THREE.MeshStandardMaterial({ color: 0xcfd6d9, roughness: 0.34, metalness: 0.5 });
-  const accentMat = new THREE.MeshStandardMaterial({ color: 0x8f3c30, roughness: 0.5, metalness: 0.3 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x22282c, roughness: 0.45, metalness: 0.6 });
+  const shuttleMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.4, metalness: 0.48 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x9fe7f2, roughness: 0.06, metalness: 0.2, transparent: true, opacity: 0.5, emissive: new THREE.Color(0x1d4a55), emissiveIntensity: 0.5
   });
@@ -317,93 +308,84 @@ function buildLaunchpad({ THREE, parent, disposables, unitBoxGeo }) {
   const shimmerMat = new THREE.MeshBasicMaterial({
     color: 0xffd9a0, transparent: true, opacity: 0.16, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide
   });
-  disposables.push(padMat, hazardMat, hullMat, accentMat, darkMat, glassMat, beaconMat, shimmerMat);
+  disposables.push(padBaseMat, hazardMat, shuttleMat, glassMat, beaconMat, shimmerMat);
 
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.6, 0.16, 24), padMat);
-  pad.position.y = 0.08;
-  pad.receiveShadow = true;
-  group.add(pad);
-  const hazardRing = new THREE.Mesh(new THREE.TorusGeometry(2.18, 0.06, 8, 32), hazardMat);
-  hazardRing.rotation.x = Math.PI / 2;
-  hazardRing.position.y = 0.17;
-  group.add(hazardRing);
+  const staticPadParts = [
+    { geometry: new THREE.CylinderGeometry(2.4, 2.6, 0.16, 24), position: [0, 0.08, 0], color: 0x33383c },
+    { geometry: new THREE.TorusGeometry(2.18, 0.06, 8, 32), position: [0, 0.17, 0], rotation: [Math.PI / 2, 0, 0], color: 0xc9a24a }
+  ];
+  const shuttleParts = [
+    { geometry: new THREE.CylinderGeometry(0.36, 0.5, 0.55, 16), position: [0, 0.48, 0], color: 0x22282c },
+    { geometry: new THREE.CylinderGeometry(0.52, 0.52, 2.1, 18), position: [0, 1.78, 0], color: 0xcfd6d9 },
+    { geometry: new THREE.CylinderGeometry(0.53, 0.53, 0.24, 18), position: [0, 1.32, 0], color: 0x8f3c30 },
+    { geometry: new THREE.ConeGeometry(0.52, 1.45, 18), position: [0, 3.55, 0], color: 0xcfd6d9 }
+  ];
 
-  // Moving shuttle stack lifted vertically during the launch cutscene while the
-  // pad, hazard ring, tether cables, and pad beacons remain grounded.
+  for (let i = 0; i < 3; i += 1) {
+    const angle = (i / 3) * Math.PI * 2;
+    shuttleParts.push(
+      { geometry: new THREE.BoxGeometry(0.1, 0.9, 0.62), position: [Math.sin(angle) * 0.62, 0.72, Math.cos(angle) * 0.62], rotation: [0, angle, 0], color: 0x8f3c30 },
+      { geometry: new THREE.CylinderGeometry(0.045, 0.045, 0.8, 6), position: [Math.sin(angle) * 1.0, 0.3, Math.cos(angle) * 1.0], rotation: [-Math.sin(angle) * 0.45, 0, Math.cos(angle) * 0.45], color: 0x22282c },
+      { geometry: new THREE.CylinderGeometry(0.16, 0.2, 0.06, 10), position: [Math.sin(angle) * 1.16, 0.19, Math.cos(angle) * 1.16], color: 0x22282c }
+    );
+    staticPadParts.push({
+      geometry: new THREE.CylinderGeometry(0.014, 0.014, 1.5, 5),
+      position: [Math.sin(angle) * 1.5, 0.85, Math.cos(angle) * 1.5],
+      rotation: [-Math.sin(angle) * 0.55, 0, Math.cos(angle) * 0.55],
+      color: 0x22282c
+    });
+  }
+  for (let rung = 0; rung < 5; rung += 1) {
+    shuttleParts.push({ geometry: new THREE.BoxGeometry(0.05, 0.05, 0.3), position: [-0.68, 0.6 + rung * 0.36, 0], color: 0x22282c });
+  }
+  for (const z of [-0.16, 0.16]) {
+    shuttleParts.push({ geometry: new THREE.BoxGeometry(0.05, 1.7, 0.05), position: [-0.68, 1.32, z], color: 0x22282c });
+  }
+
+  const staticPadGeo = mergeStaticGeometries(THREE, staticPadParts, { bakeColor: true, includeUv: false, disposeSources: true });
+  const staticPadMesh = new THREE.Mesh(staticPadGeo, padBaseMat);
+  staticPadMesh.receiveShadow = true;
+  group.add(staticPadMesh);
+  disposables.push(staticPadGeo);
+
   const shuttleStack = new THREE.Group();
   shuttleStack.name = "launchpad-shuttle-stack";
   group.add(shuttleStack);
 
-  // Shuttle stack: engine bell, fuselage, nose cone, canopy.
-  const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.5, 0.55, 16), darkMat);
-  bell.position.y = 0.48;
-  shuttleStack.add(bell);
-  const fuselage = new THREE.Mesh(new THREE.CylinderGeometry(0.52, 0.52, 2.1, 18), hullMat);
-  fuselage.position.y = 1.78;
-  fuselage.castShadow = true;
-  shuttleStack.add(fuselage);
-  const stripe = new THREE.Mesh(new THREE.CylinderGeometry(0.53, 0.53, 0.24, 18), accentMat);
-  stripe.position.y = 1.32;
-  shuttleStack.add(stripe);
-  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.52, 1.45, 18), hullMat);
-  nose.position.y = 3.55;
-  nose.castShadow = true;
-  shuttleStack.add(nose);
-  const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), glassMat);
+  const shuttleBodyGeo = mergeStaticGeometries(THREE, shuttleParts, { bakeColor: true, includeUv: false, disposeSources: true });
+  const shuttleBodyMesh = new THREE.Mesh(shuttleBodyGeo, shuttleMat);
+  shuttleBodyMesh.castShadow = true;
+  shuttleStack.add(shuttleBodyMesh);
+  disposables.push(shuttleBodyGeo);
+
+  const canopyGeo = new THREE.SphereGeometry(0.3, 14, 10);
+  const canopy = new THREE.Mesh(canopyGeo, glassMat);
   canopy.scale.set(0.9, 0.7, 1.25);
   canopy.position.set(0, 2.6, 0.34);
   shuttleStack.add(canopy);
+  disposables.push(canopyGeo);
 
-  // Three fins at 120 degrees, tether cables, and landing legs.
-  for (let i = 0; i < 3; i += 1) {
-    const angle = (i / 3) * Math.PI * 2;
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.9, 0.62), accentMat);
-    fin.position.set(Math.sin(angle) * 0.62, 0.72, Math.cos(angle) * 0.62);
-    fin.rotation.y = angle;
-    shuttleStack.add(fin);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.8, 6), darkMat);
-    leg.position.set(Math.sin(angle) * 1.0, 0.3, Math.cos(angle) * 1.0);
-    leg.rotation.z = Math.cos(angle) * 0.45;
-    leg.rotation.x = -Math.sin(angle) * 0.45;
-    shuttleStack.add(leg);
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.06, 10), darkMat);
-    foot.position.set(Math.sin(angle) * 1.16, 0.19, Math.cos(angle) * 1.16);
-    shuttleStack.add(foot);
-    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.5, 5), darkMat);
-    cable.position.set(Math.sin(angle) * 1.5, 0.85, Math.cos(angle) * 1.5);
-    cable.rotation.z = Math.cos(angle) * 0.55;
-    cable.rotation.x = -Math.sin(angle) * 0.55;
-    group.add(cable);
-  }
-
-  // Entry ladder facing the street (-X).
-  for (let rung = 0; rung < 5; rung += 1) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.3), darkMat);
-    bar.position.set(-0.68, 0.6 + rung * 0.36, 0);
-    shuttleStack.add(bar);
-  }
-  for (const z of [-0.16, 0.16]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.7, 0.05), darkMat);
-    rail.position.set(-0.68, 1.32, z);
-    shuttleStack.add(rail);
-  }
-
-  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), beaconMat);
+  const beaconGeo = new THREE.SphereGeometry(0.1, 10, 8);
+  const beacon = new THREE.Mesh(beaconGeo, beaconMat);
   beacon.position.y = 4.42;
   shuttleStack.add(beacon);
-  const padBeacons = [];
-  for (let i = 0; i < 4; i += 1) {
-    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const light = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.16), beaconMat);
-    light.position.set(Math.sin(angle) * 2.28, 0.2, Math.cos(angle) * 2.28);
-    group.add(light);
-    padBeacons.push(light);
-  }
+  disposables.push(beaconGeo);
 
-  const shimmer = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.9, 12, 1, true), shimmerMat);
+  const padBeaconGeo = mergeStaticGeometries(THREE, [0, 1, 2, 3].map(i => {
+    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    return { geometry: new THREE.BoxGeometry(0.16, 0.1, 0.16), position: [Math.sin(angle) * 2.28, 0.2, Math.cos(angle) * 2.28] };
+  }), { includeUv: false, disposeSources: true });
+  const padBeaconMesh = new THREE.Mesh(padBeaconGeo, beaconMat);
+  group.add(padBeaconMesh);
+  const padBeacons = [padBeaconMesh];
+  disposables.push(padBeaconGeo);
+
+  const shimmerGeo = new THREE.ConeGeometry(0.34, 0.9, 12, 1, true);
+  const shimmer = new THREE.Mesh(shimmerGeo, shimmerMat);
   shimmer.position.y = -0.02;
   shimmer.rotation.x = Math.PI;
   shuttleStack.add(shimmer);
+  disposables.push(shimmerGeo);
 
   // Bright warm thruster flame cone + pooled exhaust smoke puffs (cutscene only).
   const flameMat = new THREE.MeshBasicMaterial({

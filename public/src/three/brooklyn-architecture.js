@@ -5,7 +5,7 @@
 import { resolveStorefrontAvailability } from "../storefront-hours.js";
 import { createAwningStripeTexture, createSignboardTexture } from "./brooklyn-pbr.js";
 import { BROOKLYN_LOCAL_PBR_NORMAL_SCALES, tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
-import { addInstancedMesh, hash01, rgbToHex } from "./brooklyn-common.js";
+import { addInstancedMesh, bakeGeometryColor, hash01, rgbToHex } from "./brooklyn-common.js";
 import { buildBauhausFacade, pickBauhausBuilding } from "./brooklyn-bauhaus.js";
 
 /**
@@ -128,8 +128,41 @@ export function buildArchitecture({
     metalness: 0.02,
     envMapIntensity: 0.3
   }), "stone");
-  const corniceShadowMat = new THREE.MeshStandardMaterial({ color: 0x3b322b, roughness: 0.92 });
-  const corniceCapMat = new THREE.MeshStandardMaterial({ color: 0xb8a889, roughness: 0.8 });
+  // Shared base architecture materials: per-building HSL tint moves into
+  // vertexColors (masses) or instanceColor (plinths, belts, cornices).
+  const brickTexKey = `${brickTex?.map?.uuid || ""}:${brickTex?.roughnessMap?.uuid || ""}`;
+  const stoneTexKey = `${stoneTex?.map?.uuid || ""}:${stoneTex?.bumpMap?.uuid || ""}:${stoneTex?.roughnessMap?.uuid || ""}`;
+  const sharedBrickMat = getCachedMaterial(
+    `brick:shared:${brickTexKey}`,
+    () => tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: brickTex.map,
+      roughnessMap: brickTex.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.02,
+      envMapIntensity: 0.28
+    }), "brick")
+  );
+  const sharedPlinthMat = getCachedMaterial(
+    `plinth:shared:${stoneTexKey}`,
+    () => tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: stoneTex.map,
+      bumpMap: stoneTex.bumpMap,
+      bumpScale: 0.02,
+      roughnessMap: stoneTex.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.02
+    }), "stone")
+  );
+  const sharedTrimMat = getCachedMaterial(
+    "trim:shared",
+    () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.3 })
+  );
+  const corniceBandMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 });
+  const corniceShadowColor = new THREE.Color(0x3b322b);
+  const corniceCapColor = new THREE.Color(0xb8a889);
   const storefrontFrameMat = new THREE.MeshStandardMaterial({ color: 0x241f1a, roughness: 0.6, metalness: 0.1 });
   const doorMat = new THREE.MeshStandardMaterial({ color: 0x2a1b12, emissive: 0x805122, emissiveIntensity: 0.22, roughness: 0.55 });
   const ironTrimMat = new THREE.MeshStandardMaterial({ color: 0x24282a, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.5 });
@@ -164,6 +197,9 @@ export function buildArchitecture({
   const flowerBoxEntries = [];
   const hedgeEntries = [];
   const facadeAoEntries = [];
+  const plinthEntries = [];
+  const trimCourseEntries = [];
+  const corniceBandEntries = [];
 
   // Buildings: PBR brick, layered cornices, recessed window assemblies,
   // per-building tint variation, storefront assemblies, and brownstone stoops.
@@ -194,24 +230,7 @@ export function buildArchitecture({
     const trimColor = new THREE.Color(rgbToHex(building.trim, 0xcab086));
     trimColor.offsetHSL(0, (hash01(53, bi, 2) - 0.5) * 0.05, (hash01(59, bi, 6) - 0.5) * 0.05);
 
-    const brickTexKey = `${brickTex?.map?.uuid || ""}:${brickTex?.roughnessMap?.uuid || ""}`;
-    const bBrickMat = getCachedMaterial(
-      `brick:${brickColor.getHex()}:${brickTexKey}`,
-      () => tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
-        color: brickColor,
-        map: brickTex.map,
-        roughnessMap: brickTex.roughnessMap,
-        roughness: 1.0,
-        metalness: 0.02,
-        envMapIntensity: 0.28
-      }), "brick")
-    );
-    const bTrimMat = getCachedMaterial(
-      `trim:${trimColor.getHex()}`,
-      () => new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.78, metalness: 0.02, envMapIntensity: 0.3 })
-    );
-
-    const mass = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bBrickMat);
+    const mass = new THREE.Mesh(bakeGeometryColor(THREE, new THREE.BoxGeometry(bw, bh, bd), brickColor), sharedBrickMat);
     mass.position.set(cx, bh * 0.5, cz);
     mass.castShadow = true;
     mass.receiveShadow = true;
@@ -219,43 +238,21 @@ export function buildArchitecture({
     parent.add(mass);
     buildingMasses.set(building.id, mass);
 
-    // Foundation plinth and belt course give the facade a real base.
-    const plinthColor = trimColor.clone().multiplyScalar(0.5);
-    const stoneTexKey = `${stoneTex?.map?.uuid || ""}:${stoneTex?.bumpMap?.uuid || ""}:${stoneTex?.roughnessMap?.uuid || ""}`;
-    const plinthMat = getCachedMaterial(
-      `plinth:${plinthColor.getHex()}:${stoneTexKey}`,
-      () => tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
-        color: plinthColor,
-        map: stoneTex.map,
-        bumpMap: stoneTex.bumpMap,
-        bumpScale: 0.02,
-        roughnessMap: stoneTex.roughnessMap,
-        roughness: 0.92,
-        metalness: 0.02
-      }), "stone")
+    // Foundation plinth, belt course, and three-band cornice (instanced below).
+    plinthEntries.push({
+      p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.plinth, 0.45, cz],
+      s: [0.12, 0.9, bd + 0.06],
+      color: trimColor.clone().multiplyScalar(0.5)
+    });
+    trimCourseEntries.push(
+      { p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.belt, 3.62, cz], s: [0.18, 0.22, bd + 0.06], color: trimColor },
+      { p: [cx, bh + 0.2, cz], s: [bw + 0.44, 0.24, bd + 0.3], color: trimColor }
     );
-    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, bd + 0.06), plinthMat);
-    plinth.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.plinth, 0.45, cz);
-    plinth.receiveShadow = true;
-    parent.add(plinth);
-
-    const belt = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, bd + 0.06), bTrimMat);
-    belt.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.belt, 3.62, cz);
-    belt.castShadow = true;
-    parent.add(belt);
-    const beltShadow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, bd + 0.08), corniceShadowMat);
-    beltShadow.position.set(faceX + dir * BROOKLYN_FACADE_OFFSETS.beltShadow, 3.47, cz);
-    parent.add(beltShadow);
-
-    // Three-band cornice + parapet cap.
-    const corniceShadow = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.3, 0.14, bd + 0.2), corniceShadowMat);
-    corniceShadow.position.set(cx, bh + 0.02, cz);
-    const cornice = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.44, 0.24, bd + 0.3), bTrimMat);
-    cornice.position.set(cx, bh + 0.2, cz);
-    cornice.castShadow = true;
-    const corniceCap = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.36, 0.1, bd + 0.24), corniceCapMat);
-    corniceCap.position.set(cx, bh + 0.36, cz);
-    parent.add(corniceShadow, cornice, corniceCap);
+    corniceBandEntries.push(
+      { p: [faceX + dir * BROOKLYN_FACADE_OFFSETS.beltShadow, 3.47, cz], s: [0.14, 0.05, bd + 0.08], color: corniceShadowColor },
+      { p: [cx, bh + 0.02, cz], s: [bw + 0.3, 0.14, bd + 0.2], color: corniceShadowColor },
+      { p: [cx, bh + 0.36, cz], s: [bw + 0.36, 0.1, bd + 0.24], color: corniceCapColor }
+    );
 
     // Upper-story window bays (glass instanced per interior variant).
     const floors = Math.max(2, building.floors || 3);
@@ -311,7 +308,7 @@ export function buildArchitecture({
       const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
       const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, bd * 0.64), signMat);
       signMesh.position.set(faceX + dir * 0.14, 3.18, cz);
-      signMesh.castShadow = true;
+      signMesh.castShadow = false;
       parent.add(signMesh);
 
       // Layered awning with real clearance in the rotated frame (see
@@ -396,7 +393,13 @@ export function buildArchitecture({
   addInstancedMesh(THREE, parent, unitBoxGeo, flowerBoxMat, flowerBoxEntries);
   addInstancedMesh(THREE, parent, hedgeGeo, hedgeMat, hedgeEntries);
   addInstancedMesh(THREE, parent, unitPlaneGeo, edgeShadowMat, facadeAoEntries);
-  disposables.push(flowerBoxMat, hedgeMat);
+  const plinthInst = addInstancedMesh(THREE, parent, unitBoxGeo, sharedPlinthMat, plinthEntries, { receiveShadow: true });
+  if (plinthInst) plinthInst.name = "building-plinths";
+  const trimCourseInst = addInstancedMesh(THREE, parent, unitBoxGeo, sharedTrimMat, trimCourseEntries, { castShadow: true });
+  if (trimCourseInst) trimCourseInst.name = "building-trim-courses";
+  const corniceBandInst = addInstancedMesh(THREE, parent, unitBoxGeo, corniceBandMat, corniceBandEntries);
+  if (corniceBandInst) corniceBandInst.name = "building-cornice-bands";
+  disposables.push(flowerBoxMat, hedgeMat, corniceBandMat);
 
   return {
     storefrontSigns,

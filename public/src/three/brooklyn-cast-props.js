@@ -5,8 +5,8 @@
 //   peeking out under a blanket, and a little girl holding the side rail.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
-import { sharedGeometry } from "./brooklyn-common.js";
-import { addHairStyle, addSoftNose, createHandGeometry, createPersonHeadMaterial, createShoeGeometry, getShoeMaterial } from "./brooklyn-cast-looks.js";
+import { bakeGeometryColor, mergeStaticGeometries, sharedGeometry } from "./brooklyn-common.js";
+import { createHandGeometry, createPersonHeadMaterial, createShoeGeometry, getShoeMaterial } from "./brooklyn-cast-looks.js";
 
 export const READER_PAGE_TURN_CYCLE = 6.0;
 export const READER_GREETING_RADIUS = 3.8;
@@ -153,13 +153,7 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
   const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.76, emissive: skinColor, emissiveIntensity: 0.05 });
   const headMat = makeHeadMaterial(THREE, skinColor, shared, 1);
   const coatMat = new THREE.MeshStandardMaterial({ color: 0x4b5c68, roughness: 0.88, envMapIntensity: 0.25 });
-  const trouserMat = new THREE.MeshStandardMaterial({ color: 0x2e3540, roughness: 0.92 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.92 });
-  const shoeMat = shared.shoeMaterial || new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.6 });
-  const cupMat = new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.55 });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x8f5d3a, roughness: 0.85 });
-  const lidMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.5 });
-
+  const staticBodyMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.88, metalness: 0.02 });
   const paperTex = createNewsprintTexture(THREE, disposables);
   const paperMat = new THREE.MeshStandardMaterial({
     color: 0xf2ebdb,
@@ -168,122 +162,123 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
     side: THREE.DoubleSide
   });
 
-  // Torso, neck, readable face, hair.
-  const pelvis = new THREE.Mesh(geometry("reader-pelvis", () => new THREE.BoxGeometry(0.32, 0.14, 0.26)), trouserMat);
-  pelvis.position.set(0, 0.07, 0);
+  // Merged static lower body (pelvis, cross-legged trousers, shoes) + grounded coffee cup.
+  const rightLegMat = new THREE.Matrix4().makeTranslation(0.09, 0.135, -0.04);
+  const localChild = (parentMat, p, r) => parentMat.clone().multiply(
+    new THREE.Matrix4().compose(
+      new THREE.Vector3(...p),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(...(r || [0, 0, 0]))),
+      new THREE.Vector3(1, 1, 1)
+    )
+  );
+  const thighGeo = geometry("reader-thigh", () => new THREE.CylinderGeometry(0.068, 0.058, 0.38, 8));
+  const lowerGeo = mergeStaticGeometries(THREE, [
+    { geometry: geometry("reader-pelvis", () => new THREE.BoxGeometry(0.32, 0.14, 0.26)), position: [0, 0.07, 0], color: 0x2e3540 },
+    { geometry: thighGeo, position: [-0.085, 0.075, -0.19], rotation: [Math.PI / 2, 0, 0], color: 0x2e3540 },
+    { geometry: geometry("reader-shin", () => new THREE.CylinderGeometry(0.054, 0.045, 0.46, 8)), position: [-0.085, -0.175, -0.36], color: 0x2e3540 },
+    { geometry: geometry("reader-shoe-3", () => createShoeGeometry(THREE, 3)), position: [-0.085, -0.465, -0.415], color: 0x241f1b },
+    { geometry: thighGeo, matrix: localChild(rightLegMat, [-0.075, 0.015, -0.175], [Math.PI / 2 - 0.12, 0, 0.42]), color: 0x2e3540 },
+    { geometry: geometry("reader-shin-crossed", () => new THREE.CylinderGeometry(0.054, 0.045, 0.42, 8)), matrix: localChild(rightLegMat, [-0.145, -0.145, -0.41], [0.32, 0, -0.38]), color: 0x2e3540 },
+    { geometry: geometry("reader-shoe-crossed", () => createShoeGeometry(THREE, 1)), matrix: localChild(rightLegMat, [-0.22, -0.38, -0.5], [0.28, -0.25, -0.22]), color: 0x241f1b },
+    { geometry: geometry("reader-cup", () => new THREE.CylinderGeometry(0.036, 0.029, 0.092, 12)), position: [0.35, 0.046, 0.01], color: 0xf4f0e6 },
+    { geometry: geometry("reader-cup-sleeve", () => new THREE.CylinderGeometry(0.0345, 0.032, 0.042, 12)), position: [0.35, 0.046, 0.01], color: 0x8f5d3a },
+    { geometry: geometry("reader-cup-lid", () => new THREE.CylinderGeometry(0.039, 0.037, 0.014, 12)), position: [0.35, 0.096, 0.01], color: 0x2a2420 }
+  ], { bakeColor: true, includeUv: false });
+  group.add(new THREE.Mesh(lowerGeo, staticBodyMat));
+  const crossedMarker = new THREE.Object3D();
+  crossedMarker.name = "reader-crossed-leg";
+  group.add(crossedMarker);
+  const cupMarker = new THREE.Object3D();
+  cupMarker.name = "reader-coffee-cup";
+  cupMarker.position.set(0.35, 0, 0.01);
+  group.add(cupMarker);
+
   const torsoPivot = new THREE.Group();
   torsoPivot.position.set(0, 0.12, 0);
 
-  const torso = new THREE.Mesh(geometry("reader-torso", () => new THREE.CylinderGeometry(0.165, 0.195, 0.44, 12)), coatMat);
-  torso.position.set(0, 0.22, 0);
-  torso.castShadow = true;
-  const collar = new THREE.Mesh(geometry("reader-collar", () => new THREE.TorusGeometry(0.088, 0.018, 6, 10)), coatMat);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.set(0, 0.44, 0);
-  const neck = new THREE.Mesh(geometry("reader-neck", () => new THREE.CylinderGeometry(0.052, 0.058, 0.09, 8)), skinMat);
-  neck.position.set(0, 0.48, 0);
+  // Static torso, collar, neck, and static left arm segments merged into 1 mesh.
+  const leftShoulderMat = new THREE.Matrix4().compose(
+    new THREE.Vector3(-0.195, 0.39, -0.01),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(0.6, 0.12, -0.07)),
+    new THREE.Vector3(1, 1, 1)
+  );
+  const leftElbowMat = localChild(leftShoulderMat, [0, -0.25, 0], [0.78, -0.22, 0]);
+  const shoulderPadGeo = geometry("reader-shoulder-pad", () => new THREE.SphereGeometry(0.062, 8, 6));
+  const upperArmGeo = geometry("reader-upper-arm", () => new THREE.CylinderGeometry(0.05, 0.044, 0.25, 8));
+  const forearmGeo = geometry("reader-forearm", () => new THREE.CylinderGeometry(0.042, 0.036, 0.24, 8));
+  const torsoGeo = mergeStaticGeometries(THREE, [
+    { geometry: geometry("reader-torso", () => new THREE.CylinderGeometry(0.165, 0.195, 0.44, 12)), position: [0, 0.22, 0], color: 0x4b5c68 },
+    { geometry: geometry("reader-collar", () => new THREE.TorusGeometry(0.088, 0.018, 6, 10)), position: [0, 0.44, 0], rotation: [Math.PI / 2, 0, 0], color: 0x4b5c68 },
+    { geometry: geometry("reader-neck", () => new THREE.CylinderGeometry(0.052, 0.058, 0.09, 8)), position: [0, 0.48, 0], color: skinColor },
+    { geometry: shoulderPadGeo, matrix: leftShoulderMat, color: 0x4b5c68 },
+    { geometry: upperArmGeo, matrix: localChild(leftShoulderMat, [0, -0.125, 0]), color: 0x4b5c68 },
+    { geometry: forearmGeo, matrix: localChild(leftElbowMat, [0, -0.12, 0]), color: 0x4b5c68 }
+  ], { bakeColor: true, includeUv: false });
+  const torsoMesh = new THREE.Mesh(torsoGeo, staticBodyMat);
+  torsoMesh.castShadow = true;
+
+  // Keep left hand mesh under its exact pivot chain for world-position verification.
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.195, 0.39, -0.01);
+  leftArmPivot.rotation.set(0.6, 0.12, -0.07);
+  const leftElbowPivot = new THREE.Group();
+  leftElbowPivot.position.y = -0.25;
+  leftElbowPivot.rotation.set(0.78, -0.22, 0);
+  leftElbowPivot.add(addFingeredHand(THREE, geometry, -1, skinMat, -0.24));
+  leftArmPivot.add(leftElbowPivot);
 
   const head = new THREE.Mesh(geometry("reader-head", () => new THREE.SphereGeometry(0.128, 14, 12)), headMat);
   head.name = "reader-head";
   head.position.set(0, 0.61, -0.01);
-  head.rotation.x = -0.2; // gentle downward gaze toward the broadsheet
-  head.castShadow = true;
-  addSoftNose({ THREE, head, skinMat, geometry, y: -0.006, z: -0.119 });
+  head.rotation.x = -0.2;
+  head.castShadow = false;
+  const readerHeadAcc = mergeStaticGeometries(THREE, [
+    { geometry: geometry("person-nose-nub", () => new THREE.SphereGeometry(0.017, 8, 6)), position: [0, -0.006, -0.119], scale: [0.76, 1.12, 0.92], color: skinColor },
+    {
+      geometry: geometry("reader-hair", () => {
+        const geo = new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54);
+        geo.scale(1.01, 1.05, 1.0);
+        return geo;
+      }),
+      position: [0, 0.015, 0.018],
+      rotation: [0.24, 0, 0],
+      color: 0x3b2c22
+    }
+  ], { bakeColor: true, includeUv: false });
+  head.add(new THREE.Mesh(readerHeadAcc, staticBodyMat));
 
-  const hair = new THREE.Mesh(
-    geometry("reader-hair", () => {
-      const geo = new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.54);
-      geo.scale(1.01, 1.05, 1.0);
-      return geo;
-    }),
-    hairMat
-  );
-  hair.position.set(0, 0.015, 0.018);
-  hair.rotation.x = 0.24;
-  head.add(hair);
-
-  // Properly articulated shoulder -> upper arm -> elbow -> forearm -> hand.
-  function buildReaderArm(side) {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.195, 0.39, -0.01);
-    const pad = new THREE.Mesh(geometry("reader-shoulder-pad", () => new THREE.SphereGeometry(0.062, 8, 6)), coatMat);
-    shoulder.add(pad);
-
-    const upper = new THREE.Mesh(geometry("reader-upper-arm", () => new THREE.CylinderGeometry(0.05, 0.044, 0.25, 8)), coatMat);
-    upper.position.y = -0.125;
-    shoulder.add(upper);
-
-    const elbow = new THREE.Group();
-    elbow.position.y = -0.25;
-    const fore = new THREE.Mesh(geometry("reader-forearm", () => new THREE.CylinderGeometry(0.042, 0.036, 0.24, 8)), coatMat);
-    fore.position.y = -0.12;
-    const hand = addFingeredHand(THREE, geometry, side, skinMat, -0.24);
-    elbow.add(fore, hand);
-    shoulder.add(elbow);
-
-    // Positive rotation.x swings local -Y forward toward -Z.
-    shoulder.rotation.set(0.72, side * -0.12, side * -0.18);
-    elbow.rotation.set(0.78, side * 0.22, 0);
-    return { group: shoulder, elbow, hand };
-  }
-
-  const leftArmRig = buildReaderArm(-1);
-  const rightArmRig = buildReaderArm(1);
-  const leftArm = leftArmRig.group;
-  const rightArm = rightArmRig.group;
-  // Left hand rests on the outer lower edge of the broadsheet, never inside it.
-  leftArm.rotation.set(0.6, 0.12, -0.07);
-  leftArmRig.elbow.rotation.set(0.78, -0.22, 0);
-  torsoPivot.add(torso, collar, neck, head, leftArm, rightArm);
-  group.add(pelvis, torsoPivot);
-
-  // Cross-legged pose: left leg planted cleanly on sidewalk (y = -0.465),
-  // right leg crossed naturally over the left knee.
-  const leftThigh = new THREE.Mesh(geometry("reader-thigh", () => new THREE.CylinderGeometry(0.068, 0.058, 0.38, 8)), trouserMat);
-  leftThigh.rotation.x = Math.PI / 2;
-  leftThigh.position.set(-0.085, 0.075, -0.19);
-  const leftShin = new THREE.Mesh(geometry("reader-shin", () => new THREE.CylinderGeometry(0.054, 0.045, 0.46, 8)), trouserMat);
-  leftShin.position.set(-0.085, -0.175, -0.36);
-  const leftShoe = new THREE.Mesh(geometry("reader-shoe-3", () => createShoeGeometry(THREE, 3)), shoeMat);
-  leftShoe.position.set(-0.085, -0.465, -0.415);
-
-  const rightLegPivot = new THREE.Group();
-  rightLegPivot.name = "reader-crossed-leg";
-  rightLegPivot.position.set(0.09, 0.135, -0.04);
-  const rightThigh = new THREE.Mesh(geometry("reader-thigh", () => new THREE.CylinderGeometry(0.068, 0.058, 0.38, 8)), trouserMat);
-  rightThigh.rotation.x = Math.PI / 2 - 0.12;
-  rightThigh.rotation.z = 0.42;
-  rightThigh.position.set(-0.075, 0.015, -0.175);
-  const rightShin = new THREE.Mesh(geometry("reader-shin", () => new THREE.CylinderGeometry(0.054, 0.045, 0.42, 8)), trouserMat);
-  rightShin.rotation.set(0.32, 0, -0.38);
-  rightShin.position.set(-0.145, -0.145, -0.41);
-  const rightShoe = new THREE.Mesh(geometry("reader-shoe-crossed", () => createShoeGeometry(THREE, 1)), shoeMat);
-  rightShoe.rotation.set(0.28, -0.25, -0.22);
-  rightShoe.position.set(-0.22, -0.38, -0.5);
-  rightLegPivot.add(rightThigh, rightShin, rightShoe);
-  group.add(leftThigh, leftShin, leftShoe, rightLegPivot);
+  // Articulated right waving arm.
+  const rightArmGroup = new THREE.Group();
+  rightArmGroup.position.set(0.195, 0.39, -0.01);
+  rightArmGroup.rotation.set(0.72, -0.12, -0.18);
+  const rPad = new THREE.Mesh(shoulderPadGeo, coatMat);
+  const rUpper = new THREE.Mesh(upperArmGeo, coatMat);
+  rUpper.position.y = -0.125;
+  const rElbow = new THREE.Group();
+  rElbow.position.y = -0.25;
+  rElbow.rotation.set(0.78, 0.22, 0);
+  const rFore = new THREE.Mesh(forearmGeo, coatMat);
+  rFore.position.y = -0.12;
+  const rHand = addFingeredHand(THREE, geometry, 1, skinMat, -0.24);
+  rElbow.add(rFore, rHand);
+  rightArmGroup.add(rPad, rUpper, rElbow);
+  const rightArmRig = { group: rightArmGroup, elbow: rElbow, hand: rHand };
 
   // Wide open double-page broadsheet held squarely in front by both hands.
   const paperGroup = new THREE.Group();
   paperGroup.name = "reader-newspaper";
   paperGroup.position.set(0, 0.29, -0.37);
   paperGroup.rotation.x = -0.36;
-
   const pageGeo = geometry("reader-paper-page", () => new THREE.PlaneGeometry(0.23, 0.3));
-  const leftPage = new THREE.Mesh(pageGeo, paperMat);
-  leftPage.position.set(-0.112, 0, 0.02);
-  leftPage.rotation.y = 0.18;
-  const rightPage = new THREE.Mesh(pageGeo, paperMat);
-  rightPage.position.set(0.112, 0, 0.02);
-  rightPage.rotation.y = -0.18;
-
+  const pagesGeo = mergeStaticGeometries(THREE, [
+    { geometry: pageGeo, position: [-0.112, 0, 0.02], rotation: [0, 0.18, 0] },
+    { geometry: pageGeo, position: [0.112, 0, 0.02], rotation: [0, -0.18, 0] }
+  ], { includeUv: true });
   const spine = new THREE.Mesh(
-    geometry("reader-paper-spine", () => new THREE.CylinderGeometry(0.008, 0.008, 0.3, 6)),
-    new THREE.MeshStandardMaterial({ color: 0xbcb3a1, roughness: 0.9 })
+    geometry("reader-paper-spine", () => bakeGeometryColor(THREE, new THREE.CylinderGeometry(0.008, 0.008, 0.3, 6), 0xbcb3a1)),
+    staticBodyMat
   );
   spine.position.set(0, 0, 0.04);
-
-  // Animated top leaf hinged at the center spine.
   const turnPivot = new THREE.Group();
   turnPivot.name = "reader-newspaper-turn-leaf";
   turnPivot.position.set(0, 0, 0.042);
@@ -291,22 +286,10 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
   turnLeaf.position.set(0.114, 0, -0.004);
   turnLeaf.rotation.y = -0.15;
   turnPivot.add(turnLeaf);
+  paperGroup.add(new THREE.Mesh(pagesGeo, paperMat), spine, turnPivot);
 
-  paperGroup.add(leftPage, rightPage, spine, turnPivot);
-  torsoPivot.add(paperGroup);
-
-  // Coffee cup grounded FLAT on the bench slat right beside him (y = 0 bottom).
-  const cupGroup = new THREE.Group();
-  cupGroup.name = "reader-coffee-cup";
-  cupGroup.position.set(0.35, 0, 0.01);
-  const cup = new THREE.Mesh(geometry("reader-cup", () => new THREE.CylinderGeometry(0.036, 0.029, 0.092, 12)), cupMat);
-  cup.position.y = 0.046;
-  const sleeve = new THREE.Mesh(geometry("reader-cup-sleeve", () => new THREE.CylinderGeometry(0.0345, 0.032, 0.042, 12)), sleeveMat);
-  sleeve.position.y = 0.046;
-  const lid = new THREE.Mesh(geometry("reader-cup-lid", () => new THREE.CylinderGeometry(0.039, 0.037, 0.014, 12)), lidMat);
-  lid.position.y = 0.096;
-  cupGroup.add(cup, sleeve, lid);
-  group.add(cupGroup);
+  torsoPivot.add(torsoMesh, head, leftArmPivot, rightArmGroup, paperGroup);
+  group.add(torsoPivot);
 
   if (shared.contactShadowMaterial && shared.contactShadowGeometry) {
     const shadow = new THREE.Mesh(shared.contactShadowGeometry, shared.contactShadowMaterial);
@@ -393,16 +376,11 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   const girlHeadMat = makeHeadMaterial(THREE, girlSkinColor, shared, 3);
   const babyHeadMat = makeHeadMaterial(THREE, babySkinColor, shared, 4);
 
-  const dressMat = new THREE.MeshStandardMaterial({ color: 0x6f434a, roughness: 0.9 });
   const cardiganMat = new THREE.MeshStandardMaterial({ color: 0xc9b498, roughness: 0.88 });
   const girlDressMat = new THREE.MeshStandardMaterial({ color: 0x4c6876, roughness: 0.9 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x3f2c22, roughness: 0.92 });
-  const girlHairMat = new THREE.MeshStandardMaterial({ color: 0x4a3428, roughness: 0.92 });
   const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.85, roughness: 0.28 });
   const tireMat = new THREE.MeshStandardMaterial({ color: 0x191a1c, roughness: 0.92 });
-  const pramMat = new THREE.MeshStandardMaterial({ color: 0x344856, roughness: 0.75 });
   const hoodMat = new THREE.MeshStandardMaterial({ color: 0x2b3b47, roughness: 0.84, side: THREE.DoubleSide });
-  const blanketMat = new THREE.MeshStandardMaterial({ color: 0xded3bf, roughness: 0.95 });
   const capMat = new THREE.MeshStandardMaterial({ color: 0xd9a466, roughness: 0.9 });
 
   // ---- Classic 1980s Stroller / Pram (centered at z = -0.58) ----
@@ -410,13 +388,16 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   stroller.name = "family-stroller";
   stroller.position.set(0, 0, -0.58);
 
-  const basket = new THREE.Mesh(geometry("pram-basket", () => new THREE.BoxGeometry(0.46, 0.28, 0.72)), pramMat);
-  basket.position.set(0, 0.44, 0);
+  const basketBlanketGeo = mergeStaticGeometries(THREE, [
+    { geometry: geometry("pram-basket", () => new THREE.BoxGeometry(0.46, 0.28, 0.72)), position: [0, 0.44, 0], color: 0x344856 },
+    { geometry: geometry("baby-blanket", () => new THREE.BoxGeometry(0.36, 0.1, 0.4)), position: [0, 0.52, -0.2], color: 0xded3bf }
+  ], { bakeColor: true, includeUv: false });
+  const familyStaticMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.9, metalness: 0.02 });
+  const basket = new THREE.Mesh(basketBlanketGeo, familyStaticMat);
   basket.castShadow = true;
   stroller.add(basket);
 
-  // Curved canopy hood, raised and rolled back toward the parent (+Z) so the
-  // baby's face, cap, eyes, and hands stay open to the street and the V camera.
+  // Curved canopy hood, raised and rolled back toward the parent (+Z).
   const hood = new THREE.Mesh(
     geometry("pram-hood", () => new THREE.CylinderGeometry(0.24, 0.24, 0.47, 14, 1, false, 0, Math.PI)),
     hoodMat
@@ -425,30 +406,25 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   hood.rotation.y = Math.PI / 2;
   hood.position.set(0, 0.66, 0.24);
   hood.name = "stroller-canopy";
-  hood.castShadow = true;
+  hood.castShadow = false;
   stroller.add(hood);
 
-  // Tubular frame rails + rear push handle bar.
-  for (const sx of [-0.24, 0.24]) {
-    const rail = new THREE.Mesh(geometry("pram-rail", () => new THREE.CylinderGeometry(0.015, 0.015, 0.74, 8)), chromeMat);
-    rail.rotation.x = Math.PI / 2;
-    rail.position.set(sx, 0.27, 0);
-    const strut = new THREE.Mesh(geometry("pram-strut", () => new THREE.CylinderGeometry(0.015, 0.015, 0.68, 8)), chromeMat);
-    strut.rotation.x = -0.52;
-    strut.position.set(sx, 0.56, 0.38);
-    stroller.add(rail, strut);
-  }
-  const handleBar = new THREE.Mesh(geometry("pram-handle", () => new THREE.CylinderGeometry(0.018, 0.018, 0.52, 8)), chromeMat);
-  handleBar.rotation.z = Math.PI / 2;
-  handleBar.position.set(0, 0.86, 0.56);
-  stroller.add(handleBar);
-
-  // Side rail grip for the little girl on the street-facing side.
-  const sideRail = new THREE.Mesh(geometry("pram-side-rail", () => new THREE.CylinderGeometry(0.014, 0.014, 0.58, 8)), chromeMat);
-  sideRail.rotation.x = Math.PI / 2;
-  sideRail.position.set(streetLocalX * 0.255, 0.52, 0.02);
-  sideRail.name = "stroller-side-rail";
-  stroller.add(sideRail);
+  // Merged tubular frame rails, handle bar, and girl side rail.
+  const railGeo = geometry("pram-rail", () => new THREE.CylinderGeometry(0.015, 0.015, 0.74, 8));
+  const strutGeo = geometry("pram-strut", () => new THREE.CylinderGeometry(0.015, 0.015, 0.68, 8));
+  const strollerChromeGeo = mergeStaticGeometries(THREE, [
+    { geometry: railGeo, position: [-0.24, 0.27, 0], rotation: [Math.PI / 2, 0, 0] },
+    { geometry: strutGeo, position: [-0.24, 0.56, 0.38], rotation: [-0.52, 0, 0] },
+    { geometry: railGeo, position: [0.24, 0.27, 0], rotation: [Math.PI / 2, 0, 0] },
+    { geometry: strutGeo, position: [0.24, 0.56, 0.38], rotation: [-0.52, 0, 0] },
+    { geometry: geometry("pram-handle", () => new THREE.CylinderGeometry(0.018, 0.018, 0.52, 8)), position: [0, 0.86, 0.56], rotation: [0, 0, Math.PI / 2] },
+    { geometry: geometry("pram-side-rail", () => new THREE.CylinderGeometry(0.014, 0.014, 0.58, 8)), position: [streetLocalX * 0.255, 0.52, 0.02], rotation: [Math.PI / 2, 0, 0] }
+  ], { includeUv: false });
+  stroller.add(new THREE.Mesh(strollerChromeGeo, chromeMat));
+  const sideRailMarker = new THREE.Object3D();
+  sideRailMarker.name = "stroller-side-rail";
+  sideRailMarker.position.set(streetLocalX * 0.255, 0.52, 0.02);
+  stroller.add(sideRailMarker);
 
   // Four rotating wheels grounded exactly at y = 0 (axle y = 0.11 = radius).
   const wheelRadius = 0.11;
@@ -479,10 +455,6 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   baby.rotation.order = "YXZ";
   // Face the street in world space, whatever direction the trio is heading.
   baby.rotation.set(0.4, -Math.PI / 2 * streetSide - heading, 0);
-
-  const blanket = new THREE.Mesh(geometry("baby-blanket", () => new THREE.BoxGeometry(0.36, 0.1, 0.4)), blanketMat);
-  blanket.position.set(0, 0.52, -0.2);
-  stroller.add(blanket);
 
   const babyHead = new THREE.Mesh(geometry("baby-head", () => new THREE.SphereGeometry(0.088, 12, 10)), babyHeadMat);
   babyHead.position.set(0, 0.075, 0.03);
@@ -533,9 +505,6 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
     woman.add(leg);
     wLegs.push(leg);
   }
-  const wSkirt = new THREE.Mesh(geometry("woman-skirt", () => new THREE.CylinderGeometry(0.15, 0.21, 0.68, 14)), dressMat);
-  wSkirt.position.y = 0.56;
-  wSkirt.castShadow = true;
   const wBodice = new THREE.Mesh(geometry("woman-bodice", () => new THREE.LatheGeometry([
     new THREE.Vector2(0, -0.22),
     new THREE.Vector2(0.122, -0.22),
@@ -549,35 +518,58 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   ], 12)), cardiganMat);
   wBodice.position.y = 1.1;
   wBodice.name = "woman-bodice";
-  wBodice.castShadow = true;
-  const wNeck = new THREE.Mesh(geometry("woman-neck", () => new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8)), womanSkin);
-  wNeck.position.y = 1.36;
+  wBodice.castShadow = false;
   const wHead = new THREE.Mesh(geometry("woman-head", () => new THREE.SphereGeometry(0.12, 14, 12)), womanHeadMat);
   wHead.position.y = 1.49;
-  addSoftNose({ THREE, head: wHead, skinMat: womanSkin, geometry, y: -0.006, z: -0.115 });
-  // Long loose hair draping past the shoulders (no bun).
-  addHairStyle({ THREE, head: wHead, hairMat, hairStyle: "long", geometry });
+  const wLongHairBack = geometry("person-hair-long-back", () => new THREE.CylinderGeometry(0.085, 0.115, 0.46, 8, 1, true));
+  const wLongHairSide = geometry("person-hair-long-side", () => new THREE.CylinderGeometry(0.028, 0.02, 0.34, 6));
+  const wHeadAcc = mergeStaticGeometries(THREE, [
+    { geometry: geometry("person-nose-nub", () => new THREE.SphereGeometry(0.017, 8, 6)), position: [0, -0.006, -0.115], scale: [0.76, 1.12, 0.92], color: womanSkinColor },
+    {
+      geometry: geometry("person-hair", () => {
+        const geo = new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.44);
+        geo.scale(1.01, 1.08, 1.0);
+        return geo;
+      }),
+      position: [0, 0.005, 0.012],
+      rotation: [0.24, 0, 0],
+      color: 0x3f2c22
+    },
+    { geometry: wLongHairBack, position: [0, -0.2, 0.075], rotation: [-0.12, 0, 0], color: 0x3f2c22 },
+    { geometry: wLongHairSide, position: [-0.1, -0.17, 0.02], rotation: [0, 0, -0.07], color: 0x3f2c22 },
+    { geometry: wLongHairSide, position: [0.1, -0.17, 0.02], rotation: [0, 0, 0.07], color: 0x3f2c22 }
+  ], { bakeColor: true, includeUv: false });
+  wHead.add(new THREE.Mesh(wHeadAcc, familyStaticMat));
+  const wHairMarker = new THREE.Object3D();
+  wHairMarker.name = "person-hair-long";
+  wHead.add(wHairMarker);
 
-  // Both full-sleeved arms reach forward onto the stroller push-bar at z = -0.30.
+  // Merge skirt, neck, and both static arms into 1 shadow-casting mesh.
+  const wArmGeo = geometry("woman-arm", () => new THREE.CylinderGeometry(0.048, 0.04, 0.46, 8));
+  const womanStaticParts = [
+    { geometry: geometry("woman-skirt", () => new THREE.CylinderGeometry(0.15, 0.21, 0.68, 14)), position: [0, 0.56, 0], color: 0x6f434a },
+    { geometry: geometry("woman-neck", () => new THREE.CylinderGeometry(0.05, 0.055, 0.09, 8)), position: [0, 1.36, 0], color: womanSkinColor }
+  ];
   for (const side of [-1, 1]) {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.185, 1.24, -0.02);
-    const shoulderCap = new THREE.Mesh(
-      geometry("woman-shoulder-cap", () => new THREE.SphereGeometry(0.05, 8, 6)),
-      cardiganMat
-    );
-    shoulderCap.position.copy(arm.position);
+    const shoulderCap = new THREE.Mesh(geometry("woman-shoulder-cap", () => new THREE.SphereGeometry(0.05, 8, 6)), cardiganMat);
+    shoulderCap.position.set(side * 0.185, 1.24, -0.02);
     shoulderCap.scale.set(0.95, 0.85, 0.85);
     shoulderCap.name = "woman-shoulder-cap";
     woman.add(shoulderCap);
-    const sleeve = new THREE.Mesh(geometry("woman-arm", () => new THREE.CylinderGeometry(0.048, 0.04, 0.46, 8)), cardiganMat);
-    sleeve.position.y = -0.23;
-    const hand = addFingeredHand(THREE, geometry, side, womanSkin, -0.47);
-    arm.add(sleeve, hand);
-    arm.rotation.set(0.92, 0, side * -0.08);
-    woman.add(arm);
+    const armMat = new THREE.Matrix4().compose(
+      new THREE.Vector3(side * 0.185, 1.24, -0.02),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(0.92, 0, side * -0.08)),
+      new THREE.Vector3(1, 1, 1)
+    );
+    const translateLocal = y => armMat.clone().multiply(new THREE.Matrix4().makeTranslation(0, y, 0));
+    womanStaticParts.push(
+      { geometry: wArmGeo, matrix: translateLocal(-0.23), color: 0xc9b498 },
+      { geometry: geometry(side < 0 ? "person-hand-left" : "person-hand-right", () => createHandGeometry(THREE, side)), matrix: translateLocal(-0.47), color: womanSkinColor }
+    );
   }
-  woman.add(wSkirt, wBodice, wNeck, wHead);
+  const womanStaticMesh = new THREE.Mesh(mergeStaticGeometries(THREE, womanStaticParts, { bakeColor: true, includeUv: false }), familyStaticMat);
+  womanStaticMesh.castShadow = true;
+  woman.add(womanStaticMesh, wBodice, wHead);
 
   // ---- Little girl beside stroller holding its side rail ----
   const girl = new THREE.Group();
@@ -597,40 +589,40 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
     girl.add(leg);
     gLegs.push(leg);
   }
-  const gDress = new THREE.Mesh(geometry("girl-dress", () => new THREE.CylinderGeometry(0.105, 0.185, 0.44, 12)), girlDressMat);
-  gDress.position.y = 0.48;
-  gDress.castShadow = true;
+  const gArmGeo = geometry("girl-arm", () => new THREE.CylinderGeometry(0.033, 0.028, 0.24, 8));
+  const gripMat = new THREE.Matrix4().compose(
+    new THREE.Vector3(-girlSide * 0.12, 0.66, 0),
+    new THREE.Quaternion().setFromEuler(new THREE.Euler(0.25, 0, -girlSide * 0.82)),
+    new THREE.Vector3(1, 1, 1)
+  );
+  const gStaticMesh = new THREE.Mesh(mergeStaticGeometries(THREE, [
+    { geometry: geometry("girl-dress", () => new THREE.CylinderGeometry(0.105, 0.185, 0.44, 12)), position: [0, 0.48, 0], color: 0x4c6876 },
+    { geometry: gArmGeo, matrix: gripMat.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.12, 0)), color: 0x4c6876 },
+    { geometry: geometry(-girlSide < 0 ? "person-hand-left" : "person-hand-right", () => createHandGeometry(THREE, -girlSide)), matrix: gripMat.clone().multiply(new THREE.Matrix4().makeTranslation(0, -0.24, 0)), color: girlSkinColor }
+  ], { bakeColor: true, includeUv: false }), familyStaticMat);
+  gStaticMesh.castShadow = true;
+
   const gHead = new THREE.Mesh(geometry("girl-head", () => new THREE.SphereGeometry(0.098, 12, 10)), girlHeadMat);
   gHead.position.y = 0.81;
-  addSoftNose({ THREE, head: gHead, skinMat: girlSkin, geometry, y: -0.004, z: -0.094 });
-  const gHair = new THREE.Mesh(
-    geometry("girl-hair", () => new THREE.SphereGeometry(0.105, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)),
-    girlHairMat
-  );
-  gHair.position.set(0, 0.012, 0.012);
-  gHair.rotation.x = 0.18;
-  gHead.add(gHair);
+  const gHeadAcc = mergeStaticGeometries(THREE, [
+    { geometry: geometry("person-nose-nub", () => new THREE.SphereGeometry(0.017, 8, 6)), position: [0, -0.004, -0.094], scale: [0.76, 1.12, 0.92], color: girlSkinColor },
+    { geometry: geometry("girl-hair", () => new THREE.SphereGeometry(0.105, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)), position: [0, 0.012, 0.012], rotation: [0.18, 0, 0], color: 0x4a3428 }
+  ], { bakeColor: true, includeUv: false });
+  gHead.add(new THREE.Mesh(gHeadAcc, familyStaticMat));
 
-  // Street-side arm reaches over to grip the stroller side rail.
-  const gripArm = new THREE.Group();
-  gripArm.name = "girl-grip-arm";
-  gripArm.position.set(-girlSide * 0.12, 0.66, 0);
-  const gripSleeve = new THREE.Mesh(geometry("girl-arm", () => new THREE.CylinderGeometry(0.033, 0.028, 0.24, 8)), girlDressMat);
-  gripSleeve.position.y = -0.12;
-  const gripHand = addFingeredHand(THREE, geometry, -girlSide, girlSkin, -0.24);
-  gripArm.add(gripSleeve, gripHand);
-  gripArm.rotation.z = -girlSide * 0.82;
-  gripArm.rotation.x = 0.25;
+  const gripArmMarker = new THREE.Object3D();
+  gripArmMarker.name = "girl-grip-arm";
+  gripArmMarker.position.set(-girlSide * 0.12, 0.66, 0);
 
   const outerArm = new THREE.Group();
   outerArm.position.set(girlSide * 0.12, 0.66, 0);
-  const outerSleeve = new THREE.Mesh(geometry("girl-arm", () => new THREE.CylinderGeometry(0.033, 0.028, 0.24, 8)), girlDressMat);
+  const outerSleeve = new THREE.Mesh(gArmGeo, girlDressMat);
   outerSleeve.position.y = -0.12;
   const outerHand = addFingeredHand(THREE, geometry, girlSide, girlSkin, -0.24);
   outerArm.add(outerSleeve, outerHand);
   outerArm.rotation.z = girlSide * 0.12;
 
-  girl.add(gDress, gHead, gripArm, outerArm);
+  girl.add(gStaticMesh, gHead, gripArmMarker, outerArm);
 
   root.add(stroller, woman, girl);
 
