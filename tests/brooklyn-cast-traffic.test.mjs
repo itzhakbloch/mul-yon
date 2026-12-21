@@ -86,9 +86,9 @@ test("smoker hand cycle advances over dt, puffs, and freezes under reduced motio
 
 test("ambient passing car arrives early, alternates direction, and rotates variants every ~120s", () => {
   const state = createAmbientTrafficState();
-  for (let i = 0; i < 170; i += 1) stepAmbientTraffic(state, 0.1, {});
-  assert.equal(state.active, false, "no car before the first delay");
-  for (let i = 0; i < 20; i += 1) stepAmbientTraffic(state, 0.1, {});
+  for (let i = 0; i < 45; i += 1) stepAmbientTraffic(state, 0.1, {});
+  assert.equal(state.active, false, "no car before the first delay (~5.5s)");
+  for (let i = 0; i < 15; i += 1) stepAmbientTraffic(state, 0.1, {});
   assert.equal(state.active, true);
   assert.equal(state.direction, -1);
   assert.equal(state.variantIndex, 0);

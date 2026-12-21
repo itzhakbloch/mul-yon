@@ -12,6 +12,7 @@ import { getNightAmountForHour } from "./brooklyn-look.js";
 import { clamp } from "./brooklyn-common.js";
 import { buildInteriorGroup } from "./brooklyn-architecture.js";
 import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
+import { resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 
 function formatClockDayLabel(clockHour) {
   if (clockHour >= 5 && clockHour < 8) return "DAWN";
@@ -62,6 +63,8 @@ export function createBrooklynRuntime({
   physics,
   actions = {},
   data,
+  siblingData = null,
+  parallelBlock = null,
   runtime,
   actors,
   vehicles,
@@ -80,6 +83,7 @@ export function createBrooklynRuntime({
   isReducedMotion = () => false
 }) {
   let currentZone = null;
+  let currentStreetName = data.name;
   let interiorLoadedHomeId = null;
   let exteriorAlignedHomeId = null;
   const hiddenBuildingMasses = [];
@@ -333,9 +337,20 @@ export function createBrooklynRuntime({
     const mode = physics.getMode();
     actors.step({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
+    parallelBlock?.step?.({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     vehicles.updateAmbient?.(dt, { reducedMotion, playerPosition: eyePos });
     entries?.update?.(dt, runtime.simTime, reducedMotion);
     if (mode === "exterior") streetProps.animatePortalRings(runtime.simTime, reducedMotion);
+
+    // Seamless parallel-street HUD switch when walking across the alley midline.
+    if (parallelBlock && siblingData && mode === "exterior") {
+      const nextName = resolveParallelStreetLabel(eyePos[0], data.name, siblingData.name, parallelBlock.offsetX);
+      if (nextName && nextName !== currentStreetName) {
+        currentStreetName = nextName;
+        if (domRefs?.worldName) domRefs.worldName.textContent = nextName;
+        if (stateRef?.world) stateRef.world.name = nextName;
+      }
+    }
 
     // Clock + dirty-checked atmosphere.
     const duration = Math.max(30, data.dayNight?.durationSeconds ?? 90);
@@ -358,6 +373,7 @@ export function createBrooklynRuntime({
       actors.setAtmosphere(atmo);
       skyline.setAtmosphere(atmo);
       entries?.setAtmosphere?.(atmo);
+      parallelBlock?.setAtmosphere?.(atmo);
     }
 
     architecture.refreshStorefrontStates(nowMs);

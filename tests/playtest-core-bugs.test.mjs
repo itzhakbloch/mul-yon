@@ -214,15 +214,12 @@ test("brooklyn Three.js adapter: mouse look right increases yaw, car turns right
       let glassCoreMesh = null;
       let windshieldMesh = null;
       adapter.scene.traverse(obj => {
-        if (obj.isMesh && obj.geometry?.type === "BoxGeometry") {
-          const p = obj.geometry.parameters;
-          if (Math.abs(p.width - 1.6) < 0.01 && Math.abs(p.height - 0.42) < 0.01 && Math.abs(p.depth - 1.72) < 0.01) {
-            glassCoreMesh = obj;
-            heroGroup = obj.parent;
-          }
-          if (Math.abs(p.width - 1.42) < 0.01 && Math.abs(p.height - 0.44) < 0.01 && Math.abs(p.depth - 0.035) < 0.01) {
-            windshieldMesh = obj;
-          }
+        if (obj.name === "hero-sedan-glass-core") {
+          glassCoreMesh = obj;
+          heroGroup = obj.parent;
+        }
+        if (obj.name === "hero-sedan-windshield") {
+          windshieldMesh = obj;
         }
       });
       assert.ok(heroGroup, "hero sedan group should exist");

@@ -284,6 +284,23 @@ export function createWorldTravelController({
     return Boolean(data && data.street && Array.isArray(data.buildings));
   }
 
+  async function fetchSiblingBrooklynData(data) {
+    if (!isBrooklynStreetData(data) || typeof fetch !== "function") return null;
+    const siblingRef = data.id === "atlantic-1984" || data.id === "brooklyn-1984"
+      ? "era/1980s/nyc/brooklyn/greenpoint.json"
+      : data.id === "greenpoint-1984"
+        ? "era/1980s/nyc/brooklyn/atlantic-ave.json"
+        : null;
+    if (!siblingRef) return null;
+    try {
+      const response = await fetch(worldUrl(siblingRef));
+      if (!response.ok) return null;
+      return await response.json();
+    } catch {
+      return null;
+    }
+  }
+
   async function switchBrooklynEngine(targetEngine, { announce = true } = {}) {
     const desired = targetEngine === "three" ? "three" : "webgl1";
     const data = state.world?.data;
@@ -324,7 +341,8 @@ export function createWorldTravelController({
           activeHome: null,
           transitioning: false
         };
-        threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom });
+        const siblingData = await fetchSiblingBrooklynData(data);
+        threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom, siblingData });
         state.activeEngine = "three";
         state.camera.position = [...pose.position];
         state.camera.yaw = pose.yaw;
@@ -507,10 +525,12 @@ export function createWorldTravelController({
               transitioning: false,
               portals: data.portals || []
             };
+            const siblingData = await fetchSiblingBrooklynData(data);
             threeEngine.loadWorld(data, {
               initialPose: { position: [...spawn], yaw: targetYaw, pitch: 0 },
               stateRef: state,
-              domRefs: dom
+              domRefs: dom,
+              siblingData
             });
             state.activeEngine = "three";
             state.camera.position = [...spawn];
