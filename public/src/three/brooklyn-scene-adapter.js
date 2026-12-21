@@ -45,6 +45,7 @@ import { buildActors } from "./brooklyn-actors.js";
 import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
 import { buildWorldEntries } from "./brooklyn-entries.js";
+import { buildAvenueBend } from "./brooklyn-avenue-bend.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 
@@ -220,6 +221,13 @@ export function createBrooklynSceneAdapter({
     disposables,
     reducedMotion: isReducedMotion
   });
+  const avenueBend = buildAvenueBend({
+    THREE,
+    parent: exteriorGroup,
+    street: streetScene.street,
+    unitBoxGeo,
+    disposables
+  });
   const vehicles = buildVehicles({
     THREE,
     parent: exteriorGroup,
@@ -350,6 +358,12 @@ export function createBrooklynSceneAdapter({
       environmentIntensity: scene.environmentIntensity,
       toneMappingExposure: renderer?.toneMappingExposure,
       instancedPropCount,
+      bauhausBuildingId: architecture.bauhausBuildingId,
+      avenueBend: {
+        length: avenueBend.length,
+        buildings: avenueBend.buildingCount,
+        lamps: avenueBend.lampCount
+      },
       counts: {
         buildings: (data.buildings || []).length,
         homes: homes.length,

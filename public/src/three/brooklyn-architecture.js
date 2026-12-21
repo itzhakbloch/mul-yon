@@ -5,6 +5,7 @@
 import { resolveStorefrontAvailability } from "../storefront-hours.js";
 import { createAwningStripeTexture, createSignboardTexture } from "./brooklyn-pbr.js";
 import { addInstancedMesh, hash01, rgbToHex } from "./brooklyn-common.js";
+import { buildBauhausFacade, pickBauhausBuilding } from "./brooklyn-bauhaus.js";
 
 /**
  * Facade depth stack, measured in metres from the building wall plane.
@@ -70,6 +71,7 @@ export function buildArchitecture({
   const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.88, side: THREE.DoubleSide, envMapIntensity: 0.35 });
   const storefrontSigns = [];
   const storefrontStates = {};
+  const buildingMasses = new Map();
   const storefrontHoursList = Array.isArray(data.storefrontHours?.storefronts) ? data.storefrontHours.storefronts : [];
   let lastStorefrontUpdate = -Infinity;
 
@@ -115,11 +117,20 @@ export function buildArchitecture({
 
   // Buildings: PBR brick, layered cornices, recessed window assemblies,
   // per-building tint variation, storefront assemblies, and brownstone stoops.
+  const bauhausBuilding = pickBauhausBuilding(data, homes);
   for (const [bi, building] of (data.buildings || []).entries()) {
     const [cx, cz] = building.position;
     const [bw, bh, bd] = building.size;
     const dir = building.side === "left" ? 1 : -1;
     const faceX = cx + dir * (bw * 0.5);
+
+    // One International-Style contrast building replaces the brick facade of a
+    // single non-home storefront; its footprint, doorway, and collider contract
+    // stay exactly as declared in the world JSON.
+    if (bauhausBuilding && building.id === bauhausBuilding.id) {
+      buildBauhausFacade({ THREE, parent, building, doorZ: getDoorZ(building, homes), disposables });
+      continue;
+    }
 
     const brickColor = new THREE.Color(rgbToHex(building.brick, 0x824738));
     brickColor.offsetHSL(
@@ -146,7 +157,9 @@ export function buildArchitecture({
     mass.position.set(cx, bh * 0.5, cz);
     mass.castShadow = true;
     mass.receiveShadow = true;
+    mass.name = `building-mass-${building.id}`;
     parent.add(mass);
+    buildingMasses.set(building.id, mass);
 
     // Foundation plinth and belt course give the facade a real base.
     const plinthMat = new THREE.MeshStandardMaterial({
@@ -331,6 +344,8 @@ export function buildArchitecture({
   return {
     storefrontSigns,
     storefrontStates,
+    buildingMasses,
+    bauhausBuildingId: bauhausBuilding?.id ?? null,
     refreshStorefrontStates(nowMs) {
       if (nowMs - lastStorefrontUpdate < 15000) return;
       lastStorefrontUpdate = nowMs;
@@ -384,18 +399,75 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
 
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.2), wallMat);
   backWall.position.set(0, h * 0.5, -halfD);
-  const frontWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.2), wallMat);
-  frontWall.position.set(0, h * 0.5, halfD);
   const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, h, d), wallMat);
   leftWall.position.set(-halfW, h * 0.5, 0);
   const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.2, h, d), wallMat);
   rightWall.position.set(halfW, h * 0.5, 0);
-  group.add(backWall, frontWall, leftWall, rightWall);
+  group.add(backWall, leftWall, rightWall);
 
-  // Exit door frame on south (+Z) wall
-  const doorFrame = new THREE.Mesh(new THREE.BoxGeometry((home.doorwayWidth || 1.45) + 0.2, 2.35, 0.26), trimMat);
-  doorFrame.position.set(0, 1.18, halfD - 0.05);
-  group.add(doorFrame);
+  // Street-facing wall is built around real apertures: an open doorway plus two
+  // framed windows with lightly tinted glass so the live street shows through.
+  const frontZ = halfD;
+  const doorW = home.doorwayWidth || 1.45;
+  const doorH = 2.35;
+  const windowW = 1.35;
+  const windowH = 1.15;
+  const windowSill = 1.02;
+  const windowCenters = [-2.35, 2.35];
+  const windowGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xbcd8e0,
+    transparent: true,
+    opacity: 0.2,
+    depthWrite: false,
+    roughness: 0.08,
+    metalness: 0.1,
+    envMapIntensity: 0.9,
+    side: THREE.DoubleSide
+  });
+  disposables.push(windowGlassMat);
+
+  const openings = [
+    { x0: -doorW / 2, x1: doorW / 2, y0: 0, y1: doorH },
+    ...windowCenters.map(wx => ({ x0: wx - windowW / 2, x1: wx + windowW / 2, y0: windowSill, y1: windowSill + windowH }))
+  ];
+  const cuts = [-halfW, ...openings.flatMap(opening => [opening.x0, opening.x1]), halfW].sort((a, b) => a - b);
+  for (let i = 0; i < cuts.length - 1; i += 1) {
+    const x0 = cuts[i];
+    const x1 = cuts[i + 1];
+    const mid = (x0 + x1) / 2;
+    const opening = openings.find(entry => mid > entry.x0 && mid < entry.x1);
+    const spans = opening
+      ? [[0, opening.y0], [opening.y1, h]]
+      : [[0, h]];
+    for (const [y0, y1] of spans) {
+      if (x1 - x0 < 1e-3 || y1 - y0 < 1e-3) continue;
+      const segment = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, 0.2), wallMat);
+      segment.position.set((x0 + x1) / 2, (y0 + y1) / 2, frontZ);
+      group.add(segment);
+    }
+  }
+
+  for (const wx of windowCenters) {
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(windowW - 0.06, windowH - 0.06), windowGlassMat);
+    glass.position.set(wx, windowSill + windowH / 2, frontZ - 0.02);
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, windowH, 0.06), trimMat);
+    vBar.position.set(wx, windowSill + windowH / 2, frontZ - 0.05);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(windowW, 0.05, 0.06), trimMat);
+    hBar.position.set(wx, windowSill + windowH * 0.55, frontZ - 0.05);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(windowW + 0.16, 0.08, 0.18), trimMat);
+    sill.position.set(wx, windowSill - 0.04, frontZ - 0.04);
+    group.add(glass, vBar, hBar, sill);
+  }
+
+  // Open doorway trim (jambs + header) instead of a solid blocking slab.
+  for (const side of [-1, 1]) {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.12, doorH, 0.26), trimMat);
+    jamb.position.set(side * (doorW / 2 + 0.06), doorH / 2, halfD - 0.03);
+    group.add(jamb);
+  }
+  const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.24, 0.14, 0.26), trimMat);
+  header.position.set(0, doorH + 0.07, halfD - 0.03);
+  group.add(header);
 
   if (typeof interior.partitionZ === "number") {
     const opening = interior.partitionOpeningWidth || 1.9;

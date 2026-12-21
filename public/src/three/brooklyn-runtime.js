@@ -45,6 +45,8 @@ export function createBrooklynRuntime({
 }) {
   let currentZone = null;
   let interiorLoadedHomeId = null;
+  let exteriorAlignedHomeId = null;
+  const hiddenBuildingMasses = [];
   const startPos = physics.getPlayerPosition();
   let rigState = createCameraRigState({
     mode: "third-person",
@@ -80,14 +82,44 @@ export function createBrooklynRuntime({
       interiorGroup.add(buildInteriorGroup({ THREE, home, woodTex, disposables }));
       interiorLoadedHomeId = home.id;
     }
-    exteriorGroup.visible = false;
+    // Keep the street alive outside the windows: align the exterior so the
+    // active building's facade sits on the interior's street-facing wall, and
+    // hide only that one building's solid mass.
+    hiddenBuildingMasses.length = 0;
+    const mass = architecture.buildingMasses?.get(home.buildingId);
+    if (mass) {
+      mass.visible = false;
+      hiddenBuildingMasses.push(mass);
+    }
+    const building = (data.buildings || []).find(entry => entry.id === home.buildingId);
+    if (building) {
+      const dir = building.side === "left" ? 1 : -1;
+      const faceX = building.position[0] + dir * (building.size[0] * 0.5);
+      const halfD = (home.interior?.size?.[2] ?? 11) * 0.5;
+      if (dir > 0) {
+        exteriorGroup.rotation.y = -Math.PI / 2;
+        exteriorGroup.position.set(home.doorCenterZ, 0, halfD - faceX);
+      } else {
+        exteriorGroup.rotation.y = Math.PI / 2;
+        exteriorGroup.position.set(-home.doorCenterZ, 0, halfD + faceX);
+      }
+      exteriorAlignedHomeId = home.id;
+    }
+    exteriorGroup.visible = true;
     interiorGroup.visible = true;
     actions.recordJournalEntry?.("home", home.id, home.name);
-    actions.showInteractionMessage?.(`Welcome inside ${home.name}. Walk back through the front door to return to the street.`);
+    actions.showInteractionMessage?.(`Welcome inside ${home.name}. Step through the doorway to return to the street.`);
   }
 
   function showExterior() {
     interiorGroup.visible = false;
+    for (const mass of hiddenBuildingMasses) mass.visible = true;
+    hiddenBuildingMasses.length = 0;
+    if (exteriorAlignedHomeId) {
+      exteriorAlignedHomeId = null;
+      exteriorGroup.position.set(0, 0, 0);
+      exteriorGroup.rotation.set(0, 0, 0);
+    }
     exteriorGroup.visible = true;
     actions.showInteractionMessage?.("You are back on the street.");
   }
@@ -246,7 +278,8 @@ export function createBrooklynRuntime({
       mode,
       reducedMotion,
       simTime: runtime.simTime,
-      playerPosition: eyePos
+      playerPosition: eyePos,
+      skyVisible: exteriorGroup.visible
     });
     if (atmo) {
       architecture.setAtmosphere(atmo);
