@@ -4,12 +4,12 @@ This file tracks all third-party code, libraries, engines, fonts, textures, 3D m
 
 ## Current Status
 
-**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Six Poly Haven CC0-1.0 Brooklyn PBR/HDRI assets are bundled under `public/assets/`; there are still no CDN imports, no `package.json`, and no `node_modules/`.**
+**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Eleven Poly Haven CC0-1.0 Brooklyn PBR/HDRI/model assets are bundled under `public/assets/`; there are still no CDN imports, no `package.json`, and no `node_modules/`.**
 
 Verified on disk:
 - `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
 - `public/vendor/cannon-es/` — `cannon-es` **`0.20.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/cannon-es/VERSION_META.json`.
-- No third-party fonts, 3D models, or audio assets are bundled yet. The vendored Three.js tree includes selected official addons; these are listed in the vendored file inventory below.
+- No third-party fonts or audio assets are bundled yet. The Poly Haven street-prop `glTF 2.0` models listed below are bundled under `public/assets/models/brooklyn/`; the vendored Three.js tree includes selected official addons, listed in the vendored file inventory below.
 - `public/assets/PROVENANCE.json` is the machine-checked ledger for `CC0-1.0` assets; it records every bundled map and environment file along with its path and SHA-256.
 - *(CI tooling note only: `.github/workflows/main.yml` invokes standard GitHub-maintained deployment actions `actions/checkout@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` during GitHub Pages builds; none are bundled into runtime application code.)*
 
@@ -49,6 +49,11 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 | `coated_pine` | `public/assets/textures/brooklyn/coated_pine_*_1k.jpg` | Charlotte Baglioni, Rico Cilliers | CC0-1.0 | https://polyhaven.com/a/coated_pine |
 | `plastered_stone_wall` | `public/assets/textures/brooklyn/plastered_stone_wall_*_1k.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/plastered_stone_wall |
 | `qwantani_dusk_2_puresky` | `public/assets/hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr` | Greg Zaal, Jarod Guest | CC0-1.0 | https://polyhaven.com/a/qwantani_dusk_2_puresky |
+| `street_lamp_01` | `public/assets/models/brooklyn/street_lamp_01.glb` | Josh Dean | CC0-1.0 | https://polyhaven.com/a/street_lamp_01 |
+| `street_lamp_02` | `public/assets/models/brooklyn/street_lamp_02.glb` | Josh Dean | CC0-1.0 | https://polyhaven.com/a/street_lamp_02 |
+| `metal_trash_can` | `public/assets/models/brooklyn/metal_trash_can.glb` | GurJas Studios | CC0-1.0 | https://polyhaven.com/a/metal_trash_can |
+| `modular_street_seating` | `public/assets/models/brooklyn/modular_street_seating.glb` | Stuart Attenborrow | CC0-1.0 | https://polyhaven.com/a/modular_street_seating |
+| `exterior_aircon_unit` | `public/assets/models/brooklyn/exterior_aircon_unit.glb` | Monsta3D | CC0-1.0 | https://polyhaven.com/a/exterior_aircon_unit |
 
 These CC0 assets do not require attribution; creator and source details are retained here and in the machine-checked provenance ledger.
 
@@ -56,7 +61,7 @@ These CC0 assets do not require attribution; creator and source details are reta
 
 | Name | Type (`code`/`engine`/`font`/`texture`/`model`/`audio`) | Target Path | Version / License Status | Notice / Attribution Requirement | Commercial-Use Safe? |
 | --- | --- | --- | --- | --- | --- |
-| `CC0 glTF 2.0 models` | `model` | `public/assets/models/<module>/` | **PLANNED** — tracked in `public/assets/PROVENANCE.json` (`CC0-1.0`) | Record `id`, `kind`, `path`, `source`, `author`, `license`, `url`, `verifiedDate`, `sha256` for every asset in `public/assets/PROVENANCE.json`; paths stay relative to `public/assets/` and each `kind` (`model`, `texture`, `hdri`) must match its directory | Pending Stage 2 asset verification |
+| `CC0 glTF 2.0 models` | `model` | `public/assets/models/<module>/` | **PARTIAL** — Brooklyn street props bundled (see the Poly Haven table above); other modules pending | Record `id`, `kind`, `path`, `source`, `author`, `license`, `url`, `verifiedDate`, `sha256` for every asset in `public/assets/PROVENANCE.json`; paths stay relative to `public/assets/` and each `kind` (`model`, `texture`, `hdri`) must match its directory | Yes for bundled CC0 models; pending for remaining modules |
 
 ### Asset Record Templates
 

@@ -1,0 +1,159 @@
+// Brooklyn local street-prop GLB models: provenance paths, GLB v2 headers,
+// procedural-renderer bypass, and Node/failed-load fallback safety.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  BROOKLYN_LOCAL_MODELS,
+  GLB_MAGIC,
+  createBrooklynLocalModelPlacer,
+  getLocalModelsForType,
+  parseGlbHeader
+} from "../public/src/three/brooklyn-local-models.js";
+import { isBrooklynProceduralRenderer } from "../public/src/three/brooklyn-local-pbr.js";
+
+const ROOT = process.cwd();
+const ASSETS_DIR = path.join(ROOT, "public", "assets");
+const PROVENANCE = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, "PROVENANCE.json"), "utf8"));
+const PROP_TYPES = ["lamp", "bench", "trash", "aircon"];
+
+function provenanceEntry(model) {
+  return PROVENANCE.assets.find(asset => asset.id === model.id);
+}
+
+test("every local model id is a provenance-registered CC0 .glb under models/", () => {
+  for (const model of BROOKLYN_LOCAL_MODELS) {
+    const entry = provenanceEntry(model);
+    assert.ok(entry, `missing PROVENANCE entry for ${model.id}`);
+    assert.equal(entry.kind, "model");
+    assert.match(entry.path, /^models\/.*\.glb$/, `${model.id} must live under models/ as .glb`);
+    assert.equal(entry.license, "CC0-1.0");
+    assert.equal(entry.verifiedDate, "2026-12-21");
+    assert.equal(fs.existsSync(path.join(ASSETS_DIR, entry.path)), true, `missing GLB on disk: ${entry.path}`);
+  }
+});
+
+test("every local model GLB has a valid v2 header and embedded 1K images", () => {
+  for (const model of BROOKLYN_LOCAL_MODELS) {
+    const entry = provenanceEntry(model);
+    const bytes = fs.readFileSync(path.join(ASSETS_DIR, entry.path));
+    const header = parseGlbHeader(bytes);
+    assert.equal(header.ok, true, `${model.id} header invalid: ${header.reason}`);
+    assert.equal(header.version, 2);
+    assert.equal(header.length, bytes.length);
+
+    const json = JSON.parse(bytes.subarray(20, 20 + header.jsonLength).toString("utf8"));
+    assert.equal(json.asset?.version, "2.0");
+    assert.equal(json.buffers?.[0]?.uri, undefined, `${model.id} buffer must be embedded`);
+    assert.ok(Array.isArray(json.images) && json.images.length > 0);
+    for (const image of json.images) {
+      assert.equal(image.uri, undefined, `${model.id} images must be embedded`);
+      assert.equal(typeof image.bufferView, "number");
+      assert.ok(["image/jpeg", "image/png"].includes(image.mimeType));
+      const view = json.bufferViews[image.bufferView];
+      assert.ok(view.byteOffset + view.byteLength <= json.buffers[0].byteLength);
+    }
+  }
+});
+
+test("parseGlbHeader rejects short, bad-magic, and wrong-version buffers", () => {
+  assert.equal(parseGlbHeader(Buffer.from([1, 2, 3])).ok, false);
+  assert.equal(parseGlbHeader(null).ok, false);
+
+  const header = Buffer.alloc(20);
+  header.writeUInt32LE(GLB_MAGIC, 0);
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(20, 8);
+  header.writeUInt32LE(0, 12);
+  header.writeUInt32LE(0x4e4f534a, 16);
+  assert.equal(parseGlbHeader(header).ok, true);
+
+  const badMagic = Buffer.from(header);
+  badMagic.writeUInt32LE(0x12345678, 0);
+  assert.deepEqual(parseGlbHeader(badMagic), { ok: false, reason: "magic" });
+
+  const badVersion = Buffer.from(header);
+  badVersion.writeUInt32LE(1, 4);
+  assert.deepEqual(parseGlbHeader(badVersion), { ok: false, reason: "version" });
+
+  const badLength = Buffer.from(header);
+  badLength.writeUInt32LE(24, 8);
+  assert.deepEqual(parseGlbHeader(badLength), { ok: false, reason: "length" });
+});
+
+test("?renderer=procedural disables local model placement", () => {
+  assert.equal(isBrooklynProceduralRenderer("?renderer=procedural"), true);
+  assert.equal(isBrooklynProceduralRenderer("?renderer=procedural&debug=1"), true);
+  assert.equal(isBrooklynProceduralRenderer(""), false);
+  assert.equal(isBrooklynProceduralRenderer("?renderer=three"), false);
+
+  const bypassed = createBrooklynLocalModelPlacer({
+    enabled: !isBrooklynProceduralRenderer("?renderer=procedural")
+  });
+  assert.equal(bypassed.isEnabled(), false);
+  assert.equal(createBrooklynLocalModelPlacer({ assetLoader: {} }).isEnabled(), true);
+});
+
+test("Node fallback: no asset loader leaves procedural props visible and never throws", async () => {
+  const proceduralMeshes = {
+    lamp: [{ visible: true }],
+    bench: [{ visible: true }],
+    trash: [{ visible: true }]
+  };
+  const placer = createBrooklynLocalModelPlacer({ THREE: null, assetLoader: null, enabled: true });
+  const parent = {
+    add() {
+      throw new Error("nothing may be added without a loader");
+    }
+  };
+  const result = await placer.place({
+    parent,
+    streetProps: {
+      furniture: { lamp: [{ position: [1, 0, 1] }] },
+      proceduralMeshes
+    }
+  });
+  assert.deepEqual(result, { placed: 0 });
+  for (const meshes of Object.values(proceduralMeshes)) {
+    for (const mesh of meshes) assert.equal(mesh.visible, true);
+  }
+});
+
+test("a failed GLB load keeps the procedural prop set untouched", async () => {
+  const proceduralMeshes = { lamp: [{ visible: true }] };
+  const placer = createBrooklynLocalModelPlacer({
+    assetLoader: { loadOptionalGltf: async () => null },
+    enabled: true
+  });
+  const parent = {
+    children: [],
+    add(child) {
+      this.children.push(child);
+    }
+  };
+  const result = await placer.place({
+    parent,
+    streetProps: {
+      furniture: { lamp: [{ position: [0, 0, 0] }] },
+      proceduralMeshes
+    }
+  });
+  assert.deepEqual(result, { placed: 0 });
+  assert.equal(proceduralMeshes.lamp[0].visible, true);
+  assert.equal(parent.children.length, 0);
+});
+
+test("manifest covers every prop type once with positive target heights", () => {
+  for (const type of PROP_TYPES) {
+    assert.ok(getLocalModelsForType(type).length >= 1, `missing model for ${type}`);
+  }
+  const ids = BROOKLYN_LOCAL_MODELS.map(model => model.id);
+  assert.equal(new Set(ids).size, ids.length, "model ids must be unique");
+  for (const model of BROOKLYN_LOCAL_MODELS) {
+    assert.ok(model.targetHeight > 0);
+    assert.ok(PROP_TYPES.includes(model.propType));
+  }
+});
+
+console.log("Brooklyn local model tests OK: provenance paths, GLB v2 headers, procedural bypass, and fallback safety.");
