@@ -60,7 +60,11 @@ function makeFakeElement(id = '', tagName = 'DIV') {
       if (kind !== '2d') return null;
       return {
         fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
-        fillRect() {}, strokeRect() {}, fillText() {}
+        fillRect() {}, strokeRect() {}, fillText() {},
+        beginPath() {}, closePath() {}, arc() {}, ellipse() {}, fill() {}, stroke() {},
+        save() {}, restore() {}, translate() {}, rotate() {},
+        createLinearGradient() { return { addColorStop() {} }; },
+        createRadialGradient() { return { addColorStop() {} }; }
       };
     },
     _children: children,
