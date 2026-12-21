@@ -253,15 +253,16 @@ function createPersonMesh(THREE, person, shared = {}) {
     const apron = new THREE.Mesh(
       geometry("person-apron", () => {
         const geo = new THREE.CylinderGeometry(
-          0.168, 0.19, 0.31, 10, 1, true,
-          Math.PI - 0.92, 1.84
+          0.182, 0.198, 0.22, 10, 1, true,
+          Math.PI - 0.6, 1.2
         );
         geo.scale(1, 1, 0.64);
         return geo;
       }),
       accentMat
     );
-    apron.position.set(0, 0.995, 0);
+    // Waist apron below the belt, not a chest plate over the whole torso.
+    apron.position.set(0, 0.93, 0);
     group.add(apron);
   }
   if (person.bag) {
@@ -531,7 +532,7 @@ export function buildActors({
   // Modest 1984 family trio ahead of spawn on the clear east sidewalk, between
   // the crossing and the tree so the player meets them on the first walk.
   const familyTrio = data.id !== "greenpoint-1984"
-    ? createFamilyStrollerTrio(THREE, personShared, { x: 5.82, centerZ: 9.75, groundY: 0.18 })
+    ? createFamilyStrollerTrio(THREE, personShared, { x: 5.82, centerZ: 9.75, groundY: 0.18, facingStreet: -1, heading: Math.PI })
     : null;
   if (familyTrio) parent.add(familyTrio.group);
 
