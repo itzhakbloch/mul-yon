@@ -367,8 +367,8 @@ Summary: 200 source/tool scripts, 106 test files, 47 web/data assets, 28 markdow
   - exports: LAUNCHPAD_BOARDING, PIER_BOARDING, SPACESHIP_WORLD_ID, SUBMARINE_WORLD_ID, buildPierAndSubmarine, buildWorldEntries | imports: ./brooklyn-common.js | usedBy: 4
 - `public/src/three/brooklyn-interactions.js` (261 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
   - exports: BROOKLYN_CAMERA_MODES, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../npc-greetings.js, ./brooklyn-cutscenes.js | usedBy: 4
-- `public/src/three/brooklyn-local-models.js` (255 lines) — Local, provenance-registered Brooklyn street-prop glTF models
-  - exports: BROOKLYN_LOCAL_MODELS, GLB_JSON_CHUNK, GLB_MAGIC, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, parseGlbHeader, prepareLocalModelPrototype | usedBy: 2
+- `public/src/three/brooklyn-local-models.js` (364 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
+  - exports: BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype | usedBy: 2
 - `public/src/three/brooklyn-local-pbr.js` (102 lines) — Local, provenance-registered Brooklyn PBR maps. Procedural maps remain the
   - exports: BROOKLYN_LOCAL_PBR_NORMAL_SCALES, BROOKLYN_LOCAL_PBR_TEXTURES, isBrooklynProceduralRenderer, loadBrooklynLocalPbrTextures, tagBrooklynLocalPbrMaterial | usedBy: 7
 - `public/src/three/brooklyn-look.js` (198 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
@@ -387,7 +387,7 @@ Summary: 200 source/tool scripts, 106 test files, 47 web/data assets, 28 markdow
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 5
 - `public/src/three/brooklyn-runtime.js` (573 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
   - exports: INTERIOR_EXTERIOR_FACADE_GAP, clampBrooklynCameraPosition, collectIntersectingMassIds, createBrooklynRuntime, getInteriorExteriorRoomBounds | imports: ../camera/camera-rig.js, ../patrol.js, ../zone-rules.js, ./brooklyn-architecture.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js | usedBy: 4
-- `public/src/three/brooklyn-scene-adapter.js` (648 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
+- `public/src/three/brooklyn-scene-adapter.js` (657 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../patrol.js, ./asset-loader.js, ./brooklyn-actors.js, ./brooklyn-architecture.js, ./brooklyn-avenue-bend.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-entries.js, ./brooklyn-interactions.js, ./brooklyn-local-models.js, ./brooklyn-local-pbr.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js, ./brooklyn-runtime.js, ./brooklyn-sky-lighting.js, ./brooklyn-skyline.js, ./brooklyn-street-props.js, ./brooklyn-street.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js | usedBy: 3
 - `public/src/three/brooklyn-sky-lighting.js` (289 lines) — Brooklyn sky dome, PMREM environment, sun/hemisphere lights, night starfield,
   - exports: createSkyLighting | imports: ./brooklyn-common.js, ./brooklyn-look.js | usedBy: 2
@@ -397,7 +397,7 @@ Summary: 200 source/tool scripts, 106 test files, 47 web/data assets, 28 markdow
   - exports: buildStreetProps, createVinylCrateMesh | imports: ../alley-dressing.js, ../zone-visuals.js, ./brooklyn-common.js, ./brooklyn-local-pbr.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js | usedBy: 1
 - `public/src/three/brooklyn-street.js` (243 lines) — Brooklyn road surface: asphalt, worn markings, gutter AO, sidewalks, curbs,
   - exports: ROAD_Y, SIDEWALK_Y, buildStreet | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 1
-- `public/src/three/brooklyn-vehicles.js` (579 lines) — Brooklyn vehicles: the hero drivable sedan rig (with first-person cockpit
+- `public/src/three/brooklyn-vehicles.js` (611 lines) — Brooklyn vehicles: the hero drivable sedan rig (with first-person cockpit
   - exports: AMBIENT_TRAFFIC, buildVehicles, createAmbientTrafficState, getAmbientLaneX, stepAmbientTraffic, syncHeroDriving, syncHeroWalking | imports: ./brooklyn-car-geometry.js, ./brooklyn-common.js | usedBy: 4
 - `public/src/three/disposal.js` (192 lines) — Deterministic disposal helpers, DPR clamping, and renderer memory snapshots
   - exports: TEXTURE_MATERIAL_KEYS, computeCappedDpr, disposeMaterial, disposeObject3D, disposeSceneResources, getMemorySnapshot | usedBy: 15
@@ -471,7 +471,7 @@ Total: 15 vendored files across 2 libraries.
 
 ## Web & Data Assets (`public/`, `tools/`)
 
-- `public/assets/PROVENANCE.json` (238 lines)
+- `public/assets/PROVENANCE.json` (247 lines)
 - `public/companions/personas.json` (200 lines)
 - `public/favicon.svg` (5 lines)
 - `public/games/court-rally.css` (52 lines)
@@ -552,7 +552,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/brooklyn-cast-traffic.test.mjs` (219 lines)
 - `tests/brooklyn-cutscenes.test.mjs` (227 lines)
 - `tests/brooklyn-diegetic-entries.test.mjs` (152 lines)
-- `tests/brooklyn-local-models.test.mjs` (159 lines)
+- `tests/brooklyn-local-models.test.mjs` (208 lines)
 - `tests/brooklyn-local-pbr.test.mjs` (103 lines)
 - `tests/brooklyn-parallel-curve-cars.test.mjs` (209 lines)
 - `tests/brooklyn-polish-stage1.test.mjs` (236 lines)
@@ -639,7 +639,7 @@ Total: 15 vendored files across 2 libraries.
 - `OVERNIGHT_670_679_REPORT.md` (57 lines)
 - `QUEUE.md` (148 lines)
 - `README.md` (132 lines)
-- `THIRD_PARTY_LICENSES.md` (149 lines)
+- `THIRD_PARTY_LICENSES.md` (153 lines)
 - `docs/BUILD_A_MODULE.md` (121 lines)
 - `docs/CLEANUP_AUDIT.md` (66 lines)
 - `docs/EXPANSIONS_DESIGN.md` (625 lines)

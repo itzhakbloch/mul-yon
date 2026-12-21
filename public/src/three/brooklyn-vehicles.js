@@ -435,7 +435,8 @@ export function buildVehicles({
   data,
   contactShadowMaterial,
   contactShadowGeometry,
-  includeAmbient = true
+  includeAmbient = true,
+  localParkedCarSlots = []
 }) {
   const heroCarData = (data.cars || []).find(c => c.drivable === true) || null;
   const parkedCars = (data.cars || []).filter(c => c !== heroCarData);
@@ -454,6 +455,16 @@ export function buildVehicles({
 
   const lensMaterials = [];
   const parkedLensMaterials = [];
+  const parkedParts = parkedCars.map(() => []);
+  const addParkedInstancedMesh = (geometry, material, transforms, options = {}, partsPerCar = 1) => {
+    const mesh = addInstancedMesh(THREE, parent, geometry, material, transforms, options);
+    if (!mesh) return;
+    for (let carIndex = 0; carIndex < parkedParts.length; carIndex += 1) {
+      for (let partIndex = 0; partIndex < partsPerCar; partIndex += 1) {
+        parkedParts[carIndex].push({ mesh, instanceIndex: carIndex * partsPerCar + partIndex });
+      }
+    }
+  };
   let instancedPropCount = 0;
 
   if (parkedCars.length > 0) {
@@ -492,22 +503,22 @@ export function buildVehicles({
     const pBodyGeo = createContouredBodyGeometry(THREE, "sedan");
     const pGlassGeo = createContouredGreenhouseGeometry(THREE, "sedan");
     const pRoofGeo = createContouredRoofGeometry(THREE, "sedan");
-    addInstancedMesh(THREE, parent, pBodyGeo, pPaintMat, bodies, { castShadow: true, receiveShadow: true });
-    addInstancedMesh(THREE, parent, pGlassGeo, pGlassMat, glassBands);
-    addInstancedMesh(THREE, parent, pRoofGeo, pPaintMat, roofs, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.94, 0.11, 0.16), pChromeMat, bumpersF);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(1.94, 0.11, 0.16), pChromeMat, bumpersR);
+    addParkedInstancedMesh(pBodyGeo, pPaintMat, bodies, { castShadow: true, receiveShadow: true });
+    addParkedInstancedMesh(pGlassGeo, pGlassMat, glassBands);
+    addParkedInstancedMesh(pRoofGeo, pPaintMat, roofs, { castShadow: true });
+    addParkedInstancedMesh(new THREE.BoxGeometry(1.94, 0.11, 0.16), pChromeMat, bumpersF);
+    addParkedInstancedMesh(new THREE.BoxGeometry(1.94, 0.11, 0.16), pChromeMat, bumpersR);
 
     const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 16);
     wheelGeo.rotateZ(Math.PI / 2);
     const hubGeo = new THREE.CylinderGeometry(0.17, 0.17, 0.235, 12);
     hubGeo.rotateZ(Math.PI / 2);
-    addInstancedMesh(THREE, parent, wheelGeo, pTireMat, wheels, { castShadow: true });
-    addInstancedMesh(THREE, parent, hubGeo, pChromeMat, hubs);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.3, 0.12, 0.05), pHeadMat, heads);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.34, 0.1, 0.05), pTailMat, tails);
-    addInstancedMesh(THREE, parent, new THREE.BoxGeometry(0.08, 0.06, 0.12), pChromeMat, mirrors);
-    addInstancedMesh(THREE, parent, contactShadowGeometry, contactShadowMaterial, shadows);
+    addParkedInstancedMesh(wheelGeo, pTireMat, wheels, { castShadow: true }, 4);
+    addParkedInstancedMesh(hubGeo, pChromeMat, hubs, {}, 4);
+    addParkedInstancedMesh(new THREE.BoxGeometry(0.3, 0.12, 0.05), pHeadMat, heads, {}, 2);
+    addParkedInstancedMesh(new THREE.BoxGeometry(0.34, 0.1, 0.05), pTailMat, tails, {}, 2);
+    addParkedInstancedMesh(new THREE.BoxGeometry(0.08, 0.06, 0.12), pChromeMat, mirrors, {}, 2);
+    addParkedInstancedMesh(contactShadowGeometry, contactShadowMaterial, shadows);
     instancedPropCount += parkedCars.length;
   }
 
@@ -524,6 +535,19 @@ export function buildVehicles({
     lensMaterials.push(rig.headMat, rig.tailMat);
   }
   const ambientBounds = data.movementBounds || null;
+  const hiddenParkedSlots = new Set();
+
+  function hideParkedCarSlot(slotIndex) {
+    const parts = parkedParts[slotIndex];
+    if (!parts || hiddenParkedSlots.has(slotIndex)) return false;
+    const hiddenMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const part of parts) {
+      part.mesh.setMatrixAt(part.instanceIndex, hiddenMatrix);
+      part.mesh.instanceMatrix.needsUpdate = true;
+    }
+    hiddenParkedSlots.add(slotIndex);
+    return true;
+  }
 
   function updateAmbient(dt, { reducedMotion = false, playerPosition = null } = {}) {
     if (!includeAmbient) return;
@@ -542,6 +566,14 @@ export function buildVehicles({
 
   return {
     heroRig,
+    parkedCarSlots: localParkedCarSlots
+      .filter(slotIndex => Number.isInteger(slotIndex) && parkedCars[slotIndex])
+      .map(slotIndex => ({
+        slotIndex,
+        position: parkedCars[slotIndex].position,
+        yaw: -(parkedCars[slotIndex].yaw || 0)
+      })),
+    hideParkedCarSlot,
     instancedPropCount,
     ambientState,
     parkedLensMaterials,

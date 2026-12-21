@@ -1,4 +1,4 @@
-// Local, provenance-registered Brooklyn street-prop glTF models.
+// Local, provenance-registered Brooklyn street-prop and vehicle glTF models.
 // Each model loads asynchronously through asset-loader.js and replaces its
 // matching procedural prop only after every model for that prop type loaded
 // successfully. Under ?renderer=procedural, in Node (no GLTFLoader), or on any
@@ -7,19 +7,27 @@
 
 export const GLB_MAGIC = 0x46546c67;
 export const GLB_JSON_CHUNK = 0x4e4f534a;
+export const BROOKLYN_RENAULT5_ID = "brooklyn-renault-5";
+export const BROOKLYN_RENAULT5_TARGET_LENGTH = 3.55;
 
 // Provenance ids double as the runtime asset-loader keys. Heights are the
-// real-world metres each model is normalized to; the source bounds come from
-// the packed GLB itself and are measured with THREE.Box3 at load time.
+// real-world metres each model is normalized to; source bounds are measured
+// with THREE.Box3 at load time.
 export const BROOKLYN_LOCAL_MODELS = Object.freeze([
   Object.freeze({ id: "brooklyn-street-lamp-01", propType: "lamp", targetHeight: 4.6 }),
   Object.freeze({ id: "brooklyn-street-lamp-02", propType: "lamp", targetHeight: 3.2 }),
   Object.freeze({ id: "brooklyn-metal-trash-can", propType: "trash", targetHeight: 0.92 }),
   Object.freeze({ id: "brooklyn-modular-street-seating", propType: "bench", targetHeight: 0.86 }),
-  Object.freeze({ id: "brooklyn-exterior-aircon-unit", propType: "aircon", targetHeight: 0.55 })
+  Object.freeze({ id: "brooklyn-exterior-aircon-unit", propType: "aircon", targetHeight: 0.55 }),
+  Object.freeze({ id: BROOKLYN_RENAULT5_ID, propType: "car", targetLength: BROOKLYN_RENAULT5_TARGET_LENGTH })
 ]);
 
 const GLOW_MATERIAL_RE = /glass|bulb/i;
+const RENAULT5_DETAIL_RE = /badge|logo|plate|lettering/i;
+
+export function isRenault5BadgeOrPlate(name) {
+  return typeof name === "string" && RENAULT5_DETAIL_RE.test(name);
+}
 
 /**
  * Validate a GLB v2 header in a platform-neutral way. Returns
@@ -81,6 +89,73 @@ export function prepareLocalModelPrototype(THREE, root, { targetHeight = 1, yaw 
 
   const fitted = measureBox(THREE, root);
   // Instances re-apply `scale` to a clone of this root, so reset both here.
+  root.position.set(0, 0, 0);
+  root.scale.setScalar(1);
+  root.updateMatrixWorld(true);
+
+  return {
+    root,
+    scale,
+    yaw,
+    size: [fitted.size.x, fitted.size.y, fitted.size.z],
+    offset: [-fitted.center.x, -fitted.box.min.y, -fitted.center.z]
+  };
+}
+
+function hideRenault5Details(root) {
+  const hiddenNames = new Set();
+  root.traverse?.(node => {
+    const materials = Array.isArray(node.material) ? node.material : [node.material];
+    const excluded = isRenault5BadgeOrPlate(node.name)
+      || isRenault5BadgeOrPlate(node.geometry?.name)
+      || materials.some(material => {
+        if (isRenault5BadgeOrPlate(material?.name)) return true;
+        return material && Object.values(material).some(value =>
+          value?.isTexture && isRenault5BadgeOrPlate(value.name)
+        );
+      });
+    if (!excluded) return;
+    node.visible = false;
+    hiddenNames.add(node.name || node.geometry?.name || materials.find(material =>
+      isRenault5BadgeOrPlate(material?.name)
+    )?.name || "unnamed-renault5-detail");
+  });
+  return [...hiddenNames];
+}
+
+function tuneRenault5Materials(root) {
+  const adjustedMaterials = new Set();
+  root.traverse?.(node => {
+    const materials = Array.isArray(node.material) ? node.material : [node.material];
+    for (const material of materials) {
+      if (!material || adjustedMaterials.has(material)) continue;
+      adjustedMaterials.add(material);
+      if (material.name === "Chrome") {
+        material.metalness = 0.72;
+        material.roughness = 0.24;
+        material.needsUpdate = true;
+      } else if (material.name === "Paint_Yellow") {
+        material.roughness = 0.28;
+        material.needsUpdate = true;
+      }
+    }
+  });
+}
+
+function prepareRenault5Prototype(THREE, root) {
+  if (!THREE || !root) return null;
+  const yaw = -Math.PI / 2;
+  root.position.set(0, 0, 0);
+  root.scale.setScalar(1);
+  root.rotation.y = yaw;
+  root.updateMatrixWorld(true);
+
+  const initial = measureBox(THREE, root);
+  const scale = initial.size.z > 1e-6 ? BROOKLYN_RENAULT5_TARGET_LENGTH / initial.size.z : 1;
+  root.scale.setScalar(scale);
+  root.updateMatrixWorld(true);
+
+  const fitted = measureBox(THREE, root);
   root.position.set(0, 0, 0);
   root.scale.setScalar(1);
   root.updateMatrixWorld(true);
@@ -218,6 +293,39 @@ export function createBrooklynLocalModelPlacer({
     return placed;
   }
 
+  async function placeRenault5({ parent, slots = [], roadSurfaceY = null, hideProceduralSlot = null } = {}) {
+    if (!isEnabled() || !THREE || !parent || !slots.length) return { placed: 0, hiddenNames: [] };
+    const root = await assetLoader.loadOptionalGltf(BROOKLYN_RENAULT5_ID);
+    if (disposed || !root) return { placed: 0, hiddenNames: [] };
+
+    const hiddenNames = hideRenault5Details(root);
+    tuneRenault5Materials(root);
+    const prototype = prepareRenault5Prototype(THREE, root);
+    if (!prototype) return { placed: 0, hiddenNames };
+
+    let placed = 0;
+    for (const slot of slots) {
+      const position = Array.isArray(slot?.position) ? slot.position : [0, 0, 0];
+      const x = Number.isFinite(position[0]) ? position[0] : 0;
+      const y = typeof roadSurfaceY === "function" ? roadSurfaceY(x) : 0.02;
+      const wrapper = instantiateLocalModel(THREE, prototype, {
+        x,
+        y,
+        z: Number.isFinite(position[2]) ? position[2] : 0,
+        yawOffset: Number.isFinite(slot?.yaw) ? slot.yaw : 0
+      });
+      if (!wrapper) continue;
+      parent.add(wrapper);
+      if (Number.isInteger(slot.slotIndex) && typeof hideProceduralSlot === "function") {
+        hideProceduralSlot(slot.slotIndex);
+      }
+      placed += 1;
+    }
+    placedCount += placed;
+    if (placed > 0 && typeof onPlaced === "function") onPlaced(placed);
+    return { placed, hiddenNames };
+  }
+
   /**
    * Place every local model for a built street-prop set. Resolves with the
    * number of instances added; never rejects on a missing loader or asset.
@@ -248,6 +356,7 @@ export function createBrooklynLocalModelPlacer({
 
   return {
     place,
+    placeRenault5,
     dispose,
     isEnabled,
     getPlacedCount: () => placedCount
