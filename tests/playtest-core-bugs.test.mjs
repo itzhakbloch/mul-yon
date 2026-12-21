@@ -58,6 +58,7 @@ function makeCanvasMock() {
     fillText() {},
     translate() {},
     rotate() {},
+    scale() {},
     createLinearGradient: () => gradient,
     createRadialGradient: () => gradient,
     createImageData(width, height) {
@@ -302,7 +303,13 @@ test("patrol.js never teleports NPCs across reversed startZ/endZ routes over a f
         const s = states[i];
         assert.ok(Number.isFinite(s.currentX) && Number.isFinite(s.currentZ) && Number.isFinite(s.yaw), `${s.id} produced NaN`);
         const jump = Math.hypot(s.currentX - prev[i].x, s.currentZ - prev[i].z);
-        assert.ok(jump < 0.25, `${s.id} teleported ${jump.toFixed(2)}m on step ${step} (from ${prev[i].z.toFixed(2)} to ${s.currentZ.toFixed(2)})`);
+        // Horizon walkers legitimately recycle at the far boundary, but only
+        // while fully faded out - a visible teleport would still fail.
+        const horizonRecycle = s.mode === "horizon" && s.fade <= 0.02;
+        assert.ok(
+          horizonRecycle || jump < 0.25,
+          `${s.id} teleported ${jump.toFixed(2)}m on step ${step} (from ${prev[i].z.toFixed(2)} to ${s.currentZ.toFixed(2)}, fade ${s.fade?.toFixed(2)})`
+        );
         prev[i] = { x: s.currentX, z: s.currentZ };
       }
     }

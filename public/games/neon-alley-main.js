@@ -603,12 +603,21 @@ function drawNodes(game, tileSize, offsetX, offsetY, tick) {
     ctx.beginPath();
     ctx.ellipse(p.x, p.y + r * 0.8, r * 1.1, r * 0.55, 0, 0, Math.PI * 2);
     ctx.fill();
+    // Extruded ruby base under the glossy bead.
+    ctx.fillStyle = "#8a3a1a";
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + 1.6, r, 0, Math.PI * 2);
+    ctx.fill();
     const g = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.2, p.x, p.y, r * 1.4);
     g.addColorStop(0, COLORS.nodeCore);
     g.addColorStop(1, COLORS.node);
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.beginPath();
+    ctx.ellipse(p.x - r * 0.3, p.y - r * 0.35, r * 0.28, r * 0.18, -0.6, 0, Math.PI * 2);
     ctx.fill();
   }
 

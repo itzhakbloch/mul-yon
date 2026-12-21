@@ -145,7 +145,7 @@ export function buildArchitecture({
       color: brickColor,
       map: brickTex.map,
       bumpMap: brickTex.bumpMap,
-      bumpScale: 0.075,
+      bumpScale: 0.045,
       roughnessMap: brickTex.roughnessMap,
       roughness: 1.0,
       metalness: 0.02,
@@ -260,10 +260,12 @@ export function buildArchitecture({
         p: [faceX + dir * 0.42, 2.52, cz],
         s: [0.04, 0.18, bd * 0.56]
       });
+      // Sits 2cm under the awning fabric in the same rotated frame: any closer
+      // and the two boxes share a plane and shimmer against each other.
       awningUnderEntries.push({
-        p: [faceX + dir * 0.22, 2.62, cz],
+        p: [faceX + dir * 0.22, 2.6, cz],
         r: [0, 0, dir > 0 ? -0.3 : 0.3],
-        s: [0.42, 0.02, bd * 0.54]
+        s: [0.4, 0.02, bd * 0.54]
       });
 
       const displayCenter = doorZ <= cz ? cz + bd * 0.18 : cz - bd * 0.18;

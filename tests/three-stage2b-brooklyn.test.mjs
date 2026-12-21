@@ -91,6 +91,7 @@ function makeCanvasMock() {
     fillText() {},
     translate() {},
     rotate() {},
+    scale() {},
     createLinearGradient: () => gradient,
     createRadialGradient: () => gradient,
     createImageData(width, height) {

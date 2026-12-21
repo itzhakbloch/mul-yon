@@ -25,6 +25,7 @@ import {
   createLaneStripeTexture,
   createManholeTextures,
   createPersonFaceTexture,
+  FACE_IRIS_PALETTES,
   createSkylineFacadeTextures,
   createStorefrontWindowTextures,
   createTreeBarkTextures,
@@ -139,7 +140,14 @@ export function createBrooklynSceneAdapter({
   const contactShadowTex = createContactShadowTexture(THREE, disposables);
   const edgeShadowTex = createEdgeShadowTexture(THREE, disposables);
   const skylineTex = createSkylineFacadeTextures(THREE, disposables);
-  const faceTex = createPersonFaceTexture(THREE, disposables);
+  // One face per iris tone so the cast reads as different people, not clones.
+  const FACE_EXPRESSIONS = [-0.2, 0.25, 0.5, 0.1, 0.35];
+  const faceTextures = FACE_IRIS_PALETTES.map((iris, index) => createPersonFaceTexture(THREE, disposables, {
+    size: 256,
+    iris,
+    expression: FACE_EXPRESSIONS[index] ?? 0.3
+  }));
+  const faceTex = faceTextures[0] || null;
   applyTextureAnisotropy([
     brickTex, asphaltTex, sidewalkTex, woodTex, barkTex, manholeTex, grateTex, skylineTex,
     ...windowTexVariants,
@@ -149,7 +157,7 @@ export function createBrooklynSceneAdapter({
     { map: softParticleTex },
     { map: contactShadowTex },
     { map: edgeShadowTex },
-    { map: faceTex }
+    ...faceTextures.map(map => ({ map }))
   ], anisotropy);
 
   const exteriorGroup = new THREE.Group();
@@ -260,6 +268,7 @@ export function createBrooklynSceneAdapter({
     contactShadowMaterial,
     contactShadowGeometry,
     faceTex,
+    faceTextures,
     softParticleTex,
     disposables
   });
@@ -277,7 +286,7 @@ export function createBrooklynSceneAdapter({
         textures: {
           brickTex, asphaltTex, sidewalkTex, laneTex, crosswalkTex,
           edgeShadowTex, manholeTex, grateTex, barkTex, foliageTex,
-          woodTex, faceTex, softParticleTex
+          woodTex, faceTex, faceTextures, softParticleTex
         },
         windowMaterials,
         contactShadowMaterial,
@@ -508,6 +517,26 @@ export function createBrooklynSceneAdapter({
     getDiagnostics,
     triggerBoardingCutscene,
     skipBoardingCutscene: () => skipBoardingCutscene(cutsceneState),
+    // QA-only snapshot (allocates on demand, never in the frame loop).
+    getLiveState() {
+      const traffic = vehicles.ambientState;
+      return {
+        ambientTraffic: {
+          active: Boolean(traffic?.active),
+          z: Math.round((traffic?.z ?? 0) * 100) / 100,
+          direction: traffic?.direction ?? 0,
+          speed: Math.round((traffic?.speed ?? 0) * 100) / 100,
+          passCount: traffic?.passCount ?? 0
+        },
+        brickTexture: {
+          anisotropy: brickTex.map?.anisotropy ?? 0,
+          minFilter: brickTex.map?.minFilter ?? 0,
+          magFilter: brickTex.map?.magFilter ?? 0,
+          generateMipmaps: Boolean(brickTex.map?.generateMipmaps)
+        },
+        cast: actors.getLiveCastState()
+      };
+    },
     dispose() {
       if (disposed) return;
       disposed = true;

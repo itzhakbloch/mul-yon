@@ -6,8 +6,10 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { sharedGeometry } from "./brooklyn-common.js";
+import { addHairStyle, addSoftNose, createHandGeometry, createPersonHeadMaterial } from "./brooklyn-cast-looks.js";
 
 export const READER_PAGE_TURN_CYCLE = 6.0;
+export const READER_GREETING_RADIUS = 3.8;
 const PAGE_TURN_DURATION = 0.9;
 
 /**
@@ -73,34 +75,22 @@ function createNewsprintTexture(THREE, disposables) {
   return tex;
 }
 
-function makeHeadMaterial(THREE, skinColor, shared) {
-  return shared.faceTexture
-    ? new THREE.MeshStandardMaterial({
-        color: skinColor,
-        map: shared.faceTexture,
-        emissive: skinColor,
-        emissiveIntensity: 0.08,
-        roughness: 0.78,
-        metalness: 0,
-        envMapIntensity: 0.45
-      })
-    : new THREE.MeshStandardMaterial({
-        color: skinColor,
-        emissive: skinColor,
-        emissiveIntensity: 0.06,
-        roughness: 0.78,
-        metalness: 0
-      });
+function makeHeadMaterial(THREE, skinColor, shared, seed = 0) {
+  const variants = Array.isArray(shared.faceTextures) && shared.faceTextures.length > 0
+    ? shared.faceTextures
+    : (shared.faceTexture ? [shared.faceTexture] : []);
+  const face = variants.length > 0 ? variants[Math.abs(seed) % variants.length] : null;
+  return createPersonHeadMaterial(THREE, skinColor, face);
 }
 
-function addNose(THREE, head, skinMat, geometry, y = -0.012, z = -0.118) {
-  const nose = new THREE.Mesh(
-    geometry("person-nose-nub", () => new THREE.SphereGeometry(0.017, 6, 5)),
+function addFingeredHand(THREE, geometry, side, skinMat, y) {
+  const hand = new THREE.Mesh(
+    geometry(side < 0 ? "person-hand-left" : "person-hand-right", () => createHandGeometry(THREE, side)),
     skinMat
   );
-  nose.position.set(0, y, z);
-  nose.scale.set(0.85, 1.0, 1.25);
-  head.add(nose);
+  hand.name = "person-hand";
+  hand.position.y = y;
+  return hand;
 }
 
 /**
@@ -115,7 +105,7 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
 
   const skinColor = 0xc99670;
   const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.76, emissive: skinColor, emissiveIntensity: 0.05 });
-  const headMat = makeHeadMaterial(THREE, skinColor, shared);
+  const headMat = makeHeadMaterial(THREE, skinColor, shared, 1);
   const coatMat = new THREE.MeshStandardMaterial({ color: 0x4b5c68, roughness: 0.88, envMapIntensity: 0.25 });
   const trouserMat = new THREE.MeshStandardMaterial({ color: 0x2e3540, roughness: 0.92 });
   const hairMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.92 });
@@ -148,10 +138,11 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
   neck.position.set(0, 0.48, 0);
 
   const head = new THREE.Mesh(geometry("reader-head", () => new THREE.SphereGeometry(0.128, 14, 12)), headMat);
+  head.name = "reader-head";
   head.position.set(0, 0.61, -0.01);
   head.rotation.x = -0.2; // gentle downward gaze toward the broadsheet
   head.castShadow = true;
-  addNose(THREE, head, skinMat, geometry, -0.012, -0.122);
+  addSoftNose({ THREE, head, skinMat, geometry, y: -0.006, z: -0.119 });
 
   const hair = new THREE.Mesh(
     geometry("reader-hair", () => {
@@ -180,19 +171,20 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
     elbow.position.y = -0.25;
     const fore = new THREE.Mesh(geometry("reader-forearm", () => new THREE.CylinderGeometry(0.042, 0.036, 0.24, 8)), coatMat);
     fore.position.y = -0.12;
-    const hand = new THREE.Mesh(geometry("reader-hand", () => new THREE.SphereGeometry(0.042, 8, 6)), skinMat);
-    hand.position.y = -0.24;
+    const hand = addFingeredHand(THREE, geometry, side, skinMat, -0.24);
     elbow.add(fore, hand);
     shoulder.add(elbow);
 
     // Positive rotation.x swings local -Y forward toward -Z.
     shoulder.rotation.set(0.72, side * -0.12, side * -0.18);
     elbow.rotation.set(0.78, side * 0.22, 0);
-    return shoulder;
+    return { group: shoulder, elbow, hand };
   }
 
-  const leftArm = buildReaderArm(-1);
-  const rightArm = buildReaderArm(1);
+  const leftArmRig = buildReaderArm(-1);
+  const rightArmRig = buildReaderArm(1);
+  const leftArm = leftArmRig.group;
+  const rightArm = rightArmRig.group;
   torsoPivot.add(torso, collar, neck, head, leftArm, rightArm);
   group.add(pelvis, torsoPivot);
 
@@ -275,20 +267,49 @@ export function createSeatedReader(THREE, shared = {}, disposables = null) {
     group.add(shadow);
   }
 
+  let waveAmount = 0;
   return {
     group,
     torso: torsoPivot,
     turnLeaf: turnPivot,
-    update(simTime, reducedMotion) {
-      if (reducedMotion) {
-        torsoPivot.rotation.x = 0;
-        head.rotation.y = 0;
-        turnPivot.rotation.y = 0;
-        return;
+    rightArm: rightArmRig,
+    getWaveAmount: () => waveAmount,
+    update(simTime, reducedMotion, dt = 0.016, playerPosition = null) {
+      const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0.016;
+      let dx = 0;
+      let dz = 0;
+      let near = false;
+      if (Array.isArray(playerPosition)) {
+        dx = playerPosition[0] - group.position.x;
+        dz = playerPosition[2] - group.position.z;
+        near = dx * dx + dz * dz <= READER_GREETING_RADIUS * READER_GREETING_RADIUS;
       }
-      torsoPivot.rotation.x = Math.sin(simTime * 1.4) * 0.012;
-      head.rotation.y = Math.sin(simTime * 0.42) * 0.06;
-      turnPivot.rotation.y = getReaderPageTurnAngle(simTime, false);
+      const target = near ? 1 : 0;
+      waveAmount = reducedMotion
+        ? target
+        : waveAmount + (target - waveAmount) * Math.min(1, delta * 3.4);
+      const look = waveAmount;
+
+      // Lift the gaze from the broadsheet toward the approaching player.
+      head.rotation.x = -0.2 - look * 0.5 + (reducedMotion ? 0 : Math.sin(simTime * 1.4) * 0.01 * (1 - look));
+      const cos = Math.cos(group.rotation.y);
+      const sin = Math.sin(group.rotation.y);
+      const localX = dx * cos - dz * sin;
+      const localZ = dx * sin + dz * cos;
+      const faceYaw = Math.atan2(-localX, -localZ);
+      const idleYaw = reducedMotion ? 0 : Math.sin(simTime * 0.42) * 0.06;
+      head.rotation.y = (1 - look) * idleYaw + look * Math.max(-0.7, Math.min(0.7, faceYaw));
+
+      // Free hand rises into a gentle wave; the newspaper settles toward the lap.
+      rightArmRig.group.rotation.x = 0.72 + look * 1.45;
+      rightArmRig.group.rotation.z = -0.18 - look * 0.5;
+      rightArmRig.elbow.rotation.x = 0.78 + look * 0.35;
+      rightArmRig.elbow.rotation.z = look * (reducedMotion ? 0 : Math.sin(simTime * 7.2) * 0.4);
+      paperGroup.position.y = 0.29 - look * 0.07;
+      paperGroup.rotation.x = -0.36 + look * 0.22;
+      turnPivot.rotation.y = reducedMotion ? 0 : getReaderPageTurnAngle(simTime, false) * (1 - look);
+
+      torsoPivot.rotation.x = reducedMotion ? 0 : Math.sin(simTime * 1.4) * 0.012 * (1 - look);
     }
   };
 }
@@ -315,9 +336,9 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   const womanSkin = new THREE.MeshStandardMaterial({ color: womanSkinColor, roughness: 0.76, emissive: womanSkinColor, emissiveIntensity: 0.05 });
   const girlSkin = new THREE.MeshStandardMaterial({ color: girlSkinColor, roughness: 0.76, emissive: girlSkinColor, emissiveIntensity: 0.05 });
   const babySkin = new THREE.MeshStandardMaterial({ color: babySkinColor, roughness: 0.76, emissive: babySkinColor, emissiveIntensity: 0.06 });
-  const womanHeadMat = makeHeadMaterial(THREE, womanSkinColor, shared);
-  const girlHeadMat = makeHeadMaterial(THREE, girlSkinColor, shared);
-  const babyHeadMat = makeHeadMaterial(THREE, babySkinColor, shared);
+  const womanHeadMat = makeHeadMaterial(THREE, womanSkinColor, shared, 2);
+  const girlHeadMat = makeHeadMaterial(THREE, girlSkinColor, shared, 3);
+  const babyHeadMat = makeHeadMaterial(THREE, babySkinColor, shared, 4);
 
   const dressMat = new THREE.MeshStandardMaterial({ color: 0x6f434a, roughness: 0.9 });
   const cardiganMat = new THREE.MeshStandardMaterial({ color: 0xc9b498, roughness: 0.88 });
@@ -342,14 +363,16 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   basket.castShadow = true;
   stroller.add(basket);
 
-  // Curved canopy hood over the baby's head toward the parent (+Z).
+  // Curved canopy hood, raised and rolled back toward the parent (+Z) so the
+  // baby's face, cap, eyes, and hands stay open to the street and the V camera.
   const hood = new THREE.Mesh(
     geometry("pram-hood", () => new THREE.CylinderGeometry(0.24, 0.24, 0.47, 14, 1, false, 0, Math.PI)),
     hoodMat
   );
   hood.rotation.z = Math.PI / 2;
   hood.rotation.y = Math.PI / 2;
-  hood.position.set(0, 0.58, 0.14);
+  hood.position.set(0, 0.66, 0.24);
+  hood.name = "stroller-canopy";
   hood.castShadow = true;
   stroller.add(hood);
 
@@ -396,22 +419,47 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
     strollerWheels.push(wg);
   }
 
-  // Baby peeking out under cozy blanket + knit cap.
+  // Baby sitting up in the pram: face turned toward the street (+X) and tipped
+  // back so both the standing camera and the overhead V camera read the face.
   const baby = new THREE.Group();
   baby.name = "family-baby";
-  baby.position.set(0, 0.56, -0.02);
-  const blanket = new THREE.Mesh(geometry("baby-blanket", () => new THREE.BoxGeometry(0.38, 0.12, 0.44)), blanketMat);
-  blanket.position.set(0, 0.01, -0.14);
+  baby.position.set(0, 0.6, -0.02);
+  baby.rotation.order = "YXZ";
+  baby.rotation.set(0.4, -Math.PI / 2, 0);
+
+  const blanket = new THREE.Mesh(geometry("baby-blanket", () => new THREE.BoxGeometry(0.36, 0.1, 0.4)), blanketMat);
+  blanket.position.set(0, 0.52, -0.2);
+  stroller.add(blanket);
+
   const babyHead = new THREE.Mesh(geometry("baby-head", () => new THREE.SphereGeometry(0.088, 12, 10)), babyHeadMat);
-  babyHead.position.set(0, 0.09, 0.08);
-  babyHead.rotation.x = 0.3;
+  babyHead.position.set(0, 0.075, 0.03);
+  babyHead.name = "baby-head";
   const cap = new THREE.Mesh(
     geometry("baby-cap", () => new THREE.SphereGeometry(0.094, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)),
     capMat
   );
-  cap.position.set(0, 0.105, 0.095);
-  cap.rotation.x = 0.5;
-  baby.add(blanket, babyHead, cap);
+  cap.name = "baby-knit-cap";
+  cap.position.set(0, 0.04, 0.012);
+  cap.rotation.x = 0.45;
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x2a1d16, roughness: 0.4 });
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(geometry("baby-eye", () => new THREE.SphereGeometry(0.0105, 6, 5)), eyeMat);
+    eye.position.set(side * 0.028, 0.008, -0.079);
+    eye.name = "baby-eye";
+    babyHead.add(eye);
+  }
+  const smile = new THREE.Mesh(geometry("baby-smile", () => new THREE.SphereGeometry(0.009, 6, 4)), eyeMat);
+  smile.position.set(0, -0.016, -0.084);
+  smile.scale.set(1.3, 0.5, 0.4);
+  babyHead.add(cap, smile);
+  baby.add(babyHead);
+  for (const side of [-1, 1]) {
+    const hand = new THREE.Mesh(geometry("baby-hand", () => new THREE.SphereGeometry(0.023, 6, 5)), babySkin);
+    hand.position.set(side * 0.07, -0.005, -0.028);
+    hand.scale.set(1, 0.8, 1.15);
+    hand.name = "baby-hand";
+    baby.add(hand);
+  }
   stroller.add(baby);
 
   // ---- Woman pushing the stroller ----
@@ -441,16 +489,9 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   wNeck.position.y = 1.36;
   const wHead = new THREE.Mesh(geometry("woman-head", () => new THREE.SphereGeometry(0.12, 14, 12)), womanHeadMat);
   wHead.position.y = 1.49;
-  addNose(THREE, wHead, womanSkin, geometry, -0.01, -0.115);
-  const wHair = new THREE.Mesh(
-    geometry("woman-hair", () => new THREE.SphereGeometry(0.128, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58)),
-    hairMat
-  );
-  wHair.position.set(0, 0.015, 0.015);
-  wHair.rotation.x = 0.22;
-  const wBun = new THREE.Mesh(geometry("woman-bun", () => new THREE.SphereGeometry(0.068, 8, 6)), hairMat);
-  wBun.position.set(0, 0.04, 0.115);
-  wHead.add(wHair, wBun);
+  addSoftNose({ THREE, head: wHead, skinMat: womanSkin, geometry, y: -0.006, z: -0.115 });
+  // Long loose hair draping past the shoulders (no bun).
+  addHairStyle({ THREE, head: wHead, hairMat, hairStyle: "long", geometry });
 
   // Both full-sleeved arms reach forward onto the stroller push-bar at z = -0.30.
   for (const side of [-1, 1]) {
@@ -458,8 +499,7 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
     arm.position.set(side * 0.185, 1.24, -0.02);
     const sleeve = new THREE.Mesh(geometry("woman-arm", () => new THREE.CylinderGeometry(0.048, 0.04, 0.46, 8)), cardiganMat);
     sleeve.position.y = -0.23;
-    const hand = new THREE.Mesh(geometry("woman-hand", () => new THREE.SphereGeometry(0.04, 8, 6)), womanSkin);
-    hand.position.y = -0.47;
+    const hand = addFingeredHand(THREE, geometry, side, womanSkin, -0.47);
     arm.add(sleeve, hand);
     arm.rotation.set(0.92, 0, side * -0.08);
     woman.add(arm);
@@ -488,7 +528,7 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   gDress.castShadow = true;
   const gHead = new THREE.Mesh(geometry("girl-head", () => new THREE.SphereGeometry(0.098, 12, 10)), girlHeadMat);
   gHead.position.y = 0.81;
-  addNose(THREE, gHead, girlSkin, geometry, -0.008, -0.094);
+  addSoftNose({ THREE, head: gHead, skinMat: girlSkin, geometry, y: -0.004, z: -0.094 });
   const gHair = new THREE.Mesh(
     geometry("girl-hair", () => new THREE.SphereGeometry(0.105, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62)),
     girlHairMat
@@ -503,8 +543,7 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   gripArm.position.set(-0.12, 0.66, 0);
   const gripSleeve = new THREE.Mesh(geometry("girl-arm", () => new THREE.CylinderGeometry(0.033, 0.028, 0.24, 8)), girlDressMat);
   gripSleeve.position.y = -0.12;
-  const gripHand = new THREE.Mesh(geometry("girl-hand", () => new THREE.SphereGeometry(0.032, 8, 6)), girlSkin);
-  gripHand.position.y = -0.24;
+  const gripHand = addFingeredHand(THREE, geometry, -1, girlSkin, -0.24);
   gripArm.add(gripSleeve, gripHand);
   gripArm.rotation.z = -0.82;
   gripArm.rotation.x = 0.25;
@@ -513,8 +552,7 @@ export function createFamilyStrollerTrio(THREE, shared = {}, { x = -6.02, center
   outerArm.position.set(0.12, 0.66, 0);
   const outerSleeve = new THREE.Mesh(geometry("girl-arm", () => new THREE.CylinderGeometry(0.033, 0.028, 0.24, 8)), girlDressMat);
   outerSleeve.position.y = -0.12;
-  const outerHand = new THREE.Mesh(geometry("girl-hand", () => new THREE.SphereGeometry(0.032, 8, 6)), girlSkin);
-  outerHand.position.y = -0.24;
+  const outerHand = addFingeredHand(THREE, geometry, 1, girlSkin, -0.24);
   outerArm.add(outerSleeve, outerHand);
   outerArm.rotation.z = 0.12;
 

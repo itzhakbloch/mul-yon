@@ -21,6 +21,14 @@ const ARCADE_DIRECTION_KEYS = Object.freeze({
   ArrowRight: "right", KeyD: "right"
 });
 
+// Grid Viper head-eye placement, matching the standalone host for parity.
+const ARCADE_DIRECTION_VECTORS = Object.freeze({
+  up: Object.freeze({ x: 0, y: -1 }),
+  down: Object.freeze({ x: 0, y: 1 }),
+  left: Object.freeze({ x: -1, y: 0 }),
+  right: Object.freeze({ x: 1, y: 0 })
+});
+
 export function createArcadePanelController({
   dom,
   state,
@@ -188,15 +196,18 @@ export function createArcadePanelController({
       ctx.lineWidth = 1;
       ctx.strokeRect(sx + inset + 0.5, sy + inset + 0.5, w - 1, h - sideH - 1);
       if (index === 0) {
-        const ex = sx + cell / 2;
-        const ey = sy + cell / 2;
+        const vec = ARCADE_DIRECTION_VECTORS[game.direction] || ARCADE_DIRECTION_VECTORS.right;
+        const ex = sx + cell / 2 + vec.x * cell * 0.16;
+        const ey = sy + cell / 2 + vec.y * cell * 0.16;
+        const sideX = -vec.y;
+        const sideY = vec.x;
         const r = Math.max(1.6, cell * 0.09);
         ctx.fillStyle = "#1a3a2f";
-        ctx.beginPath(); ctx.arc(ex - cell * 0.14, ey - cell * 0.1, r, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(ex + cell * 0.14, ey - cell * 0.1, r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex + sideX * cell * 0.14, ey + sideY * cell * 0.14, r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex - sideX * cell * 0.14, ey - sideY * cell * 0.14, r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = "#fff7cf";
-        ctx.beginPath(); ctx.arc(ex - cell * 0.14 - r * 0.25, ey - cell * 0.1 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(ex + cell * 0.14 - r * 0.25, ey - cell * 0.1 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex + sideX * cell * 0.14 - r * 0.25, ey + sideY * cell * 0.14 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(ex - sideX * cell * 0.14 - r * 0.25, ey - sideY * cell * 0.14 - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
       }
     });
 
