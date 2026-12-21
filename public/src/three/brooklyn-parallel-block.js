@@ -291,6 +291,7 @@ export function buildParallelBlock({
   unitBoxGeo,
   unitPlaneGeo,
   buildPierAndSubmarine = null,
+  materialCache = null,
   offsetX = PARALLEL_STREET_OFFSET_X
 }) {
   if (!siblingData || !siblingData.street || !Array.isArray(siblingData.buildings)) {
@@ -335,7 +336,8 @@ export function buildParallelBlock({
     edgeShadowTex: textures.edgeShadowTex,
     windowMaterials,
     unitBoxGeo,
-    unitPlaneGeo
+    unitPlaneGeo,
+    materialCache
   });
   const streetScene = buildStreet({
     THREE,
@@ -375,7 +377,8 @@ export function buildParallelBlock({
     data: { ...siblingData, cars: (siblingData.cars || []).filter(c => !c.drivable) },
     contactShadowMaterial,
     contactShadowGeometry,
-    includeAmbient: false
+    includeAmbient: false,
+    disposables
   });
   const actors = buildActors({
     THREE,
@@ -418,6 +421,7 @@ export function buildParallelBlock({
     alley,
     rearConnector,
     streetProps: props,
+    streetSurfaceY: streetScene.streetSurfaceY,
     boardings: extraBoardings,
     submarine: siblingPier?.submarine || null,
     bauhausBuildingId: arch.bauhausBuildingId,

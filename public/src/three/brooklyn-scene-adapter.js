@@ -33,7 +33,7 @@ import {
 } from "./brooklyn-pbr.js";
 import { createSoftParticleTexture } from "./procedural-pbr.js";
 import {
-  BROOKLYN_LOCAL_PBR_NORMAL_SCALES,
+  applyBrooklynLocalPbrBatch,
   isBrooklynProceduralRenderer,
   loadBrooklynLocalPbrTextures
 } from "./brooklyn-local-pbr.js";
@@ -156,8 +156,9 @@ export function createBrooklynSceneAdapter({
   // The procedural renderer uses the procedural Sky environment and textures.
   if (!proceduralRenderer) {
     assetLoader.loadOptionalHdrEnvironment("brooklyn-golden-hour").then(hdr => {
-      if (!hdr || disposed) return;
+      if (!hdr?.envMap || disposed) return;
       scene.environment = hdr.envMap;
+      skyLighting.disposeProceduralEnvironment();
     }).catch(() => {});
   }
 
@@ -221,6 +222,7 @@ export function createBrooklynSceneAdapter({
   const contactShadowGeometry = new THREE.PlaneGeometry(1, 1);
 
   const windowMaterials = createWindowMaterials(THREE, windowTexVariants);
+  const architectureMaterialCache = new Map();
   const architecture = buildArchitecture({
     THREE,
     parent: exteriorGroup,
@@ -234,7 +236,8 @@ export function createBrooklynSceneAdapter({
     edgeShadowTex,
     windowMaterials,
     unitBoxGeo,
-    unitPlaneGeo
+    unitPlaneGeo,
+    materialCache: architectureMaterialCache
   });
   const streetScene = buildStreet({
     THREE,
@@ -298,7 +301,8 @@ export function createBrooklynSceneAdapter({
     data,
     contactShadowMaterial,
     contactShadowGeometry,
-    localParkedCarSlots: proceduralRenderer ? [] : BROOKLYN_RENAULT5_PARKED_CAR_SLOTS
+    localParkedCarSlots: proceduralRenderer ? [] : BROOKLYN_RENAULT5_PARKED_CAR_SLOTS,
+    disposables
   });
   const actors = buildActors({
     THREE,
@@ -334,7 +338,8 @@ export function createBrooklynSceneAdapter({
         contactShadowGeometry,
         unitBoxGeo,
         unitPlaneGeo,
-        buildPierAndSubmarine
+        buildPierAndSubmarine,
+        materialCache: architectureMaterialCache
       })
     : null;
   skyLighting.setLampPositions(streetProps.lamps);
@@ -354,7 +359,12 @@ export function createBrooklynSceneAdapter({
     { x: 15.2, y: 2.1, wallZ: PARALLEL_ALLEY.wallZNorth, facing: 1 },
     { x: 9.4, y: 2.35, wallZ: PARALLEL_ALLEY.wallZSouth, facing: -1 }
   ];
-  localModels.place({ parent: exteriorGroup, streetProps, airconMounts: alleyAirconMounts }).catch(() => {});
+  localModels.place({
+    parent: exteriorGroup,
+    streetProps,
+    streetSurfaceY: streetScene.streetSurfaceY,
+    airconMounts: alleyAirconMounts
+  }).catch(() => {});
   localModels.placeRenault5({
     parent: exteriorGroup,
     slots: vehicles.parkedCarSlots,
@@ -362,7 +372,11 @@ export function createBrooklynSceneAdapter({
     hideProceduralSlot: vehicles.hideParkedCarSlot
   }).catch(() => {});
   if (parallelBlock?.streetProps) {
-    localModels.place({ parent: parallelBlock.siblingGroup, streetProps: parallelBlock.streetProps }).catch(() => {});
+    localModels.place({
+      parent: parallelBlock.siblingGroup,
+      streetProps: parallelBlock.streetProps,
+      streetSurfaceY: parallelBlock.streetSurfaceY
+    }).catch(() => {});
   }
 
   if (vehicles.heroRig) {
@@ -387,29 +401,25 @@ export function createBrooklynSceneAdapter({
   }
 
   const localPbrRepeats = resolveBrooklynLocalPbrRepeats(data, siblingData);
+  const disposedProceduralTextures = new Set();
   const localPbrTextures = loadBrooklynLocalPbrTextures(THREE, {
     disposables,
     anisotropy,
     repeats: localPbrRepeats,
     enabled: !proceduralRenderer,
-    onTexture(surface, channel, texture) {
-      scene.traverse(node => {
-        const materials = Array.isArray(node.material) ? node.material : [node.material];
-        for (const material of materials) {
-          if (material?.userData?.brooklynLocalPbrSurface !== surface) continue;
-          if (channel === "diffuse") {
-            material.map = texture;
-          } else if (channel === "normal") {
-            material.normalMap = texture;
-            material.normalScale.setScalar(BROOKLYN_LOCAL_PBR_NORMAL_SCALES[surface]);
-            material.bumpMap = null;
-            material.bumpScale = 0;
-          } else {
-            material.roughnessMap = texture;
-            material.roughness = 1.0;
-          }
-          material.needsUpdate = true;
-        }
+    onBatchReady(loadedBySurface) {
+      applyBrooklynLocalPbrBatch({
+        scene,
+        loadedBySurface,
+        proceduralTriplets: {
+          brick: brickTex,
+          asphalt: asphaltTex,
+          concrete: sidewalkTex,
+          wood: woodTex,
+          stone: stoneTex
+        },
+        disposables,
+        disposedTextures: disposedProceduralTextures
       });
     }
   });

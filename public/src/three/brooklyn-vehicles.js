@@ -116,10 +116,10 @@ export function stepAmbientTraffic(state, dt, {
   return state;
 }
 
-function createAmbientCarRig(THREE, variant, shared = {}) {
+function createAmbientCarRig(THREE, variant, shared = {}, trackOwned = x => x) {
   const group = new THREE.Group();
   group.name = `ambient-car-${variant.id}`;
-  const paintMat = new THREE.MeshStandardMaterial({
+  const paintMat = trackOwned(new THREE.MeshStandardMaterial({
     color: mutedRgb(
       [(variant.color >> 16) & 255, (variant.color >> 8) & 255, variant.color & 255],
       variant.color,
@@ -128,19 +128,21 @@ function createAmbientCarRig(THREE, variant, shared = {}) {
     metalness: 0.22,
     roughness: 0.44,
     envMapIntensity: 0.5
-  });
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.25, roughness: 0.14, envMapIntensity: 0.85 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.9, roughness: 0.22 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x90969a, metalness: 0.85, roughness: 0.28 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.7 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.2, roughness: 0.2 });
-  const blinkerMat = new THREE.MeshStandardMaterial({ color: 0xf09b32, emissive: 0xd97a16, emissiveIntensity: 0.18, roughness: 0.28 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.2, roughness: 0.24 });
+  }));
+  const sharedMats = shared.ambientMaterials;
+  const glassMat = sharedMats?.glassMat || trackOwned(new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.25, roughness: 0.14, envMapIntensity: 0.85 }));
+  const chromeMat = sharedMats?.chromeMat || trackOwned(new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.9, roughness: 0.22 }));
+  const rimMat = sharedMats?.rimMat || trackOwned(new THREE.MeshStandardMaterial({ color: 0x90969a, metalness: 0.85, roughness: 0.28 }));
+  const tireMat = sharedMats?.tireMat || trackOwned(new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94 }));
+  const darkMat = sharedMats?.darkMat || trackOwned(new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.7 }));
+  const headMat = sharedMats?.headMat || trackOwned(new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.2, roughness: 0.2 }));
+  const blinkerMat = sharedMats?.blinkerMat || trackOwned(new THREE.MeshStandardMaterial({ color: 0xf09b32, emissive: 0xd97a16, emissiveIntensity: 0.18, roughness: 0.28 }));
+  const tailMat = sharedMats?.tailMat || trackOwned(new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.2, roughness: 0.24 }));
 
-  const bodyGeo = createContouredBodyGeometry(THREE, variant.id);
-  const glassGeo = createContouredGreenhouseGeometry(THREE, variant.id);
-  const roofGeo = createContouredRoofGeometry(THREE, variant.id);
+  const sedanGeos = variant.id === "sedan" ? shared.sedanGeos : null;
+  const bodyGeo = trackOwned(sedanGeos?.bodyGeo || createContouredBodyGeometry(THREE, variant.id));
+  const glassGeo = trackOwned(sedanGeos?.glassGeo || createContouredGreenhouseGeometry(THREE, variant.id));
+  const roofGeo = trackOwned(sedanGeos?.roofGeo || createContouredRoofGeometry(THREE, variant.id));
   const bodyMesh = new THREE.Mesh(bodyGeo, paintMat);
   bodyMesh.castShadow = true;
   bodyMesh.receiveShadow = true;
@@ -151,7 +153,8 @@ function createAmbientCarRig(THREE, variant, shared = {}) {
   group.add(bodyMesh, glassMesh, roofMesh);
 
   const part = (w, h, d, mat, p) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const geo = trackOwned(new THREE.BoxGeometry(w, h, d));
+    const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(p[0], p[1], p[2]);
     group.add(mesh);
     return mesh;
@@ -170,7 +173,10 @@ function createAmbientCarRig(THREE, variant, shared = {}) {
     part(0.09, 0.055, 0.12, paintMat, [side * (variant.width * 0.47), 0.96, -0.58]);
   }
 
-  const wheelGeos = createSharedWheelGeometries(THREE, 0.3, 0.2);
+  const wheelGeos = shared.ambientWheelGeos || createSharedWheelGeometries(THREE, 0.3, 0.2);
+  if (!shared.ambientWheelGeos) {
+    for (const geo of Object.values(wheelGeos)) trackOwned(geo);
+  }
   const wheelZ = variant.id === "coupe" ? 1.08 : variant.id === "wagon" ? 1.38 : 1.3;
   const wheelX = variant.width * 0.49;
   const wheels = [];
@@ -193,41 +199,42 @@ function createAmbientCarRig(THREE, variant, shared = {}) {
 }
 
 
-function createHeroSedanRig(THREE, colorRgb, shared = {}) {
+function createHeroSedanRig(THREE, colorRgb, shared = {}, trackOwned = x => x) {
   const group = new THREE.Group();
 
-  const paintMat = new THREE.MeshStandardMaterial({
+  const paintMat = trackOwned(new THREE.MeshStandardMaterial({
     color: mutedRgb(colorRgb, 0x7d3a30, { saturation: 0.85, value: 0.82 }),
     metalness: 0.12,
     roughness: 0.55,
     envMapIntensity: 0.3
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
+  }));
+  const glassMat = trackOwned(new THREE.MeshStandardMaterial({
     color: 0x101820,
     metalness: 0.05,
     roughness: 0.22,
     transparent: true,
     opacity: 0.88,
     envMapIntensity: 0.3
-  });
-  const paneGlassMat = new THREE.MeshStandardMaterial({
+  }));
+  const paneGlassMat = trackOwned(new THREE.MeshStandardMaterial({
     color: 0x101820,
     metalness: 0.05,
     roughness: 0.22,
     transparent: true,
     opacity: 0.88,
     envMapIntensity: 0.3
-  });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: 0xc9cdd0, metalness: 0.9, roughness: 0.2, envMapIntensity: 1.1 });
-  const rimMat = new THREE.MeshStandardMaterial({ color: 0x8f9498, metalness: 0.85, roughness: 0.3, envMapIntensity: 0.9 });
-  const darkMat = new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.72, metalness: 0.15 });
-  const tireMat = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.94, metalness: 0 });
-  const headMat = new THREE.MeshStandardMaterial({ color: 0xfff2cc, emissive: 0xffd27a, emissiveIntensity: 0.35, roughness: 0.16, metalness: 0.1 });
-  const tailMat = new THREE.MeshStandardMaterial({ color: 0x7e1a15, emissive: 0xe62c1e, emissiveIntensity: 0.4, roughness: 0.22 });
-  const interiorMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.88 });
-  const plateMat = new THREE.MeshStandardMaterial({ color: 0xd8d2bc, roughness: 0.6 });
+  }));
+  const chromeMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0xc9cdd0, metalness: 0.9, roughness: 0.2, envMapIntensity: 1.1 }));
+  const rimMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x8f9498, metalness: 0.85, roughness: 0.3, envMapIntensity: 0.9 }));
+  const darkMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x17191b, roughness: 0.72, metalness: 0.15 }));
+  const tireMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: 0.94, metalness: 0 }));
+  const headMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0xfff2cc, emissive: 0xffd27a, emissiveIntensity: 0.35, roughness: 0.16, metalness: 0.1 }));
+  const tailMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x7e1a15, emissive: 0xe62c1e, emissiveIntensity: 0.4, roughness: 0.22 }));
+  const interiorMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.88 }));
+  const plateMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0xd8d2bc, roughness: 0.6 }));
 
   const part = (geometry, material, position, rotation = null, shadow = true) => {
+    trackOwned(geometry);
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(position[0], position[1], position[2]);
     if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
@@ -239,7 +246,8 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
     part(new THREE.BoxGeometry(w, h, d), material, position, rotation, shadow);
 
   // Contoured beveled sedan lower body, rocker trim, and belt chrome molding.
-  const bodyGeo = createContouredBodyGeometry(THREE, "sedan");
+  const sedanGeos = shared.sedanGeos;
+  const bodyGeo = sedanGeos?.bodyGeo || createContouredBodyGeometry(THREE, "sedan");
   const bodyMesh = part(bodyGeo, paintMat, [0, 0, 0]);
   bodyMesh.receiveShadow = true;
   bodyMesh.name = "hero-sedan-body";
@@ -248,9 +256,9 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
 
   // Contoured raked greenhouse: glass core, painted roof, and A/B/C pillars.
   const cockpitHiddenMeshes = [];
-  const glassCore = part(createContouredGreenhouseGeometry(THREE, "sedan"), glassMat, [0, 0, 0], null, false);
+  const glassCore = part(sedanGeos?.glassGeo || createContouredGreenhouseGeometry(THREE, "sedan"), glassMat, [0, 0, 0], null, false);
   glassCore.name = "hero-sedan-glass-core";
-  const roofMesh = part(createContouredRoofGeometry(THREE, "sedan"), paintMat, [0, 0, 0]);
+  const roofMesh = part(sedanGeos?.roofGeo || createContouredRoofGeometry(THREE, "sedan"), paintMat, [0, 0, 0]);
   cockpitHiddenMeshes.push(glassCore, roofMesh);
   for (const sx of [-1, 1]) {
     cockpitHiddenMeshes.push(
@@ -302,9 +310,9 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   // restraints, a rear bench, parcel shelf, door cards, and a center console.
   // The cockpit camera sits at (-0.35, 1.22, -0.12), so everything behind and
   // beside it stays in frame when the driver looks right or over a shoulder.
-  const seatMat = new THREE.MeshStandardMaterial({ color: 0x5a4232, roughness: 0.86 });
-  const seatTrimMat = new THREE.MeshStandardMaterial({ color: 0x3d2c22, roughness: 0.8 });
-  const shelfMat = new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.92 });
+  const seatMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x5a4232, roughness: 0.86 }));
+  const seatTrimMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x3d2c22, roughness: 0.8 }));
+  const shelfMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x241f1b, roughness: 0.92 }));
   box(1.3, 0.12, 0.5, interiorMat, [0, 0.95, -0.1], null, false);
   box(0.5, 0.16, 0.5, interiorMat, [0.35, 0.86, 0.15], null, false);
   box(0.5, 0.16, 0.5, interiorMat, [-0.35, 0.86, 0.15], null, false);
@@ -362,6 +370,7 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
 
   const wheels = [];
   const wheelGeos = createSharedWheelGeometries(THREE, 0.32, 0.22);
+  for (const geo of Object.values(wheelGeos)) trackOwned(geo);
   for (const [wx, wz] of [[-0.95, -1.32], [0.95, -1.32], [-0.95, 1.28], [0.95, 1.28]]) {
     const wGroup = buildSpokedWheel(THREE, { radius: 0.32, width: 0.22, tireMat, rimMat, chromeMat, ...wheelGeos });
     wGroup.position.set(wx, 0.32, wz);
@@ -373,11 +382,11 @@ function createHeroSedanRig(THREE, colorRgb, shared = {}) {
   const steeringWheel = new THREE.Group();
   steeringWheel.position.set(-0.35, 0.98, -0.55);
   steeringWheel.rotation.x = 0.25;
-  const wheelRim = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.022, 8, 18), darkMat);
-  const wheelHub = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.028, 10), darkMat);
+  const wheelRim = new THREE.Mesh(trackOwned(new THREE.TorusGeometry(0.17, 0.022, 8, 18)), darkMat);
+  const wheelHub = new THREE.Mesh(trackOwned(new THREE.CylinderGeometry(0.042, 0.042, 0.028, 10)), darkMat);
   wheelHub.rotation.x = Math.PI / 2;
-  const wheelSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.024, 0.02), darkMat);
-  const wheelMarker = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.03, 0.028), chromeMat);
+  const wheelSpoke = new THREE.Mesh(trackOwned(new THREE.BoxGeometry(0.31, 0.024, 0.02)), darkMat);
+  const wheelMarker = new THREE.Mesh(trackOwned(new THREE.BoxGeometry(0.022, 0.03, 0.028)), chromeMat);
   wheelMarker.position.set(0, 0.17, 0);
   steeringWheel.add(wheelRim, wheelHub, wheelSpoke, wheelMarker);
   steeringWheel.visible = false;
@@ -436,29 +445,52 @@ export function buildVehicles({
   contactShadowMaterial,
   contactShadowGeometry,
   includeAmbient = true,
-  localParkedCarSlots = []
+  localParkedCarSlots = [],
+  disposables = null
 }) {
+  const ownedDisposables = new Set();
+  const sharedExclusions = new Set([contactShadowMaterial, contactShadowGeometry].filter(Boolean));
+  const trackedObjects = [];
+  const trackOwned = resource => {
+    if (!resource || sharedExclusions.has(resource) || ownedDisposables.has(resource)) return resource;
+    ownedDisposables.add(resource);
+    if (Array.isArray(disposables)) disposables.push(resource);
+    return resource;
+  };
+
   const heroCarData = (data.cars || []).find(c => c.drivable === true) || null;
   const parkedCars = (data.cars || []).filter(c => c !== heroCarData);
+  const sedanGeos = (heroCarData || parkedCars.length > 0 || includeAmbient)
+    ? {
+        bodyGeo: trackOwned(createContouredBodyGeometry(THREE, "sedan")),
+        glassGeo: trackOwned(createContouredGreenhouseGeometry(THREE, "sedan")),
+        roofGeo: trackOwned(createContouredRoofGeometry(THREE, "sedan"))
+      }
+    : null;
 
   // Hero drivable sedan
   let heroRig = null;
   if (heroCarData) {
     heroRig = createHeroSedanRig(THREE, heroCarData.color, {
       contactShadowMaterial,
-      contactShadowGeometry
-    });
+      contactShadowGeometry,
+      sedanGeos
+    }, trackOwned);
     heroRig.group.position.set(heroCarData.position[0], 0, heroCarData.position[2]);
     heroRig.group.rotation.y = -(heroCarData.yaw || 0);
     parent.add(heroRig.group);
+    trackedObjects.push(heroRig.group);
   }
 
   const lensMaterials = [];
   const parkedLensMaterials = [];
   const parkedParts = parkedCars.map(() => []);
   const addParkedInstancedMesh = (geometry, material, transforms, options = {}, partsPerCar = 1) => {
+    trackOwned(geometry);
+    trackOwned(material);
     const mesh = addInstancedMesh(THREE, parent, geometry, material, transforms, options);
     if (!mesh) return;
+    trackedObjects.push(mesh);
     for (let carIndex = 0; carIndex < parkedParts.length; carIndex += 1) {
       for (let partIndex = 0; partIndex < partsPerCar; partIndex += 1) {
         parkedParts[carIndex].push({ mesh, instanceIndex: carIndex * partsPerCar + partIndex });
@@ -468,12 +500,12 @@ export function buildVehicles({
   let instancedPropCount = 0;
 
   if (parkedCars.length > 0) {
-    const pPaintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.2, roughness: 0.46, envMapIntensity: 0.48 });
-    const pGlassMat = new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.25, roughness: 0.14, envMapIntensity: 0.9 });
-    const pChromeMat = new THREE.MeshStandardMaterial({ color: 0xb9bec2, metalness: 0.88, roughness: 0.24, envMapIntensity: 1.0 });
-    const pTireMat = new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94, metalness: 0 });
-    const pHeadMat = new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.03, roughness: 0.2 });
-    const pTailMat = new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.04, roughness: 0.24 });
+    const pPaintMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.2, roughness: 0.46, envMapIntensity: 0.48 }));
+    const pGlassMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.25, roughness: 0.14, envMapIntensity: 0.9 }));
+    const pChromeMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0xb9bec2, metalness: 0.88, roughness: 0.24, envMapIntensity: 1.0 }));
+    const pTireMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94, metalness: 0 }));
+    const pHeadMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.03, roughness: 0.2 }));
+    const pTailMat = trackOwned(new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.04, roughness: 0.24 }));
     // Parked cars keep dim glass lenses: only moving traffic and the hero car
     // light up at night.
     parkedLensMaterials.push(pHeadMat, pTailMat);
@@ -500,9 +532,9 @@ export function buildVehicles({
       shadows.push(groundShadow(cx, cz, 2.35, 4.5, 0.025));
     }
 
-    const pBodyGeo = createContouredBodyGeometry(THREE, "sedan");
-    const pGlassGeo = createContouredGreenhouseGeometry(THREE, "sedan");
-    const pRoofGeo = createContouredRoofGeometry(THREE, "sedan");
+    const pBodyGeo = sedanGeos.bodyGeo;
+    const pGlassGeo = sedanGeos.glassGeo;
+    const pRoofGeo = sedanGeos.roofGeo;
     addParkedInstancedMesh(pBodyGeo, pPaintMat, bodies, { castShadow: true, receiveShadow: true });
     addParkedInstancedMesh(pGlassGeo, pGlassMat, glassBands);
     addParkedInstancedMesh(pRoofGeo, pPaintMat, roofs, { castShadow: true });
@@ -523,19 +555,60 @@ export function buildVehicles({
   }
 
   const ambientState = createAmbientTrafficState();
-  const ambientPool = includeAmbient
-    ? AMBIENT_VARIANTS.map(variant => createAmbientCarRig(THREE, variant, {
+  const ambientShared = includeAmbient
+    ? {
         contactShadowMaterial,
-        contactShadowGeometry
-      }))
+        contactShadowGeometry,
+        sedanGeos,
+        ambientMaterials: {
+          glassMat: trackOwned(new THREE.MeshStandardMaterial({ color: 0x16222d, metalness: 0.25, roughness: 0.14, envMapIntensity: 0.85 })),
+          chromeMat: trackOwned(new THREE.MeshStandardMaterial({ color: 0xc4c8cc, metalness: 0.9, roughness: 0.22 })),
+          rimMat: trackOwned(new THREE.MeshStandardMaterial({ color: 0x90969a, metalness: 0.85, roughness: 0.28 })),
+          tireMat: trackOwned(new THREE.MeshStandardMaterial({ color: 0x161719, roughness: 0.94 })),
+          darkMat: trackOwned(new THREE.MeshStandardMaterial({ color: 0x1a1c1e, roughness: 0.7 })),
+          headMat: trackOwned(new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffc46a, emissiveIntensity: 0.2, roughness: 0.2 })),
+          blinkerMat: trackOwned(new THREE.MeshStandardMaterial({ color: 0xf09b32, emissive: 0xd97a16, emissiveIntensity: 0.18, roughness: 0.28 })),
+          tailMat: trackOwned(new THREE.MeshStandardMaterial({ color: 0x6e1712, emissive: 0xd42a1c, emissiveIntensity: 0.2, roughness: 0.24 }))
+        },
+        ambientWheelGeos: createSharedWheelGeometries(THREE, 0.3, 0.2)
+      }
+    : null;
+  if (ambientShared) {
+    for (const geo of Object.values(ambientShared.ambientWheelGeos)) trackOwned(geo);
+  }
+  const ambientPool = includeAmbient
+    ? AMBIENT_VARIANTS.map(variant => createAmbientCarRig(THREE, variant, ambientShared, trackOwned))
     : [];
   for (const rig of ambientPool) {
     rig.group.visible = false;
     parent.add(rig.group);
-    lensMaterials.push(rig.headMat, rig.tailMat);
+    trackedObjects.push(rig.group);
+    if (!lensMaterials.includes(rig.headMat)) lensMaterials.push(rig.headMat);
+    if (!lensMaterials.includes(rig.tailMat)) lensMaterials.push(rig.tailMat);
   }
   const ambientBounds = data.movementBounds || null;
   const hiddenParkedSlots = new Set();
+  let vehiclesDisposed = false;
+
+  function dispose() {
+    if (vehiclesDisposed) return 0;
+    vehiclesDisposed = true;
+    for (const obj of trackedObjects) {
+      parent?.remove?.(obj);
+      if (obj?.isInstancedMesh && typeof obj.dispose === "function") obj.dispose();
+    }
+    trackedObjects.length = 0;
+    let count = 0;
+    for (const resource of ownedDisposables) {
+      if (sharedExclusions.has(resource)) continue;
+      if (typeof resource.dispose === "function") {
+        resource.dispose();
+        count += 1;
+      }
+    }
+    ownedDisposables.clear();
+    return count;
+  }
 
   function hideParkedCarSlot(slotIndex) {
     const parts = parkedParts[slotIndex];
@@ -579,6 +652,7 @@ export function buildVehicles({
     parkedLensMaterials,
     ambientLensMaterials: lensMaterials,
     updateAmbient,
+    dispose,
     setAtmosphere(atmo) {
       // Moving ambient traffic: lenses ON at night.
       for (const mat of lensMaterials) mat.emissiveIntensity = 0.08 + atmo.nightAmount * 1.1;
