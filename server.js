@@ -16,6 +16,18 @@ const FORBIDDEN_WRITE_BASENAMES = new Set([
   "package-lock.json",
 ]);
 
+const WINDOWS_RESERVED_DEVICE_NAMES = new Set([
+  "con", "prn", "aux", "nul",
+  "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+  "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+]);
+
+function isWindowsReservedBasename(name) {
+  const core = String(name).replace(/[. ]+$/g, "");
+  const first = core.split(".", 1)[0].toLowerCase();
+  return WINDOWS_RESERVED_DEVICE_NAMES.has(first);
+}
+
 const SECURITY_HEADERS = Object.freeze({
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
@@ -89,18 +101,22 @@ function isJsonContentType(req) {
   const raw = req.headers["content-type"];
   if (typeof raw !== "string") return false;
   const value = raw.split(";", 1)[0].trim().toLowerCase();
-  return value === "application/json" || value === "application/*+json" || value.endsWith("+json");
+  return value === "application/json" || value.endsWith("+json");
 }
 
 function isForbiddenWriteName(name) {
   if (typeof name !== "string") return true;
   const trimmed = name.trim();
   if (!trimmed) return true;
-  if (trimmed.includes("\0")) return true;
+  if (name !== trimmed) return true; // leading/trailing spaces
+  if (trimmed.endsWith(".") || trimmed.endsWith(" ")) return true;
+  if (trimmed.includes("\0") || trimmed.includes(":") || trimmed.includes("~")) return true;
   if (trimmed.includes("/") || trimmed.includes("\\")) return true;
   if (trimmed === "." || trimmed === "..") return true;
   if (trimmed.startsWith(".")) return true;
-  if (FORBIDDEN_WRITE_BASENAMES.has(trimmed.toLowerCase())) return true;
+  const lower = trimmed.toLowerCase();
+  if (FORBIDDEN_WRITE_BASENAMES.has(lower)) return true;
+  if (isWindowsReservedBasename(trimmed)) return true;
   return false;
 }
 
@@ -108,10 +124,17 @@ function resolveWriteTarget(filename, rootDir) {
   if (typeof filename !== "string") {
     return { ok: false, status: 400, message: "Invalid filename" };
   }
-  const raw = filename.trim();
-  if (!raw) return { ok: false, status: 400, message: "Invalid filename" };
-  if (raw.includes("\0")) return { ok: false, status: 400, message: "Invalid filename" };
-  if (raw.includes("/") || raw.includes("\\")) return { ok: false, status: 400, message: "Invalid filename" };
+  const raw = filename;
+  if (!raw.trim()) return { ok: false, status: 400, message: "Invalid filename" };
+  if (raw !== raw.trim() || raw.endsWith(".") || raw.endsWith(" ")) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+  if (raw.includes("\0") || raw.includes(":") || raw.includes("~")) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+  if (raw.includes("/") || raw.includes("\\")) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
   if (raw === "." || raw === ".." || raw.startsWith(".")) {
     return { ok: false, status: 403, message: "Write target not allowed" };
   }
@@ -127,7 +150,12 @@ function resolveWriteTarget(filename, rootDir) {
     return { ok: false, status: 403, message: "Write target not allowed" };
   }
 
-  const rootReal = fs.realpathSync(root);
+  let rootReal;
+  try {
+    rootReal = fs.realpathSync(root);
+  } catch {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
   const rootRealPrefix = rootReal.endsWith(path.sep) ? rootReal : rootReal + path.sep;
   let targetRealParent;
   try {
@@ -138,14 +166,29 @@ function resolveWriteTarget(filename, rootDir) {
   if (targetRealParent !== rootReal && !targetRealParent.startsWith(rootRealPrefix)) {
     return { ok: false, status: 403, message: "Write target not allowed" };
   }
-  if (fs.existsSync(target)) {
+
+  let st;
+  try {
+    st = fs.lstatSync(target);
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      st = null;
+    } else {
+      return { ok: false, status: 403, message: "Write target not allowed" };
+    }
+  }
+  if (st) {
+    // Broken symlinks or any existing non-regular file are rejected.
+    if (st.isSymbolicLink() || !st.isFile()) {
+      return { ok: false, status: 403, message: "Write target not allowed" };
+    }
     try {
       const targetReal = fs.realpathSync(target);
       if (targetReal !== rootReal && !targetReal.startsWith(rootRealPrefix)) {
         return { ok: false, status: 403, message: "Write target not allowed" };
       }
-      const st = fs.lstatSync(target);
-      if (!st.isFile()) {
+      const realBase = path.basename(targetReal);
+      if (isForbiddenWriteName(realBase) || FORBIDDEN_WRITE_BASENAMES.has(realBase.toLowerCase())) {
         return { ok: false, status: 403, message: "Write target not allowed" };
       }
     } catch {
@@ -154,10 +197,6 @@ function resolveWriteTarget(filename, rootDir) {
   }
 
   return { ok: true, safeName, target };
-}
-
-function safeErrorMessage() {
-  return "Forbidden";
 }
 
 function getBoundPort(server, fallbackPort) {
@@ -198,12 +237,15 @@ function makeJsonRpcError(id, code, message) {
 }
 
 function handleRpc(msg, sessionId, options = {}) {
-  if (!msg || typeof msg !== "object" || !msg.method) {
+  if (!msg || typeof msg !== "object") {
     return null;
   }
 
   const hasId = Object.prototype.hasOwnProperty.call(msg, "id") && msg.id !== undefined;
   const id = hasId ? msg.id : null;
+  if (typeof msg.method !== "string" || !msg.method) {
+    return hasId ? makeJsonRpcError(id, -32600, "Invalid request") : null;
+  }
   const method = msg.method;
   const rootDir = options.rootDir || ROOT;
   const writeEnabled = options.writeEnabled === true;
@@ -501,6 +543,7 @@ function createAppServer(options = {}) {
   const writeEnabledOption = typeof options.enableMcpWrite === "boolean" ? options.enableMcpWrite : null;
 
   const server = http.createServer(async (req, res) => {
+    try {
     const expectedPort = getBoundPort(server, defaultPort);
     applySecurityHeaders(res);
 
@@ -556,10 +599,15 @@ function createAppServer(options = {}) {
         (Array.isArray(parsed) && parsed.some((m) => m && m.method === "initialize"));
 
       let sessionId = req.headers["mcp-session-id"];
+      if (typeof sessionId === "string" && !/^[A-Za-z0-9._-]{1,128}$/.test(sessionId)) {
+        sessionId = undefined;
+      } else if (Array.isArray(sessionId)) {
+        sessionId = undefined;
+      }
       if (isInit && !sessionId) {
         sessionId = crypto.randomUUID();
       }
-      if (sessionId) {
+      if (typeof sessionId === "string" && sessionId) {
         res.setHeader("Mcp-Session-Id", sessionId);
       }
 
@@ -589,6 +637,18 @@ function createAppServer(options = {}) {
 
     res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Method not allowed");
+    } catch {
+      if (!res.headersSent) {
+        try {
+          applySecurityHeaders(res);
+          sendText(res, 500, "Internal server error");
+        } catch {
+          try { res.destroy(); } catch { /* noop */ }
+        }
+      } else {
+        try { res.destroy(); } catch { /* noop */ }
+      }
+    }
   });
 
   return server;
