@@ -106,7 +106,13 @@ export function disposeObject3D(root, { seen = new Set() } = {}) {
       count += 1;
     }
     if (node.shadow) {
+      if (isDisposable(node.shadow.map?.depthTexture) && disposeOnce(node.shadow.map.depthTexture, seen)) {
+        count += 1;
+      }
       if (isDisposable(node.shadow.map) && disposeOnce(node.shadow.map, seen)) {
+        count += 1;
+      }
+      if (isDisposable(node.shadow.mapPass?.depthTexture) && disposeOnce(node.shadow.mapPass.depthTexture, seen)) {
         count += 1;
       }
       if (isDisposable(node.shadow.mapPass) && disposeOnce(node.shadow.mapPass, seen)) {
@@ -115,6 +121,9 @@ export function disposeObject3D(root, { seen = new Set() } = {}) {
       if (isDisposable(node.shadow) && disposeOnce(node.shadow, seen)) {
         count += 1;
       }
+    }
+    if (node.isLight && typeof node.dispose === "function" && disposeOnce(node, seen)) {
+      count += 1;
     }
     if (node.isInstancedMesh && isDisposable(node) && disposeOnce(node, seen)) {
       count += 1;
