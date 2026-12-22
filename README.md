@@ -1,119 +1,78 @@
 # Mul-Yon — Multi-Universe
 
-Mul-Yon (Multi-Universe) aims to be a fun, free-to-explore 3D multiverse rich with worlds, games, and rights-cleared media — keeping server compute lean through smart local client-side simulation and rendering (while honestly noting that media storage, bandwidth, hosting, and content licensing are separate ongoing costs). Today’s live baseline runs on **vanilla ES modules, semantic HTML/CSS, a custom WebGL 1 renderer, a side-by-side Three.js renderer, and Node.js built-ins**, with Three.js and cannon-es vendored locally under `public/vendor/` (`MIT`) since Stage 2A. Our pragmatic 3D engine direction transitions to locally vendored, permissive commercial-safe open-source libraries (**Three.js** for realistic PBR/glTF 3D rendering, **cannon-es** for lightweight pure-JS physics, and **`CC0` glTF 2.0** assets) under `public/vendor/` and `public/assets/` — still zero external CDNs, zero bundler required, subpath-safe relative paths, and zero copyleft (vendoring began in Stage 2A). Desktop browsers are the primary live target; WebXR/VR, Android, iOS, multiplayer, real accounts, and server-authoritative economy remain roadmap goals, not existing capabilities.
+**Why stare at a flat screen when you can step inside it?**
 
-> **Token-efficiency pointers:**
-> - Live code map (files, line counts, exports, imports): [`docs/REPO_MAP.md`](./docs/REPO_MAP.md) (`node tools/build-repo-map.mjs --check`).
-> - Historical phases `1–679`, old status snapshots, and milestone logs: [`docs/HISTORY.md`](./docs/HISTORY.md) *(archive only — do not read at session start unless investigating past history)*.
-> - Machine-readable live state: [`STATUS.json`](./STATUS.json).
+Imagine sitting at home with a headset and walking straight through the Louvre — down old Paris alleys, right up to the Mona Lisa.
 
-## Current status
+Imagine stepping into a world of magic, picking up a wand with friends, and fighting back the dark.
 
-- **Playable 3D world (`public/index.html`):** Fictional Brooklyn / Atlantic Avenue and Greenpoint (October 1984) with day/dusk/night cycle, procedural textures, golden-hour sky, street density, patrolling sidewalk residents with scheduled bench rests, neighborhood dogs, walk-in brownstones and 6 storefronts (complete hours & read-only window cards), drivable hero sedan & cockpit, inspectable prop (`vinyl-crate`), consent-first sparring ring, local Field Journal, and live `#menu-panel` dialogs: Companion (`C`), Screening Room (`#theater-panel`), opt-in Spatial Audio (`Off` by default), Avatar Studio (`#avatar-panel`), Home Editor (`#home-editor-panel`), Study Desk (`#education-panel`), and Safety & Appeals preview (`#moderation-panel`).
-- **Launcher Hub & standalone games (`public/launcher.html`):** Strict English-only (`lang="en"`, `dir="ltr"`, `translate="no"`, zero Hebrew, zero WebGL) 3D floating-slab Hub with 6 modules (`multiverse`, `shops`, `games`, `maps`, `learning-zone`, `media`) and 5 standalone Canvas 2.5D games with distinct vibrant themes: `Grid Viper`, `Neon Alley`, `Court Rally`, `Signal Bastion`, and `Harbor Tiles`, plus the sandboxed drop-in host `public/games/play.html` and validator `tools/validate-game.mjs`.
-- **Modular architecture:** Thin `public/src/app.js` orchestrator delegating across `public/src/app/*`; thin `public/src/world-renderer.js` facade over `public/src/renderer/*`; merged self-contained pillars under `public/src/pillars/` (`education`, `home-editor`, and `moderation` **frozen, bugfix-only**; `spatial-audio` active with thin audio bridge). The `events` pillar is removed/excluded per owner directive, and the unwired frozen physics lab was removed (recoverable at Git tag `backup/pre-threejs-cleanup`).
-- **Ocean/space expansion atlas (11 worlds):** Registered in `public/worlds/{real-world,fiction}/manifest.json` alongside the 2 Brooklyn `era` worlds (13 total), backed by pure modules under `public/src/{camera,vehicles,biomes,expansion-meshes,expansion-systems}/` and `public/src/expansion-registry.js`. Stage 2A renders `real-world:ocean:harbor-reef-dive` and `real-world:space:solar-orbit` through the Three.js adapters; `ui-panels.js` and `world-travel.js` keep the remaining 9 worlds gated until verified (see [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md)).
-- **Verified baseline:** 111 test files (772 passing tests), 0 import cycles, `glError === 0`, zero Hebrew in English-only Hub/game files. Three.js is the default Brooklyn renderer (`?renderer=webgl1` selects the legacy WebGL 1 fallback).
+Imagine entering a 3D shop instead of scrolling a flat catalog: walking between shelves, trying clothes on your avatar, and ordering right from the floor.
 
-## Visual Direction & Local Asset Pipeline
+Imagine sitting in a live 3D classroom instead of another grid of tiny video boxes.
 
-Brooklyn uses local PBR textures, dusk HDRI, and `.glb` assets for a warm, realistic 1980s atmosphere. Other modules may remain cute or stylized. Runtime uses no external URLs or CDNs. Raw downloads and working files, including 2K sources, stay outside Git in `E:\mul-yon-project\asset-sources\`. The strict asset-budget audit has queued 6 GLBs and the HDRI for Blender optimization; see [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) for attribution and license requirements.
+**That is where Mul-Yon is headed.** Cars, planes, spaceships, and thousands of distinct worlds. Real people sharing space with AI characters (NPCs). Arcade halls packed with old classics and new games. Peaceful towns where combat is completely off, and opt-in arenas for magic, sci-fi, or hand-to-hand duels. Want horns, a tail, fangs, or wings? Look however you want — just keep it *one real human, one account*.
 
-## For Builders & Creators
+*Mul-Yon is an early indie build. The big multiverse above is the horizon — here is what you can actually explore right now.*
 
-Mul-Yon is built as a plug-in socket for small, self-contained modules. The recommended path is **Track A**: you keep copyright in your own module, Mul-Yon hosts it under a non-exclusive license with visible credit, and a proposed module-level revenue share is on the table for the future.
+---
 
-- **Build guide:** [`docs/BUILD_A_MODULE.md`](./docs/BUILD_A_MODULE.md) - folder layout, runtime/safety bar, registration, and one-step validation.
-- **Draft principles (non-binding):** [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) and [`COMMERCIAL.md`](./COMMERCIAL.md) §3. A target 50% of module-attributable net revenue to the creator, a planned minimum payout threshold, and owner curation/takedown rights for hosting are **proposed draft terms subject to formal legal review and a signed agreement** before monetization or external acceptance.
-- **Core fixes (Track B):** follow [`CONTRIBUTING.md`](./CONTRIBUTING.md) and [`CLA.md`](./CLA.md), which currently scopes to core engine/shared-shell contributions.
+## Playable Right Now
 
-## Core Philosophy & Invariants
+**Main entrance:** itzhakbloch.github.io/mul-yon/hub
 
-- **Free-first multiverse & lean compute:** Mul-Yon prioritizes a fun, free-to-explore public multiverse, keeping server compute affordable by running simulation and rendering locally on the client (acknowledging that media storage, bandwidth, hosting, and licensing carry real costs). Community creators are warmly welcome to contribute original fantasy worlds and standalone games with clear attribution in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) and inside world/game metadata.
-- **Presence over gaming, phygital over pure virtual:** No pay-to-win, no speculative virtual land, no manipulative ad loops, no gambling/wager loops. The Licensor reserves the right to sustain hosting and livelihood via merchant/service commissions, commercial licensing, clearly labeled non-manipulative ads in designated placements, and rights-cleared commercial media/classic-game collaborations — see [`COMMERCIAL.md`](./COMMERCIAL.md).
-- **Strict realm separation:** Every world is typed as `real-world` (contemporary Earth geography/anchors/physical delivery), `era` (labeled historical reconstructions such as 1980s Brooklyn), or `fiction` (imagined settings). Cross-realm travel is always explicit and gated.
-- **One-Human-One-Account identity (roadmap):** Staged around privacy-preserving IrisHash / ZK uniqueness proofs with zero raw biometric storage (`public/src/iris-verifier.js` mock verifier today).
-- **Unrestricted expressive avatars:** Realistic presets or fantastical custom traits (`horns`, `tail`, `fangs`, `wings`, etc.) validated cleanly via `public/src/avatar-builder.js`.
-- **Proposals & canonical ledger safety:** State-mutating companion actions and future phygital orders flow exclusively through `public/src/companion-proposals.js` with inert previews, explicit confirmation, independent validation, and `role: "note"` memory audit entries.
-- **Rights-first cultural media localization:** Default deny unless a valid `approved` rights manifest with `optIn.enabled === true` covers the requested locale and adaptation kind; protected facts/names stay intact and every changed reference carries a rationale.
-- **Safe vs. Combat zones & proportional moderation:** Public/civic spaces are Non-Combat Safe Zones; combat requires opt-in signage and server authority in future multiplayer. Moderation uses transparent timed suspensions with evidence and appeals, never opaque shadowbans.
-- **Subpath-safe static delivery:** Relative paths only (`./` or `../`), zero external CDNs/fonts, locally vendored permissive libraries only (`MIT`/`Apache-2.0`/`BSD-2-Clause`/`BSD-3-Clause`/`ISC`/`CC0-1.0`, zero copyleft; vendoring began in Stage 2A), zero `innerHTML` with dynamic data, zero secrets or PII in `public/`.
+* **Brooklyn, October 1984 (`index.html`)** — Walk Atlantic Avenue and Greenpoint with a live day/dusk/night cycle, local PBR materials, walk-in brownstones, and 6 storefronts with shop windows and opening hours. Drive the hero sedan, inspect props (`vinyl-crate`), step into the consent-first sparring ring, talk with your Companion (`C`), customize your Avatar or Home, or open the Study Desk.
+* **Launcher Hub & 5 Standalone Games (`launcher.html`)** — Clean English-only hub with 6 sections and 5 fast 2.5D arcade games: **Grid Viper**, **Neon Alley**, **Court Rally**, **Signal Bastion**, and **Harbor Tiles**, plus a sandboxed host (`games/play.html`) for drop-in community games.
+* **Early Expansion Previews** — First Three.js worlds beyond Brooklyn (**Harbor Reef Dive** and **Solar Orbit**), with 9 more ocean and space destinations registered in the atlas and gated until ready.
 
-## Entry Points & Local Run
+## Why It's Built Differently
 
-Prerequisite: Node.js (no `npm install` or build step required).
+* **Free-first & lean:** Simulation and rendering run locally in your browser so Mul-Yon stays affordable to host (storage, bandwidth, and licensed media still carry real costs — see `COMMERCIAL.md`).
+* **Real humans, no bots:** The account roadmap uses privacy-preserving uniqueness checks with zero raw biometric storage (`iris-verifier.js` mock today).
+* **Safe zones & fair rules:** Public spaces stay non-combat. Combat is always opt-in. Moderation is transparent and appealable — no shadowbans.
+* **Built as a plug-in socket:** Creators keep copyright in their own games or world modules, get visible credit, and plug in via one validator (`docs/BUILD_A_MODULE.md`).
+* **Self-contained:** Vanilla ES modules, locally vendored `Three.js` and `cannon-es`, relative paths, zero external CDNs, and no bundler.
 
-```powershell
+---
+
+## Run It Locally
+
+Requires Node.js (no bundler or build step).
+
+```bash
 node server.js
 ```
 
-Default URL: `http://127.0.0.1:3456` (override via `$env:PORT = 3457`). Readiness check: `/health`.
+Open `http://127.0.0.1:3456` (set `$env:PORT = 3457` to override; health check at `/health`).
 
-- **Launcher Hub (English-only):** `http://127.0.0.1:3456/launcher.html`
-- **3D Multiverse (Brooklyn, 1984):** `http://127.0.0.1:3456/index.html`
-- **Standalone 2D games:** `/games/grid-viper.html`, `/games/neon-alley.html`, `/games/court-rally.html`, `/games/signal-bastion.html`, `/games/harbor-tiles.html`, sandboxed host `/games/play.html`
-- **Procedural texture preview:** `http://127.0.0.1:3456/texture-preview.html`
-- **Drop-in game validator:** `node tools/validate-game.mjs public/games/<name>.html` (guide: [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md))
+| Entry Point | URL |
+| :--- | :--- |
+| Launcher Hub | `/launcher.html` |
+| Brooklyn 1984 (Three.js; add `?renderer=webgl1` for legacy fallback) | `/index.html` |
+| Standalone games | `/games/grid-viper.html`, `/games/neon-alley.html`, `/games/court-rally.html`, `/games/signal-bastion.html`, `/games/harbor-tiles.html` |
+| Sandboxed game host | `/games/play.html` |
 
-**Controls (`index.html`):** `WASD`/Arrows move, `Shift` sprint, mouse look (pointer lock or click-drag fallback + `#resume-look-button`), `E` contextual interaction, `C` companion panel, `M` menu drawer, `H` toggle HUD, `Escape` close active panel or leave world. Touch/coarse-pointer devices show twin-stick mobile controls only.
+**Controls (`index.html`):** `WASD`/Arrows move · `Shift` sprint · Mouse look (`#resume-look-button` fallback) · `E` interact · `C` Companion · `M` menu · `H` HUD · `Esc` close/exit. Touch devices automatically show twin-stick controls.
 
-## Validation Commands
-
-```powershell
+**Verify:**
+```bash
 node --test tests/*.test.mjs
 node tools/build-repo-map.mjs --check
 node tools/validate-game.mjs public/games/court-rally.html
-node tools/validate-game.mjs public/games/signal-bastion.html
-node tools/validate-game.mjs public/games/harbor-tiles.html
-git diff --check
 ```
 
-Use `node --check <file>` on modified `.js`/`.mjs` files and `JSON.parse` on modified `.json` files. Keep temporary QA/CDP artifacts strictly in `%TEMP%` (never inside the repo) and clean up in `finally` / `t.after`.
+---
 
-## Heavy / Architect Special Tasks
+## Go Deeper (Docs, Architecture & Contributors)
 
-Reserved for Heavy/Architect-tier sessions (see [`ARCHITECTURE.md`](./ARCHITECTURE.md) §7 for seam notes and details).
-
-### Wave 1 (Active Top 7)
-1. **Playable 1980s Arcade Room** — Wire original cabinets inside an arcade venue with input handoff and local high scores (`Grid Viper`, `Neon Alley`, and standalone pack foundations ready).
-2. **Continuous Town Squares & Curved Streets** — Replace local street portals with continuous plazas/curves while keeping portals for distant districts.
-3. **Physical Object Interaction** — Expand shelf/floor/counter pickup, rotate, inspect, and return flows across interiors (`prop-inspector.js` + `vinyl-crate` live).
-4. **3D Facial Mesh & Expressive Avatars** — Render avatar traits in `world-renderer.js` driven by `avatar-builder.js` and `spatial-descriptions.js`. `[Logic ready — 3D/shell wiring remaining (Phase 632/635)]`
-5. **Live Synchronized Theater Screen** — Bring `media-session.js` onto an in-world screening surface with viewer-local RTL/LTR captions (`#theater-panel` live). `[Logic ready — 3D/shell wiring remaining (Phase 630)]`
-6. **Phygital Storefront Checkout Bridge** — Connect shelves to physical order proposals via `storefront.js`, `storefront-shipping.js`, and `companion-proposals.js`. `[Logic ready — 3D/shell wiring remaining (Phase 633/637)]`
-7. **WebXR Ready Shell** — Optional stereo WebXR adapter over semantic input with full non-XR fallback.
-
-### Wave 2 (Queued Next)
-- Visual Merchant Storefront Editor
-- Real-Time Store Opening Hours (staffing & live lighting expansion)
-- Zero-Knowledge Browser Iris Pipeline `[Logic ready — 3D/shell wiring remaining (Phase 631)]`
-- Real-Time Multiplayer Presence
-- Proximity Voice & Text Chat
-- Private Home Access Control
-- Encrypted Local-First Vault *(Phase 649 — DEFERRED)*
-
-## Immediate next task
-
-The verified baseline is 111 test files and 772 passing tests. Brooklyn Slice 2 reduced visible renderables from 1,752 to 575, estimated draw calls from ~2,212 to ~698, and pooled PointLights from 9 to 4. See [`STATUS.json`](./STATUS.json) and [`QUEUE.md`](./QUEUE.md) for current priorities: optimize the 7 legacy assets, build a realistic character pilot, gather live renderer telemetry, then polish splash/loading labels and Renault 5 collider alignment.
-
-## Key Docs
-
-- [`AGENTS.md`](./AGENTS.md) — Mandatory agent/contributor rules & session continuity
-- [`ARCHITECTURE.md`](./ARCHITECTURE.md) — Layer overview, live subsystem contracts, integration seams, parallel lane rules
-- [`docs/REPO_MAP.md`](./docs/REPO_MAP.md) — Auto-generated concise file/export/import index
-- [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) — Realistic 3D migration blueprint (`Three.js` + `cannon-es` + `CC0` glTF 2.0)
-- [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) — Public contributor credit policy, Track A creator principles, and attribution register
-- [`docs/BUILD_A_MODULE.md`](./docs/BUILD_A_MODULE.md) — Plug-in socket guide: build, register, and validate a standalone game or in-world module
-- [`docs/CLEANUP_AUDIT.md`](./docs/CLEANUP_AUDIT.md) — Duplicated helpers, legacy docs, and cleanup audit
-- [`docs/WORLD_AUTHORING.md`](./docs/WORLD_AUTHORING.md) · [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md) · [`docs/EXPANSIONS_DESIGN.md`](./docs/EXPANSIONS_DESIGN.md) · [`docs/HUB_AND_PILLARS_DESIGN.md`](./docs/HUB_AND_PILLARS_DESIGN.md)
-- [`docs/HISTORY.md`](./docs/HISTORY.md) & `docs/archive/` — Archived roadmap, completed milestones, and 4 superseded root reports *(archive only — skip at session start)*
+* **Build a module or game:** `docs/BUILD_A_MODULE.md` · `docs/STANDALONE_GAMES_GUIDE.md` · `docs/WORLD_AUTHORING.md`
+* **Live status & roadmap:** `STATUS.json` · `QUEUE.md` · `docs/THREE_JS_MIGRATION_PLAN.md`
+* **Engineering & agent rules:** `ARCHITECTURE.md` · `AGENTS.md` · `docs/REPO_MAP.md`
+* **Legal, credits & history:** `CONTRIBUTORS.md` · `CONTRIBUTING.md` · `COMMERCIAL.md` · `CLA.md` · `THIRD_PARTY_LICENSES.md` · `docs/HISTORY.md` (archive)
 
 ## License
 
-Mul-Yon is licensed under the **PolyForm Noncommercial License 1.0.0** (`LICENSE` / https://polyformproject.org/licenses/noncommercial/1.0.0).
+Mul-Yon is licensed under the **PolyForm Noncommercial License 1.0.0** ([LICENSE](LICENSE) · https://polyformproject.org/licenses/noncommercial/1.0.0).
 
-`Required Notice: Copyright Itzhak Bloch (2026)`
+**Required Notice:** Copyright Itzhak Bloch (2026)
 
-Use is permitted for noncommercial, personal, educational, and public research purposes in accordance with the license terms. Commercial use requires a separate written license from the Licensor (**Itzhak Bloch**).
-
-For commercial use notice, contributor workflow, public credit, legal terms, and third-party dependency tracking, see [`COMMERCIAL.md`](./COMMERCIAL.md), [`CONTRIBUTORS.md`](./CONTRIBUTORS.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CLA.md`](./CLA.md) *(draft template)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
+Noncommercial, personal, educational, and public research use is permitted under the license terms. Commercial use requires a separate written license from the Licensor (Itzhak Bloch). See `COMMERCIAL.md` for details.

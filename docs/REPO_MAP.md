@@ -516,7 +516,7 @@ Summary: 228 source/tool scripts, 127 test files, 48 web/data assets, 32 markdow
 - `tools/build-repo-map.mjs` (443 lines) — Deterministic, zero-dependency repository map generator for Mul-Yon
   - exports: buildRepoMap, checkRepoMap, writeRepoMap | usedBy: 1
 - `tools/check-asset-budget.mjs` (766 lines) — Pure-Node zero-dependency binary asset budget checker (ratchet pattern)
-  - exports: classifyAsset, classifyAssetResidency, evaluateAssetBudget, formatBudgetReport, loadBudgetConfig, parseGlbMetrics, parseHdrMetrics, parseImageDimensions, parseStandaloneTextureMetrics | imports: ../public/src/three/asset-budget.js | usedBy: 1
+  - exports: classifyAsset, classifyAssetResidency, evaluateAssetBudget, formatBudgetReport, loadBudgetConfig, parseGlbMetrics, parseHdrMetrics, parseImageDimensions, parseStandaloneTextureMetrics | imports: ../public/src/three/asset-budget.js | usedBy: 2
 - `tools/scan-ui-strings.mjs` (407 lines) — Deterministic, zero-dependency UI string inventory for Mul-Yon
   - exports: DIEGETIC_EXCLUDES, OUTPUT_REL, SCAN_TARGETS, buildI18nMap, checkI18nMap, collectUiFiles, isCandidateCopy, isExcludedSource, writeI18nMap | usedBy: 1
 - `tools/validate-game.mjs` (307 lines) — Mul Yon drop-in game validator
@@ -542,7 +542,7 @@ Total: 15 vendored files across 2 libraries.
 
 ## Web & Data Assets (`public/`, `tools/`)
 
-- `public/assets/PROVENANCE.json` (247 lines)
+- `public/assets/PROVENANCE.json` (261 lines)
 - `public/companions/personas.json` (200 lines)
 - `public/favicon.svg` (5 lines)
 - `public/games/court-rally.css` (52 lines)
@@ -615,7 +615,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/arcade-rally.test.mjs` (272 lines)
 - `tests/arcade-session.test.mjs` (301 lines)
 - `tests/arcade-snake.test.mjs` (313 lines)
-- `tests/asset-budget.test.mjs` (385 lines)
+- `tests/asset-budget.test.mjs` (386 lines)
 - `tests/asset-stream-scheduler.test.mjs` (579 lines)
 - `tests/assets-provenance.test.mjs` (536 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)
@@ -628,7 +628,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/brooklyn-cutscenes.test.mjs` (227 lines)
 - `tests/brooklyn-diegetic-entries.test.mjs` (152 lines)
 - `tests/brooklyn-local-models.test.mjs` (349 lines)
-- `tests/brooklyn-local-pbr.test.mjs` (103 lines)
+- `tests/brooklyn-local-pbr.test.mjs` (112 lines)
 - `tests/brooklyn-parallel-curve-cars.test.mjs` (209 lines)
 - `tests/brooklyn-polish-stage1.test.mjs` (236 lines)
 - `tests/brooklyn-slice2-perf.test.mjs` (297 lines)
@@ -731,7 +731,7 @@ Total: 15 vendored files across 2 libraries.
 - `CONTRIBUTORS.md` (48 lines)
 - `OVERNIGHT_670_679_REPORT.md` (57 lines)
 - `QUEUE.md` (143 lines)
-- `README.md` (119 lines)
+- `README.md` (78 lines)
 - `THIRD_PARTY_LICENSES.md` (184 lines)
 - `docs/ASSET_BUDGET_AND_STREAMING.md` (87 lines)
 - `docs/BUILD_A_MODULE.md` (121 lines)
