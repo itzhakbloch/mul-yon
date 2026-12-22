@@ -51,7 +51,8 @@ export function createSnapshotBuffer(options = {}) {
     if (!finite(ts) || !finite(x) || !finite(y) || !finite(z) || !finite(yaw)) {
       return { ok: false, reason: "invalid-fields" };
     }
-    if (seq !== undefined && (!Number.isInteger(seq) || seq < 0)) {
+    if (Object.is(ts, -0)) return { ok: false, reason: "invalid-fields" };
+    if (seq !== undefined && (!Number.isInteger(seq) || seq < 0 || Object.is(seq, -0))) {
       return { ok: false, reason: "invalid-seq" };
     }
     const e = getOrCreate(id);

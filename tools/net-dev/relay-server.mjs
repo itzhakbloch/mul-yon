@@ -56,12 +56,16 @@ export async function startRelayServer(options = {}) {
     ? new Set(options.allowedOrigins.map(normalizeOrigin).filter(Boolean))
     : null;
   const maxPayloadBytes = options.maxPayloadBytes ?? NET_CONFIG.maxPayloadBytes;
+  const maxBufferedBytes = Number.isInteger(options.maxBufferedBytes) && options.maxBufferedBytes > 0
+    ? options.maxBufferedBytes
+    : Math.max(maxPayloadBytes * 16, 64 * 1024);
 
   /** @type {Map<any, string>} */
   const socketToClient = new Map();
   /** @type {Map<string, any>} */
   const clientToSocket = new Map();
   let nextClient = 1;
+  let closing = false;
 
   const core = createRoomCore({
     roomMaxClients: options.roomMaxClients ?? NET_CONFIG.roomMaxClients,
@@ -77,10 +81,15 @@ export async function startRelayServer(options = {}) {
     aoiCellSize: options.aoiCellSize ?? NET_CONFIG.aoiCellSize,
     maxEntitiesPerTick: options.maxEntitiesPerTick ?? NET_CONFIG.maxEntitiesPerTick,
     onSend(clientId, text) {
+      if (closing) return;
       const ws = clientToSocket.get(clientId);
-      if (ws && ws.readyState === ws.OPEN) {
-        try { ws.send(text); } catch { /* drop on send failure */ }
+      if (!ws || ws.readyState !== ws.OPEN) return;
+      // Slow-consumer guard: drop/close when outbound backpressure grows too large.
+      if (typeof ws.bufferedAmount === "number" && ws.bufferedAmount > maxBufferedBytes) {
+        safeClose(ws, 1011, "backpressure");
+        return;
       }
+      try { ws.send(text); } catch { /* drop on send failure */ }
     },
   });
 
@@ -151,12 +160,22 @@ export async function startRelayServer(options = {}) {
   const address = wss.address();
   const actualPort = typeof address === "object" && address ? address.port : port;
 
+  let closed = false;
   async function close() {
+    if (closed) return;
+    closed = true;
+    closing = true;
     clearInterval(cleanupTimer);
     for (const ws of clientToSocket.values()) safeClose(ws, 1001, "server-closing");
     clientToSocket.clear();
     socketToClient.clear();
-    await new Promise((resolve) => wss.close(() => resolve()));
+    await new Promise((resolve) => {
+      try {
+        wss.close(() => resolve());
+      } catch {
+        resolve();
+      }
+    });
   }
 
   return {

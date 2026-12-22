@@ -219,19 +219,24 @@ export function createWsClient(options = {}) {
   function openSocket() {
     if (disposed) return { ok: false, code: "ERR_DISPOSED" };
     if (!cfg.enabled) {
+      clearReconnectTimer();
       setState(WS_STATE.IDLE, { reason: "disabled" });
       return { ok: false, code: "ERR_DISABLED" };
     }
     if (!cfg.url) {
+      clearReconnectTimer();
       setState(WS_STATE.IDLE, { reason: "no-url" });
       return { ok: false, code: "ERR_NO_URL" };
     }
     if (!WebSocketImpl) {
+      clearReconnectTimer();
       setState(WS_STATE.CLOSED, { reason: "no-websocket" });
       emitError("ERR_NO_WEBSOCKET", "WebSocket implementation unavailable");
       return { ok: false, code: "ERR_NO_WEBSOCKET" };
     }
     if (state === WS_STATE.CONNECTING || state === WS_STATE.OPEN) return { ok: true, already: true };
+    // Cancel any pending reconnect timer so a manual connect() cannot race a scheduled reconnect.
+    clearReconnectTimer();
 
     manualClose = false;
     setState(reconnectAttempt > 0 ? WS_STATE.RECONNECTING : WS_STATE.CONNECTING);
