@@ -23,6 +23,45 @@ const ROUTE_ALLOWLIST = new Map([
 ]);
 
 const WORLD_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const PRESERVED_RUNTIME_QUERY_KEYS = Object.freeze(["perf", "renderer"]);
+const SAFE_RUNTIME_PARAM_VALUE_RE = /^[a-z0-9_-]{1,24}$/i;
+
+export function preserveRuntimeQueryParams(href, sourceSearch = "", allowedKeys = PRESERVED_RUNTIME_QUERY_KEYS) {
+  if (typeof href !== "string" || !href.trim()) return href;
+  if (typeof sourceSearch !== "string" || !sourceSearch.trim()) return href;
+  if (!Array.isArray(allowedKeys) || allowedKeys.length === 0) return href;
+
+  let sourceParams;
+  let merged;
+  let pathPart;
+  let hashPart;
+  try {
+    sourceParams = parseQuery(sourceSearch);
+    const hashIndex = href.indexOf("#");
+    hashPart = hashIndex >= 0 ? href.slice(hashIndex) : "";
+    const withoutHash = hashIndex >= 0 ? href.slice(0, hashIndex) : href;
+    const queryIndex = withoutHash.indexOf("?");
+    pathPart = queryIndex >= 0 ? withoutHash.slice(0, queryIndex) : withoutHash;
+    const queryPart = queryIndex >= 0 ? withoutHash.slice(queryIndex + 1) : "";
+    merged = parseQuery(queryPart);
+  } catch {
+    return href;
+  }
+
+  let added = false;
+  for (const key of allowedKeys) {
+    if (typeof key !== "string" || !key) continue;
+    if (!Object.prototype.hasOwnProperty.call(sourceParams, key)) continue;
+    if (Object.prototype.hasOwnProperty.call(merged, key)) continue;
+    const value = sourceParams[key];
+    if (typeof value !== "string" || !SAFE_RUNTIME_PARAM_VALUE_RE.test(value)) continue;
+    merged[key] = value;
+    added = true;
+  }
+
+  if (!added) return href;
+  return `${pathPart}${encodeQuery(merged)}${hashPart}`;
+}
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -165,7 +204,11 @@ export function buildWorldLaunchHref(worldId, options = {}) {
     return { ok: false, error: "unknown-world", href: base };
   }
   const query = encodeQuery({ world });
-  return { ok: true, error: null, href: `${base}${query}`, worldId: world };
+  const href = `${base}${query}`;
+  if (typeof options.search === "string" && options.search.trim()) {
+    return { ok: true, error: null, href: preserveRuntimeQueryParams(href, options.search), worldId: world };
+  }
+  return { ok: true, error: null, href, worldId: world };
 }
 
 export function createHubHistoryState(initialRoute = "#hub") {
