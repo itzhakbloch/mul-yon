@@ -5,6 +5,9 @@
 // load failure the procedural props stay untouched and nothing throws.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
+import { detectDeviceTier } from "./asset-budget.js";
+import { createAssetStreamScheduler, RESIDENCY_POLICIES } from "./asset-stream-scheduler.js";
+
 export const GLB_MAGIC = 0x46546c67;
 export const GLB_JSON_CHUNK = 0x4e4f534a;
 export const BROOKLYN_RENAULT5_ID = "brooklyn-renault-5";
@@ -21,6 +24,23 @@ export const BROOKLYN_LOCAL_MODELS = Object.freeze([
   Object.freeze({ id: "brooklyn-exterior-aircon-unit", propType: "aircon", targetHeight: 0.55 }),
   Object.freeze({ id: BROOKLYN_RENAULT5_ID, propType: "car", targetLength: BROOKLYN_RENAULT5_TARGET_LENGTH })
 ]);
+
+const MODEL_PRIORITY = Object.freeze({
+  car: 1.6,
+  lamp: 1.25,
+  bench: 1.1,
+  trash: 1.0,
+  aircon: 0.85
+});
+
+const MODEL_ESTIMATED_BYTES = Object.freeze({
+  "brooklyn-street-lamp-01": 1107932,
+  "brooklyn-street-lamp-02": 889708,
+  "brooklyn-metal-trash-can": 1644512,
+  "brooklyn-modular-street-seating": 2567136,
+  "brooklyn-exterior-aircon-unit": 2905788,
+  "brooklyn-renault-5": 991888
+});
 
 const GLOW_MATERIAL_RE = /glass|bulb/i;
 const RENAULT5_DETAIL_RE = /badge|logo|plate|lettering/i;
@@ -211,11 +231,83 @@ export function createBrooklynLocalModelPlacer({
   THREE = null,
   assetLoader = null,
   enabled = true,
-  onPlaced = null
+  onPlaced = null,
+  deviceTier = undefined,
+  maxConcurrentLoads = undefined
 } = {}) {
   let disposed = false;
   let placedCount = 0;
+  let inFlightLoads = 0;
+  let failedLoads = 0;
   const prototypePromises = new Map();
+  const loadedModelIds = new Set();
+  const loadQueue = [];
+
+  const resolvedTier = deviceTier === "mobile" || deviceTier === "desktop"
+    ? deviceTier
+    : detectDeviceTier();
+  const scheduler = createAssetStreamScheduler({
+    tier: resolvedTier,
+    maxConcurrentLoads
+  });
+  const effectiveMaxConcurrent = scheduler.getTierConfig().maxConcurrentLoads;
+
+  for (const model of BROOKLYN_LOCAL_MODELS) {
+    scheduler.registerAsset({
+      id: model.id,
+      assetClass: model.propType === "car" ? "vehicle" : "prop",
+      residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
+      priorityWeight: MODEL_PRIORITY[model.propType] || 1.0,
+      lod0: {
+        key: model.id,
+        url: model.id,
+        estimatedBytes: MODEL_ESTIMATED_BYTES[model.id] || 0,
+        enterRadius: Infinity,
+        exitRadius: Infinity
+      }
+    });
+  }
+
+  function drainLoadQueue() {
+    while (!disposed && inFlightLoads < effectiveMaxConcurrent && loadQueue.length > 0) {
+      loadQueue.sort((a, b) => b.priority - a.priority);
+      const task = loadQueue.shift();
+      inFlightLoads += 1;
+      Promise.resolve()
+        .then(() => (disposed ? null : task.run()))
+        .then(
+          result => {
+            inFlightLoads = Math.max(0, inFlightLoads - 1);
+            if (result && !disposed) {
+              loadedModelIds.add(task.id);
+            } else if (!disposed) {
+              failedLoads += 1;
+            }
+            task.resolve(disposed ? null : result);
+            drainLoadQueue();
+          },
+          () => {
+            inFlightLoads = Math.max(0, inFlightLoads - 1);
+            if (!disposed) failedLoads += 1;
+            task.resolve(null);
+            drainLoadQueue();
+          }
+        );
+    }
+  }
+
+  function scheduleLoad(id, propType, run) {
+    if (disposed) return Promise.resolve(null);
+    return new Promise(resolve => {
+      loadQueue.push({
+        id,
+        priority: MODEL_PRIORITY[propType] || 1.0,
+        run,
+        resolve
+      });
+      drainLoadQueue();
+    });
+  }
 
   function isEnabled() {
     return Boolean(enabled) && !disposed && Boolean(assetLoader);
@@ -237,7 +329,7 @@ export function createBrooklynLocalModelPlacer({
 
   function getPropPrototype(model, { isLamp = false } = {}) {
     if (prototypePromises.has(model.id)) return prototypePromises.get(model.id);
-    const promise = (async () => {
+    const promise = scheduleLoad(model.id, model.propType, async () => {
       try {
         const root = await assetLoader.loadOptionalGltf(model.id);
         if (disposed || !root) return null;
@@ -251,7 +343,7 @@ export function createBrooklynLocalModelPlacer({
       } catch {
         return null;
       }
-    })().then(result => {
+    }).then(result => {
       if ((disposed || !result) && prototypePromises.get(model.id) === promise) {
         prototypePromises.delete(model.id);
       }
@@ -263,7 +355,7 @@ export function createBrooklynLocalModelPlacer({
 
   function getRenault5Prototype() {
     if (prototypePromises.has(BROOKLYN_RENAULT5_ID)) return prototypePromises.get(BROOKLYN_RENAULT5_ID);
-    const promise = (async () => {
+    const promise = scheduleLoad(BROOKLYN_RENAULT5_ID, "car", async () => {
       try {
         const root = await assetLoader.loadOptionalGltf(BROOKLYN_RENAULT5_ID);
         if (disposed || !root) return null;
@@ -271,7 +363,7 @@ export function createBrooklynLocalModelPlacer({
       } catch {
         return null;
       }
-    })().then(result => {
+    }).then(result => {
       if ((disposed || !result) && prototypePromises.get(BROOKLYN_RENAULT5_ID) === promise) {
         prototypePromises.delete(BROOKLYN_RENAULT5_ID);
       }
@@ -399,9 +491,36 @@ export function createBrooklynLocalModelPlacer({
     return { placed };
   }
 
+  function getStreamStats() {
+    const base = scheduler.getStats();
+    const loadedCount = loadedModelIds.size;
+    return {
+      ...base,
+      registered: disposed ? 0 : BROOKLYN_LOCAL_MODELS.length,
+      loading: inFlightLoads,
+      queued: loadQueue.length,
+      failed: base.failed + failedLoads,
+      committedByStage: {
+        proxy: disposed ? 0 : Math.max(0, BROOKLYN_LOCAL_MODELS.length - loadedCount),
+        lod1: 0,
+        lod0: loadedCount
+      },
+      loaded: loadedCount,
+      tier: resolvedTier,
+      maxConcurrentLoads: effectiveMaxConcurrent
+    };
+  }
+
   function dispose() {
     disposed = true;
+    while (loadQueue.length > 0) {
+      const task = loadQueue.shift();
+      task.resolve(null);
+    }
+    inFlightLoads = 0;
+    loadedModelIds.clear();
     prototypePromises.clear();
+    scheduler.disposeAll();
   }
 
   return {
@@ -409,6 +528,7 @@ export function createBrooklynLocalModelPlacer({
     placeRenault5,
     dispose,
     isEnabled,
+    getStreamStats,
     getPlacedCount: () => placedCount
   };
 }
