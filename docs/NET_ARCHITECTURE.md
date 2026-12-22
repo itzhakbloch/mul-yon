@@ -33,6 +33,8 @@ Invariants: reject malformed JSON, oversized payloads (UTF-8 byte cap, measured 
 
 Pure 2D/XZ grid + hysteresis + priority tiers (`near/mid/far/unload`). Separate enter/exit radii prevent boundary flapping. `queryRadius` reuses caller-provided out arrays; observer updates reuse internal scratch (not re-entrant). Entity removal clears cell membership and observer-known state. Used for relay fan-out now; same deltas can drive future proximity LOD/asset streaming.
 
+Room relay AOI exit: when a positioned update leaves another client's AOI radius, `room-core` sends a symmetric `leave` notification (`payload.reason: "aoi"`, `payload.id`) to both sides so clients remove ghosts immediately instead of waiting for `entityStaleMs`. Actual room leave/disconnect also emits a `leave` notification (`reason: "leave"`) to remaining members.
+
 ## 5. Snapshot interpolation (`snapshot-buffer.js`)
 
 Fixed-capacity per-entity buffer. `sample(id, renderTs, out)` mutates caller-provided `out` (zero per-frame allocations). Rejects stale/out-of-order/`-0` seq/ts. Handles teleport snap, bounded extrapolation, and shortest-angle yaw lerp across PI boundary.

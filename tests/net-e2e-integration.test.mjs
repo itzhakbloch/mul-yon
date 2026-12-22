@@ -115,11 +115,11 @@ test("e2e: 3 real ws+world-sync clients sync by AOI, interpolate, and evict ghos
   }, out);
   assert.equal(sampled, true);
 
-  // Disconnect A -> B should evict A after stale timeout.
+  // Disconnect A -> B should evict A promptly (server sends leave notification on disconnect).
   aWs.close();
-  await sleep(700);
+  await sleep(300);
   syncB.tick(Date.now());
-  assert.ok(exitsB.some((e) => e.id === aId && e.reason === "stale"));
+  assert.ok(exitsB.some((e) => e.id === aId && (e.reason === "leave" || e.reason === "stale")));
   assert.equal(syncB.getStats().remoteCount, 0);
 });
 
