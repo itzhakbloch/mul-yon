@@ -1,16 +1,16 @@
 {
   "project": "Mul-Yon",
-  "updatedAt": "2026-12-21",
+  "updatedAt": "2026-12-22",
   "phase": 16,
-  "state": "sunset-parallel-brooklyn-verified",
+  "state": "brooklyn-slice2-budget-verified",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Branch fix/living-brooklyn-parallel-and-sunset (7 commits from f38f817 through 29ad442, plus docs/test sync) makes Three.js the default renderer (WebGL 1 opt-in fallback via ?renderer=webgl1 and Settings -> Advanced), fixes the unclickable Games slab on Chromium Windows (flattened hub-rig/grid hit plane + draggable=false), applies a warm sunset red-orange palette over the black starfield, frames the in-world Town-to-Orbit M logo in a 3D plaque, adds V third-person/overhead/first-person camera cycling, upgrades faces/reader/smoker/clipping fixes plus a modest 1984 stroller family trio, replaces box cars with contoured beveled ExtrudeGeometry cars (~5.5s first pass), adds walkable curved avenue continuation, connects Atlantic Ave and Greenpoint Ave as parallel streets via a lit walkable mid-block alley (zero street-to-street teleport), and adds skippable spaceship liftoff & submarine dive cutscenes (~3.2-3.3s). Verified: 98 test files, 660 passing tests, and live headless Chrome CDP screenshots.",
+  "summary": "Brooklyn Slice 2 batches static renderables and pooled lights: 1,752 to 575 visible renderables, ~2,212 to ~698 estimated draw calls, and 9 to 4 pooled PointLights. The progressive asset-stream scheduler and strict asset-budget ratchet are verified at 772/772 tests. Strict audit flagged ~208.7 MB EstVRAM across 6 GLBs, 16.0 MB in the HDRI, and ~80 MB across 15 standalone 1K JPGs for Blender optimization. Documentation sync is on docs/sync-budget-and-slice2, branched from d33778e and pending merge.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
-    "testFiles": 98,
-    "passingTests": 660,
+    "testFiles": 111,
+    "passingTests": 772,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 13,
@@ -55,8 +55,6 @@
     "Fixed Brooklyn look-dev regressions on master: window-sill z-fighting, Greenpoint glow, and missing stylized NPC faces (f71e260: 76ffd84, 014095f).",
     "Fixed playtest core bugs on master (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport, disabled card footers, and raised 3D bezels."
   ],
-  "nextTask": "1) Human review and merge of fix/living-brooklyn-parallel-and-sunset (Three.js default, warm sunset Hub/in-world palette, fixed Games drag-click, parallel Atlantic/Greenpoint alley, walkable curve continuation, contoured cars, cast upgrades, and skippable cutscenes; 98 test files / 660 tests). 2) Dress the plain grey building side visible behind the launchpad shuttle in qa-10-cutscene-liftoff.png with brick/windows, and finish the ocean-scene-adapter split (751 lines -> 300-450 target). 3) Plan the Classic WebGL 1 'How It Started' module and an optional CC0 glTF asset pass. Formal IP/open-source counsel review of CLA.md/COMMERCIAL.md creator terms remains pending before external PRs or commercial launch.",
-  "knownIssues": [
-    "The Harbor Reef Three.js adapter leaks one 1024x1024 shadow-map DepthTexture per load inside Three.js r187's shadow render-target teardown: geometry counts stay flat (50 ocean / 132 Greenpoint) and glError stays 0, but renderer.info textures grows by 1 per ocean round trip. Identified by instrumenting Texture.dispose in the browser; app-level disposal cannot reach the already-detached depth texture. Needs an upstream Three.js check or a renderer-level workaround."
-  ]
+  "nextTask": "1) Run Blender CLI batch optimization to clear all 7 legacyExceptions in config/asset-budget.json and strip Renault 5 badges/plates inside the GLB. 2) Build one realistic character pilot (character_static/character_rigged) with Blender decimation, atlas merge, LOD0/LOD1, and maxActiveSkinnedCharacters limits. 3) Capture live Chrome/Android renderer.info, FPS, and VRAM telemetry after GLBs load; when feat/net-foundation is ready, split asset-stream-scheduler.js below 800 lines and merge spatial-aoi.js. 4) Redesign the splash screen and add world-specific loading labels; align the parked Renault 5 collider (low priority).",
+  "knownIssues": []
 }
