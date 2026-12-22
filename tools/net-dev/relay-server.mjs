@@ -167,6 +167,7 @@ export async function startRelayServer(options = {}) {
     closing = true;
     clearInterval(cleanupTimer);
     for (const ws of clientToSocket.values()) safeClose(ws, 1001, "server-closing");
+    for (const id of Array.from(clientToSocket.keys())) core.removeClient(id);
     clientToSocket.clear();
     socketToClient.clear();
     await new Promise((resolve) => {

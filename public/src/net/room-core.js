@@ -94,6 +94,7 @@ export function createRoomCore(options = {}) {
       lastSeq: -1,
       bucket: createTokenBucket({ capacity: cfg.rateLimitCapacity, refillPerSec: cfg.rateLimitRefillPerSec, now }),
       meta: isPlainObject(meta) ? { ...meta } : {},
+      lastAoiTargets: new Set(),
     });
     return { ok: true };
   }
@@ -107,9 +108,16 @@ export function createRoomCore(options = {}) {
       room.members.delete(clientId);
       room.aoi.remove(clientId);
       room.aoi.removeObserver(clientId);
+      // Notify remaining members so they drop ghost immediately (disconnect/leave path).
+      for (const otherId of room.members) {
+        send(otherId, { v: PROTOCOL_VERSION, type: MSG.LEAVE, seq: 0, ts: now(), room: roomId, payload: { id: clientId, reason: "leave" } });
+        const other = clients.get(otherId);
+        if (other && other.lastAoiTargets) other.lastAoiTargets.delete(clientId);
+      }
       removeRoomIfEmpty(roomId);
     }
     c.room = null;
+    c.lastAoiTargets.clear();
     return { ok: true, roomId };
   }
 
@@ -134,6 +142,7 @@ export function createRoomCore(options = {}) {
     if (c.room) leaveRoom(clientId);
     room.members.add(clientId);
     c.room = roomId;
+    c.lastAoiTargets.clear();
     room.aoi.upsert(clientId, 0, 0, { id: clientId });
     return { ok: true, roomId };
   }
@@ -219,14 +228,43 @@ export function createRoomCore(options = {}) {
       const delivered = [];
       if (hasPos) {
         const obs = room.aoi.updateObserver(clientId, p.x, p.z, { near: cfg.aoiRadius, mid: cfg.aoiRadius, far: cfg.aoiRadius, maxNear: cfg.maxEntitiesPerTick });
-        const targets = [];
-        if (obs.ok) {
-          for (const it of obs.entered) targets.push(it.id);
-          for (const it of obs.updated) targets.push(it.id);
-          // Also include existing known near/mid/far by checking members in range.
-          // Use queryRadius for stable fanout to all in AOI.
-        }
         const inRange = room.aoi.queryRadius(p.x, p.z, cfg.aoiRadius);
+        const inRangeSet = new Set();
+        for (let i = 0; i < inRange.length; i += 1) {
+          const targetId = inRange[i];
+          if (targetId === clientId) continue;
+          inRangeSet.add(targetId);
+        }
+
+        // AOI exit: notify both sides when a previously-in-range entity leaves AOI radius.
+        // This avoids ghost entities waiting for entityStaleMs on the client.
+        const exitedNotified = new Set();
+        const notifyAoiExit = (otherId) => {
+          if (typeof otherId !== "string" || !otherId || otherId === clientId || exitedNotified.has(otherId)) return;
+          exitedNotified.add(otherId);
+          if (room.members.has(clientId)) {
+            send(clientId, { v: PROTOCOL_VERSION, type: MSG.LEAVE, seq: msg.seq, ts: now(), room: c.room, payload: { id: otherId, reason: "aoi" } });
+          }
+          if (room.members.has(otherId)) {
+            send(otherId, { v: PROTOCOL_VERSION, type: MSG.LEAVE, seq: msg.seq, ts: now(), room: c.room, payload: { id: clientId, reason: "aoi" } });
+            const other = clients.get(otherId);
+            if (other && other.lastAoiTargets) other.lastAoiTargets.delete(clientId);
+          }
+        };
+
+        for (const prevId of c.lastAoiTargets) {
+          if (!inRangeSet.has(prevId)) notifyAoiExit(prevId);
+        }
+        if (obs.ok && obs.exited) {
+          for (let i = 0; i < obs.exited.length; i += 1) notifyAoiExit(obs.exited[i].id);
+        }
+
+        // Update tracked fanout targets (only current room members in range).
+        c.lastAoiTargets.clear();
+        for (const targetId of inRangeSet) {
+          if (room.members.has(targetId)) c.lastAoiTargets.add(targetId);
+        }
+
         for (let i = 0; i < inRange.length; i += 1) {
           const targetId = inRange[i];
           if (targetId === clientId || !room.members.has(targetId)) continue;
