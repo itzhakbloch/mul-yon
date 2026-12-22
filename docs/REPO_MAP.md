@@ -11,7 +11,7 @@ Summary: 227 source/tool scripts, 124 test files, 48 web/data assets, 32 markdow
 
 - `server-content-types.js` (22 lines) — Static file content types served by server.js
   - usedBy: 1
-- `server.js` (637 lines)
+- `server.js` (697 lines)
 
 ### `public/games`
 
@@ -691,7 +691,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/sample-fixtures.test.mjs` (101 lines)
 - `tests/semantic-input.test.mjs` (306 lines)
 - `tests/server-content-types.test.mjs` (37 lines)
-- `tests/server-security.test.mjs` (211 lines)
+- `tests/server-security.test.mjs` (259 lines)
 - `tests/space-upgrade.test.mjs` (385 lines)
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (464 lines)

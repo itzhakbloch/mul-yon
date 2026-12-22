@@ -209,3 +209,51 @@ test("server-security: CORS, Host, MCP write protections, static traversal, and 
     assert.equal(fs.existsSync(path.resolve(process.cwd(), "notes.txt")), false);
   });
 });
+
+test("server-security follow-up: non-string method is rejected safely and Windows filename bypasses are blocked", async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-sec-followup-"));
+  const tempPublic = path.join(tempRoot, "public");
+  fs.mkdirSync(tempPublic, { recursive: true });
+  fs.writeFileSync(path.join(tempPublic, "launcher.html"), "<!doctype html><h1>launcher</h1>", "utf8");
+  fs.writeFileSync(path.join(tempPublic, "index.html"), "<!doctype html><h1>ok</h1>", "utf8");
+  t.after(() => {
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, envWrite: undefined }, async ({ base }) => {
+    // Non-string method must not crash server; should return safe JSON-RPC error.
+    const badMethod = await postJson(`${base}/`, { jsonrpc: "2.0", id: 1, method: 123 });
+    assert.equal(badMethod.status, 200);
+    const badMethodBody = await badMethod.json();
+    assert.equal(badMethodBody.jsonrpc, "2.0");
+    assert.equal(badMethodBody.id, 1);
+    assert.equal(badMethodBody.error.code, -32600);
+    assert.equal(typeof badMethodBody.error.message, "string");
+
+    // Server remains alive after malformed method input.
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
+    const healthBody = await health.json();
+    assert.equal(healthBody.status, "mcp-ready");
+  });
+
+  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, enableMcpWrite: true, envWrite: undefined }, async ({ base }) => {
+    const blocked = [
+      "server.js.",
+      "server.js:$DATA",
+      "notes.txt:ads",
+      "SERVER~1.JS",
+      "CON",
+      "nul.txt",
+    ];
+    for (const name of blocked) {
+      const res = await postJson(`${base}/`, rpcWriteFile(name, "nope", 500));
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.error?.code, -32002, `expected write denied for ${name}`);
+    }
+    // Ensure no blocked file was created in temp root.
+    const entries = fs.readdirSync(tempRoot);
+    assert.deepEqual(entries, ["public"]);
+  });
+});
