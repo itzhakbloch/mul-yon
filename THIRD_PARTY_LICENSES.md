@@ -49,11 +49,11 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 
 | Asset set | Files | Creator(s) | License | Source page |
 | --- | --- | --- | --- | --- |
-| `red_brick` | `public/assets/textures/brooklyn/red_brick_*_1k.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/red_brick |
-| `asphalt_02` | `public/assets/textures/brooklyn/asphalt_02_*_1k.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/asphalt_02 |
-| `concrete_layers` | `public/assets/textures/brooklyn/concrete_layers_*_1k.jpg` | Amal Kumar | CC0-1.0 | https://polyhaven.com/a/concrete_layers |
-| `coated_pine` | `public/assets/textures/brooklyn/coated_pine_*_1k.jpg` | Charlotte Baglioni, Rico Cilliers | CC0-1.0 | https://polyhaven.com/a/coated_pine |
-| `plastered_stone_wall` | `public/assets/textures/brooklyn/plastered_stone_wall_*_1k.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/plastered_stone_wall |
+| `red_brick` | `public/assets/textures/brooklyn/red_brick_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/red_brick |
+| `asphalt_02` | `public/assets/textures/brooklyn/asphalt_02_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/asphalt_02 |
+| `concrete_layers` | `public/assets/textures/brooklyn/concrete_layers_*_512.jpg` | Amal Kumar | CC0-1.0 | https://polyhaven.com/a/concrete_layers |
+| `coated_pine` | `public/assets/textures/brooklyn/coated_pine_*_512.jpg` | Charlotte Baglioni, Rico Cilliers | CC0-1.0 | https://polyhaven.com/a/coated_pine |
+| `plastered_stone_wall` | `public/assets/textures/brooklyn/plastered_stone_wall_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/plastered_stone_wall |
 | `qwantani_dusk_2_puresky` | `public/assets/hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr` | Greg Zaal, Jarod Guest | CC0-1.0 | https://polyhaven.com/a/qwantani_dusk_2_puresky |
 | `street_lamp_01` | `public/assets/models/brooklyn/street_lamp_01.glb` | Josh Dean | CC0-1.0 | https://polyhaven.com/a/street_lamp_01 |
 | `street_lamp_02` | `public/assets/models/brooklyn/street_lamp_02.glb` | Josh Dean | CC0-1.0 | https://polyhaven.com/a/street_lamp_02 |

@@ -63,7 +63,7 @@
     },
     "texture": {
       "maxFileBytes": 512000,
-      "maxTextureDim": 1024,
+      "maxTextureDim": 512,
       "priorityWeight": 1.0
     }
   },
