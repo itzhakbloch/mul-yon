@@ -11,8 +11,43 @@ import { createOceanSceneAdapter } from "./ocean-scene-adapter.js";
 import { createSpaceSceneAdapter } from "./space-scene-adapter.js";
 import { createBrooklynSceneAdapter } from "./brooklyn-scene-adapter.js";
 import { computeCappedDpr, getMemorySnapshot } from "./disposal.js";
+import { createPerfTelemetry, shouldEnableTelemetry } from "../diag/index.js";
+
+const PERF_GLOBAL_KEY = "__mulYonPerfTelemetry";
+
+function resolveWorldLabel(data) {
+  const candidate = data?.id || data?.environment || data?.name;
+  return typeof candidate === "string" && candidate.trim() ? candidate.trim() : "unknown-world";
+}
 
 export function createThreeEngine({ shell, actions = {} } = {}) {
+  const perfSearch = typeof window !== "undefined" && typeof window.location?.search === "string"
+    ? window.location.search
+    : (typeof globalThis.location?.search === "string" ? globalThis.location.search : "");
+  const perfEnabled = shouldEnableTelemetry(perfSearch);
+  const perfTelemetry = createPerfTelemetry({
+    enabled: perfEnabled,
+    attachGlobal: false,
+    getSchedulerStats: () => activeAdapter?.getStreamStats?.() ?? null
+  });
+  const seenWorldBaselines = new Set();
+  let perfHandle = null;
+
+  if (perfTelemetry.enabled && typeof window !== "undefined" && window) {
+    perfHandle = Object.freeze({
+      enabled: true,
+      exportReport: () => {
+        captureTelemetryRenderer();
+        return perfTelemetry.exportReport();
+      },
+      getMemoryInfo: () => getMemoryInfo()
+    });
+    try {
+      window[PERF_GLOBAL_KEY] = perfHandle;
+    } catch {
+      perfHandle = null;
+    }
+  }
   const coarsePointerQuery = typeof window.matchMedia === "function"
     ? window.matchMedia("(pointer: coarse)")
     : null;
@@ -185,6 +220,18 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
 
     resize();
     renderer.render(activeAdapter.scene, activeAdapter.camera);
+    if (perfTelemetry.enabled) {
+      const worldLabel = resolveWorldLabel(data);
+      const snapshot = captureTelemetryRenderer();
+      if (snapshot) {
+        if (seenWorldBaselines.has(worldLabel)) {
+          perfTelemetry.checkWorldReturn(worldLabel, snapshot);
+        } else {
+          seenWorldBaselines.add(worldLabel);
+          perfTelemetry.markWorldBaseline(worldLabel, snapshot);
+        }
+      }
+    }
     return activeAdapter.getDiagnostics();
   }
 
@@ -201,6 +248,9 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     }
     activeAdapter.update(delta, time, controlInput);
     renderer.render(activeAdapter.scene, activeAdapter.camera);
+    if (perfTelemetry.enabled && Number.isFinite(delta) && delta > 0) {
+      perfTelemetry.recordFrame(delta * 1000);
+    }
   }
 
   function releaseControls(eventName = "blur") {
@@ -251,6 +301,26 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
       : false;
   }
 
+  function captureTelemetryRenderer() {
+    if (!perfTelemetry.enabled || !renderer) return null;
+    const snap = getMemorySnapshot(renderer.info);
+    return perfTelemetry.captureRenderer({
+      memory: { geometries: snap.geometries, textures: snap.textures },
+      render: {
+        calls: snap.calls,
+        triangles: snap.triangles,
+        lines: Number.isFinite(renderer.info?.render?.lines) ? renderer.info.render.lines : 0,
+        points: Number.isFinite(renderer.info?.render?.points) ? renderer.info.render.points : 0
+      },
+      programs: snap.programs
+    });
+  }
+
+  function getPerfReport() {
+    if (perfTelemetry.enabled) captureTelemetryRenderer();
+    return perfTelemetry.exportReport();
+  }
+
   function getMemoryInfo() {
     if (!renderer) {
       return { geometries: 0, textures: 0, programs: 0, calls: 0, triangles: 0, dpr: currentDpr };
@@ -284,6 +354,18 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
   }
 
   function dispose() {
+    if (perfHandle && typeof window !== "undefined" && window) {
+      try {
+        if (window[PERF_GLOBAL_KEY] === perfHandle) {
+          delete window[PERF_GLOBAL_KEY];
+        }
+      } catch {
+        // Ignore cleanup failures on frozen globals.
+      }
+    }
+    perfHandle = null;
+    seenWorldBaselines.clear();
+    perfTelemetry.dispose();
     coarsePointerQuery?.removeEventListener?.("change", onCoarsePointerChange);
     reducedMotionQuery?.removeEventListener?.("change", onReducedMotionChange);
     resizeObserver?.disconnect?.();
@@ -318,6 +400,7 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     triggerBoardingCutscene,
     skipBoardingCutscene,
     getMemoryInfo,
+    getPerfReport,
     getGlError,
     getDiagnostics,
     getLiveState,

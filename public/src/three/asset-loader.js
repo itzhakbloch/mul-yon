@@ -117,8 +117,23 @@ export function createAssetLoader({
   const entriesByPath = new Map();
   const gltfCache = new Map();
   const hdrCache = new Map();
+  const hdrPromises = new Map();
+  const hdrOwnedRecords = new Map();
   const disposables = [];
   let disposed = false;
+
+  function protectCachedDisposable(target) {
+    if (!target || typeof target !== "object" || typeof target.dispose !== "function") return null;
+    const rawDispose = target.dispose.bind(target);
+    if (Object.isExtensible(target)) {
+      try {
+        target.dispose = () => {};
+      } catch {
+        // Ignore non-writable dispose methods.
+      }
+    }
+    return rawDispose;
+  }
 
   async function loadProvenance() {
     if (provenanceLoaded) return { ok: true, count: entriesById.size };
@@ -229,29 +244,51 @@ export function createAssetLoader({
 
     const cached = hdrCache.get(entry.id);
     if (cached) return cached;
+    const inFlight = hdrPromises.get(entry.id);
+    if (inFlight) return inFlight;
 
-    try {
-      const loader = new HDRLoader();
-      const hdrTex = await new Promise((resolve, reject) => {
-        loader.load(url, resolve, undefined, reject);
-      });
-      if (disposed) {
-        hdrTex?.dispose?.();
+    const loadPromise = (async () => {
+      try {
+        const loader = new HDRLoader();
+        const hdrTex = await new Promise((resolve, reject) => {
+          loader.load(url, resolve, undefined, reject);
+        });
+        if (disposed) {
+          hdrTex?.dispose?.();
+          return null;
+        }
+        hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+        const pmrem = new THREE.PMREMGenerator(renderer);
+        pmrem.compileEquirectangularShader?.();
+        const renderTarget = pmrem.fromEquirectangular(hdrTex);
+        hdrTex.dispose?.();
+        pmrem.dispose?.();
+        // Cached HDR targets are owned exclusively by assetLoader so a single
+        // scene teardown (disposeSceneResources) cannot kill shared env maps.
+        const rawTargetDispose = protectCachedDisposable(renderTarget);
+        protectCachedDisposable(renderTarget?.texture);
+        let ownedDisposed = false;
+        const disposeOwned = () => {
+          if (ownedDisposed) return false;
+          ownedDisposed = true;
+          if (rawTargetDispose) rawTargetDispose();
+          return true;
+        };
+        const result = { envMap: renderTarget.texture, renderTarget, entry };
+        hdrCache.set(entry.id, result);
+        hdrOwnedRecords.set(entry.id, { result, disposeOwned });
+        return result;
+      } catch {
         return null;
+      } finally {
+        if (hdrPromises.get(entry.id) === loadPromise) {
+          hdrPromises.delete(entry.id);
+        }
       }
-      hdrTex.mapping = THREE.EquirectangularReflectionMapping;
-      const pmrem = new THREE.PMREMGenerator(renderer);
-      pmrem.compileEquirectangularShader?.();
-      const renderTarget = pmrem.fromEquirectangular(hdrTex);
-      hdrTex.dispose?.();
-      pmrem.dispose?.();
-      disposables.push(renderTarget);
-      const result = { envMap: renderTarget.texture, renderTarget, entry };
-      hdrCache.set(entry.id, result);
-      return result;
-    } catch {
-      return null;
-    }
+    })();
+
+    hdrPromises.set(entry.id, loadPromise);
+    return loadPromise;
   }
 
   function buildProceduralSkyEnvironment({
@@ -335,7 +372,12 @@ export function createAssetLoader({
       count += disposeObject3D(root);
     }
     gltfCache.clear();
+    for (const record of hdrOwnedRecords.values()) {
+      if (record.disposeOwned()) count += 1;
+    }
+    hdrOwnedRecords.clear();
     hdrCache.clear();
+    hdrPromises.clear();
     entriesById.clear();
     entriesByPath.clear();
     while (disposables.length > 0) {
@@ -355,7 +397,7 @@ export function createAssetLoader({
     loadOptionalHdrEnvironment,
     buildProceduralSkyEnvironment,
     getRegisteredAssetCount: () => entriesById.size,
-    getDisposableCount: () => disposables.length + gltfCache.size,
+    getDisposableCount: () => disposables.length + gltfCache.size + hdrOwnedRecords.size,
     dispose
   };
 }

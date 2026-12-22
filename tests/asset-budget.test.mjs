@@ -15,6 +15,7 @@ import {
   measureObjectVram
 } from "../public/src/three/asset-budget.js";
 import {
+  classifyAssetResidency,
   evaluateAssetBudget,
   formatBudgetReport,
   loadBudgetConfig,
@@ -334,4 +335,51 @@ test("ratchet detects oversized new asset, legacy regression, stale exception, a
   assert.equal(gradReport.ok, true);
   assert.deepEqual(gradReport.graduationNotices, ["new_prop.glb"]);
   assert.match(formatBudgetReport(gradReport), /ready to graduate from legacyExceptions/);
+});
+
+test("evaluateAssetBudget and formatBudgetReport emit honest Total Assets EstVRAM breakdown and mobile warning", (t) => {
+  const config = loadBudgetConfig(CONFIG_PATH);
+  const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
+  assert.equal(strict.ok, true);
+
+  const v = strict.vramSummary;
+  assert.ok(v, "report must include vramSummary");
+  assert.equal(v.streamableBytes, 0);
+  assert.ok(v.sharedPersistentGlbBytes > 0);
+  assert.ok(v.standaloneTextureBytes > 0);
+  assert.ok(v.hdriBytes > 0);
+  assert.equal(
+    v.grandTotalBytes,
+    v.streamableBytes + v.sharedPersistentGlbBytes + v.standaloneTextureBytes + v.hdriBytes
+  );
+  assert.equal(v.mobileVramBudgetBytes, config.deviceTiers.mobile.vramByteBudget);
+  assert.equal(v.desktopVramBudgetBytes, config.deviceTiers.desktop.vramByteBudget);
+  assert.equal(v.exceedsMobileBudget, true);
+
+  const formatted = formatBudgetReport(strict);
+  assert.match(formatted, /Total Assets EstVRAM:/);
+  assert.match(formatted, /streamable:/);
+  assert.match(formatted, /shared-persistent GLBs:/);
+  assert.match(formatted, /standalone textures:/);
+  assert.match(formatted, /HDRI:/);
+  assert.match(formatted, /WARNING: Grand Total EstVRAM .* exceeds mobile 32\.00MB budget/);
+
+  // Small temp-dir test with a streamable GLB under 32MB emits no mobile warning.
+  const dir = makeTempDir(t);
+  const streamGlb = buildGlb({
+    asset: { version: "2.0" },
+    accessors: [{ count: 3, componentType: 5126, type: "VEC3" }],
+    bufferViews: [{ byteOffset: 0, byteLength: 36 }],
+    materials: [{ name: "m" }],
+    meshes: [{ primitives: [{ mode: 4, attributes: { POSITION: 0 } }] }]
+  }, [Buffer.alloc(36)]);
+  fs.mkdirSync(path.join(dir, "models", "other"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "models", "other", "crate.glb"), streamGlb);
+  assert.equal(classifyAssetResidency("models/other/crate.glb", "prop", config), "streamable");
+  const smallReport = evaluateAssetBudget({ assetsDir: dir, config, strict: true });
+  assert.equal(smallReport.ok, true);
+  assert.equal(smallReport.vramSummary.streamableBytes, 36);
+  assert.equal(smallReport.vramSummary.sharedPersistentGlbBytes, 0);
+  assert.equal(smallReport.vramSummary.exceedsMobileBudget, false);
+  assert.doesNotMatch(formatBudgetReport(smallReport), /WARNING: Grand Total EstVRAM/);
 });
