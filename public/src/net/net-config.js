@@ -27,6 +27,14 @@
  * @property {number} roomMaxClients Default max clients per room.
  * @property {number} rateLimitCapacity Token-bucket capacity per client.
  * @property {number} rateLimitRefillPerSec Token-bucket refill rate per second.
+ * @property {number} sendHz Max outbound local-state send rate (Hz).
+ * @property {number} keyframeMs Forced keyframe interval for outbound state (ms).
+ * @property {number} posEpsilon Position deadband (world units) to suppress idle sends.
+ * @property {number} yawEpsilon Yaw deadband (radians) to suppress idle sends.
+ * @property {number} renderDelayMs Remote interpolation render delay (ms).
+ * @property {number} entityStaleMs Silence timeout before evicting a remote ghost (ms).
+ * @property {number} maxClockSamples Max RTT/offset samples retained for clock smoothing.
+ * @property {number} maxClockSlewMs Max clock-offset correction per accepted sample (ms).
  */
 
 /** @type {Readonly<NetConfig>} */
@@ -56,6 +64,14 @@ export const NET_CONFIG = Object.freeze({
   roomMaxClients: 32,
   rateLimitCapacity: 30,
   rateLimitRefillPerSec: 15,
+  sendHz: 15,
+  keyframeMs: 1000,
+  posEpsilon: 0.02,
+  yawEpsilon: 0.01,
+  renderDelayMs: 100,
+  entityStaleMs: 4000,
+  maxClockSamples: 9,
+  maxClockSlewMs: 50,
 });
 
 export const NET_LIMITS = Object.freeze({

@@ -1,80 +1,68 @@
 # NET Architecture (Foundation)
 
-Status: draft foundation on `feat/net-foundation` (2026-12-22). This is a local, generic networking/proximity-interest base only. It is **not** wired into `app.js`, `server.js`, the UI, or any 3D scene.
+Status: draft foundation on `feat/net-foundation` / Phase 2 sync layer on `feat/net-sync-layer` (2026-12-22). Local, generic networking/proximity-interest base only. **Not** wired into `app.js`, `server.js`, UI, or any 3D scene.
 
 ## 1. Public vs. private boundary
 
-**Belongs in this public repo (`mul-yon`):**
-- Generic transport adapter around standard browser `WebSocket` (`public/src/net/ws-client.js`).
-- Versioned wire-envelope validation/encoding with size/rate/type guards (`public/src/net/protocol.js`).
-- Pure AOI/spatial-interest math usable for multiplayer filtering and future proximity LOD streaming (`public/src/net/spatial-aoi.js`).
-- Snapshot interpolation buffer for remote entity smoothing (`public/src/net/snapshot-buffer.js`).
-- Transport-agnostic room/relay core (membership caps, validation, AOI fan-out callbacks) (`public/src/net/room-core.js`).
-- Disabled-by-default config (`public/src/net/net-config.js`, `enabled: false`, no hardcoded external URL).
-- Local dev/test relay bound to `127.0.0.1` only (`tools/net-dev/relay-server.mjs`).
-- Deterministic Node tests using injectable clocks/transports.
+**Public repo (`mul-yon`):** generic browser WS adapter (`ws-client.js`), versioned wire validation/encoding (`protocol.js`), pure AOI/spatial-interest math (`spatial-aoi.js`), snapshot interpolation buffer (`snapshot-buffer.js`), transport-agnostic room/relay core (`room-core.js`), client sync orchestrator (`world-sync.js`), disabled-by-default config (`net-config.js`, `enabled: false`), local dev relay (`tools/net-dev/relay-server.mjs`), smoke/load harness (`tools/net-dev/smoke-load.mjs`), deterministic tests.
 
-**Stays strictly outside this repo (private `secrets` / backend):**
-- Real authentication, identity, session tokens, signing keys, OAuth/JWT secrets.
-- Ownership, inventory/ledger authority, purchases, anti-cheat decisions, moderation enforcement.
-- Authoritative game rules that affect economy/progression/combat outcomes.
-- Priority/ranking algorithms, matchmaking secrets, abuse scoring, production rate-limit policy.
-- Production persistence, backups, migrations, admin tooling, observability secrets.
-- Any deployment config containing real endpoints/credentials.
+**Private only (`secrets`/backend):** auth/identity/tokens/keys, ownership/inventory/ledger authority, purchases, anti-cheat/moderation enforcement, authoritative game/economy rules, matchmaking/abuse/ranking secrets, production persistence/admin/observability, real deployment endpoints/credentials. Never trust client-declared ownership, inventory, currency, admin flags, or authoritative position.
 
 ## 2. Library decision matrix (standard choices)
 
-| Option | Role | Trade-offs | Recommendation |
-| --- | --- | --- | --- |
-| Native browser `WebSocket` + Node `ws` | Client transport + lean authoritative relay/server | Standard, tiny, low latency, easy to test; you own room/state protocol. No built-in rooms/reconnect/state sync. | **Recommended starting point.** Use now for foundation and local contract tests. |
-| `Colyseus` | Structured room/state-sync framework | Adds rooms, schema sync, reconnection patterns; heavier dependency and opinionated model. | Consider later only if room/state-sync boilerplate outweighs framework cost. |
-| `WebRTC` (data channels / media) | P2P state/voice or low-latency channels | NAT traversal needs STUN/TURN; TURN adds ops/cost; harder authoritative model. | Future option for voice/P2P experiments, not the authority path. |
-| `node:sqlite` / SQLite (private backend) | Authoritative persistence | Simple, local, transactional, good for early server state/audits. Single-writer limits. | Good private-backend default for MVP authoritative state. |
-| Document DB (MongoDB etc., private backend) | Flexible document persistence | Easy schema evolution; weaker transactional discipline unless designed carefully. | Use only for data that is truly document-shaped; keep ledger/ownership transactional. |
+| Option | Role | Recommendation |
+| --- | --- | --- |
+| Native browser `WebSocket` + Node `ws` | Client transport + lean local relay | **Current choice.** Standard, small, testable. |
+| `Colyseus` | Room/state-sync framework | Consider later if boilerplate outweighs cost. |
+| `WebRTC` | P2P state/voice | Future option, not authority path. |
+| `node:sqlite` / SQLite (private backend) | Authoritative persistence | Good private MVP default. |
+| Document DB (private backend) | Flexible docs | Use only for truly document-shaped data. |
 
-No heavy framework is installed by this foundation. `ws` is used only as a devDependency for local relay/testing when available.
+No heavy runtime framework installed. `ws@8.18.0` is a devDependency only (local relay/tests; not browser-bundled); see `THIRD_PARTY_LICENSES.md`.
 
 ## 3. Wire envelope & security invariants
 
 Envelope (JSON): `{ v, type, seq, ts, room, payload }`.
-- `v`: integer protocol version (`1`).
-- `type`: allowlisted (`hello`, `welcome`, `join`, `leave`, `state`, `snapshot`, `ping`, `pong`, `error`).
-- `seq`: non-negative safe integer, monotonic per sender where applicable.
-- `ts`: finite epoch ms.
-- `room`: optional bounded room id (`[A-Za-z0-9:_-]`, max 48).
-- `payload`: plain object only; unknown top-level fields rejected.
+- `v=1`; `type` allowlisted (`hello,welcome,join,leave,state,snapshot,ping,pong,error`).
+- `seq` non-negative safe integer monotonic per sender; `ts` finite epoch ms.
+- `room` optional bounded id (`[A-Za-z0-9:_-]`, max 48). `payload` plain object only; unknown top-level fields rejected.
 
-Security invariants:
-- Reject malformed JSON, oversized payloads (byte cap), non-plain objects/arrays where object expected.
-- Prototype-pollution guard: reject `__proto__`, `constructor`, `prototype` keys at every object level.
-- Reject `NaN`/`Infinity`/non-finite numbers, overlong strings, deep nesting, unknown type/version.
-- Server/relay enforces origin allowlist option, per-client token-bucket rate limit, room caps, and idle/stale cleanup.
-- Never trust client-declared ownership, inventory, currency, admin flags, or authoritative position.
-- Coordinates/state accepted by relay are treated as untrusted input and only faned out after validation/AOI filtering; authoritative simulation belongs in private backend.
-- No secrets/tokens/credentials are stored in this repo.
+Invariants: reject malformed JSON, oversized payloads (UTF-8 byte cap, measured via `Buffer.byteLength`/`TextEncoder`), non-plain objects where object expected, prototype-pollution keys (`__proto__`, `constructor`, `prototype`) at every level, `NaN`/`Infinity`/`-0`, overlong strings, deep nesting, unknown type/version. Relay enforces origin allowlist (URL-normalized scheme/host), per-client token-bucket rate limit, room caps, idle/stale cleanup, max payload, and outbound `bufferedAmount` backpressure guard. Coordinates/state are untrusted fan-out inputs only.
 
-## 4. Shared proximity / streaming roadmap
+## 4. AOI / spatial interest (`spatial-aoi.js`)
 
-`spatial-aoi.js` is a pure spatial-interest tracker (2D/XZ grid + hysteresis + priority tiers):
-- `near`: full-rate multiplayer replication / high-detail actors.
-- `mid`: reduced-rate updates / medium LOD.
-- `far`: low-rate presence or billboard/impostor only.
-- `unload`: outside interest set; candidate for eviction.
+Pure 2D/XZ grid + hysteresis + priority tiers (`near/mid/far/unload`). Separate enter/exit radii prevent boundary flapping. `queryRadius` reuses caller-provided out arrays; observer updates reuse internal scratch (not re-entrant). Entity removal clears cell membership and observer-known state. Used for relay fan-out now; same deltas can drive future proximity LOD/asset streaming.
 
-Hysteresis uses separate enter/exit radii so entities do not flap at boundaries. The same enter/exit deltas can drive:
-1. Multiplayer entity interest filtering (server/relay fan-out).
-2. Future proximity model/LOD loading & eviction (client-side asset streaming), without network coupling.
+## 5. Snapshot interpolation (`snapshot-buffer.js`)
 
-## 5. Safe future integration guide (disabled by default)
+Fixed-capacity per-entity buffer. `sample(id, renderTs, out)` mutates caller-provided `out` (zero per-frame allocations). Rejects stale/out-of-order/`-0` seq/ts. Handles teleport snap, bounded extrapolation, and shortest-angle yaw lerp across PI boundary.
 
-1. Keep `NET_CONFIG.enabled === false` and `url === ""` by default.
-2. Add a small app-side adapter (new file) that reads config and passes browser `WebSocket` into `createWsClient`; do not import net code from render loops directly.
-3. Wire only opt-in UI/debug toggles (feature flag / query param) after human review; no auto-connect on import.
-4. Use `room-core`/protocol on a private authoritative server; keep auth/ownership/ledger there.
-5. Feed validated remote snapshots into `SnapshotBuffer` and sample with a caller-provided out object inside the render/update loop (zero per-frame allocations).
-6. Use `SpatialAoi` observer updates to subscribe/unsubscribe remote entities and later to load/evict local models by tier.
-7. Never couple `public/src/net/*` to DOM/WebGL/storage; keep it pure/adapter-only.
+## 6. World sync (`world-sync.js`)
 
-## Local relay
+`createWorldSync(options)` composes config + protocol + snapshot buffer (and can wrap/inject a ws-client transport). Disabled by default (`enabled:false`) and no-ops safely.
 
-`tools/net-dev/relay-server.mjs` is a **local development/contract-test relay only**. It binds `127.0.0.1`, uses `ws` when installed, validates protocol envelopes, rate-limits clients, and AOI-filters fan-out. It is not production infrastructure.
+- **Clock offset / RTT:** ingests `pong` (`tClientSent`, server `ts`, `tClientRecv`), computes midpoint offset `(tServer - (tClientSent + rtt/2))`, rejects negative/huge RTT outliers, keeps bounded sample window (median), and slews offset by `maxClockSlewMs` per accepted sample to avoid jumps.
+- **Outbound throttling:** `setLocalState()` + `tick(nowMs)` enforces `sendHz` cap, pos/yaw deadband (`posEpsilon`, `yawEpsilon`, shortest-angle wrap) to suppress idle flooding, and forces periodic keyframes (`keyframeMs`) for catch-up.
+- **Remote lifecycle:** per-entity snapshot ingest fires `onEntityEnter`; `onEntityExit` on explicit leave, stale silence (`entityStaleMs`), reset/dispose/room switch. Buffers/maps cleaned on exit.
+- **Sampling:** `sampleRemoteEntities(nowMs, visitFn, out)` reuses a preallocated/caller `out` object; zero per-frame allocations.
+- **Reconnect/room-switch safety:** epoch/reset clears stale remotes, resets deadband/keyframe state so first post-reset local state transmits immediately.
+- **Stats:** `getStats()` exposes `enabled,state,rttMs,clockOffsetMs,remoteCount,sentStates,skippedIdleStates,keyframesSent,receivedSnapshots,evictedStale,resets,epoch,room`.
+
+## 7. Local dev relay (`tools/net-dev/relay-server.mjs`)
+
+Local contract-test relay only (`127.0.0.1`, ephemeral port supported). Uses `ws` devDependency. Validates envelopes, rate-limits, AOI-filters fan-out, normalizes/checks Origin allowlist, enforces max payload, guards slow consumers via `bufferedAmount`, and closes cleanly/idempotently with active clients.
+
+## 8. Smoke/load harness (`tools/net-dev/smoke-load.mjs`)
+
+CLI/helper: `node tools/net-dev/smoke-load.mjs --clients 8 --duration-ms 1000`. Spawns local ws clients on loopback relay, measures sent vs delivered vs naive `N*(N-1)` fan-out (AOI reduction %), latency p50/p95, errors/rate-limits, RSS delta, and clean shutdown (no lingering sockets).
+
+## 9. Phase 1 fixes (this pass)
+
+- `ws-client.js`: clear pending reconnect timer in `openSocket()` to prevent manual-connect/reconnect-timer double-socket race.
+- `snapshot-buffer.js`: reject `-0` for `ts`/`seq`.
+- `spatial-aoi.js`: remove no-op `updated` delta when `maxNear` demotes a promoted mid/far entity.
+- `relay-server.mjs`: add `bufferedAmount` backpressure guard and idempotent close.
+
+## 10. Safe future integration
+
+Keep `NET_CONFIG.enabled === false` / `url === ""` by default. Add opt-in app adapter outside render loops; no auto-connect on import. Feed validated snapshots into `createWorldSync`/`SnapshotBuffer`; sample with reusable out objects. Keep auth/ownership/ledger/authority on private backend. No secrets/PII in repo.

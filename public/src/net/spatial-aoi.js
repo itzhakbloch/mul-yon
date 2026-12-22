@@ -227,9 +227,9 @@ export function createSpatialAoi(options = {}) {
             if (entered[j].id === item.id) { entered[j].tier = "mid"; break; }
           }
         } else if (item.prevTier === "mid" || item.prevTier === "far") {
-          // Would have been promoted to near, keep as mid.
+          // Would have been promoted to near, but cap demotes: keep as mid (no-op delta).
           for (let j = updated.length - 1; j >= 0; j -= 1) {
-            if (updated[j].id === item.id) { updated[j].to = "mid"; break; }
+            if (updated[j].id === item.id) { updated.splice(j, 1); break; }
           }
         }
       }

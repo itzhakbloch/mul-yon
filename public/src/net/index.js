@@ -17,3 +17,4 @@ export { WS_STATE, createWsClient } from "./ws-client.js";
 export { createSpatialAoi } from "./spatial-aoi.js";
 export { createSnapshotBuffer } from "./snapshot-buffer.js";
 export { createRoomCore } from "./room-core.js";
+export { createWorldSync } from "./world-sync.js";
