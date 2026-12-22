@@ -6,7 +6,7 @@
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { detectDeviceTier } from "./asset-budget.js";
-import { createAssetStreamScheduler, RESIDENCY_POLICIES } from "./asset-stream-scheduler.js";
+import { createAssetStreamScheduler, RESIDENCY_POLICIES, STREAM_STAGES } from "./asset-stream-scheduler.js";
 
 export const GLB_MAGIC = 0x46546c67;
 export const GLB_JSON_CHUNK = 0x4e4f534a;
@@ -44,6 +44,73 @@ const MODEL_ESTIMATED_BYTES = Object.freeze({
 
 const GLOW_MATERIAL_RE = /glass|bulb/i;
 const RENAULT5_DETAIL_RE = /badge|logo|plate|lettering/i;
+const DEFAULT_STREET_ROAD_HALF = 5.5;
+const DEFAULT_STREET_SIDEWALK_WIDTH = 1.0;
+const DEFAULT_OBSERVER = Object.freeze({ x: 0, z: 0 });
+
+/**
+ * Derive curb (`roadHalf`), sidewalk width, and building facade offset
+ * (`facadeX`) from street metadata or explicit bounds. Defaults to 11m road
+ * and 1m sidewalk (`5.5` / `6.5`) when metadata is omitted.
+ */
+export function resolveStreetSidewalkBounds(streetOrBounds = null) {
+  const src = streetOrBounds && typeof streetOrBounds === "object" ? streetOrBounds : {};
+  const roadHalf = Number.isFinite(src.roadHalf) && src.roadHalf > 0
+    ? src.roadHalf
+    : (Number.isFinite(src.width) && src.width > 0 ? src.width * 0.5 : DEFAULT_STREET_ROAD_HALF);
+  const sidewalkWidth = Number.isFinite(src.sidewalkWidth) && src.sidewalkWidth > 0
+    ? src.sidewalkWidth
+    : DEFAULT_STREET_SIDEWALK_WIDTH;
+  const facadeX = Number.isFinite(src.facadeX) && src.facadeX > roadHalf
+    ? src.facadeX
+    : roadHalf + sidewalkWidth;
+  return { roadHalf, sidewalkWidth, facadeX };
+}
+
+/**
+ * Tint glass/bulb materials on a lamp prototype without mutating shared
+ * materials from the asset loader cache. Returns the number of cloned materials.
+ */
+export function tintLampGlow(root, ownedMaterials = null) {
+  const clonedBySource = new Map();
+  let clonedCount = 0;
+
+  function resolveTinted(material) {
+    if (!material || typeof material.name !== "string" || !GLOW_MATERIAL_RE.test(material.name)) {
+      return material;
+    }
+    if (!material.emissive?.setHex) return material;
+    if (clonedBySource.has(material)) return clonedBySource.get(material);
+
+    const target = typeof material.clone === "function" ? material.clone() : material;
+    target.emissive.setHex(0xffc27a);
+    target.emissiveIntensity = 0.65;
+    target.needsUpdate = true;
+    clonedBySource.set(material, target);
+    if (target !== material) {
+      clonedCount += 1;
+      ownedMaterials?.add?.(target);
+    }
+    return target;
+  }
+
+  root?.traverse?.(node => {
+    if (!node.material) return;
+    if (Array.isArray(node.material)) {
+      let replaced = false;
+      const nextMaterials = node.material.map(material => {
+        const next = resolveTinted(material);
+        if (next !== material) replaced = true;
+        return next;
+      });
+      if (replaced) node.material = nextMaterials;
+    } else {
+      const next = resolveTinted(node.material);
+      if (next !== node.material) node.material = next;
+    }
+  });
+  return clonedCount;
+}
 
 export function isRenault5BadgeOrPlate(name) {
   return typeof name === "string" && RENAULT5_DETAIL_RE.test(name);
@@ -80,7 +147,7 @@ export function parseGlbHeader(bytes) {
 export function clampSidewalkPropX(
   x,
   halfWidth = 0,
-  { roadHalf = 5.5, facadeX = 6.5, curbMargin = 0.06, wallMargin = 0.02 } = {}
+  { roadHalf = DEFAULT_STREET_ROAD_HALF, facadeX = DEFAULT_STREET_ROAD_HALF + DEFAULT_STREET_SIDEWALK_WIDTH, curbMargin = 0.06, wallMargin = 0.02 } = {}
 ) {
   if (!Number.isFinite(x)) return 0;
   const absX = Math.abs(x);
@@ -246,9 +313,10 @@ export function instantiateLocalModel(THREE, prototype, { x = 0, y = 0, z = 0, y
 }
 
 /**
- * Create the async placer. It owns no GPU resources: prototypes stay in the
- * asset loader's cache (the existing disposal registry), and every instance is
- * a clone sharing those buffers. `dispose()` only stops pending placements.
+ * Create the async placer. Prototype geometry/textures stay owned by the asset
+ * loader cache; any cloned per-prototype lamp-glow materials are tracked in
+ * `ownedMaterials` and disposed on `dispose()`. All load queueing, concurrency
+ * caps, and stats flow through `asset-stream-scheduler.js`.
  */
 export function createBrooklynLocalModelPlacer({
   THREE = null,
@@ -256,98 +324,115 @@ export function createBrooklynLocalModelPlacer({
   enabled = true,
   onPlaced = null,
   deviceTier = undefined,
-  maxConcurrentLoads = undefined
+  maxConcurrentLoads = undefined,
+  street = null,
+  streetBounds = null
 } = {}) {
   let disposed = false;
   let placedCount = 0;
-  let inFlightLoads = 0;
-  let failedLoads = 0;
   const prototypePromises = new Map();
-  const loadedModelIds = new Set();
-  const loadQueue = [];
+  const pendingTasks = new Map();
+  const ownedMaterials = new Set();
+  const modelById = new Map(BROOKLYN_LOCAL_MODELS.map(model => [model.id, model]));
+  const defaultStreetBounds = streetBounds || street || null;
 
   const resolvedTier = deviceTier === "mobile" || deviceTier === "desktop"
     ? deviceTier
     : detectDeviceTier();
+
+  function resolveWaiters(id, value) {
+    const task = pendingTasks.get(id);
+    if (!task) return;
+    pendingTasks.delete(id);
+    for (const resolve of task.waiters) resolve(value);
+  }
+
+  function drainAfterLoad(key) {
+    if (disposed) return;
+    scheduler.update(DEFAULT_OBSERVER);
+    const task = pendingTasks.get(key);
+    if (!task) return;
+    const state = scheduler.getAssetState(key);
+    if (!state || (state.loadingKey === null && state.committedStage === STREAM_STAGES.PROXY)) {
+      resolveWaiters(key, null);
+    }
+  }
+
   const scheduler = createAssetStreamScheduler({
     tier: resolvedTier,
-    maxConcurrentLoads
+    maxConcurrentLoads,
+    maxActivationsPerStep: BROOKLYN_LOCAL_MODELS.length,
+    frameCommitBudgetMs: Infinity,
+    maxRetries: 1,
+    loadResource(_url, { key, signal }) {
+      const task = pendingTasks.get(key);
+      if (disposed || signal?.aborted || !task) {
+        if (!disposed) queueMicrotask(() => drainAfterLoad(key));
+        return null;
+      }
+      const rawPromise = Promise.resolve()
+        .then(() => (disposed || signal?.aborted ? null : task.run()))
+        .catch(() => null);
+      rawPromise.then(
+        () => queueMicrotask(() => drainAfterLoad(key)),
+        () => queueMicrotask(() => drainAfterLoad(key))
+      );
+      return rawPromise;
+    },
+    onCommitStage({ id, stage, resource }) {
+      if (stage === STREAM_STAGES.LOD0 && resource !== null) {
+        resolveWaiters(id, disposed ? null : resource);
+      }
+    }
   });
-  const effectiveMaxConcurrent = scheduler.getTierConfig().maxConcurrentLoads;
 
+  // Register every model up front without lod0 so stats reflect all 6 models
+  // at proxy stage without triggering unsolicited loads before place() runs.
   for (const model of BROOKLYN_LOCAL_MODELS) {
     scheduler.registerAsset({
       id: model.id,
       assetClass: model.propType === "car" ? "vehicle" : "prop",
       residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
-      priorityWeight: MODEL_PRIORITY[model.propType] || 1.0,
-      lod0: {
-        key: model.id,
-        url: model.id,
-        estimatedBytes: MODEL_ESTIMATED_BYTES[model.id] || 0,
-        enterRadius: Infinity,
-        exitRadius: Infinity
-      }
+      priorityWeight: MODEL_PRIORITY[model.propType] || 1.0
     });
-  }
-
-  function drainLoadQueue() {
-    while (!disposed && inFlightLoads < effectiveMaxConcurrent && loadQueue.length > 0) {
-      loadQueue.sort((a, b) => b.priority - a.priority);
-      const task = loadQueue.shift();
-      inFlightLoads += 1;
-      Promise.resolve()
-        .then(() => (disposed ? null : task.run()))
-        .then(
-          result => {
-            inFlightLoads = Math.max(0, inFlightLoads - 1);
-            if (result && !disposed) {
-              loadedModelIds.add(task.id);
-            } else if (!disposed) {
-              failedLoads += 1;
-            }
-            task.resolve(disposed ? null : result);
-            drainLoadQueue();
-          },
-          () => {
-            inFlightLoads = Math.max(0, inFlightLoads - 1);
-            if (!disposed) failedLoads += 1;
-            task.resolve(null);
-            drainLoadQueue();
-          }
-        );
-    }
   }
 
   function scheduleLoad(id, propType, run) {
     if (disposed) return Promise.resolve(null);
-    return new Promise(resolve => {
-      loadQueue.push({
-        id,
-        priority: MODEL_PRIORITY[propType] || 1.0,
-        run,
-        resolve
+    const existing = pendingTasks.get(id);
+    if (existing) {
+      return new Promise(resolve => {
+        existing.waiters.push(resolve);
       });
-      drainLoadQueue();
+    }
+    const model = modelById.get(id);
+    return new Promise(resolve => {
+      pendingTasks.set(id, { run, waiters: [resolve] });
+      scheduler.registerAsset({
+        id,
+        assetClass: propType === "car" ? "vehicle" : "prop",
+        residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
+        priorityWeight: MODEL_PRIORITY[propType] || 1.0,
+        lod0: {
+          key: id,
+          url: id,
+          estimatedBytes: MODEL_ESTIMATED_BYTES[id] || 0,
+          enterRadius: Infinity,
+          exitRadius: Infinity
+        }
+      });
+      scheduler.update(DEFAULT_OBSERVER);
+      const state = scheduler.getAssetState(id);
+      if (state && state.committedStage === STREAM_STAGES.LOD0 && pendingTasks.has(id)) {
+        resolveWaiters(id, null);
+      } else if (!model && pendingTasks.has(id)) {
+        resolveWaiters(id, null);
+      }
     });
   }
 
   function isEnabled() {
     return Boolean(enabled) && !disposed && Boolean(assetLoader);
-  }
-
-  function tintLampGlow(root) {
-    root?.traverse?.(node => {
-      const materials = Array.isArray(node.material) ? node.material : [node.material];
-      for (const material of materials) {
-        if (!material || typeof material.name !== "string" || !GLOW_MATERIAL_RE.test(material.name)) continue;
-        if (material.emissive?.setHex) {
-          material.emissive.setHex(0xffc27a);
-          material.emissiveIntensity = 0.65;
-          material.needsUpdate = true;
-        }
-      }
-    });
   }
 
   function getPropPrototype(model, { isLamp = false } = {}) {
@@ -361,7 +446,7 @@ export function createBrooklynLocalModelPlacer({
           yaw: model.yaw || 0
         });
         if (!prototype) return null;
-        if (isLamp) tintLampGlow(prototype.root);
+        if (isLamp) tintLampGlow(prototype.root, ownedMaterials);
         return prototype;
       } catch {
         return null;
@@ -396,7 +481,14 @@ export function createBrooklynLocalModelPlacer({
     return promise;
   }
 
-  async function placePropType({ parent, type, items, proceduralMeshes, streetSurfaceY = null }) {
+  async function placePropType({
+    parent,
+    type,
+    items,
+    proceduralMeshes,
+    streetSurfaceY = null,
+    sidewalkBounds = null
+  }) {
     const models = getLocalModelsForType(type);
     if (!items.length || !models.length) return 0;
     const prototypes = [];
@@ -409,6 +501,7 @@ export function createBrooklynLocalModelPlacer({
     }
     if (!prototypes.length) return 0;
 
+    const bounds = resolveStreetSidewalkBounds(sidewalkBounds);
     const resolveSurfaceY = typeof streetSurfaceY === "function" ? streetSurfaceY : null;
     for (const mesh of proceduralMeshes) mesh.visible = false;
     let placed = 0;
@@ -420,13 +513,13 @@ export function createBrooklynLocalModelPlacer({
       const model = models[index % models.length];
       const prototype = prototypes[index % prototypes.length];
       const facing = typeof item?.facing === "number" ? item.facing : 1;
-      const isWallMount = model.mount === "wall" && Math.abs(rawX) >= 5.0;
+      const isWallMount = model.mount === "wall" && Math.abs(rawX) >= bounds.roadHalf - 0.5;
 
       let x = rawX;
       let yawOffset = 0;
       if (isWallMount) {
         const inward = rawX < 0 ? 1 : -1;
-        const faceX = rawX < 0 ? -6.5 : 6.5;
+        const faceX = rawX < 0 ? -bounds.facadeX : bounds.facadeX;
         // street_lamp_02 backplate sits at local -Z and projects toward +Z.
         yawOffset = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
         x = faceX + inward * ((prototype.size?.[2] ?? 0.5) * 0.5);
@@ -437,7 +530,7 @@ export function createBrooklynLocalModelPlacer({
         const halfX = type === "bench"
           ? (prototype.size?.[2] ?? 0.67) * 0.5
           : (prototype.size?.[0] ?? 0.5) * 0.5;
-        x = clampSidewalkPropX(rawX, halfX);
+        x = clampSidewalkPropX(rawX, halfX, { roadHalf: bounds.roadHalf, facadeX: bounds.facadeX });
       }
 
       const wrapper = instantiateLocalModel(THREE, prototype, { x, y, z, yawOffset });
@@ -508,18 +601,35 @@ export function createBrooklynLocalModelPlacer({
    * Place every local model for a built street-prop set. Resolves with the
    * number of instances added; never rejects on a missing loader or asset.
    */
-  async function place({ parent = null, streetProps = null, streetSurfaceY = null, airconMounts = [] } = {}) {
+  async function place({
+    parent = null,
+    streetProps = null,
+    streetSurfaceY = null,
+    airconMounts = [],
+    street: placeStreet = null,
+    streetBounds: placeStreetBounds = null
+  } = {}) {
     if (!isEnabled() || !parent || !streetProps) return { placed: 0 };
     const resolveSurfaceY = typeof streetSurfaceY === "function"
       ? streetSurfaceY
       : (typeof streetProps?.streetSurfaceY === "function" ? streetProps.streetSurfaceY : null);
+    const sidewalkBounds = resolveStreetSidewalkBounds(
+      placeStreetBounds || placeStreet || streetProps?.street || defaultStreetBounds
+    );
     let placed = 0;
     const furniture = streetProps.furniture || {};
     const procedural = streetProps.proceduralMeshes || {};
     for (const type of ["lamp", "bench", "trash"]) {
       const items = Array.isArray(furniture[type]) ? furniture[type] : [];
       const meshes = isProceduralMeshList(procedural[type]) ? procedural[type] : [];
-      placed += await placePropType({ parent, type, items, proceduralMeshes: meshes, streetSurfaceY: resolveSurfaceY });
+      placed += await placePropType({
+        parent,
+        type,
+        items,
+        proceduralMeshes: meshes,
+        streetSurfaceY: resolveSurfaceY,
+        sidewalkBounds
+      });
       if (disposed) return { placed };
     }
     placed += await placeAircons({
@@ -532,35 +642,28 @@ export function createBrooklynLocalModelPlacer({
   }
 
   function getStreamStats() {
-    const base = scheduler.getStats();
-    const loadedCount = loadedModelIds.size;
+    const stats = scheduler.getStats();
+    const tierCfg = scheduler.getTierConfig();
     return {
-      ...base,
-      registered: disposed ? 0 : BROOKLYN_LOCAL_MODELS.length,
-      loading: inFlightLoads,
-      queued: loadQueue.length,
-      failed: base.failed + failedLoads,
-      committedByStage: {
-        proxy: disposed ? 0 : Math.max(0, BROOKLYN_LOCAL_MODELS.length - loadedCount),
-        lod1: 0,
-        lod0: loadedCount
-      },
-      loaded: loadedCount,
-      tier: resolvedTier,
-      maxConcurrentLoads: effectiveMaxConcurrent
+      ...stats,
+      loaded: stats.committedByStage.lod0,
+      tier: tierCfg.tier,
+      maxConcurrentLoads: tierCfg.maxConcurrentLoads
     };
   }
 
   function dispose() {
     disposed = true;
-    while (loadQueue.length > 0) {
-      const task = loadQueue.shift();
-      task.resolve(null);
+    for (const id of [...pendingTasks.keys()]) {
+      resolveWaiters(id, null);
     }
-    inFlightLoads = 0;
-    loadedModelIds.clear();
+    pendingTasks.clear();
     prototypePromises.clear();
     scheduler.disposeAll();
+    for (const material of ownedMaterials) {
+      material?.dispose?.();
+    }
+    ownedMaterials.clear();
   }
 
   return {

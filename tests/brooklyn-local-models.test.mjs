@@ -11,8 +11,11 @@ import {
   isRenault5BadgeOrPlate,
   createBrooklynLocalModelPlacer,
   getLocalModelsForType,
-  parseGlbHeader
+  parseGlbHeader,
+  resolveStreetSidewalkBounds,
+  tintLampGlow
 } from "../public/src/three/brooklyn-local-models.js";
+import * as THREE from "../public/vendor/three/build/three.module.js";
 import { isBrooklynProceduralRenderer } from "../public/src/three/brooklyn-local-pbr.js";
 
 const ROOT = process.cwd();
@@ -221,6 +224,126 @@ test("wall lamp scale/mount and sidewalk X clamping prevent oversized fixtures a
   // Roadway positions stay untouched.
   assert.equal(clampSidewalkPropX(0, 0.3), 0);
   assert.equal(clampSidewalkPropX(2.0, 0.3), 2.0);
+});
+
+test("resolveStreetSidewalkBounds, clampSidewalkPropX, and wall-lamp faceX follow non-11m street metadata", async () => {
+  assert.deepEqual(resolveStreetSidewalkBounds(), { roadHalf: 5.5, sidewalkWidth: 1, facadeX: 6.5 });
+  assert.deepEqual(
+    resolveStreetSidewalkBounds({ width: 16, sidewalkWidth: 2 }),
+    { roadHalf: 8, sidewalkWidth: 2, facadeX: 10 }
+  );
+
+  // Non-11m street: curb at 8.0m, facade at 10.0m.
+  const clampedRight = clampSidewalkPropX(9.9, 0.3, { roadHalf: 8, facadeX: 10 });
+  assert.ok(clampedRight <= 9.68 + 1e-9 && clampedRight >= 8.36 - 1e-9);
+  const clampedLeft = clampSidewalkPropX(-8.05, 0.3, { roadHalf: 8, facadeX: 10 });
+  assert.ok(clampedLeft <= -8.36 + 1e-9 && clampedLeft >= -9.68 - 1e-9);
+  // Roadway inside 7.5m stays unchanged on a 16m street.
+  assert.equal(clampSidewalkPropX(7.0, 0.3, { roadHalf: 8, facadeX: 10 }), 7.0);
+
+  const placer = createBrooklynLocalModelPlacer({
+    THREE,
+    enabled: true,
+    assetLoader: {
+      async loadOptionalGltf() {
+        const g = new THREE.Group();
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.0, 0.5), new THREE.MeshStandardMaterial({ name: "Iron" })));
+        return g;
+      }
+    }
+  });
+  const parent = new THREE.Group();
+  await placer.place({
+    parent,
+    street: { width: 16, sidewalkWidth: 2 },
+    streetProps: {
+      furniture: {
+        lamp: [
+          { position: [-9.2, 0, 0] }, // street_lamp_01 (ground)
+          { position: [9.2, 0, 4] }   // street_lamp_02 (wall mount on +10m facade)
+        ]
+      },
+      proceduralMeshes: { lamp: [{ visible: true }] }
+    }
+  });
+
+  assert.equal(parent.children.length, 2);
+  const groundLamp = parent.children[0];
+  const wallLamp = parent.children[1];
+  assert.ok(groundLamp.position.x <= -8.0 && groundLamp.position.x >= -10.0);
+  // Wall lamp backplate sits against facadeX = 10.0, projecting inward toward -X.
+  assert.ok(wallLamp.position.x < 10.0 && wallLamp.position.x > 9.0, `expected wall lamp near 10m facade, got ${wallLamp.position.x}`);
+  placer.dispose();
+});
+
+test("tintLampGlow clones glass/bulb material once per prototype without mutating shared cache and disposes clones", async () => {
+  const sharedGlass = new THREE.MeshStandardMaterial({ name: "Lamp_Glass", emissive: 0x000000, emissiveIntensity: 0 });
+  const sharedMetal = new THREE.MeshStandardMaterial({ name: "Cast_Iron", emissive: 0x000000, emissiveIntensity: 0 });
+  const sourceDisposeCalls = { glass: 0, metal: 0 };
+  const clonedDisposeCalls = { count: 0 };
+  const origGlassDispose = sharedGlass.dispose.bind(sharedGlass);
+  const origGlassClone = sharedGlass.clone.bind(sharedGlass);
+  sharedGlass.dispose = () => { sourceDisposeCalls.glass += 1; origGlassDispose(); };
+  sharedMetal.dispose = () => { sourceDisposeCalls.metal += 1; };
+  sharedGlass.clone = () => {
+    const cloned = origGlassClone();
+    const origCloneDispose = cloned.dispose.bind(cloned);
+    cloned.dispose = () => { clonedDisposeCalls.count += 1; origCloneDispose(); };
+    return cloned;
+  };
+
+  // Direct unit check on shared material array.
+  const owned = new Set();
+  const directRoot = new THREE.Group();
+  const meshA = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), [sharedMetal, sharedGlass]);
+  const meshB = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), sharedGlass);
+  directRoot.add(meshA, meshB);
+  const clones = tintLampGlow(directRoot, owned);
+  assert.equal(clones, 1, "shared glass material must be cloned only once per prototype");
+  assert.equal(owned.size, 1);
+  assert.equal(sharedGlass.emissive.getHex(), 0x000000, "source shared glass material must remain unmutated");
+  assert.equal(sharedGlass.emissiveIntensity, 0);
+  assert.equal(meshA.material[0], sharedMetal, "non-glow material must stay shared");
+  assert.equal(meshA.material[1], meshB.material, "both meshes in prototype share the single tinted clone");
+  assert.equal(meshB.material.emissive.getHex(), 0xffc27a);
+  assert.equal(meshB.material.emissiveIntensity, 0.65);
+
+  // Through placer: multiple placed lamps share one cloned material and dispose it on placer.dispose().
+  const placer = createBrooklynLocalModelPlacer({
+    THREE,
+    enabled: true,
+    assetLoader: {
+      async loadOptionalGltf() {
+        const g = new THREE.Group();
+        g.add(new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.0, 0.3), sharedGlass));
+        return g;
+      }
+    }
+  });
+  const parent = new THREE.Group();
+  await placer.place({
+    parent,
+    streetProps: {
+      furniture: {
+        lamp: [
+          { position: [-6.0, 0, 0] },
+          { position: [6.0, 0, 4] },
+          { position: [-6.0, 0, 8] }
+        ]
+      },
+      proceduralMeshes: { lamp: [{ visible: true }] }
+    }
+  });
+  assert.equal(parent.children.length, 3);
+  assert.equal(sharedGlass.emissive.getHex(), 0x000000, "assetLoader cached material stays unmutated");
+  const firstInstanceMat = parent.children[0].children[0].children[0].material;
+  const thirdInstanceMat = parent.children[2].children[0].children[0].material;
+  assert.equal(firstInstanceMat, thirdInstanceMat, "instances of same prototype share the tinted clone");
+  assert.equal(clonedDisposeCalls.count, 0, "cloned lamp materials remain live until placer.dispose()");
+  placer.dispose();
+  assert.equal(sourceDisposeCalls.glass, 0, "placer.dispose must not dispose assetLoader's shared material");
+  assert.equal(sourceDisposeCalls.metal, 0);
+  assert.equal(clonedDisposeCalls.count, 2, "both lamp prototypes' cloned materials must be disposed once");
 });
 
 console.log("Brooklyn local model tests OK: provenance paths, GLB v2 headers, procedural bypass, and fallback safety.");

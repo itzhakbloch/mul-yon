@@ -423,6 +423,62 @@ export function loadBudgetConfig(configPath = path.resolve(process.cwd(), DEFAUL
 }
 
 /**
+ * Classify an asset's VRAM residency bucket for honest Grand Total reporting.
+ */
+export function classifyAssetResidency(relPath, assetClass, config = null) {
+  const normalized = toPosix(relPath);
+  if (config?.assetResidency && typeof config.assetResidency[normalized] === "string") {
+    return config.assetResidency[normalized];
+  }
+  if (assetClass === "hdri") return "hdri";
+  if (assetClass === "texture") return "texture";
+  if (
+    normalized.startsWith("models/brooklyn/")
+    && (assetClass === "prop" || assetClass === "prop_large" || assetClass === "vehicle")
+  ) {
+    return "shared-persistent";
+  }
+  return "streamable";
+}
+
+function summarizeVram(results, effectiveConfig) {
+  let streamableBytes = 0;
+  let sharedPersistentGlbBytes = 0;
+  let standaloneTextureBytes = 0;
+  let hdriBytes = 0;
+
+  for (const r of results) {
+    const vram = r.metrics?.estimatedVramBytes || 0;
+    if (!Number.isFinite(vram) || vram <= 0) continue;
+    const residency = r.residency || classifyAssetResidency(r.file, r.assetClass, effectiveConfig);
+    if (residency === "hdri") hdriBytes += vram;
+    else if (residency === "texture") standaloneTextureBytes += vram;
+    else if (residency === "shared-persistent") sharedPersistentGlbBytes += vram;
+    else streamableBytes += vram;
+  }
+
+  const grandTotalBytes = streamableBytes + sharedPersistentGlbBytes + standaloneTextureBytes + hdriBytes;
+  const mobileVramBudgetBytes = Number.isFinite(effectiveConfig?.deviceTiers?.mobile?.vramByteBudget)
+    ? effectiveConfig.deviceTiers.mobile.vramByteBudget
+    : 33554432;
+  const desktopVramBudgetBytes = Number.isFinite(effectiveConfig?.deviceTiers?.desktop?.vramByteBudget)
+    ? effectiveConfig.deviceTiers.desktop.vramByteBudget
+    : 67108864;
+
+  return {
+    streamableBytes,
+    sharedPersistentGlbBytes,
+    standaloneTextureBytes,
+    hdriBytes,
+    grandTotalBytes,
+    mobileVramBudgetBytes,
+    desktopVramBudgetBytes,
+    exceedsMobileBudget: grandTotalBytes > mobileVramBudgetBytes,
+    exceedsDesktopBudget: grandTotalBytes > desktopVramBudgetBytes
+  };
+}
+
+/**
  * Evaluate every supported asset under `assetsDir` against `config`.
  */
 export function evaluateAssetBudget({
@@ -534,6 +590,7 @@ export function evaluateAssetBudget({
     results.push({
       file: relPath,
       assetClass,
+      residency: classifyAssetResidency(relPath, assetClass, effectiveConfig),
       status,
       metrics,
       overages,
@@ -556,6 +613,7 @@ export function evaluateAssetBudget({
     assetsDir: toPosix(assetsDir),
     totalFiles: results.length,
     results,
+    vramSummary: summarizeVram(results, effectiveConfig),
     staleExceptions,
     graduationNotices: results.filter(r => r.readyToGraduate).map(r => r.file)
   };
@@ -636,6 +694,29 @@ export function formatBudgetReport(report) {
     lines.push("Stale legacyExceptions (file missing):");
     for (const file of report.staleExceptions) {
       lines.push(`  - ${file}`);
+    }
+  }
+
+  if (report.vramSummary) {
+    const v = report.vramSummary;
+    lines.push("");
+    lines.push(
+      `Total Assets EstVRAM: ${formatBytes(v.grandTotalBytes)} grand total `
+      + `(mobile ${formatBytes(v.mobileVramBudgetBytes)} budget, desktop ${formatBytes(v.desktopVramBudgetBytes)} budget)`
+    );
+    lines.push(
+      `  - streamable: ${formatBytes(v.streamableBytes)} / ${formatBytes(v.mobileVramBudgetBytes)} mobile vramByteBudget `
+      + `(${formatBytes(v.desktopVramBudgetBytes)} desktop)`
+    );
+    lines.push(`  - shared-persistent GLBs: ${formatBytes(v.sharedPersistentGlbBytes)}`);
+    lines.push(`  - standalone textures: ${formatBytes(v.standaloneTextureBytes)}`);
+    lines.push(`  - HDRI: ${formatBytes(v.hdriBytes)}`);
+    if (v.exceedsMobileBudget) {
+      lines.push(
+        `WARNING: Grand Total EstVRAM (${formatBytes(v.grandTotalBytes)}) exceeds mobile `
+        + `${formatBytes(v.mobileVramBudgetBytes)} budget by ${formatBytes(v.grandTotalBytes - v.mobileVramBudgetBytes)} `
+        + `even though per-file checks pass.`
+      );
     }
   }
 

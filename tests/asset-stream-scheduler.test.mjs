@@ -486,3 +486,94 @@ test("brooklyn-local-models exposes getStreamStats and enforces maxConcurrentLoa
   assert.ok(after.loaded >= 5);
   placer.dispose();
 });
+
+test("brooklyn-local-models routes queueing, failure accounting, and dispose stats through one scheduler", async () => {
+  const resolvers = new Map();
+  const placer = createBrooklynLocalModelPlacer({
+    THREE,
+    enabled: true,
+    deviceTier: "mobile", // maxConcurrentLoads = 1
+    assetLoader: {
+      loadOptionalGltf(id) {
+        return new Promise(resolve => {
+          resolvers.set(id, resolve);
+        });
+      }
+    }
+  });
+
+  const parent = new THREE.Group();
+  const placePromise = placer.place({
+    parent,
+    streetProps: {
+      furniture: {
+        lamp: [{ position: [-6, 0, 0] }],
+        bench: [{ position: [-6, 0, 4] }]
+      },
+      proceduralMeshes: { lamp: [{ visible: true }], bench: [{ visible: true }] }
+    }
+  });
+  const carPromise = placer.placeRenault5({ parent, slots: [{ position: [2, 0, 0] }] });
+
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+
+  // Wait a turn so loadResource begins.
+  await flush();
+  const mid = placer.getStreamStats();
+  assert.equal(mid.loading, 1, "scheduler must have exactly 1 active load on mobile");
+  assert.equal(mid.queued, 1, "second concurrent request must be queued inside the scheduler");
+  assert.equal(mid.loaded, mid.committedByStage.lod0, "loaded mirrors committedByStage.lod0");
+  assert.equal(resolvers.has("brooklyn-street-lamp-01"), true, "lamp-01 starts first");
+
+  // Fail lamp-01; scheduler records failed === 1 and promotes queued renault-5.
+  resolvers.get("brooklyn-street-lamp-01")(null);
+  resolvers.delete("brooklyn-street-lamp-01");
+  await flush();
+  assert.equal(placer.getStreamStats().failed, 1);
+  assert.equal(placer.getStreamStats().loading, 1);
+  assert.equal(resolvers.has("brooklyn-renault-5"), true, "queued renault-5 promotes after lamp-01 settles");
+
+  // Fail renault-5; scheduler records failed === 2 and place() advances to bench (modular_street_seating).
+  resolvers.get("brooklyn-renault-5")(null);
+  resolvers.delete("brooklyn-renault-5");
+  await flush();
+  assert.equal(placer.getStreamStats().failed, 2);
+  assert.equal(placer.getStreamStats().loading, 1);
+  assert.equal(resolvers.has("brooklyn-modular-street-seating"), true, "bench model starts after lamp failure");
+
+  // Fail modular_street_seating; all 3 requested models settle cleanly with failed === 3.
+  resolvers.get("brooklyn-modular-street-seating")(null);
+  resolvers.delete("brooklyn-modular-street-seating");
+  await Promise.all([placePromise, carPromise]);
+
+  const afterFail = placer.getStreamStats();
+  assert.equal(afterFail.loading, 0);
+  assert.equal(afterFail.queued, 0);
+  assert.equal(afterFail.loaded, 0);
+  assert.equal(afterFail.failed, 3);
+
+  // Disposing mid-flight resolves pending callers and clears scheduler stats cleanly.
+  const hangResolvers = [];
+  const hangPlacer = createBrooklynLocalModelPlacer({
+    THREE,
+    enabled: true,
+    deviceTier: "desktop",
+    assetLoader: {
+      loadOptionalGltf() {
+        return new Promise(resolve => { hangResolvers.push(resolve); });
+      }
+    }
+  });
+  const pending = hangPlacer.placeRenault5({ parent, slots: [{ position: [0, 0, 0] }] });
+  await flush();
+  assert.equal(hangPlacer.getStreamStats().loading, 1);
+  hangPlacer.dispose();
+  const res = await pending;
+  assert.deepEqual(res, { placed: 0, hiddenNames: [] });
+  const disposedStats = hangPlacer.getStreamStats();
+  assert.equal(disposedStats.registered, 0);
+  assert.equal(disposedStats.loading, 0);
+  assert.equal(disposedStats.queued, 0);
+  assert.equal(disposedStats.loaded, 0);
+  for (const r of hangResolvers) r(null);
+});

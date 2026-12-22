@@ -281,6 +281,75 @@ test("asset-loader: enforces provenance license guard, relative subpath URLs, em
   loader.dispose();
 });
 
+test("asset-loader: cached HDR environment survives single-scene disposal and disposes once on loader teardown", async () => {
+  const manifest = {
+    schemaVersion: 1,
+    allowedLicenses: ["CC0-1.0"],
+    forbiddenLicenses: [],
+    assets: [{ id: "brooklyn-golden-hour", path: "hdri/brooklyn/test.hdr", license: "CC0-1.0" }]
+  };
+  let hdrLoadCalls = 0;
+  let targetDisposeCalls = 0;
+  let textureDisposeCalls = 0;
+  const fakeTexture = {
+    isTexture: true,
+    dispose() { textureDisposeCalls += 1; }
+  };
+  const fakeRenderTarget = {
+    texture: fakeTexture,
+    dispose() { targetDisposeCalls += 1; }
+  };
+  class FakeHdrLoader {
+    load(_url, onLoad) {
+      hdrLoadCalls += 1;
+      onLoad({ mapping: null, dispose() {} });
+    }
+  }
+  const fakeThree = {
+    EquirectangularReflectionMapping: 303,
+    PMREMGenerator: class {
+      compileEquirectangularShader() {}
+      fromEquirectangular() { return fakeRenderTarget; }
+      dispose() {}
+    }
+  };
+  const loader = createAssetLoader({
+    THREE: fakeThree,
+    renderer: {},
+    HDRLoader: FakeHdrLoader,
+    baseURI: "http://127.0.0.1:3456/index.html",
+    fetchImpl: async () => ({ ok: true, async json() { return manifest; } })
+  });
+
+  const [hdrA, hdrConcurrent] = await Promise.all([
+    loader.loadOptionalHdrEnvironment("brooklyn-golden-hour"),
+    loader.loadOptionalHdrEnvironment("brooklyn-golden-hour")
+  ]);
+  assert.equal(hdrLoadCalls, 1, "concurrent HDR requests must deduplicate");
+  assert.equal(hdrA, hdrConcurrent);
+  assert.equal(hdrA.envMap, fakeTexture);
+  assert.equal(loader.getDisposableCount(), 1);
+
+  // Single-scene disposal (both scene.environment and explicit extraDisposables) must NOT kill cached HDR.
+  const sceneA = { environment: hdrA.envMap, children: [], clear() {} };
+  disposeSceneResources(sceneA, [hdrA.renderTarget]);
+  assert.equal(targetDisposeCalls, 0, "scene teardown must not dispose loader-owned HDR renderTarget");
+  assert.equal(textureDisposeCalls, 0, "scene teardown must not dispose loader-owned HDR texture");
+
+  // Second scene still gets the live cached HDR without reloading.
+  const hdrB = await loader.loadOptionalHdrEnvironment("brooklyn-golden-hour");
+  assert.equal(hdrB, hdrA);
+  assert.equal(hdrLoadCalls, 1);
+
+  // Only loader.dispose() kills the cached renderTarget, and repeat disposes stay idempotent.
+  assert.equal(loader.dispose(), 1);
+  assert.equal(targetDisposeCalls, 1);
+  assert.equal(loader.dispose(), 0);
+  assert.equal(targetDisposeCalls, 1);
+  disposeSceneResources({ environment: hdrB.envMap, children: [], clear() {} }, [hdrB.renderTarget]);
+  assert.equal(targetDisposeCalls, 1);
+});
+
 test("disposal: disposes InstancedMesh, light shadow map/mapPass/shadow, and clears scene background/environment", () => {
   const counts = { instanced: 0, shadowMap: 0, shadowPass: 0, shadowObj: 0, bg: 0, env: 0 };
   const instanced = { isInstancedMesh: true, dispose() { counts.instanced += 1; }, children: [] };

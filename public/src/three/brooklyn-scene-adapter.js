@@ -366,7 +366,8 @@ export function createBrooklynSceneAdapter({
     parent: exteriorGroup,
     streetProps,
     streetSurfaceY: streetScene.streetSurfaceY,
-    airconMounts: alleyAirconMounts
+    airconMounts: alleyAirconMounts,
+    street: data.street
   }).catch(() => {});
   localModels.placeRenault5({
     parent: exteriorGroup,
@@ -378,7 +379,8 @@ export function createBrooklynSceneAdapter({
     localModels.place({
       parent: parallelBlock.siblingGroup,
       streetProps: parallelBlock.streetProps,
-      streetSurfaceY: parallelBlock.streetSurfaceY
+      streetSurfaceY: parallelBlock.streetSurfaceY,
+      street: siblingData?.street
     }).catch(() => {});
   }
 
@@ -627,6 +629,7 @@ export function createBrooklynSceneAdapter({
     getTelemetryText,
     setReducedMotion,
     getDiagnostics,
+    getStreamStats: () => localModels.getStreamStats(),
     triggerBoardingCutscene,
     skipBoardingCutscene: () => skipBoardingCutscene(cutsceneState),
     // QA-only snapshot (allocates on demand, never in the frame loop).
