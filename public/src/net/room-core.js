@@ -265,9 +265,24 @@ export function createRoomCore(options = {}) {
           if (room.members.has(targetId)) c.lastAoiTargets.add(targetId);
         }
 
+        // Cap actual STATE fan-out deterministically (nearest first) to prevent O(N^2) packet storms.
+        // Full inRangeSet is still tracked above so AOI LEAVE symmetry remains intact.
+        const maxFanout = Number.isInteger(cfg.maxEntitiesPerTick) && cfg.maxEntitiesPerTick >= 0
+          ? cfg.maxEntitiesPerTick
+          : Infinity;
+        const deliverable = [];
         for (let i = 0; i < inRange.length; i += 1) {
           const targetId = inRange[i];
           if (targetId === clientId || !room.members.has(targetId)) continue;
+          const target = room.aoi.getEntity(targetId);
+          const dx = target ? (target.x - p.x) : 0;
+          const dz = target ? (target.z - p.z) : 0;
+          deliverable.push({ id: targetId, d2: dx * dx + dz * dz });
+        }
+        deliverable.sort((a, b) => a.d2 - b.d2 || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+        const fanoutLimit = Math.min(deliverable.length, maxFanout);
+        for (let i = 0; i < fanoutLimit; i += 1) {
+          const targetId = deliverable[i].id;
           send(targetId, { v: PROTOCOL_VERSION, type: msg.type, seq: msg.seq, ts: now(), room: c.room, payload: { ...p, from: clientId } });
           delivered.push(targetId);
         }
