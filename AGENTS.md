@@ -190,3 +190,10 @@ Run from the repo root before committing:
 4. `git diff --check` - zero whitespace errors.
 
 When closing a milestone, update `STATUS.json` (`nextTask`, `metrics`), `QUEUE.md`, and `README.md` (`## Immediate next task`) in the same commit, and append the milestone to `docs/HISTORY.md`. Never run `git push`, `git gc`, or `git worktree *` unless the user explicitly asks.
+
+## 13. Asset Budget & Streaming Policy
+
+- **Single source of truth:** All asset size, triangle, primitive, material, texture, HDRI, joint, and device-tier limits live in `config/asset-budget.json` and are mirrored in `public/src/three/asset-budget.js` (verified equal by `tests/asset-budget.test.mjs`). See `docs/ASSET_BUDGET_AND_STREAMING.md` for formulas, rationale, and Blender optimization guidance.
+- **Mandatory ratchet gate:** Whenever modifying or adding files under `public/assets/**`, run `node tools/check-asset-budget.mjs` (must exit `0`). New assets NOT listed in `legacyExceptions` must meet their class target strictly; legacy exceptions may only shrink and must be removed once flagged ready to graduate. Stale exceptions pointing to deleted files fail the gate.
+- **Realistic characters:** Characters imported for Brooklyn must match the realistic 1980s atmosphere, pass strict budget checks (`character_static` / `character_rigged`), provide `LOD1` shells before crowd rollout, and be verified as a **single pilot** in the browser after Blender optimization (respecting `maxActiveSkinnedCharacters`: `5` mobile / `12` desktop).
+- **Concurrency-capped streaming (no unthrottled bursts):** Do not trigger unthrottled parallel `Promise.all` bursts for streaming GLBs. Route repeatable props as `shared-persistent` and unique/heavy assets as `streamable` through `public/src/three/asset-stream-scheduler.js` / `asset-stream-adapter.js` (concurrency capped at `1` mobile / `2` desktop, `maxActivationsPerStep: 1`, `frameCommitBudgetMs: 4`, hysteresis + `minHoldMs`, epoch/`AbortController` cancellation, shared-key `refCount`, and two-phase LRU eviction). Preserve `?renderer=procedural` bypass 100%.

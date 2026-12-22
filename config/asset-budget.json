@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "notes": "Single machine-readable source of truth for Mul-Yon runtime asset limits and legacy ratchet ceilings. vramByteBudget values are tunable soft caps for streamable managed assets only.",
+  "classes": {
+    "prop": {
+      "maxFileBytes": 307200,
+      "maxTriangles": 1500,
+      "maxPrimitives": 2,
+      "maxMaterials": 2,
+      "maxTextureDim": 512,
+      "priorityWeight": 1.0
+    },
+    "tree": {
+      "maxFileBytes": 409600,
+      "maxTriangles": 2500,
+      "maxPrimitives": 2,
+      "maxMaterials": 2,
+      "maxTextureDim": 1024,
+      "priorityWeight": 1.1
+    },
+    "vehicle": {
+      "maxFileBytes": 614400,
+      "maxTriangles": 6000,
+      "lod1MaxTriangles": 1500,
+      "maxPrimitives": 6,
+      "maxMaterials": 5,
+      "maxTextureDim": 1024,
+      "priorityWeight": 1.6
+    },
+    "character_static": {
+      "maxFileBytes": 409600,
+      "maxTriangles": 3500,
+      "lod1MaxTriangles": 1000,
+      "maxPrimitives": 3,
+      "maxMaterials": 2,
+      "maxTextureDim": 512,
+      "style": "realistic",
+      "priorityWeight": 1.5
+    },
+    "character_rigged": {
+      "maxFileBytes": 512000,
+      "maxTriangles": 5000,
+      "lod1MaxTriangles": 1200,
+      "maxPrimitives": 3,
+      "maxMaterials": 2,
+      "maxTextureDim": 512,
+      "maxJoints": 52,
+      "style": "realistic",
+      "priorityWeight": 1.8
+    },
+    "hdri": {
+      "maxFileBytes": 921600,
+      "maxWidth": 1024,
+      "priorityWeight": 1.0
+    },
+    "texture": {
+      "maxFileBytes": 512000,
+      "maxTextureDim": 1024,
+      "priorityWeight": 1.0
+    }
+  },
+  "deviceTiers": {
+    "mobile": {
+      "vramByteBudget": 33554432,
+      "maxConcurrentLoads": 1,
+      "maxActivationsPerStep": 1,
+      "frameCommitBudgetMs": 4,
+      "maxActiveSkinnedCharacters": 5,
+      "worldAssetPayloadTargetBytes": 4194304
+    },
+    "desktop": {
+      "vramByteBudget": 67108864,
+      "maxConcurrentLoads": 2,
+      "maxActivationsPerStep": 1,
+      "frameCommitBudgetMs": 4,
+      "maxActiveSkinnedCharacters": 12,
+      "worldAssetPayloadTargetBytes": 6291456
+    }
+  },
+  "assetClasses": {
+    "models/brooklyn/exterior_aircon_unit.glb": "prop",
+    "models/brooklyn/metal_trash_can.glb": "prop",
+    "models/brooklyn/modular_street_seating.glb": "prop",
+    "models/brooklyn/renault-5.glb": "vehicle",
+    "models/brooklyn/street_lamp_01.glb": "prop",
+    "models/brooklyn/street_lamp_02.glb": "prop",
+    "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": "hdri"
+  },
+  "legacyExceptions": {
+    "models/brooklyn/exterior_aircon_unit.glb": {
+      "fileBytes": 2905788,
+      "triangles": 18986,
+      "primitives": 4,
+      "materials": 4,
+      "maxTextureDim": 1024,
+      "reason": "Legacy Poly Haven 1K GLB; Blender decimation, material merge, and 512px texture downscale pending."
+    },
+    "models/brooklyn/metal_trash_can.glb": {
+      "fileBytes": 1644512,
+      "triangles": 13960,
+      "primitives": 8,
+      "materials": 3,
+      "maxTextureDim": 1024,
+      "reason": "Legacy Poly Haven 1K GLB; Blender decimation, primitive/material merge, and 512px texture downscale pending."
+    },
+    "models/brooklyn/modular_street_seating.glb": {
+      "fileBytes": 2567136,
+      "triangles": 25156,
+      "primitives": 16,
+      "materials": 5,
+      "maxTextureDim": 1024,
+      "reason": "Legacy Poly Haven 1K GLB; Blender decimation, primitive/material merge, and 512px texture downscale pending."
+    },
+    "models/brooklyn/renault-5.glb": {
+      "fileBytes": 991888,
+      "triangles": 49676,
+      "primitives": 131,
+      "materials": 17,
+      "maxTextureDim": 512,
+      "reason": "Legacy Sketchfab GLB; Blender decimation, primitive/material merge, badge/plate removal, and transmission cleanup pending."
+    },
+    "models/brooklyn/street_lamp_01.glb": {
+      "fileBytes": 1107932,
+      "triangles": 30610,
+      "primitives": 3,
+      "materials": 3,
+      "maxTextureDim": 1024,
+      "reason": "Legacy Poly Haven 1K GLB; Blender decimation, material merge, and 512px texture downscale pending."
+    },
+    "models/brooklyn/street_lamp_02.glb": {
+      "fileBytes": 889708,
+      "triangles": 20338,
+      "primitives": 3,
+      "materials": 3,
+      "maxTextureDim": 1024,
+      "reason": "Legacy Poly Haven 1K GLB; Blender decimation, material merge, and 512px texture downscale pending."
+    },
+    "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": {
+      "fileBytes": 4612798,
+      "width": 2048,
+      "reason": "Legacy 2K HDRI; 1K equirectangular downsample pending."
+    }
+  }
+}
