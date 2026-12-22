@@ -1,6 +1,6 @@
 # Mul-Yon Main Queue - Post-Playtest Follow-ups
 
-> **Active Next Action:** Post-playtest queue items #1 (Brooklyn split/perf/blur) and #2 (Canvas 2.5D arcade themes, `Neon Alley` pacing, Hub framing) are **merged on `master`** at `bfe812e` (`c8771a8`) and `3236cf0` (`bf0206a`); the verified baseline is **91 test files, 625 passing tests**. Next up: human visual playtest, diner-cabinet 2.5D parity, then the Classic WebGL 1 "How It Started" module plan. **Stage 2B is merged on `master`** (`1d4087c`, look-dev `f71e260`, playtest fixes `d20bbdb`): Three.js Brooklyn PBR/PMREM adapter, `cannon-es` physics, glTF/HDRI asset loader, and `CC0` provenance validation in [`public/assets/PROVENANCE.json`](./public/assets/PROVENANCE.json); the WebGL 1 renderer remains the default fallback until the review passes. **Stage 2A remains merged** (`34e3324`; vendor/hygiene `8e87948`) with `Three.js 0.187.0` + `cannon-es 0.20.0` (`MIT`, verbatim notices in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md)) and the `harbor-reef-dive` / `solar-orbit` vertical slices.
+> **Active Next Action:** Blender CLI batch-optimize all 7 `legacyExceptions` in `config/asset-budget.json` and strip Renault 5 badges/plates. Verified baseline: **111 test files, 772 passing tests**. Brooklyn Slice 2 reduced visible renderables from 1,752 to 575, estimated draw calls from ~2,212 to ~698, and pooled PointLights from 9 to 4. Strict audit flagged ~208.7 MB EstVRAM across 6 GLBs, 16.0 MB in the HDRI, and ~80 MB across 15 standalone 1K JPGs for optimization. Three.js is the default renderer (`?renderer=webgl1` selects the legacy fallback).
 >
 > **Hard Freeze:** Zero new speculative pure-logic phases, zero new schemas, and zero new pillars until live 3D visual upgrades pass human browser verification. The `education`, `home-editor`, and `moderation` pillars are **FROZEN (bugfix-only)**. The unwired frozen physics lab was removed in Stage 1 (recoverable at Git tag `backup/pre-threejs-cleanup` → `85cab62`).
 >
@@ -8,19 +8,14 @@
 
 ---
 
-## Active Queue (Post-Playtest)
+## Active Queue (Asset Budget & Brooklyn Follow-ups)
 
 | # | Status | Task | Primary Target Files | Done When |
 | --- | --- | --- | --- | --- |
-| **1** | `DONE` | Split the Brooklyn adapter and cut per-frame work - **merged `bfe812e` (`c8771a8`)** | `public/src/three/brooklyn-*.js` (+ focused modules), `tests/three-stage2b-brooklyn.test.mjs` | The adapter is split by responsibility; no per-frame `[...lamps].sort(...)`; sky/fog/uniform updates are dirty-checked; 3D update/render pauses while a full overlay covers the canvas; suite stays green |
-| **2** | `DONE` | Arcade 2.5D themes, Neon Alley speed, Hub framing - **merged `3236cf0` (`bf0206a`)** | `public/games/*`, `public/src/arcade-*.js`, `public/launcher.css`, `public/src/hub-ui/*` | The 5 standalone games have vibrant, distinct Canvas 2.5D themes (zero WebGL, no `shadowBlur`); Neon Alley starts slower; Hub subviews/cards share consistent extruded 3D framing |
-| **3** | `OPEN` | Human visual playtest | Browser QA notes | Desktop/mobile pass over the merged 2.5D games, `Neon Alley` pacing, cockpit/steering, the overnight waterfront/launchpad/interior-window visuals, plus the `?renderer=three` default decision |
-| **4** | `DONE` | Diner cabinet 2.5D parity | `public/src/app/arcade-panel.js` | The new `Grid Viper` 2.5D look is mirrored inside the diner cabinet (overnight branch `89bca91`) |
-| **5** | `OPEN` | Classic module + asset plan | `docs/THREE_JS_MIGRATION_PLAN.md` | The Classic WebGL 1 "How It Started" module is scoped and an optional `CC0` glTF asset pass is planned (plan only, no code) |
-
-> **Overnight living-world branch (`feat/overnight-living-world`, 2026-12-21):** checkpointed through `00b905e` with 8 commits - hub/brand fixes, unified mode-aware menu, diegetic submarine/shuttle boarding, living cast + ambient traffic, see-through interior windows/Bauhaus/curved bend, diner arcade parity, and the ocean/`brooklyn-pbr` splits.
->
-> **Sunset palette, parallel Brooklyn, cast, cars & cutscene pass (`fix/living-brooklyn-parallel-and-sunset`, 2026-12-21):** 7 commits (`458211e`..`29ad442`) make **Three.js the default renderer** (WebGL 1 fallback via `?renderer=webgl1` / `Settings -> Advanced`), fix Chromium Windows Games click-with-drag (flattened `.hub-rig`/`.hub-grid` hit plane + `draggable="false"`), apply the warm sunset red-orange palette over the black starfield, frame the in-world `Town-to-Orbit M` logo in a 3D plaque, add `V` 3rd/High/1st camera cycling, upgrade faces/reader/smoker/clipping fixes + modest 1984 stroller family trio, add contoured beveled `ExtrudeGeometry` cars (~5.5s first pass), extend walkable curved avenue continuation, connect `Atlantic Ave` and `Greenpoint Ave` as parallel streets via a lit walkable mid-block alley (zero street-to-street teleport), and add skippable spaceship liftoff & submarine dive cutscenes (~3.2–3.3s). Verified: **98 test files, 660 passing tests**, plus live Chrome CDP screenshots (disposal flat across 2 round-trips: 683 geometries / 59 textures, `glError === 0`).
+| **1** | `OPEN` | Blender CLI batch optimization of all 7 `legacyExceptions`; remove Renault 5 badges/plates from the GLB | `config/asset-budget.json`, local asset sources | All 7 exceptions clear the strict budget gate and the Renault 5 GLB has no badges or plates |
+| **2** | `OPEN` | Realistic character pilot | `public/assets/`, `config/asset-budget.json`, character adapter | One `character_static` / `character_rigged` pilot passes Blender decimation and atlas merge, includes `LOD0`/`LOD1`, and respects `maxActiveSkinnedCharacters` |
+| **3** | `OPEN` | Live Chrome/Android renderer telemetry; future scheduler split and AOI merge when `feat/net-foundation` is ready | `public/src/three/asset-stream-scheduler.js`, `spatial-aoi.js`, browser QA | Capture `renderer.info`, real FPS, and VRAM after GLBs load; split the scheduler below 800 lines and merge `spatial-aoi.js` only when the network foundation is ready |
+| **4** | `OPEN` | Splash-screen visual redesign, world-specific loading labels, and parked Renault 5 collider alignment (low priority) | Splash UI, world loading labels, vehicle collider | Splash is redesigned, loading labels reflect the world, and the parked vehicle collider aligns with the model |
 
 ---
 
@@ -30,7 +25,7 @@
 | --- | --- | --- | --- |
 | **Stage 1** | `DONE` | Vision/credit (`CONTRIBUTORS.md`), legal drafts (`CLA.md`, `COMMERCIAL.md`, `CONTRIBUTING.md`, PR template, `THIRD_PARTY_LICENSES.md`), permissive-vendoring policy, remove frozen physics lab (`backup/pre-threejs-cleanup`), write migration plan | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) |
 | **Stage 2A** | `DONE (merged)` | Vendored `Three.js 0.187.0` + `cannon-es 0.20.0` locally (`MIT`, verbatim notices), added `public/assets/PROVENANCE.json`, added `public/src/three/` adapters (`three-engine`, `ocean-scene-adapter`, `space-scene-adapter`, `procedural-pbr`, `portal-normalizer`, `disposal`), and shipped realistic `harbor-reef-dive` & `solar-orbit` vertical slices; merged on `master` at `34e3324` / `8e87948`, selective gate unlocks only those 2 worlds (9 expansion worlds stay gated) | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §2–§4 |
-| **Stage 2B** | `DONE (merged + playtest fixes)` | Upgraded Brooklyn (`atlantic-ave`, `greenpoint`) with Three.js PBR materials, HDR/PMREM lighting, `CC0` glTF/HDRI asset loading, `cannon-es` physics, and provenance validation; merged on `master` at `1d4087c`, followed by look-dev `f71e260` and playtest fixes `d20bbdb`. WebGL 1 fallback retained until human visual review of `?renderer=three` | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 |
+| **Stage 2B** | `DONE (merged + playtest fixes)` | Upgraded Brooklyn (`atlantic-ave`, `greenpoint`) with Three.js PBR materials, HDR/PMREM lighting, `CC0` glTF/HDRI asset loading, `cannon-es` physics, and provenance validation; merged on `master` at `1d4087c`, followed by look-dev `f71e260` and playtest fixes `d20bbdb`. Three.js is now the default renderer; WebGL 1 remains an opt-in fallback | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 |
 
 ---
 
