@@ -17,6 +17,7 @@ import {
   updateMediaPreferences
 } from "../media-preferences.js";
 import { buildStorefrontCard } from "../storefront-catalog.js";
+import { preserveRuntimeQueryParams } from "../hub/hub-router.js";
 import { isExpansionWorld, isRenderableExpansionWorld } from "../three/portal-normalizer.js";
 
 function formatWorldDestination(worldId, realmType) {
@@ -30,13 +31,24 @@ function formatWorldDestination(worldId, realmType) {
 
 // Relative to the document (never root-absolute) so GitHub Pages subpaths and
 // local static serving both resolve the standalone launcher hub correctly.
-export function getLauncherHubHref(baseHref = "http://localhost/") {
-  return new URL("launcher.html", baseHref).href;
+function resolveHubSearch(baseHref, searchString) {
+  if (typeof searchString === "string" && searchString.trim()) return searchString;
+  try {
+    return new URL(baseHref).search;
+  } catch {
+    return "";
+  }
+}
+
+export function getLauncherHubHref(baseHref = "http://localhost/", searchString = "") {
+  const url = new URL("launcher.html", baseHref);
+  return preserveRuntimeQueryParams(url.href, resolveHubSearch(baseHref, searchString));
 }
 
 // Deep link straight into the launcher's Games subview.
-export function getArcadeHubHref(baseHref = "http://localhost/") {
-  return new URL("launcher.html#games", baseHref).href;
+export function getArcadeHubHref(baseHref = "http://localhost/", searchString = "") {
+  const url = new URL("launcher.html#games", baseHref);
+  return preserveRuntimeQueryParams(url.href, resolveHubSearch(baseHref, searchString));
 }
 
 // Ocean and space are boarded physically in the street (submarine at the
@@ -679,10 +691,10 @@ export function createUIPanels({
       openDialogFromMenu(actions.openTheaterPanel);
     } else if (item.actionId === "open-launcher-hub") {
       closeMenu({ restoreFocus: false, relock: false });
-      window.location.assign(getLauncherHubHref(document.baseURI));
+      window.location.assign(getLauncherHubHref(document.baseURI, window.location?.search || ""));
     } else if (item.actionId === "open-arcade-hub") {
       closeMenu({ restoreFocus: false, relock: false });
-      window.location.assign(getArcadeHubHref(document.baseURI));
+      window.location.assign(getArcadeHubHref(document.baseURI, window.location?.search || ""));
     }
   }
 
@@ -1064,6 +1076,13 @@ export function createUIPanels({
   }
 
   function bindEvents() {
+    if (typeof document !== "undefined" && typeof window !== "undefined" && window.location?.search) {
+      const brandLink = document.querySelector?.(".topbar .brand[href]");
+      const currentHref = brandLink?.getAttribute?.("href");
+      if (currentHref) {
+        brandLink.setAttribute("href", preserveRuntimeQueryParams(currentHref, window.location.search));
+      }
+    }
     menuButton.addEventListener("click", toggleMenu);
     cameraButton?.addEventListener("click", () => {
       if (isAnyOverlayOpen()) return;

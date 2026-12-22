@@ -2,6 +2,7 @@ import { listHubModules } from "../hub/hub-registry.js";
 import {
   parseHubRoute,
   buildWorldLaunchHref,
+  preserveRuntimeQueryParams,
   createHubHistoryState,
   navigateHubHistory,
   goBackHubHistory
@@ -199,18 +200,19 @@ function renderHubGrid() {
     const isMultiverse = mod.id === "multiverse";
     const ctaLabel = isMultiverse ? tr("action.launch") : tr("action.open");
 
+    const launchSearch = window.location?.search || "";
     const footerChildren = isMultiverse
       ? [
           el("a", {
             className: "slab-link slab-link-primary",
-            href: mod.entryTarget,
+            href: preserveRuntimeQueryParams(mod.entryTarget, launchSearch),
             draggable: "false",
             dataset: { launch: "world" },
             text: tr("action.launch")
           }),
           el("a", {
             className: "slab-link slab-link-secondary",
-            href: "./index.html?renderer=webgl1",
+            href: preserveRuntimeQueryParams("./index.html?renderer=webgl1", launchSearch),
             draggable: "false",
             dataset: { launch: "world-webgl1-fallback" },
             text: "Classic WebGL 1"
@@ -366,9 +368,10 @@ function render() {
   const name = route.ok ? route.routeId : "hub";
 
   if (name === "launch-multiverse") {
+    const launchSearch = window.location?.search || "";
     const world = route.params && route.params.world ? route.params.world : "atlantic-ave";
-    const href = buildWorldLaunchHref(world);
-    window.location.href = href.ok ? href.href : "./index.html";
+    const href = buildWorldLaunchHref(world, { search: launchSearch });
+    window.location.href = href.ok ? href.href : preserveRuntimeQueryParams("./index.html", launchSearch);
     return;
   }
 

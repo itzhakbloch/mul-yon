@@ -5,7 +5,7 @@
 // load failure the procedural props stay untouched and nothing throws.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
-import { detectDeviceTier } from "./asset-budget.js";
+import { detectDeviceTier, estimateObjectVramBytes } from "./asset-budget.js";
 import { createAssetStreamScheduler, RESIDENCY_POLICIES, STREAM_STAGES } from "./asset-stream-scheduler.js";
 
 export const GLB_MAGIC = 0x46546c67;
@@ -34,12 +34,12 @@ const MODEL_PRIORITY = Object.freeze({
 });
 
 const MODEL_ESTIMATED_BYTES = Object.freeze({
-  "brooklyn-street-lamp-01": 162764,
-  "brooklyn-street-lamp-02": 177028,
-  "brooklyn-metal-trash-can": 261036,
-  "brooklyn-modular-street-seating": 382628,
-  "brooklyn-exterior-aircon-unit": 283568,
-  "brooklyn-renault-5": 179736
+  "brooklyn-street-lamp-01": 4246392,
+  "brooklyn-street-lamp-02": 4252540,
+  "brooklyn-metal-trash-can": 4238636,
+  "brooklyn-modular-street-seating": 8506952,
+  "brooklyn-exterior-aircon-unit": 5302086,
+  "brooklyn-renault-5": 390770
 });
 
 const GLOW_MATERIAL_RE = /glass|bulb/i;
@@ -295,6 +295,9 @@ function prepareRenault5Prototype(THREE, root) {
 export function instantiateLocalModel(THREE, prototype, { x = 0, y = 0, z = 0, yawOffset = 0 } = {}) {
   if (!THREE || !prototype?.root) return null;
   const wrapper = new THREE.Group();
+  if (typeof prototype.modelId === "string" && prototype.modelId) {
+    wrapper.name = prototype.modelId;
+  }
   wrapper.position.set(x, y, z);
   const instance = prototype.root.clone(true);
   instance.scale.multiplyScalar(prototype.scale);
@@ -446,8 +449,13 @@ export function createBrooklynLocalModelPlacer({
           yaw: model.yaw || 0
         });
         if (!prototype) return null;
+        prototype.modelId = model.id;
         if (isLamp) tintLampGlow(prototype.root, ownedMaterials);
-        return prototype;
+        const measuredBytes = estimateObjectVramBytes(prototype.root);
+        return {
+          resource: prototype,
+          bytes: measuredBytes > 0 ? measuredBytes : (MODEL_ESTIMATED_BYTES[model.id] || 0)
+        };
       } catch {
         return null;
       }
@@ -467,7 +475,14 @@ export function createBrooklynLocalModelPlacer({
       try {
         const root = await assetLoader.loadOptionalGltf(BROOKLYN_RENAULT5_ID);
         if (disposed || !root) return null;
-        return prepareRenault5Prototype(THREE, root);
+        const prepared = prepareRenault5Prototype(THREE, root);
+        if (!prepared?.prototype) return null;
+        prepared.prototype.modelId = BROOKLYN_RENAULT5_ID;
+        const measuredBytes = estimateObjectVramBytes(prepared.prototype.root);
+        return {
+          resource: prepared,
+          bytes: measuredBytes > 0 ? measuredBytes : (MODEL_ESTIMATED_BYTES[BROOKLYN_RENAULT5_ID] || 0)
+        };
       } catch {
         return null;
       }

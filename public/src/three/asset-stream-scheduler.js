@@ -72,6 +72,23 @@ export function createAssetStreamScheduler(options = {}) {
   const loadCandidates = [];
   const animCandidates = [];
   const observerScratch = createObserverScratch();
+  const persistentKeysScratch = new Set();
+
+  function computePersistentBytes() {
+    persistentKeysScratch.clear();
+    let total = 0;
+    for (const asset of assets.values()) {
+      if (asset.residency !== RESIDENCY_POLICIES.SHARED_PERSISTENT) continue;
+      const key = asset.committedKey;
+      if (!key || persistentKeysScratch.has(key)) continue;
+      persistentKeysScratch.add(key);
+      const entry = cacheStore.get(key);
+      if (entry && entry.state === "ready" && Number.isFinite(entry.bytes) && entry.bytes > 0) {
+        total += entry.bytes;
+      }
+    }
+    return total;
+  }
 
   let nextEpoch = 1;
   let activeLoads = 0;
@@ -280,7 +297,8 @@ export function createAssetStreamScheduler(options = {}) {
     if (disposed) return getStats();
     const obs = fillObserver(observer, observerScratch, lookaheadSec, maxLookaheadMeters);
     const candidateIds = updateOptions?.candidateIds || null;
-    const criticalMemory = cacheStore.getManagedBytes() > vramByteBudget;
+    const persistentBytes = computePersistentBytes();
+    const criticalMemory = cacheStore.getManagedBytes() + persistentBytes > vramByteBudget;
     // 1. Commit at most maxActivationsPerStep ready loads within frameCommitBudgetMs.
     processActivations(nowMs);
     // 2. Score assets, apply anti-thrashing downgrades, cancel out-of-range loads, collect load candidates.
@@ -325,7 +343,9 @@ export function createAssetStreamScheduler(options = {}) {
     }
     // 3. Reap expired unreferenced entries and enforce soft VRAM budget via two-phase LRU.
     cacheStore.reapUnreferenced(nowMs);
-    if (cacheStore.getManagedBytes() > vramByteBudget) cacheStore.forceEvictTo(assets, vramByteBudget, nowMs);
+    const currentPersistentBytes = computePersistentBytes();
+    const streamableBudget = Math.max(0, vramByteBudget - currentPersistentBytes);
+    if (cacheStore.getManagedBytes() > streamableBudget) cacheStore.forceEvictTo(assets, streamableBudget, nowMs);
     // 4. Sort load candidates by 3-signal priority and launch up to maxConcurrentLoads.
     if (loadCount > 1) sortRecordsDesc(loadCandidates, loadCount);
     loadQueue.length = 0;
@@ -349,7 +369,9 @@ export function createAssetStreamScheduler(options = {}) {
   }
 
   function forceEvictTo(targetBytes = vramByteBudget, nowMs = clockMs()) {
-    return cacheStore.forceEvictTo(assets, targetBytes, nowMs);
+    const target = Number.isFinite(targetBytes) && targetBytes >= 0 ? targetBytes : vramByteBudget;
+    const streamableTarget = Math.max(0, target - computePersistentBytes());
+    return cacheStore.forceEvictTo(assets, streamableTarget, nowMs);
   }
 
   function forceEvictAsset(id, nowMs = clockMs()) {
@@ -367,12 +389,17 @@ export function createAssetStreamScheduler(options = {}) {
       else if (asset.committedStage === STREAM_STAGES.LOD1) lod1 += 1;
       else proxy += 1;
     }
+    const streamableBytes = cacheStore.getManagedBytes();
+    const persistentBytes = computePersistentBytes();
     return {
       registered: assets.size, loading: activeLoads,
       committedByStage: { proxy, lod1, lod0 },
       queued: loadQueue.length, failed: failedCount, aborted: abortedCount,
       evictions: cacheStore.getEvictionCount(), downgrades: cacheStore.getDowngradeCount(),
-      managedBytes: cacheStore.getManagedBytes(), vramByteBudget
+      managedBytes: streamableBytes + persistentBytes,
+      streamableBytes,
+      persistentBytes,
+      vramByteBudget
     };
   }
 

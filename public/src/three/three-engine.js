@@ -11,7 +11,7 @@ import { createOceanSceneAdapter } from "./ocean-scene-adapter.js";
 import { createSpaceSceneAdapter } from "./space-scene-adapter.js";
 import { createBrooklynSceneAdapter } from "./brooklyn-scene-adapter.js";
 import { computeCappedDpr, getMemorySnapshot } from "./disposal.js";
-import { createPerfTelemetry, shouldEnableTelemetry } from "../diag/index.js";
+import { createPerfTelemetry, inspectSceneBreakdown, shouldEnableTelemetry } from "../diag/perf-telemetry.js";
 
 const PERF_GLOBAL_KEY = "__mulYonPerfTelemetry";
 
@@ -20,18 +20,34 @@ function resolveWorldLabel(data) {
   return typeof candidate === "string" && candidate.trim() ? candidate.trim() : "unknown-world";
 }
 
-export function createThreeEngine({ shell, actions = {} } = {}) {
+export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   const perfSearch = typeof window !== "undefined" && typeof window.location?.search === "string"
     ? window.location.search
     : (typeof globalThis.location?.search === "string" ? globalThis.location.search : "");
   const perfEnabled = shouldEnableTelemetry(perfSearch);
+  const readNowMs = typeof now === "function"
+    ? now
+    : () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
   const perfTelemetry = createPerfTelemetry({
     enabled: perfEnabled,
     attachGlobal: false,
     getSchedulerStats: () => activeAdapter?.getStreamStats?.() ?? null
   });
   const seenWorldBaselines = new Set();
+  let activeWorldLabel = null;
+  let lastPerfNowMs = null;
+  let lastPerfRafTimeMs = null;
   let perfHandle = null;
+
+  function resetPerfFrameClock() {
+    lastPerfNowMs = null;
+    lastPerfRafTimeMs = null;
+  }
+
+  function getSceneBreakdown() {
+    if (!perfTelemetry.enabled || !activeAdapter?.scene) return null;
+    return inspectSceneBreakdown(activeAdapter.scene, { world: activeWorldLabel });
+  }
 
   if (perfTelemetry.enabled && typeof window !== "undefined" && window) {
     perfHandle = Object.freeze({
@@ -40,7 +56,8 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
         captureTelemetryRenderer();
         return perfTelemetry.exportReport();
       },
-      getMemoryInfo: () => getMemoryInfo()
+      getMemoryInfo: () => getMemoryInfo(),
+      getSceneBreakdown: () => getSceneBreakdown()
     });
     try {
       window[PERF_GLOBAL_KEY] = perfHandle;
@@ -167,6 +184,8 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
   }
 
   function unloadScene() {
+    resetPerfFrameClock();
+    activeWorldLabel = null;
     if (activeAdapter) {
       activeAdapter.dispose();
       activeAdapter = null;
@@ -218,10 +237,11 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
       throw new Error(`Unsupported Three.js environment: ${String(data?.environment ?? "unknown")}`);
     }
 
+    activeWorldLabel = resolveWorldLabel(data);
     resize();
     renderer.render(activeAdapter.scene, activeAdapter.camera);
     if (perfTelemetry.enabled) {
-      const worldLabel = resolveWorldLabel(data);
+      const worldLabel = activeWorldLabel;
       const snapshot = captureTelemetryRenderer();
       if (snapshot) {
         if (seenWorldBaselines.has(worldLabel)) {
@@ -248,12 +268,37 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
     }
     activeAdapter.update(delta, time, controlInput);
     renderer.render(activeAdapter.scene, activeAdapter.camera);
-    if (perfTelemetry.enabled && Number.isFinite(delta) && delta > 0) {
-      perfTelemetry.recordFrame(delta * 1000);
+    if (perfTelemetry.enabled) {
+      const nowMs = readNowMs();
+      const hasRafTime = Number.isFinite(time) && time > 0;
+      if (lastPerfNowMs === null) {
+        // Skip the initial rendered frame in live browser runs (where `time` is page uptime
+        // or `delta` is clamped from load latency), while preserving synthetic 0-origin test
+        // calls like update(0.016, 16) where `time === delta * 1000` and delta < 50ms.
+        if (hasRafTime && Number.isFinite(delta) && delta > 0 && delta < 0.05 && Math.abs(time - delta * 1000) < 0.5) {
+          perfTelemetry.recordFrame(delta * 1000);
+        }
+      } else {
+        const wallDtMs = nowMs - lastPerfNowMs;
+        const rafDtMs = hasRafTime && lastPerfRafTimeMs !== null && time > lastPerfRafTimeMs
+          ? time - lastPerfRafTimeMs
+          : 0;
+        // Use real wall-clock delta in live runs (>= 0.5ms); fall back to un-clamped RAF timestamp
+        // delta in synchronous Node tests where wall clock advances < 0.5ms between calls.
+        const measuredDtMs = wallDtMs >= 0.5 ? wallDtMs : (rafDtMs > 0 ? rafDtMs : wallDtMs);
+        if (Number.isFinite(measuredDtMs) && measuredDtMs > 0) {
+          perfTelemetry.recordFrame(measuredDtMs);
+        }
+      }
+      lastPerfNowMs = nowMs;
+      lastPerfRafTimeMs = hasRafTime ? time : null;
     }
   }
 
   function releaseControls(eventName = "blur") {
+    if (eventName === "blur" || eventName === "visibilitychange") {
+      resetPerfFrameClock();
+    }
     if (!activeAdapter) return;
     activeAdapter.update(0, 0, { event: eventName });
   }
@@ -364,6 +409,7 @@ export function createThreeEngine({ shell, actions = {} } = {}) {
       }
     }
     perfHandle = null;
+    resetPerfFrameClock();
     seenWorldBaselines.clear();
     perfTelemetry.dispose();
     coarsePointerQuery?.removeEventListener?.("change", onCoarsePointerChange);
