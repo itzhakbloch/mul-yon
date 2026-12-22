@@ -23,7 +23,7 @@ export function createSkyLighting({
 } = {}) {
   const initialAtmosphere = getBrooklynAtmosphere(initialNightAmount);
   const fogColor = new THREE.Color(rgbToHex(initialAtmosphere.fogColor, 0x7a8a96));
-  scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0068 + initialNightAmount * 0.0038);
+  scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0068 + initialNightAmount * 0.0018);
   scene.background = fogColor.clone();
 
   // Calm PMREM environment bake. The un-tonemapped Sky shader can easily flood
@@ -178,12 +178,12 @@ export function createSkyLighting({
       y: 4.85,
       z: item.position[2],
       color: 0xffb85f,
-      distance: 20,
-      decay: 1.6,
+      distance: 24,
+      decay: 1.5,
       dayEnabled: false,
       baseIntensity: 0,
       nightIntensity: 0,
-      glowScale: 8,
+      glowScale: 10.5,
       fadeStartSq: 20 * 20,
       fadeEndSq: 38 * 38
     };
@@ -325,7 +325,7 @@ export function createSkyLighting({
 
     fogColor.setHex(rgbToHex(atmo.fogColor, 0x7a8a96));
     scene.fog.color.copy(fogColor);
-    scene.fog.density = 0.0068 + nightAmount * 0.0038;
+    scene.fog.density = 0.0068 + nightAmount * 0.0018;
     scene.background.copy(fogColor);
     scene.environmentIntensity = atmo.environmentIntensity;
     if (renderer) renderer.toneMappingExposure = atmo.exposure;

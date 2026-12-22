@@ -179,60 +179,115 @@ export function createAwningStripeTexture(THREE, disposables, accentRgb = [151, 
  * Warm wood plank PBR maps (doors, benches, vinyl crate, brownstone floors).
  */
 
+export function computeSignboardCanvasSize(
+  meshWidth,
+  meshHeight,
+  { targetHeight = 128, maxWidth = 1536, minHeight = 64 } = {}
+) {
+  const w = Number.isFinite(meshWidth) && meshWidth > 0 ? meshWidth : 4;
+  const h = Number.isFinite(meshHeight) && meshHeight > 0 ? meshHeight : 1;
+  const aspect = w / h;
+  let canvasHeight = Math.max(minHeight, Math.round(targetHeight));
+  let canvasWidth = Math.max(64, Math.round(canvasHeight * aspect));
+  if (canvasWidth > maxWidth) {
+    canvasWidth = maxWidth;
+    canvasHeight = Math.max(minHeight, Math.round(canvasWidth / aspect));
+  }
+  return { width: canvasWidth, height: canvasHeight };
+}
+
 export function createSignboardTexture(
   THREE,
   disposables,
-  { text = "MUL-YON", subtext = "", bgRgb = [47, 77, 74], trimRgb = [212, 184, 134], width = 512, height = 128 } = {}
+  {
+    text = "MUL-YON",
+    subtext = "",
+    bgRgb = [47, 77, 74],
+    trimRgb = [212, 184, 134],
+    width = 512,
+    height = 128,
+    meshWidth = null,
+    meshHeight = null
+  } = {}
 ) {
   if (!hasCanvasSupport()) return null;
-  const canvas = makeCanvas(width, height);
+  const resolved = (
+    Number.isFinite(meshWidth) && meshWidth > 0 &&
+    Number.isFinite(meshHeight) && meshHeight > 0
+  )
+    ? computeSignboardCanvasSize(meshWidth, meshHeight)
+    : { width, height };
+  const canvasW = resolved.width;
+  const canvasH = resolved.height;
+  const canvas = makeCanvas(canvasW, canvasH);
   const ctx = canvas.getContext("2d");
   const [br, bg, bb] = bgRgb;
   const [tr, tg, tb] = trimRgb;
-  const scale = width / 512;
+  const scale = canvasH / 128;
 
   // Panel gradient (slightly lighter top edge).
-  const panel = ctx.createLinearGradient(0, 0, 0, height);
+  const panel = ctx.createLinearGradient(0, 0, 0, canvasH);
   panel.addColorStop(0, `rgb(${clamp(br + 18, 0, 255)},${clamp(bg + 18, 0, 255)},${clamp(bb + 18, 0, 255)})`);
   panel.addColorStop(0.5, `rgb(${br},${bg},${bb})`);
   panel.addColorStop(1, `rgb(${clamp(br - 16, 0, 255)},${clamp(bg - 16, 0, 255)},${clamp(bb - 16, 0, 255)})`);
   ctx.fillStyle = panel;
-  ctx.fillRect(0, 0, width, height);
+  ctx.fillRect(0, 0, canvasW, canvasH);
 
   // Molded frame: dark outer shadow, trim bevel, light inner highlight.
-  const m = Math.max(6, Math.round(10 * scale));
+  const m = Math.max(5, Math.round(9 * scale));
   ctx.fillStyle = "rgba(20,18,16,0.55)";
-  ctx.fillRect(0, 0, width, m);
-  ctx.fillRect(0, height - m, width, m);
-  ctx.fillRect(0, 0, m, height);
-  ctx.fillRect(width - m, 0, m, height);
+  ctx.fillRect(0, 0, canvasW, m);
+  ctx.fillRect(0, canvasH - m, canvasW, m);
+  ctx.fillRect(0, 0, m, canvasH);
+  ctx.fillRect(canvasW - m, 0, m, canvasH);
   ctx.strokeStyle = `rgb(${tr},${tg},${tb})`;
-  ctx.lineWidth = Math.max(3, Math.round(5 * scale));
-  ctx.strokeRect(m, m, width - m * 2, height - m * 2);
+  ctx.lineWidth = Math.max(3, Math.round(4.5 * scale));
+  ctx.strokeRect(m, m, canvasW - m * 2, canvasH - m * 2);
   ctx.strokeStyle = "rgba(255,250,236,0.28)";
   ctx.lineWidth = Math.max(1, Math.round(2 * scale));
-  ctx.strokeRect(m * 1.6, m * 1.6, width - m * 3.2, height - m * 3.2);
+  ctx.strokeRect(m * 1.6, m * 1.6, canvasW - m * 3.2, canvasH - m * 3.2);
 
-  // Faint grain.
-  grain(ctx, width, height, 500, 7111, 0.05);
+  // Faint grain scaled proportionally to panel area.
+  const grainCount = Math.max(200, Math.round(500 * ((canvasW * canvasH) / (512 * 128))));
+  grain(ctx, canvasW, canvasH, grainCount, 7111, 0.05);
 
   const cleanText = String(text || "").slice(0, 36);
-  const fontSize = Math.round((cleanText.length > 22 ? 40 : cleanText.length > 15 ? 48 : 58) * scale);
-  const maxW = width - m * 4.2;
+  const maxW = canvasW - m * 4.4;
+  let fontSize = Math.round((subtext ? 46 : 58) * scale);
+  const minFontSize = Math.max(14, Math.round(24 * scale));
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
-  const textY = subtext ? height * 0.42 : height * 0.52;
+  if (typeof ctx.measureText === "function") {
+    while (fontSize > minFontSize) {
+      const measured = ctx.measureText(cleanText)?.width;
+      if (!Number.isFinite(measured) || measured <= maxW) break;
+      fontSize -= 2;
+      ctx.font = `700 ${fontSize}px Georgia, "Times New Roman", serif`;
+    }
+  }
+  const textY = subtext ? canvasH * 0.41 : canvasH * 0.52;
 
   ctx.fillStyle = "rgba(16,12,10,0.55)";
-  ctx.fillText(cleanText, width * 0.5 + 2 * scale, textY + 2 * scale, maxW);
+  ctx.fillText(cleanText, canvasW * 0.5 + 2 * scale, textY + 2 * scale, maxW);
   ctx.fillStyle = "#f4ebd5";
-  ctx.fillText(cleanText, width * 0.5, textY, maxW);
+  ctx.fillText(cleanText, canvasW * 0.5, textY, maxW);
 
   if (subtext) {
+    const cleanSub = String(subtext).slice(0, 42);
+    let subSize = Math.max(11, Math.round(20 * scale));
+    const minSubSize = Math.max(9, Math.round(12 * scale));
     ctx.fillStyle = `rgb(${tr},${tg},${tb})`;
-    ctx.font = `600 ${Math.round(20 * scale)}px "Segoe UI", system-ui, sans-serif`;
-    ctx.fillText(String(subtext).slice(0, 42), width * 0.5, height * 0.76, maxW);
+    ctx.font = `600 ${subSize}px "Segoe UI", system-ui, sans-serif`;
+    if (typeof ctx.measureText === "function") {
+      while (subSize > minSubSize) {
+        const measured = ctx.measureText(cleanSub)?.width;
+        if (!Number.isFinite(measured) || measured <= maxW) break;
+        subSize -= 1;
+        ctx.font = `600 ${subSize}px "Segoe UI", system-ui, sans-serif`;
+      }
+    }
+    ctx.fillText(cleanSub, canvasW * 0.5, canvasH * 0.76, maxW);
   }
 
   return registerTexture(THREE, canvas, disposables, {

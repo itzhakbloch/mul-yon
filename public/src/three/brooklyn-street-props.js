@@ -181,7 +181,9 @@ export function buildStreetProps({
       text: portal.label,
       subtext: "WALK THROUGH",
       bgRgb: portal.signColor || [47, 77, 74],
-      trimRgb: portal.trimColor || [178, 153, 113]
+      trimRgb: portal.trimColor || [178, 153, 113],
+      meshWidth: pw + 0.9,
+      meshHeight: 0.62
     });
     const header = new THREE.Mesh(
       new THREE.BoxGeometry(pw + 0.9, 0.62, 0.48),
@@ -203,8 +205,8 @@ export function buildStreetProps({
       text: streetIdentity.avenueName,
       bgRgb: [36, 78, 56],
       trimRgb: [232, 230, 222],
-      width: 384,
-      height: 84
+      meshWidth: 1.5,
+      meshHeight: 0.3
     });
     const blade = new THREE.Mesh(
       new THREE.BoxGeometry(1.5, 0.3, 0.06),
@@ -516,8 +518,8 @@ export function buildStreetProps({
         text: "NEWS",
         bgRgb: [36, 58, 50],
         trimRgb: [214, 196, 158],
-        width: 256,
-        height: 64
+        meshWidth: 1.0,
+        meshHeight: 0.24
       });
       const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5 });
       const sign = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 1.0), signMat);

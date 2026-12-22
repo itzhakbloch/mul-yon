@@ -46,7 +46,7 @@ const PROP_FOOTPRINTS = {
   hydrant: [0.24, 0.24],
   tree: [0.24, 0.24],
   lamp: [0.1, 0.1],
-  bench: [0.2, 0.72]
+  bench: [0.34, 0.92]
 };
 
 const NO_PATROLS = Object.freeze([]);
@@ -95,7 +95,7 @@ function collectBenches(worldData) {
         x: x + facing * 0.18,
         z: z + offset,
         yaw: facing >= 0 ? -Math.PI / 2 : Math.PI / 2,
-        exitX: x + facing * 0.48
+        exitX: x + facing * 0.56
       });
     }
     benches.push({ id, x, z, facing, slots });

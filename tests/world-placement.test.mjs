@@ -34,8 +34,8 @@ const FURNITURE_HALF = {
   tree: [0.18, 0.18],
   hydrant: [0.21, 0.21],
   mailbox: [0.21, 0.21],
-  trash: [0.24, 0.24],
-  bench: [0.3, 0.74],
+  trash: [0.32, 0.32],
+  bench: [0.34, 0.92],
   newsstand: [0.36, 0.36]
 };
 
@@ -108,6 +108,31 @@ test("street furniture, cars, and inspectables keep home doorways clear", () => 
       for (const box of boxes) {
         const blocked = box.maxX > xMin && box.minX < xMax && box.maxZ > zMin && box.minZ < zMax;
         assert.ok(!blocked, `${id}: ${box.kind} blocks doorway ${home.id} at z=${home.doorCenterZ}`);
+      }
+    }
+    // Benches must also clear visual (non-home) storefront doors, and every
+    // bench/trash must stay inside the sidewalk envelope [5.5, 6.5].
+    for (const item of data.streetFurniture || []) {
+      if (item.type !== "bench" && item.type !== "trash") continue;
+      const half = FURNITURE_HALF[item.type];
+      const [x, , z] = item.position;
+      const absInner = Math.abs(x) - half[0];
+      const absOuter = Math.abs(x) + half[0];
+      assert.ok(absInner >= 5.5, `${id}: ${item.type} at (${x}, ${z}) overhangs curb (inner ${absInner.toFixed(2)})`);
+      assert.ok(absOuter <= 6.5, `${id}: ${item.type} at (${x}, ${z}) clips wall (outer ${absOuter.toFixed(2)})`);
+      if (item.type === "bench") {
+        for (const building of data.buildings || []) {
+          if (building.type === "brownstone") continue;
+          const sameSide = (building.side === "left") === (x < 0);
+          if (!sameSide) continue;
+          const doorZ = getStorefrontDoorZ(building, data.homes || []);
+          const bMinZ = z - half[1];
+          const bMaxZ = z + half[1];
+          assert.ok(
+            bMaxZ <= doorZ - 0.65 || bMinZ >= doorZ + 0.65,
+            `${id}: bench ${item.id} at z=${z} overlaps doorway of ${building.id} at z=${doorZ}`
+          );
+        }
       }
     }
   }

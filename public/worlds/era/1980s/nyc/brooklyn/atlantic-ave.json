@@ -30,7 +30,7 @@
     "color": [255, 235, 206]
   },
   "dayNight": {
-    "durationSeconds": 90,
+    "durationSeconds": 180,
     "startPhase": 0.2
   },
   "street": {
@@ -375,26 +375,26 @@
     }
   ],
   "streetFurniture": [
-    { "type": "lamp", "position": [-5.9, 0, 8] },
-    { "type": "lamp", "position": [5.9, 0, -4] },
+    { "type": "lamp", "position": [-5.9, 0, 4.6] },
+    { "type": "lamp", "position": [5.9, 0, -3.25] },
     { "type": "lamp", "position": [-5.9, 0, -17] },
-    { "type": "lamp", "position": [5.9, 0, -29] },
+    { "type": "lamp", "position": [5.9, 0, -29.5] },
     { "type": "lamp", "position": [-5.9, 0, -38] },
     { "type": "tree", "position": [5.9, 0, 12], "height": 6.2, "foliage": [55, 91, 55] },
     { "type": "tree", "position": [-5.9, 0, -0.5], "height": 5.8, "foliage": [68, 100, 58] },
     { "type": "hydrant", "position": [-5.8, 0, 11.5] },
     { "type": "mailbox", "position": [5.8, 0, -14] },
-    { "type": "trash", "position": [-5.8, 0, -10] },
+    { "type": "trash", "position": [-6.02, 0, -10] },
     { "type": "newsstand", "position": [4.4, 0, 16] },
-    { "type": "bench", "id": "bench-west-north", "position": [-6.22, 0, 9.05], "facing": 1, "slots": 2, "color": [116, 78, 51], "ironColor": [47, 51, 50] },
-    { "type": "bench", "id": "bench-east-north", "position": [6.22, 0, 15.2], "facing": -1, "slots": 2, "color": [108, 72, 49], "ironColor": [48, 52, 50] },
-    { "type": "bench", "id": "bench-east-south", "position": [6.22, 0, -21.0], "facing": -1, "slots": 2, "color": [112, 74, 50], "ironColor": [46, 50, 49] },
-    { "type": "bench", "id": "bench-west-south", "position": [-6.22, 0, -14.0], "facing": 1, "slots": 2, "color": [119, 80, 53], "ironColor": [49, 53, 50] },
+    { "type": "bench", "id": "bench-west-north", "position": [-6.14, 0, 8.8], "facing": 1, "slots": 2, "color": [116, 78, 51], "ironColor": [47, 51, 50] },
+    { "type": "bench", "id": "bench-east-north", "position": [6.14, 0, 14.8], "facing": -1, "slots": 2, "color": [108, 72, 49], "ironColor": [48, 52, 50] },
+    { "type": "bench", "id": "bench-east-south", "position": [6.14, 0, -22.2], "facing": -1, "slots": 2, "color": [112, 74, 50], "ironColor": [46, 50, 49] },
+    { "type": "bench", "id": "bench-west-south", "position": [-6.14, 0, -15.2], "facing": 1, "slots": 2, "color": [119, 80, 53], "ironColor": [49, 53, 50] },
     { "type": "tree", "position": [5.9, 0, -11.5], "height": 6.4, "foliage": [60, 96, 60] },
     { "type": "tree", "position": [-5.9, 0, -22], "height": 5.6, "foliage": [66, 97, 57] },
     { "type": "hydrant", "position": [5.8, 0, -30] },
-    { "type": "bench", "id": "bench-east-far", "position": [6.22, 0, -25.5], "facing": -1, "slots": 2, "color": [110, 73, 48], "ironColor": [46, 50, 48] },
-    { "type": "bench", "id": "bench-west-mid", "position": [-6.22, 0, -24.5], "facing": 1, "slots": 2, "color": [121, 82, 54], "ironColor": [48, 52, 50] }
+    { "type": "bench", "id": "bench-east-far", "position": [6.14, 0, -27.5], "facing": -1, "slots": 2, "color": [110, 73, 48], "ironColor": [46, 50, 48] },
+    { "type": "bench", "id": "bench-west-mid", "position": [-6.14, 0, -28.2], "facing": 1, "slots": 2, "color": [121, 82, 54], "ironColor": [48, 52, 50] }
   ],
   "streetDetails": {
     "manholes": [
@@ -453,7 +453,7 @@
     { "position": [6.15, 0, 7.6], "height": 1.68, "skin": [202, 158, 127], "hair": [84, 58, 44], "shirt": [177, 133, 69], "pants": [67, 72, 72], "bag": true },
     { "position": [-6.15, 0, -12.4], "height": 1.8, "skin": [143, 99, 77], "hair": [42, 37, 34], "shirt": [70, 95, 88], "pants": [52, 58, 65], "hat": true },
     { "position": [6.15, 0, -15.6], "height": 1.65, "skin": [216, 173, 139], "hair": [118, 79, 49], "shirt": [145, 78, 70], "pants": [65, 68, 75], "apron": true },
-    { "position": [-6.15, 0, -26.4], "height": 1.76, "skin": [179, 126, 94], "hair": [52, 41, 36], "shirt": [82, 102, 122], "pants": [54, 59, 66], "hat": true },
+    { "position": [-6.05, 0, -25.8], "height": 1.76, "skin": [179, 126, 94], "hair": [52, 41, 36], "shirt": [82, 102, 122], "pants": [54, 59, 66], "hat": true },
     { "position": [6.15, 0, -31.1], "height": 1.72, "skin": [194, 146, 111], "hair": [80, 57, 41], "shirt": [133, 91, 66], "pants": [55, 61, 64], "bag": true },
     { "position": [-6.15, 0, -34.2], "height": 1.69, "skin": [204, 158, 130], "hair": [66, 49, 42], "shirt": [96, 84, 114], "pants": [58, 63, 70], "apron": true },
     { "position": [-5.85, 0, 15.8], "height": 1.73, "skin": [176, 127, 99], "hair": [55, 42, 37], "shirt": [91, 104, 119], "pants": [52, 61, 70], "bag": true },
@@ -462,14 +462,14 @@
     { "position": [-5.9, 0, 20], "height": 1.76, "skin": [206, 161, 129], "hair": [89, 60, 43], "shirt": [80, 99, 92], "pants": [53, 59, 66], "bag": true },
     {
       "id": "patrol-walker-1",
-      "position": [-5.98, 0, 10],
+      "position": [-5.98, 0, 10.5],
       "height": 1.74,
       "skin": [188, 140, 108],
       "hair": [62, 44, 38],
       "shirt": [88, 102, 118],
       "pants": [46, 52, 64],
       "patrol": {
-        "startZ": 10,
+        "startZ": 10.5,
         "endZ": -8,
         "speed": 0.82,
         "pauseAtEnds": 1.5,
@@ -478,7 +478,7 @@
     },
     {
       "id": "patrol-walker-2",
-      "position": [5.95, 0, 14],
+      "position": [5.95, 0, 13.2],
       "height": 1.69,
       "skin": [198, 152, 118],
       "hair": [88, 56, 40],
@@ -486,7 +486,7 @@
       "pants": [54, 60, 72],
       "bag": true,
       "patrol": {
-        "startZ": 14,
+        "startZ": 13.2,
         "endZ": -8.5,
         "speed": 0.76,
         "pauseAtEnds": 1.8,

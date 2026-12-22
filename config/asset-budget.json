@@ -10,6 +10,14 @@
       "maxTextureDim": 512,
       "priorityWeight": 1.0
     },
+    "prop_large": {
+      "maxFileBytes": 409600,
+      "maxTriangles": 3200,
+      "maxPrimitives": 2,
+      "maxMaterials": 2,
+      "maxTextureDim": 512,
+      "priorityWeight": 1.1
+    },
     "tree": {
       "maxFileBytes": 409600,
       "maxTriangles": 2500,
@@ -80,7 +88,7 @@
   "assetClasses": {
     "models/brooklyn/exterior_aircon_unit.glb": "prop",
     "models/brooklyn/metal_trash_can.glb": "prop",
-    "models/brooklyn/modular_street_seating.glb": "prop",
+    "models/brooklyn/modular_street_seating.glb": "prop_large",
     "models/brooklyn/renault-5.glb": "vehicle",
     "models/brooklyn/street_lamp_01.glb": "prop",
     "models/brooklyn/street_lamp_02.glb": "prop",

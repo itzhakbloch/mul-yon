@@ -17,11 +17,11 @@ export const BROOKLYN_RENAULT5_TARGET_LENGTH = 3.55;
 // real-world metres each model is normalized to; source bounds are measured
 // with THREE.Box3 at load time.
 export const BROOKLYN_LOCAL_MODELS = Object.freeze([
-  Object.freeze({ id: "brooklyn-street-lamp-01", propType: "lamp", targetHeight: 4.6 }),
-  Object.freeze({ id: "brooklyn-street-lamp-02", propType: "lamp", targetHeight: 3.2 }),
-  Object.freeze({ id: "brooklyn-metal-trash-can", propType: "trash", targetHeight: 0.92 }),
+  Object.freeze({ id: "brooklyn-street-lamp-01", propType: "lamp", targetHeight: 4.5 }),
+  Object.freeze({ id: "brooklyn-street-lamp-02", propType: "lamp", targetHeight: 1.1, mount: "wall", wallMountY: 2.65 }),
+  Object.freeze({ id: "brooklyn-metal-trash-can", propType: "trash", targetHeight: 0.88 }),
   Object.freeze({ id: "brooklyn-modular-street-seating", propType: "bench", targetHeight: 0.86 }),
-  Object.freeze({ id: "brooklyn-exterior-aircon-unit", propType: "aircon", targetHeight: 0.55 }),
+  Object.freeze({ id: "brooklyn-exterior-aircon-unit", propType: "aircon", targetHeight: 0.58 }),
   Object.freeze({ id: BROOKLYN_RENAULT5_ID, propType: "car", targetLength: BROOKLYN_RENAULT5_TARGET_LENGTH })
 ]);
 
@@ -34,12 +34,12 @@ const MODEL_PRIORITY = Object.freeze({
 });
 
 const MODEL_ESTIMATED_BYTES = Object.freeze({
-  "brooklyn-street-lamp-01": 1107932,
-  "brooklyn-street-lamp-02": 889708,
-  "brooklyn-metal-trash-can": 1644512,
-  "brooklyn-modular-street-seating": 2567136,
-  "brooklyn-exterior-aircon-unit": 2905788,
-  "brooklyn-renault-5": 991888
+  "brooklyn-street-lamp-01": 162764,
+  "brooklyn-street-lamp-02": 177028,
+  "brooklyn-metal-trash-can": 261036,
+  "brooklyn-modular-street-seating": 382628,
+  "brooklyn-exterior-aircon-unit": 283568,
+  "brooklyn-renault-5": 179736
 });
 
 const GLOW_MATERIAL_RE = /glass|bulb/i;
@@ -70,6 +70,29 @@ export function parseGlbHeader(bytes) {
   if (view.getUint32(16, true) !== GLB_JSON_CHUNK) return { ok: false, reason: "json-chunk" };
   if (20 + jsonLength > bytes.length) return { ok: false, reason: "json-bounds" };
   return { ok: true, version, length, jsonLength };
+}
+
+/**
+ * Clamp a ground-mounted sidewalk prop's center X so its footprint stays
+ * strictly between the curb edge (`roadHalf`) and the building facade
+ * (`facadeX`). Coordinates inside the roadway are returned unchanged.
+ */
+export function clampSidewalkPropX(
+  x,
+  halfWidth = 0,
+  { roadHalf = 5.5, facadeX = 6.5, curbMargin = 0.06, wallMargin = 0.02 } = {}
+) {
+  if (!Number.isFinite(x)) return 0;
+  const absX = Math.abs(x);
+  if (absX < roadHalf - 0.5) return x;
+  const sign = x < 0 ? -1 : 1;
+  const hw = Math.max(0, Number.isFinite(halfWidth) ? halfWidth : 0);
+  const minAbs = roadHalf + curbMargin + hw;
+  const maxAbs = facadeX - wallMargin - hw;
+  if (minAbs > maxAbs) {
+    return sign * (roadHalf + (facadeX - roadHalf) * 0.5);
+  }
+  return sign * Math.max(minAbs, Math.min(maxAbs, absX));
 }
 
 /** All manifest entries for one procedural prop type. */
@@ -391,20 +414,37 @@ export function createBrooklynLocalModelPlacer({
     let placed = 0;
     items.forEach((item, index) => {
       const position = Array.isArray(item?.position) ? item.position : [0, 0, 0];
-      const x = Number.isFinite(position[0]) ? position[0] : 0;
-      const y = resolveSurfaceY ? resolveSurfaceY(x) : 0.18;
+      const rawX = Number.isFinite(position[0]) ? position[0] : 0;
+      const y = resolveSurfaceY ? resolveSurfaceY(rawX) : 0.18;
       const z = Number.isFinite(position[2]) ? position[2] : 0;
+      const model = models[index % models.length];
       const prototype = prototypes[index % prototypes.length];
       const facing = typeof item?.facing === "number" ? item.facing : 1;
-      const wrapper = instantiateLocalModel(THREE, prototype, {
-        x,
-        y,
-        z,
+      const isWallMount = model.mount === "wall" && Math.abs(rawX) >= 5.0;
+
+      let x = rawX;
+      let yawOffset = 0;
+      if (isWallMount) {
+        const inward = rawX < 0 ? 1 : -1;
+        const faceX = rawX < 0 ? -6.5 : 6.5;
+        // street_lamp_02 backplate sits at local -Z and projects toward +Z.
+        yawOffset = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
+        x = faceX + inward * ((prototype.size?.[2] ?? 0.5) * 0.5);
+      } else {
         // The modular seating runs along its local X; the procedural bench
         // runs along Z, so turn it a quarter turn (and flip it when facing -1).
-        yawOffset: type === "bench" ? Math.PI / 2 + (facing < 0 ? Math.PI : 0) : 0
-      });
+        yawOffset = type === "bench" ? Math.PI / 2 + (facing < 0 ? Math.PI : 0) : 0;
+        const halfX = type === "bench"
+          ? (prototype.size?.[2] ?? 0.67) * 0.5
+          : (prototype.size?.[0] ?? 0.5) * 0.5;
+        x = clampSidewalkPropX(rawX, halfX);
+      }
+
+      const wrapper = instantiateLocalModel(THREE, prototype, { x, y, z, yawOffset });
       if (wrapper) {
+        if (isWallMount && Number.isFinite(model.wallMountY) && wrapper.children?.[0]) {
+          wrapper.children[0].position.y += model.wallMountY - y;
+        }
         parent.add(wrapper);
         placed += 1;
       }

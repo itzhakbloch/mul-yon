@@ -114,6 +114,13 @@ test("config/asset-budget.json matches public/src/three/asset-budget.js exactly"
   const config = loadBudgetConfig(CONFIG_PATH);
   assert.deepEqual(config.classes, ASSET_CLASS_TARGETS);
   assert.deepEqual(config.deviceTiers, DEFAULT_DEVICE_TIERS);
+  assert.equal(config.classes.prop.maxTriangles, 1500);
+  assert.equal(config.classes.prop_large.maxTriangles, 3200);
+  assert.equal(config.classes.prop_large.maxFileBytes, 409600);
+  const largeProps = Object.entries(config.assetClasses)
+    .filter(([, cls]) => cls === "prop_large")
+    .map(([asset]) => asset);
+  assert.deepEqual(largeProps, ["models/brooklyn/modular_street_seating.glb"]);
 });
 
 test("detectDeviceTier and VRAM estimators handle desktop, mobile, and shared resource dedup", () => {

@@ -37,7 +37,7 @@ const FURNITURE_FOOTPRINTS = Object.freeze({
   trash: [0.48, 0.48],
   hydrant: [0.42, 0.42],
   tree: [0.36, 0.36],
-  bench: [0.3, 0.74]
+  bench: [0.34, 0.92]
 });
 
 const CAR_HALF_WIDTH = 1.0;

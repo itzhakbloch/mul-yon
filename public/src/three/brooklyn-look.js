@@ -55,36 +55,36 @@ const DAY = Object.freeze({
 const DUSK = Object.freeze({
   fog: [168, 110, 86],
   sunColor: [255, 158, 96],
-  hemiSky: [112, 92, 140],
-  hemiGround: [72, 50, 44],
+  hemiSky: [122, 102, 148],
+  hemiGround: [78, 56, 50],
   turbidity: 5.8,
   rayleigh: 2.6,
   mieCoefficient: 0.012,
   mieDirectionalG: 0.9,
   sunElevation: 0.03,
   sunIntensity: 1.2,
-  hemiIntensity: 0.22,
-  environmentIntensity: 0.22,
-  exposure: 0.82,
+  hemiIntensity: 0.34,
+  environmentIntensity: 0.3,
+  exposure: 0.85,
   cloudCoverage: 0.22,
   sunDisc: 0.25
 });
 
 const NIGHT = Object.freeze({
-  fog: [16, 22, 36],
-  sunColor: [150, 172, 210],
-  hemiSky: [24, 34, 58],
-  hemiGround: [14, 16, 20],
-  turbidity: 12,
-  rayleigh: 3.0,
+  fog: [32, 42, 66],
+  sunColor: [172, 198, 236],
+  hemiSky: [78, 102, 146],
+  hemiGround: [48, 44, 52],
+  turbidity: 10,
+  rayleigh: 2.8,
   mieCoefficient: 0.0025,
   mieDirectionalG: 0.9,
   sunElevation: -0.16,
-  sunIntensity: 0.12,
-  hemiIntensity: 0.12,
-  environmentIntensity: 0.1,
-  exposure: 0.84,
-  cloudCoverage: 0.1,
+  sunIntensity: 0.48,
+  hemiIntensity: 0.52,
+  environmentIntensity: 0.3,
+  exposure: 0.92,
+  cloudCoverage: 0.14,
   sunDisc: 0
 });
 
@@ -100,8 +100,8 @@ export function getDuskAmount(nightAmount) {
  */
 export function getNightAmountForHour(hour) {
   const h = typeof hour === "number" && Number.isFinite(hour) ? ((hour % 24) + 24) % 24 : 12;
-  const solar = Math.sin(((h - 6) / 24) * Math.PI * 2);
-  return round4(clamp01(0.5 - solar * 1.4));
+  const distFromMidnight = Math.min(h, 24 - h);
+  return round4(1 - smoothstep(1.8, 6.2, distFromMidnight));
 }
 
 /**
@@ -117,13 +117,13 @@ export function getStarOpacity(nightAmount) {
 /** Warm window emissive ramp (day ~0.1, full night > 1). */
 export function getWindowGlow(nightAmount) {
   const amount = clamp01(nightAmount);
-  return round4(0.1 + smoothstep(0.15, 0.7, amount) * 1.2);
+  return round4(0.1 + smoothstep(0.15, 0.7, amount) * 1.45);
 }
 
 /** Street-lamp globe emissive ramp. */
 export function getLampGlow(nightAmount) {
   const amount = clamp01(nightAmount);
-  return round4(0.2 + smoothstep(0.2, 0.75, amount) * 2.4);
+  return round4(0.2 + smoothstep(0.2, 0.75, amount) * 2.8);
 }
 
 /**
