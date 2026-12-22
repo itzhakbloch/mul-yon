@@ -247,7 +247,7 @@ test("parseHdrMetrics parses Radiance RGBE resolution and rejects invalid header
   assert.deepEqual(parseHdrMetrics(Buffer.from("#?RADIANCE\n\nNO_RES_LINE\n")), { ok: false, reason: "hdr-resolution" });
 });
 
-test("real public/assets passes ratchet mode, fails strict mode, and all 15 textures pass strictly", () => {
+test("real public/assets passes ratchet mode and strict mode across all 22 assets", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
   const ratchet = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: false });
   assert.equal(ratchet.ok, true, formatBudgetReport(ratchet));
@@ -255,7 +255,7 @@ test("real public/assets passes ratchet mode, fails strict mode, and all 15 text
   assert.equal(ratchet.staleExceptions.length, 0);
 
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
-  assert.equal(strict.ok, false);
+  assert.equal(strict.ok, true, formatBudgetReport(strict));
   const textureResults = strict.results.filter(r => r.assetClass === "texture");
   assert.equal(textureResults.length, 15);
   for (const tex of textureResults) {

@@ -177,7 +177,7 @@
       "license": "CC0-1.0",
       "url": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
       "verifiedDate": "2026-12-21",
-      "sha256": "440d1b5d29c79bea0985a13777642df6829e80399602a9d5f39bc20203ae6d1b"
+      "sha256": "6b9e5beebbaaccc9fa8c861919b7496f7bde88e4d3ee986a019c3d8ebb69b1bf"
     },
     {
       "id": "brooklyn-street-lamp-01",
@@ -188,7 +188,7 @@
       "license": "CC0-1.0",
       "url": "https://polyhaven.com/a/street_lamp_01",
       "verifiedDate": "2026-12-21",
-      "sha256": "3b54d5280466997e82ff6c5f837e7111b6d40afb79011ad8dd634f29029a3071"
+      "sha256": "95b4f68b7ca117e32ef2f730d48ced82f74c61cd8e7895b42c81bd1aace87d55"
     },
     {
       "id": "brooklyn-street-lamp-02",
@@ -199,7 +199,7 @@
       "license": "CC0-1.0",
       "url": "https://polyhaven.com/a/street_lamp_02",
       "verifiedDate": "2026-12-21",
-      "sha256": "6aecadc526d29e707984988f2ff04424fc934561d6ac62062a13ac3a4cab0467"
+      "sha256": "595932831e6e9cc242c99a24d884952f62e225b9edb20c92f22c18d31a530c07"
     },
     {
       "id": "brooklyn-metal-trash-can",
@@ -210,7 +210,7 @@
       "license": "CC0-1.0",
       "url": "https://polyhaven.com/a/metal_trash_can",
       "verifiedDate": "2026-12-21",
-      "sha256": "444b0ffc493e949e186087266b894031a8eacfc675e9a7504cb34bcddc53338b"
+      "sha256": "6a59969fb6414897b3a1054b687fabf64f94d471cd6686bd95ecacbc84a74f1a"
     },
     {
       "id": "brooklyn-modular-street-seating",
@@ -221,7 +221,7 @@
       "license": "CC0-1.0",
       "url": "https://polyhaven.com/a/modular_street_seating",
       "verifiedDate": "2026-12-21",
-      "sha256": "e8958c706d3d985f59e29ba4028bfd6a73abfc8c869430097ae9727ec04658c4"
+      "sha256": "7915db2ec12492cbb02ec7b88705b6c78bf5b7169c9921e5b90542c8634e816c"
     },
     {
       "id": "brooklyn-exterior-aircon-unit",
@@ -232,7 +232,7 @@
       "license": "CC0-1.0",
       "url": "https://polyhaven.com/a/exterior_aircon_unit",
       "verifiedDate": "2026-12-21",
-      "sha256": "53dad9fa8cfd6addb6ec858bcf4731e42b8816eea6f97c036f4bb36909544e6a"
+      "sha256": "f310d5d51c38ea6751729cae06f9a4895d8c6455c6a1266576ffe507c6f47fde"
     },
     {
       "id": "brooklyn-renault-5",
@@ -241,7 +241,7 @@
       "source": "Sketchfab",
       "license": "CC0-1.0",
       "verifiedDate": "2026-12-21",
-      "sha256": "c06bd89d3fdb291f756455ac5f8d26afe70f8c4a1e6dda856d7b4b6b719eb08c"
+      "sha256": "de4a9cb3168519bf9ef296252c202b0892beb9e5508ef563e4ef3bfacb5cbb69"
     }
   ]
 }
