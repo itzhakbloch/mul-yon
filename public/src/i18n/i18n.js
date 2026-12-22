@@ -162,6 +162,13 @@ export function createI18n({ defaultLocale = DEFAULT_LOCALE, fallbackLocale = DE
     return ok;
   }
 
+  /** Sorted flat keys of a locale, falling back to the active/fallback table. */
+  function getKeys(code = activeCode) {
+    const normalized = normalizeLocaleCode(code);
+    const table = tables.get(normalized || activeCode) ?? tables.get(fallbackCode);
+    return table ? [...table.keys()].sort() : [];
+  }
+
   function subscribe(listener) {
     if (typeof listener !== "function") return () => false;
     listeners.add(listener);
@@ -187,6 +194,7 @@ export function createI18n({ defaultLocale = DEFAULT_LOCALE, fallbackLocale = DE
     registerLocale,
     getMissingKeys,
     subscribe,
+    getKeys,
     getAvailableLocales: () => [...tables.keys()].sort(),
     getLocaleMeta: (code) => metas.get(normalizeLocaleCode(code)) ?? null
   });

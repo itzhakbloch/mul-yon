@@ -19,3 +19,4 @@ export {
 } from "./i18n.js";
 
 export { en } from "./locales/en.js";
+export { hubEn } from "./locales/hub.js";
