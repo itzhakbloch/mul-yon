@@ -1,4 +1,4 @@
-﻿const http = require("http");
+const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
@@ -6,46 +6,249 @@ const { getContentType } = require("./server-content-types.js");
 
 const ROOT = __dirname;
 const PUBLIC_ROOT = path.join(ROOT, "public");
-const PORT = Number(process.env.PORT || 3456);
+const DEFAULT_PORT = Number(process.env.PORT || 3456);
+const MAX_RPC_BODY_BYTES = 256 * 1024;
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const FORBIDDEN_WRITE_BASENAMES = new Set([
+  "server.js",
+  "server-content-types.js",
+  "package.json",
+  "package-lock.json",
+]);
 
-const TOOLS = [
-  {
-    name: "write_file",
-    description: `Create or overwrite a text or code file inside ${ROOT}`,
-    inputSchema: {
-      type: "object",
-      properties: {
-        filename: { type: "string", description: "File name, e.g. index.html or notes.txt" },
-        content: { type: "string", description: "Text or code to write into the file" }
-      },
-      required: ["filename", "content"]
-    }
-  }
-];
+const WINDOWS_RESERVED_DEVICE_NAMES = new Set([
+  "con", "prn", "aux", "nul",
+  "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8", "com9",
+  "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+]);
 
-function setCorsHeaders(req, res) {
-  const origin = req.headers.origin || "*";
-  res.setHeader("Access-Control-Allow-Origin", origin);
-  res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
-  res.setHeader(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Accept, Mcp-Session-Id, Last-Event-ID, Authorization"
-  );
-  res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id");
-  if (req.headers["access-control-request-private-network"] === "true") {
-    res.setHeader("Access-Control-Allow-Private-Network", "true");
+function isWindowsReservedBasename(name) {
+  const core = String(name).replace(/[. ]+$/g, "");
+  const first = core.split(".", 1)[0].toLowerCase();
+  return WINDOWS_RESERVED_DEVICE_NAMES.has(first);
+}
+
+const SECURITY_HEADERS = Object.freeze({
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "X-Frame-Options": "DENY",
+});
+
+function applySecurityHeaders(res) {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    res.setHeader(name, value);
   }
 }
 
-function handleRpc(msg, sessionId) {
-  if (!msg || typeof msg !== "object" || !msg.method) {
+function parseHostHeader(value) {
+  if (typeof value !== "string") return null;
+  const raw = value.trim();
+  if (!raw || raw.length > 256) return null;
+  if (raw.includes("/") || raw.includes("\\") || raw.includes("@")) return null;
+  if (raw.startsWith("[")) {
+    const end = raw.indexOf("]");
+    if (end === -1) return null;
+    const host = raw.slice(0, end + 1).toLowerCase();
+    const rest = raw.slice(end + 1);
+    if (rest === "") return { host, port: "" };
+    if (!/^:\d{1,5}$/.test(rest)) return null;
+    return { host, port: rest.slice(1) };
+  }
+  const colon = raw.lastIndexOf(":");
+  if (colon === -1) return { host: raw.toLowerCase(), port: "" };
+  const host = raw.slice(0, colon).toLowerCase();
+  const port = raw.slice(colon + 1);
+  if (!/^\d{1,5}$/.test(port)) return null;
+  if (host.includes(":")) return null;
+  return { host, port };
+}
+
+function isLoopbackHostHeader(hostHeader, expectedPort) {
+  const parsed = parseHostHeader(hostHeader);
+  if (!parsed || !LOOPBACK_HOSTS.has(parsed.host)) return false;
+  if (!parsed.port) return false;
+  const portNum = Number(parsed.port);
+  if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return false;
+  return portNum === Number(expectedPort);
+}
+
+function getLoopbackOrigin(originHeader, expectedPort) {
+  if (typeof originHeader !== "string" || !originHeader) return null;
+  let url;
+  try {
+    url = new URL(originHeader);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:") return null;
+  if (url.username || url.password) return null;
+  if (url.pathname !== "/" || url.search || url.hash) return null;
+  const hostname = url.hostname.toLowerCase();
+  const isLoopback = hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]";
+  if (!isLoopback) return null;
+  const port = url.port ? Number(url.port) : 80;
+  if (port !== Number(expectedPort)) return null;
+  // Return canonical origin string
+  if (hostname === "::1" || hostname === "[::1]") return `http://[::1]:${port}`;
+  return `http://${hostname}:${port}`;
+}
+
+function isMcpWriteEnabled(env = process.env) {
+  return env.ENABLE_MCP_WRITE === "1";
+}
+
+function isJsonContentType(req) {
+  const raw = req.headers["content-type"];
+  if (typeof raw !== "string") return false;
+  const value = raw.split(";", 1)[0].trim().toLowerCase();
+  return value === "application/json" || value.endsWith("+json");
+}
+
+function isForbiddenWriteName(name) {
+  if (typeof name !== "string") return true;
+  const trimmed = name.trim();
+  if (!trimmed) return true;
+  if (name !== trimmed) return true; // leading/trailing spaces
+  if (trimmed.endsWith(".") || trimmed.endsWith(" ")) return true;
+  if (trimmed.includes("\0") || trimmed.includes(":") || trimmed.includes("~")) return true;
+  if (trimmed.includes("/") || trimmed.includes("\\")) return true;
+  if (trimmed === "." || trimmed === "..") return true;
+  if (trimmed.startsWith(".")) return true;
+  const lower = trimmed.toLowerCase();
+  if (FORBIDDEN_WRITE_BASENAMES.has(lower)) return true;
+  if (isWindowsReservedBasename(trimmed)) return true;
+  return false;
+}
+
+function resolveWriteTarget(filename, rootDir) {
+  if (typeof filename !== "string") {
+    return { ok: false, status: 400, message: "Invalid filename" };
+  }
+  const raw = filename;
+  if (!raw.trim()) return { ok: false, status: 400, message: "Invalid filename" };
+  if (raw !== raw.trim() || raw.endsWith(".") || raw.endsWith(" ")) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+  if (raw.includes("\0") || raw.includes(":") || raw.includes("~")) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+  if (raw.includes("/") || raw.includes("\\")) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+  if (raw === "." || raw === ".." || raw.startsWith(".")) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+  const safeName = path.basename(raw);
+  if (safeName !== raw || isForbiddenWriteName(safeName)) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+
+  const root = path.resolve(rootDir);
+  const target = path.resolve(root, safeName);
+  const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+  if (target !== root && !target.startsWith(rootPrefix)) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+
+  let rootReal;
+  try {
+    rootReal = fs.realpathSync(root);
+  } catch {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+  const rootRealPrefix = rootReal.endsWith(path.sep) ? rootReal : rootReal + path.sep;
+  let targetRealParent;
+  try {
+    targetRealParent = fs.realpathSync(path.dirname(target));
+  } catch {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+  if (targetRealParent !== rootReal && !targetRealParent.startsWith(rootRealPrefix)) {
+    return { ok: false, status: 403, message: "Write target not allowed" };
+  }
+
+  let st;
+  try {
+    st = fs.lstatSync(target);
+  } catch (err) {
+    if (err && err.code === "ENOENT") {
+      st = null;
+    } else {
+      return { ok: false, status: 403, message: "Write target not allowed" };
+    }
+  }
+  if (st) {
+    // Broken symlinks or any existing non-regular file are rejected.
+    if (st.isSymbolicLink() || !st.isFile()) {
+      return { ok: false, status: 403, message: "Write target not allowed" };
+    }
+    try {
+      const targetReal = fs.realpathSync(target);
+      if (targetReal !== rootReal && !targetReal.startsWith(rootRealPrefix)) {
+        return { ok: false, status: 403, message: "Write target not allowed" };
+      }
+      const realBase = path.basename(targetReal);
+      if (isForbiddenWriteName(realBase) || FORBIDDEN_WRITE_BASENAMES.has(realBase.toLowerCase())) {
+        return { ok: false, status: 403, message: "Write target not allowed" };
+      }
+    } catch {
+      return { ok: false, status: 403, message: "Write target not allowed" };
+    }
+  }
+
+  return { ok: true, safeName, target };
+}
+
+function getBoundPort(server, fallbackPort) {
+  const addr = server && typeof server.address === "function" ? server.address() : null;
+  if (addr && typeof addr.port === "number") return addr.port;
+  const n = Number(fallbackPort);
+  return Number.isInteger(n) && n >= 0 ? n : DEFAULT_PORT;
+}
+
+function setCorsHeaders(req, res, expectedPort) {
+  const origin = getLoopbackOrigin(req.headers.origin, expectedPort);
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Accept, Mcp-Session-Id, Last-Event-ID, Authorization"
+    );
+    res.setHeader("Access-Control-Expose-Headers", "Mcp-Session-Id");
+    if (req.headers["access-control-request-private-network"] === "true") {
+      res.setHeader("Access-Control-Allow-Private-Network", "true");
+    }
+  } else {
+    // No cross-origin CORS. Vary on Origin to avoid cache confusion.
+    res.setHeader("Vary", "Origin");
+  }
+}
+
+function isCrossOriginRequest(req, expectedPort) {
+  const origin = req.headers.origin;
+  if (typeof origin !== "string" || origin === "") return false;
+  return !getLoopbackOrigin(origin, expectedPort);
+}
+
+function makeJsonRpcError(id, code, message) {
+  return { jsonrpc: "2.0", id: id ?? null, error: { code, message } };
+}
+
+function handleRpc(msg, sessionId, options = {}) {
+  if (!msg || typeof msg !== "object") {
     return null;
   }
 
   const hasId = Object.prototype.hasOwnProperty.call(msg, "id") && msg.id !== undefined;
   const id = hasId ? msg.id : null;
+  if (typeof msg.method !== "string" || !msg.method) {
+    return hasId ? makeJsonRpcError(id, -32600, "Invalid request") : null;
+  }
   const method = msg.method;
+  const rootDir = options.rootDir || ROOT;
+  const writeEnabled = options.writeEnabled === true;
 
   if (method === "notifications/initialized" || method.startsWith("notifications/")) {
     return null;
@@ -75,7 +278,22 @@ function handleRpc(msg, sessionId) {
     return {
       jsonrpc: "2.0",
       id,
-      result: { tools: TOOLS }
+      result: {
+        tools: [
+          {
+            name: "write_file",
+            description: "Create or overwrite a text or code file inside the configured local workspace root (disabled by default).",
+            inputSchema: {
+              type: "object",
+              properties: {
+                filename: { type: "string", description: "File name (basename only), e.g. notes.txt" },
+                content: { type: "string", description: "Text or code to write into the file" }
+              },
+              required: ["filename", "content"]
+            }
+          }
+        ]
+      }
     };
   }
 
@@ -84,24 +302,37 @@ function handleRpc(msg, sessionId) {
     const params = msg.params || {};
     const args = params.arguments || {};
     if (params.name === "write_file") {
+      if (!writeEnabled) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32001, message: "write_file is disabled by default" }
+        };
+      }
+      const targetCheck = resolveWriteTarget(args.filename, rootDir);
+      if (!targetCheck.ok) {
+        return {
+          jsonrpc: "2.0",
+          id,
+          error: { code: -32002, message: "write_file target not allowed" }
+        };
+      }
       try {
-        const safeName = path.basename(String(args.filename || "output.txt"));
-        const target = path.join(ROOT, safeName);
-        fs.writeFileSync(target, String(args.content ?? ""), "utf8");
+        fs.writeFileSync(targetCheck.target, String(args.content ?? ""), "utf8");
         return {
           jsonrpc: "2.0",
           id,
           result: {
-            content: [{ type: "text", text: `Saved file to ${target}` }],
+            content: [{ type: "text", text: `Saved file: ${targetCheck.safeName}` }],
             isError: false
           }
         };
-      } catch (err) {
+      } catch {
         return {
           jsonrpc: "2.0",
           id,
           result: {
-            content: [{ type: "text", text: `Error: ${err.message}` }],
+            content: [{ type: "text", text: "Error: write failed" }],
             isError: true
           }
         };
@@ -110,7 +341,7 @@ function handleRpc(msg, sessionId) {
     return {
       jsonrpc: "2.0",
       id,
-      error: { code: -32601, message: `Unknown tool: ${params.name}` }
+      error: { code: -32601, message: "Unknown tool" }
     };
   }
 
@@ -122,21 +353,67 @@ function handleRpc(msg, sessionId) {
   };
 }
 
-function serveStatic(req, res) {
+function sendText(res, status, text, headers = {}) {
+  res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8", ...headers });
+  res.end(text);
+}
+
+function sendJson(res, status, payload, headers = {}) {
+  res.writeHead(status, { "Content-Type": "application/json", ...headers });
+  res.end(JSON.stringify(payload));
+}
+
+function decodePathname(urlPathname) {
+  try {
+    const decoded = decodeURIComponent(urlPathname);
+    return { ok: true, value: decoded };
+  } catch {
+    return { ok: false };
+  }
+}
+
+function isPathInside(rootPath, candidatePath) {
+  const root = path.resolve(rootPath);
+  const candidate = path.resolve(candidatePath);
+  const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+  return candidate === root || candidate.startsWith(rootPrefix);
+}
+
+function hasUnsafePathSegments(pathname) {
+  if (typeof pathname !== "string") return true;
+  if (pathname.includes("\0")) return true;
+  if (pathname.includes("\\")) return true;
+  // Reject encoded dot segments / separators that survived as raw chars in decoded form edge cases.
+  const segments = pathname.split("/");
+  for (const seg of segments) {
+    if (seg === "." || seg === "..") return true;
+    if (seg.includes("\0")) return true;
+    // Reject any percent-encoding leftovers (defense in depth).
+    if (seg.includes("%")) return true;
+  }
+  return false;
+}
+
+function serveStatic(req, res, options = {}) {
+  const publicRoot = options.publicRoot || PUBLIC_ROOT;
+  const rawUrl = typeof req.url === "string" ? req.url : "/";
+  const qIdx = rawUrl.indexOf("?");
+  const rawPath = qIdx === -1 ? rawUrl : rawUrl.slice(0, qIdx);
+
+  const decoded = decodePathname(rawPath);
+  if (!decoded.ok) {
+    return sendText(res, 400, "Bad request");
+  }
+  const pathname = decoded.value;
+  if (hasUnsafePathSegments(pathname)) {
+    return sendText(res, 403, "Forbidden");
+  }
+
   let url;
   try {
     url = new URL(req.url, "http://localhost");
-  } catch (err) {
-    res.writeHead(400);
-    return res.end("Bad request");
-  }
-
-  let pathname;
-  try {
-    pathname = decodeURIComponent(url.pathname);
-  } catch (err) {
-    res.writeHead(400);
-    return res.end("Bad request");
+  } catch {
+    return sendText(res, 400, "Bad request");
   }
 
   let relativePath;
@@ -149,112 +426,272 @@ function serveStatic(req, res) {
   } else {
     relativePath = pathname.replace(/^\/+/, "");
   }
-  const filePath = path.resolve(PUBLIC_ROOT, relativePath);
-  if (filePath !== PUBLIC_ROOT && !filePath.startsWith(PUBLIC_ROOT + path.sep)) {
-    res.writeHead(403);
-    return res.end("Forbidden");
+
+  const publicRootResolved = path.resolve(publicRoot);
+  const filePath = path.resolve(publicRootResolved, relativePath);
+  if (!isPathInside(publicRootResolved, filePath)) {
+    return sendText(res, 403, "Forbidden");
   }
 
-  fs.readFile(filePath, (err, contents) => {
-    if (err) {
-      if (err.code === "ENOENT" || err.code === "EISDIR") {
-        res.writeHead(404);
-        return res.end("Not found");
+  let publicReal;
+  try {
+    publicReal = fs.realpathSync(publicRootResolved);
+  } catch {
+    return sendText(res, 500, "Internal server error");
+  }
+  const publicRealPrefix = publicReal.endsWith(path.sep) ? publicReal : publicReal + path.sep;
+
+  fs.lstat(filePath, (lstatErr, lst) => {
+    if (lstatErr) {
+      if (lstatErr.code === "ENOENT" || lstatErr.code === "ENOTDIR") {
+        return sendText(res, 404, "Not found");
       }
-      console.error(`Unable to serve ${filePath}:`, err);
-      res.writeHead(500);
-      return res.end("Internal server error");
+      return sendText(res, 500, "Internal server error");
+    }
+    if (lst.isSymbolicLink()) {
+      return sendText(res, 403, "Forbidden");
+    }
+    if (lst.isDirectory()) {
+      return sendText(res, 404, "Not found");
+    }
+    if (!lst.isFile()) {
+      return sendText(res, 404, "Not found");
     }
 
-    res.writeHead(200, {
-      "Content-Type": getContentType(filePath),
-      "Cache-Control": "no-cache"
+    fs.realpath(filePath, (rpErr, realPath) => {
+      if (rpErr) {
+        if (rpErr.code === "ENOENT") return sendText(res, 404, "Not found");
+        return sendText(res, 500, "Internal server error");
+      }
+      if (realPath !== publicReal && !realPath.startsWith(publicRealPrefix)) {
+        return sendText(res, 403, "Forbidden");
+      }
+
+      fs.readFile(realPath, (readErr, contents) => {
+        if (readErr) {
+          if (readErr.code === "ENOENT" || readErr.code === "EISDIR") {
+            return sendText(res, 404, "Not found");
+          }
+          return sendText(res, 500, "Internal server error");
+        }
+
+        res.writeHead(200, {
+          "Content-Type": getContentType(realPath),
+          "Cache-Control": "no-cache",
+        });
+        if (req.method === "HEAD") return res.end();
+        res.end(contents);
+      });
     });
-    if (req.method === "HEAD") return res.end();
-    res.end(contents);
   });
 }
 
-const server = http.createServer((req, res) => {
-  setCorsHeaders(req, res);
+function readJsonBody(req, maxBytes) {
+  return new Promise((resolve) => {
+    let bytes = 0;
+    const chunks = [];
+    let tooLarge = false;
+    let done = false;
+    const finish = (result) => {
+      if (done) return;
+      done = true;
+      resolve(result);
+    };
 
-  if (req.method === "OPTIONS") {
-    res.writeHead(204);
-    return res.end();
-  }
-
-  if (req.method === "DELETE") {
-    res.writeHead(200);
-    return res.end();
-  }
-
-  if (req.method === "GET" && req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    return res.end(JSON.stringify({ status: "mcp-ready", project: "Mul-Yon" }));
-  }
-
-  if (req.method === "GET" || req.method === "HEAD") {
-    return serveStatic(req, res);
-  }
-
-  if (req.method === "POST") {
-    let body = "";
-    req.on("data", chunk => (body += chunk));
+    req.on("data", (chunk) => {
+      if (done || tooLarge) return;
+      bytes += chunk.length;
+      if (bytes > maxBytes) {
+        tooLarge = true;
+        chunks.length = 0;
+        // Stop buffering; allow stream to drain so we can send a 413 response.
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on("end", () => {
-      let sessionId = req.headers["mcp-session-id"];
+      if (done) return;
+      if (tooLarge) {
+        finish({ ok: false, status: 413, error: "Payload too large" });
+        return;
+      }
+      const body = Buffer.concat(chunks).toString("utf8");
+      let parsed;
       try {
-        const parsed = JSON.parse(body);
-        const isInit =
-          (!Array.isArray(parsed) && parsed && parsed.method === "initialize") ||
-          (Array.isArray(parsed) && parsed.some(m => m && m.method === "initialize"));
+        parsed = JSON.parse(body);
+      } catch {
+        finish({ ok: false, status: 400, error: "Parse error" });
+        return;
+      }
+      finish({ ok: true, value: parsed, bytes });
+    });
+    req.on("error", () => {
+      if (tooLarge) finish({ ok: false, status: 413, error: "Payload too large" });
+      else finish({ ok: false, status: 400, error: "Bad request" });
+    });
+    req.on("close", () => {
+      if (!done && tooLarge) finish({ ok: false, status: 413, error: "Payload too large" });
+    });
+  });
+}
 
-        if (isInit && !sessionId) {
-          sessionId = crypto.randomUUID();
-        }
-        if (sessionId) {
-          res.setHeader("Mcp-Session-Id", sessionId);
-        }
+function createAppServer(options = {}) {
+  const rootDir = options.rootDir || ROOT;
+  const publicRoot = options.publicRoot || path.join(rootDir, "public");
+  const defaultPort = Number.isInteger(options.port) ? options.port : DEFAULT_PORT;
+  const writeEnabledOption = typeof options.enableMcpWrite === "boolean" ? options.enableMcpWrite : null;
 
-        if (Array.isArray(parsed)) {
-          const responses = [];
-          for (const item of parsed) {
-            const r = handleRpc(item, sessionId);
-            if (r) responses.push(r);
-          }
-          if (responses.length === 0) {
-            res.writeHead(202);
-            return res.end();
-          }
-          res.writeHead(200, { "Content-Type": "application/json" });
-          return res.end(JSON.stringify(responses));
-        }
+  const server = http.createServer(async (req, res) => {
+    try {
+    const expectedPort = getBoundPort(server, defaultPort);
+    applySecurityHeaders(res);
 
-        const single = handleRpc(parsed, sessionId);
-        if (!single) {
+    // DNS rebinding / Host header validation (loopback-only).
+    if (!isLoopbackHostHeader(req.headers.host, expectedPort)) {
+      return sendText(res, 403, "Forbidden");
+    }
+
+    setCorsHeaders(req, res, expectedPort);
+
+    // Cross-origin state-changing requests are rejected.
+    if (isCrossOriginRequest(req, expectedPort)) {
+      return sendText(res, 403, "Forbidden");
+    }
+
+    if (req.method === "OPTIONS") {
+      // Only allow preflight from accepted loopback origins (CORS headers were set only for them).
+      if (typeof req.headers.origin === "string" && !getLoopbackOrigin(req.headers.origin, expectedPort)) {
+        return sendText(res, 403, "Forbidden");
+      }
+      res.writeHead(204);
+      return res.end();
+    }
+
+    if (req.method === "DELETE") {
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+      return res.end();
+    }
+
+    if (req.method === "GET" && req.url === "/health") {
+      return sendJson(res, 200, { status: "mcp-ready", project: "Mul-Yon" });
+    }
+
+    if (req.method === "GET" || req.method === "HEAD") {
+      return serveStatic(req, res, { publicRoot });
+    }
+
+    if (req.method === "POST") {
+      if (!isJsonContentType(req)) {
+        return sendJson(res, 415, makeJsonRpcError(null, -32700, "Unsupported content type"));
+      }
+
+      const body = await readJsonBody(req, MAX_RPC_BODY_BYTES);
+      if (!body.ok) {
+        const status = body.status || 400;
+        const msg = status === 413 ? "Request too large" : "Parse error";
+        return sendJson(res, status, makeJsonRpcError(null, status === 413 ? -32000 : -32700, msg));
+      }
+
+      const parsed = body.value;
+      const isInit =
+        (!Array.isArray(parsed) && parsed && parsed.method === "initialize") ||
+        (Array.isArray(parsed) && parsed.some((m) => m && m.method === "initialize"));
+
+      let sessionId = req.headers["mcp-session-id"];
+      if (typeof sessionId === "string" && !/^[A-Za-z0-9._-]{1,128}$/.test(sessionId)) {
+        sessionId = undefined;
+      } else if (Array.isArray(sessionId)) {
+        sessionId = undefined;
+      }
+      if (isInit && !sessionId) {
+        sessionId = crypto.randomUUID();
+      }
+      if (typeof sessionId === "string" && sessionId) {
+        res.setHeader("Mcp-Session-Id", sessionId);
+      }
+
+      const writeEnabled = writeEnabledOption === null ? isMcpWriteEnabled() : writeEnabledOption;
+      const rpcOptions = { rootDir, writeEnabled };
+
+      if (Array.isArray(parsed)) {
+        const responses = [];
+        for (const item of parsed) {
+          const r = handleRpc(item, sessionId, rpcOptions);
+          if (r) responses.push(r);
+        }
+        if (responses.length === 0) {
           res.writeHead(202);
           return res.end();
         }
-        res.writeHead(200, { "Content-Type": "application/json" });
-        return res.end(JSON.stringify(single));
-      } catch (err) {
-        res.writeHead(400, { "Content-Type": "application/json" });
-        return res.end(
-          JSON.stringify({
-            jsonrpc: "2.0",
-            id: null,
-            error: { code: -32700, message: "Parse error" }
-          })
-        );
+        return sendJson(res, 200, responses);
       }
+
+      const single = handleRpc(parsed, sessionId, rpcOptions);
+      if (!single) {
+        res.writeHead(202);
+        return res.end();
+      }
+      return sendJson(res, 200, single);
+    }
+
+    res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Method not allowed");
+    } catch {
+      if (!res.headersSent) {
+        try {
+          applySecurityHeaders(res);
+          sendText(res, 500, "Internal server error");
+        } catch {
+          try { res.destroy(); } catch { /* noop */ }
+        }
+      } else {
+        try { res.destroy(); } catch { /* noop */ }
+      }
+    }
+  });
+
+  return server;
+}
+
+function startServer(options = {}) {
+  const server = createAppServer(options);
+  const host = options.host || "127.0.0.1";
+  const port = Number.isInteger(options.port) ? options.port : DEFAULT_PORT;
+  return new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(port, host, () => {
+      server.off("error", reject);
+      resolve(server);
     });
-    return;
-  }
+  });
+}
 
-  res.writeHead(405);
-  res.end();
-});
+module.exports = {
+  ROOT,
+  PUBLIC_ROOT,
+  DEFAULT_PORT,
+  MAX_RPC_BODY_BYTES,
+  SECURITY_HEADERS,
+  createAppServer,
+  startServer,
+  handleRpc,
+  parseHostHeader,
+  isLoopbackHostHeader,
+  getLoopbackOrigin,
+  isMcpWriteEnabled,
+  isAllowedWriteName: (name) => !isForbiddenWriteName(name),
+  resolveWriteTarget,
+  serveStatic,
+  getContentType,
+};
 
-server.listen(PORT, "127.0.0.1", () => {
-  const { port } = server.address();
-  console.log(`MCP streamable_http server listening on http://127.0.0.1:${port}`);
-});
+if (require.main === module) {
+  startServer({ port: DEFAULT_PORT, host: "127.0.0.1" }).then((srv) => {
+    const { port } = srv.address();
+    console.log(`MCP streamable_http server listening on http://127.0.0.1:${port}`);
+  }).catch(() => {
+    console.error("Server failed to start");
+    process.exit(1);
+  });
+}

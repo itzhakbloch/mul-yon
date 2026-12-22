@@ -166,9 +166,15 @@ export function createWsClient(options = {}) {
     return { ok: true, seq: env.seq, queued: true };
   }
 
+  let ignoredNonStringFrames = 0;
+
   function handleMessage(data) {
-    const text = typeof data === "string" ? data : (data && typeof data.toString === "function" ? data.toString() : "");
-    const decoded = decodeEnvelope(text, cfg);
+    if (typeof data !== "string") {
+      ignoredNonStringFrames += 1;
+      emitError("ERR_INVALID_FRAME", "non-string frame ignored");
+      return;
+    }
+    const decoded = decodeEnvelope(data, cfg);
     if (!decoded.ok) {
       emitError(decoded.error.code, decoded.error.message);
       return;
@@ -313,6 +319,7 @@ export function createWsClient(options = {}) {
     getState() { return state; },
     getQueueSize() { return outQueue.length; },
     getSeq() { return seq; },
+    getIgnoredNonStringFrames() { return ignoredNonStringFrames; },
     isDisposed() { return disposed; },
   };
 }
