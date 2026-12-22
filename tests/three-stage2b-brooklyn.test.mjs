@@ -45,6 +45,7 @@ import {
   createFoliageClusterTexture,
   createLaneStripeTexture,
   createManholeTextures,
+  computeSignboardCanvasSize,
   createPersonFaceTexture,
   createSignboardTexture,
   createSkylineFacadeTextures,
@@ -432,12 +433,13 @@ test("brooklyn-look: daylight sky/exposure/fog stay bounded and stars are strict
   assert.equal(night.skyUniforms.sunDisc, 0);
   assert.ok(day.skyUniforms.sunDisc > 0);
 
-  // The shared 24h clock drives the same DAY/DUSK/NIGHT timeline as the HUD.
+  // The shared 24h clock drives the same DAY/DUSK/NIGHT timeline as the HUD:
+  // ~70-80% bright day & golden dusk, ~20-30% shorter readable night.
   assert.equal(getNightAmountForHour(12), 0);
   assert.equal(getNightAmountForHour(0), 1);
-  assert.equal(getNightAmountForHour(18), 0.5);
-  assert.ok(getNightAmountForHour(17) < 0.25);
-  assert.ok(getNightAmountForHour(19) > 0.75);
+  assert.equal(getNightAmountForHour(20), 0.5);
+  assert.ok(getNightAmountForHour(18) < 0.25);
+  assert.ok(getNightAmountForHour(21) > 0.75);
   let evening = -1;
   for (let hour = 16; hour <= 22; hour += 1) {
     const value = getNightAmountForHour(hour);
@@ -445,12 +447,43 @@ test("brooklyn-look: daylight sky/exposure/fog stay bounded and stars are strict
     evening = value;
   }
 
+  let dayOrDuskSamples = 0;
+  let nightSamples = 0;
+  for (let i = 0; i < 240; i += 1) {
+    const hour = (i / 240) * 24;
+    if (getNightAmountForHour(hour) >= 0.75) nightSamples += 1;
+    else dayOrDuskSamples += 1;
+  }
+  const nightShare = nightSamples / 240;
+  const dayDuskShare = dayOrDuskSamples / 240;
+  assert.ok(dayDuskShare >= 0.7 && dayDuskShare <= 0.8, `expected 70-80% day/dusk, got ${(dayDuskShare * 100).toFixed(1)}%`);
+  assert.ok(nightShare >= 0.2 && nightShare <= 0.3, `expected 20-30% night, got ${(nightShare * 100).toFixed(1)}%`);
+  assert.ok(night.hemiIntensity >= 0.45, `night hemi fill ${night.hemiIntensity} too dark`);
+  assert.ok(night.sunIntensity >= 0.4, `night moon intensity ${night.sunIntensity} too dark`);
+  assert.ok(night.environmentIntensity >= 0.25, `night env intensity ${night.environmentIntensity} too dark`);
+
   for (let n = 0; n <= 1; n += 0.1) {
     const atmo = getBrooklynAtmosphere(n);
     assert.ok(atmo.exposure > 0.5 && atmo.exposure <= 1.0);
     assert.ok(atmo.environmentIntensity >= 0 && atmo.environmentIntensity <= 1);
     assert.ok(atmo.fogColor.every(c => c >= 0 && c <= 255));
     assert.ok(atmo.fogColor.some(c => c < 232), "fog must never clamp to pure white");
+  }
+});
+
+test("computeSignboardCanvasSize matches 3D sign mesh aspect ratios without horizontal stretch", () => {
+  const cases = [
+    ["storefront", 6.4, 0.5],
+    ["portal", 3.7, 0.62],
+    ["blade", 1.5, 0.3],
+    ["newsstand", 1.0, 0.24]
+  ];
+  for (const [label, meshW, meshH] of cases) {
+    const { width, height } = computeSignboardCanvasSize(meshW, meshH);
+    const meshAspect = meshW / meshH;
+    const canvasAspect = width / height;
+    const err = Math.abs(canvasAspect - meshAspect) / meshAspect;
+    assert.ok(err < 0.02, `${label} aspect error ${(err * 100).toFixed(2)}% exceeds 2% (${width}x${height} vs ${meshW}x${meshH})`);
   }
 });
 

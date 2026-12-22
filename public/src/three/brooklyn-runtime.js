@@ -55,9 +55,9 @@ export function collectIntersectingMassIds(bounds, masses) {
 }
 
 function formatClockDayLabel(clockHour) {
-  if (clockHour >= 5 && clockHour < 8) return "DAWN";
-  if (clockHour >= 8 && clockHour < 16.5) return "DAY";
-  if (clockHour >= 16.5 && clockHour < 19.5) return "GOLDEN";
+  if (clockHour >= 4 && clockHour < 7) return "DAWN";
+  if (clockHour >= 7 && clockHour < 18) return "DAY";
+  if (clockHour >= 18 && clockHour < 20.8) return "GOLDEN";
   return "NIGHT";
 }
 
@@ -537,7 +537,7 @@ export function createBrooklynRuntime({
     }
 
     // Clock + dirty-checked atmosphere.
-    const duration = Math.max(30, data.dayNight?.durationSeconds ?? 90);
+    const duration = Math.max(30, data.dayNight?.durationSeconds ?? 180);
     runtime.clockPhase = (runtime.clockPhase + (dt / duration) * (reducedMotion ? 0.3 : 1)) % 1;
     runtime.clockHour = clockHourFromPhase(runtime.clockPhase);
     runtime.nightAmount = getNightAmountForHour(runtime.clockHour);

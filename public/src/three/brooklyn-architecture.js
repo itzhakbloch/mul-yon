@@ -297,16 +297,18 @@ export function buildArchitecture({
     const home = homes.find(h => h.buildingId === building.id);
     const doorZ = getDoorZ(building, homes);
     if (building.type !== "brownstone") {
+      const signW = bd * 0.64;
+      const signH = 0.5;
       const signTex = createSignboardTexture(THREE, disposables, {
         text: building.name,
         subtext: home ? "WALK IN" : "",
         bgRgb: signBg,
         trimRgb: building.trim || [212, 184, 134],
-        width: 640,
-        height: 160
+        meshWidth: signW,
+        meshHeight: signH
       });
       const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
-      const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.5, bd * 0.64), signMat);
+      const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, signH, signW), signMat);
       signMesh.position.set(faceX + dir * 0.14, 3.18, cz);
       signMesh.castShadow = false;
       parent.add(signMesh);

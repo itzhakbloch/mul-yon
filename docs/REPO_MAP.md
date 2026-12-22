@@ -343,7 +343,7 @@ Summary: 207 source/tool scripts, 111 test files, 48 web/data assets, 29 markdow
 
 ### `public/src/three`
 
-- `public/src/three/asset-budget.js` (289 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
+- `public/src/three/asset-budget.js` (297 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
   - exports: ASSET_BUDGET_VERSION, ASSET_CLASS_TARGETS, DEFAULT_DEVICE_TIERS, detectDeviceTier, estimateGeometryVramBytes, estimateObjectVramBytes, estimateTextureVramBytes, getDeviceTierBudget, measureObjectVram | imports: ./disposal.js | usedBy: 5
 - `public/src/three/asset-loader.js` (361 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
@@ -357,7 +357,7 @@ Summary: 207 source/tool scripts, 111 test files, 48 web/data assets, 29 markdow
   - exports: RESIDENCY_POLICIES, STREAM_STAGES, chooseProgressiveStage, computeAssetSignal, createObserverScratch, desiredStageForAsset, fillObserver, getStageSpec, hasFilterMatch, normalizeStageSpec, rankActiveAnimatedIds, sortRecordsDesc, stageName | usedBy: 2
 - `public/src/three/brooklyn-actors.js` (1303 lines) — Brooklyn residents, patrolling pedestrians, dogs, ambient smoke, and the
   - exports: SMOKER_CYCLE_SECONDS, buildActors, computeHeadTurn, computeStrideSwing, getSmokerPose, resolveStaticFacing, resolveStoopSurfaceY | imports: ../patrol.js, ./brooklyn-cast-looks.js, ./brooklyn-cast-props.js, ./brooklyn-cast-vignettes.js, ./brooklyn-common.js | usedBy: 5
-- `public/src/three/brooklyn-architecture.js` (607 lines) — Brooklyn building facades: brick masses, cornices, plinths, window bays,
+- `public/src/three/brooklyn-architecture.js` (609 lines) — Brooklyn building facades: brick masses, cornices, plinths, window bays,
   - exports: BROOKLYN_FACADE_OFFSETS, buildArchitecture, buildInteriorGroup, clampInteriorFurnishing, createWindowMaterials, resolveAwningLayout | imports: ../storefront-hours.js, ./brooklyn-bauhaus.js, ./brooklyn-common.js, ./brooklyn-local-pbr.js, ./brooklyn-pbr.js | usedBy: 6
 - `public/src/three/brooklyn-avenue-bend.js` (277 lines) — Sweeping curved avenue bend + straight continuation segment at the far +Z
   - exports: AVENUE_DRIVE_HALF, AVENUE_ROAD_HALF, AVENUE_WALK_HALF, buildAvenueBend, createAvenuePathSpec, evaluateAvenuePath | imports: ./brooklyn-common.js | usedBy: 4
@@ -379,8 +379,8 @@ Summary: 207 source/tool scripts, 111 test files, 48 web/data assets, 29 markdow
   - exports: LAUNCHPAD_BOARDING, PIER_BOARDING, SPACESHIP_WORLD_ID, SUBMARINE_WORLD_ID, buildPierAndSubmarine, buildWorldEntries | imports: ./brooklyn-common.js | usedBy: 4
 - `public/src/three/brooklyn-interactions.js` (261 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
   - exports: BROOKLYN_CAMERA_MODES, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../npc-greetings.js, ./brooklyn-cutscenes.js | usedBy: 4
-- `public/src/three/brooklyn-local-models.js` (534 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
-  - exports: BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype | imports: ./asset-budget.js, ./asset-stream-scheduler.js | usedBy: 4
+- `public/src/three/brooklyn-local-models.js` (574 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
+  - exports: BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, clampSidewalkPropX, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype | imports: ./asset-budget.js, ./asset-stream-scheduler.js | usedBy: 4
 - `public/src/three/brooklyn-local-pbr.js` (223 lines) — Local, provenance-registered Brooklyn PBR maps. Procedural maps remain the
   - exports: BROOKLYN_LOCAL_PBR_NORMAL_SCALES, BROOKLYN_LOCAL_PBR_TEXTURES, applyBrooklynLocalPbrBatch, isBrooklynProceduralRenderer, loadBrooklynLocalPbrTextures, tagBrooklynLocalPbrMaterial | imports: ./disposal.js | usedBy: 8
 - `public/src/three/brooklyn-look.js` (198 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
@@ -389,8 +389,8 @@ Summary: 207 source/tool scripts, 111 test files, 48 web/data assets, 29 markdow
   - exports: PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, REAR_CONNECTOR, buildParallelAlleyway, buildParallelBlock, buildRearConnector, isInParallelAlley, isInRearConnector, isStreetToStreetBrooklynPortal, rearConnectorCut, resolveParallelStreetLabel | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 7
 - `public/src/three/brooklyn-pbr-common.js` (72 lines) — Shared helpers for the Brooklyn procedural PBR texture generators
   - exports: clamp, emptyTriplet, grain, hasCanvasSupport, hash2D, lerp, makeCanvas, registerTexture | usedBy: 5
-- `public/src/three/brooklyn-pbr-facades.js` (307 lines) — Facade PBR maps: storefront windows, awnings, signboards, skyline facades
-  - exports: createAwningStripeTexture, createSignboardTexture, createSkylineFacadeTextures, createStorefrontWindowTextures | imports: ./brooklyn-pbr-common.js | usedBy: 1
+- `public/src/three/brooklyn-pbr-facades.js` (362 lines) — Facade PBR maps: storefront windows, awnings, signboards, skyline facades
+  - exports: computeSignboardCanvasSize, createAwningStripeTexture, createSignboardTexture, createSkylineFacadeTextures, createStorefrontWindowTextures | imports: ./brooklyn-pbr-common.js | usedBy: 1
 - `public/src/three/brooklyn-pbr-props.js` (312 lines) — Prop PBR maps: foliage, bark, contact shadow, person face, edge shadow
   - exports: FACE_IRIS_PALETTES, createContactShadowTexture, createEdgeShadowTexture, createFoliageClusterTexture, createPersonFaceTexture, createTreeBarkTextures | imports: ./brooklyn-pbr-common.js | usedBy: 1
 - `public/src/three/brooklyn-pbr-surfaces.js` (663 lines) — Street and ground PBR surfaces: brick, asphalt, sidewalk, lane, crosswalk, wood, manhole, grate
@@ -405,7 +405,7 @@ Summary: 207 source/tool scripts, 111 test files, 48 web/data assets, 29 markdow
   - exports: createSkyLighting | imports: ./brooklyn-common.js, ./brooklyn-look.js | usedBy: 4
 - `public/src/three/brooklyn-skyline.js` (159 lines) — Brooklyn distance: the street-end backdrop and the layered skyline band that
   - exports: buildSkyline | imports: ../street-backdrop.js, ./brooklyn-common.js | usedBy: 1
-- `public/src/three/brooklyn-street-props.js` (595 lines) — Brooklyn street dressing and furniture: alley clutter, zone/portal visuals,
+- `public/src/three/brooklyn-street-props.js` (597 lines) — Brooklyn street dressing and furniture: alley clutter, zone/portal visuals,
   - exports: buildStreetProps, createVinylCrateMesh | imports: ../alley-dressing.js, ../zone-visuals.js, ./brooklyn-common.js, ./brooklyn-local-pbr.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js | usedBy: 2
 - `public/src/three/brooklyn-street.js` (233 lines) — Brooklyn road surface: asphalt, worn markings, gutter AO, sidewalks, curbs,
   - exports: ROAD_Y, SIDEWALK_Y, buildStreet | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 1
@@ -558,7 +558,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/arcade-rally.test.mjs` (272 lines)
 - `tests/arcade-session.test.mjs` (301 lines)
 - `tests/arcade-snake.test.mjs` (313 lines)
-- `tests/asset-budget.test.mjs` (330 lines)
+- `tests/asset-budget.test.mjs` (337 lines)
 - `tests/asset-stream-scheduler.test.mjs` (488 lines)
 - `tests/assets-provenance.test.mjs` (536 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)
@@ -570,7 +570,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/brooklyn-cast-traffic.test.mjs` (219 lines)
 - `tests/brooklyn-cutscenes.test.mjs` (227 lines)
 - `tests/brooklyn-diegetic-entries.test.mjs` (152 lines)
-- `tests/brooklyn-local-models.test.mjs` (208 lines)
+- `tests/brooklyn-local-models.test.mjs` (226 lines)
 - `tests/brooklyn-local-pbr.test.mjs` (103 lines)
 - `tests/brooklyn-parallel-curve-cars.test.mjs` (209 lines)
 - `tests/brooklyn-polish-stage1.test.mjs` (236 lines)
@@ -637,12 +637,12 @@ Total: 15 vendored files across 2 libraries.
 - `tests/storefront.test.mjs` (250 lines)
 - `tests/street-backdrop.test.mjs` (227 lines)
 - `tests/three-stage2a.test.mjs` (401 lines)
-- `tests/three-stage2b-brooklyn.test.mjs` (626 lines)
+- `tests/three-stage2b-brooklyn.test.mjs` (659 lines)
 - `tests/ui-menu.test.mjs` (176 lines)
 - `tests/validate-game.test.mjs` (168 lines)
 - `tests/vehicle-control-intent.test.mjs` (50 lines)
 - `tests/world-interactions.test.mjs` (272 lines)
-- `tests/world-placement.test.mjs` (473 lines)
+- `tests/world-placement.test.mjs` (498 lines)
 - `tests/world-registry.test.mjs` (269 lines)
 - `tests/world-validator.test.mjs` (129 lines)
 - `tests/zone-rules.test.mjs` (286 lines)

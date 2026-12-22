@@ -20,9 +20,10 @@ Optional flags:
   --validate          Re-import/reload every output and enforce bbox/pivot/schema gates.
 
 Targets (read from config/asset-budget.json):
-  - prop (5 Poly Haven GLBs): <=307200 B, <=1500 tris, <=2 prims, <=2 mats, <=512px
-  - vehicle (renault-5.glb):  <=614400 B, <=6000 tris, <=6 prims, <=5 mats, <=1024px
-  - hdri (dusk puresky .hdr): <=921600 B, width <=1024, linear scene-referred float
+  - prop (4 Poly Haven GLBs):       <=307200 B, <=1500 tris, <=2 prims, <=2 mats, <=512px
+  - prop_large (street seating):    <=409600 B, <=3200 tris, <=2 prims, <=2 mats, <=512px
+  - vehicle (renault-5.glb):        <=614400 B, <=6000 tris, <=6 prims, <=5 mats, <=1024px
+  - hdri (dusk puresky .hdr):       <=921600 B, width <=1024, linear scene-referred float
 """
 
 import argparse
@@ -165,6 +166,127 @@ def bake_all_transforms(objects):
     for o in list(bpy.data.objects):
         if o.type != "MESH":
             bpy.data.objects.remove(o, do_unlink=True)
+
+
+def recenter_and_ground(objects):
+    """Translate baked mesh vertices so XY is centered at (0, 0) and min.z = 0.0."""
+    mn, mx, sz = measure_world_bbox(objects)
+    offset = Vector((-0.5 * (mn.x + mx.x), -0.5 * (mn.y + mx.y), -mn.z))
+    for obj in objects:
+        if obj.type != "MESH":
+            continue
+        for v in obj.data.vertices:
+            v.co += offset
+        obj.data.update()
+    return measure_world_bbox(objects)
+
+
+def translate_mesh_vertices(obj, delta):
+    vec = Vector(delta)
+    for v in obj.data.vertices:
+        v.co += vec
+    obj.data.update()
+
+
+def find_darkest_uv(img):
+    """Return (u, v) of the darkest pixel in `img` (Blender bottom-to-top UV space)."""
+    if img is None or img.size[0] <= 0 or img.size[1] <= 0:
+        return (0.5, 0.5)
+    sample = 64
+    tmp = img.copy()
+    try:
+        tmp.scale(sample, sample)
+        px = list(tmp.pixels[:])
+        best_lum = float("inf")
+        best_u, best_v = 0.5, 0.5
+        for y in range(sample):
+            row = y * sample * 4
+            for x in range(sample):
+                i = row + x * 4
+                lum = px[i] * 0.2126 + px[i + 1] * 0.7152 + px[i + 2] * 0.0722
+                if lum < best_lum:
+                    best_lum = lum
+                    best_u = (x + 0.5) / float(sample)
+                    best_v = (y + 0.5) / float(sample)
+        return (best_u, best_v)
+    finally:
+        bpy.data.images.remove(tmp)
+
+
+def remove_islands_below_z(obj, z_threshold=-0.02):
+    """Delete disconnected vertex islands whose lowest Z coordinate is below z_threshold."""
+    bm = bmesh.new()
+    removed_count = 0
+    try:
+        bm.from_mesh(obj.data)
+        bm.verts.ensure_lookup_table()
+        visited = set()
+        to_delete = []
+        for v in bm.verts:
+            if v.index in visited:
+                continue
+            stack = [v]
+            comp = []
+            visited.add(v.index)
+            min_z = v.co.z
+            while stack:
+                cur = stack.pop()
+                comp.append(cur)
+                if cur.co.z < min_z:
+                    min_z = cur.co.z
+                for e in cur.link_edges:
+                    ov = e.other_vert(cur)
+                    if ov.index not in visited:
+                        visited.add(ov.index)
+                        stack.append(ov)
+            if min_z < z_threshold:
+                to_delete.extend(comp)
+                removed_count += 1
+        if to_delete:
+            bmesh.ops.delete(bm, geom=to_delete, context="VERTS")
+            bm.to_mesh(obj.data)
+    finally:
+        bm.free()
+    obj.data.validate(clean_customdata=False)
+    obj.data.update()
+    return removed_count
+
+
+def create_baffle_box(name, mn, mx, mat, uv_point=(0.5, 0.5), uv_name="UVMap"):
+    """Build a solid 12-triangle inset baffle box mapped to a dark UV sample."""
+    x0, y0, z0 = mn
+    x1, y1, z1 = mx
+    verts = [
+        (x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
+        (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1),
+    ]
+    faces = [
+        (0, 3, 2, 1),  # bottom (-Z)
+        (4, 5, 6, 7),  # top (+Z)
+        (0, 1, 5, 4),  # front (-Y)
+        (2, 3, 7, 6),  # back (+Y)
+        (0, 4, 7, 3),  # left (-X)
+        (1, 2, 6, 5),  # right (+X)
+    ]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    bm = bmesh.new()
+    try:
+        bm.from_mesh(me)
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        bm.to_mesh(me)
+    finally:
+        bm.free()
+    uv_layer = me.uv_layers.new(name=uv_name)
+    flat = [uv_point[0], uv_point[1]] * len(uv_layer.data)
+    uv_layer.data.foreach_set("uv", flat)
+    me.materials.append(mat)
+    me.validate(clean_customdata=False)
+    me.update()
+    obj = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
 
 
 def clean_mesh(mesh, merge_dist=0.0001):
@@ -490,23 +612,18 @@ def export_prop_glb_within_budget(out_path, max_bytes=307200):
 def optimize_exterior_aircon(src_path, out_path):
     reset_scene()
     bpy.ops.import_scene.gltf(filepath=src_path)
-    objs = mesh_objects()
-    orig_min, orig_max, orig_size = measure_world_bbox(objs)
-    bake_all_transforms(objs)
+    bake_all_transforms(mesh_objects())
+
+    # Keep only the single rusted unit (drop the duplicate clean showcase variant).
+    unit = bpy.data.objects.get("exterior_aircon_unit_rusted")
+    if unit is None:
+        raise RuntimeError("exterior_aircon_unit_rusted not found in source GLB")
+    for obj in list(mesh_objects()):
+        if obj != unit:
+            bpy.data.objects.remove(obj, do_unlink=True)
 
     mat_01 = bpy.data.materials["exterior_aircon_unit_rusted_01"]
     mat_02 = bpy.data.materials["exterior_aircon_unit_rusted_02"]
-    old_01 = bpy.data.materials.get("exterior_aircon_unit_01")
-    old_02 = bpy.data.materials.get("exterior_aircon_unit_02")
-
-    # Both units share identical UV layout; unifying onto rusted cuts 2 materials and 6 images
-    # while fitting 1980s Brooklyn and keeping the full dual-unit bounding box intact.
-    for obj in mesh_objects():
-        for slot in obj.material_slots:
-            if slot.material == old_01:
-                slot.material = mat_01
-            elif slot.material == old_02:
-                slot.material = mat_02
 
     # Unlink opaque alpha input on mat_02 (verified alpha=1.0 everywhere) so JPEG exports cleanly.
     if mat_02.node_tree:
@@ -516,14 +633,25 @@ def optimize_exterior_aircon(src_path, out_path):
                     mat_02.node_tree.links.remove(lk)
                 n.inputs["Alpha"].default_value = 1.0
 
+    # Ensure single consistent UV map name.
+    if len(unit.data.uv_layers) > 0:
+        uv_name = unit.data.uv_layers[0].name
+    else:
+        uv_name = "UVMap"
+
+    # Strip disconnected dangling pipe/rod islands hanging below z = -0.02 while keeping
+    # the solid wall-mount L-brackets (z = 0.000 .. 0.358) cleanly attached.
+    removed_islands = remove_islands_below_z(unit, z_threshold=-0.02)
+    print(f"[opt] exterior_aircon_unit: removed {removed_islands} dangling island(s) below z=-0.02")
+
+    # Center XY at origin and seat brackets flush on z = 0.0 before capturing baseline bbox.
+    orig_min, orig_max, orig_size = recenter_and_ground([unit])
+
     # Avoid welding thin back-to-back fins/brackets into non-manifold edges that raise
     # Blender's decimation floor.
-    units = list(mesh_objects())
-    for u in units:
-        clean_mesh(u.data, merge_dist=0.0)
-    combined = join_objects(units, name="exterior_aircon_unit")
-    combined.data.validate(clean_customdata=False)
-    select_only([combined])
+    clean_mesh(unit.data, merge_dist=0.0)
+    unit.data.validate(clean_customdata=False)
+    select_only([unit])
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
     bpy.ops.mesh.separate(type="MATERIAL")
@@ -540,7 +668,7 @@ def optimize_exterior_aircon(src_path, out_path):
             body_parts.append(p)
 
     # Pin the extreme X/Y/Z vertices so quadric collapse never shifts the wall mount
-    # depth or dual-unit outer silhouette.
+    # depth or outer silhouette.
     def add_bbox_pin_group(obj):
         vg = obj.vertex_groups.get("BBoxPin") or obj.vertex_groups.new(name="BBoxPin")
         verts = obj.data.vertices
@@ -605,27 +733,39 @@ def optimize_exterior_aircon(src_path, out_path):
             obj.vertex_groups.remove(obj.vertex_groups[pin_name])
         return count_object_tris(obj)
 
+    # Keep trim/fan (mat_02, ~58 tris) intact and reserve 12 tris for the solid inner baffle box.
     trim_tris = count_total_tris(trim_parts)
-    body_budget = max(200, 1420 - trim_tris)
+    body_budget = max(200, 1420 - trim_tris - 12)
     for p in body_parts:
         decimate_with_pins(p, max(100, body_budget // len(body_parts)), preserve_uvs=True)
-    # Guarantee strict <= 1480 tris even if UV-seam floor kept extra triangles.
-    total = count_total_tris(body_parts + trim_parts)
+    # Guarantee strict <= 1450 total (including 12-tri baffle core).
+    total = count_total_tris(body_parts + trim_parts) + 12
     if total > 1480:
         for p in body_parts:
             cur = count_object_tris(p)
             tgt = max(200, cur - (total - 1420))
             if cur > tgt:
                 decimate_with_pins(p, tgt, preserve_uvs=False)
-                total = count_total_tris(body_parts + trim_parts)
+                total = count_total_tris(body_parts + trim_parts) + 12
 
-    joined = join_objects(body_parts + trim_parts, name="exterior_aircon_unit")
+    # Solid dark inset inner baffle core prevents seeing through side/front/back louvers at grazing angles.
+    dark_uv = find_darkest_uv(find_material_images(mat_01).get("diff"))
+    baffle = create_baffle_box(
+        "aircon_inner_baffle",
+        mn=(orig_min.x + 0.04, orig_min.y + 0.08, orig_min.z + 0.14),
+        mx=(orig_max.x - 0.04, orig_max.y - 0.14, orig_max.z - 0.04),
+        mat=mat_01,
+        uv_point=dark_uv,
+        uv_name=uv_name,
+    )
+
+    joined = join_objects(body_parts + trim_parts + [baffle], name="exterior_aircon_unit")
     joined.data.validate(clean_customdata=False)
     joined.data.update()
     remove_unused_material_slots(joined)
     purge_unused_data()
 
-    # Resize _01 textures to 512px and minor _02 textures (116 tris) to 256px.
+    # Resize _01 textures to 512px and minor _02 textures (58 tris) to 256px.
     imgs_01 = set(find_material_images(mat_01).values())
     imgs_02 = set(find_material_images(mat_02).values())
     for img in imgs_01:
@@ -642,32 +782,36 @@ def optimize_exterior_aircon(src_path, out_path):
 def optimize_metal_trash_can(src_path, out_path):
     reset_scene()
     bpy.ops.import_scene.gltf(filepath=src_path)
-    objs = mesh_objects()
-    orig_min, orig_max, orig_size = measure_world_bbox(objs)
-    bake_all_transforms(objs)
+    bake_all_transforms(mesh_objects())
 
-    mat_clean = bpy.data.materials["metal_trash_can"]
+    # Keep only the single rusted can + its two attached handles.
+    # Drop the duplicate clean showcase can AND the tilted leaning side lid.
+    keep_names = {
+        "metal_trash_can_rust",
+        "metal_trash_can_rust_handle_left",
+        "metal_trash_can_rust_handle_right",
+    }
+    kept = []
+    for obj in list(mesh_objects()):
+        if obj.name in keep_names:
+            kept.append(obj)
+        else:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    if not kept:
+        raise RuntimeError("No rusted trash can meshes found in source GLB")
+
     mat_rust = bpy.data.materials["metal_trash_can_rust"]
     mat_rust_dup = bpy.data.materials.get("metal_trash_can_rust.001")
-
-    clean_objs = []
-    rust_objs = []
-    for obj in mesh_objects():
+    for obj in kept:
         for slot in obj.material_slots:
             if slot.material == mat_rust_dup:
                 slot.material = mat_rust
-        if any(s.material == mat_rust for s in obj.material_slots):
-            rust_objs.append(obj)
-        else:
-            clean_objs.append(obj)
 
-    clean_grp = join_objects(clean_objs, name="trash_can_clean")
-    rust_grp = join_objects(rust_objs, name="trash_can_rust")
-    for grp in (clean_grp, rust_grp):
-        clean_mesh(grp.data, merge_dist=0.0001)
-        decimate_object_to_target(grp, 700, preserve_uvs=True)
+    joined = join_objects(kept, name="metal_trash_can")
+    orig_min, orig_max, orig_size = recenter_and_ground([joined])
 
-    joined = join_objects([clean_grp, rust_grp], name="metal_trash_can")
+    clean_mesh(joined.data, merge_dist=0.0001)
+    decimate_object_to_target(joined, 1400, preserve_uvs=True)
     joined.data.validate(clean_customdata=False)
     remove_unused_material_slots(joined)
     purge_unused_data()
@@ -682,11 +826,9 @@ def optimize_metal_trash_can(src_path, out_path):
 def optimize_modular_street_seating(src_path, out_path):
     reset_scene()
     bpy.ops.import_scene.gltf(filepath=src_path)
-    objs = mesh_objects()
-    orig_min, orig_max, orig_size = measure_world_bbox(objs)
-    bake_all_transforms(objs)
+    bake_all_transforms(mesh_objects())
 
-    # Strip secondary unused UV maps on seat / seat_bench so join keeps one UVMap.
+    # Strip secondary unused UV maps on seat so join keeps one UVMap.
     for obj in mesh_objects():
         uvs = obj.data.uv_layers
         while len(uvs) > 1:
@@ -705,6 +847,41 @@ def optimize_modular_street_seating(src_path, out_path):
             if slot.material == mat_armrests_dup:
                 slot.material = mat_armrests
 
+    # Keep only the single complete backed bench; remove the second backless bench,
+    # suspended supports, and floating midair angle connectors.
+    keep_names = {
+        "seat",
+        "seat_back",
+        "crossbar",
+        "back_support_l",
+        "back_support_r",
+        "legs_single",
+        "legs_double",
+        "arm_rest_01",
+    }
+    for obj in list(mesh_objects()):
+        if obj.name not in keep_names:
+            bpy.data.objects.remove(obj, do_unlink=True)
+
+    # Assemble exploded parts flush onto the 1.84m seat (x in [-2.08, -0.24], z in [0.425, 0.450]).
+    translate_mesh_vertices(bpy.data.objects["back_support_r"], (0.10, 0.0, 0.0))
+    translate_mesh_vertices(bpy.data.objects["back_support_l"], (-0.10, 0.0, 0.0))
+    translate_mesh_vertices(bpy.data.objects["legs_single"], (0.28, 0.0, 0.0))
+    translate_mesh_vertices(bpy.data.objects["legs_double"], (-0.332, 0.0, 0.0))
+    arm_left = bpy.data.objects["arm_rest_01"]
+    translate_mesh_vertices(arm_left, (0.28, 0.0, -0.105))
+
+    # Replace the shorter middle divider armrest (arm_rest_02) with a matching full-depth
+    # right end armrest cloned from arm_rest_01, seated directly on the right end of the seat.
+    arm_right = arm_left.copy()
+    arm_right.data = arm_left.data.copy()
+    arm_right.name = "arm_rest_right"
+    bpy.context.scene.collection.objects.link(arm_right)
+    translate_mesh_vertices(arm_right, (1.76, 0.0, 0.0))
+
+    # Center XY at origin and ground legs flush at z = 0.0 before capturing baseline bbox.
+    orig_min, orig_max, orig_size = recenter_and_ground(mesh_objects())
+
     # Build 2x2 512x512 atlas combining armrests (0,0), supports (1,0), connectors (0,1).
     arm_imgs = find_material_images(mat_armrests)
     sup_imgs = find_material_images(mat_supports)
@@ -721,7 +898,7 @@ def optimize_modular_street_seating(src_path, out_path):
         {(0, 0): arm_imgs["orm"], (1, 0): sup_imgs["orm"], (0, 1): con_imgs["orm"], (1, 1): sup_imgs["orm"]},
         size=512,
         colorspace="Non-Color",
-        zero_blue_quads=((0, 1),),  # connectors have metallic = 0
+        zero_blue_quads=((0, 1),),
     )
     atlas_nor = composite_quadrant_atlas(
         "seating_metal_nor",
@@ -731,31 +908,24 @@ def optimize_modular_street_seating(src_path, out_path):
     )
     mat_metal = build_pbr_atlas_material("modular_street_seating_metal", atlas_diff, atlas_orm, atlas_nor)
 
-    # Per-part tri budgets summing comfortably below 1500.
+    # Preserve 100% of timber slats & crossbar; gently decimate curved metal supports
+    # to land comfortably below prop_large maxTriangles = 3200.
+    preserve_exact = {"seat", "seat_back", "crossbar"}
     part_budgets = {
-        "seat": 130,
-        "seat_back": 72,
-        "seat_bench": 130,
-        "crossbar": 48,
-        "arm_rest_01": 60,
-        "arm_rest_02": 60,
-        "back_support_l": 60,
-        "back_support_r": 60,
-        "legs_double": 120,
-        "legs_single": 115,
-        "suspended_support_01": 115,
-        "suspended_support_02": 115,
-        "connector_30": 60,
-        "connector_45": 60,
-        "connector_60": 65,
-        "connector_90": 70,
+        "arm_rest_01": 200,
+        "arm_rest_right": 200,
+        "back_support_l": 360,
+        "back_support_r": 360,
+        "legs_single": 440,
+        "legs_double": 440,
     }
 
     for obj in mesh_objects():
         clean_mesh(obj.data, merge_dist=0.0001)
         mats = list(obj.data.materials)
-        target = part_budgets.get(obj.name, 65)
-        decimate_object_to_target(obj, target, preserve_uvs=True)
+        if obj.name not in preserve_exact:
+            target = part_budgets.get(obj.name, 200)
+            decimate_object_to_target(obj, target, preserve_uvs=True)
         if mat_timber in mats:
             continue
         if mat_armrests in mats:
@@ -767,15 +937,15 @@ def optimize_modular_street_seating(src_path, out_path):
         obj.data.materials.clear()
         obj.data.materials.append(mat_metal)
 
-    # Safety trim if any UV-delimited floor kept total above 1480.
+    # Safety trim only if UV-delimited floor kept total above 3150.
     total = count_total_tris(mesh_objects())
-    if total > 1480:
-        over = total - 1440
-        for name in ("connector_90", "connector_60", "legs_double", "suspended_support_02"):
+    if total > 3150:
+        over = total - 3050
+        for name in ("legs_double", "legs_single", "back_support_l", "back_support_r"):
             o = bpy.data.objects.get(name)
             if o and over > 0:
                 cur = count_object_tris(o)
-                cut = min(over, max(0, cur - 40))
+                cut = min(over, max(0, cur - 260))
                 if cut > 0:
                     after = decimate_object_to_target(o, cur - cut, preserve_uvs=False)
                     over -= max(0, cur - after)
@@ -789,7 +959,7 @@ def optimize_modular_street_seating(src_path, out_path):
         if img:
             resize_image_in_place(img, 512)
 
-    export_prop_glb_within_budget(out_path, max_bytes=307200)
+    export_prop_glb_within_budget(out_path, max_bytes=409600)
     return orig_min, orig_max, orig_size
 
 

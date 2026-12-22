@@ -7,6 +7,7 @@ import path from "node:path";
 import {
   BROOKLYN_LOCAL_MODELS,
   GLB_MAGIC,
+  clampSidewalkPropX,
   isRenault5BadgeOrPlate,
   createBrooklynLocalModelPlacer,
   getLocalModelsForType,
@@ -203,6 +204,23 @@ test("manifest covers every local model type with positive placement dimensions"
     assert.ok((model.targetHeight || model.targetLength) > 0);
     assert.ok(PROP_TYPES.includes(model.propType));
   }
+});
+
+test("wall lamp scale/mount and sidewalk X clamping prevent oversized fixtures and curb overhang", () => {
+  const wallLamp = BROOKLYN_LOCAL_MODELS.find(model => model.id === "brooklyn-street-lamp-02");
+  assert.ok(wallLamp);
+  assert.equal(wallLamp.mount, "wall");
+  assert.ok(wallLamp.targetHeight > 0 && wallLamp.targetHeight <= 1.3);
+  assert.ok(wallLamp.wallMountY >= 2.3 && wallLamp.wallMountY <= 3.1);
+
+  // Sidewalk props stay strictly inside [5.5, 6.5] on both sides.
+  assert.ok(clampSidewalkPropX(-5.8, 0.32) <= -5.88 + 1e-9);
+  assert.ok(clampSidewalkPropX(-5.8, 0.32) >= -6.16 - 1e-9);
+  assert.ok(clampSidewalkPropX(6.4, 0.34) <= 6.14 + 1e-9);
+  assert.ok(clampSidewalkPropX(6.4, 0.34) >= 5.9 - 1e-9);
+  // Roadway positions stay untouched.
+  assert.equal(clampSidewalkPropX(0, 0.3), 0);
+  assert.equal(clampSidewalkPropX(2.0, 0.3), 2.0);
 });
 
 console.log("Brooklyn local model tests OK: provenance paths, GLB v2 headers, procedural bypass, and fallback safety.");
