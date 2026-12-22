@@ -32,6 +32,12 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 - `public/vendor/three/` (12 files) — `LICENSE`, `VERSION_META.json`, `build/three.core.js`, `build/three.module.js`, and `examples/jsm/` modules `environments/RoomEnvironment.js`, `loaders/GLTFLoader.js`, `loaders/HDRLoader.js`, `loaders/RGBELoader.js`, `objects/Sky.js`, `objects/Water.js`, `utils/BufferGeometryUtils.js`, `utils/SkeletonUtils.js`.
 - `public/vendor/cannon-es/` (3 files) — `cannon-es.js`, `LICENSE`, `VERSION_META.json`.
 
+## Dev-Only Third-Party Dependencies (Not Bundled in Runtime)
+
+| Name | Type (`code`/`engine`/`font`/`texture`/`model`/`audio`) | Bundled Path | Version | License | Notice / Attribution Requirement | Commercial-Use Safe? |
+| --- | --- | --- | --- | --- | --- | --- |
+| `ws` | `code` | `node_modules/ws/` (devDependency only; not bundled in `public/` and not loaded by browser runtime) | **`8.18.0`** | **`MIT`** (verbatim text in § Verbatim Third-Party Notices) | Preserve the verbatim `LICENSE` copyright notice; used strictly by `tools/net-dev/relay-server.mjs` and local loopback contract tests. Author: Einar Otto Stangvik <einaros@gmail.com> (http://2x.io). Source: https://github.com/websockets/ws | Yes — `MIT` |
+
 ### Deprecated loader note (`RGBELoader` → `HDRLoader`)
 
 `public/vendor/three/examples/jsm/loaders/RGBELoader.js` is marked **`@deprecated, r180`** upstream. It survives only as a thin subclass that logs a deprecation warning and delegates to `HDRLoader`; both files ship under `public/vendor/three/` in the bundled `0.187.0` tree.
@@ -150,4 +156,29 @@ THE SOFTWARE.
  * OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
  * WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  */
+```
+
+### `ws` `8.18.0` — `MIT` — `node_modules/ws/LICENSE` (devDependency only; not bundled)
+
+```text
+Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com>
+Copyright (c) 2013 Arnout Kazemier and contributors
+Copyright (c) 2016 Luigi Pinca and contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
