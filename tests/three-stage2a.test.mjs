@@ -197,6 +197,41 @@ test("disposal: recursively disposes geometry, materials, textures, uniforms, an
   assert.equal(disposeObject3D(null), 0);
 });
 
+test("disposal: releases shadow depth textures before their targets and disposes lights once", () => {
+  const calls = [];
+  const disposable = name => ({
+    dispose() {
+      calls.push(name);
+    }
+  });
+  const mapDepthTexture = disposable("map depth texture");
+  const map = { ...disposable("map"), depthTexture: mapDepthTexture };
+  const mapPassDepthTexture = disposable("mapPass depth texture");
+  const mapPass = { ...disposable("mapPass"), depthTexture: mapPassDepthTexture };
+  const shadow = disposable("shadow");
+  const light = {
+    isLight: true,
+    children: [],
+    shadow: { map, mapPass, dispose: shadow.dispose },
+    dispose() {
+      calls.push("light");
+    }
+  };
+  const scene = { children: [light], clear() { this.children = []; } };
+
+  disposeSceneResources(scene);
+  disposeSceneResources(scene);
+
+  assert.deepEqual(calls, [
+    "map depth texture",
+    "map",
+    "mapPass depth texture",
+    "mapPass",
+    "shadow",
+    "light"
+  ]);
+});
+
 test("disposal: DPR caps at 1.5 mobile coarse and 2.0 desktop, and memory snapshots default safely", () => {
   assert.equal(computeCappedDpr({ devicePixelRatio: 3, coarsePointer: true }), 1.5);
   assert.equal(computeCappedDpr({ devicePixelRatio: 3, coarsePointer: false }), 2.0);

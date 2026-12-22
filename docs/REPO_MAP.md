@@ -401,7 +401,7 @@ Summary: 201 source/tool scripts, 109 test files, 48 web/data assets, 28 markdow
   - exports: ROAD_Y, SIDEWALK_Y, buildStreet | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 1
 - `public/src/three/brooklyn-vehicles.js` (600 lines) — Brooklyn vehicles: the hero drivable sedan rig (with first-person cockpit
   - exports: AMBIENT_TRAFFIC, buildVehicles, createAmbientTrafficState, getAmbientLaneX, stepAmbientTraffic, syncHeroDriving, syncHeroWalking | imports: ./brooklyn-car-geometry.js, ./brooklyn-common.js | usedBy: 6
-- `public/src/three/disposal.js` (192 lines) — Deterministic disposal helpers, DPR clamping, and renderer memory snapshots
+- `public/src/three/disposal.js` (201 lines) — Deterministic disposal helpers, DPR clamping, and renderer memory snapshots
   - exports: TEXTURE_MATERIAL_KEYS, computeCappedDpr, disposeMaterial, disposeObject3D, disposeSceneResources, getMemorySnapshot | usedBy: 18
 - `public/src/three/ocean-atmosphere.js` (183 lines) — Depth-graded atmosphere: fog/lighting updates, vent chimneys, bubbles, marine snow,
   - exports: buildOceanAtmosphere | imports: ../biomes/rng.js, ../biomes/underwater-scene.js, ../expansion-meshes/underwater-meshes.js, ./ocean-common.js, ./procedural-pbr.js | usedBy: 1
@@ -622,7 +622,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/storefront-shipping.test.mjs` (593 lines)
 - `tests/storefront.test.mjs` (250 lines)
 - `tests/street-backdrop.test.mjs` (227 lines)
-- `tests/three-stage2a.test.mjs` (366 lines)
+- `tests/three-stage2a.test.mjs` (401 lines)
 - `tests/three-stage2b-brooklyn.test.mjs` (626 lines)
 - `tests/ui-menu.test.mjs` (176 lines)
 - `tests/validate-game.test.mjs` (168 lines)
