@@ -74,7 +74,7 @@ export const ASSET_CLASS_TARGETS = deepFreeze({
   },
   texture: {
     maxFileBytes: 512000,
-    maxTextureDim: 1024,
+    maxTextureDim: 512,
     priorityWeight: 1.0
   }
 });

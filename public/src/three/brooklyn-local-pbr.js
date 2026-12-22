@@ -4,21 +4,21 @@
 import { TEXTURE_MATERIAL_KEYS } from "./disposal.js";
 
 export const BROOKLYN_LOCAL_PBR_TEXTURES = Object.freeze([
-  { surface: "brick", channel: "diffuse", file: "red_brick_diff_1k.jpg" },
-  { surface: "brick", channel: "normal", file: "red_brick_nor_gl_1k.jpg" },
-  { surface: "brick", channel: "roughness", file: "red_brick_rough_1k.jpg" },
-  { surface: "asphalt", channel: "diffuse", file: "asphalt_02_diff_1k.jpg" },
-  { surface: "asphalt", channel: "normal", file: "asphalt_02_nor_gl_1k.jpg" },
-  { surface: "asphalt", channel: "roughness", file: "asphalt_02_rough_1k.jpg" },
-  { surface: "concrete", channel: "diffuse", file: "concrete_layers_diff_1k.jpg" },
-  { surface: "concrete", channel: "normal", file: "concrete_layers_nor_gl_1k.jpg" },
-  { surface: "concrete", channel: "roughness", file: "concrete_layers_rough_1k.jpg" },
-  { surface: "wood", channel: "diffuse", file: "coated_pine_diff_1k.jpg" },
-  { surface: "wood", channel: "normal", file: "coated_pine_nor_gl_1k.jpg" },
-  { surface: "wood", channel: "roughness", file: "coated_pine_rough_1k.jpg" },
-  { surface: "stone", channel: "diffuse", file: "plastered_stone_wall_diff_1k.jpg" },
-  { surface: "stone", channel: "normal", file: "plastered_stone_wall_nor_gl_1k.jpg" },
-  { surface: "stone", channel: "roughness", file: "plastered_stone_wall_rough_1k.jpg" }
+  { surface: "brick", channel: "diffuse", file: "red_brick_diff_512.jpg" },
+  { surface: "brick", channel: "normal", file: "red_brick_nor_gl_512.jpg" },
+  { surface: "brick", channel: "roughness", file: "red_brick_rough_512.jpg" },
+  { surface: "asphalt", channel: "diffuse", file: "asphalt_02_diff_512.jpg" },
+  { surface: "asphalt", channel: "normal", file: "asphalt_02_nor_gl_512.jpg" },
+  { surface: "asphalt", channel: "roughness", file: "asphalt_02_rough_512.jpg" },
+  { surface: "concrete", channel: "diffuse", file: "concrete_layers_diff_512.jpg" },
+  { surface: "concrete", channel: "normal", file: "concrete_layers_nor_gl_512.jpg" },
+  { surface: "concrete", channel: "roughness", file: "concrete_layers_rough_512.jpg" },
+  { surface: "wood", channel: "diffuse", file: "coated_pine_diff_512.jpg" },
+  { surface: "wood", channel: "normal", file: "coated_pine_nor_gl_512.jpg" },
+  { surface: "wood", channel: "roughness", file: "coated_pine_rough_512.jpg" },
+  { surface: "stone", channel: "diffuse", file: "plastered_stone_wall_diff_512.jpg" },
+  { surface: "stone", channel: "normal", file: "plastered_stone_wall_nor_gl_512.jpg" },
+  { surface: "stone", channel: "roughness", file: "plastered_stone_wall_rough_512.jpg" }
 ]);
 
 export const BROOKLYN_LOCAL_PBR_NORMAL_SCALES = Object.freeze({

@@ -118,6 +118,7 @@ test("config/asset-budget.json matches public/src/three/asset-budget.js exactly"
   assert.equal(config.classes.prop.maxTriangles, 1500);
   assert.equal(config.classes.prop_large.maxTriangles, 3200);
   assert.equal(config.classes.prop_large.maxFileBytes, 409600);
+  assert.equal(config.classes.texture.maxTextureDim, 512);
   const largeProps = Object.entries(config.assetClasses)
     .filter(([, cls]) => cls === "prop_large")
     .map(([asset]) => asset);

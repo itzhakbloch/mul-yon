@@ -7,6 +7,7 @@ import {
   isBrooklynProceduralRenderer,
   loadBrooklynLocalPbrTextures
 } from "../public/src/three/brooklyn-local-pbr.js";
+import { parseImageDimensions } from "../tools/check-asset-budget.mjs";
 
 const ROOT = process.cwd();
 const ASSETS_DIR = path.join(ROOT, "public", "assets");
@@ -16,9 +17,17 @@ test("Brooklyn local PBR manifest files exist and match provenance entries", () 
   const listed = new Set(provenance.assets.map(asset => asset.path));
   for (const texture of BROOKLYN_LOCAL_PBR_TEXTURES) {
     const relativePath = `textures/brooklyn/${texture.file}`;
-    assert.ok(fs.existsSync(path.join(ASSETS_DIR, relativePath)), `missing ${relativePath}`);
+    const absolutePath = path.join(ASSETS_DIR, relativePath);
+    assert.ok(fs.existsSync(absolutePath), `missing ${relativePath}`);
     assert.ok(listed.has(relativePath), `unregistered ${relativePath}`);
+    assert.deepEqual(parseImageDimensions(fs.readFileSync(absolutePath)), {
+      format: "jpeg",
+      width: 512,
+      height: 512
+    });
   }
+  assert.equal(fs.readdirSync(path.join(ASSETS_DIR, "textures", "brooklyn"))
+    .some(file => file.endsWith("_1k.jpg")), false);
 });
 
 test("local PBR diffuse maps use sRGB while normal and roughness maps use NoColorSpace", () => {
@@ -63,7 +72,7 @@ test("local PBR diffuse maps use sRGB while normal and roughness maps use NoColo
     assert.equal(texture.magFilter, "linear");
     assert.equal(texture.anisotropy, 8);
   }
-  assert.equal(textures.find(texture => texture.url.endsWith("red_brick_diff_1k.jpg")).repeat.x, 6);
+  assert.equal(textures.find(texture => texture.url.endsWith("red_brick_diff_512.jpg")).repeat.x, 6);
 });
 
 test("failed texture loads retain the procedural materials without invoking upgrades", () => {
