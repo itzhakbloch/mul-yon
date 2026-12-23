@@ -55,9 +55,15 @@ export function createRendererSeam({
   let legacyRenderer = null;
   let legacyLoadPromise = null;
   let threeLoadPromise = null;
+  let disposed = false;
+  let generation = 0;
 
   const hooks = new Map();
   for (const hookName of RENDERER_HOOK_NAMES) hooks.set(hookName, []);
+
+  function isDisposed() {
+    return disposed;
+  }
 
   function getActiveEngine() {
     return state.activeEngine === RENDERER_ENGINE_THREE
@@ -85,49 +91,93 @@ export function createRendererSeam({
     return Boolean(legacyRenderer);
   }
 
+  // Post-dispose contract:
+  // - dispose() is sticky and idempotent via `disposed` and `generation`.
+  // - Once disposed, cached engines/promises/hooks are cleared and
+  //   state.threeEngine / state.threeCanvas are nulled; the captured Three.js
+  //   engine's dispose() runs once.
+  // - Subsequent ensureThreeEngine() / ensureLegacyRenderer() calls resolve
+  //   cleanly to null (never throw, never reload modules, never return a
+  //   torn-down engine).
+  // - In-flight dynamic imports check `disposed || generation !== token`
+  //   before and after await and resolve cleanly to null without creating or
+  //   assigning an engine or mutating state/DOM.
   async function ensureThreeEngine() {
+    if (disposed) return null;
     if (state.threeEngine) return state.threeEngine;
+    const token = generation;
     if (!threeLoadPromise) {
-      threeLoadPromise = Promise.resolve()
-        .then(() => loadThreeEngineModule())
-        .then(mod => {
-          if (state.threeEngine) return state.threeEngine;
-          const engine = mod.createThreeEngine({ shell: dom.shell, actions });
-          state.threeEngine = engine;
-          state.threeCanvas = engine.getCanvas?.() ?? null;
-          return engine;
-        })
-        .finally(() => {
+      const loadPromise = (async () => {
+        if (disposed || generation !== token) return null;
+        let mod;
+        try {
+          mod = await loadThreeEngineModule();
+        } catch (error) {
+          if (disposed || generation !== token) return null;
+          throw error;
+        }
+        if (disposed || generation !== token) return null;
+        if (state.threeEngine) return state.threeEngine;
+        const engine = mod.createThreeEngine({ shell: dom.shell, actions });
+        if (disposed || generation !== token) {
+          engine?.dispose?.();
+          return null;
+        }
+        state.threeEngine = engine;
+        state.threeCanvas = engine.getCanvas?.() ?? null;
+        return engine;
+      })().finally(() => {
+        if (threeLoadPromise === loadPromise) {
           threeLoadPromise = null;
-        });
+        }
+      });
+      threeLoadPromise = loadPromise;
     }
-    return threeLoadPromise;
+    const engine = await threeLoadPromise;
+    if (disposed || generation !== token) return null;
+    return engine;
   }
 
   async function ensureLegacyRenderer() {
+    if (disposed) return null;
     if (legacyRenderer) return legacyRenderer;
+    const token = generation;
     if (!legacyLoadPromise) {
-      legacyLoadPromise = Promise.resolve()
-        .then(() => loadLegacyRendererModule())
-        .then(mod => {
-          if (!legacyRenderer) {
-            legacyRenderer = mod.createWorldRenderer({
-              canvas: dom.canvas,
-              shell: dom.shell,
-              worldLabels: dom.worldLabels,
-              timeOfDayLabel: dom.timeOfDayLabel
-            });
-          }
-          return legacyRenderer;
-        })
-        .finally(() => {
+      const loadPromise = (async () => {
+        if (disposed || generation !== token) return null;
+        let mod;
+        try {
+          mod = await loadLegacyRendererModule();
+        } catch (error) {
+          if (disposed || generation !== token) return null;
+          throw error;
+        }
+        if (disposed || generation !== token) return null;
+        if (!legacyRenderer) {
+          const created = mod.createWorldRenderer({
+            canvas: dom.canvas,
+            shell: dom.shell,
+            worldLabels: dom.worldLabels,
+            timeOfDayLabel: dom.timeOfDayLabel
+          });
+          if (disposed || generation !== token) return null;
+          legacyRenderer = created;
+        }
+        return legacyRenderer;
+      })().finally(() => {
+        if (legacyLoadPromise === loadPromise) {
           legacyLoadPromise = null;
-        });
+        }
+      });
+      legacyLoadPromise = loadPromise;
     }
-    return legacyLoadPromise;
+    const instance = await legacyLoadPromise;
+    if (disposed || generation !== token) return null;
+    return instance;
   }
 
   function isSupported(engine = null) {
+    if (disposed) return false;
     const target = engine === null ? null : normalizeEngineName(engine, engine);
     if (target === RENDERER_ENGINE_THREE) {
       if (state.threeEngine) return Boolean(state.threeEngine.isSupported?.());
@@ -149,6 +199,7 @@ export function createRendererSeam({
   }
 
   function setCanvasVisibility(engine) {
+    if (disposed) return;
     const target = normalizeEngineName(engine, RENDERER_ENGINE_LEGACY);
     if (target === RENDERER_ENGINE_THREE) {
       if (typeof document !== "undefined" && dom.canvas && document.pointerLockElement === dom.canvas) {
@@ -213,6 +264,7 @@ export function createRendererSeam({
     if (typeof handler !== "function") {
       throw new TypeError(`Renderer hook handler for "${hookName}" must be a function.`);
     }
+    if (disposed) return () => {};
     const rawEngines = Array.isArray(options.engines) && options.engines.length > 0
       ? options.engines
       : DEFAULT_HOOK_ENGINES;
@@ -242,6 +294,7 @@ export function createRendererSeam({
   }
 
   function activateEngine(engine, meta = {}) {
+    if (disposed) return getActiveEngine();
     const nextEngine = normalizeEngineName(engine, RENDERER_ENGINE_LEGACY);
     const previousEngine = state.activeEngine ?? null;
     setCanvasVisibility(nextEngine);
@@ -253,6 +306,7 @@ export function createRendererSeam({
   }
 
   function resize() {
+    if (disposed) return;
     if (state.activeEngine === RENDERER_ENGINE_THREE) {
       state.threeEngine?.resize?.();
       return;
@@ -263,6 +317,7 @@ export function createRendererSeam({
   }
 
   function resizeCanvas() {
+    if (disposed) return;
     if (legacyRenderer?.isSupported?.()) {
       legacyRenderer.resizeCanvas?.();
     }
@@ -276,6 +331,7 @@ export function createRendererSeam({
   }
 
   function buildWorldGeometry(world, data) {
+    if (disposed) return;
     legacyRenderer?.buildWorldGeometry?.(world, data);
     invokeHook("onWorldLoad", { world, data });
   }
@@ -285,15 +341,18 @@ export function createRendererSeam({
   }
 
   function rebuildLabels(world) {
+    if (disposed) return;
     legacyRenderer?.rebuildLabels?.(world);
   }
 
   function disposeWorldResources(previousWorld, currentWorld) {
+    if (disposed) return;
     invokeHook("onWorldDispose", { world: previousWorld ?? null });
     legacyRenderer?.disposeWorldResources?.(previousWorld, currentWorld);
   }
 
   function unloadThreeScene() {
+    if (disposed) return;
     if (state.activeEngine === RENDERER_ENGINE_THREE) {
       invokeHook("onWorldDispose", { world: state.world ?? null });
     }
@@ -301,6 +360,7 @@ export function createRendererSeam({
   }
 
   function renderFrame(world, camera, time) {
+    if (disposed) return;
     if (legacyRenderer?.isSupported?.()) {
       legacyRenderer.renderFrame(world, camera, time);
     }
@@ -335,14 +395,20 @@ export function createRendererSeam({
   }
 
   function dispose() {
+    if (disposed) return;
+    disposed = true;
+    generation += 1;
     if (state.world) {
       invokeHook("onWorldDispose", { world: state.world });
     }
-    state.threeEngine?.dispose?.();
-    for (const list of hooks.values()) list.length = 0;
+    const threeEngine = state.threeEngine;
+    state.threeEngine = null;
+    state.threeCanvas = null;
     legacyRenderer = null;
     legacyLoadPromise = null;
     threeLoadPromise = null;
+    for (const list of hooks.values()) list.length = 0;
+    threeEngine?.dispose?.();
   }
 
   return {
@@ -350,6 +416,7 @@ export function createRendererSeam({
     getActiveCanvas,
     resolvePreferredEngine,
     hasLegacyRenderer,
+    isDisposed,
     ensureThreeEngine,
     ensureLegacyRenderer,
     isSupported,

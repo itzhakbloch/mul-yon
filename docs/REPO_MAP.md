@@ -189,7 +189,7 @@ Summary: 232 source/tool scripts, 129 test files, 48 web/data assets, 34 markdow
   - exports: createInteractionController | imports: ../car-controller.js, ../inspect-rotation.js, ../npc-greetings.js, ../prop-inspector.js, ../sparring-ring.js, ../zone-rules.js | usedBy: 3
 - `public/src/app/moderation-panel.js` (280 lines) — Browser-shell transparency panel for the merged `moderation` pillar
   - exports: MODERATION_PANEL_VERSION, MODERATION_PREVIEW_LABEL, MODERATION_SAMPLE_DAY_MS, MODERATION_SAMPLE_EVIDENCE, MODERATION_SAMPLE_HOUR_MS, MODERATION_SAMPLE_STATEMENT, createModerationPanel, createModerationPreview, decidePreviewAppeal, describeModerationLocale, describeModerationPreview, expirePreviewEnforcement, filePreviewAppeal, getModerationDomElements, summarizeModerationPreview | imports: ../pillars/moderation/index.js | usedBy: 2
-- `public/src/app/renderer-seam.js` (378 lines) — Neutral renderer seam isolating app orchestration from concrete Three.js and
+- `public/src/app/renderer-seam.js` (445 lines) — Neutral renderer seam isolating app orchestration from concrete Three.js and
   - exports: RENDERER_ENGINE_LEGACY, RENDERER_ENGINE_THREE, RENDERER_HOOK_NAMES, createRendererSeam, isBrooklynStreetData, normalizeEngineName, parseRendererPreferenceFromSearch, resolveInitialBrooklynEnginePreference | imports: ../renderer-preference.js | usedBy: 2
 - `public/src/app/splash-screen.js` (277 lines) — Boot splash progress: a DOM-free stage machine plus a thin DOM adapter
   - exports: SPLASH_FADE_MS, SPLASH_FAILSAFE_MS, SPLASH_PREVIEW_HOLD_MS, SPLASH_STAGES, createSplashProgress, mountSplashScreen | usedBy: 2
@@ -197,8 +197,8 @@ Summary: 232 source/tool scripts, 129 test files, 48 web/data assets, 34 markdow
   - exports: THEATER_DEFAULT_LOCALE, THEATER_MAX_STEP_MS, THEATER_PANEL_VERSION, buildTheaterTrackRequests, createTheaterPanel, createTheaterSession, describeTheaterSession, formatTheaterTime, getTheaterDomElements, getTheaterFixture, resolveTheaterAssetUrl, rightsManifestPathForId | imports: ../media-preferences.js, ../media-session.js | usedBy: 2
 - `public/src/app/ui-panels.js` (1122 lines)
   - exports: DIGETIC_ONLY_WORLD_IDS, MODE_BOARDING_CUES, MODE_CONTROLS, MODE_LABELS, PLAY_MODES, createInitialMenuRegistry, createUIPanels, getArcadeHubHref, getLauncherHubHref, getModeControls | imports: ../field-journal.js, ../hub/hub-router.js, ../media-preferences.js, ../storefront-catalog.js, ../three/portal-normalizer.js, ../ui-menu.js, ../zone-rules.js | usedBy: 5
-- `public/src/app/world-travel.js` (820 lines)
-  - exports: createWorldTravelController, resolveInitialBrooklynEnginePreference | imports: ../door-transitions.js, ../renderer-preference.js, ../sparring-ring.js, ../three/portal-normalizer.js, ../world-registry.js, ../world-validator.js | usedBy: 5
+- `public/src/app/world-travel.js` (948 lines)
+  - exports: createWorldTravelController, resolveInitialBrooklynEnginePreference, worldUrl | imports: ../door-transitions.js, ../renderer-preference.js, ../sparring-ring.js, ../three/portal-normalizer.js, ../world-registry.js, ../world-validator.js | usedBy: 5
 
 ### `public/src/biomes`
 
@@ -700,7 +700,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/playtest-core-bugs.test.mjs` (357 lines)
 - `tests/procedural-textures.test.mjs` (318 lines)
 - `tests/prop-inspector.test.mjs` (305 lines)
-- `tests/renderer-seam.test.mjs` (507 lines)
+- `tests/renderer-seam.test.mjs` (955 lines)
 - `tests/sample-fixtures.test.mjs` (101 lines)
 - `tests/semantic-input.test.mjs` (306 lines)
 - `tests/server-content-types.test.mjs` (37 lines)
