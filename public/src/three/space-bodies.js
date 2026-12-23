@@ -66,9 +66,13 @@ export function buildAtmosphereMesh(THREE, radius, sunDirVec, disposables, optio
   return { mesh: new THREE.Mesh(geo, mat), uniforms };
 }
 
-export function buildEarthSystem(THREE, earthTex, earthRadius, sunDirVec, disposables) {
+export function buildEarthSystem(THREE, earthTex, earthRadius, sunDirVec, disposables, options = {}) {
+  const name = options.name ?? "planet-earth";
+  const axialTilt = Number.isFinite(options.axialTilt) ? options.axialTilt : 0.24;
+  const cloudOffset = Number.isFinite(options.cloudOffset) ? options.cloudOffset : 18;
+  const atmosphereOffset = Number.isFinite(options.atmosphereOffset) ? options.atmosphereOffset : 68;
   const group = new THREE.Group();
-  group.name = "planet-earth";
+  group.name = name;
   const earthMat = new THREE.MeshStandardMaterial({
     map: earthTex.map,
     bumpMap: earthTex.bumpMap,
@@ -81,7 +85,7 @@ export function buildEarthSystem(THREE, earthTex, earthRadius, sunDirVec, dispos
     emissiveIntensity: 0.55
   });
   const earthSphere = new THREE.Mesh(new THREE.SphereGeometry(earthRadius, 64, 48), earthMat);
-  earthSphere.rotation.z = 0.24;
+  earthSphere.rotation.z = axialTilt;
   group.add(earthSphere);
 
   const cloudMat = new THREE.MeshStandardMaterial({
@@ -92,29 +96,32 @@ export function buildEarthSystem(THREE, earthTex, earthRadius, sunDirVec, dispos
     roughness: 0.92,
     metalness: 0
   });
-  const cloudGeo = new THREE.SphereGeometry(earthRadius + 18, 64, 48);
+  const cloudGeo = new THREE.SphereGeometry(earthRadius + cloudOffset, 64, 48);
   const cloudSphere = new THREE.Mesh(cloudGeo, cloudMat);
   const cloudHigh = new THREE.Mesh(cloudGeo, cloudMat);
   cloudHigh.scale.setScalar(1.016);
   cloudHigh.rotation.y = 1.1;
   group.add(cloudSphere, cloudHigh);
 
-  const atmosphere = buildAtmosphereMesh(THREE, earthRadius + 68, sunDirVec, disposables);
+  const atmosphere = buildAtmosphereMesh(THREE, earthRadius + atmosphereOffset, sunDirVec, disposables);
   group.add(atmosphere.mesh);
   disposables.push(earthMat, cloudMat);
   return { group, earthSphere, cloudSphere, cloudHigh, atmosphere };
 }
 
-export function buildMoonMesh(THREE, moonTex, disposables) {
+export function buildMoonMesh(THREE, moonTex, disposables, options = {}) {
+  const radius = Number.isFinite(options.radius) && options.radius > 0 ? options.radius : 210;
+  const name = options.name ?? "planet-moon";
+  const bumpScale = Number.isFinite(options.bumpScale) ? options.bumpScale : 14;
   const moonMat = new THREE.MeshStandardMaterial({
     map: moonTex.map,
     bumpMap: moonTex.bumpMap,
-    bumpScale: 14,
+    bumpScale,
     roughness: 0.94,
     metalness: 0.02
   });
-  const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(210, 48, 36), moonMat);
-  moonMesh.name = "planet-moon";
+  const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 36), moonMat);
+  moonMesh.name = name;
   disposables.push(moonMat);
   return moonMesh;
 }
@@ -133,10 +140,10 @@ function remapRingUV(THREE, geometry, inner, outer) {
   return geometry;
 }
 
-export function buildRingedGasGiant(THREE, gasTex, ringTextures, sunDirVec, disposables) {
-  const spec = SPACE_LAYOUT.gasGiant;
+export function buildRingedGasGiant(THREE, gasTex, ringTextures, sunDirVec, disposables, options = {}) {
+  const spec = options.spec ?? SPACE_LAYOUT.gasGiant;
   const group = new THREE.Group();
-  group.name = "ringed-gas-giant";
+  group.name = options.name ?? "ringed-gas-giant";
 
   const tiltGroup = new THREE.Group();
   tiltGroup.rotation.x = spec.tiltX;
@@ -195,12 +202,12 @@ export function buildRingedGasGiant(THREE, gasTex, ringTextures, sunDirVec, disp
   return { group, tiltGroup, planetPivot, planet, rings, ringGroup, halo };
 }
 
-export function updateAsteroidBelt(belt, simTime, reducedMotion) {
+export function updateAsteroidBelt(belt, simTime, reducedMotion, beltSpec = SPACE_LAYOUT.asteroidBelt) {
   const dummy = belt.dummy;
   const pose = belt.pose;
   for (let i = 0; i < belt.descriptors.length; i += 1) {
     const desc = belt.descriptors[i];
-    writeAsteroidPose(pose, desc, simTime, reducedMotion);
+    writeAsteroidPose(pose, desc, simTime, reducedMotion, beltSpec);
     dummy.position.set(pose.x, pose.y, pose.z);
     dummy.rotation.set(pose.rx, pose.ry, pose.rz);
     dummy.scale.set(desc.scaleX, desc.scaleY, desc.scaleZ);
@@ -210,8 +217,13 @@ export function updateAsteroidBelt(belt, simTime, reducedMotion) {
   belt.mesh.instanceMatrix.needsUpdate = true;
 }
 
-export function buildAsteroidBelt(THREE, disposables) {
-  const spec = SPACE_LAYOUT.asteroidBelt;
+export function buildAsteroidBelt(
+  THREE,
+  disposables,
+  spec = SPACE_LAYOUT.asteroidBelt,
+  count = SPACE_ASTEROID_COUNT,
+  options = {}
+) {
   const geo = new THREE.DodecahedronGeometry(1, 0);
   const mat = new THREE.MeshStandardMaterial({
     color: 0xb8ab98,
@@ -219,8 +231,8 @@ export function buildAsteroidBelt(THREE, disposables) {
     metalness: 0.08,
     flatShading: true
   });
-  const mesh = new THREE.InstancedMesh(geo, mat, SPACE_ASTEROID_COUNT);
-  mesh.name = "asteroid-belt";
+  const mesh = new THREE.InstancedMesh(geo, mat, count);
+  mesh.name = options.name ?? "asteroid-belt";
   mesh.frustumCulled = false;
   disposables.push(geo, mat);
 
@@ -233,12 +245,12 @@ export function buildAsteroidBelt(THREE, disposables) {
     new THREE.Color(0x6f6a63)
   ];
   const descriptors = [];
-  for (let i = 0; i < SPACE_ASTEROID_COUNT; i += 1) {
+  for (let i = 0; i < count; i += 1) {
     const big = i % 13 === 0;
     const baseScale = big ? rng.range(9, 16) : rng.range(2.2, 7.4);
     const radialScale = rng.range(0.72, 1.3);
     const desc = {
-      angle: (i / SPACE_ASTEROID_COUNT) * Math.PI * 2 + rng.range(-0.35, 0.35),
+      angle: (i / count) * Math.PI * 2 + rng.range(-0.35, 0.35),
       radius: rng.range(spec.innerRadius, spec.outerRadius),
       radialWobble: rng.range(0, 18),
       height: rng.range(-spec.heightSpread, spec.heightSpread),
@@ -264,9 +276,10 @@ export function buildAsteroidBelt(THREE, disposables) {
     mesh,
     dummy: new THREE.Object3D(),
     descriptors,
-    count: SPACE_ASTEROID_COUNT,
+    count,
+    spec,
     pose: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 }
   };
-  updateAsteroidBelt(belt, 0, false);
+  updateAsteroidBelt(belt, 0, false, spec);
   return belt;
 }
