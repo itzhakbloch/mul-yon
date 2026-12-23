@@ -159,7 +159,7 @@ test("alley clutter is instanced and zone boundary paint quads are merged into o
   });
 });
 
-test("architecture gives per-building brick tint/roughness variation while keeping textures shared and masses hideable", () => {
+test("architecture varies facade tint/roughness across brick and stone families while sharing textures and masses stay hideable", () => {
   withCanvasDocument(() => {
     const parent = new THREE.Group();
     const disposables = [];
@@ -182,21 +182,31 @@ test("architecture gives per-building brick tint/roughness variation while keepi
       materialCache: new Map()
     });
 
-    const brickMasses = [...arch.buildingMasses.values()].filter(m => m.name.startsWith("building-mass-"));
-    assert.ok(brickMasses.length >= 6);
-    // Per-building materials for subtle tint/roughness variety, but textures are shared (zero extra VRAM).
-    const brickMats = new Set(brickMasses.map(m => m.material));
-    assert.ok(brickMats.size >= 3, "brick masses use per-building material variation");
-    const first = brickMasses[0].material;
-    assert.equal(first.vertexColors, true);
-    assert.equal(first.userData?.brooklynLocalPbrSurface, "brick");
-    for (const mass of brickMasses) {
-      assert.ok(mass.geometry.parameters?.width > 0, "BoxGeometry parameters stay intact for interior culling");
-      assert.ok(mass.geometry.getAttribute("color"), "per-building brick tint baked into vertex colors");
-      assert.equal(mass.material.map, first.map, "brick texture shared");
-      assert.equal(mass.material.roughnessMap, first.roughnessMap, "brick roughness map shared");
+    const masses = [...arch.buildingMasses.values()].filter(m => m.name.startsWith("building-mass-"));
+    assert.ok(masses.length >= 6);
+    const brickMasses = masses.filter(m => m.userData.facadeSurface === "brick");
+    const stoneMasses = masses.filter(m => m.userData.facadeSurface === "stone");
+    assert.ok(brickMasses.length >= 1, "a subset keeps red brick");
+    assert.ok(stoneMasses.length >= 1, "other buildings use stone/plaster facades");
+    assert.ok(brickMasses.length < masses.length, "red brick is no longer uniform");
+    const styles = new Set(masses.map(m => m.userData.facadeStyle));
+    assert.ok(styles.size >= 3, "distinct period facade styles are assigned");
+    // Per-building materials for subtle tint/roughness variety, textures shared per family.
+    const mats = new Set(masses.map(m => m.material));
+    assert.ok(mats.size >= 3, "facade masses use per-building material variation");
+    for (const family of [brickMasses, stoneMasses]) {
+      const expectedSurface = family[0].userData.facadeSurface;
+      const first = family[0].material;
+      assert.equal(first.vertexColors, true);
+      assert.equal(first.userData?.brooklynLocalPbrSurface, expectedSurface);
+      for (const mass of family) {
+        assert.ok(mass.geometry.parameters?.width > 0, "BoxGeometry parameters stay intact for interior culling");
+        assert.ok(mass.geometry.getAttribute("color"), "per-building facade tint baked into vertex colors");
+        assert.equal(mass.material.map, first.map, `${expectedSurface} texture shared`);
+        assert.equal(mass.material.roughnessMap, first.roughnessMap, `${expectedSurface} roughness map shared`);
+      }
     }
-    const roughnesses = new Set(brickMasses.map(m => m.material.roughness.toFixed(4)));
+    const roughnesses = new Set(masses.map(m => m.material.roughness.toFixed(4)));
     assert.ok(roughnesses.size >= 2, "roughness varies across buildings");
 
     // Individual mass hiding (used by showInteriorForHome) leaves siblings visible.

@@ -19,10 +19,11 @@ export function createSkyLighting({
   Sky = null,
   data,
   initialNightAmount = 0,
+  initialClockHour = null,
   isCoarsePointer = false,
   qualityProfile = null
 } = {}) {
-  const initialAtmosphere = getBrooklynAtmosphere(initialNightAmount);
+  const initialAtmosphere = getBrooklynAtmosphere(initialNightAmount, initialClockHour);
   const fogColor = new THREE.Color(rgbToHex(initialAtmosphere.fogColor, 0x7a8a96));
   scene.fog = new THREE.FogExp2(fogColor.getHex(), 0.0068 + initialNightAmount * 0.0018);
   scene.background = fogColor.clone();
@@ -291,8 +292,11 @@ export function createSkyLighting({
   const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false, skyVisible: null };
 
   function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime, skyVisible = null }) {
-    // Solar arc: elevation from the atmosphere curve, azimuth drifting with the clock.
-    const azimuth = Math.cos(clockPhase * Math.PI * 2) * 0.9 - 0.2;
+    // Solar arc: elevation from the atmosphere curve, azimuth drifting with the
+    // clock. The signed sine term keeps the morning sun east of noon and the
+    // evening sun west, so 08:00 and 18:00 never share one shadow direction.
+    const solarAngle = clockPhase * Math.PI * 2;
+    const azimuth = Math.cos(solarAngle) * 0.9 - 0.2 - Math.sin(solarAngle) * 0.55;
     const elevation = atmo.sunElevation;
     const cosEl = Math.cos(elevation);
     sunDirection.set(Math.sin(azimuth) * cosEl, Math.sin(elevation), -Math.cos(azimuth) * cosEl).normalize();
@@ -343,7 +347,7 @@ export function createSkyLighting({
    * Advance the atmosphere visuals. Returns the freshly computed atmosphere only
    * when the dirty check crossed an epsilon (or on the first frame), else null.
    */
-  function update({ clockPhase, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null, skyVisible = null } = {}) {
+  function update({ clockPhase, clockHour = null, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null, skyVisible = null } = {}) {
     const skyVisibleNow = skyVisible === null ? mode === "exterior" : Boolean(skyVisible);
     const atmosphereChanged =
       !Number.isFinite(applied.night) ||
@@ -359,7 +363,7 @@ export function createSkyLighting({
       applied.mode = mode;
       applied.skyVisible = skyVisibleNow;
       applied.reducedMotion = reducedMotion;
-      currentAtmosphere = getBrooklynAtmosphere(nightAmount);
+      currentAtmosphere = getBrooklynAtmosphere(nightAmount, clockHour);
       applyAtmosphere(currentAtmosphere, { clockPhase, mode, reducedMotion, simTime, skyVisible: skyVisibleNow });
       changedAtmosphere = currentAtmosphere;
     }

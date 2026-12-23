@@ -631,6 +631,7 @@ export function createBrooklynRuntime({
     runtime.nightAmount = getNightAmountForHour(runtime.clockHour);
     const atmo = skyLighting.update({
       clockPhase: runtime.clockPhase,
+      clockHour: runtime.clockHour,
       nightAmount: runtime.nightAmount,
       mode,
       reducedMotion,

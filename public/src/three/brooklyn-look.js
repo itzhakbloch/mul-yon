@@ -88,6 +88,53 @@ const NIGHT = Object.freeze({
   sunDisc: 0
 });
 
+// Signed time-of-day palettes. `nightAmount` alone is symmetric around
+// midnight, so 08:00 and 18:00 used to share one warm golden-hour look. These
+// targets break that symmetry: mornings read as crisp blue-white daylight and
+// only late afternoon keeps the amber sunset glow.
+const MORNING = Object.freeze({
+  fog: [178, 203, 222],
+  sunColor: [255, 246, 231],
+  hemiSky: [180, 208, 236]
+});
+
+const EVENING = Object.freeze({
+  fog: [188, 122, 84],
+  sunColor: [255, 168, 100],
+  hemiSky: [138, 106, 132]
+});
+
+const MORNING_WINDOW = Object.freeze({ start: 5.5, fullStart: 6.5, fullEnd: 10.5, end: 12 });
+const EVENING_WINDOW = Object.freeze({ start: 15.5, fullStart: 16.5, fullEnd: 19.5, end: 21 });
+
+/** Trapezoid window: 0 at the edges, 1 across [fullStart, fullEnd]. */
+function rampWindow(value, { start, fullStart, fullEnd, end }) {
+  if (value <= start || value >= end) return 0;
+  if (value < fullStart) return smoothstep(start, fullStart, value);
+  if (value <= fullEnd) return 1;
+  return 1 - smoothstep(fullEnd, end, value);
+}
+
+/**
+ * Signed morning/evening split for a 24h clock hour. Morning is crisp and
+ * cool-neutral (06:30-10:30), evening keeps the warm amber glow exclusively
+ * for late afternoon (16:30-19:30), and midday stays neutral.
+ */
+export function getTimeOfDayShift(clockHour) {
+  if (typeof clockHour !== "number" || !Number.isFinite(clockHour)) {
+    return Object.freeze({ clockHour: null, morning: 0, evening: 0, warmth: 0 });
+  }
+  const hour = ((clockHour % 24) + 24) % 24;
+  const morning = rampWindow(hour, MORNING_WINDOW);
+  const evening = rampWindow(hour, EVENING_WINDOW);
+  return Object.freeze({
+    clockHour: round4(hour),
+    morning: round4(morning),
+    evening: round4(evening),
+    warmth: round4(evening - morning)
+  });
+}
+
 /** Dusk peak at the halfway point between full day and full night. */
 export function getDuskAmount(nightAmount) {
   const amount = clamp01(nightAmount);
@@ -151,8 +198,10 @@ export function resolveMaxAnisotropy(capabilities, cap = 8) {
 /**
  * Full time-of-day atmosphere for the Brooklyn adapter. `nightAmount` is
  * 0 (bright day) .. 1 (deep night), matching getNightAmount(clockPhase).
+ * `clockHour` (optional) adds the signed morning/evening split so equal
+ * daylight elevations never share one sunset palette.
  */
-export function getBrooklynAtmosphere(nightAmount = 0) {
+export function getBrooklynAtmosphere(nightAmount = 0, clockHour = null) {
   const amount = clamp01(nightAmount);
   let from = DAY;
   let to = DUSK;
@@ -165,31 +214,69 @@ export function getBrooklynAtmosphere(nightAmount = 0) {
   const blend = t * t * (3 - 2 * t);
   const pick = key => mix(from[key], to[key], blend);
   const pickRgb = key => mixRgb(from[key], to[key], blend);
-  const fogColor = pickRgb("fog");
-  const sunElevation = round4(pick("sunElevation"));
+  const shift = getTimeOfDayShift(clockHour);
+
+  let fogColor = pickRgb("fog");
+  let sunColor = pickRgb("sunColor");
+  let hemiSkyColor = pickRgb("hemiSky");
+  let turbidity = pick("turbidity");
+  let rayleigh = pick("rayleigh");
+  let mieCoefficient = pick("mieCoefficient");
+  let environmentIntensity = pick("environmentIntensity");
+
+  if (shift.morning > 0) {
+    fogColor = mixRgb(fogColor, MORNING.fog, shift.morning * 0.8);
+    sunColor = mixRgb(sunColor, MORNING.sunColor, shift.morning * 0.85);
+    hemiSkyColor = mixRgb(hemiSkyColor, MORNING.hemiSky, shift.morning * 0.7);
+    turbidity -= shift.morning * 0.9;
+    rayleigh += shift.morning * 0.25;
+    mieCoefficient -= shift.morning * 0.0012;
+  }
+  if (shift.evening > 0) {
+    fogColor = mixRgb(fogColor, EVENING.fog, shift.evening * 0.55);
+    sunColor = mixRgb(sunColor, EVENING.sunColor, shift.evening * 0.6);
+    hemiSkyColor = mixRgb(hemiSkyColor, EVENING.hemiSky, shift.evening * 0.45);
+    turbidity += shift.evening * 1.3;
+    rayleigh += shift.evening * 0.2;
+    mieCoefficient += shift.evening * 0.003;
+  }
+
+  // The local HDRI is a golden-hour bake: attenuate its warm cast while the
+  // sky is in neutral daylight, and keep it full strength for the sunset.
+  const hasClock = typeof clockHour === "number" && Number.isFinite(clockHour);
+  const dayNeutral = hasClock ? clamp01(((1 - amount) - 0.15) / 0.85) * (1 - shift.evening) : 0;
+  environmentIntensity *= 1 - 0.34 * dayNeutral;
+
+  const sunElevation = round4(Math.max(-0.3, Math.min(0.75,
+    pick("sunElevation") - shift.evening * 0.42 - shift.morning * 0.12
+  )));
+  const exposure = round4(Math.max(0.5, Math.min(1.0,
+    pick("exposure") + shift.evening * 0.01 - shift.morning * 0.02
+  )));
 
   return Object.freeze({
     version: BROOKLYN_LOOK_VERSION,
     nightAmount: round4(amount),
     dayAmount: round4(1 - amount),
     duskAmount: getDuskAmount(amount),
+    timeOfDay: shift,
     fogColor,
     horizonColor: [...fogColor],
-    sunColor: pickRgb("sunColor"),
-    hemiSkyColor: pickRgb("hemiSky"),
+    sunColor,
+    hemiSkyColor,
     hemiGroundColor: pickRgb("hemiGround"),
     sunElevation,
     sunIntensity: round4(pick("sunIntensity")),
     hemiIntensity: round4(pick("hemiIntensity")),
-    environmentIntensity: round4(pick("environmentIntensity")),
-    exposure: round4(pick("exposure")),
+    environmentIntensity: round4(environmentIntensity),
+    exposure,
     starOpacity: getStarOpacity(amount),
     windowGlow: getWindowGlow(amount),
     lampGlow: getLampGlow(amount),
     skyUniforms: Object.freeze({
-      turbidity: round4(pick("turbidity")),
-      rayleigh: round4(pick("rayleigh")),
-      mieCoefficient: round4(pick("mieCoefficient") * 1000) / 1000,
+      turbidity: round4(Math.max(0.5, turbidity)),
+      rayleigh: round4(Math.max(0.2, rayleigh)),
+      mieCoefficient: round4(Math.max(0, mieCoefficient) * 1000) / 1000,
       mieDirectionalG: round4(pick("mieDirectionalG")),
       cloudCoverage: round4(pick("cloudCoverage")),
       sunDisc: round4(pick("sunDisc"))

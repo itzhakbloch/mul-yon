@@ -31,7 +31,7 @@
   },
   "dayNight": {
     "durationSeconds": 180,
-    "startPhase": 0.2
+    "startPhase": 0.84
   },
   "street": {
     "width": 11,
@@ -53,14 +53,14 @@
   "buildings": [
     { "id": "greenpoint-five-and-dime", "name": "Mason's Five & Dime", "type": "store", "side": "left", "position": [-9.5, 17], "size": [6, 12, 10], "brick": [137, 78, 60], "trim": [206, 176, 138], "window": [232, 190, 116], "signColor": [43, 88, 83], "floors": 3 },
     { "id": "greenpoint-starline-diner", "name": "Starline Lunch Counter", "type": "diner", "side": "right", "position": [9.5, 17], "size": [6, 11, 10], "brick": [126, 74, 62], "trim": [217, 194, 152], "window": [246, 196, 112], "signColor": [156, 62, 45], "floors": 3 },
-    { "id": "greenpoint-bakery", "name": "Kowalski Bakery", "type": "store", "side": "left", "position": [-9.5, 5], "size": [6, 12, 10], "brick": [144, 82, 61], "trim": [205, 174, 133], "window": [229, 188, 120], "signColor": [94, 58, 42], "floors": 3 },
+    { "id": "greenpoint-bakery", "name": "Kowalski Bakery", "type": "store", "side": "left", "position": [-9.5, 5], "size": [6, 12, 10], "brick": [144, 82, 61], "facade": { "style": "stucco", "tint": [208, 198, 180] }, "trim": [205, 174, 133], "window": [229, 188, 120], "signColor": [94, 58, 42], "floors": 3 },
     { "id": "greenpoint-diner", "name": "Harbor Lunch Counter", "type": "diner", "side": "right", "position": [9.5, 5], "size": [6, 11, 10], "brick": [128, 79, 65], "trim": [213, 192, 154], "window": [244, 194, 118], "signColor": [151, 59, 43], "floors": 3 },
-    { "id": "greenpoint-hardware", "name": "Northside Hardware", "type": "store", "side": "left", "position": [-9.5, -7], "size": [6, 12, 10], "brick": [117, 73, 58], "trim": [194, 163, 126], "window": [218, 178, 113], "signColor": [52, 83, 66], "floors": 3 },
-    { "id": "greenpoint-records", "name": "Needle Drop Records", "type": "store", "side": "right", "position": [9.5, -7], "size": [6, 12, 10], "brick": [144, 81, 58], "trim": [204, 174, 135], "window": [228, 181, 108], "signColor": [75, 58, 93], "floors": 3 },
-    { "id": "greenpoint-florist", "name": "June's Flower Shop", "type": "store", "side": "left", "position": [-9.5, -19], "size": [6, 12, 10], "brick": [136, 81, 63], "trim": [198, 173, 146], "window": [233, 197, 138], "signColor": [76, 93, 59], "floors": 3 },
+    { "id": "greenpoint-hardware", "name": "Northside Hardware", "type": "store", "side": "left", "position": [-9.5, -7], "size": [6, 12, 10], "brick": [117, 73, 58], "facade": { "style": "painted-brick", "tint": [116, 122, 128] }, "trim": [194, 163, 126], "window": [218, 178, 113], "signColor": [52, 83, 66], "floors": 3 },
+    { "id": "greenpoint-records", "name": "Needle Drop Records", "type": "store", "side": "right", "position": [9.5, -7], "size": [6, 12, 10], "brick": [144, 81, 58], "facade": { "style": "painted-brick", "tint": [140, 152, 128] }, "trim": [204, 174, 135], "window": [228, 181, 108], "signColor": [75, 58, 93], "floors": 3 },
+    { "id": "greenpoint-florist", "name": "June's Flower Shop", "type": "store", "side": "left", "position": [-9.5, -19], "size": [6, 12, 10], "brick": [136, 81, 63], "facade": { "style": "limestone", "tint": [206, 197, 177] }, "trim": [198, 173, 146], "window": [233, 197, 138], "signColor": [76, 93, 59], "floors": 3 },
     { "id": "greenpoint-pharmacy", "name": "McGuire Pharmacy", "type": "store", "side": "right", "position": [9.5, -19], "size": [6, 12, 10], "brick": [119, 76, 64], "trim": [197, 171, 135], "window": [236, 193, 124], "signColor": [79, 93, 76], "floors": 3 },
-    { "id": "greenpoint-brownstone-west", "name": "Java Street Brownstones", "type": "brownstone", "side": "left", "position": [-9.5, -31], "size": [6, 14, 10], "brick": [112, 63, 53], "trim": [183, 145, 111], "window": [220, 174, 111], "floors": 4 },
-    { "id": "greenpoint-brownstone-east", "name": "Java Street Brownstones", "type": "brownstone", "side": "right", "position": [9.5, -31], "size": [6, 14, 10], "brick": [126, 70, 56], "trim": [192, 151, 117], "window": [226, 179, 113], "floors": 4 }
+    { "id": "greenpoint-brownstone-west", "name": "Java Street Brownstones", "type": "brownstone", "side": "left", "position": [-9.5, -31], "size": [6, 14, 10], "brick": [112, 63, 53], "facade": { "style": "brownstone", "tint": [148, 98, 76] }, "trim": [183, 145, 111], "window": [220, 174, 111], "floors": 4 },
+    { "id": "greenpoint-brownstone-east", "name": "Java Street Brownstones", "type": "brownstone", "side": "right", "position": [9.5, -31], "size": [6, 14, 10], "brick": [126, 70, 56], "facade": { "style": "brownstone", "tint": [168, 116, 86] }, "trim": [192, 151, 117], "window": [226, 179, 113], "floors": 4 }
   ],
   "homes": [
     {
