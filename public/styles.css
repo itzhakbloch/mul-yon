@@ -395,7 +395,7 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .theater-screen { position: relative; height: 92px; border-radius: 4px; background: linear-gradient(#3a2a20, #6b4c34); box-shadow: inset 0 0 40px #000a; overflow: hidden; }
 .theater-screen::after { content: ""; position: absolute; inset: 12px 18px; background: radial-gradient(ellipse at 50% 35%, #f7e8b8 0%, #b98f56 55%, #2c1c14 100%); opacity: .85; }
 .theater-curtain { position: absolute; inset: 0 0 auto; height: 18px; background: repeating-linear-gradient(90deg, #7c2727 0 14px, #5c1b1b 14px 28px); }
-.theater-caption { min-height: 3.2em; margin: 12px 0; padding: 10px 12px; border-radius: 6px; background: #0008; color: #f8f1dd; font-size: 17px; line-height: 1.45; text-align: center; }
+.theater-caption { min-height: 3.2em; margin: 12px 0; padding: 10px 12px; border-radius: 6px; background: #0008; color: #f8f1dd; font-size: 17px; line-height: 1.45; text-align: center; unicode-bidi: isolate; }
 .theater-caption[dir="rtl"] { text-align: center; font-family: "Segoe UI", Tahoma, sans-serif; }
 .theater-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .theater-controls button { min-width: 68px; padding: 7px 12px; border: 1px solid #7a4a3a; border-radius: 6px; background: #3a2420; color: #f3e6cf; cursor: pointer; }

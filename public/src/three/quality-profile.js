@@ -29,6 +29,7 @@ export const QUALITY_PRESETS = deepFreeze({
     storefrontWindowTextureSize: 256,
     personFaceTextureSize: 256,
     skylineTextureSize: { width: 512, height: 256 },
+    theaterScreenTextureSize: { width: 1024, height: 576 },
     signboard: { targetHeight: 128, maxWidth: 1536, minHeight: 64 },
     localPbrMaxTextureSize: 512,
     sunShadowMapSize: 2048
@@ -38,6 +39,7 @@ export const QUALITY_PRESETS = deepFreeze({
     storefrontWindowTextureSize: 128,
     personFaceTextureSize: 128,
     skylineTextureSize: { width: 256, height: 128 },
+    theaterScreenTextureSize: { width: 512, height: 288 },
     signboard: { targetHeight: 60, maxWidth: 768, minHeight: 40 },
     localPbrMaxTextureSize: 256,
     sunShadowMapSize: 512
