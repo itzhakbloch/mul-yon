@@ -24,6 +24,7 @@ import {
   normalizeTheaterDirectionMode,
   resolveTheaterDirection
 } from "../public/src/app/theater-panel.js";
+import { createInputController } from "../public/src/app/input-controller.js";
 import { createRendererSeam } from "../public/src/app/renderer-seam.js";
 
 const readJson = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -192,6 +193,7 @@ test("surface controller mounts on Bijou interior anchor, throttles uploads, and
 
   // First approved playing state redraws and uploads.
   const baseState = {
+    rightsApproved: true,
     status: "playing",
     trackId: "theater-corner-original-en-us",
     title: "Curtain Rise",
@@ -258,9 +260,9 @@ test("surface controller mounts on Bijou interior anchor, throttles uploads, and
 });
 
 test("computeTheaterSurfaceDrawKey quantizes progress deterministically", () => {
-  const s1 = buildTheaterScreenRenderState({ status: "playing", trackId: "t1", positionMs: 100, durationMs: 10000 });
-  const s2 = buildTheaterScreenRenderState({ status: "playing", trackId: "t1", positionMs: 120, durationMs: 10000 });
-  const s3 = buildTheaterScreenRenderState({ status: "playing", trackId: "t1", positionMs: 2500, durationMs: 10000 });
+  const s1 = buildTheaterScreenRenderState({ rightsApproved: true, status: "playing", trackId: "t1", positionMs: 100, durationMs: 10000 });
+  const s2 = buildTheaterScreenRenderState({ rightsApproved: true, status: "playing", trackId: "t1", positionMs: 120, durationMs: 10000 });
+  const s3 = buildTheaterScreenRenderState({ rightsApproved: true, status: "playing", trackId: "t1", positionMs: 2500, durationMs: 10000 });
   assert.equal(
     computeTheaterSurfaceDrawKey(s1, { progressQuantSteps: THEATER_PROGRESS_QUANT_STEPS }),
     computeTheaterSurfaceDrawKey(s2, { progressQuantSteps: THEATER_PROGRESS_QUANT_STEPS })
@@ -302,6 +304,7 @@ test("drawTheaterScreen renders RTL captions right-aligned and LTR captions left
   const canvas = factory.createCanvas(1024, 576);
   const rtlState = buildTheaterScreenRenderState(
     {
+      rightsApproved: true,
       status: "playing",
       trackId: "theater-corner-regional-he-il",
       title: "Bijou",
@@ -426,7 +429,7 @@ test("legacy ?renderer=webgl1 safely no-ops Three.js hooks while #theater-panel 
   assert.equal(opened.ok, true);
   assert.match(dom.theaterStatus.textContent, /requires Three\.js/i);
   assert.equal(surface.getDiagnostics().drawCount, 0, "WebGL1 must skip Three-only surface hook");
-  const skipResult = seam.notifySurface(THEATER_SURFACE_ID, { status: "playing", trackId: "t1" });
+  const skipResult = seam.notifySurface(THEATER_SURFACE_ID, { rightsApproved: true, status: "playing", trackId: "t1" });
   assert.equal(skipResult.skipped, true);
   assert.equal(skipResult.invoked, 0);
 
@@ -504,4 +507,355 @@ test("end-to-end seam flow synchronizes panel, in-world 3D screen, room exit aut
   assert.equal(surface.getDiagnostics().disposed, true);
   assert.equal(anchor.children.length, 0);
   panel.dispose();
+});
+
+test("non-terminal onWorldDispose unmounts reversibly, clears stale frame, and allows remount", async () => {
+  const dom = makeTheaterDom();
+  const state = {
+    activeEngine: "three",
+    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
+    keys: new Set(),
+    dragging: false
+  };
+  const seam = createRendererSeam({ dom, state });
+  const factory = createMockCanvasFactory();
+  const surface = createTheaterScreenSurface({
+    THREE,
+    qualityProfile: QUALITY_PRESETS.desktop,
+    registerHook: seam.registerHook,
+    createCanvas: factory.createCanvas
+  });
+  const published = [];
+  const panel = createTheaterPanel({
+    dom,
+    state,
+    actions: {
+      registerRendererHook: seam.registerHook,
+      notifyRendererSurface: (surfaceId, renderState, extra) => {
+        published.push({ surfaceId, renderState, extra });
+        return seam.notifySurface(surfaceId, renderState, extra);
+      },
+      getActiveRendererEngine: seam.getActiveEngine
+    },
+    fetchImpl: makeFetch(),
+    baseHref: () => baseHref
+  });
+  panel.bindEvents();
+
+  const anchor1 = new THREE.Group();
+  assert.equal(surface.mount(anchor1, { homeId: bijouHome.id }), true);
+  const mesh1 = anchor1.children[0];
+  let geo1 = 0, mat1 = 0, tex1 = 0;
+  const origGeo1 = mesh1.geometry.dispose.bind(mesh1.geometry);
+  const origMat1 = mesh1.material.dispose.bind(mesh1.material);
+  const origTex1 = mesh1.material.map.dispose.bind(mesh1.material.map);
+  mesh1.geometry.dispose = () => { geo1 += 1; origGeo1(); };
+  mesh1.material.dispose = () => { mat1 += 1; origMat1(); };
+  mesh1.material.map.dispose = () => { tex1 += 1; origTex1(); };
+
+  await panel.open();
+  panel.togglePlay();
+  assert.equal(surface.getDiagnostics().approved, true);
+  assert.equal(surface.getDiagnostics().fallback, false);
+
+  // Non-terminal world unload clears the frame to fallback slate and unmounts reversibly.
+  seam.invokeHook("onWorldDispose", { world: state.world });
+  assert.equal(surface.getDiagnostics().disposed, false);
+  assert.equal(surface.getDiagnostics().mounted, false);
+  assert.equal(surface.getDiagnostics().approved, false);
+  assert.equal(surface.getDiagnostics().fallback, true);
+  assert.equal(anchor1.children.length, 0);
+  assert.equal(mesh1.material.map, null, "material.map must be detached before dispose");
+  assert.equal(geo1, 1);
+  assert.equal(mat1, 1);
+  assert.equal(tex1, 1);
+  const lastPublished = published[published.length - 1];
+  assert.equal(lastPublished.renderState.approved, false);
+  assert.equal(lastPublished.renderState.fallback, true);
+  const firstCanvasLastTitle = [...factory.canvases[0].calls]
+    .reverse()
+    .find(c => c.op === "fillText" && c.y === Math.round(28 * (576 / 360)));
+  assert.equal(firstCanvasLastTitle?.text, "Playback unavailable", "stale approved frame must be cleared to fallback slate");
+
+  // Re-entering theater remounts cleanly on the same surface instance.
+  const anchor2 = new THREE.Group();
+  assert.equal(surface.mount(anchor2, { homeId: bijouHome.id }), true);
+  assert.equal(surface.getDiagnostics().mounted, true);
+  assert.equal(surface.getDiagnostics().fallback, true);
+  assert.equal(anchor2.children.length, 1);
+
+  const mesh2 = anchor2.children[0];
+  let geo2 = 0, mat2 = 0, tex2 = 0;
+  const origGeo2 = mesh2.geometry.dispose.bind(mesh2.geometry);
+  const origMat2 = mesh2.material.dispose.bind(mesh2.material);
+  const origTex2 = mesh2.material.map.dispose.bind(mesh2.material.map);
+  mesh2.geometry.dispose = () => { geo2 += 1; origGeo2(); };
+  mesh2.material.dispose = () => { mat2 += 1; origMat2(); };
+  mesh2.material.map.dispose = () => { tex2 += 1; origTex2(); };
+
+  await panel.open();
+  panel.togglePlay();
+  assert.equal(surface.getDiagnostics().approved, true);
+  assert.equal(surface.getDiagnostics().fallback, false);
+
+  // Terminal seam.dispose() tears down hooks and disposes second GPU resource set once.
+  seam.dispose();
+  assert.equal(surface.getDiagnostics().disposed, true);
+  assert.equal(anchor2.children.length, 0);
+  assert.equal(geo2, 1);
+  assert.equal(mat2, 1);
+  assert.equal(tex2, 1);
+  assert.equal(surface.mount(anchor2), false);
+  panel.dispose();
+});
+
+test("surface rejects arbitrary trackId without explicit rightsApproved flag", () => {
+  const factory = createMockCanvasFactory();
+  const anchor = new THREE.Group();
+  const surface = createTheaterScreenSurface({
+    THREE,
+    qualityProfile: QUALITY_PRESETS.mobile,
+    createCanvas: factory.createCanvas
+  });
+  surface.mount(anchor);
+
+  const result = surface.updateState({
+    status: "playing",
+    trackId: "spoofed-x",
+    caption: { text: "unauthorized" }
+  });
+  assert.equal(result.renderState.approved, false);
+  assert.equal(result.renderState.fallback, true);
+  assert.equal(surface.getDiagnostics().approved, false);
+  assert.equal(surface.getDiagnostics().fallback, true);
+  assert.ok(factory.canvases[0].calls.some(c => c.op === "fillText" && c.text === "Playback unavailable"));
+  surface.dispose();
+});
+
+test("panel onFrame dirty-gates notifyRendererSurface during 60fps playback", async () => {
+  const dom = makeTheaterDom();
+  const state = {
+    activeEngine: "three",
+    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
+    keys: new Set(),
+    dragging: false
+  };
+  const seam = createRendererSeam({ dom, state });
+  let notifyCount = 0;
+  const panel = createTheaterPanel({
+    dom,
+    state,
+    actions: {
+      registerRendererHook: seam.registerHook,
+      notifyRendererSurface: (surfaceId, renderState, extra) => {
+        notifyCount += 1;
+        return seam.notifySurface(surfaceId, renderState, extra);
+      },
+      getActiveRendererEngine: seam.getActiveEngine
+    },
+    fetchImpl: makeFetch(),
+    baseHref: () => baseHref
+  });
+  panel.bindEvents();
+
+  await panel.open();
+  panel.togglePlay();
+  panel.close({ restoreFocus: false });
+
+  notifyCount = 0;
+  for (let i = 0; i < 60; i += 1) {
+    seam.invokeHook("onFrame", { delta: 1 / 60, time: i * 16.67, world: state.world });
+  }
+  assert.ok(notifyCount > 0 && notifyCount <= 12, `expected throttled panel notifications over 60 frames, got ${notifyCount}`);
+
+  // Immediate direction change bypasses frame wait and notifies right away.
+  const beforeDir = notifyCount;
+  panel.setDirectionMode("rtl");
+  assert.equal(notifyCount, beforeDir + 1);
+
+  panel.dispose();
+  seam.dispose();
+});
+
+test("onWorldLoad resets session on round-trip world travel even when mediaId matches", async () => {
+  const dom = makeTheaterDom();
+  const state = {
+    activeEngine: "three",
+    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
+    keys: new Set(),
+    dragging: false
+  };
+  const seam = createRendererSeam({ dom, state });
+  let fetchCount = 0;
+  const baseFetch = makeFetch();
+  const panel = createTheaterPanel({
+    dom,
+    state,
+    actions: {
+      registerRendererHook: seam.registerHook,
+      notifyRendererSurface: seam.notifySurface,
+      getActiveRendererEngine: seam.getActiveEngine
+    },
+    fetchImpl: async url => {
+      fetchCount += 1;
+      return baseFetch(url);
+    },
+    baseHref: () => baseHref
+  });
+  panel.bindEvents();
+
+  await panel.open();
+  assert.equal(fetchCount, 3);
+  assert.ok(panel.getSession());
+
+  // Uninterrupted same-world refresh preserves session.
+  seam.invokeHook("onWorldLoad", { world: state.world, data: atlantic });
+  assert.ok(panel.getSession());
+
+  // Round-trip: Brooklyn -> Space -> Brooklyn (same mediaId, new object) resets session.
+  const spaceData = { id: "solar-orbit", name: "Solar Orbit", environment: "space", homes: [] };
+  seam.invokeHook("onWorldLoad", { world: { data: spaceData }, data: spaceData });
+  assert.equal(panel.getSession(), null);
+
+  const brooklynReloaded = structuredClone(atlantic);
+  state.world = { data: brooklynReloaded, mode: "interior", activeHome: bijouHome };
+  seam.invokeHook("onWorldLoad", { world: state.world, data: brooklynReloaded });
+  assert.equal(panel.getSession(), null);
+
+  // Re-opening must re-fetch rights & tracks.
+  await panel.open();
+  assert.equal(fetchCount, 6);
+
+  // Direct switch to another world sharing the same mediaId also resets session.
+  const twinWorld = { ...structuredClone(atlantic), id: "brooklyn-twin", zones: { worldId: "brooklyn-twin" } };
+  state.world = { data: twinWorld, mode: "interior", activeHome: twinWorld.homes.find(h => h.id === "corner-theater-interior") };
+  seam.invokeHook("onWorldLoad", { world: state.world, data: twinWorld });
+  assert.equal(panel.getSession(), null);
+
+  panel.dispose();
+  seam.dispose();
+});
+
+test("input-controller routes theater keys and Escape before actions.handleEscape", async () => {
+  const prevWindow = globalThis.window;
+  const prevDoc = globalThis.document;
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const fakeBody = { focus() {}, isConnected: true, hidden: false, offsetParent: {} };
+
+  globalThis.window = {
+    matchMedia: () => ({ matches: false, addEventListener() {} }),
+    addEventListener(type, fn) {
+      if (!winListeners.has(type)) winListeners.set(type, []);
+      winListeners.get(type).push(fn);
+    }
+  };
+  globalThis.document = {
+    body: fakeBody,
+    activeElement: fakeBody,
+    pointerLockElement: null,
+    hidden: false,
+    exitPointerLock() {},
+    addEventListener(type, fn) {
+      if (!docListeners.has(type)) docListeners.set(type, []);
+      docListeners.get(type).push(fn);
+    }
+  };
+
+  try {
+    const theaterDom = makeTheaterDom();
+    const dom = {
+      ...theaterDom,
+      canvas: makeFakeElement("world", "CANVAS"),
+      shell: makeFakeElement("shell", "DIV"),
+      welcomeCard: makeFakeElement("welcome-card", "DIV"),
+      enterButton: makeFakeElement("enter-button", "BUTTON"),
+      newspaperPanel: makeFakeElement("newspaper-panel", "SECTION"),
+      storefrontPanel: makeFakeElement("storefront-panel", "SECTION"),
+      arcadePanel: makeFakeElement("arcade-panel", "SECTION"),
+      resumeLookButton: makeFakeElement("resume-look-button", "BUTTON"),
+      touchControls: makeFakeElement("touch-controls", "DIV"),
+      touchStick: makeFakeElement("touch-stick", "DIV"),
+      touchStickThumb: makeFakeElement("touch-stick-thumb", "DIV"),
+      touchLookStick: makeFakeElement("touch-look-stick", "DIV"),
+      touchLookThumb: makeFakeElement("touch-look-thumb", "DIV")
+    };
+    dom.newspaperPanel.hidden = true;
+    dom.storefrontPanel.hidden = true;
+    dom.arcadePanel.hidden = true;
+    dom.theaterPanel.hidden = true;
+
+    const state = {
+      activeEngine: "three",
+      world: { data: atlantic, mode: "interior", activeHome: bijouHome },
+      keys: new Set(),
+      dragging: false
+    };
+    let escapeCalls = 0;
+    let threeKeyCalls = 0;
+
+    const panel = createTheaterPanel({
+      dom: theaterDom,
+      state,
+      actions: {
+        getActiveRendererEngine: () => state.activeEngine
+      },
+      fetchImpl: makeFetch(),
+      baseHref: () => baseHref
+    });
+    const controller = createInputController({
+      dom,
+      state,
+      renderer: { getActiveCanvas: () => dom.canvas },
+      actions: {
+        handleTheaterKey: panel.handleKey,
+        handleEscape: () => { escapeCalls += 1; },
+        handleThreeKeyAction: () => { threeKeyCalls += 1; return true; },
+        isAnyOverlayOpen: () => !dom.theaterPanel.hidden,
+        isCompanionOpen: () => false,
+        isMenuOpen: () => false,
+        showInteractionMessage() {},
+        releaseVehicleControls() {}
+      }
+    });
+    controller.bindEvents();
+
+    const dispatchKey = (code, target = dom.theaterPanel) => {
+      let prevented = false;
+      const event = {
+        code,
+        target,
+        timeStamp: 100,
+        preventDefault() { prevented = true; }
+      };
+      for (const fn of winListeners.get("keydown") || []) fn(event);
+      return prevented;
+    };
+
+    const opener = makeFakeElement("custom-opener", "BUTTON");
+    await panel.open({ returnFocus: opener });
+    assert.equal(panel.isOpen(), true);
+
+    // Space / ArrowRight / KeyW do not leak to world input while theater panel is open.
+    assert.equal(dispatchKey("Space"), true);
+    assert.equal(dispatchKey("ArrowRight"), true);
+    assert.equal(dispatchKey("KeyW"), false);
+    assert.equal(state.keys.size, 0);
+    assert.equal(threeKeyCalls, 0);
+
+    // Escape closes via handleTheaterKey (even from #theater-seek) without calling actions.handleEscape.
+    assert.equal(dispatchKey("Escape", dom.theaterSeek), true);
+    assert.equal(panel.isOpen(), false);
+    assert.equal(escapeCalls, 0);
+    assert.equal(opener.focused, true);
+
+    // Once closed, Escape routes to actions.handleEscape normally.
+    dispatchKey("Escape", dom.canvas);
+    assert.equal(escapeCalls, 1);
+
+    panel.dispose();
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.document = prevDoc;
+  }
 });

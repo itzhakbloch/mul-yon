@@ -26,7 +26,25 @@ export const THEATER_MAX_STEP_MS = 250;
 export const THEATER_SURFACE_ID = "theater-screen";
 export const THEATER_DIRECTION_MODES = Object.freeze(["auto", "ltr", "rtl"]);
 const THEATER_SEEK_STEP_MS = 1000;
+const THEATER_SURFACE_PROGRESS_QUANT_STEPS = 40;
 const THEATER_WEBGL1_STATUS_NOTE = " (In-world 3D screen requires Three.js.)";
+
+function resolveWorldIdentity(worldData) {
+  if (!worldData || typeof worldData !== "object") return null;
+  const candidate = worldData.zones?.worldId || worldData.id || worldData.name || "";
+  return typeof candidate === "string" && candidate.trim() !== "" ? candidate.trim() : null;
+}
+
+function sameFixture(a, b) {
+  return Boolean(
+    a &&
+    b &&
+    a.mediaId === b.mediaId &&
+    a.homeId === b.homeId &&
+    a.rightsManifestId === b.rightsManifestId &&
+    a.originalTrackPath === b.originalTrackPath
+  );
+}
 
 export function normalizeTheaterDirectionMode(mode) {
   const value = typeof mode === "string" ? mode.trim().toLowerCase() : "";
@@ -232,6 +250,9 @@ export function createTheaterPanel({
   let rightsManifest = null;
   let tracks = [];
   let activeFixture = null;
+  let activeWorldId = null;
+  let activeWorldData = null;
+  let lastLoadedWorldId = null;
   let directionMode = "auto";
   let preferences = createDefaultMediaPreferences();
   let returnFocus = null;
@@ -239,6 +260,8 @@ export function createTheaterPanel({
   let lastFrameAt = 0;
   let loading = false;
   let hooksBound = false;
+  let lastSurfaceSig = null;
+  let lastPublishedRenderState = null;
   const hookUnsubs = [];
 
   const isOpen = () => Boolean(elements.theaterPanel) && elements.theaterPanel.hidden === false;
@@ -262,6 +285,68 @@ export function createTheaterPanel({
     lastFrameAt = 0;
   }
 
+  function computeSurfaceSignature(presentation) {
+    const p = presentation && typeof presentation === "object" ? presentation : {};
+    const effectiveDirection = resolveTheaterDirection(
+      p.caption?.direction ?? p.direction,
+      directionMode
+    );
+    const trackId = typeof p.trackId === "string" && p.trackId.trim() ? p.trackId.trim() : "";
+    const approved = Boolean(session && p.rightsApproved === true && trackId !== "" && p.status !== "unavailable");
+    const status = typeof p.status === "string" ? p.status : "unavailable";
+    const fallback = !approved || status === "paused";
+    const durationMs = Number.isFinite(p.durationMs) ? p.durationMs : 0;
+    const positionMs = Number.isFinite(p.positionMs) ? p.positionMs : 0;
+    const progress = durationMs > 0 ? Math.max(0, Math.min(1, positionMs / durationMs)) : 0;
+    const caption = p.caption && typeof p.caption === "object" ? p.caption : null;
+    const captionText = caption
+      ? (caption.displayText || caption.text || "")
+      : (typeof p.captionText === "string" ? p.captionText : "");
+    const title = approved
+      ? (rightsManifest?.title || activeFixture?.name || trackId || "Screening")
+      : "Playback unavailable";
+    const disclosureKey = typeof p.disclosure === "string" && p.disclosure !== ""
+      ? p.disclosure
+      : (disclosure ? `${disclosure.ok ? 1 : 0}:${disclosure.adapted ? 1 : 0}:${disclosure.playableLocale || ""}:${disclosure.error || ""}:${preferences.disclosureLevel}` : "");
+    return {
+      homeId: activeFixture?.homeId ?? "",
+      directionMode,
+      approved,
+      fallback,
+      status,
+      title,
+      locale: p.locale || "",
+      cueId: p.cueId || "",
+      direction: effectiveDirection,
+      captionText,
+      disclosureKey,
+      posSec: Math.round(positionMs / 1000),
+      durSec: Math.round(durationMs / 1000),
+      qProgress: Math.round(progress * THEATER_SURFACE_PROGRESS_QUANT_STEPS)
+    };
+  }
+
+  function surfaceSignatureEquals(a, b) {
+    return Boolean(
+      a &&
+      b &&
+      a.homeId === b.homeId &&
+      a.directionMode === b.directionMode &&
+      a.approved === b.approved &&
+      a.fallback === b.fallback &&
+      a.status === b.status &&
+      a.title === b.title &&
+      a.locale === b.locale &&
+      a.cueId === b.cueId &&
+      a.direction === b.direction &&
+      a.captionText === b.captionText &&
+      a.disclosureKey === b.disclosureKey &&
+      a.posSec === b.posSec &&
+      a.durSec === b.durSec &&
+      a.qProgress === b.qProgress
+    );
+  }
+
   function buildSurfaceState(presentation) {
     const p = presentation && typeof presentation === "object" ? presentation : {};
     const effectiveDirection = resolveTheaterDirection(
@@ -276,6 +361,7 @@ export function createTheaterPanel({
       : "");
     return buildTheaterScreenRenderState({
       ...p,
+      rightsApproved: Boolean(session && p.rightsApproved === true),
       title: rightsManifest?.title || activeFixture?.name || p.trackId || "Screening",
       direction: effectiveDirection,
       caption,
@@ -283,9 +369,15 @@ export function createTheaterPanel({
     });
   }
 
-  function publishSurfaceState(presentationOverride = null) {
+  function publishSurfaceState(presentationOverride = null, { force = false } = {}) {
     const presentation = presentationOverride ?? (session ? getMediaSessionPresentation(session) : null);
+    const sig = computeSurfaceSignature(presentation);
+    if (!force && surfaceSignatureEquals(sig, lastSurfaceSig) && lastPublishedRenderState) {
+      return lastPublishedRenderState;
+    }
     const renderState = buildSurfaceState(presentation);
+    lastSurfaceSig = sig;
+    lastPublishedRenderState = renderState;
     actions?.notifyRendererSurface?.(THEATER_SURFACE_ID, renderState, {
       homeId: activeFixture?.homeId ?? null,
       directionMode
@@ -366,7 +458,13 @@ export function createTheaterPanel({
       actions.showInteractionMessage?.("No screening rights are posted in this world.");
       return { ok: false, error: "theater fixture unavailable" };
     }
-    if (session && activeFixture && activeFixture.mediaId === fixture.mediaId) {
+    const currentWorldId = resolveWorldIdentity(state.world?.data);
+    if (
+      session &&
+      sameFixture(activeFixture, fixture) &&
+      activeWorldId === currentWorldId &&
+      activeWorldData === state.world?.data
+    ) {
       returnFocus = capturedFocus;
       if (elements.theaterPanel) elements.theaterPanel.hidden = false;
       state.keys?.clear();
@@ -396,6 +494,9 @@ export function createTheaterPanel({
       rightsManifest = await responses[0].json();
       tracks = await Promise.all(responses.slice(1).map(response => response.json()));
       activeFixture = fixture;
+      activeWorldId = currentWorldId;
+      activeWorldData = state.world?.data ?? null;
+      lastLoadedWorldId = currentWorldId;
       directionMode = "auto";
       const built = createTheaterSession({ rightsManifest, tracks, requestedLocale: THEATER_DEFAULT_LOCALE, consent: false });
       session = built.session;
@@ -453,14 +554,22 @@ export function createTheaterPanel({
     }
   }
 
-  function resetSession() {
+  function resetSession({ publishFallback = true } = {}) {
     stopLoop();
     session = null;
     disclosure = null;
     rightsManifest = null;
     tracks = [];
     activeFixture = null;
+    activeWorldId = null;
+    activeWorldData = null;
     directionMode = "auto";
+    lastSurfaceSig = null;
+    lastPublishedRenderState = null;
+    if (elements.theaterPanel) elements.theaterPanel.hidden = true;
+    if (publishFallback) {
+      publishSurfaceState(null, { force: true });
+    }
   }
 
   function togglePlay() {
@@ -525,6 +634,11 @@ export function createTheaterPanel({
 
   function handleKey(event) {
     if (!isOpen() || !event) return false;
+    if (event.code === "Escape") {
+      event.preventDefault?.();
+      close({ restoreFocus: true });
+      return true;
+    }
     if (event.altKey || event.ctrlKey || event.metaKey) return false;
     const tag = event.target?.tagName;
     if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || Boolean(event.target?.isContentEditable)) {
@@ -575,8 +689,19 @@ export function createTheaterPanel({
     }));
 
     addUnsub(actions.registerRendererHook("onWorldLoad", ctx => {
-      const fixture = getTheaterFixture(ctx?.world?.data ?? ctx?.data);
-      if (!fixture || !activeFixture || fixture.mediaId !== activeFixture.mediaId) {
+      const nextData = ctx?.world?.data ?? ctx?.data ?? null;
+      const nextWorldId = resolveWorldIdentity(nextData);
+      const fixture = getTheaterFixture(nextData);
+      const uninterruptedSameWorld = Boolean(
+        session &&
+        sameFixture(activeFixture, fixture) &&
+        nextWorldId !== null &&
+        nextWorldId === activeWorldId &&
+        lastLoadedWorldId === activeWorldId &&
+        (ctx?.sameWorldRefresh === true || (activeWorldData !== null && nextData === activeWorldData))
+      );
+      lastLoadedWorldId = nextWorldId;
+      if (!uninterruptedSameWorld) {
         resetSession();
       }
     }, { engines: ["three", "webgl1"] }));
@@ -590,7 +715,7 @@ export function createTheaterPanel({
         if (!isOpen()) pauseInWorld();
         else render();
       } else if (ctx?.engine === "three" && session) {
-        publishSurfaceState();
+        publishSurfaceState(null, { force: true });
       }
     }, { engines: ["three", "webgl1"] }));
   }
@@ -612,6 +737,7 @@ export function createTheaterPanel({
       if (typeof unsub === "function") unsub();
     }
     hooksBound = false;
+    resetSession({ publishFallback: false });
   }
 
   return {

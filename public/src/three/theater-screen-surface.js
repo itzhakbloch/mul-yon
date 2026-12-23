@@ -148,12 +148,13 @@ export function createTheaterScreenSurface({
     return flushDraw();
   }
 
-  function unmount() {
+  function unmount({ resetState = false } = {}) {
     const prevAnchor = anchor;
     const prevMesh = mesh;
     const prevGeometry = geometry;
     const prevMaterial = material;
     const prevTexture = texture;
+    const prevCtx = ctx;
 
     anchor = null;
     homeId = null;
@@ -167,6 +168,16 @@ export function createTheaterScreenSurface({
     pendingDraw = false;
     lastDrawKey = null;
 
+    if (resetState) {
+      latestRenderState = normalizeSurfaceRenderState(null, canvasSize);
+    }
+    if (prevCtx && prevTexture) {
+      drawTheaterScreen(prevCtx, normalizeSurfaceRenderState(null, canvasSize));
+      prevTexture.needsUpdate = true;
+    }
+    if (prevMaterial && "map" in prevMaterial) {
+      prevMaterial.map = null;
+    }
     if (prevAnchor && prevMesh && typeof prevAnchor.remove === "function") {
       prevAnchor.remove(prevMesh);
     }
@@ -239,8 +250,7 @@ export function createTheaterScreenSurface({
       const unsub = unsubscribes.pop();
       if (typeof unsub === "function") unsub();
     }
-    unmount();
-    latestRenderState = normalizeSurfaceRenderState(null, canvasSize);
+    unmount({ resetState: true });
   }
 
   if (typeof registerHook === "function") {
@@ -250,8 +260,12 @@ export function createTheaterScreenSurface({
     });
     if (typeof unsubSurface === "function") unsubscribes.push(unsubSurface);
 
-    const unsubDispose = registerHook("onWorldDispose", () => {
-      dispose();
+    const unsubDispose = registerHook("onWorldDispose", hookCtx => {
+      if (hookCtx?.terminal) {
+        dispose();
+      } else {
+        unmount({ resetState: true });
+      }
     });
     if (typeof unsubDispose === "function") unsubscribes.push(unsubDispose);
   }

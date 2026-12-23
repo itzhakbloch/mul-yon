@@ -399,7 +399,7 @@ export function createRendererSeam({
     disposed = true;
     generation += 1;
     if (state.world) {
-      invokeHook("onWorldDispose", { world: state.world });
+      invokeHook("onWorldDispose", { world: state.world, terminal: true });
     }
     const threeEngine = state.threeEngine;
     state.threeEngine = null;

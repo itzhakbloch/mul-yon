@@ -413,12 +413,12 @@ export function createInputController({ dom, state, renderer, actions }) {
         actions.handleArcadeKey(event);
         return;
       }
-      if (event.code === "Escape") {
-        actions.handleEscape();
-        return;
-      }
       if (dom.theaterPanel?.hidden === false) {
         actions.handleTheaterKey?.(event);
+        return;
+      }
+      if (event.code === "Escape") {
+        actions.handleEscape();
         return;
       }
       if (isTypingTarget(event.target)) return;
