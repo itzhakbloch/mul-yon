@@ -226,7 +226,7 @@ Summary: 228 source/tool scripts, 127 test files, 48 web/data assets, 32 markdow
   - exports: createFrameStats | usedBy: 2
 - `public/src/diag/index.js` (3 lines)
   - exports: createFrameStats, createLeakTracker, createPerfTelemetry, normalizeRendererInfo, shouldEnableTelemetry | imports: ./frame-stats.js, ./perf-telemetry.js, ./renderer-probe.js | usedBy: 1
-- `public/src/diag/perf-telemetry.js` (548 lines) — Opt-in runtime performance telemetry orchestrator for Three.js-style scenes
+- `public/src/diag/perf-telemetry.js` (553 lines) — Opt-in runtime performance telemetry orchestrator for Three.js-style scenes
   - exports: createPerfTelemetry, inspectSceneBreakdown, shouldEnableTelemetry | imports: ./frame-stats.js, ./renderer-probe.js | usedBy: 3
 - `public/src/diag/renderer-probe.js` (226 lines) — Renderer info snapshot normalizer and round-trip leak tracker
   - exports: createLeakTracker, normalizeRendererInfo | usedBy: 2
@@ -445,7 +445,7 @@ Summary: 228 source/tool scripts, 127 test files, 48 web/data assets, 32 markdow
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 5
 - `public/src/three/brooklyn-runtime.js` (573 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
   - exports: INTERIOR_EXTERIOR_FACADE_GAP, clampBrooklynCameraPosition, collectIntersectingMassIds, createBrooklynRuntime, getInteriorExteriorRoomBounds | imports: ../camera/camera-rig.js, ../patrol.js, ../zone-rules.js, ./brooklyn-architecture.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js | usedBy: 4
-- `public/src/three/brooklyn-scene-adapter.js` (673 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
+- `public/src/three/brooklyn-scene-adapter.js` (675 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../patrol.js, ./asset-loader.js, ./brooklyn-actors.js, ./brooklyn-architecture.js, ./brooklyn-avenue-bend.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-entries.js, ./brooklyn-interactions.js, ./brooklyn-local-models.js, ./brooklyn-local-pbr.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js, ./brooklyn-runtime.js, ./brooklyn-sky-lighting.js, ./brooklyn-skyline.js, ./brooklyn-street-props.js, ./brooklyn-street.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js | usedBy: 4
 - `public/src/three/brooklyn-sky-lighting.js` (373 lines) — Brooklyn sky dome, PMREM environment, sun/hemisphere lights, night starfield,
   - exports: createSkyLighting | imports: ./brooklyn-common.js, ./brooklyn-look.js | usedBy: 4
@@ -684,7 +684,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/night-lighting.test.mjs` (202 lines)
 - `tests/npc-greetings.test.mjs` (194 lines)
 - `tests/ocean-scene.test.mjs` (197 lines)
-- `tests/perf-breakdown-and-nav.test.mjs` (447 lines)
+- `tests/perf-breakdown-and-nav.test.mjs` (453 lines)
 - `tests/pillar-education.test.mjs` (2159 lines)
 - `tests/pillar-home-editor.test.mjs` (1570 lines)
 - `tests/pillar-moderation.test.mjs` (1347 lines)
@@ -710,7 +710,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/street-backdrop.test.mjs` (227 lines)
 - `tests/three-engine-telemetry.test.mjs` (237 lines)
 - `tests/three-stage2a.test.mjs` (401 lines)
-- `tests/three-stage2b-brooklyn.test.mjs` (728 lines)
+- `tests/three-stage2b-brooklyn.test.mjs` (741 lines)
 - `tests/ui-menu.test.mjs` (176 lines)
 - `tests/validate-game.test.mjs` (168 lines)
 - `tests/vehicle-control-intent.test.mjs` (50 lines)

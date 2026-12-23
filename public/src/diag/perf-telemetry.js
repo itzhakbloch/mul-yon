@@ -47,8 +47,9 @@ function readTextureDims(tex) {
   return { width: Math.ceil(width), height: Math.ceil(height) };
 }
 
-function classifySceneTexture(tex, isEnvOrTarget) {
-  if (isEnvOrTarget) return "hdrPmremRenderTarget";
+function classifySceneTexture(tex, kindHint = null) {
+  if (kindHint === "shadowMap") return "shadowMap";
+  if (kindHint === "hdrPmremRenderTarget") return "hdrPmremRenderTarget";
   if (tex.isRenderTargetTexture || tex.isDepthTexture || tex.isCubeTexture) return "hdrPmremRenderTarget";
   if (tex.mapping === 303 || tex.mapping === 306) return "hdrPmremRenderTarget";
   const texName = typeof tex.name === "string" ? tex.name : "";
@@ -152,13 +153,16 @@ export function inspectSceneBreakdown(scene, {
     byType: Object.create(null)
   };
 
-  function recordTexture(tex, isEnvOrTarget = false) {
+  function recordTexture(tex, kindHint = null) {
     if (!tex || typeof tex !== "object") return;
     const key = typeof tex.uuid === "string" && tex.uuid.length > 0 ? tex.uuid : tex;
-    const kind = classifySceneTexture(tex, isEnvOrTarget);
+    const kind = classifySceneTexture(tex, kindHint);
     const existing = seenTextures.get(key);
     if (existing) {
-      if (isEnvOrTarget && existing.kind !== "hdrPmremRenderTarget") {
+      // Preserve the more specific classification when the same texture is seen again.
+      if (kindHint === "shadowMap" && existing.kind !== "shadowMap") {
+        existing.kind = "shadowMap";
+      } else if (kindHint === "hdrPmremRenderTarget" && existing.kind !== "hdrPmremRenderTarget" && existing.kind !== "shadowMap") {
         existing.kind = "hdrPmremRenderTarget";
       }
       return;
@@ -177,27 +181,27 @@ export function inspectSceneBreakdown(scene, {
     if (!material || typeof material !== "object") return;
     for (let i = 0; i < SCENE_TEXTURE_MATERIAL_KEYS.length; i += 1) {
       const tex = material[SCENE_TEXTURE_MATERIAL_KEYS[i]];
-      if (tex && typeof tex === "object") recordTexture(tex, false);
+      if (tex && typeof tex === "object") recordTexture(tex, null);
     }
     if (material.uniforms && typeof material.uniforms === "object") {
       for (const uniform of Object.values(material.uniforms)) {
         const val = uniform && typeof uniform === "object" ? uniform.value : null;
         if (Array.isArray(val)) {
           for (let i = 0; i < val.length; i += 1) {
-            if (isTextureLike(val[i])) recordTexture(val[i], false);
+            if (isTextureLike(val[i])) recordTexture(val[i], null);
           }
         } else if (isTextureLike(val)) {
-          recordTexture(val, false);
+          recordTexture(val, null);
         }
       }
     }
   }
 
   if (scene.environment && typeof scene.environment === "object") {
-    recordTexture(scene.environment, true);
+    recordTexture(scene.environment, "hdrPmremRenderTarget");
   }
   if (scene.background && typeof scene.background === "object" && isTextureLike(scene.background)) {
-    recordTexture(scene.background, true);
+    recordTexture(scene.background, "hdrPmremRenderTarget");
   }
 
   function visit(node, ancestorVisible, brooklynAncestor, nearestNamedAncestor) {
@@ -220,10 +224,10 @@ export function inspectSceneBreakdown(scene, {
                   : "Light");
       lights.byType[lightType] = (lights.byType[lightType] || 0) + 1;
       if (node.castShadow === true) lights.shadowCasting += 1;
-      if (node.shadow?.map?.texture) recordTexture(node.shadow.map.texture, true);
-      else if (node.shadow?.map) recordTexture(node.shadow.map, true);
-      if (node.shadow?.mapPass?.texture) recordTexture(node.shadow.mapPass.texture, true);
-      else if (node.shadow?.mapPass) recordTexture(node.shadow.mapPass, true);
+      if (node.shadow?.map?.texture) recordTexture(node.shadow.map.texture, "shadowMap");
+      else if (node.shadow?.map) recordTexture(node.shadow.map, "shadowMap");
+      if (node.shadow?.mapPass?.texture) recordTexture(node.shadow.mapPass.texture, "shadowMap");
+      else if (node.shadow?.mapPass) recordTexture(node.shadow.mapPass, "shadowMap");
     }
 
     if (node.isMesh === true || node.isInstancedMesh === true) {
@@ -288,6 +292,7 @@ export function inspectSceneBreakdown(scene, {
     proceduralCanvas: 0,
     loadedImageOrGlb: 0,
     hdrPmremRenderTarget: 0,
+    shadowMap: 0,
     other: 0
   };
   let estimatedBytes = 0;
