@@ -294,7 +294,18 @@ export function buildArchitecture({
     const trimColor = new THREE.Color(rgbToHex(building.trim, 0xcab086));
     trimColor.offsetHSL(0, (hash01(53, bi, 2) - 0.5) * 0.05, (hash01(59, bi, 6) - 0.5) * 0.05);
 
-    const mass = new THREE.Mesh(bakeGeometryColor(THREE, new THREE.BoxGeometry(bw, bh, bd), brickColor), sharedBrickMat);
+    // Per-building brick material: subtle tint + roughness variation across
+    // adjacent buildings using the shared brick textures (zero extra VRAM).
+    const brickMat = sharedBrickMat.clone();
+    brickMat.color = new THREE.Color().setHSL(
+      0.04 + (hash01(61, bi, 11) - 0.5) * 0.03,
+      0.08 + hash01(67, bi, 13) * 0.06,
+      0.94 + (hash01(71, bi, 17) - 0.5) * 0.08
+    );
+    brickMat.roughness = 0.9 + (hash01(73, bi, 19) - 0.5) * 0.18;
+    if (Array.isArray(disposables)) disposables.push(brickMat);
+
+    const mass = new THREE.Mesh(bakeGeometryColor(THREE, new THREE.BoxGeometry(bw, bh, bd), brickColor), brickMat);
     mass.position.set(cx, bh * 0.5, cz);
     mass.castShadow = true;
     mass.receiveShadow = true;
