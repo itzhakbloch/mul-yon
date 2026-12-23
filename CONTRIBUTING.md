@@ -1,83 +1,61 @@
 # Contributing to Mul-Yon
 
-Welcome! Thanks for your interest in contributing to Mul-Yon. This guide explains the expected workflow. Please read it together with `AGENTS.md`, `ARCHITECTURE.md`, [`CONTRIBUTORS.md`](./CONTRIBUTORS.md), and [`COMMERCIAL.md`](./COMMERCIAL.md), which define the project's engineering rules, architecture, credit policy, and future commercial notice.
+Build the world you've always imagined or the game you've always wanted to make, and plug it into Mul-Yon. We're accepting Pull Requests today — whether you're shipping a standalone game, crafting an original world, or tightening up the core engine.
 
-### Most Welcoming Contribution Paths
+## Two Tracks — Clear Terms Upfront
 
-1. **Original fantasy world JSONs** — see [`docs/WORLD_AUTHORING.md`](./docs/WORLD_AUTHORING.md) for schema, placement, and realm separation rules.
-2. **Standalone games** — see [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md) and validate with `node tools/validate-game.mjs public/games/<name>.html`.
+* **Track A — Your Own Worlds, Games & Modules (recommended):**
+  You keep your copyright and ownership, and you can publish or sell your work anywhere else too. Mul-Yon gets a non-exclusive license to host and showcase it while it's active here, with visible credit to your chosen name or GitHub handle. Once monetization goes live under a signed creator agreement, the share is **50% of module-attributable net revenue** (details in [`COMMERCIAL.md`](./COMMERCIAL.md) §3).
+* **Track B — Core Engine, Docs & Shared Shell:**
+  Core PRs are voluntary and receive public credit in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) (handle only — no legal name or email required). Core fixes carry no equity, ownership, or contractual royalties ([`CLA.md`](./CLA.md)), though if Mul-Yon reaches sustainable commercial revenue we intend to fund discretionary one-time bounties or appreciation grants for major core work.
 
-Accepted worlds, games, assets, and code PRs receive clear public credit in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) (and optional `author` / `credits` metadata on contributed worlds or games) using your chosen public display name or GitHub handle — zero legal name or email required.
+*(Note: Mul-Yon is pre-commercial and maintained before formal legal counsel review. Terms may be refined before live payments or commercial launch — see [`COMMERCIAL.md`](./COMMERCIAL.md) and [`CLA.md`](./CLA.md).)*
 
-## 1. Before you start
+## Best Places to Start
 
-1. Read `AGENTS.md` (including the model-tier routing and token-efficiency rules).
-2. Read `ARCHITECTURE.md` for the repository map, runtime state, and current milestones.
-3. Check `README.md` (`## Current status` and `## Immediate next task`) and `STATUS.json` (`nextTask`) so your work does not duplicate an in-flight task.
-4. Search the issue tracker for an open issue that matches what you want to do.
+1. **Standalone 2.5D/web games:** Follow [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md) and validate with `node tools/validate-game.mjs public/games/<name>.html`.
+2. **Plug-in modules:** Follow [`docs/BUILD_A_MODULE.md`](./docs/BUILD_A_MODULE.md).
+3. **Original fantasy worlds:** Follow [`docs/WORLD_AUTHORING.md`](./docs/WORLD_AUTHORING.md) for schema, placement, and realm separation (`real-world` / `era` / `fiction`).
+4. **Core fixes, tests & docs:** Check [`STATUS.json`](./STATUS.json), [`QUEUE.md`](./QUEUE.md), and [`ARCHITECTURE.md`](./ARCHITECTURE.md) so you don't overlap an active task.
 
-## 2. Fork and clone
+*(If you use AI coding agents or touch protected engine seams, also skim `AGENTS.md` for architecture boundaries and verification conventions.)*
+
+## Quick Setup
+
+Requires **Node.js** only — no package build step and no bundler. Runtime dependencies (`Three.js`, `cannon-es`) are already vendored locally under `public/vendor/`.
 
 ```powershell
-# Fork the repository on GitHub, then:
-git clone https://github.com/<your-account>/mul-yon.git
+# Fork the repo on GitHub, then:
+git clone [https://github.com/](https://github.com/)<your-account>/mul-yon.git
 cd mul-yon
-git remote add upstream https://github.com/<maintainer>/mul-yon.git
+git remote add upstream [https://github.com/](https://github.com/)<maintainer>/mul-yon.git
 ```
 
-There is no package installation step or build system at present. A current Node.js runtime is the only prerequisite.
+## Making & Testing a Change
 
-*(Starting in Stage 2, approved permissive runtime libraries such as `Three.js` and `cannon-es` plus `CC0` assets will be vendored locally under `public/vendor/` and `public/assets/` with zero external CDNs or bundlers required. None are bundled yet in this baseline.)*
-
-## 3. Claim an open issue
-
-- Comment on the issue you intend to work on so others know it is taken.
-- If no issue exists yet, open one describing the small, focused change you propose.
-- Keep one issue per pull request, and keep each change small and backward-compatible.
-
-## 4. Make your change
-
-- Follow `AGENTS.md` and `ARCHITECTURE.md` strictly, including the pure-logic/UI separation and the companion/economy safety rules.
-- Preserve existing DOM IDs, ARIA attributes, and accessibility behavior.
-- Prefer vanilla ES modules, semantic HTML/CSS, and Node.js built-ins. Any third-party library or asset must be locally vendored under `public/vendor/` or `public/assets/` with a commercial-safe permissive license (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, or `CC0-1.0`), verified against its actual `LICENSE` file, and logged in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) (zero external CDNs, zero bundler, zero `GPL`/`AGPL`/`LGPL`/`CC-BY-NC`).
-- Add or update focused tests for the behavior you change.
-
-## 5. Run the tests
-
-From the repository root:
+1. Open an issue (or comment on an existing one) so others know what you're tackling. Keep one focused change per PR.
+2. Stick to plain ES modules, relative paths, semantic HTML/CSS, and zero external CDNs. Keep existing DOM IDs, ARIA attributes, and accessibility behavior intact.
+3. Run checks before opening your PR:
 
 ```powershell
 node --test tests/*.test.mjs
-```
-
-For faster iteration you can run a single file, for example `node --test tests/companion.test.mjs`. Before opening a pull request, also run:
-
-```powershell
 node --check public\src\<modified-file>.js
 git diff --check
 ```
 
-Please describe in your pull request what you changed, what you tested (including browser checks when UI behavior changed), and what remains.
+If you added or removed files or changed line counts significantly, run `node tools/build-repo-map.mjs` so `docs/REPO_MAP.md` stays in sync.
 
-## 6. Pull request checklist
+## The Few Hard Rules (Keeping the Repo Clean & Legal)
 
-- [ ] One focused change per pull request matching an open issue.
-- [ ] `node --test tests/*.test.mjs` passes and `git diff --check` reports no whitespace errors.
-- [ ] Documentation (`README.md`, `STATUS.json`, `ARCHITECTURE.md`) is updated only for verified milestones.
-- [ ] Any added permissive/public-domain third-party code or asset is vendored locally, verified against its real `LICENSE` file, and logged in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) (current baseline: zero third-party runtime binaries bundled yet).
-- [ ] No unlicensed code, `GPL`/`AGPL`/`LGPL` copyleft, `CC-BY-NC` or editorial-only assets, unlicensed trademarks/brands/clone assets, copyrighted IP/likenesses, secrets, or PII are included.
-- [ ] Employer, client, or academic authority clearance is confirmed (no conflicting ownership claim).
-- [ ] AI-assistance disclosure completed (`Yes` / `No` + brief note if `Yes`, reviewed to confirm no unlicensed third-party material). Note: Mul-Yon's maintainer also uses AI coding agents under human review — this is for provenance clarity, not a ban or double standard.
-- [ ] Optional public credit name or GitHub handle noted for [`CONTRIBUTORS.md`](./CONTRIBUTORS.md).
-- [ ] [`CLA.md`](./CLA.md) is reviewed and explicitly accepted via **both** the checkbox in [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) and the PR comment `"I have read and agree to the Mul-Yon CLA (CLA.md)."` before merge.
+Because we merge PRs today without a corporate legal department, we rely on a short, clear hygiene checklist:
 
-## 7. Legal Terms & Prohibited Material (Summary of `CLA.md` & `COMMERCIAL.md`)
+- [ ] **Permissive licenses only:** Any third-party code or asset must be locally vendored under `public/vendor/` or `public/assets/`, verified against its real `LICENSE` file (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, or `CC0-1.0`), and logged in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
+- [ ] **Nothing prohibited:** Zero unlicensed ("anonymous") code, `GPL`/`AGPL`/`LGPL` copyleft code, `CC-BY-NC`/editorial-only/noncommercial-only assets, unlicensed brands/trademarks/clone assets, real-person likenesses, secrets, `.env` files, or PII.
+- [ ] **Right to contribute:** Confirm no employer, client, or academic institution claims ownership of your submission.
+- [ ] **AI disclosure (same rule for everyone):** Mul-Yon's maintainer also uses AI coding agents under human review. If AI materially assisted your PR, note it briefly (`Yes`/`No` + short note) and confirm you reviewed the output for licensing cleanliness.
+- [ ] **Credit preference:** Share the public display name or GitHub handle you want in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) (or optional `author`/`credits` metadata in your module/game).
+- [ ] **Track B CLA acceptance (for core PRs):** Check the box in [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) and post the PR comment `"I have read and agree to the Mul-Yon CLA (CLA.md)."` before merge. *(Independent Track A modules use the separate creator terms noted in [`COMMERCIAL.md`](./COMMERCIAL.md) §3.)*
 
-Please review [`COMMERCIAL.md`](./COMMERCIAL.md), [`CONTRIBUTORS.md`](./CONTRIBUTORS.md), [`CLA.md`](./CLA.md) *(draft template — formal counsel review required before external PRs or commercial launch)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md) together with [`AGENTS.md`](./AGENTS.md) before submitting so you understand upfront that Mul-Yon may include sustainable commercial features:
+## What to Put in Your PR Description
 
-- **Fair public credit:** Accepted Contributions receive visible attribution in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) (and optional `author`/`credits` metadata on contributed worlds/games) using your chosen public name or handle.
-- **Unpaid contribution & zero profit share:** All contributions are voluntary and unpaid. Contributing grants **no ownership, equity, partnership, revenue share, or royalties** even if Mul-Yon or a derived version becomes commercial/profitable in the future (see [`COMMERCIAL.md`](./COMMERCIAL.md)).
-- **Commercial relicensing license:** By submitting a Pull Request and accepting [`CLA.md`](./CLA.md), you grant the repository owner (**Itzhak Bloch**) a **perpetual, worldwide, non-exclusive, royalty-free, irrevocable license** to use, modify, distribute, sublicense, and relicense your contribution — including under commercial or proprietary terms — without further compensation or approval. You retain copyright in your own original contribution.
-- **Auditable acceptance record:** External Pull Requests cannot be merged without **both** the PR template checkbox and an explicit PR comment reading `"I have read and agree to the Mul-Yon CLA (CLA.md)."`.
-- **Employer authority & transparent AI disclosure:** Confirm that no employer, client, or institution claims ownership of your submission. Mul-Yon's maintainer also uses AI coding agents under human review, so disclosing material AI assistance is not a ban or double standard — it exists solely for provenance clarity and catching unlicensed third-party material.
-- **Strictly prohibited:** Unlicensed ("anonymous") third-party code, `GPL`/`AGPL`/`LGPL` copyleft code, `CC-BY-NC`/editorial-only/noncommercial-only assets, unlicensed trademarks/brands/clone assets, copyrighted IP/likenesses, and committed API keys, secrets, `.env` files, or real-user personal data (PII).
+Keep it simple: what you built or fixed, how you tested it (including browser checks for UI/3D changes), and anything left to do.
