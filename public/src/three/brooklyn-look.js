@@ -44,10 +44,10 @@ const DAY = Object.freeze({
   mieCoefficient: 0.0035,
   mieDirectionalG: 0.78,
   sunElevation: 0.6,
-  sunIntensity: 2.2,
-  hemiIntensity: 0.44,
-  environmentIntensity: 0.42,
-  exposure: 0.84,
+  sunIntensity: 2.4,
+  hemiIntensity: 0.72,
+  environmentIntensity: 0.6,
+  exposure: 0.9,
   cloudCoverage: 0.32,
   sunDisc: 1
 });
@@ -62,28 +62,28 @@ const DUSK = Object.freeze({
   mieCoefficient: 0.012,
   mieDirectionalG: 0.9,
   sunElevation: 0.03,
-  sunIntensity: 1.2,
-  hemiIntensity: 0.34,
-  environmentIntensity: 0.3,
-  exposure: 0.85,
+  sunIntensity: 1.3,
+  hemiIntensity: 0.5,
+  environmentIntensity: 0.42,
+  exposure: 0.9,
   cloudCoverage: 0.22,
   sunDisc: 0.25
 });
 
 const NIGHT = Object.freeze({
-  fog: [32, 42, 66],
-  sunColor: [172, 198, 236],
-  hemiSky: [78, 102, 146],
-  hemiGround: [48, 44, 52],
+  fog: [38, 46, 68],
+  sunColor: [182, 200, 234],
+  hemiSky: [104, 118, 156],
+  hemiGround: [92, 64, 46],
   turbidity: 10,
   rayleigh: 2.8,
   mieCoefficient: 0.0025,
   mieDirectionalG: 0.9,
   sunElevation: -0.16,
-  sunIntensity: 0.48,
-  hemiIntensity: 0.52,
-  environmentIntensity: 0.3,
-  exposure: 0.92,
+  sunIntensity: 0.56,
+  hemiIntensity: 0.8,
+  environmentIntensity: 0.46,
+  exposure: 0.98,
   cloudCoverage: 0.14,
   sunDisc: 0
 });
@@ -93,9 +93,9 @@ const NIGHT = Object.freeze({
 // targets break that symmetry: mornings read as crisp blue-white daylight and
 // only late afternoon keeps the amber sunset glow.
 const MORNING = Object.freeze({
-  fog: [178, 203, 222],
-  sunColor: [255, 246, 231],
-  hemiSky: [180, 208, 236]
+  fog: [180, 198, 214],
+  sunColor: [255, 238, 216],
+  hemiSky: [186, 202, 224]
 });
 
 const EVENING = Object.freeze({
