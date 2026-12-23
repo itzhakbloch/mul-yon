@@ -18,7 +18,7 @@ const SCHEMA_VERSION = 1;
 const REQUIRED_ALLOWED_LICENSES = ["CC0-1.0", "MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"];
 const REQUIRED_FORBIDDEN_LICENSES = ["GPL", "AGPL", "LGPL", "CC-BY-NC", "editorial-only", "unlicensed"];
 const REQUIRED_ASSET_FIELDS = ["id", "kind", "path", "source", "license", "verifiedDate", "sha256"];
-const ASSET_FIELDS = [...REQUIRED_ASSET_FIELDS, "author", "url"];
+const ASSET_FIELDS = [...REQUIRED_ASSET_FIELDS, "author", "url", "bytes", "description"];
 
 // Every approved asset kind owns one directory and a small extension allowlist.
 // Brooklyn props are glTF 2.0 models plus PBR texture sets and HDRI environments.
@@ -195,6 +195,12 @@ function validateProvenance(manifest) {
       for (const field of ["author", "url"]) {
         if (!(field in asset)) errors.push(`${label}.${field}: missing field`);
       }
+    }
+    if ("bytes" in asset && (!Number.isInteger(asset.bytes) || asset.bytes <= 0)) {
+      errors.push(`${label}.bytes: expected a positive integer`);
+    }
+    if ("description" in asset && !isPrintableText(asset.description, 1, 400)) {
+      errors.push(`${label}.description: expected 1-400 printable characters`);
     }
 
     if (typeof asset.id !== "string" || asset.id.length > 64 || !ID_PATTERN.test(asset.id)) {

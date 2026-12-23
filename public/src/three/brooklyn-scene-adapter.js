@@ -55,6 +55,7 @@ import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js"
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
 import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
+import { createMan1PedestrianPlacer, disposeMan1Pedestrian } from "./brooklyn-glb-pedestrian.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import { createTheaterScreenSurface } from "./theater-screen-surface.js";
@@ -407,6 +408,44 @@ export function createBrooklynSceneAdapter({
     }).catch(() => {});
   }
 
+  // GLB pedestrian (man1) - replaces first patrol walker with MakeHuman character
+  let glbPedestrian = null;
+  let man1Placer = null;
+  if (!proceduralRenderer && assetLoader) {
+    man1Placer = createMan1PedestrianPlacer({
+      THREE,
+      assetLoader,
+      enabled: true
+    });
+    // Create pedestrian at first patrol person's initial position. The
+    // wrapper follows patrol yaw every frame, so no extra yaw offset here.
+    const firstPatrol = actors.patrolPeople?.[0];
+    if (firstPatrol) {
+      man1Placer.createPedestrian({
+        x: firstPatrol.currentX,
+        y: streetScene.streetSurfaceY(firstPatrol.currentX),
+        z: firstPatrol.currentZ
+      }).then(ped => {
+        if (disposed) {
+          disposeMan1Pedestrian(THREE, ped);
+          return;
+        }
+        if (!ped) {
+          console.warn("[brooklyn] man1 GLB pedestrian unavailable; keeping procedural rig.");
+          return;
+        }
+        glbPedestrian = ped;
+        exteriorGroup.add(ped);
+        // Hide the exact procedural rig matching this patrol id.
+        exteriorGroup.traverse(object => {
+          if (object?.userData?.patrolId === firstPatrol.id) object.visible = false;
+        });
+      }).catch(error => {
+        console.warn("[brooklyn] man1 GLB pedestrian setup failed; keeping procedural rig.", error);
+      });
+    }
+  }
+
   if (vehicles.heroRig) {
     assetLoader.loadOptionalGltf("hero-sedan").then(gltfRoot => {
       if (!gltfRoot || disposed || !vehicles.heroRig) return;
@@ -558,7 +597,9 @@ export function createBrooklynSceneAdapter({
     disposables,
     stateRef,
     domRefs,
-    isReducedMotion: () => isReducedMotion
+    isReducedMotion: () => isReducedMotion,
+    streetSurfaceY: streetScene.streetSurfaceY,
+    getGlbPedestrian: () => glbPedestrian
   });
 
   const interactions = createBrooklynInteractions({
@@ -689,6 +730,13 @@ export function createBrooklynSceneAdapter({
     dispose() {
       if (disposed) return;
       disposed = true;
+      if (glbPedestrian) {
+        disposeMan1Pedestrian(THREE, glbPedestrian);
+        if (glbPedestrian.parent) glbPedestrian.parent.remove(glbPedestrian);
+        glbPedestrian = null;
+      }
+      man1Placer?.dispose();
+      man1Placer = null;
       theaterScreenSurface.dispose();
       localModels.dispose();
       localPbrTextures.dispose();

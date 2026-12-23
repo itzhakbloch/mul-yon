@@ -14,6 +14,7 @@ import { buildInteriorGroup } from "./brooklyn-architecture.js";
 import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
 import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
+import { computeMan1Moved } from "./brooklyn-glb-pedestrian.js";
 
 // Distance kept between an active building facade and the interior front wall
 // while inside: large enough that no facade layer (plinth 0.03, trim base 0.2,
@@ -137,7 +138,9 @@ export function createBrooklynRuntime({
   disposables,
   stateRef = null,
   domRefs = null,
-  isReducedMotion = () => false
+  isReducedMotion = () => false,
+  streetSurfaceY = null,
+  getGlbPedestrian = () => null
 }) {
   let currentZone = null;
   let currentStreetName = data.name;
@@ -540,6 +543,24 @@ export function createBrooklynRuntime({
       mode,
       ambientTraffic: vehicles.ambientState || null
     });
+    // Update GLB pedestrian (man1) if present - follows first patrol person
+    const glbPedestrian = getGlbPedestrian();
+    if (glbPedestrian && actors.patrolPeople?.length > 0) {
+      const p = actors.patrolPeople[0];
+      const moved = computeMan1Moved(glbPedestrian, p);
+      const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));
+      const strideSwing = reducedMotion
+        ? 0
+        : Math.sin(p.strideDistance * 7.2) * 0.34 * (moved > 1e-5 ? Math.min(1, moved / expected) : 0);
+      const groundY = typeof streetSurfaceY === "function"
+        ? streetSurfaceY(p.currentX)
+        : 0.188;
+      glbPedestrian.position.set(p.currentX, groundY, p.currentZ);
+      glbPedestrian.rotation.y = p.yaw ?? 0;
+      if (glbPedestrian.userData && typeof glbPedestrian.userData.updateWalk === "function") {
+        glbPedestrian.userData.updateWalk(strideSwing, moved, dt);
+      }
+    }
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
     parallelBlock?.step?.({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     vehicles.updateAmbient?.(dt, {

@@ -8,7 +8,7 @@
       "maxPrimitives": 2,
       "maxMaterials": 2,
       "maxTextureDim": 512,
-      "priorityWeight": 1.0
+      "priorityWeight": 1
     },
     "prop_large": {
       "maxFileBytes": 409600,
@@ -56,15 +56,24 @@
       "style": "realistic",
       "priorityWeight": 1.8
     },
+    "character_facial": {
+      "maxFileBytes": 1048576,
+      "maxTriangles": 8500,
+      "maxPrimitives": 8,
+      "maxMaterials": 8,
+      "maxTextureDim": 512,
+      "maxJoints": 163,
+      "residency": "streamable"
+    },
     "hdri": {
       "maxFileBytes": 921600,
       "maxWidth": 1024,
-      "priorityWeight": 1.0
+      "priorityWeight": 1
     },
     "texture": {
       "maxFileBytes": 512000,
       "maxTextureDim": 512,
-      "priorityWeight": 1.0
+      "priorityWeight": 1
     }
   },
   "deviceTiers": {
@@ -92,6 +101,7 @@
     "models/brooklyn/renault-5.glb": "vehicle",
     "models/brooklyn/street_lamp_01.glb": "prop",
     "models/brooklyn/street_lamp_02.glb": "prop",
+    "models/brooklyn/man1.glb": "character_facial",
     "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": "hdri"
   },
   "legacyExceptions": {}
