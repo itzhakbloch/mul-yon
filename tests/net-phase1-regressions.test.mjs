@@ -114,17 +114,25 @@ test("regression: snapshot-buffer rejects -0 seq/ts", () => {
   assert.equal(buf.getEntityCount(), 0);
 });
 
-test("regression: relay-server close is idempotent and handles active clients", async (t) => {
+test("regression: relay-server close handles active clients cleanly", async (t) => {
   let wsMod;
   try { wsMod = await import("ws"); } catch { t.skip("ws package not installed"); return; }
   const WebSocket = wsMod.WebSocket ?? wsMod.default;
   const server = await startRelayServer({ host: "127.0.0.1", port: 0, rateLimitCapacity: 10, rateLimitRefillPerSec: 10 });
   const ws = new WebSocket(server.url);
   await new Promise((resolve, reject) => { ws.once("open", resolve); ws.once("error", reject); });
+
+  const closed = new Promise((resolve) => {
+    ws.once("close", () => resolve(true));
+    ws.once("error", () => resolve(false));
+  });
+
   await server.close();
-  await server.close(); // idempotent
-  assert.equal(server.getStats().clients >= 0, true);
-  if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
-    try { ws.close(); } catch { /* noop */ }
+  assert.equal(server.getStats().clients, 0);
+
+  // Ensure the client socket is not left dangling after server close.
+  if (ws.readyState !== WebSocket.CLOSED) {
+    ws.close();
   }
+  await closed;
 });

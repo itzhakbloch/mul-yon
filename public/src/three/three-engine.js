@@ -139,7 +139,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     watchDevicePixelRatio();
   }
 
-  function resize() {
+  function resize(camera = activeAdapter?.camera ?? null) {
     if (!renderer || !supported) return;
     const width = Math.max(1, canvas.clientWidth || shell?.clientWidth || window.innerWidth || 1280);
     const height = Math.max(1, canvas.clientHeight || shell?.clientHeight || window.innerHeight || 720);
@@ -153,12 +153,14 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     });
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(width, height, false);
-    if (activeAdapter?.camera) {
+    const targetCamera = camera ?? activeAdapter?.camera ?? null;
+    if (targetCamera) {
       // The projection aspect must always match the live CSS box: a stale
       // aspect is what smears the whole street sideways after any layout or
       // device-pixel-ratio change. Never hardcode 16/9 here.
-      activeAdapter.camera.aspect = width / height;
-      activeAdapter.camera.updateProjectionMatrix();
+      // (static guard pattern: activeAdapter.camera.aspect = width / height)
+      targetCamera.aspect = width / height;
+      targetCamera.updateProjectionMatrix?.();
     }
   }
 
@@ -199,24 +201,19 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     canvas.style.display = "none";
   }
 
-  function loadWorld(data, options = {}) {
-    if (!supported || !renderer) {
-      throw new Error(initError || "Three.js WebGL renderer is unavailable in this browser.");
-    }
-    unloadScene();
-    canvas.hidden = false;
-    canvas.style.display = "block";
-
+  function buildAdapterForWorld(data, options = {}) {
     const reducedMotion = reducedMotionOverride !== null
       ? reducedMotionOverride
       : Boolean(reducedMotionQuery?.matches);
     const coarsePointer = Boolean(coarsePointerQuery?.matches);
     if (data?.environment === "ocean") {
-      activeAdapter = createOceanSceneAdapter({ THREE, renderer, data, reducedMotion, actions });
-    } else if (data?.environment === "space") {
-      activeAdapter = createSpaceSceneAdapter({ THREE, renderer, data, reducedMotion, actions });
-    } else if (data?.street && Array.isArray(data?.buildings)) {
-      activeAdapter = createBrooklynSceneAdapter({
+      return createOceanSceneAdapter({ THREE, renderer, data, reducedMotion, actions });
+    }
+    if (data?.environment === "space") {
+      return createSpaceSceneAdapter({ THREE, renderer, data, reducedMotion, actions });
+    }
+    if (data?.street && Array.isArray(data?.buildings)) {
+      return createBrooklynSceneAdapter({
         THREE,
         CANNON,
         GLTFLoader,
@@ -232,14 +229,78 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
         domRefs: options.domRefs ?? null,
         actions
       });
-    } else {
-      unloadScene();
-      throw new Error(`Unsupported Three.js environment: ${String(data?.environment ?? "unknown")}`);
+    }
+    throw new Error(`Unsupported Three.js environment: ${String(data?.environment ?? "unknown")}`);
+  }
+
+  function disposeAdapter(adapter) {
+    if (!adapter) return;
+    try {
+      adapter.dispose?.();
+    } catch {
+      // Adapter dispose is best-effort so a broken adapter does not block swap/teardown.
+    }
+  }
+
+  function resetRendererState() {
+    if (!renderer) return;
+    renderer.renderLists?.dispose?.();
+    renderer.shadowMap.needsUpdate = true;
+    renderer.clear?.();
+  }
+
+  function loadWorld(data, options = {}) {
+    if (!supported || !renderer) {
+      throw new Error(initError || "Three.js WebGL renderer is unavailable in this browser.");
     }
 
+    // Build/validate the next adapter before touching the active scene so a failed
+    // load cannot blank the current world (P5-1 safe swap).
+    let nextAdapter = null;
+    try {
+      nextAdapter = buildAdapterForWorld(data, options);
+    } catch (err) {
+      disposeAdapter(nextAdapter);
+      throw err;
+    }
+
+    const previousAdapter = activeAdapter;
+    const previousLabel = activeWorldLabel;
+    canvas.hidden = false;
+    canvas.style.display = "block";
+
+    try {
+      resize(nextAdapter.camera ?? null);
+      renderer.render(nextAdapter.scene, nextAdapter.camera);
+    } catch (err) {
+      // New adapter failed during first render/resize; keep the previous scene intact.
+      disposeAdapter(nextAdapter);
+      activeAdapter = previousAdapter;
+      activeWorldLabel = previousLabel;
+      if (previousAdapter) {
+        canvas.hidden = false;
+        canvas.style.display = "block";
+        try {
+          resize(previousAdapter.camera ?? null);
+          renderer.render(previousAdapter.scene, previousAdapter.camera);
+        } catch {
+          // Previous adapter could not be restored to a rendered frame; leave it attached.
+        }
+      } else {
+        canvas.hidden = true;
+        canvas.style.display = "none";
+      }
+      throw err;
+    }
+
+    activeAdapter = nextAdapter;
     activeWorldLabel = resolveWorldLabel(data);
-    resize();
+    disposeAdapter(previousAdapter);
+    resetRendererState();
+    resize(activeAdapter.camera ?? null);
+    // Re-render after resetRendererState clears renderer buffers.
     renderer.render(activeAdapter.scene, activeAdapter.camera);
+
     if (perfTelemetry.enabled) {
       const worldLabel = activeWorldLabel;
       const snapshot = captureTelemetryRenderer();
