@@ -31,6 +31,23 @@ test("getHomeExteriorExitPose places player outside doorway facing away from wes
   assert.ok(Math.abs(Math.cos(eastExit.yaw)) < 0.001);
 });
 
+test("getHomeExteriorExitPose keeps backward exit facing the building (consistent with exit direction)", () => {
+  const westHome = { id: "rosa", entryPlaneX: -6.5, entryDirection: -1, doorCenterZ: 1.9, doorwayWidth: 1.6 };
+  const westExit = getHomeExteriorExitPose(westHome, { facing: "inward" });
+  assert.ok(westExit.position[0] >= -6.5 + DEFAULT_DOOR_EXIT_OFFSET - 0.001);
+  assert.equal(westExit.position[2], 1.9);
+  // Facing west (-X) toward the building means sin(yaw) < 0
+  assert.ok(Math.sin(westExit.yaw) < -0.99);
+  assert.ok(Math.abs(Math.cos(westExit.yaw)) < 0.001);
+
+  const eastHome = { id: "diner", entryPlaneX: 6.5, entryDirection: 1, doorCenterZ: 1.9, doorwayWidth: 1.45 };
+  const eastExit = getHomeExteriorExitPose(eastHome, { facing: "inward" });
+  assert.ok(eastExit.position[0] <= 6.5 - DEFAULT_DOOR_EXIT_OFFSET + 0.001);
+  // Facing east (+X) toward the building
+  assert.ok(Math.sin(eastExit.yaw) > 0.99);
+  assert.ok(Math.abs(Math.cos(eastExit.yaw)) < 0.001);
+});
+
 test("getHomeExteriorExitPose falls back cleanly when primary offset is blocked", () => {
   const westHome = { id: "rosa", entryPlaneX: -6.5, entryDirection: -1, doorCenterZ: 1.9 };
   const pose = getHomeExteriorExitPose(westHome, {
