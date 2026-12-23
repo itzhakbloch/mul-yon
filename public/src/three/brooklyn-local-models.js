@@ -68,6 +68,33 @@ export function resolveStreetSidewalkBounds(streetOrBounds = null) {
 }
 
 /**
+ * Resolve the world-space transform for a wall-mounted AC unit. The model is
+ * centered on X/Z and seated on its base at Y. `wallZ` is the exterior wall
+ * face the back/bracket must rest against (facing +1 = into +Z alley, -1 = -Z).
+ * Returns center position plus back/front face Z for collision/flush tests.
+ */
+export function resolveAirconMountTransform(mount = {}, modelDepth = 0, clearance = 0.008) {
+  const facing = mount?.facing === -1 ? -1 : 1;
+  const wallZ = Number.isFinite(mount?.wallZ) ? mount.wallZ : 0;
+  const depth = Number.isFinite(modelDepth) && modelDepth > 0 ? modelDepth : 0;
+  const halfDepth = depth * 0.5;
+  const safeClearance = Number.isFinite(clearance) ? Math.max(0.005, clearance) : 0.008;
+  const centerZ = wallZ + facing * (halfDepth + safeClearance);
+  return {
+    x: Number.isFinite(mount?.x) ? mount.x : 0,
+    y: Number.isFinite(mount?.y) ? mount.y : 2.1,
+    z: centerZ,
+    facing,
+    wallZ,
+    halfDepth,
+    depth,
+    clearance: safeClearance,
+    backFaceZ: wallZ + facing * safeClearance,
+    frontFaceZ: wallZ + facing * (depth + safeClearance)
+  };
+}
+
+/**
  * Tint glass/bulb materials on a lamp prototype without mutating shared
  * materials from the asset loader cache. Returns the number of cloned materials.
  */
@@ -565,16 +592,18 @@ export function createBrooklynLocalModelPlacer({
     if (!mounts.length || !models.length) return 0;
     const prototype = await getPropPrototype(models[0]);
     if (disposed || !prototype) return 0;
-    const halfDepth = prototype.size[2] * 0.5;
+    const depth = prototype.size[2];
     let placed = 0;
     for (const mount of mounts) {
-      const facing = mount.facing === -1 ? -1 : 1;
-      const wallZ = Number.isFinite(mount.wallZ) ? mount.wallZ : 0;
+      const t = resolveAirconMountTransform(mount, depth, mount.clearance);
+      // wallZ is the exterior wall face the back/bracket should sit against.
+      // Center is halfDepth + clearance away so the back face rests flush with a
+      // tiny anti-Z-fighting gap and never penetrates behind the wall.
       const wrapper = instantiateLocalModel(THREE, prototype, {
-        x: mount.x || 0,
-        y: Number.isFinite(mount.y) ? mount.y : 2.1,
-        z: wallZ + facing * halfDepth,
-        yawOffset: facing > 0 ? 0 : Math.PI
+        x: t.x,
+        y: t.y,
+        z: t.z,
+        yawOffset: t.facing > 0 ? 0 : Math.PI
       });
       if (!wrapper) continue;
       parent.add(wrapper);
