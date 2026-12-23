@@ -461,9 +461,10 @@ function summarizeVram(results, effectiveConfig) {
   const mobileVramBudgetBytes = Number.isFinite(effectiveConfig?.deviceTiers?.mobile?.vramByteBudget)
     ? effectiveConfig.deviceTiers.mobile.vramByteBudget
     : 33554432;
+  // Fallback matches config/asset-budget.js TEMP DEV CEILING (256 MB desktop).
   const desktopVramBudgetBytes = Number.isFinite(effectiveConfig?.deviceTiers?.desktop?.vramByteBudget)
     ? effectiveConfig.deviceTiers.desktop.vramByteBudget
-    : 67108864;
+    : 268435456;
 
   return {
     streamableBytes,

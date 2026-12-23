@@ -397,7 +397,7 @@ Summary: 239 source/tool scripts, 142 test files, 48 web/data assets, 36 markdow
 
 ### `public/src/three`
 
-- `public/src/three/asset-budget.js` (314 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
+- `public/src/three/asset-budget.js` (317 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
   - exports: ASSET_BUDGET_VERSION, ASSET_CLASS_TARGETS, DEFAULT_DEVICE_TIERS, detectDeviceTier, estimateGeometryVramBytes, estimateObjectVramBytes, estimateTextureVramBytes, getDeviceTierBudget, measureObjectVram | imports: ./disposal.js | usedBy: 7
 - `public/src/three/asset-loader.js` (406 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
@@ -537,7 +537,7 @@ Summary: 239 source/tool scripts, 142 test files, 48 web/data assets, 36 markdow
 
 - `tools/build-repo-map.mjs` (443 lines) — Deterministic, zero-dependency repository map generator for Mul-Yon
   - exports: buildRepoMap, checkRepoMap, writeRepoMap | usedBy: 1
-- `tools/check-asset-budget.mjs` (766 lines) — Pure-Node zero-dependency binary asset budget checker (ratchet pattern)
+- `tools/check-asset-budget.mjs` (767 lines) — Pure-Node zero-dependency binary asset budget checker (ratchet pattern)
   - exports: classifyAsset, classifyAssetResidency, evaluateAssetBudget, formatBudgetReport, loadBudgetConfig, parseGlbMetrics, parseHdrMetrics, parseImageDimensions, parseStandaloneTextureMetrics | imports: ../public/src/three/asset-budget.js | usedBy: 4
 - `tools/scan-ui-strings.mjs` (407 lines) — Deterministic, zero-dependency UI string inventory for Mul-Yon
   - exports: DIEGETIC_EXCLUDES, OUTPUT_REL, SCAN_TARGETS, buildI18nMap, checkI18nMap, collectUiFiles, isCandidateCopy, isExcludedSource, writeI18nMap | usedBy: 1
@@ -794,7 +794,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1562 lines)
+- `docs/HISTORY.md` (1570 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)

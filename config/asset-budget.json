@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "notes": "Single machine-readable source of truth for Mul-Yon runtime asset limits and legacy ratchet ceilings. vramByteBudget values are tunable soft caps for streamable managed assets only.",
+  "notes": "Single machine-readable source of truth for Mul-Yon runtime asset limits and legacy ratchet ceilings. vramByteBudget values are tunable soft caps for streamable managed assets only. TEMP DEV CEILING: desktop vramByteBudget raised to 256 MB (2026-12-23) to prevent texture/geometry downgrades during active development; restore to a production-verified cap during the final optimization/compression pass.",
   "classes": {
     "prop": {
       "maxFileBytes": 307200,
@@ -94,7 +94,7 @@
       "worldAssetPayloadTargetBytes": 4194304
     },
     "desktop": {
-      "vramByteBudget": 67108864,
+      "vramByteBudget": 268435456,
       "maxConcurrentLoads": 2,
       "maxActivationsPerStep": 1,
       "frameCommitBudgetMs": 4,
