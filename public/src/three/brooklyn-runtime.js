@@ -138,7 +138,7 @@ export function createBrooklynRuntime({
   stateRef = null,
   domRefs = null,
   isReducedMotion = () => false,
-  glbPedestrian = null
+  getGlbPedestrian = () => null
 }) {
   let currentZone = null;
   let currentStreetName = data.name;
@@ -529,6 +529,7 @@ export function createBrooklynRuntime({
       ambientTraffic: vehicles.ambientState || null
     });
     // Update GLB pedestrian (man1) if present - follows first patrol person
+    const glbPedestrian = getGlbPedestrian();
     if (glbPedestrian && actors.patrolPeople?.length > 0) {
       const p = actors.patrolPeople[0];
       const moved = Math.hypot(p.currentX - (p.lastX ?? p.currentX), p.currentZ - (p.lastZ ?? p.currentZ));
