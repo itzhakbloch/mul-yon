@@ -26,6 +26,7 @@ import {
 } from "../public/src/app/theater-panel.js";
 import { createInputController } from "../public/src/app/input-controller.js";
 import { createRendererSeam } from "../public/src/app/renderer-seam.js";
+import { makeElement as makeFakeElement } from "./helpers/fake-dom.mjs";
 
 const readJson = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const atlantic = readJson("../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");
@@ -66,37 +67,6 @@ function createMockCanvasFactory() {
   return { canvases, createCanvas };
 }
 
-function makeFakeElement(id, tagName = "DIV") {
-  const listeners = new Map();
-  return {
-    id,
-    tagName,
-    hidden: false,
-    textContent: "",
-    dir: "",
-    lang: "",
-    value: "",
-    max: "0",
-    checked: false,
-    disabled: false,
-    focused: false,
-    isConnected: true,
-    offsetParent: {},
-    addEventListener(type, handler) {
-      listeners.set(type, handler);
-    },
-    dispatch(type, event = {}) {
-      listeners.get(type)?.(event);
-    },
-    setAttribute(name, value) {
-      this[name] = value;
-    },
-    focus() {
-      this.focused = true;
-    }
-  };
-}
-
 function makeTheaterDom() {
   const dom = {
     theaterPanel: makeFakeElement("theater-panel", "SECTION"),
@@ -130,6 +100,44 @@ function makeFetch(overrides = {}) {
   };
 }
 
+function makeSurface({ qualityProfile = QUALITY_PRESETS.desktop, registerHook } = {}) {
+  const factory = createMockCanvasFactory();
+  const surface = createTheaterScreenSurface({
+    THREE,
+    qualityProfile,
+    ...(registerHook ? { registerHook } : {}),
+    createCanvas: factory.createCanvas
+  });
+  return { factory, surface };
+}
+
+function makePanel({ dom, state, seam = null, actions = {}, fetchImpl = makeFetch() } = {}) {
+  const baseActions = seam
+    ? {
+        registerRendererHook: seam.registerHook,
+        notifyRendererSurface: seam.notifySurface,
+        getActiveRendererEngine: seam.getActiveEngine
+      }
+    : { getActiveRendererEngine: () => state.activeEngine };
+  return createTheaterPanel({
+    dom,
+    state,
+    actions: { ...baseActions, ...actions },
+    fetchImpl,
+    baseHref: () => baseHref
+  });
+}
+
+function makeTheaterState(overrides = {}) {
+  return {
+    activeEngine: "three",
+    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
+    keys: new Set(),
+    dragging: false,
+    ...overrides
+  };
+}
+
 test("quality profile caps theater canvas on mobile (<= 512) and keeps crisp 16:9 desktop", () => {
   const desktop = resolveQualityProfile({ tier: "desktop" });
   const mobile = resolveQualityProfile({ tier: "mobile" });
@@ -157,12 +165,7 @@ test("surface controller mounts on Bijou interior anchor, throttles uploads, and
   assert.equal(anchor.userData.homeId, "corner-theater-interior");
   assert.ok(Math.abs(anchor.userData.width / anchor.userData.height - THEATER_SCREEN_ASPECT) < 1e-6);
 
-  const factory = createMockCanvasFactory();
-  const surface = createTheaterScreenSurface({
-    THREE,
-    qualityProfile: QUALITY_PRESETS.desktop,
-    createCanvas: factory.createCanvas
-  });
+  const { factory, surface } = makeSurface();
 
   assert.equal(surface.mount(anchor, { homeId: bijouHome.id }), true);
   assert.equal(factory.canvases.length, 1);
@@ -283,12 +286,7 @@ test("theater surface mounts clearly in front of the backing box with a facing s
     assert.ok(wallFront - trimFront >= 0.005, `${name} front clears the wall face`);
   }
 
-  const factory = createMockCanvasFactory();
-  const surface = createTheaterScreenSurface({
-    THREE,
-    qualityProfile: QUALITY_PRESETS.desktop,
-    createCanvas: factory.createCanvas
-  });
+  const { factory, surface } = makeSurface();
   assert.equal(surface.mount(anchor, { homeId: bijouHome.id }), true);
   const mesh = anchor.children[0];
   mesh.updateMatrixWorld(true);
@@ -326,13 +324,8 @@ test("computeTheaterSurfaceDrawKey quantizes progress deterministically", () => 
 });
 
 test("default-deny rights gating enforces fallback slate on denied or spoofed payloads", () => {
-  const factory = createMockCanvasFactory();
+  const { factory, surface } = makeSurface({ qualityProfile: QUALITY_PRESETS.mobile });
   const anchor = new THREE.Group();
-  const surface = createTheaterScreenSurface({
-    THREE,
-    qualityProfile: QUALITY_PRESETS.mobile,
-    createCanvas: factory.createCanvas
-  });
   surface.mount(anchor);
 
   // Spoofed { approved: true } without a trackId must still render fallback.
@@ -397,22 +390,13 @@ test("panel RTL/LTR controls, XSS safety, and keyboard shortcuts work without bl
     cues: originalTrack.cues.map((cue, index) => index === 0 ? { ...cue, subtitle: xssPayload } : cue)
   };
   const dom = makeTheaterDom();
-  const state = {
-    activeEngine: "three",
-    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
-    keys: new Set(["KeyW"]),
-    dragging: true
-  };
+  const state = makeTheaterState({ keys: new Set(["KeyW"]), dragging: true });
   const published = [];
-  const panel = createTheaterPanel({
+  const panel = makePanel({
     dom,
     state,
-    actions: {
-      notifyRendererSurface: (surfaceId, renderState) => published.push({ surfaceId, renderState }),
-      getActiveRendererEngine: () => state.activeEngine
-    },
     fetchImpl: makeFetch({ originalTrack: xssTrack }),
-    baseHref: () => baseHref
+    actions: { notifyRendererSurface: (surfaceId, renderState) => published.push({ surfaceId, renderState }) }
   });
   panel.bindEvents();
 
@@ -450,31 +434,10 @@ test("panel RTL/LTR controls, XSS safety, and keyboard shortcuts work without bl
 
 test("legacy ?renderer=webgl1 safely no-ops Three.js hooks while #theater-panel stays usable", async () => {
   const dom = makeTheaterDom();
-  const state = {
-    activeEngine: "webgl1",
-    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
-    keys: new Set(),
-    dragging: false
-  };
+  const state = makeTheaterState({ activeEngine: "webgl1" });
   const seam = createRendererSeam({ dom, state });
-  const factory = createMockCanvasFactory();
-  const surface = createTheaterScreenSurface({
-    THREE,
-    qualityProfile: QUALITY_PRESETS.mobile,
-    registerHook: seam.registerHook,
-    createCanvas: factory.createCanvas
-  });
-  const panel = createTheaterPanel({
-    dom,
-    state,
-    actions: {
-      registerRendererHook: seam.registerHook,
-      notifyRendererSurface: seam.notifySurface,
-      getActiveRendererEngine: seam.getActiveEngine
-    },
-    fetchImpl: makeFetch(),
-    baseHref: () => baseHref
-  });
+  const { surface } = makeSurface({ qualityProfile: QUALITY_PRESETS.mobile, registerHook: seam.registerHook });
+  const panel = makePanel({ dom, state, seam });
   panel.bindEvents();
 
   const opened = await panel.open();
@@ -498,36 +461,15 @@ test("legacy ?renderer=webgl1 safely no-ops Three.js hooks while #theater-panel 
 
 test("end-to-end seam flow synchronizes panel, in-world 3D screen, room exit auto-pause, and dispose", async () => {
   const dom = makeTheaterDom();
-  const state = {
-    activeEngine: "three",
-    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
-    keys: new Set(),
-    dragging: false
-  };
+  const state = makeTheaterState();
   const seam = createRendererSeam({ dom, state });
   const woodTex = { map: null, bumpMap: null, roughnessMap: null };
   const interior = buildInteriorGroup({ THREE, home: bijouHome, woodTex, disposables: [] });
   const anchor = interior.userData.theaterScreenAnchor;
-  const factory = createMockCanvasFactory();
-  const surface = createTheaterScreenSurface({
-    THREE,
-    qualityProfile: QUALITY_PRESETS.desktop,
-    registerHook: seam.registerHook,
-    createCanvas: factory.createCanvas
-  });
+  const { surface } = makeSurface({ registerHook: seam.registerHook });
   surface.mount(anchor, { homeId: bijouHome.id });
 
-  const panel = createTheaterPanel({
-    dom,
-    state,
-    actions: {
-      registerRendererHook: seam.registerHook,
-      notifyRendererSurface: seam.notifySurface,
-      getActiveRendererEngine: seam.getActiveEngine
-    },
-    fetchImpl: makeFetch(),
-    baseHref: () => baseHref
-  });
+  const panel = makePanel({ dom, state, seam });
   panel.bindEvents();
 
   await panel.open();
@@ -563,34 +505,20 @@ test("end-to-end seam flow synchronizes panel, in-world 3D screen, room exit aut
 
 test("non-terminal onWorldDispose unmounts reversibly, clears stale frame, and allows remount", async () => {
   const dom = makeTheaterDom();
-  const state = {
-    activeEngine: "three",
-    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
-    keys: new Set(),
-    dragging: false
-  };
+  const state = makeTheaterState();
   const seam = createRendererSeam({ dom, state });
-  const factory = createMockCanvasFactory();
-  const surface = createTheaterScreenSurface({
-    THREE,
-    qualityProfile: QUALITY_PRESETS.desktop,
-    registerHook: seam.registerHook,
-    createCanvas: factory.createCanvas
-  });
+  const { factory, surface } = makeSurface({ registerHook: seam.registerHook });
   const published = [];
-  const panel = createTheaterPanel({
+  const panel = makePanel({
     dom,
     state,
+    seam,
     actions: {
-      registerRendererHook: seam.registerHook,
       notifyRendererSurface: (surfaceId, renderState, extra) => {
         published.push({ surfaceId, renderState, extra });
         return seam.notifySurface(surfaceId, renderState, extra);
-      },
-      getActiveRendererEngine: seam.getActiveEngine
-    },
-    fetchImpl: makeFetch(),
-    baseHref: () => baseHref
+      }
+    }
   });
   panel.bindEvents();
 
@@ -662,13 +590,8 @@ test("non-terminal onWorldDispose unmounts reversibly, clears stale frame, and a
 });
 
 test("surface rejects arbitrary trackId without explicit rightsApproved flag", () => {
-  const factory = createMockCanvasFactory();
+  const { factory, surface } = makeSurface({ qualityProfile: QUALITY_PRESETS.mobile });
   const anchor = new THREE.Group();
-  const surface = createTheaterScreenSurface({
-    THREE,
-    qualityProfile: QUALITY_PRESETS.mobile,
-    createCanvas: factory.createCanvas
-  });
   surface.mount(anchor);
 
   const result = surface.updateState({
@@ -686,27 +609,19 @@ test("surface rejects arbitrary trackId without explicit rightsApproved flag", (
 
 test("panel onFrame dirty-gates notifyRendererSurface during 60fps playback", async () => {
   const dom = makeTheaterDom();
-  const state = {
-    activeEngine: "three",
-    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
-    keys: new Set(),
-    dragging: false
-  };
+  const state = makeTheaterState();
   const seam = createRendererSeam({ dom, state });
   let notifyCount = 0;
-  const panel = createTheaterPanel({
+  const panel = makePanel({
     dom,
     state,
+    seam,
     actions: {
-      registerRendererHook: seam.registerHook,
       notifyRendererSurface: (surfaceId, renderState, extra) => {
         notifyCount += 1;
         return seam.notifySurface(surfaceId, renderState, extra);
-      },
-      getActiveRendererEngine: seam.getActiveEngine
-    },
-    fetchImpl: makeFetch(),
-    baseHref: () => baseHref
+      }
+    }
   });
   panel.bindEvents();
 
@@ -731,28 +646,18 @@ test("panel onFrame dirty-gates notifyRendererSurface during 60fps playback", as
 
 test("onWorldLoad resets session on round-trip world travel even when mediaId matches", async () => {
   const dom = makeTheaterDom();
-  const state = {
-    activeEngine: "three",
-    world: { data: atlantic, mode: "interior", activeHome: bijouHome },
-    keys: new Set(),
-    dragging: false
-  };
+  const state = makeTheaterState();
   const seam = createRendererSeam({ dom, state });
   let fetchCount = 0;
   const baseFetch = makeFetch();
-  const panel = createTheaterPanel({
+  const panel = makePanel({
     dom,
     state,
-    actions: {
-      registerRendererHook: seam.registerHook,
-      notifyRendererSurface: seam.notifySurface,
-      getActiveRendererEngine: seam.getActiveEngine
-    },
+    seam,
     fetchImpl: async url => {
       fetchCount += 1;
       return baseFetch(url);
-    },
-    baseHref: () => baseHref
+    }
   });
   panel.bindEvents();
 
@@ -837,24 +742,11 @@ test("input-controller routes theater keys and Escape before actions.handleEscap
     dom.arcadePanel.hidden = true;
     dom.theaterPanel.hidden = true;
 
-    const state = {
-      activeEngine: "three",
-      world: { data: atlantic, mode: "interior", activeHome: bijouHome },
-      keys: new Set(),
-      dragging: false
-    };
+    const state = makeTheaterState();
     let escapeCalls = 0;
     let threeKeyCalls = 0;
 
-    const panel = createTheaterPanel({
-      dom: theaterDom,
-      state,
-      actions: {
-        getActiveRendererEngine: () => state.activeEngine
-      },
-      fetchImpl: makeFetch(),
-      baseHref: () => baseHref
-    });
+    const panel = makePanel({ dom: theaterDom, state });
     const controller = createInputController({
       dom,
       state,

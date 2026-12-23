@@ -14,27 +14,7 @@ import {
   filePreviewAppeal,
   summarizeModerationPreview
 } from "../public/src/app/moderation-panel.js";
-
-function makeElement(id) {
-  const listeners = new Map();
-  return {
-    id,
-    hidden: false,
-    textContent: "",
-    disabled: false,
-    focused: false,
-    isConnected: true,
-    addEventListener(type, handler) {
-      listeners.set(type, handler);
-    },
-    dispatch(type, event = {}) {
-      listeners.get(type)?.(event);
-    },
-    focus() {
-      this.focused = true;
-    }
-  };
-}
+import { makeElement } from "./helpers/fake-dom.mjs";
 
 test("the moderation preview seeds one sample enforcement with expiry and evidence", () => {
   const now = 1_700_000_000_000;
