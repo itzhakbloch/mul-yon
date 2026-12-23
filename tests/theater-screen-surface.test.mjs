@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import * as THREE from "../public/vendor/three/build/three.module.js";
-import { buildInteriorGroup } from "../public/src/three/brooklyn-architecture.js";
+import { buildInteriorGroup, resolveTheaterScreenDepthStack } from "../public/src/three/brooklyn-architecture.js";
 import { QUALITY_PRESETS, resolveQualityProfile } from "../public/src/three/quality-profile.js";
 import {
   THEATER_PROGRESS_QUANT_STEPS,
@@ -257,6 +257,58 @@ test("surface controller mounts on Bijou interior anchor, throttles uploads, and
   assert.equal(anchor.children.length, 0);
   assert.equal(surface.updateState(baseState).reason, "disposed");
   assert.equal(surface.mount(anchor), false);
+});
+
+test("theater surface mounts clearly in front of the backing box with a facing slate", () => {
+  const stack = resolveTheaterScreenDepthStack();
+  assert.ok(stack.canvas - stack.rail >= 0.02 - 1e-9, "canvas clears the rail layer");
+  assert.ok(stack.curtain - stack.canvas >= 0.02 - 1e-9, "curtain clears the canvas layer");
+
+  const woodTex = { map: null, bumpMap: null, roughnessMap: null };
+  const interior = buildInteriorGroup({ THREE, home: bijouHome, woodTex, disposables: [] });
+  interior.updateMatrixWorld(true);
+  const anchor = interior.userData.theaterScreenAnchor;
+  const backing = interior.getObjectByName("theater-screen-backing");
+  assert.ok(backing, "backing box is named for clearance checks");
+  const backingFront = new THREE.Box3().setFromObject(backing).max.z;
+  const anchorZ = anchor.getWorldPosition(new THREE.Vector3()).z;
+  assert.ok(anchorZ - backingFront >= 0.05, `surface ${(anchorZ - backingFront).toFixed(3)}m in front of backing`);
+
+  // Doorway trim never shares the front-wall plane.
+  const wallFront = bijouHome.interior.size[2] / 2 + 0.1;
+  for (const name of ["doorway-jamb", "doorway-header"]) {
+    const trim = interior.getObjectByName(name);
+    assert.ok(trim, `${name} exists`);
+    const trimFront = trim.position.z + trim.geometry.parameters.depth / 2;
+    assert.ok(wallFront - trimFront >= 0.005, `${name} front clears the wall face`);
+  }
+
+  const factory = createMockCanvasFactory();
+  const surface = createTheaterScreenSurface({
+    THREE,
+    qualityProfile: QUALITY_PRESETS.desktop,
+    createCanvas: factory.createCanvas
+  });
+  assert.equal(surface.mount(anchor, { homeId: bijouHome.id }), true);
+  const mesh = anchor.children[0];
+  mesh.updateMatrixWorld(true);
+  const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new THREE.Quaternion()));
+  assert.ok(normal.z > 0.999, "surface faces the room (+Z)");
+  assert.ok(
+    factory.canvases[0].calls.some(c => c.op === "fillText" && c.text === "Playback unavailable"),
+    "initial fallback slate text is drawn"
+  );
+
+  const approved = surface.updateState({
+    rightsApproved: true,
+    status: "playing",
+    trackId: "theater-corner-original-en-us",
+    caption: { text: "House lights dim." }
+  });
+  assert.equal(approved.updated, true);
+  assert.equal(surface.getDiagnostics().approved, true);
+  assert.equal(surface.getDiagnostics().fallback, false);
+  surface.dispose();
 });
 
 test("computeTheaterSurfaceDrawKey quantizes progress deterministically", () => {

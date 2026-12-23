@@ -63,6 +63,24 @@ export function clampInteriorFurnishing({ x = 0, z = 0, width = 1, depth = 1, ha
   };
 }
 
+// In-world screening surface depth stack, measured in metres from the front
+// face of the screen's backing box toward the room. Every layer clears the next
+// by at least THEATER_SCREEN_LAYER_GAP so no two faces are coplanar or
+// interleaved: the canvas plane used to sit inside the rail/curtain depth and
+// only 14mm off the backing box, which read as a blank brown rectangle.
+export const THEATER_SCREEN_LAYER_GAP = 0.02;
+export const THEATER_SCREEN_RAIL_DEPTH = 0.02;
+export const THEATER_SCREEN_CURTAIN_DEPTH = 0.02;
+
+/** Ordered z-offsets from the backing-box front face: rail < canvas < curtain. */
+export function resolveTheaterScreenDepthStack() {
+  const gap = THEATER_SCREEN_LAYER_GAP;
+  const rail = gap + THEATER_SCREEN_RAIL_DEPTH * 0.5;
+  const canvas = rail + THEATER_SCREEN_RAIL_DEPTH * 0.5 + gap;
+  const curtain = canvas + gap + THEATER_SCREEN_CURTAIN_DEPTH * 0.5;
+  return { rail, canvas, curtain };
+}
+
 function getDoorZ(building, homes) {
   const home = homes.find(h => h.buildingId === building.id);
   if (home) return home.doorCenterZ;
@@ -358,9 +376,11 @@ export function buildArchitecture({
         r: [0, dir > 0 ? Math.PI / 2 : -Math.PI / 2, 0],
         s: [dw * 0.82, 0.25, 1]
       });
-      trimEntries.push({ p: [faceX + dir * 0.375, 0.26, doorZ], s: [0.75, 0.18, dw + 0.6], color: trimColor });
-      trimEntries.push({ p: [faceX + dir * 0.25, 0.43, doorZ], s: [0.5, 0.18, dw + 0.5], color: trimColor });
-      trimEntries.push({ p: [faceX + dir * 0.15, 0.6, doorZ], s: [0.3, 0.18, dw + 0.4], color: trimColor });
+      // Stepped stoop: each slab's back face stays 2cm proud of the brick plane
+      // (half-depth + 0.02) so no trim box is flush/coplanar with the facade.
+      trimEntries.push({ p: [faceX + dir * 0.395, 0.26, doorZ], s: [0.75, 0.18, dw + 0.6], color: trimColor });
+      trimEntries.push({ p: [faceX + dir * 0.27, 0.43, doorZ], s: [0.5, 0.18, dw + 0.5], color: trimColor });
+      trimEntries.push({ p: [faceX + dir * 0.17, 0.6, doorZ], s: [0.3, 0.18, dw + 0.4], color: trimColor });
       for (const side of [-1, 1]) {
         railEntries.push({ p: [faceX + dir * 0.42, 0.62, doorZ + side * (dw * 0.5 + 0.2)], s: [0.05, 0.62, 0.05] });
         railEntries.push({ p: [faceX + dir * 0.3, 0.9, doorZ + side * (dw * 0.5 + 0.2)], s: [0.78, 0.05, 0.05] });
@@ -543,13 +563,17 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
   }
 
   // Open doorway trim (jambs + header) instead of a solid blocking slab.
+  // Depth stays 1cm behind the front-wall face so the trim never shares a
+  // plane with the wall slab (which would z-fight at the doorway edges).
   for (const side of [-1, 1]) {
-    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.12, doorH, 0.26), trimMat);
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.12, doorH, 0.24), trimMat);
     jamb.position.set(side * (doorW / 2 + 0.06), doorH / 2, halfD - 0.03);
+    jamb.name = "doorway-jamb";
     group.add(jamb);
   }
-  const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.24, 0.14, 0.26), trimMat);
+  const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.24, 0.14, 0.24), trimMat);
   header.position.set(0, doorH + 0.07, halfD - 0.03);
+  header.name = "doorway-header";
   group.add(header);
 
   // Street-to-interior threshold: the sidewalk sits at y = 0.18 while the wood
@@ -599,28 +623,30 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
     const box = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, fd), mat);
     const centerY = item.type === "theater-screen" ? 1.55 : fh * 0.5;
     box.position.set(clamped.x, centerY, clamped.z);
+    if (item.type === "theater-screen") box.name = "theater-screen-backing";
     group.add(box);
     if (item.type === "theater-screen") {
       const screenW = 3.52;
       const screenH = 1.98;
-      const frameZ = clamped.z + fd * 0.5 + 0.01;
+      const stack = resolveTheaterScreenDepthStack();
+      const backingZ = clamped.z + fd * 0.5;
       const frameMat = new THREE.MeshStandardMaterial({ color: rgbToHex(item.frameColor, 0xa88652), roughness: 0.42, metalness: 0.35 });
       const curtainMat = new THREE.MeshStandardMaterial({ color: rgbToHex(item.curtainColor, 0x7e272b), roughness: 0.92 });
-      const topRail = new THREE.Mesh(new THREE.BoxGeometry(screenW + 0.16, 0.06, 0.04), frameMat);
-      topRail.position.set(clamped.x, centerY + screenH * 0.5 + 0.03, frameZ);
-      const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(screenW + 0.16, 0.06, 0.04), frameMat);
-      bottomRail.position.set(clamped.x, centerY - screenH * 0.5 - 0.03, frameZ);
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(screenW + 0.16, 0.06, THEATER_SCREEN_RAIL_DEPTH), frameMat);
+      topRail.position.set(clamped.x, centerY + screenH * 0.5 + 0.03, backingZ + stack.rail);
+      const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(screenW + 0.16, 0.06, THEATER_SCREEN_RAIL_DEPTH), frameMat);
+      bottomRail.position.set(clamped.x, centerY - screenH * 0.5 - 0.03, backingZ + stack.rail);
       const curtainW = (fw - screenW) * 0.5;
-      const leftCurtain = new THREE.Mesh(new THREE.BoxGeometry(curtainW, fh, 0.06), curtainMat);
-      leftCurtain.position.set(clamped.x - screenW * 0.5 - curtainW * 0.5, centerY, frameZ + 0.01);
-      const rightCurtain = new THREE.Mesh(new THREE.BoxGeometry(curtainW, fh, 0.06), curtainMat);
-      rightCurtain.position.set(clamped.x + screenW * 0.5 + curtainW * 0.5, centerY, frameZ + 0.01);
+      const leftCurtain = new THREE.Mesh(new THREE.BoxGeometry(curtainW, fh, THEATER_SCREEN_CURTAIN_DEPTH), curtainMat);
+      leftCurtain.position.set(clamped.x - screenW * 0.5 - curtainW * 0.5, centerY, backingZ + stack.curtain);
+      const rightCurtain = new THREE.Mesh(new THREE.BoxGeometry(curtainW, fh, THEATER_SCREEN_CURTAIN_DEPTH), curtainMat);
+      rightCurtain.position.set(clamped.x + screenW * 0.5 + curtainW * 0.5, centerY, backingZ + stack.curtain);
       group.add(topRail, bottomRail, leftCurtain, rightCurtain);
       disposables.push(frameMat, curtainMat);
 
       const mount = new THREE.Group();
       mount.name = "theater-screen-mount";
-      mount.position.set(clamped.x, centerY, clamped.z + fd * 0.5 + 0.014);
+      mount.position.set(clamped.x, centerY, backingZ + stack.canvas);
       mount.userData = {
         theaterScreenAnchor: true,
         homeId: home.id || null,
