@@ -1,7 +1,7 @@
 // GLB pedestrian (man1) integration for Brooklyn.
-// Loads the optimized MakeHuman man1.glb via asset-loader and drives
-// its skeleton with a walking AnimationMixer. Falls back to procedural
-// pedestrian if the GLB fails to load or in procedural-renderer mode.
+// Loads the optimized MakeHuman man1.glb via asset-loader and drives its
+// skeleton with the embedded walk clip through THREE.AnimationMixer.
+// Falls back to rest-pose-relative offsets only when the GLB has no clip.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { createAssetStreamScheduler, RESIDENCY_POLICIES, STREAM_STAGES } from "./asset-stream-scheduler.js";
@@ -9,13 +9,19 @@ import { detectDeviceTier, estimateObjectVramBytes } from "./asset-budget.js";
 
 export const MAN1_GLB_ID = "brooklyn-man1";
 export const MAN1_TARGET_HEIGHT = 1.75;
+export const WALK_REFERENCE_SPEED = 1.35;
 
 const DEFAULT_OBSERVER = Object.freeze({ x: 0, z: 0 });
+const WALK_CLIP_RE = /walk|stride|locomotion|stroll|run/i;
 
-/**
- * Bone name mapping for MakeHuman default rig -> walking animation.
- * We animate the leg/arm bones for stride swing.
- */
+export function selectWalkClip(animations) {
+  if (!Array.isArray(animations) || animations.length === 0) return null;
+  for (const clip of animations) {
+    if (clip && WALK_CLIP_RE.test(String(clip.name || ""))) return clip;
+  }
+  return animations[0] || null;
+}
+
 const WALK_BONES = Object.freeze({
   leftThigh: "upperleg01.L",
   rightThigh: "upperleg01.R",
@@ -26,80 +32,130 @@ const WALK_BONES = Object.freeze({
   leftUpperArm: "upperarm01.L",
   rightUpperArm: "upperarm01.R",
   leftLowerArm: "lowerarm01.L",
-  rightLowerArm: "lowerarm01.R",
+  rightLowerArm: "lowerarm01.R"
 });
 
+const SWING_ANGLES = Object.freeze({
+  leftThigh: Math.PI / 6,
+  rightThigh: -Math.PI / 6,
+  leftShin: Math.PI / 12,
+  rightShin: -Math.PI / 12,
+  leftFoot: Math.PI / 18,
+  rightFoot: -Math.PI / 18,
+  leftUpperArm: Math.PI / 4,
+  rightUpperArm: -Math.PI / 4,
+  leftLowerArm: Math.PI / 8,
+  rightLowerArm: -Math.PI / 8
+});
+
+const disposedResources = new WeakSet();
+
+function disposeResourceOnce(resource) {
+  if (!resource || typeof resource.dispose !== "function" || disposedResources.has(resource)) return false;
+  disposedResources.add(resource);
+  resource.dispose();
+  return true;
+}
+
+function materialList(node) {
+  if (!node || !node.material) return [];
+  return Array.isArray(node.material) ? node.material : [node.material];
+}
+
 /**
- * Create a GLB pedestrian prototype from the loaded glTF.
+ * Clone an Object3D subtree, rebinding cloned SkinnedMeshes to cloned bones.
+ * Mirrors the official SkeletonUtils helper without importing three addons
+ * (their bare "three" specifier is browser-import-map only).
+ */
+export function cloneSkinned(THREE, source) {
+  if (!THREE || !source) return null;
+  const clone = source.clone(true);
+  const sourceBones = [];
+  const cloneBones = new Map();
+  source.traverse(node => { if (node.isBone) sourceBones.push(node); });
+  clone.traverse(node => { if (node.isBone) cloneBones.set(node.name, node); });
+  const sourceSkinned = [];
+  const cloneSkinnedMeshes = [];
+  source.traverse(node => { if (node.isSkinnedMesh) sourceSkinned.push(node); });
+  clone.traverse(node => { if (node.isSkinnedMesh) cloneSkinnedMeshes.push(node); });
+  sourceSkinned.forEach((sourceMesh, index) => {
+    const target = cloneSkinnedMeshes[index];
+    if (!target || !sourceMesh.skeleton) return;
+    const bones = sourceMesh.skeleton.bones.map(bone => cloneBones.get(bone.name) || bone);
+    target.skeleton = new THREE.Skeleton(bones, sourceMesh.skeleton.boneInverses);
+    target.bindMatrix.copy(sourceMesh.bindMatrix);
+    target.bindMatrixInverse.copy(sourceMesh.bindMatrixInverse);
+  });
+  return clone;
+}
+
+/**
+ * Normalize a loaded glTF material's alpha flags from the alphaMode state
+ * GLTFLoader already decoded (BLEND -> transparent, MASK -> alphaTest).
+ */
+export function configureGlbMaterialAlpha(THREE, material) {
+  if (!THREE || !material || typeof material !== "object") return;
+  const mode = material.transparent ? "BLEND" : material.alphaTest > 0 ? "MASK" : "OPAQUE";
+  if (mode === "BLEND") {
+    material.transparent = true;
+    material.depthWrite = false;
+    material.alphaTest = 0;
+    material.side = THREE.DoubleSide;
+  } else if (mode === "MASK") {
+    material.transparent = false;
+    material.depthWrite = true;
+  } else {
+    material.transparent = false;
+    material.depthWrite = true;
+    material.alphaTest = 0;
+  }
+  material.needsUpdate = true;
+}
+
+/**
+ * Create the GLB pedestrian prototype from the loaded glTF root.
  * Returns a normalized prototype ready for instantiation.
  */
 export function prepareMan1Prototype(THREE, root) {
   if (!THREE || !root) return null;
 
-  // Clone and normalize
-  const normalized = root.clone(true);
+  const normalized = cloneSkinned(THREE, root);
   normalized.position.set(0, 0, 0);
+  normalized.quaternion.identity();
   normalized.scale.setScalar(1);
-  normalized.rotation.y = 0;
   normalized.updateMatrixWorld(true);
 
-  // Find the skinned mesh and skeleton
   let skinnedMesh = null;
-  let armature = null;
-  
   normalized.traverse(node => {
-    if (node.isSkinnedMesh) {
-      skinnedMesh = node;
-    }
-    if (node.isBone || (node.isObject3D && node.name === "root")) {
-      if (!armature) armature = node;
-    }
+    if (node.isSkinnedMesh && !skinnedMesh) skinnedMesh = node;
   });
 
-  // The armature root is typically the "root" bone
-  if (!armature) {
-    normalized.traverse(node => {
-      if (node.name === "root") armature = node;
-    });
-  }
-
-  // Measure bounding box
   const box = new THREE.Box3().setFromObject(normalized);
   const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
   box.getSize(size);
-  box.getCenter(center);
 
-  // Scale to target height
   const scale = size.y > 1e-6 ? MAN1_TARGET_HEIGHT / size.y : 1;
   normalized.scale.setScalar(scale);
   normalized.updateMatrixWorld(true);
 
-  // Re-measure
   const fittedBox = new THREE.Box3().setFromObject(normalized);
   const fittedSize = new THREE.Vector3();
   const fittedCenter = new THREE.Vector3();
   fittedBox.getSize(fittedSize);
   fittedBox.getCenter(fittedCenter);
 
-  // Reset transform for instancing
   normalized.position.set(0, 0, 0);
+  normalized.quaternion.identity();
   normalized.scale.setScalar(1);
-  normalized.rotation.y = 0;
   normalized.updateMatrixWorld(true);
 
-  // Ensure cast/receive shadows
   normalized.traverse(node => {
-    if (node.isMesh) {
-      node.castShadow = true;
-      node.receiveShadow = true;
-      if (node.material) {
-        if (Array.isArray(node.material)) {
-          node.material.forEach(m => { m.side = THREE.FrontSide; });
-        } else {
-          node.material.side = THREE.FrontSide;
-        }
-      }
+    if (!node.isMesh) return;
+    node.castShadow = true;
+    node.receiveShadow = true;
+    if (node.isSkinnedMesh) node.frustumCulled = false;
+    for (const material of materialList(node)) {
+      configureGlbMaterialAlpha(THREE, material);
     }
   });
 
@@ -109,13 +165,21 @@ export function prepareMan1Prototype(THREE, root) {
     size: [fittedSize.x, fittedSize.y, fittedSize.z],
     offset: [-fittedCenter.x, -fittedBox.min.y, -fittedCenter.z],
     skinnedMesh,
-    armature,
+    animations: Array.isArray(normalized.animations) ? normalized.animations.slice() : []
   };
+}
+
+function collectBones(root) {
+  const bones = [];
+  if (!root || typeof root.traverse !== "function") return bones;
+  root.traverse(node => { if (node && node.isBone) bones.push(node); });
+  return bones;
 }
 
 /**
  * Instantiate a GLB pedestrian from the prototype.
- * Sets up AnimationMixer for walking animation.
+ * Clip mode: AnimationMixer only, no procedural bone overrides.
+ * No-clip mode: relative offsets applied on the captured rest pose.
  */
 export function instantiateMan1Pedestrian(THREE, prototype, { x = 0, y = 0, z = 0, yawOffset = 0 } = {}) {
   if (!THREE || !prototype?.root) return null;
@@ -124,11 +188,9 @@ export function instantiateMan1Pedestrian(THREE, prototype, { x = 0, y = 0, z = 
   wrapper.name = "man1-pedestrian";
   wrapper.position.set(x, y, z);
 
-  const instance = prototype.root.clone(true);
+  const instance = cloneSkinned(THREE, prototype.root);
   instance.scale.multiplyScalar(prototype.scale);
-  instance.rotation.y = prototype.yaw + yawOffset;
-
-  // Apply centering offset rotated by yawOffset
+  instance.rotation.y = yawOffset;
   const cos = Math.cos(yawOffset);
   const sin = Math.sin(yawOffset);
   instance.position.set(
@@ -136,46 +198,89 @@ export function instantiateMan1Pedestrian(THREE, prototype, { x = 0, y = 0, z = 
     prototype.offset[1],
     -prototype.offset[0] * sin + prototype.offset[2] * cos
   );
-
   wrapper.add(instance);
 
-  // Set up AnimationMixer for walking
   const mixer = new THREE.AnimationMixer(instance);
-  
-  // Add updateWalk method to userData
+  const clips = Array.isArray(prototype.animations) ? prototype.animations : [];
+  const walkClip = selectWalkClip(clips);
+
+  let walkAction = null;
+  let fallback = null;
+  if (walkClip) {
+    walkAction = mixer.clipAction(walkClip);
+    walkAction.play();
+  } else {
+    fallback = [];
+    for (const bone of collectBones(instance)) {
+      const key = Object.keys(WALK_BONES).find(name => WALK_BONES[name] === bone.name);
+      if (!key) continue;
+      fallback.push({
+        bone,
+        rest: bone.quaternion.clone(),
+        axis: new THREE.Vector3(1, 0, 0),
+        offset: new THREE.Quaternion(),
+        angle: SWING_ANGLES[key]
+      });
+    }
+  }
+
   const updateWalk = (strideSwing, moved, dt) => {
-    if (mixer) mixer.update(dt);
-    
-    const bones = {};
-    instance.traverse(node => {
-      if (node.isBone) bones[node.name] = node;
-    });
-    
-    if (!(moved > 1e-5)) {
-      Object.values(bones).forEach(bone => bone.rotation.set(0, 0, 0));
+    if (walkAction) {
+      if (moved > 1e-5 && dt > 1e-6) {
+        const speed = Math.min(4, moved / dt);
+        walkAction.timeScale = Math.min(1.8, Math.max(0.3, speed / WALK_REFERENCE_SPEED));
+      } else {
+        walkAction.timeScale = 0;
+      }
+      mixer.update(dt);
       return;
     }
-    
-    const swing = strideSwing;
-    const armSwing = -swing * 0.7;
-    
-    if (bones[WALK_BONES.leftThigh]) bones[WALK_BONES.leftThigh].rotation.x = swing;
-    if (bones[WALK_BONES.rightThigh]) bones[WALK_BONES.rightThigh].rotation.x = -swing;
-    if (bones[WALK_BONES.leftShin]) bones[WALK_BONES.leftShin].rotation.x = -swing * 0.5;
-    if (bones[WALK_BONES.rightShin]) bones[WALK_BONES.rightShin].rotation.x = swing * 0.5;
-    if (bones[WALK_BONES.leftFoot]) bones[WALK_BONES.leftFoot].rotation.x = -swing * 0.3;
-    if (bones[WALK_BONES.rightFoot]) bones[WALK_BONES.rightFoot].rotation.x = swing * 0.3;
-    if (bones[WALK_BONES.leftUpperArm]) bones[WALK_BONES.leftUpperArm].rotation.x = armSwing;
-    if (bones[WALK_BONES.rightUpperArm]) bones[WALK_BONES.rightUpperArm].rotation.x = -armSwing;
-    if (bones[WALK_BONES.leftLowerArm]) bones[WALK_BONES.leftLowerArm].rotation.x = -armSwing * 0.5;
-    if (bones[WALK_BONES.rightLowerArm]) bones[WALK_BONES.rightLowerArm].rotation.x = armSwing * 0.5;
+    if (!fallback) return;
+    const swing = moved > 1e-5 ? strideSwing : 0;
+    for (const entry of fallback) {
+      entry.offset.setFromAxisAngle(entry.axis, entry.angle * swing);
+      entry.bone.quaternion.copy(entry.rest).multiply(entry.offset);
+    }
   };
-  
+
+  wrapper.userData.instance = instance;
   wrapper.userData.mixer = mixer;
+  wrapper.userData.walkAction = walkAction;
+  wrapper.userData.hasWalkClip = Boolean(walkClip);
   wrapper.userData.updateWalk = updateWalk;
-  wrapper.userData.prototype = prototype;
 
   return wrapper;
+}
+
+/**
+ * Dispose a pedestrian instance: stop its clip action, uncache the mixer
+ * root, and dispose reachable geometry/material/texture resources once.
+ * Safe to call twice (idempotent).
+ */
+export function disposeMan1Pedestrian(THREE, pedestrian) {
+  if (!pedestrian || !pedestrian.userData || pedestrian.userData.__man1Disposed) return;
+  pedestrian.userData.__man1Disposed = true;
+  const data = pedestrian.userData;
+  if (data.walkAction && typeof data.walkAction.stop === "function") data.walkAction.stop();
+  if (data.mixer && typeof data.mixer.uncacheRoot === "function" && data.instance) {
+    data.mixer.uncacheRoot(data.instance);
+  }
+  const root = data.instance;
+  if (!root || typeof root.traverse !== "function") return;
+  root.traverse(node => {
+    if (!node) return;
+    disposeResourceOnce(node.geometry);
+    for (const material of materialList(node)) {
+      if (!material) continue;
+      disposeResourceOnce(material.map);
+      disposeResourceOnce(material.normalMap);
+      disposeResourceOnce(material.emissiveMap);
+      disposeResourceOnce(material.roughnessMap);
+      disposeResourceOnce(material.metalnessMap);
+      disposeResourceOnce(material.alphaMap);
+      disposeResourceOnce(material);
+    }
+  });
 }
 
 /**
@@ -187,7 +292,7 @@ export function createMan1PedestrianPlacer({
   assetLoader = null,
   enabled = true,
   deviceTier = undefined,
-  maxConcurrentLoads = undefined,
+  maxConcurrentLoads = undefined
 } = {}) {
   let disposed = false;
   let prototypePromise = null;
@@ -204,12 +309,11 @@ export function createMan1PedestrianPlacer({
     maxActivationsPerStep: 1,
     frameCommitBudgetMs: 4,
     maxRetries: 1,
-    loadResource(_url, { key, signal }) {
+    loadResource(_url, { signal }) {
       if (disposed || signal?.aborted) return null;
-      const rawPromise = Promise.resolve()
+      return Promise.resolve()
         .then(() => (disposed || signal?.aborted ? null : loadPrototype()))
         .catch(() => null);
-      return rawPromise;
     },
     onCommitStage({ stage, resource }) {
       if (stage === STREAM_STAGES.LOD0 && resource !== null) {
@@ -220,16 +324,15 @@ export function createMan1PedestrianPlacer({
     }
   });
 
-  // Register the asset
   scheduler.registerAsset({
     id: MAN1_GLB_ID,
-    assetClass: "character_rigged",
+    assetClass: "character_facial",
     residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
     priorityWeight: 1.8,
     lod0: {
       key: MAN1_GLB_ID,
       url: MAN1_GLB_ID,
-      estimatedBytes: 268260, // Actual file size
+      estimatedBytes: 993104,
       enterRadius: Infinity,
       exitRadius: Infinity
     }
@@ -244,7 +347,7 @@ export function createMan1PedestrianPlacer({
       if (!prepared) return null;
       return {
         resource: prepared,
-        bytes: estimateObjectVramBytes(prepared.root) || 268260
+        bytes: estimateObjectVramBytes(prepared.root) || 993104
       };
     } catch {
       return null;
@@ -259,18 +362,14 @@ export function createMan1PedestrianPlacer({
     prototypePromise = (async () => {
       scheduler.update(DEFAULT_OBSERVER);
       const state = scheduler.getAssetState(MAN1_GLB_ID);
-      if (state && state.committedStage === STREAM_STAGES.LOD0) {
-        return prototype;
-      }
-      // Wait for load
+      if (state && state.committedStage === STREAM_STAGES.LOD0) return prototype;
       return new Promise(resolve => {
         pendingWaiters.push(resolve);
         scheduler.update(DEFAULT_OBSERVER);
-        // Timeout fallback
         setTimeout(() => {
-          const idx = pendingWaiters.indexOf(resolve);
-          if (idx >= 0) {
-            pendingWaiters.splice(idx, 1);
+          const index = pendingWaiters.indexOf(resolve);
+          if (index >= 0) {
+            pendingWaiters.splice(index, 1);
             resolve(null);
           }
         }, 5000);
@@ -280,14 +379,27 @@ export function createMan1PedestrianPlacer({
   }
 
   async function createPedestrian({ x = 0, y = 0, z = 0, yawOffset = 0 } = {}) {
-    const proto = await getPrototype();
-    if (disposed || !proto) return null;
-    return instantiateMan1Pedestrian(THREE, proto, { x, y, z, yawOffset });
+    const prepared = await getPrototype();
+    if (disposed || !prepared) return null;
+    return instantiateMan1Pedestrian(THREE, prepared, { x, y, z, yawOffset });
   }
 
   function dispose() {
+    if (disposed) return;
     disposed = true;
     scheduler.disposeAll();
+    if (prototype?.root && typeof prototype.root.traverse === "function") {
+      prototype.root.traverse(node => {
+        if (!node) return;
+        disposeResourceOnce(node.geometry);
+        for (const material of materialList(node)) {
+          if (!material) continue;
+          disposeResourceOnce(material.map);
+          disposeResourceOnce(material.normalMap);
+          disposeResourceOnce(material);
+        }
+      });
+    }
     prototype = null;
     prototypePromise = null;
     pendingWaiters.length = 0;
@@ -297,6 +409,6 @@ export function createMan1PedestrianPlacer({
     createPedestrian,
     getPrototype,
     dispose,
-    isEnabled: () => Boolean(enabled) && !disposed && Boolean(assetLoader) && Boolean(THREE),
+    isEnabled: () => Boolean(enabled) && !disposed && Boolean(assetLoader) && Boolean(THREE)
   };
 }

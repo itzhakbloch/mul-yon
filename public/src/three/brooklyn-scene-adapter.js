@@ -408,14 +408,14 @@ export function createBrooklynSceneAdapter({
       assetLoader,
       enabled: true
     });
-    // Create pedestrian at first patrol person's initial position
+    // Create pedestrian at first patrol person's initial position. The
+    // wrapper follows patrol yaw every frame, so no extra yaw offset here.
     const firstPatrol = actors.patrolPeople?.[0];
     if (firstPatrol) {
       man1Placer.createPedestrian({
         x: firstPatrol.currentX,
         y: streetScene.streetSurfaceY(firstPatrol.currentX),
-        z: firstPatrol.currentZ,
-        yawOffset: firstPatrol.yaw ?? 0
+        z: firstPatrol.currentZ
       }).then(ped => {
         if (ped) {
           glbPedestrian = ped;
@@ -582,7 +582,7 @@ export function createBrooklynSceneAdapter({
     stateRef,
     domRefs,
     isReducedMotion: () => isReducedMotion,
-    glbPedestrian
+    getGlbPedestrian: () => glbPedestrian
   });
 
   const interactions = createBrooklynInteractions({
