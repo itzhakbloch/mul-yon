@@ -61,6 +61,7 @@ import {
   createGlbPedestrianPlacer,
   disposeGlbPedestrian
 } from "./brooklyn-glb-pedestrian.js";
+import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import { createTheaterScreenSurface } from "./theater-screen-surface.js";
@@ -337,6 +338,7 @@ export function createBrooklynSceneAdapter({
       targetHeight: 1.75,
       estimatedBytes: 1026884,
       patrolId: "patrol-walker-1",
+      defaultClip: "walk_neutral",
       static: false
     },
     {
@@ -345,14 +347,16 @@ export function createBrooklynSceneAdapter({
       targetHeight: 1.75,
       estimatedBytes: 2948336,
       patrolId: "patrol-walker-2",
+      defaultClip: "walk_neutral",
       static: false
     },
     {
       label: "1984_female1",
       assetId: "brooklyn-1984-female1",
       targetHeight: 1.75,
-      estimatedBytes: 1452412,
+      estimatedBytes: 1814596,
       patrolId: "patrol-walker-3",
+      defaultClip: "standing_idle",
       static: true,
       staticPersonId: "patrol-walker-3"
     }
@@ -454,16 +458,25 @@ export function createBrooklynSceneAdapter({
     }).catch(() => {});
   }
 
-  // GLB pedestrians (man1/man2 walking, female1 static). Matching procedural
+  // GLB pedestrians (man1/man2 walking, female1 standing_idle). Matching procedural
   // rigs were skipped during buildActors so zero duplicates exist in Three.js.
+  // One shared animation library (animations.glb) is loaded once per scene.
   const glbPedestrians = [];
   const glbPlacers = [];
   const getGlbPedestrians = () => glbPedestrians;
+  const animationLibrary = useGlbPedestrians
+    ? createBrooklynAnimationLibrary({ THREE, assetLoader })
+    : null;
+  if (animationLibrary) {
+    animationLibrary.load().catch(() => false);
+  }
   if (useGlbPedestrians) {
     for (const spec of glbPedestrianSpecs) {
       const placer = createGlbPedestrianPlacer({
         THREE,
         assetLoader,
+        animationLibrary,
+        defaultClip: spec.defaultClip || null,
         enabled: true,
         assetId: spec.assetId,
         targetHeight: spec.targetHeight,
@@ -809,15 +822,25 @@ export function createBrooklynSceneAdapter({
           hasBumpMap: Boolean(brickTex.bumpMap)
         },
         proceduralMatchesForGlbSlots,
+        animationLibrary: {
+          loaded: Boolean(animationLibrary?.isLoaded?.()),
+          clipCount: animationLibrary ? animationLibrary.listClipNames().length : 0,
+          clipNames: animationLibrary ? animationLibrary.listClipNames() : []
+        },
         glbPedestrians: glbPedestrians.map(entry => {
           const w = entry.wrapper;
           const ud = w?.userData || {};
-          const act = ud.walkAction || null;
+          const activeClip = typeof ud.getActiveClipName === "function" ? ud.getActiveClipName() : null;
+          const act = (activeClip && ud.actionsByName instanceof Map ? ud.actionsByName.get(activeClip) : null)
+            || ud.walkAction
+            || null;
           return {
             label: entry.label || w?.name || null,
             patrolId: entry.patrolId,
             static: Boolean(entry.static),
             visible: Boolean(w?.visible),
+            activeClip,
+            availableClipCount: typeof ud.getAvailableClips === "function" ? ud.getAvailableClips().length : 0,
             x: Math.round((w?.position?.x ?? 0) * 1000) / 1000,
             y: Math.round((w?.position?.y ?? 0) * 1000) / 1000,
             z: Math.round((w?.position?.z ?? 0) * 1000) / 1000,
@@ -846,6 +869,7 @@ export function createBrooklynSceneAdapter({
       glbPedestrians.length = 0;
       for (const placer of glbPlacers) placer?.dispose?.();
       glbPlacers.length = 0;
+      animationLibrary?.dispose?.();
       theaterScreenSurface.dispose();
       localModels.dispose();
       localPbrTextures.dispose();

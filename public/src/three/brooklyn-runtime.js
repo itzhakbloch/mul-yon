@@ -563,7 +563,9 @@ export function createBrooklynRuntime({
             const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(x) : 0.188;
             wrapper.position.set(x, groundY, z);
             if (Number.isFinite(entry.yaw)) wrapper.rotation.y = entry.yaw;
-            // No walk animation call for static/jointless characters.
+            if (typeof wrapper.userData?.updateIdle === "function") {
+              wrapper.userData.updateIdle(dt, { reducedMotion });
+            }
           }
           continue;
         }

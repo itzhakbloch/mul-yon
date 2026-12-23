@@ -84,6 +84,15 @@ export const ASSET_CLASS_TARGETS = deepFreeze({
     maxJoints: 163,
     residency: "streamable"
   },
+  animation_library: {
+    maxFileBytes: 8388608,
+    maxTriangles: 0,
+    maxPrimitives: 0,
+    maxMaterials: 0,
+    maxTextureDim: 0,
+    maxJoints: 163,
+    priorityWeight: 1.8
+  },
   hdri: {
     maxFileBytes: 921600,
     maxWidth: 1024,
