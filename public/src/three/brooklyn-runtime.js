@@ -137,7 +137,8 @@ export function createBrooklynRuntime({
   disposables,
   stateRef = null,
   domRefs = null,
-  isReducedMotion = () => false
+  isReducedMotion = () => false,
+  glbPedestrian = null
 }) {
   let currentZone = null;
   let currentStreetName = data.name;
@@ -527,6 +528,20 @@ export function createBrooklynRuntime({
       mode,
       ambientTraffic: vehicles.ambientState || null
     });
+    // Update GLB pedestrian (man1) if present - follows first patrol person
+    if (glbPedestrian && actors.patrolPeople?.length > 0) {
+      const p = actors.patrolPeople[0];
+      const moved = Math.hypot(p.currentX - (p.lastX ?? p.currentX), p.currentZ - (p.lastZ ?? p.currentZ));
+      const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));
+      const strideSwing = reducedMotion
+        ? 0
+        : Math.sin(p.strideDistance * 7.2) * 0.34 * (moved > 1e-5 ? Math.min(1, moved / expected) : 0);
+      glbPedestrian.position.set(p.currentX, p.currentY ?? 0, p.currentZ);
+      glbPedestrian.rotation.y = p.yaw ?? 0;
+      if (glbPedestrian.userData && typeof glbPedestrian.userData.updateWalk === "function") {
+        glbPedestrian.userData.updateWalk(strideSwing, moved, dt);
+      }
+    }
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
     parallelBlock?.step?.({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     vehicles.updateAmbient?.(dt, {
