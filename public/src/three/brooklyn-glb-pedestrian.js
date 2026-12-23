@@ -1,7 +1,8 @@
-// GLB pedestrian (man1) integration for Brooklyn.
-// Loads the optimized MakeHuman man1.glb via asset-loader and drives its
-// skeleton with the embedded walk clip through THREE.AnimationMixer.
-// Falls back to rest-pose-relative offsets only when the GLB has no clip.
+﻿// GLB pedestrian/character integration for Brooklyn.
+// Loads optimized MakeHuman GLBs via asset-loader and drives skeletons with
+// embedded walk clips through THREE.AnimationMixer when available.
+// Static characters (no joints / no clip) are grounded and posed without
+// broken walk animation calls.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 import { createAssetStreamScheduler, RESIDENCY_POLICIES, STREAM_STAGES } from "./asset-stream-scheduler.js";
@@ -53,18 +54,11 @@ function materialList(node) {
   return Array.isArray(node.material) ? node.material : [node.material];
 }
 
-/**
- * Clone an Object3D subtree, rebinding cloned SkinnedMeshes to cloned bones.
- * Mirrors the official SkeletonUtils helper without importing three addons
- * (their bare "three" specifier is browser-import-map only).
- */
 export function cloneSkinned(THREE, source) {
   if (!THREE || !source) return null;
   const clone = source.clone(true);
-  const sourceBones = [];
   const cloneBones = new Map();
-  source.traverse(node => { if (node.isBone) sourceBones.push(node); });
-  clone.traverse(node => { if (node.isBone) cloneBones.set(node.name, node); });
+  source.traverse(node => { if (node.isBone) cloneBones.set(node.name, node); });
   const sourceSkinned = [];
   const cloneSkinnedMeshes = [];
   source.traverse(node => { if (node.isSkinnedMesh) sourceSkinned.push(node); });
@@ -80,10 +74,6 @@ export function cloneSkinned(THREE, source) {
   return clone;
 }
 
-/**
- * Normalize a loaded glTF material's alpha flags from the alphaMode state
- * GLTFLoader already decoded (BLEND -> transparent, MASK -> alphaTest).
- */
 export function configureGlbMaterialAlpha(THREE, material) {
   if (!THREE || !material || typeof material !== "object") return;
   const mode = material.transparent ? "BLEND" : material.alphaTest > 0 ? "MASK" : "OPAQUE";
@@ -103,11 +93,13 @@ export function configureGlbMaterialAlpha(THREE, material) {
   material.needsUpdate = true;
 }
 
-/**
- * Create the GLB pedestrian prototype from the loaded glTF root.
- * Returns a normalized prototype ready for instantiation.
- */
-export function prepareMan1Prototype(THREE, root) {
+function countJoints(root) {
+  let joints = 0;
+  root?.traverse?.(node => { if (node?.isBone) joints += 1; });
+  return joints;
+}
+
+export function prepareGlbPrototype(THREE, root, { targetHeight = MAN1_TARGET_HEIGHT } = {}) {
   if (!THREE || !root) return null;
 
   const normalized = cloneSkinned(THREE, root);
@@ -125,7 +117,7 @@ export function prepareMan1Prototype(THREE, root) {
   const size = new THREE.Vector3();
   box.getSize(size);
 
-  const scale = size.y > 1e-6 ? MAN1_TARGET_HEIGHT / size.y : 1;
+  const scale = size.y > 1e-6 ? targetHeight / size.y : 1;
   normalized.scale.setScalar(scale);
   normalized.updateMatrixWorld(true);
 
@@ -143,9 +135,6 @@ export function prepareMan1Prototype(THREE, root) {
   normalized.traverse(node => {
     if (!node.isMesh) return;
     node.castShadow = true;
-    // Skinned GLB meshes (the MakeHuman man1 character) cast a grounded
-    // shadow but must not receive shadow-map self-shadowing: the directional
-    // shadow bias smears dark diagonal acne streaks across face/neck/arms.
     node.receiveShadow = !node.isSkinnedMesh;
     if (node.isSkinnedMesh) node.frustumCulled = false;
     for (const material of materialList(node)) {
@@ -159,8 +148,13 @@ export function prepareMan1Prototype(THREE, root) {
     size: [fittedSize.x, fittedSize.y, fittedSize.z],
     offset: [-fittedCenter.x, -fittedBox.min.y, -fittedCenter.z],
     skinnedMesh,
+    jointCount: countJoints(normalized),
     animations: Array.isArray(normalized.animations) ? normalized.animations.slice() : []
   };
+}
+
+export function prepareMan1Prototype(THREE, root) {
+  return prepareGlbPrototype(THREE, root, { targetHeight: MAN1_TARGET_HEIGHT });
 }
 
 function collectBones(root) {
@@ -170,16 +164,11 @@ function collectBones(root) {
   return bones;
 }
 
-/**
- * Instantiate a GLB pedestrian from the prototype.
- * Clip mode: AnimationMixer only, no procedural bone overrides.
- * No-clip mode: relative offsets applied on the captured rest pose.
- */
-export function instantiateMan1Pedestrian(THREE, prototype, { x = 0, y = 0, z = 0, yawOffset = 0 } = {}) {
+export function instantiateGlbPedestrian(THREE, prototype, { x = 0, y = 0, z = 0, yawOffset = 0, name = "glb-pedestrian" } = {}) {
   if (!THREE || !prototype?.root) return null;
 
   const wrapper = new THREE.Group();
-  wrapper.name = "man1-pedestrian";
+  wrapper.name = name;
   wrapper.position.set(x, y, z);
 
   const instance = cloneSkinned(THREE, prototype.root);
@@ -206,7 +195,7 @@ export function instantiateMan1Pedestrian(THREE, prototype, { x = 0, y = 0, z = 
   } else {
     fallback = [];
     for (const bone of collectBones(instance)) {
-      const key = Object.keys(WALK_BONES).find(name => WALK_BONES[name] === bone.name);
+      const key = Object.keys(WALK_BONES).find(n => WALK_BONES[n] === bone.name);
       if (!key) continue;
       fallback.push({
         bone,
@@ -218,67 +207,63 @@ export function instantiateMan1Pedestrian(THREE, prototype, { x = 0, y = 0, z = 
     }
   }
 
-  const updateWalk = (strideSwing, moved, dt) => {
-    if (walkAction) {
-      if (moved > 1e-5 && dt > 1e-6) {
-        const speed = Math.min(4, moved / dt);
-        walkAction.timeScale = Math.min(1.8, Math.max(0.3, speed / WALK_REFERENCE_SPEED));
+  const hasWalkControls = Boolean(walkAction) || (Array.isArray(fallback) && fallback.length > 0);
+  const userData = {
+    mixer,
+    walkAction,
+    fallback,
+    instance,
+    lastStrideSwing: 0,
+    hasWalkClip: Boolean(walkAction),
+    jointCount: prototype.jointCount || 0,
+    updateWalk(strideSwing, moved, delta) {
+      if (!hasWalkControls) return;
+      const dt = Number.isFinite(delta) ? Math.max(0, delta) : 0;
+      const swing = Number.isFinite(strideSwing) ? strideSwing : 0;
+      const moving = Number.isFinite(moved) && moved > 1e-5;
+      this.lastStrideSwing = moving ? swing : 0;
+      const activeSwing = this.lastStrideSwing;
+
+      if (walkAction) {
+        if (moving) {
+          walkAction.paused = false;
+          walkAction.timeScale = Math.max(0.35, Math.min(1.6, Math.abs(activeSwing) / 0.12));
+        } else {
+          walkAction.paused = true;
+          walkAction.timeScale = 0;
+          walkAction.time = 0;
+        }
+        mixer.update(dt);
+        return;
+      }
+
+      if (moving) {
+        for (const entry of fallback) {
+          entry.offset.setFromAxisAngle(entry.axis, activeSwing * entry.angle);
+          entry.bone.quaternion.copy(entry.rest).multiply(entry.offset);
+        }
       } else {
-        // Paused/resting walkers hold frame 0 of WalkCycle, the relaxed
-        // standing base pose (arms down beside the torso), never a wide A-pose.
-        walkAction.timeScale = 0;
-        walkAction.time = 0;
+        for (const entry of fallback) {
+          entry.bone.quaternion.copy(entry.rest);
+        }
       }
       mixer.update(dt);
-      return;
-    }
-    if (!fallback) return;
-    const swing = moved > 1e-5 ? strideSwing : 0;
-    for (const entry of fallback) {
-      entry.offset.setFromAxisAngle(entry.axis, entry.angle * swing);
-      entry.bone.quaternion.copy(entry.rest).multiply(entry.offset);
     }
   };
 
-  wrapper.userData.instance = instance;
-  wrapper.userData.mixer = mixer;
-  wrapper.userData.walkAction = walkAction;
-  wrapper.userData.hasWalkClip = Boolean(walkClip);
-  wrapper.userData.updateWalk = updateWalk;
-
+  wrapper.userData = userData;
   return wrapper;
 }
 
-/**
- * Dispose a pedestrian instance: stop its clip action, uncache the mixer
- * root, and detach the wrapper. Geometry/material/texture resources are shared
- * with the assetLoader cache root, so they are NOT disposed here.
- * Safe to call twice (idempotent).
- */
-export function disposeMan1Pedestrian(THREE, pedestrian) {
-  if (!pedestrian || !pedestrian.userData || pedestrian.userData.__man1Disposed) return;
-  pedestrian.userData.__man1Disposed = true;
-  const data = pedestrian.userData;
-  if (data.walkAction && typeof data.walkAction.stop === "function") data.walkAction.stop();
-  if (data.mixer && typeof data.mixer.uncacheRoot === "function" && data.instance) {
-    data.mixer.uncacheRoot(data.instance);
-  }
-  if (typeof pedestrian.removeFromParent === "function") {
-    pedestrian.removeFromParent();
-  } else if (pedestrian.parent && typeof pedestrian.parent.remove === "function") {
-    pedestrian.parent.remove(pedestrian);
-  }
+export function instantiateMan1Pedestrian(THREE, prototype, options = {}) {
+  return instantiateGlbPedestrian(THREE, prototype, { ...options, name: "man1-pedestrian" });
 }
 
-/**
- * Track actual per-frame displacement for a GLB pedestrian, independent of
- * patrol state fields (p.lastX/p.lastZ are reset inside actors.step).
- */
-export function computeMan1Moved(pedestrian, person) {
-  if (!pedestrian || !person) return 0;
-  const data = pedestrian.userData || (pedestrian.userData = {});
-  const x = Number.isFinite(person.currentX) ? person.currentX : 0;
-  const z = Number.isFinite(person.currentZ) ? person.currentZ : 0;
+export function computeGlbPedestrianMoved(wrapper, patrolPerson) {
+  if (!wrapper || !patrolPerson) return 0;
+  const data = wrapper.userData || (wrapper.userData = {});
+  const x = Number.isFinite(patrolPerson.currentX) ? patrolPerson.currentX : 0;
+  const z = Number.isFinite(patrolPerson.currentZ) ? patrolPerson.currentZ : 0;
   const prevX = Number.isFinite(data.prevX) ? data.prevX : x;
   const prevZ = Number.isFinite(data.prevZ) ? data.prevZ : z;
   data.prevX = x;
@@ -286,27 +271,43 @@ export function computeMan1Moved(pedestrian, person) {
   return Math.hypot(x - prevX, z - prevZ);
 }
 
-/**
- * Create the async GLB pedestrian placer.
- * Loads man1.glb once, then provides instantiation for patrol walkers.
- */
-export function createMan1PedestrianPlacer({
-  THREE = null,
+export const computeMan1Moved = computeGlbPedestrianMoved;
+
+export function disposeGlbPedestrian(THREE, wrapper) {
+  if (!wrapper || !wrapper.userData || wrapper.userData.__glbDisposed) return;
+  wrapper.userData.__glbDisposed = true;
+  const data = wrapper.userData;
+  if (data.walkAction && typeof data.walkAction.stop === "function") data.walkAction.stop();
+  if (data.mixer && typeof data.mixer.uncacheRoot === "function" && data.instance) {
+    data.mixer.uncacheRoot(data.instance);
+  }
+  if (typeof wrapper.removeFromParent === "function") {
+    wrapper.removeFromParent();
+  } else if (wrapper.parent && typeof wrapper.parent.remove === "function") {
+    wrapper.parent.remove(wrapper);
+  }
+}
+
+export const disposeMan1Pedestrian = disposeGlbPedestrian;
+
+export function createGlbPedestrianPlacer({
+  THREE,
   assetLoader = null,
   enabled = true,
-  deviceTier = undefined,
-  maxConcurrentLoads = undefined
+  deviceTier = null,
+  maxConcurrentLoads = 1,
+  assetId = MAN1_GLB_ID,
+  targetHeight = MAN1_TARGET_HEIGHT,
+  name = "glb-pedestrian",
+  estimatedBytes = 993104
 } = {}) {
-  let disposed = false;
-  let prototypePromise = null;
   let prototype = null;
+  let prototypePromise = null;
+  let disposed = false;
   const pendingWaiters = new Set();
 
   function settleWaiters(value) {
-    if (pendingWaiters.size === 0) return;
-    const waiters = Array.from(pendingWaiters);
-    pendingWaiters.clear();
-    for (const waiter of waiters) waiter(value);
+    for (const waiter of [...pendingWaiters]) waiter(value);
   }
 
   const resolvedTier = deviceTier === "mobile" || deviceTier === "desktop"
@@ -324,15 +325,13 @@ export function createMan1PedestrianPlacer({
       const loadPromise = Promise.resolve()
         .then(() => (disposed || signal?.aborted ? null : loadPrototype()))
         .catch(() => null);
-      // When the load settles, tick the scheduler so the ready entry is
-      // committed (and failed/null loads settle waiters promptly).
       loadPromise.then(() => {
         if (disposed) return;
         queueMicrotask(() => {
           if (disposed) return;
           scheduler.update(DEFAULT_OBSERVER);
           if (!prototype) {
-            const state = scheduler.getAssetState(MAN1_GLB_ID);
+            const state = scheduler.getAssetState(assetId);
             if (!state || state.failures.some(f => f.givenUp)) settleWaiters(null);
           }
         });
@@ -348,14 +347,14 @@ export function createMan1PedestrianPlacer({
   });
 
   scheduler.registerAsset({
-    id: MAN1_GLB_ID,
+    id: assetId,
     assetClass: "character_facial",
     residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
     priorityWeight: 1.8,
     lod0: {
-      key: MAN1_GLB_ID,
-      url: MAN1_GLB_ID,
-      estimatedBytes: 993104,
+      key: assetId,
+      url: assetId,
+      estimatedBytes,
       enterRadius: Infinity,
       exitRadius: Infinity
     }
@@ -364,13 +363,13 @@ export function createMan1PedestrianPlacer({
   async function loadPrototype() {
     if (!assetLoader) return null;
     try {
-      const root = await assetLoader.loadOptionalGltf(MAN1_GLB_ID);
+      const root = await assetLoader.loadOptionalGltf(assetId);
       if (disposed || !root) return null;
-      const prepared = prepareMan1Prototype(THREE, root);
+      const prepared = prepareGlbPrototype(THREE, root, { targetHeight });
       if (!prepared) return null;
       return {
         resource: prepared,
-        bytes: estimateObjectVramBytes(prepared.root) || 993104
+        bytes: estimateObjectVramBytes(prepared.root) || estimatedBytes
       };
     } catch {
       return null;
@@ -394,7 +393,6 @@ export function createMan1PedestrianPlacer({
         };
         const timer = setTimeout(() => finish(null), 5000);
         pendingWaiters.add(finish);
-        // First update starts the async load; second commits a cached ready entry.
         scheduler.update(DEFAULT_OBSERVER);
         scheduler.update(DEFAULT_OBSERVER);
       });
@@ -405,15 +403,13 @@ export function createMan1PedestrianPlacer({
   async function createPedestrian({ x = 0, y = 0, z = 0, yawOffset = 0 } = {}) {
     const prepared = await getPrototype();
     if (disposed || !prepared) return null;
-    return instantiateMan1Pedestrian(THREE, prepared, { x, y, z, yawOffset });
+    return instantiateGlbPedestrian(THREE, prepared, { x, y, z, yawOffset, name });
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
     scheduler.disposeAll();
-    // Loaded geometry/materials/textures belong to assetLoader's cache; only
-    // resolve pending waiters and drop references here.
     settleWaiters(null);
     prototype = null;
     prototypePromise = null;
@@ -425,4 +421,14 @@ export function createMan1PedestrianPlacer({
     dispose,
     isEnabled: () => Boolean(enabled) && !disposed && Boolean(assetLoader) && Boolean(THREE)
   };
+}
+
+export function createMan1PedestrianPlacer(options = {}) {
+  return createGlbPedestrianPlacer({
+    assetId: MAN1_GLB_ID,
+    targetHeight: MAN1_TARGET_HEIGHT,
+    name: "man1-pedestrian",
+    estimatedBytes: 993104,
+    ...options
+  });
 }

@@ -256,11 +256,11 @@ test("parseHdrMetrics parses Radiance RGBE resolution and rejects invalid header
   assert.deepEqual(parseHdrMetrics(Buffer.from("#?RADIANCE\n\nNO_RES_LINE\n")), { ok: false, reason: "hdr-resolution" });
 });
 
-test("real public/assets passes ratchet mode and strict mode across all 23 assets", () => {
+test("real public/assets passes ratchet mode and strict mode across all 25 assets", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
   const ratchet = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: false });
   assert.equal(ratchet.ok, true, formatBudgetReport(ratchet));
-  assert.equal(ratchet.totalFiles, 23); // 7 GLBs + 1 HDRI + 15 JPG textures
+  assert.equal(ratchet.totalFiles, 25); // 9 GLBs + 1 HDRI + 15 JPG textures
   assert.equal(ratchet.staleExceptions.length, 0);
 
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
@@ -275,6 +275,16 @@ test("real public/assets passes ratchet mode and strict mode across all 23 asset
   assert.ok(man1Result, "man1.glb should be in results");
   assert.equal(man1Result.assetClass, "character_facial");
   assert.equal(man1Result.status, "pass");
+
+  const man2Result = strict.results.find(r => r.file === "models/brooklyn/1984_man2.glb");
+  assert.ok(man2Result, "1984_man2.glb should be in results");
+  assert.equal(man2Result.assetClass, "character_rigged");
+  assert.equal(man2Result.status, "pass");
+
+  const female1Result = strict.results.find(r => r.file === "models/brooklyn/1984_female1.glb");
+  assert.ok(female1Result, "1984_female1.glb should be in results");
+  assert.equal(female1Result.assetClass, "character_static");
+  assert.equal(female1Result.status, "pass");
 });
 
 test("ratchet detects oversized new asset, legacy regression, stale exception, and graduation", (t) => {

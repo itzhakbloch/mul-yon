@@ -163,9 +163,11 @@ test("ambient walkers head for the horizon while exactly one earring-ponytail pa
   const states = createPatrolStates(atlanticData.people.filter(person => person.patrol), atlanticData);
   const pacers = states.filter(state => state.mode === "pacer");
   const walkers = states.filter(state => state.mode === "horizon");
+  const loopers = states.filter(state => state.mode === "loop");
   assert.equal(pacers.length, 1, "exactly one pacer");
   assert.equal(pacers[0].pacer, true);
-  assert.equal(walkers.length, states.length - 1);
+  assert.equal(loopers.length, 1, "exactly one one-way loop walker");
+  assert.equal(walkers.length, states.length - pacers.length - loopers.length);
   for (const pacer of pacers) {
     assert.ok(pacer.endZ - pacer.startZ <= HORIZON_WALKER.pacerHalfSpan * 2 + 1e-9, "pacer owns a short spot");
   }

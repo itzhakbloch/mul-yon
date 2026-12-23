@@ -140,7 +140,8 @@ export function createBrooklynRuntime({
   domRefs = null,
   isReducedMotion = () => false,
   streetSurfaceY = null,
-  getGlbPedestrian = () => null
+  getGlbPedestrian = () => null,
+  getGlbPedestrians = null
 }) {
   let currentZone = null;
   let currentStreetName = data.name;
@@ -543,22 +544,45 @@ export function createBrooklynRuntime({
       mode,
       ambientTraffic: vehicles.ambientState || null
     });
-    // Update GLB pedestrian (man1) if present - follows first patrol person
-    const glbPedestrian = getGlbPedestrian();
-    if (glbPedestrian && actors.patrolPeople?.length > 0) {
-      const p = actors.patrolPeople[0];
-      const moved = computeMan1Moved(glbPedestrian, p);
-      const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));
-      const strideSwing = reducedMotion
-        ? 0
-        : Math.sin(p.strideDistance * 7.2) * 0.34 * (moved > 1e-5 ? Math.min(1, moved / expected) : 0);
-      const groundY = typeof streetSurfaceY === "function"
-        ? streetSurfaceY(p.currentX)
-        : 0.188;
-      glbPedestrian.position.set(p.currentX, groundY, p.currentZ);
-      glbPedestrian.rotation.y = p.yaw ?? 0;
-      if (glbPedestrian.userData && typeof glbPedestrian.userData.updateWalk === "function") {
-        glbPedestrian.userData.updateWalk(strideSwing, moved, dt);
+    // Update GLB pedestrians (man1/man2 walking, female1 static).
+    const glbPedestrians = typeof getGlbPedestrians === "function"
+      ? getGlbPedestrians()
+      : (getGlbPedestrian() ? [{ wrapper: getGlbPedestrian(), patrolId: actors.patrolPeople?.[0]?.id || null, static: false }] : []);
+    if (glbPedestrians && glbPedestrians.length > 0) {
+      for (const entry of glbPedestrians) {
+        const wrapper = entry?.wrapper;
+        if (!wrapper) continue;
+        if (entry.static) {
+          wrapper.visible = mode === "exterior";
+          if (wrapper.visible) {
+            const x = Number.isFinite(entry.x) ? entry.x : wrapper.position.x;
+            const z = Number.isFinite(entry.z) ? entry.z : wrapper.position.z;
+            const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(x) : 0.188;
+            wrapper.position.set(x, groundY, z);
+            if (Number.isFinite(entry.yaw)) wrapper.rotation.y = entry.yaw;
+            // No walk animation call for static/jointless characters.
+          }
+          continue;
+        }
+        const p = entry.patrolId
+          ? actors.patrolPeople?.find(pp => pp.id === entry.patrolId)
+          : actors.patrolPeople?.[0];
+        if (!p) continue;
+        const hidden = Boolean(p.hidden) || Boolean(p.offDuty);
+        wrapper.visible = !hidden && mode === "exterior";
+        if (!wrapper.visible) continue;
+        const moved = computeMan1Moved(wrapper, p);
+        const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));
+        const strideSwing = reducedMotion
+          ? 0
+          : Math.sin(p.strideDistance * 7.2) * 0.34 * (moved > 1e-5 ? Math.min(1, moved / expected) : 0);
+        const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(p.currentX) : 0.188;
+        wrapper.position.set(p.currentX, groundY, p.currentZ);
+        wrapper.rotation.y = p.yaw ?? 0;
+        const hasWalk = Boolean(wrapper.userData?.hasWalkClip) || (Array.isArray(wrapper.userData?.fallback) && wrapper.userData.fallback.length > 0);
+        if (hasWalk && wrapper.userData && typeof wrapper.userData.updateWalk === "function") {
+          wrapper.userData.updateWalk(strideSwing, moved, dt);
+        }
       }
     }
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);

@@ -55,7 +55,7 @@ import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js"
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
 import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
-import { createMan1PedestrianPlacer, disposeMan1Pedestrian } from "./brooklyn-glb-pedestrian.js";
+import { createGlbPedestrianPlacer, disposeGlbPedestrian } from "./brooklyn-glb-pedestrian.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import { createTheaterScreenSurface } from "./theater-screen-surface.js";
@@ -408,40 +408,93 @@ export function createBrooklynSceneAdapter({
     }).catch(() => {});
   }
 
-  // GLB pedestrian (man1) - replaces first patrol walker with MakeHuman character
-  let glbPedestrian = null;
-  let man1Placer = null;
+  // GLB pedestrians (man1/man2 walking, female1 static). Replace matching
+  // procedural rigs when the GLB loads; keep procedural fallback on failure.
+  const glbPedestrians = [];
+  const glbPlacers = [];
+  const getGlbPedestrians = () => glbPedestrians;
   if (!proceduralRenderer && assetLoader) {
-    man1Placer = createMan1PedestrianPlacer({
-      THREE,
-      assetLoader,
-      enabled: true
-    });
-    // Create pedestrian at first patrol person's initial position. The
-    // wrapper follows patrol yaw every frame, so no extra yaw offset here.
-    const firstPatrol = actors.patrolPeople?.[0];
-    if (firstPatrol) {
-      man1Placer.createPedestrian({
-        x: firstPatrol.currentX,
-        y: streetScene.streetSurfaceY(firstPatrol.currentX),
-        z: firstPatrol.currentZ
-      }).then(ped => {
+    const specs = [
+      {
+        label: "man1",
+        assetId: "brooklyn-man1",
+        targetHeight: 1.75,
+        estimatedBytes: 993104,
+        patrolId: "patrol-walker-1",
+        static: false
+      },
+      {
+        label: "1984_man2",
+        assetId: "brooklyn-1984-man2",
+        targetHeight: 1.75,
+        estimatedBytes: 2731096,
+        patrolId: "patrol-walker-2",
+        static: false
+      },
+      {
+        label: "1984_female1",
+        assetId: "brooklyn-1984-female1",
+        targetHeight: 1.75,
+        estimatedBytes: 2501556,
+        patrolId: "patrol-walker-3",
+        static: true,
+        staticPersonId: "patrol-walker-3"
+      }
+    ];
+
+    for (const spec of specs) {
+      const placer = createGlbPedestrianPlacer({
+        THREE,
+        assetLoader,
+        enabled: true,
+        assetId: spec.assetId,
+        targetHeight: spec.targetHeight,
+        name: `${spec.label}-pedestrian`,
+        estimatedBytes: spec.estimatedBytes
+      });
+      glbPlacers.push(placer);
+
+      const patrol = !spec.static ? (actors.patrolPeople || []).find(p => p.id === spec.patrolId) : null;
+      const staticPerson = spec.static ? (data.people || []).find(p => p.id === spec.staticPersonId) : null;
+      const spawnX = patrol ? patrol.currentX : (staticPerson?.position?.[0] ?? 0);
+      const spawnZ = patrol ? patrol.currentZ : (staticPerson?.position?.[2] ?? 0);
+      const spawnYaw = patrol ? (patrol.yaw ?? 0) : (((staticPerson?.rotationY ?? 0) * Math.PI) / 180);
+
+      placer.createPedestrian({
+        x: spawnX,
+        y: streetScene.streetSurfaceY(spawnX),
+        z: spawnZ
+      }).then(wrapper => {
         if (disposed) {
-          disposeMan1Pedestrian(THREE, ped);
+          disposeGlbPedestrian(THREE, wrapper);
           return;
         }
-        if (!ped) {
-          console.warn("[brooklyn] man1 GLB pedestrian unavailable; keeping procedural rig.");
+        if (!wrapper) {
+          console.warn(`[brooklyn] ${spec.label} GLB unavailable; keeping procedural rig.`);
           return;
         }
-        glbPedestrian = ped;
-        exteriorGroup.add(ped);
-        // Hide the exact procedural rig matching this patrol id.
-        exteriorGroup.traverse(object => {
-          if (object?.userData?.patrolId === firstPatrol.id) object.visible = false;
+        wrapper.rotation.y = spawnYaw;
+        wrapper.visible = true;
+        exteriorGroup.add(wrapper);
+        glbPedestrians.push({
+          wrapper,
+          patrolId: spec.static ? null : spec.patrolId,
+          static: Boolean(spec.static),
+          x: spawnX,
+          z: spawnZ,
+          yaw: spawnYaw
         });
+        // Hide the matching procedural rig (patrol rig or static person mesh).
+        const hideId = spec.patrolId || spec.staticPersonId;
+        if (hideId) {
+          exteriorGroup.traverse(object => {
+            if (object?.userData?.patrolId === hideId || object?.userData?.personId === hideId) {
+              object.visible = false;
+            }
+          });
+        }
       }).catch(error => {
-        console.warn("[brooklyn] man1 GLB pedestrian setup failed; keeping procedural rig.", error);
+        console.warn(`[brooklyn] ${spec.label} GLB setup failed; keeping procedural rig.`, error);
       });
     }
   }
@@ -599,7 +652,7 @@ export function createBrooklynSceneAdapter({
     domRefs,
     isReducedMotion: () => isReducedMotion,
     streetSurfaceY: streetScene.streetSurfaceY,
-    getGlbPedestrian: () => glbPedestrian
+    getGlbPedestrians
   });
 
   const interactions = createBrooklynInteractions({
@@ -730,13 +783,15 @@ export function createBrooklynSceneAdapter({
     dispose() {
       if (disposed) return;
       disposed = true;
-      if (glbPedestrian) {
-        disposeMan1Pedestrian(THREE, glbPedestrian);
-        if (glbPedestrian.parent) glbPedestrian.parent.remove(glbPedestrian);
-        glbPedestrian = null;
+      for (const entry of glbPedestrians) {
+        if (entry?.wrapper) {
+          disposeGlbPedestrian(THREE, entry.wrapper);
+          if (entry.wrapper.parent) entry.wrapper.parent.remove(entry.wrapper);
+        }
       }
-      man1Placer?.dispose();
-      man1Placer = null;
+      glbPedestrians.length = 0;
+      for (const placer of glbPlacers) placer?.dispose?.();
+      glbPlacers.length = 0;
       theaterScreenSurface.dispose();
       localModels.dispose();
       localPbrTextures.dispose();
