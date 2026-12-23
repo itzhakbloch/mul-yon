@@ -53,7 +53,7 @@ import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
 import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js";
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
-import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, rearConnectorCut } from "./brooklyn-parallel-block.js";
+import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -372,13 +372,21 @@ export function createBrooklynSceneAdapter({
     assetLoader,
     enabled: !proceduralRenderer
   });
-  const alleyAirconMounts = [
-    { x: 10.8, y: 2.1, wallZ: PARALLEL_ALLEY.wallZNorth, facing: 1 },
-    { x: 15.2, y: 2.1, wallZ: PARALLEL_ALLEY.wallZNorth, facing: 1 },
-    { x: 9.4, y: 2.35, wallZ: PARALLEL_ALLEY.wallZSouth, facing: -1 }
-  ];
+  // Mount AC units on the decorative alley brick inner faces (not the building
+  // mass planes at wallZNorth/South). Clearance keeps the bracket flush without
+  // Z-fighting or sinking into brick.
+  const alleyAirconMounts = resolveAlleyAirconMounts({
+    clearance: ALLEY_WALL_CLEARANCE,
+    mountClearance: 0.008
+  });
+  // AC units mount on the walkable alley's brick walls (alley.group is at
+  // identity world transform). Parenting them under alley.group keeps world
+  // coordinates unchanged and ties their lifecycle to the alley walls, which
+  // runtime hides during interior mode so no AC pokes through the room.
+  const alleyAirconParent = parallelBlock?.alley?.group || exteriorGroup;
   localModels.place({
     parent: exteriorGroup,
+    airconParent: alleyAirconParent,
     streetProps,
     streetSurfaceY: streetScene.streetSurfaceY,
     airconMounts: alleyAirconMounts,

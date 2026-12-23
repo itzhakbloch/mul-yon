@@ -7,13 +7,17 @@ import {
   ALLEY_WALL_DEPTH,
   PARALLEL_ALLEY,
   PARALLEL_STREET_OFFSET_X,
+  resolveAlleyAirconMounts,
   resolveAlleyFloorSpanX,
-  resolveAlleyWallCenters
+  resolveAlleyWallCenters,
+  scaleBoxGeometryUvToWorld
 } from "../public/src/three/brooklyn-parallel-block.js";
 import {
   INTERIOR_TRIM_CLEARANCE,
   resolveInteriorTrimClearances
 } from "../public/src/three/brooklyn-architecture.js";
+import { resolveAirconMountTransform, createBrooklynLocalModelPlacer } from "../public/src/three/brooklyn-local-models.js";
+import * as THREE from "../public/vendor/three/build/three.module.js";
 
 const atlantic = JSON.parse(
   readFileSync(new URL("../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json", import.meta.url), "utf8")
@@ -108,4 +112,245 @@ test("interior doorway and window trim keeps non-coplanar clearance from wall pl
   // Window sill top clears the wall-below-window top at y = windowSill.
   const sillTop = trim.sill.centerY + trim.sill.height * 0.5;
   assert.ok(windowSill - sillTop >= minClearance);
+});
+
+function readGlbJson(path) {
+  const bytes = readFileSync(new URL(path, import.meta.url));
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const jsonLen = dv.getUint32(12, true);
+  return JSON.parse(bytes.toString("utf8", 20, 20 + jsonLen));
+}
+
+function measureAcNormalizedSize() {
+  const json = readGlbJson("../public/assets/models/brooklyn/exterior_aircon_unit.glb");
+  const pos = (json.accessors || []).find((a) => a.type === "VEC3" && Array.isArray(a.min) && Array.isArray(a.max));
+  assert.ok(pos, "exterior_aircon_unit.glb must expose a POSITION accessor with min/max");
+  const raw = [pos.max[0] - pos.min[0], pos.max[1] - pos.min[1], pos.max[2] - pos.min[2]];
+  const targetHeight = 0.58; // BROOKLYN_LOCAL_MODELS aircon targetHeight
+  const scale = targetHeight / raw[1];
+  return { raw, scale, size: raw.map((v) => v * scale), targetHeight };
+}
+
+function buildingAabb(building) {
+  const [x, z] = building.position;
+  const [w, h, d] = building.size;
+  return { id: building.id, minX: x - w / 2, maxX: x + w / 2, minY: 0, maxY: h, minZ: z - d / 2, maxZ: z + d / 2 };
+}
+
+function aabbOverlaps(a, b) {
+  return a.minX < b.maxX && a.maxX > b.minX
+    && a.minY < b.maxY && a.maxY > b.minY
+    && a.minZ < b.maxZ && a.maxZ > b.minZ;
+}
+
+test("alley AC mounts sit flush on exterior brick faces with no building/interior penetration", () => {
+  const { size } = measureAcNormalizedSize();
+  const [width, height, depth] = size;
+  assert.ok(Math.abs(height - 0.58) < 1e-6, "normalized AC height should match targetHeight 0.58m");
+  assert.ok(width > 0.5 && width < 1.0, `unexpected AC width ${width}`);
+  assert.ok(depth > 0.2 && depth < 0.6, `unexpected AC depth ${depth}`);
+
+  const mounts = resolveAlleyAirconMounts();
+  assert.equal(mounts.length, 3);
+
+  const buildings = [...atlantic.buildings, ...greenpoint.buildings.map((b) => ({
+    ...b,
+    id: `sibling-${b.id}`,
+    position: [b.position[0] + PARALLEL_STREET_OFFSET_X, b.position[1]]
+  }))].map(buildingAabb);
+
+  const [northCenter, southCenter] = resolveAlleyWallCenters();
+  const northInnerFaceZ = northCenter + ALLEY_WALL_DEPTH * 0.5; // +Z face faces alley
+  const southInnerFaceZ = southCenter - ALLEY_WALL_DEPTH * 0.5; // -Z face faces alley
+
+  const sconcesX = [8.6, 13.0, 17.4];
+
+  for (const mount of mounts) {
+    const t = resolveAirconMountTransform(mount, depth, mount.clearance);
+    const halfW = width * 0.5;
+    const box = {
+      id: mount.id,
+      minX: t.x - halfW,
+      maxX: t.x + halfW,
+      minY: t.y,
+      maxY: t.y + height,
+      minZ: Math.min(t.backFaceZ, t.frontFaceZ),
+      maxZ: Math.max(t.backFaceZ, t.frontFaceZ)
+    };
+
+    // Back face is outside the wall surface (in the alley direction) with
+    // non-penetrating clearance; never behind the brick face into a building.
+    if (t.facing === 1) {
+      assert.ok(Math.abs(t.wallZ - northInnerFaceZ) < 1e-6, `${mount.id} should target north inner brick face`);
+      assert.ok(t.backFaceZ >= northInnerFaceZ + 0.005 - 1e-9, `${mount.id} back face must not penetrate north wall`);
+      assert.ok(t.backFaceZ <= northInnerFaceZ + 0.02, `${mount.id} back face should sit flush (small clearance only)`);
+      assert.ok(t.frontFaceZ > t.backFaceZ, `${mount.id} must protrude into alley (+Z)`);
+    } else {
+      assert.ok(Math.abs(t.wallZ - southInnerFaceZ) < 1e-6, `${mount.id} should target south inner brick face`);
+      assert.ok(t.backFaceZ <= southInnerFaceZ - 0.005 + 1e-9, `${mount.id} back face must not penetrate south wall`);
+      assert.ok(t.backFaceZ >= southInnerFaceZ - 0.02, `${mount.id} back face should sit flush (small clearance only)`);
+      assert.ok(t.frontFaceZ < t.backFaceZ, `${mount.id} must protrude into alley (-Z)`);
+    }
+
+    // Fully inside alley corridor volume (no building interior / ceiling overlap).
+    assert.ok(box.minZ >= PARALLEL_ALLEY.wallZNorth - 1e-9, `${mount.id} must not cross north building mass plane`);
+    assert.ok(box.maxZ <= PARALLEL_ALLEY.wallZSouth + 1e-9, `${mount.id} must not cross south building mass plane`);
+    assert.ok(box.minY >= 0.5, `${mount.id} should be wall-mounted above ground`);
+    assert.ok(box.maxY <= 3.2, `${mount.id} must not hang through a ceiling/upper interior band`);
+
+    // No overlap with any building footprint/interior volume.
+    for (const b of buildings) {
+      assert.ok(!aabbOverlaps(box, b), `${mount.id} overlaps building/interior volume ${b.id}`);
+    }
+
+    // Full bracket footprint must sit on solid building-backed wall spans
+    // (Atlantic Ave buildings back x 6.5..12.5, Greenpoint backs 13.5..19.5).
+    const backedByAtlantic = box.minX >= 6.5 - 1e-9 && box.maxX <= 12.5 + 1e-9;
+    const backedByGreenpoint = box.minX >= 13.5 - 1e-9 && box.maxX <= 19.5 + 1e-9;
+    assert.ok(backedByAtlantic || backedByGreenpoint, `${mount.id} lacks solid building backing behind full bracket`);
+
+    // Clear of north-wall sconces and within solid alley wall span.
+    assert.ok(box.minX >= PARALLEL_ALLEY.minX + 0.2, `${mount.id} too close to alley west end`);
+    assert.ok(box.maxX <= PARALLEL_ALLEY.maxX - 0.2, `${mount.id} too close to alley east end`);
+    for (const sx of sconcesX) {
+      const sconceBox = { minX: sx - 0.12, maxX: sx + 0.12, minY: 2.3, maxY: 2.8, minZ: -2.2, maxZ: -1.7 };
+      assert.ok(!aabbOverlaps(box, sconceBox), `${mount.id} overlaps sconce at x=${sx}`);
+    }
+  }
+});
+
+test("alley brick wall end faces keep the same world UV scale as broad faces", () => {
+  function mockBoxGeometryUv() {
+    const arr = new Float32Array(6 * 4 * 2);
+    for (let f = 0; f < 6; f++) {
+      const i = f * 8;
+      arr[i + 0] = 0; arr[i + 1] = 1;
+      arr[i + 2] = 0; arr[i + 3] = 0;
+      arr[i + 4] = 1; arr[i + 5] = 0;
+      arr[i + 6] = 1; arr[i + 7] = 1;
+    }
+    const attr = {
+      itemSize: 2,
+      getX: (idx) => arr[idx * 2],
+      getY: (idx) => arr[idx * 2 + 1],
+      setX: (idx, v) => { arr[idx * 2] = v; },
+      setY: (idx, v) => { arr[idx * 2 + 1] = v; },
+      needsUpdate: false
+    };
+    return { getAttribute: (name) => (name === "uv" ? attr : null), _uv: arr, _attr: attr };
+  }
+
+  const width = PARALLEL_STREET_OFFSET_X - 13.0; // 13m alley wall span
+  const height = 11.2;
+  const depth = ALLEY_WALL_DEPTH;
+  const geo = mockBoxGeometryUv();
+  scaleBoxGeometryUvToWorld(geo, width, height, depth);
+
+  const uv = geo._uv;
+  const readFace = (face) => {
+    const base = face * 8;
+    return {
+      u0: uv[base + 0], v0: uv[base + 1],
+      u1: uv[base + 2], v1: uv[base + 3],
+      u2: uv[base + 4], v2: uv[base + 5],
+      u3: uv[base + 6], v3: uv[base + 7]
+    };
+  };
+
+  // Front/back (+Z/-Z) are reference faces: full 0..1 range.
+  for (const face of [4, 5]) {
+    const f = readFace(face);
+    assert.ok(Math.abs(f.u2 - 1) < 1e-6, `face ${face} U should keep 1.0`);
+    assert.ok(Math.abs(f.v0 - 1) < 1e-6, `face ${face} V should keep 1.0`);
+  }
+
+  // End caps (+X/-X) are only 0.24m wide but 11.2m tall, so U must shrink to
+  // depth/width while V stays 1.0. This keeps brick scale identical to the long face.
+  const expectedEndU = depth / width;
+  for (const face of [0, 1]) {
+    const f = readFace(face);
+    assert.ok(Math.abs(f.u2 - expectedEndU) < 1e-6, `face ${face} U should match world depth/width (${expectedEndU})`);
+    assert.ok(Math.abs(f.v0 - 1) < 1e-6, `face ${face} V should keep full height scale`);
+  }
+  assert.ok(expectedEndU < 0.03, "end-cap UV width should be a small fraction (no stretched strip)");
+
+  // Top/bottom (+Y/-Y) are width x depth, so V shrinks to depth/height.
+  const expectedTopV = depth / height;
+  for (const face of [2, 3]) {
+    const f = readFace(face);
+    assert.ok(Math.abs(f.u2 - 1) < 1e-6, `face ${face} U should keep full width scale`);
+    assert.ok(Math.abs(f.v0 - expectedTopV) < 1e-6, `face ${face} V should match world depth/height`);
+  }
+
+  // World-space brick density must match even when the texture repeats non-uniformly.
+  // Effective density = rawUVScale * repeat. Broad +Z face uses (1,1); end cap uses (depth/width,1).
+  const repeat = [4, 2.5];
+  const broadU = 1 * repeat[0];
+  const broadV = 1 * repeat[1];
+  const capU = expectedEndU * repeat[0];
+  const capV = 1 * repeat[1];
+  assert.ok(Math.abs((capU / broadU) - (depth / width)) < 1e-9, "end cap U density stays proportional to world width");
+  assert.ok(Math.abs(capV - broadV) < 1e-9, "end cap V density matches broad face height density");
+});
+
+test("alley AC units mount under the alley group hidden in interior mode and restore on exit", () => {
+  const adapterSrc = readFileSync(new URL("../public/src/three/brooklyn-scene-adapter.js", import.meta.url), "utf8");
+  const localModelsSrc = readFileSync(new URL("../public/src/three/brooklyn-local-models.js", import.meta.url), "utf8");
+  const runtimeSrc = readFileSync(new URL("../public/src/three/brooklyn-runtime.js", import.meta.url), "utf8");
+  const parallelBlockSrc = readFileSync(new URL("../public/src/three/brooklyn-parallel-block.js", import.meta.url), "utf8");
+
+  // Adapter wires ACs to the alley group (identity transform, hidden with alley walls) instead of exteriorGroup.
+  assert.match(adapterSrc, /const\s+alleyAirconParent\s*=\s*parallelBlock\?\.alley\?\.group\s*\|\|\s*exteriorGroup/);
+  assert.match(adapterSrc, /airconParent:\s*alleyAirconParent/);
+  // The main street prop parent stays exteriorGroup.
+  assert.match(adapterSrc, /localModels\.place\(\{[\s\S]*?parent:\s*exteriorGroup,[\s\S]*?airconParent:\s*alleyAirconParent/);
+
+  // Local model placer honors an explicit aircon parent.
+  assert.match(localModelsSrc, /airconParent\s*=\s*null/);
+  assert.match(localModelsSrc, /parent:\s*airconParent\s*\|\|\s*parent,\s*mounts:/);
+
+  // Runtime hides the alley group on enterHome and restores it on exitHome, so alley-mounted ACs follow.
+  assert.match(runtimeSrc, /hideStreetGroup\(parallelBlock\?\.alley\?\.group\);/);
+  assert.match(runtimeSrc, /function restoreStreetGroups\(\)\s*\{[\s\S]*?for\s*\(const group of hiddenStreetGroups\)\s*group\.visible = true;/);
+
+  // Alley group is at identity world transform (coordinate parity for world-space mounts).
+  assert.match(parallelBlockSrc, /const group = new THREE\.Group\(\);/);
+  assert.doesNotMatch(parallelBlockSrc, /group\.position\.set\(/);
+
+  // Behavioral lifecycle simulation: AC wrappers are children of the alley group.
+  // enterHome hides the alley group (runtime.hideStreetGroup), exitHome restores it.
+  const exteriorGroup = new THREE.Group();
+  exteriorGroup.visible = true;
+  const alleyGroup = new THREE.Group();
+  alleyGroup.name = "parallel-walkable-alley";
+  exteriorGroup.add(alleyGroup);
+
+  // Simulate placed AC wrappers (as placeAircons would add to airconParent).
+  const mounts = resolveAlleyAirconMounts();
+  for (const mount of mounts) {
+    const wrapper = new THREE.Group();
+    wrapper.name = "brooklyn-exterior-aircon-unit";
+    wrapper.position.set(mount.x, mount.y, mount.wallZ);
+    alleyGroup.add(wrapper);
+  }
+  assert.equal(alleyGroup.children.length, 3);
+  assert.equal(exteriorGroup.children.filter(c => c.name === "brooklyn-exterior-aircon-unit").length, 0);
+
+  // enterHome: exterior stays visible but alley group is hidden (and so are ACs).
+  const hiddenStreetGroups = [];
+  const hideStreetGroup = (group) => {
+    if (!group || group.visible === false) return;
+    group.visible = false;
+    hiddenStreetGroups.push(group);
+  };
+  hideStreetGroup(alleyGroup);
+  assert.equal(exteriorGroup.visible, true, "exteriorGroup remains visible in interior mode");
+  assert.equal(alleyGroup.visible, false, "alley group hidden in interior mode");
+  assert.equal(alleyGroup.children.every(c => c.name === "brooklyn-exterior-aircon-unit"), true);
+
+  // exitHome: restore street groups.
+  for (const group of hiddenStreetGroups) group.visible = true;
+  hiddenStreetGroups.length = 0;
+  assert.equal(alleyGroup.visible, true, "alley group restored on exit");
+  assert.equal(exteriorGroup.visible, true);
 });
