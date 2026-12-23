@@ -385,8 +385,12 @@ test("inspectSceneBreakdown summarizes meshes, topRepeated, textures byKind/larg
   hidden.visible = false;
   scene.add(hidden);
 
+  const shadowMapTex = new THREE.Texture();
+  shadowMapTex.name = "sun-shadow-map";
+  shadowMapTex.image = { width: 2048, height: 2048 };
   const dirLight = new THREE.DirectionalLight(0xffffff, 1);
   dirLight.castShadow = true;
+  dirLight.shadow = { map: { texture: shadowMapTex } };
   const hemiLight = new THREE.HemisphereLight(0xffffff, 0x222222, 0.5);
   scene.add(dirLight, hemiLight);
 
@@ -404,12 +408,14 @@ test("inspectSceneBreakdown summarizes meshes, topRepeated, textures byKind/larg
   assert.equal(breakdown.topRepeated[0].drawCalls, 4);
   assert.equal(breakdown.topRepeated[0].triangles, 48);
 
-  assert.equal(breakdown.textures.total, 3);
+  assert.equal(breakdown.textures.total, 4);
   assert.equal(breakdown.textures.byKind.hdrPmremRenderTarget, 1);
+  assert.equal(breakdown.textures.byKind.shadowMap, 1);
   assert.equal(breakdown.textures.byKind.proceduralCanvas, 1);
   assert.equal(breakdown.textures.byKind.loadedImageOrGlb, 1);
-  assert.equal(breakdown.textures.largest[0].name, "lamp-diff");
-  assert.equal(breakdown.textures.largest[0].width, 1024);
+  assert.equal(breakdown.textures.largest[0].name, "sun-shadow-map");
+  assert.equal(breakdown.textures.largest[0].width, 2048);
+  assert.equal(breakdown.textures.largest[0].kind, "shadowMap");
 
   assert.equal(breakdown.lights.total, 2);
   assert.equal(breakdown.lights.shadowCasting, 1);
