@@ -256,11 +256,11 @@ test("parseHdrMetrics parses Radiance RGBE resolution and rejects invalid header
   assert.deepEqual(parseHdrMetrics(Buffer.from("#?RADIANCE\n\nNO_RES_LINE\n")), { ok: false, reason: "hdr-resolution" });
 });
 
-test("real public/assets passes ratchet mode and strict mode across all 22 assets", () => {
+test("real public/assets passes ratchet mode and strict mode across all 23 assets", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
   const ratchet = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: false });
   assert.equal(ratchet.ok, true, formatBudgetReport(ratchet));
-  assert.equal(ratchet.totalFiles, 22); // 6 GLBs + 1 HDRI + 15 JPG textures
+  assert.equal(ratchet.totalFiles, 23); // 7 GLBs + 1 HDRI + 15 JPG textures
   assert.equal(ratchet.staleExceptions.length, 0);
 
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
@@ -270,6 +270,11 @@ test("real public/assets passes ratchet mode and strict mode across all 22 asset
   for (const tex of textureResults) {
     assert.equal(tex.status, "pass", `${tex.file} should pass strict texture budget`);
   }
+  // man1.glb passes strict under the clean character_facial class
+  const man1Result = strict.results.find(r => r.file === "models/brooklyn/man1.glb");
+  assert.ok(man1Result, "man1.glb should be in results");
+  assert.equal(man1Result.assetClass, "character_facial");
+  assert.equal(man1Result.status, "pass");
 });
 
 test("ratchet detects oversized new asset, legacy regression, stale exception, and graduation", (t) => {
@@ -342,10 +347,19 @@ test("evaluateAssetBudget and formatBudgetReport emit honest Total Assets EstVRA
   const config = loadBudgetConfig(CONFIG_PATH);
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
   assert.equal(strict.ok, true);
+  // man1.glb passes strict under the clean character_facial class
+  const man1Result = strict.results.find(r => r.file === "models/brooklyn/man1.glb");
+  assert.ok(man1Result, "man1.glb should be in results");
+  assert.equal(man1Result.assetClass, "character_facial");
+  assert.equal(man1Result.status, "pass");
 
   const v = strict.vramSummary;
   assert.ok(v, "report must include vramSummary");
-  assert.equal(v.streamableBytes, 0);
+  // streamableBytes must equal the actual sum of streamable entries
+  const streamableExpected = strict.results
+    .filter(r => r.residency === "streamable")
+    .reduce((sum, r) => sum + ((r.metrics && r.metrics.estimatedVramBytes) || 0), 0);
+  assert.equal(v.streamableBytes, streamableExpected);
   assert.ok(v.sharedPersistentGlbBytes > 0);
   assert.ok(v.standaloneTextureBytes > 0);
   assert.ok(v.hdriBytes > 0);

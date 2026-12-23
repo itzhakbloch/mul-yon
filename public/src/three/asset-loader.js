@@ -218,6 +218,9 @@ export function createAssetLoader({
       }
       const root = gltf?.scene || null;
       if (!root) return null;
+      // Object3D.clone() copies animations, so attach the glTF clips here
+      // where every cached clone can keep them.
+      root.animations = Array.isArray(gltf.animations) ? gltf.animations.slice() : [];
       root.traverse?.(node => {
         if (node.isMesh) {
           node.castShadow = true;
