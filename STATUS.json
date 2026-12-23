@@ -1,16 +1,16 @@
 {
   "project": "Mul-Yon",
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "phase": 16,
-  "state": "brooklyn-slice2-budget-verified",
+  "state": "brooklyn-512px-budget-verified",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Brooklyn Slice 2 batches static renderables and pooled lights: 1,752 to 575 visible renderables, ~2,212 to ~698 estimated draw calls, and 9 to 4 pooled PointLights. The progressive asset-stream scheduler and strict asset-budget ratchet are verified at 772/772 tests. Strict audit flagged ~208.7 MB EstVRAM across 6 GLBs, 16.0 MB in the HDRI, and ~80 MB across 15 standalone 1K JPGs for Blender optimization. Documentation sync is on docs/sync-budget-and-slice2, branched from d33778e and pending merge.",
+  "summary": "Brooklyn PBR textures are downscaled to 512px JPGs (15 files) and the prior Blender/budget optimization cleared the former 7 legacyExceptions (config/asset-budget.json legacyExceptions is now empty). Strict node tools/check-asset-budget.mjs --strict (22 assets, all per-file pass): 49.69 MB EstVRAM grand total (25.69 MB shared-persistent GLBs, 20.00 MB standalone textures, 4.00 MB HDRI; 0 B streamable) — within 64.00 MB desktop budget, exceeds 32.00 MB mobile budget by 17.69 MB. Verified in this clone: 127 test files, 863 tests discovered (857 passing, 6 skipped because ws package is not installed, 0 failures). Next actions: live ?perf=1 Harbor Reef round-trip leak check, sidewalk dedup + shadowMap telemetry label cleanup, parallel net-hardening flake fix, MakeHuman character pilot.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
-    "testFiles": 111,
-    "passingTests": 772,
+    "testFiles": 127,
+    "passingTests": 857,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 13,
@@ -55,6 +55,6 @@
     "Fixed Brooklyn look-dev regressions on master: window-sill z-fighting, Greenpoint glow, and missing stylized NPC faces (f71e260: 76ffd84, 014095f).",
     "Fixed playtest core bugs on master (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport, disabled card footers, and raised 3D bezels."
   ],
-  "nextTask": "1) Run Blender CLI batch optimization to clear all 7 legacyExceptions in config/asset-budget.json and strip Renault 5 badges/plates inside the GLB. 2) Build one realistic character pilot (character_static/character_rigged) with Blender decimation, atlas merge, LOD0/LOD1, and maxActiveSkinnedCharacters limits. 3) Capture live Chrome/Android renderer.info, FPS, and VRAM telemetry after GLBs load; when feat/net-foundation is ready, split asset-stream-scheduler.js below 800 lines and merge spatial-aoi.js. 4) Redesign the splash screen and add world-specific loading labels; align the parked Renault 5 collider (low priority).",
+  "nextTask": "1) Run a live ?perf=1 Harbor Reef round-trip leak check (desktop + mobile) and confirm geometry/texture counts return to baseline after world exit. 2) Clean up sidewalk dedup and fix the shadowMap telemetry label. 3) Fix the parallel net-hardening flake (ws/net-ws-client path); note 6 ws tests are skipped in this clone because the ws package is not installed. 4) Build a realistic MakeHuman character pilot (character_static/character_rigged) with Blender decimation, atlas merge, LOD0/LOD1, and maxActiveSkinnedCharacters limits.",
   "knownIssues": []
 }
