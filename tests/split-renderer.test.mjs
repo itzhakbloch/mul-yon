@@ -37,6 +37,7 @@ import {
 } from '../public/src/street-geometry.js';
 import { ROAD_GLOW_Y, getNightLighting } from '../public/src/night-lighting.js';
 import * as streetGeometry from '../public/src/street-geometry.js';
+import { patrolYawForMovement } from '../public/src/patrol.js';
 
 function isBalanced(source, open, close) {
   let depth = 0;
@@ -70,7 +71,8 @@ function makeFakeGl() {
     useProgram: p => calls.push(['useProgram', p]),
     uniformMatrix4fv: () => {},
     uniform3fv: () => {},
-    uniform1f: () => {},
+    uniform3f: (location, x, y, z) => calls.push(['uniform3f', location, x, y, z]),
+    uniform1f: (location, value) => calls.push(['uniform1f', location, value]),
     bindBuffer: () => {},
     bufferData: () => calls.push(['bufferData']),
     enableVertexAttribArray: () => {},
@@ -163,6 +165,58 @@ test('dynamic-actors.js pure helpers clamp mobile labels and preserve grounding 
   const cigTip = getPersonCigaretteTip(person);
   assert.deepEqual(cigTip, cigPose.tip);
   assert.ok([...cigPose.hand, ...cigPose.grip, ...cigPose.tip].every(Number.isFinite));
+});
+
+test('renderPatrol faces WebGL1 walkers along their travel velocity (dot > 0)', () => {
+  const { gl, calls } = makeFakeGl();
+  const world = {
+    patrolBuffer: {},
+    patrolVertexCount: 3,
+    program: 'prog',
+    viewProjection: 'u_viewProjection',
+    cameraPosition: 'u_cameraPosition',
+    lightDirection: 'u_lightDirection',
+    fogColor: 'u_fogColor',
+    daylight: 'u_daylight',
+    night: 'u_night',
+    time: 'u_time',
+    position: 'a_position',
+    normal: 'a_normal',
+    color: 'a_color',
+    animation: 'a_animation',
+    entityOffset: 'u_entityOffset',
+    entityYaw: 'u_entityYaw',
+    walkAmount: 'u_walkAmount',
+    currentLightDirection: [0, 1, 0],
+    currentFogColor: [0, 0, 0],
+    currentDaylight: 1,
+    nightAmount: 0,
+    data: { street: { width: 11 } }
+  };
+  const camera = { position: [0, 1.65, 100] };
+
+  for (const direction of [-1, 1]) {
+    calls.length = 0;
+    world.patrolPeople = [{
+      id: `patrol-${direction}`,
+      currentX: 5.5,
+      currentZ: 0,
+      direction,
+      yaw: patrolYawForMovement(0, direction),
+      walkIntensity: 1,
+      vertexOffset: 0,
+      vertexCount: 3
+    }];
+    dynamicActors.renderPatrol(gl, world, new Float32Array(16), camera, 0);
+    const yawCall = calls.find(call => call[0] === 'uniform1f' && call[1] === 'u_entityYaw');
+    assert.ok(yawCall, `entity yaw must be uploaded for direction ${direction}`);
+    const yaw = yawCall[2];
+    // The procedural person's face is local +Z, rotated by the shader's yaw.
+    const facing = [Math.sin(yaw), Math.cos(yaw)];
+    const velocity = [0, direction];
+    const dot = facing[0] * velocity[0] + facing[1] * velocity[1];
+    assert.ok(dot > 0, `direction ${direction}: facing dot velocity = ${dot}`);
+  }
 });
 
 test('lighting-pass.js updates DAY/DUSK/NIGHT accurately and restores WebGL state in renderNightLights', () => {
