@@ -726,7 +726,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/storefront.test.mjs` (250 lines)
 - `tests/street-backdrop.test.mjs` (227 lines)
 - `tests/theater-screen.test.mjs` (42 lines)
-- `tests/three-engine-telemetry.test.mjs` (337 lines)
+- `tests/three-engine-telemetry.test.mjs` (334 lines)
 - `tests/three-quality-profile.test.mjs` (510 lines)
 - `tests/three-stage2a.test.mjs` (401 lines)
 - `tests/three-stage2b-brooklyn.test.mjs` (741 lines)
