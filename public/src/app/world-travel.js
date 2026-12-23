@@ -16,6 +16,7 @@ import {
   normalizePortalList,
   resolveTravelTarget
 } from "../three/portal-normalizer.js";
+import { BROOKLYN_WEBGL1_PORTAL_ID } from "../three/space-portals.js";
 
 import {
   isBrooklynStreetData,
@@ -656,6 +657,9 @@ export function createWorldTravelController({
       const comingFromThree = previousEngine === "three" || previousWorld?.engine === "three";
       const spawn = normalized.targetSpawn || data.spawn.position;
       const targetYaw = normalized.targetYaw === undefined ? data.spawn.yaw : normalized.targetYaw;
+      if (normalized.id === BROOKLYN_WEBGL1_PORTAL_ID) {
+        state.preferredBrooklynEngine = "webgl1";
+      }
       const useThreeForBrooklyn = readInitialBrooklynEnginePreference() === "three" && isBrooklynStreetData(data);
 
       if (useThreeForBrooklyn) {

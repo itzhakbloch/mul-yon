@@ -279,7 +279,7 @@ test("space adapter: builds ringed giant, layered planet/moon textures, lit stat
     assert.equal(diagnostics.counts.stars, solarData.starfield.count + 1400);
     assert.equal(diagnostics.counts.bodies, 2);
     assert.equal(diagnostics.counts.stations, 1);
-    assert.equal(diagnostics.counts.portals, 2);
+    assert.equal(diagnostics.counts.portals, 3);
     assert.equal(diagnostics.counts.asteroids, SPACE_ASTEROID_COUNT);
     assert.equal(diagnostics.counts.gasGiants, 1);
     assert.equal(diagnostics.counts.ringBands, 3);
@@ -288,7 +288,7 @@ test("space adapter: builds ringed giant, layered planet/moon textures, lit stat
     assert.equal(diagnostics.layerDetails.cloudSwirls, 28);
     assert.equal(diagnostics.layerDetails.cityClusters, 46);
     assert.equal(diagnostics.layerDetails.lunarRays, 18);
-    assert.equal(diagnostics.portals.length, 2);
+    assert.equal(diagnostics.portals.length, 3);
     assert.match(adapter.getTelemetryText(), /^ORBIT · .* m\/s · ASSISTED · X /);
 
     // Flight controls: throttle moves forward in -Z, steering yaws orientation

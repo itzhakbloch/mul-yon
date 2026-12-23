@@ -209,13 +209,6 @@ function renderHubGrid() {
             draggable: "false",
             dataset: { launch: "world" },
             text: tr("action.launch")
-          }),
-          el("a", {
-            className: "slab-link slab-link-secondary",
-            href: preserveRuntimeQueryParams("./index.html?renderer=webgl1", launchSearch),
-            draggable: "false",
-            dataset: { launch: "world-webgl1-fallback" },
-            text: "Classic WebGL 1"
           })
         ]
       : [
