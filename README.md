@@ -18,10 +18,16 @@ https://itzhakbloch.github.io/mul-yon/
 * **Hub & 5 Arcade Games (`launcher.html`):** Grid Viper, Neon Alley, Court Rally, Signal Bastion, and Harbor Tiles, plus a sandboxed host (`games/play.html`) for drop-in community games.
 * **Beyond Brooklyn:** Harbor Reef Dive and Solar Orbit already run on Three.js. Nine more ocean and space worlds are registered in the atlas and gated until ready.
 
+## Contribute
+
+Want to contribute? Easy: build the world you've always imagined or the game you've always dreamed of making, and plug it into Mul-Yon. The project is modular, so you can add as many as you want ([docs/BUILD_A_MODULE.md](docs/BUILD_A_MODULE.md)).
+
+And before you ask: what you build stays yours. You can sell it too, and if your game or module makes money inside Mul-Yon, 50% of the net profit is yours.
+
 ## How It's Built
 
 * **Runs locally, no bloat:** Simulation and rendering happen in the browser to keep hosting lean. Plain ES modules, locally vendored `Three.js` and `cannon-es`, relative paths, no bundler, no external CDNs.
-* **Plug-in architecture:** Creators keep copyright in their own games and worlds and drop them in through a single validator ([docs/BUILD_A_MODULE.md](docs/BUILD_A_MODULE.md)).
+* **Plug-in architecture:** Drop new games and worlds into the platform through a single validator.
 * **Fair rules:** Peaceful public zones, transparent moderation with appeals (no shadowbans), and an identity roadmap based on uniqueness proofs with no raw biometric storage (mocked today in `iris-verifier.js`).
 
 ## Run Locally
