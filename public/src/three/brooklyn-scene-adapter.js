@@ -39,6 +39,7 @@ import {
 } from "./brooklyn-local-pbr.js";
 import { getNightAmountForHour, resolveMaxAnisotropy } from "./brooklyn-look.js";
 import { applyTextureAnisotropy } from "./brooklyn-common.js";
+import { resolveQualityProfile } from "./quality-profile.js";
 import { createSkyLighting } from "./brooklyn-sky-lighting.js";
 import {
   BROOKLYN_FACADE_OFFSETS,
@@ -100,6 +101,7 @@ export function createBrooklynSceneAdapter({
   siblingData = null,
   reducedMotion = false,
   coarsePointer = false,
+  qualityTier = null,
   initialPose = null,
   stateRef = null,
   domRefs = null,
@@ -107,6 +109,9 @@ export function createBrooklynSceneAdapter({
 } = {}) {
   let isReducedMotion = Boolean(reducedMotion);
   const isCoarsePointer = Boolean(coarsePointer);
+  // One deterministic profile per world load. Desktop keeps every sharp asset;
+  // mobile lowers VRAM-heavy procedural canvases, PBR map caps, and the sun shadow.
+  const qualityProfile = resolveQualityProfile({ tier: qualityTier, coarsePointer: isCoarsePointer });
   const disposables = [];
   const scene = new THREE.Scene();
   let disposed = false;
@@ -150,7 +155,8 @@ export function createBrooklynSceneAdapter({
     Sky,
     data,
     initialNightAmount: startNightAmount,
-    isCoarsePointer
+    isCoarsePointer,
+    qualityProfile
   });
 
   // The procedural renderer uses the procedural Sky environment and textures.
@@ -169,7 +175,10 @@ export function createBrooklynSceneAdapter({
   // Keep separate triplet wrappers so local PBR batch can swap concrete/stone surfaces independently.
   const sidewalkTex = createBrooklynSidewalkTextures(THREE, disposables);
   const stoneTex = { map: sidewalkTex.map, bumpMap: sidewalkTex.bumpMap, roughnessMap: sidewalkTex.roughnessMap };
-  const windowTexVariants = [0, 1, 2].map(variant => createStorefrontWindowTextures(THREE, disposables, { variant }));
+  const windowTexVariants = [0, 1, 2].map(variant => createStorefrontWindowTextures(THREE, disposables, {
+    variant,
+    size: qualityProfile.storefrontWindowTextureSize
+  }));
   const woodTex = createWoodPlankTextures(THREE, disposables);
   const foliageTex = createFoliageClusterTexture(THREE, disposables);
   const laneTex = createLaneStripeTexture(THREE, disposables);
@@ -180,11 +189,11 @@ export function createBrooklynSceneAdapter({
   const barkTex = createTreeBarkTextures(THREE, disposables);
   const contactShadowTex = createContactShadowTexture(THREE, disposables);
   const edgeShadowTex = createEdgeShadowTexture(THREE, disposables);
-  const skylineTex = createSkylineFacadeTextures(THREE, disposables);
+  const skylineTex = createSkylineFacadeTextures(THREE, disposables, qualityProfile.skylineTextureSize);
   // One face per iris tone so the cast reads as different people, not clones.
   const FACE_EXPRESSIONS = [-0.2, 0.25, 0.5, 0.1, 0.35];
   const faceTextures = FACE_IRIS_PALETTES.map((iris, index) => createPersonFaceTexture(THREE, disposables, {
-    size: 256,
+    size: qualityProfile.personFaceTextureSize,
     iris,
     expression: FACE_EXPRESSIONS[index] ?? 0.3
   }));
@@ -239,7 +248,8 @@ export function createBrooklynSceneAdapter({
     windowMaterials,
     unitBoxGeo,
     unitPlaneGeo,
-    materialCache: architectureMaterialCache
+    materialCache: architectureMaterialCache,
+    qualityProfile
   });
   const streetScene = buildStreet({
     THREE,
@@ -271,7 +281,8 @@ export function createBrooklynSceneAdapter({
     contactShadowMaterial,
     contactShadowGeometry,
     unitBoxGeo,
-    unitPlaneGeo
+    unitPlaneGeo,
+    qualityProfile
   });
   const skyline = buildSkyline({
     THREE,
@@ -341,7 +352,8 @@ export function createBrooklynSceneAdapter({
         unitBoxGeo,
         unitPlaneGeo,
         buildPierAndSubmarine,
-        materialCache: architectureMaterialCache
+        materialCache: architectureMaterialCache,
+        qualityProfile
       })
     : null;
   skyLighting.setLampPositions([
@@ -414,6 +426,7 @@ export function createBrooklynSceneAdapter({
     anisotropy,
     repeats: localPbrRepeats,
     enabled: !proceduralRenderer,
+    maxTextureSize: qualityProfile.localPbrMaxTextureSize,
     onBatchReady(loadedBySurface) {
       applyBrooklynLocalPbrBatch({
         scene,
@@ -582,6 +595,7 @@ export function createBrooklynSceneAdapter({
       cameraAspect: camera.aspect,
       reducedMotion: isReducedMotion,
       coarsePointer: isCoarsePointer,
+      qualityTier: qualityProfile.tier,
       shadowMapSize: skyLighting.shadowSize,
       hasPmremEnv: Boolean(scene.environment),
       anisotropy,

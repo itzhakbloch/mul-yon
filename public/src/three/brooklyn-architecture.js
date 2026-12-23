@@ -5,6 +5,7 @@
 import { resolveStorefrontAvailability } from "../storefront-hours.js";
 import { createAwningStripeTexture, createSignboardTexture } from "./brooklyn-pbr.js";
 import { BROOKLYN_LOCAL_PBR_NORMAL_SCALES, tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
+import { QUALITY_PRESETS } from "./quality-profile.js";
 import { addInstancedMesh, bakeGeometryColor, hash01, rgbToHex } from "./brooklyn-common.js";
 import { buildBauhausFacade, pickBauhausBuilding } from "./brooklyn-bauhaus.js";
 
@@ -98,8 +99,10 @@ export function buildArchitecture({
   windowMaterials,
   unitBoxGeo,
   unitPlaneGeo,
-  materialCache = null
+  materialCache = null,
+  qualityProfile = null
 }) {
+  const signboardOptions = qualityProfile?.signboard || QUALITY_PRESETS.desktop.signboard;
   const awningTex = createAwningStripeTexture(THREE, disposables, streetIdentity.awningAccent || [151, 59, 43]);
   const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.88, side: THREE.DoubleSide, envMapIntensity: 0.35 });
   const sharedMats = materialCache instanceof Map ? materialCache : new Map();
@@ -305,7 +308,8 @@ export function buildArchitecture({
         bgRgb: signBg,
         trimRgb: building.trim || [212, 184, 134],
         meshWidth: signW,
-        meshHeight: signH
+        meshHeight: signH,
+        ...signboardOptions
       });
       const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
       const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, signH, signW), signMat);
