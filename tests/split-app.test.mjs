@@ -73,6 +73,69 @@ function makeFakeElement(id = '', tagName = 'DIV') {
   return el;
 }
 
+function makePlayableDom() {
+  return {
+    canvas: makeFakeElement('world', 'CANVAS'),
+    shell: makeFakeElement('shell'),
+    welcomeCard: makeFakeElement('welcome-card'),
+    enterButton: makeFakeElement('enter-button', 'BUTTON'),
+    newspaperPanel: makeFakeElement('newspaper-panel'),
+    storefrontPanel: makeFakeElement('storefront-panel'),
+    arcadePanel: makeFakeElement('arcade-panel'),
+    resumeLookButton: makeFakeElement('resume-look-button', 'BUTTON'),
+    touchControls: makeFakeElement('touch-controls'),
+    touchStick: makeFakeElement('touch-stick'),
+    touchStickThumb: makeFakeElement('touch-stick-thumb'),
+    touchLookStick: makeFakeElement('touch-look-stick'),
+    touchLookThumb: makeFakeElement('touch-look-thumb')
+  };
+}
+
+function makeTravelDom() {
+  return {
+    canvas: makeFakeElement('world', 'CANVAS'),
+    shell: makeFakeElement('shell'),
+    welcomeCard: makeFakeElement('welcome-card'),
+    connectionLabel: makeFakeElement('connection-label'),
+    worldName: makeFakeElement('world-name'),
+    arcadePanel: makeFakeElement('arcade-panel'),
+    storefrontPanel: makeFakeElement('storefront-panel')
+  };
+}
+
+function makeUiPanels(dom, state, storage = null) {
+  return createUIPanels({
+    dom,
+    state,
+    moduleRegistry: createModuleRegistry(),
+    getModuleContext: () => ({}),
+    getBrowserStorage: () => storage,
+    actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
+  });
+}
+
+function makeUiPanelsDom() {
+  return {
+    canvas: makeFakeElement('world', 'CANVAS'),
+    shell: makeFakeElement('shell'),
+    interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
+    newspaperPanel: makeFakeElement('newspaper-panel'),
+    newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
+    storefrontPanel: makeFakeElement('storefront-panel'),
+    storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
+    arcadePanel: makeFakeElement('arcade-panel'),
+    interactionMessage: makeFakeElement('interaction-message'),
+    menuButton: makeFakeElement('menu-button', 'BUTTON'),
+    menuPanel: makeFakeElement('menu-panel'),
+    menuClose: makeFakeElement('menu-close', 'BUTTON'),
+    menuSections: makeFakeElement('menu-sections'),
+    connection: makeFakeElement('connection'),
+    connectionLabel: makeFakeElement('connection-label'),
+    errorMessage: makeFakeElement('error-message'),
+    coordinates: makeFakeElement('world-coordinates')
+  };
+}
+
 function withDomGlobals(fn) {
   const prevWin = globalThis.window;
   const prevDoc = globalThis.document;
@@ -196,25 +259,7 @@ test('arcade-panel.js locates nearby cabinet, opens/spends token, handles Escape
 
 test('ui-panels.js manages overlays, HUD toggle, coordinates, and deduplicated prompts', () => {
   withDomGlobals(() => {
-    const dom = {
-      canvas: makeFakeElement('world', 'CANVAS'),
-      shell: makeFakeElement('shell'),
-      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
-      newspaperPanel: makeFakeElement('newspaper-panel'),
-      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
-      storefrontPanel: makeFakeElement('storefront-panel'),
-      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
-      arcadePanel: makeFakeElement('arcade-panel'),
-      interactionMessage: makeFakeElement('interaction-message'),
-      menuButton: makeFakeElement('menu-button', 'BUTTON'),
-      menuPanel: makeFakeElement('menu-panel'),
-      menuClose: makeFakeElement('menu-close', 'BUTTON'),
-      menuSections: makeFakeElement('menu-sections'),
-      connection: makeFakeElement('connection'),
-      connectionLabel: makeFakeElement('connection-label'),
-      errorMessage: makeFakeElement('error-message'),
-      coordinates: makeFakeElement('world-coordinates')
-    };
+    const dom = makeUiPanelsDom();
     const state = {
       camera: { position: [1.23, 1.65, -4.56] },
       keys: new Set(),
@@ -222,14 +267,7 @@ test('ui-panels.js manages overlays, HUD toggle, coordinates, and deduplicated p
       touchMode: false,
       world: { data: { id: 'brooklyn-1984' }, mode: 'exterior' }
     };
-    const ui = createUIPanels({
-      dom,
-      state,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      getBrowserStorage: () => null,
-      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
-    });
+    const ui = makeUiPanels(dom, state);
 
     assert.equal(ui.isMenuOpen(), false);
     assert.equal(ui.isAnyOverlayOpen(), false);
@@ -331,15 +369,7 @@ test('interaction-controller.js applies inspect rotation limits and prioritizes 
 
 test('world-travel.js checks bounds, colliders, doorways, and world portals', () => {
   withDomGlobals(() => {
-    const dom = {
-      canvas: makeFakeElement('world', 'CANVAS'),
-      shell: makeFakeElement('shell'),
-      welcomeCard: makeFakeElement('welcome-card'),
-      connectionLabel: makeFakeElement('connection-label'),
-      worldName: makeFakeElement('world-name'),
-      arcadePanel: makeFakeElement('arcade-panel'),
-      storefrontPanel: makeFakeElement('storefront-panel')
-    };
+    const dom = makeTravelDom();
     const state = {
       camera: { position: [0, 1.65, 0], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
       keys: new Set(),
@@ -379,21 +409,7 @@ test('world-travel.js checks bounds, colliders, doorways, and world portals', ()
 test('input-controller.js updates touch mode, resume look, and clamps movement against walls', () => {
   withDomGlobals(({ win }) => {
     win.matchMedia = () => ({ matches: false, addEventListener() {} });
-    const dom = {
-      canvas: makeFakeElement('world', 'CANVAS'),
-      shell: makeFakeElement('shell'),
-      welcomeCard: makeFakeElement('welcome-card'),
-      enterButton: makeFakeElement('enter-button', 'BUTTON'),
-      newspaperPanel: makeFakeElement('newspaper-panel'),
-      storefrontPanel: makeFakeElement('storefront-panel'),
-      arcadePanel: makeFakeElement('arcade-panel'),
-      resumeLookButton: makeFakeElement('resume-look-button', 'BUTTON'),
-      touchControls: makeFakeElement('touch-controls'),
-      touchStick: makeFakeElement('touch-stick'),
-      touchStickThumb: makeFakeElement('touch-stick-thumb'),
-      touchLookStick: makeFakeElement('touch-look-stick'),
-      touchLookThumb: makeFakeElement('touch-look-thumb')
-    };
+    const dom = makePlayableDom();
     dom.canvas.requestPointerLock = () => Promise.resolve();
     dom.shell.classList.add('is-playing');
     const state = {
@@ -434,21 +450,7 @@ test('input-controller.js updates touch mode, resume look, and clamps movement a
 
 test('diner arcade E: releasing pointer lock with the cabinet open keeps the intro hidden', () => {
   withDomGlobals(({ doc }) => {
-    const dom = {
-      canvas: makeFakeElement('world', 'CANVAS'),
-      shell: makeFakeElement('shell'),
-      welcomeCard: makeFakeElement('welcome-card'),
-      enterButton: makeFakeElement('enter-button', 'BUTTON'),
-      newspaperPanel: makeFakeElement('newspaper-panel'),
-      storefrontPanel: makeFakeElement('storefront-panel'),
-      arcadePanel: makeFakeElement('arcade-panel'),
-      resumeLookButton: makeFakeElement('resume-look-button', 'BUTTON'),
-      touchControls: makeFakeElement('touch-controls'),
-      touchStick: makeFakeElement('touch-stick'),
-      touchStickThumb: makeFakeElement('touch-stick-thumb'),
-      touchLookStick: makeFakeElement('touch-look-stick'),
-      touchLookThumb: makeFakeElement('touch-look-thumb')
-    };
+    const dom = makePlayableDom();
     dom.canvas.requestPointerLock = () => Promise.resolve();
     dom.shell.classList.add('is-playing');
     doc.pointerLockElement = dom.canvas;
@@ -501,25 +503,7 @@ test('diner arcade E: releasing pointer lock with the cabinet open keeps the int
 
 test('ui-panels.js declutters the menu into a main view, Controls cheat sheet, and Advanced submenu', () => {
   withDomGlobals(() => {
-    const dom = {
-      canvas: makeFakeElement('world', 'CANVAS'),
-      shell: makeFakeElement('shell'),
-      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
-      newspaperPanel: makeFakeElement('newspaper-panel'),
-      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
-      storefrontPanel: makeFakeElement('storefront-panel'),
-      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
-      arcadePanel: makeFakeElement('arcade-panel'),
-      interactionMessage: makeFakeElement('interaction-message'),
-      menuButton: makeFakeElement('menu-button', 'BUTTON'),
-      menuPanel: makeFakeElement('menu-panel'),
-      menuClose: makeFakeElement('menu-close', 'BUTTON'),
-      menuSections: makeFakeElement('menu-sections'),
-      connection: makeFakeElement('connection'),
-      connectionLabel: makeFakeElement('connection-label'),
-      errorMessage: makeFakeElement('error-message'),
-      coordinates: makeFakeElement('world-coordinates')
-    };
+    const dom = makeUiPanelsDom();
     dom.canvas.requestPointerLock = () => Promise.resolve();
     const state = {
       camera: { position: [0, 1.65, 0] },
@@ -528,14 +512,7 @@ test('ui-panels.js declutters the menu into a main view, Controls cheat sheet, a
       touchMode: false,
       world: { data: { id: 'brooklyn-1984', street: {}, buildings: [] }, mode: 'exterior' }
     };
-    const ui = createUIPanels({
-      dom,
-      state,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      getBrowserStorage: () => null,
-      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
-    });
+    const ui = makeUiPanels(dom, state);
     ui.openMenu();
 
     const findById = (node, id) => {
@@ -603,25 +580,7 @@ test('ui-panels.js declutters the menu into a main view, Controls cheat sheet, a
 
 test('ui-panels.js keeps one menu structure across street, ocean, and space and swaps Controls by mode', () => {
   withDomGlobals(() => {
-    const dom = {
-      canvas: makeFakeElement('world', 'CANVAS'),
-      shell: makeFakeElement('shell'),
-      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
-      newspaperPanel: makeFakeElement('newspaper-panel'),
-      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
-      storefrontPanel: makeFakeElement('storefront-panel'),
-      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
-      arcadePanel: makeFakeElement('arcade-panel'),
-      interactionMessage: makeFakeElement('interaction-message'),
-      menuButton: makeFakeElement('menu-button', 'BUTTON'),
-      menuPanel: makeFakeElement('menu-panel'),
-      menuClose: makeFakeElement('menu-close', 'BUTTON'),
-      menuSections: makeFakeElement('menu-sections'),
-      connection: makeFakeElement('connection'),
-      connectionLabel: makeFakeElement('connection-label'),
-      errorMessage: makeFakeElement('error-message'),
-      coordinates: makeFakeElement('world-coordinates')
-    };
+    const dom = makeUiPanelsDom();
     dom.canvas.requestPointerLock = () => Promise.resolve();
     const state = {
       camera: { position: [0, 1.65, 0] },
@@ -630,14 +589,7 @@ test('ui-panels.js keeps one menu structure across street, ocean, and space and 
       touchMode: false,
       world: { data: { id: 'brooklyn-1984', street: {}, buildings: [] }, mode: 'exterior' }
     };
-    const ui = createUIPanels({
-      dom,
-      state,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      getBrowserStorage: () => null,
-      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
-    });
+    const ui = makeUiPanels(dom, state);
 
     const findById = (node, id) => {
       if (node?.id === id) return node;
@@ -719,25 +671,7 @@ test('ui-panels.js field journal copy pluralizes single discoveries', () => {
       setItem() {},
       removeItem() {}
     };
-    const dom = {
-      canvas: makeFakeElement('world', 'CANVAS'),
-      shell: makeFakeElement('shell'),
-      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
-      newspaperPanel: makeFakeElement('newspaper-panel'),
-      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
-      storefrontPanel: makeFakeElement('storefront-panel'),
-      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
-      arcadePanel: makeFakeElement('arcade-panel'),
-      interactionMessage: makeFakeElement('interaction-message'),
-      menuButton: makeFakeElement('menu-button', 'BUTTON'),
-      menuPanel: makeFakeElement('menu-panel'),
-      menuClose: makeFakeElement('menu-close', 'BUTTON'),
-      menuSections: makeFakeElement('menu-sections'),
-      connection: makeFakeElement('connection'),
-      connectionLabel: makeFakeElement('connection-label'),
-      errorMessage: makeFakeElement('error-message'),
-      coordinates: makeFakeElement('world-coordinates')
-    };
+    const dom = makeUiPanelsDom();
     const state = {
       camera: { position: [0, 1.65, 0] },
       keys: new Set(),
@@ -745,14 +679,7 @@ test('ui-panels.js field journal copy pluralizes single discoveries', () => {
       touchMode: false,
       world: { data: { id: 'brooklyn-1984' }, mode: 'exterior' }
     };
-    const ui = createUIPanels({
-      dom,
-      state,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      getBrowserStorage: () => storage,
-      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
-    });
+    const ui = makeUiPanels(dom, state, storage);
     ui.openMenu();
 
     const findEntry = (node, id) => {
@@ -846,25 +773,7 @@ test('travel menu gates unrendered ocean, deep-sea, and space worlds while keepi
     assert.equal(resolution.ok, true);
     assert.equal(resolution.worlds.length, 13);
 
-    const dom = {
-      canvas: makeFakeElement('world', 'CANVAS'),
-      shell: makeFakeElement('shell'),
-      interactionPrompt: makeFakeElement('interaction-prompt', 'BUTTON'),
-      newspaperPanel: makeFakeElement('newspaper-panel'),
-      newspaperClose: makeFakeElement('newspaper-close', 'BUTTON'),
-      storefrontPanel: makeFakeElement('storefront-panel'),
-      storefrontClose: makeFakeElement('storefront-close', 'BUTTON'),
-      arcadePanel: makeFakeElement('arcade-panel'),
-      interactionMessage: makeFakeElement('interaction-message'),
-      menuButton: makeFakeElement('menu-button', 'BUTTON'),
-      menuPanel: makeFakeElement('menu-panel'),
-      menuClose: makeFakeElement('menu-close', 'BUTTON'),
-      menuSections: makeFakeElement('menu-sections'),
-      connection: makeFakeElement('connection'),
-      connectionLabel: makeFakeElement('connection-label'),
-      errorMessage: makeFakeElement('error-message'),
-      coordinates: makeFakeElement('world-coordinates')
-    };
+    const dom = makeUiPanelsDom();
     dom.shell.classList.add('is-playing');
     const state = {
       currentWorldPath: 'era/1980s/nyc/brooklyn/atlantic-ave.json',
@@ -874,14 +783,7 @@ test('travel menu gates unrendered ocean, deep-sea, and space worlds while keepi
       touchMode: false,
       world: { data: { id: 'brooklyn-1984' }, mode: 'exterior' }
     };
-    const ui = createUIPanels({
-      dom,
-      state,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      getBrowserStorage: () => null,
-      actions: { isCompanionOpen: () => false, updateResumeLook() {}, lockPointer: () => false }
-    });
+    const ui = makeUiPanels(dom, state);
 
     ui.registerTravelMenu(resolution);
     ui.openMenu();

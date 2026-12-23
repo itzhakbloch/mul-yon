@@ -242,10 +242,7 @@ test("policy factory validates every bounded limit", () => {
   assertError(validateHomeEditorPolicy({ ...policy, maxPlacementsPerSpace: 1.5 }), "maxPlacementsPerSpace");
   assertError(validateHomeEditorPolicy({ ...policy, maxHistoryEntries: 0 }), "maxHistoryEntries");
   assertError(validateHomeEditorPolicy({ ...policy, collisionPaddingMeters: -1 }), "collisionPaddingMeters");
-  assertError(
-    validateHomeEditorPolicy({ ...policy, collisionPaddingMeters: MAX_COLLISION_PADDING_METERS + 0.1 }),
-    "collisionPaddingMeters"
-  );
+  assertError(validateHomeEditorPolicy({ ...policy, collisionPaddingMeters: MAX_COLLISION_PADDING_METERS + 0.1 }), "collisionPaddingMeters");
   assertError(validateHomeEditorPolicy({ ...policy, version: 2 }), "policy.version");
   assertError(validateHomeEditorPolicy({ ...policy, extra: true }), "unknown field");
   assert.deepEqual(validateHomeEditorPolicy(null), ["policy: expected a plain object"]);
@@ -262,19 +259,10 @@ test("placement validation enforces bottom-center surface records", () => {
   assertError(validatePlacement(makePlacement({ label: " " })), "label");
   assertError(validatePlacement(makePlacement({ rotationY: MAX_ROTATION_DEGREES })), "rotationY");
   assertError(validatePlacement(makePlacement({ rotationY: -1 })), "rotationY");
-  assertError(
-    validatePlacement(makePlacement({ position: { x: MAX_WORLD_POSITION + 1, y: 0, z: 0 } })),
-    "position.x"
-  );
+  assertError(validatePlacement(makePlacement({ position: { x: MAX_WORLD_POSITION + 1, y: 0, z: 0 } })), "position.x");
   assertError(validatePlacement(makePlacement({ position: { x: 0, y: 0 } })), "position.z");
-  assertError(
-    validatePlacement(makePlacement({ bounds: { width: MIN_PROP_BOUND_METERS / 2, height: 1, depth: 1 } })),
-    "bounds.width"
-  );
-  assertError(
-    validatePlacement(makePlacement({ bounds: { width: 1, height: 1, depth: MAX_PROP_BOUND_METERS + 1 } })),
-    "bounds.depth"
-  );
+  assertError(validatePlacement(makePlacement({ bounds: { width: MIN_PROP_BOUND_METERS / 2, height: 1, depth: 1 } })), "bounds.width");
+  assertError(validatePlacement(makePlacement({ bounds: { width: 1, height: 1, depth: MAX_PROP_BOUND_METERS + 1 } })), "bounds.depth");
   assertError(validatePlacement({ ...placement, extra: 1 }), "unknown field");
 });
 
@@ -466,14 +454,8 @@ test("space layout validation applies policy caps", () => {
 test("placement snapshots are full placement records", () => {
   assert.deepEqual(validatePlacementSnapshot(makeSnapshot()), []);
   assertError(validatePlacementSnapshot(makeSnapshot({ rotationY: MAX_ROTATION_DEGREES })), "rotationY");
-  assertError(
-    validatePlacementSnapshot(makeSnapshot({ bounds: { width: 0, height: 1, depth: 1 } })),
-    "bounds.width"
-  );
-  assertError(
-    validatePlacementSnapshot({ surface: "floor", rotationY: 0, bounds: { width: 1, height: 1, depth: 1 } }),
-    "position"
-  );
+  assertError(validatePlacementSnapshot(makeSnapshot({ bounds: { width: 0, height: 1, depth: 1 } })), "bounds.width");
+  assertError(validatePlacementSnapshot({ surface: "floor", rotationY: 0, bounds: { width: 1, height: 1, depth: 1 } }), "position");
   assertError(validatePlacementSnapshot({ ...makeSnapshot(), extra: true }), "unknown field");
 });
 
@@ -515,22 +497,10 @@ test("history entries enforce action-specific snapshot rules", () => {
 
   assertError(validateHistoryEntry(makeEntry({ before: snapshotA })), "place entries must start from null");
   assertError(validateHistoryEntry(makeEntry({ after: null })), "place entries must record");
-  assertError(
-    validateHistoryEntry(makeEntry({ action: "remove", before: null })),
-    "remove entries must record"
-  );
-  assertError(
-    validateHistoryEntry(makeEntry({ action: "remove", before: snapshotA, after: snapshotA })),
-    "remove entries must end at null"
-  );
-  assertError(
-    validateHistoryEntry(makeEntry({ action: "move", before: snapshotA, after: null })),
-    "require both before and after"
-  );
-  assertError(
-    validateHistoryEntry(makeEntry({ action: "move", before: snapshotA, after: snapshotA })),
-    "must change position or surface"
-  );
+  assertError(validateHistoryEntry(makeEntry({ action: "remove", before: null })), "remove entries must record");
+  assertError(validateHistoryEntry(makeEntry({ action: "remove", before: snapshotA, after: snapshotA })), "remove entries must end at null");
+  assertError(validateHistoryEntry(makeEntry({ action: "move", before: snapshotA, after: null })), "require both before and after");
+  assertError(validateHistoryEntry(makeEntry({ action: "move", before: snapshotA, after: snapshotA })), "must change position or surface");
   assertError(
     validateHistoryEntry(makeEntry({
       action: "move",
@@ -555,10 +525,7 @@ test("history entries enforce action-specific snapshot rules", () => {
     })),
     "keep prop identity"
   );
-  assertError(
-    validateHistoryEntry(makeEntry({ after: makeSnapshot({ placementId: "other-prop" }) })),
-    "must match the history entry placementId"
-  );
+  assertError(validateHistoryEntry(makeEntry({ after: makeSnapshot({ placementId: "other-prop" }) })), "must match the history entry placementId");
   assertError(
     validateHistoryEntry(makeEntry({
       action: "rotate",
@@ -567,10 +534,7 @@ test("history entries enforce action-specific snapshot rules", () => {
     })),
     "may only change rotationY"
   );
-  assertError(
-    validateHistoryEntry(makeEntry({ action: "rotate", before: snapshotA, after: snapshotA })),
-    "must change rotationY"
-  );
+  assertError(validateHistoryEntry(makeEntry({ action: "rotate", before: snapshotA, after: snapshotA })), "must change rotationY");
   assertError(validateHistoryEntry(makeEntry({ entryId: "history-1" })), "entryId");
   assertError(validateHistoryEntry(makeEntry({ action: "resize" })), "action");
   assertError(validateHistoryEntry(makeEntry({ placementId: "Bad Id" })), "placementId");
@@ -617,18 +581,9 @@ test("history chains continue per placement and respect cursor bounds", () => {
     placeEntry,
     makeEntry({ entryId: "history-0002", before: null, after: snapshotB, appliedAtMs: 20 })
   ])), "continue the previous after snapshot");
-  assertError(
-    validateUndoRedoHistory(createUndoRedoHistory([placeEntry, placeEntry])),
-    "duplicate history entry"
-  );
-  assertError(
-    validateUndoRedoHistory(createUndoRedoHistory([moveEntry, placeEntry])),
-    "history ids must increase"
-  );
-  assertError(
-    validateUndoRedoHistory(createUndoRedoHistory([placeEntry, { ...moveEntry, appliedAtMs: 5 }])),
-    "must not go backwards"
-  );
+  assertError(validateUndoRedoHistory(createUndoRedoHistory([placeEntry, placeEntry])), "duplicate history entry");
+  assertError(validateUndoRedoHistory(createUndoRedoHistory([moveEntry, placeEntry])), "history ids must increase");
+  assertError(validateUndoRedoHistory(createUndoRedoHistory([placeEntry, { ...moveEntry, appliedAtMs: 5 }])), "must not go backwards");
   assertError(validateUndoRedoHistory({ ...chained, cursor: -1 }), "cursor");
   assertError(validateUndoRedoHistory({ ...chained, cursor: 5 }), "cursor");
   assertError(validateUndoRedoHistory({ ...chained, cursor: 1.5 }), "cursor");
@@ -704,20 +659,14 @@ test("editor state validates unique bounded spaces", () => {
   );
   assertError(validateHomeEditorState({ ...stateWithSpace, nextSpaceNumber: 1 }), "serial must be below nextSpaceNumber");
   assertError(validateHomeEditorState({ ...stateWithSpace, nextSpaceNumber: 0 }), "nextSpaceNumber");
-  assertError(
-    validateHomeEditorState({ ...stateWithSpace, nextSpaceNumber: MAX_SPACE_ID_SERIAL + 2 }),
-    "nextSpaceNumber"
-  );
+  assertError(validateHomeEditorState({ ...stateWithSpace, nextSpaceNumber: MAX_SPACE_ID_SERIAL + 2 }), "nextSpaceNumber");
   assertError(validateHomeEditorState({ ...stateWithSpace, spaces: [layout, makeLayout()] }), "duplicate space");
   assertError(validateHomeEditorState({
     ...createHomeEditorState({ ...policy, maxSpaces: 1 }),
     nextSpaceNumber: 3,
     spaces: [layout, makeLayout({ spaceId: "space-0002" })]
   }), "at most 1 spaces");
-  assertError(
-    validateHomeEditorState({ ...stateWithSpace, spaces: [{ ...layout, spaceType: "dungeon" }] }),
-    "state.spaces[0].spaceType"
-  );
+  assertError(validateHomeEditorState({ ...stateWithSpace, spaces: [{ ...layout, spaceType: "dungeon" }] }), "state.spaces[0].spaceType");
   assertError(validateHomeEditorState({ ...stateWithSpace, version: 2 }), "state.version");
   assertError(validateHomeEditorState({ ...stateWithSpace, extra: true }), "unknown field");
   assert.deepEqual(validateHomeEditorState(null), ["state: expected a plain object"]);

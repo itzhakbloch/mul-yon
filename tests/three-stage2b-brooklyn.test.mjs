@@ -55,6 +55,7 @@ import {
 } from "../public/src/three/brooklyn-pbr.js";
 import { createWorldTravelController, resolveInitialBrooklynEnginePreference } from "../public/src/app/world-travel.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
+import { assertSourceHygiene } from "./helpers/static-contracts.mjs";
 
 const ROOT = process.cwd();
 
@@ -459,9 +460,7 @@ test("Stage 2B guardrails: zero Hebrew, zero external URLs, zero innerHTML, and 
   }
   for (const file of files) {
     const src = fs.readFileSync(path.join(threeDir, file), "utf8");
-    assert.doesNotMatch(src, /[\u0590-\u05FF]/, `${file} must contain zero Hebrew`);
-    assert.doesNotMatch(src, /https?:\/\//i, `${file} must contain zero external URLs`);
-    assert.doesNotMatch(src, /\.innerHTML\b/, `${file} must not use innerHTML`);
+    assertSourceHygiene(src, file, { hebrew: true });
     assert.doesNotMatch(src, /\.\.\/\.\.\/vendor\//, `${file} must not hardcode relative vendor paths`);
     assert.doesNotMatch(src, /transmission\s*:/, `${file} must not configure transmission (no extra render targets)`);
   }

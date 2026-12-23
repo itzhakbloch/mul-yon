@@ -32,6 +32,7 @@ import {
   togglePauseMazeGame,
   validateMazeGame
 } from "../public/src/arcade-maze.js";
+import { assertIncludesAll } from "./helpers/prose-assertions.mjs";
 
 const clone = value => structuredClone(value);
 const cellKey = cell => `${cell.x},${cell.y}`;
@@ -172,10 +173,7 @@ assert.equal(parseMazeGame(42).ok, false);
 assert.throws(() => serializeMazeGame({ ...game, version: 9 }), /Invalid Neon Alley state/);
 
 const desc = describeMazeGame(game);
-assert.ok(desc.includes("Neon Alley"));
-assert.ok(desc.includes("ready"));
-assert.ok(desc.includes("15×11"));
-assert.ok(desc.includes("score 0"));
+assertIncludesAll(desc, ["Neon Alley", "ready", "15×11", "score 0"], "maze game description");
 assert.ok(describeMazeGame({}).includes("unavailable"));
 
 const snap = getMazeGameSnapshot(game);

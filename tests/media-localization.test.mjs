@@ -127,6 +127,10 @@ const approvedManifest = {
   attributionText: "Original short created for Mul-Yon."
 };
 
+function makeCue({ cueId, startMs, endMs, speaker, text, tags }) {
+  return { cueId, startMs, endMs, speaker, subtitle: text, dubbingText: text, culturalReferenceTags: tags };
+}
+
 const originalTrack = {
   version: 1,
   trackId: "corner-original-en-us",
@@ -137,24 +141,8 @@ const originalTrack = {
   sourceTrackId: null,
   rightsManifestId: "rights-brooklyn-short",
   cues: [
-    {
-      cueId: "c1",
-      startMs: 0,
-      endMs: 3000,
-      speaker: "Narrator",
-      subtitle: "Every winter, the block hangs its lights.",
-      dubbingText: "Every winter, the block hangs its lights.",
-      culturalReferenceTags: ["holiday:christmas"]
-    },
-    {
-      cueId: "c2",
-      startMs: 3000,
-      endMs: 6000,
-      speaker: "Nora",
-      subtitle: "Meet me at the diner after the game.",
-      dubbingText: "Meet me at the diner after the game.",
-      culturalReferenceTags: ["food:diner", "sports:baseball"]
-    }
+    makeCue({ cueId: "c1", startMs: 0, endMs: 3000, speaker: "Narrator", text: "Every winter, the block hangs its lights.", tags: ["holiday:christmas"] }),
+    makeCue({ cueId: "c2", startMs: 3000, endMs: 6000, speaker: "Nora", text: "Meet me at the diner after the game.", tags: ["food:diner", "sports:baseball"] })
   ]
 };
 
@@ -168,24 +156,8 @@ const regionalTrack = {
   sourceTrackId: "corner-original-en-us",
   rightsManifestId: "rights-brooklyn-short",
   cues: [
-    {
-      cueId: "c1",
-      startMs: 0,
-      endMs: 3000,
-      speaker: "מקריא",
-      subtitle: "בכל חורף השכונה תולה אורות של חנוכה.",
-      dubbingText: "בכל חורף השכונה תולה אורות של חנוכה.",
-      culturalReferenceTags: ["holiday:hanukkah"]
-    },
-    {
-      cueId: "c2",
-      startMs: 3000,
-      endMs: 6000,
-      speaker: "נורה",
-      subtitle: "תפגוש אותי בדיינר אחרי המשחק.",
-      dubbingText: "תפגוש אותי בדיינר אחרי המשחק.",
-      culturalReferenceTags: ["food:diner", "sports:baseball"]
-    }
+    makeCue({ cueId: "c1", startMs: 0, endMs: 3000, speaker: "מקריא", text: "בכל חורף השכונה תולה אורות של חנוכה.", tags: ["holiday:hanukkah"] }),
+    makeCue({ cueId: "c2", startMs: 3000, endMs: 6000, speaker: "נורה", text: "תפגוש אותי בדיינר אחרי המשחק.", tags: ["food:diner", "sports:baseball"] })
   ]
 };
 

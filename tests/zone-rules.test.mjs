@@ -13,6 +13,7 @@ import {
   serializeZoneDocument,
   validateZoneDocument
 } from "../public/src/zone-rules.js";
+import { assertIncludesAll } from "./helpers/prose-assertions.mjs";
 
 const clone = value => structuredClone(value);
 
@@ -110,10 +111,7 @@ zone.label = "Mutated";
 assert.equal(getZone(zoneDocument, "rooftop-arena").label, "Rooftop Arena");
 assert.equal(getZone(zoneDocument, "missing-zone"), null);
 
-assert.ok(describeZoneDocument(zoneDocument).includes("era:1980s:nyc:brooklyn:atlantic-ave"));
-assert.ok(describeZoneDocument(zoneDocument).includes("3 zone(s)"));
-assert.ok(describeZoneDocument(zoneDocument).includes("1 safe"));
-assert.ok(describeZoneDocument(zoneDocument).includes("2 combat"));
+assertIncludesAll(describeZoneDocument(zoneDocument), ["era:1980s:nyc:brooklyn:atlantic-ave", "3 zone(s)", "1 safe", "2 combat"], "zone document description");
 assert.ok(describeZoneDocument({}).includes("unavailable"));
 
 // ---- Zone resolution ----
@@ -275,8 +273,7 @@ assert.equal(
 );
 
 // ---- Descriptions ----
-assert.ok(describeZoneResolution(safe).includes("safe"));
-assert.ok(describeZoneResolution(safe).includes("Market Square"));
+assertIncludesAll(describeZoneResolution(safe), ["safe", "Market Square"], "safe zone resolution description");
 assert.ok(describeZoneResolution(combat).includes("opt-in required"));
 assert.ok(describeZoneResolution(outside).includes("open world"));
 assert.ok(describeZoneResolution({}).includes("unavailable"));

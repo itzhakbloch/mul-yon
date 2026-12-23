@@ -76,6 +76,12 @@ function assertError(errors, fragment, label = "validation") {
   );
 }
 
+function assertPolicyError(mutate, fragment, label = "validation") {
+  const policy = createDefaultModerationPolicy();
+  mutate(policy);
+  assertError(validateModerationPolicy(policy), fragment, label);
+}
+
 // ---- Manifest & progress docs ----
 const manifest = JSON.parse(
   readFileSync(new URL("../public/src/pillars/moderation/pillar.json", import.meta.url), "utf8")
@@ -137,70 +143,37 @@ assert.equal(createDefaultModerationPolicy().tiers[0].maxDurationMs, 3 * MS_PER_
 assertError(validateModerationPolicy(null), "expected a plain object");
 assertError(validateModerationPolicy([]), "expected a plain object");
 
-const badPolicyVersion = createDefaultModerationPolicy();
-badPolicyVersion.version = 2;
-assertError(validateModerationPolicy(badPolicyVersion), "policy.version");
+assertPolicyError(policy => { policy.version = 2; }, "policy.version");
 
-const unknownPolicyField = createDefaultModerationPolicy();
-unknownPolicyField.extra = true;
-assertError(validateModerationPolicy(unknownPolicyField), "policy.extra: unknown field");
+assertPolicyError(policy => { policy.extra = true; }, "policy.extra: unknown field");
 
-const missingPolicyField = createDefaultModerationPolicy();
-delete missingPolicyField.appealWindowMs;
-assertError(validateModerationPolicy(missingPolicyField), "policy.appealWindowMs: missing field");
+assertPolicyError(policy => { delete policy.appealWindowMs; }, "policy.appealWindowMs: missing field");
 
-const shortTiers = createDefaultModerationPolicy();
-shortTiers.tiers.pop();
-assertError(validateModerationPolicy(shortTiers), "expected exactly 3 tiers");
+assertPolicyError(policy => { policy.tiers.pop(); }, "expected exactly 3 tiers");
 
-const nonArrayTiers = createDefaultModerationPolicy();
-nonArrayTiers.tiers = "minor";
-assertError(validateModerationPolicy(nonArrayTiers), "policy.tiers: expected an array");
+assertPolicyError(policy => { policy.tiers = "minor"; }, "policy.tiers: expected an array");
 
-const wrongTierOrder = createDefaultModerationPolicy();
-wrongTierOrder.tiers.reverse();
-assertError(validateModerationPolicy(wrongTierOrder), "ascending severity order");
+assertPolicyError(policy => { policy.tiers.reverse(); }, "ascending severity order");
 
-const nonObjectTier = createDefaultModerationPolicy();
-nonObjectTier.tiers[1] = null;
-assertError(validateModerationPolicy(nonObjectTier), "policy.tiers[1]: expected a plain object");
+assertPolicyError(policy => { policy.tiers[1] = null; }, "policy.tiers[1]: expected a plain object");
 
-const unknownTierField = createDefaultModerationPolicy();
-unknownTierField.tiers[0].extra = true;
-assertError(validateModerationPolicy(unknownTierField), "policy.tiers[0].extra: unknown field");
+assertPolicyError(policy => { policy.tiers[0].extra = true; }, "policy.tiers[0].extra: unknown field");
 
-const tierTooShort = createDefaultModerationPolicy();
-tierTooShort.tiers[0].minDurationMs = MIN_SUSPENSION_MS - 1;
-assertError(validateModerationPolicy(tierTooShort), "policy.tiers[0].minDurationMs");
+assertPolicyError(policy => { policy.tiers[0].minDurationMs = MIN_SUSPENSION_MS - 1; }, "policy.tiers[0].minDurationMs");
 
-const tierTooLong = createDefaultModerationPolicy();
-tierTooLong.tiers[2].maxDurationMs = MAX_SUSPENSION_MS + MS_PER_DAY;
-assertError(validateModerationPolicy(tierTooLong), "policy.tiers[2].maxDurationMs");
+assertPolicyError(policy => { policy.tiers[2].maxDurationMs = MAX_SUSPENSION_MS + MS_PER_DAY; }, "policy.tiers[2].maxDurationMs");
 
-const invertedTier = createDefaultModerationPolicy();
-invertedTier.tiers[0].minDurationMs = 2 * MS_PER_DAY;
-invertedTier.tiers[0].maxDurationMs = MS_PER_DAY;
-assertError(validateModerationPolicy(invertedTier), "must not be less than minDurationMs");
+assertPolicyError(policy => { policy.tiers[0].minDurationMs = 2 * MS_PER_DAY; policy.tiers[0].maxDurationMs = MS_PER_DAY; }, "must not be less than minDurationMs");
 
-const overlappingTiers = createDefaultModerationPolicy();
-overlappingTiers.tiers[0].maxDurationMs = 5 * MS_PER_DAY;
-assertError(validateModerationPolicy(overlappingTiers), "ordered and non-overlapping");
+assertPolicyError(policy => { policy.tiers[0].maxDurationMs = 5 * MS_PER_DAY; }, "ordered and non-overlapping");
 
-const holdPolicyTooLong = createDefaultModerationPolicy();
-holdPolicyTooLong.temporaryHoldMaxDurationMs = MAX_TEMPORARY_HOLD_MS + MS_PER_HOUR;
-assertError(validateModerationPolicy(holdPolicyTooLong), "policy.temporaryHoldMaxDurationMs");
+assertPolicyError(policy => { policy.temporaryHoldMaxDurationMs = MAX_TEMPORARY_HOLD_MS + MS_PER_HOUR; }, "policy.temporaryHoldMaxDurationMs");
 
-const holdPolicyTooShort = createDefaultModerationPolicy();
-holdPolicyTooShort.temporaryHoldMaxDurationMs = MIN_TEMPORARY_HOLD_MS - 1;
-assertError(validateModerationPolicy(holdPolicyTooShort), "policy.temporaryHoldMaxDurationMs");
+assertPolicyError(policy => { policy.temporaryHoldMaxDurationMs = MIN_TEMPORARY_HOLD_MS - 1; }, "policy.temporaryHoldMaxDurationMs");
 
-const narrowAppealWindow = createDefaultModerationPolicy();
-narrowAppealWindow.appealWindowMs = MIN_APPEAL_WINDOW_MS - 1;
-assertError(validateModerationPolicy(narrowAppealWindow), "policy.appealWindowMs");
+assertPolicyError(policy => { policy.appealWindowMs = MIN_APPEAL_WINDOW_MS - 1; }, "policy.appealWindowMs");
 
-const longAppealWindow = createDefaultModerationPolicy();
-longAppealWindow.appealWindowMs = 91 * MS_PER_DAY;
-assertError(validateModerationPolicy(longAppealWindow), "policy.appealWindowMs");
+assertPolicyError(policy => { policy.appealWindowMs = 91 * MS_PER_DAY; }, "policy.appealWindowMs");
 
 const customPolicy = createDefaultModerationPolicy();
 customPolicy.tiers = [

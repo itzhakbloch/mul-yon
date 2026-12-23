@@ -15,49 +15,9 @@ import {
   setAvatarFaceField,
   toggleAvatarAccessory
 } from "../public/src/app/avatar-panel.js";
+import { makeElement, makeStorage } from "./helpers/fake-dom.mjs";
 
 const ALLOWED_TAGS = new Set(["rect", "ellipse", "circle", "path", "line", "polygon"]);
-
-function makeStorage(initial = {}) {
-  const map = new Map(Object.entries(initial));
-  return {
-    map,
-    getItem(key) {
-      return map.has(key) ? map.get(key) : null;
-    },
-    setItem(key, value) {
-      map.set(key, value);
-    },
-    removeItem(key) {
-      map.delete(key);
-    }
-  };
-}
-
-function makeElement(id) {
-  const listeners = new Map();
-  return {
-    id,
-    hidden: false,
-    textContent: "",
-    value: "",
-    focused: false,
-    children: [],
-    isConnected: true,
-    addEventListener(type, handler) {
-      listeners.set(type, handler);
-    },
-    dispatch(type, event = {}) {
-      listeners.get(type)?.(event);
-    },
-    setAttribute(name, value) {
-      this[name] = value;
-    },
-    focus() {
-      this.focused = true;
-    }
-  };
-}
 
 test("preset avatars produce deterministic, unique SVG layer descriptors", () => {
   const avatar = createPresetAvatar("fantastical-horns");
