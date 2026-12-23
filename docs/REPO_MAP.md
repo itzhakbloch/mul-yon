@@ -11,7 +11,7 @@ Summary: 235 source/tool scripts, 132 test files, 48 web/data assets, 36 markdow
 
 - `server-content-types.js` (22 lines) — Static file content types served by server.js
   - usedBy: 1
-- `server.js` (782 lines)
+- `server.js` (785 lines)
 
 ### `public/games`
 
@@ -125,7 +125,7 @@ Summary: 235 source/tool scripts, 132 test files, 48 web/data assets, 36 markdow
 - `public/src/npc-greetings.js` (230 lines) — Pure ambient NPC greetings for Mul-Yon's 1984 Brooklyn block
   - exports: MAX_GREETING_LENGTH, MAX_TALK_CANDIDATES, NPC_GREETINGS_VERSION, NPC_GREETING_PERIODS, NPC_GREETING_STATES, NPC_TALK_RADIUS, STOREFRONT_GREETING_STATES, findNearbyTalkTarget, getGreetingPeriod, getGreetingPeriodFromPhase, getNpcGreeting | imports: ./companion-context.js, ./patrol.js | usedBy: 3
 - `public/src/patrol.js` (809 lines)
-  - exports: HORIZON_WALKER, PATROL_MIN_SEPARATION, buildPatrolObstacles, clockHourFromPhase, createPatrolStates, isHourInWindow, measureMinPatrolSpacing, patrolYawForMovement, stepPatrolStates | usedBy: 14
+  - exports: HORIZON_WALKER, PATROL_MIN_SEPARATION, buildPatrolObstacles, clockHourFromPhase, createPatrolStates, isHourInWindow, measureMinPatrolSpacing, patrolYawForMovement, stepPatrolStates | usedBy: 15
 - `public/src/procedural-textures.js` (969 lines) — procedural-textures.js
   - exports: POT_SIZES, PROCEDURAL_TEXTURES_VERSION, PROCEDURAL_TEXTURE_RECIPES, TEXTURE_VARIANTS, createCanvasTexture, createProceduralTextureRegistry, createSeededRandom, drawProceduralTexture, getProceduralTextureManifest, getProceduralTextureRecipe, getTextureCacheKey, isPowerOfTwo, listProceduralTextureKeys, resolveTextureOptions, validateAllProceduralTextureRecipes, validateTextureRecipe | usedBy: 2
 - `public/src/prop-inspector.js` (454 lines) — Inspectable world prop and shelf metadata validator
@@ -380,7 +380,7 @@ Summary: 235 source/tool scripts, 132 test files, 48 web/data assets, 36 markdow
 
 ### `public/src/renderer`
 
-- `public/src/renderer/dynamic-actors.js` (507 lines)
+- `public/src/renderer/dynamic-actors.js` (510 lines)
   - exports: addDog, addPersonMesh, addSmokeSphere, buildPatrolBuffer, buildStorefrontSignGeometry, clampLabelScreenX, createHeroCar, getPersonAnatomy, getPersonCigarettePose, getPersonCigaretteTip, getStaticGroundY, getStreetSurfaceHeight, renderCockpit, renderHeroCar, renderInspectProps, renderInspectView (+5) | imports: ../storefront-hours.js, ../street-geometry.js, ./geometry-builders.js, ./gl-utils.js | usedBy: 3
 - `public/src/renderer/geometry-builders.js` (567 lines)
   - exports: ASPHALT_TOP, DRAIN_GRATE_TOP, MANHOLE_TOP, SIDEWALK_TOP, addBackdropElement, addBox, addBuilding, addCar, addCloud, addCockpit, addCylinder, addDrainGrate, addDriftingLeaves, addInspectProp, addManhole, addPart (+14) | imports: ../night-lighting.js, ../street-geometry.js, ./gl-utils.js | usedBy: 4
@@ -711,14 +711,14 @@ Total: 15 vendored files across 2 libraries.
 - `tests/sample-fixtures.test.mjs` (101 lines)
 - `tests/semantic-input.test.mjs` (306 lines)
 - `tests/server-content-types.test.mjs` (37 lines)
-- `tests/server-security.test.mjs` (405 lines)
+- `tests/server-security.test.mjs` (412 lines)
 - `tests/space-data-driven.test.mjs` (709 lines)
 - `tests/space-upgrade.test.mjs` (385 lines)
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (464 lines)
 - `tests/splash-screen.test.mjs` (239 lines)
 - `tests/split-app.test.mjs` (942 lines)
-- `tests/split-renderer.test.mjs` (277 lines)
+- `tests/split-renderer.test.mjs` (331 lines)
 - `tests/stage2b-seams.test.mjs` (218 lines)
 - `tests/storefront-catalog.test.mjs` (201 lines)
 - `tests/storefront-hours.test.mjs` (274 lines)
