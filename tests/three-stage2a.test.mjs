@@ -24,6 +24,7 @@ import {
 import { resolveWorldRegistry } from "../public/src/world-registry.js";
 import { createWorldTravelController } from "../public/src/app/world-travel.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
+import { assertRelativeImportMap, assertSourceHygiene } from "./helpers/static-contracts.mjs";
 
 const ROOT = process.cwd();
 
@@ -245,17 +246,10 @@ test("disposal: DPR caps at 1.5 mobile coarse and 2.0 desktop, and memory snapsh
 
 test("index.html importmap uses strictly relative vendor paths and preserves unique DOM IDs", () => {
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
-  const match = html.match(/<script type="importmap">([\s\S]*?)<\/script>/);
-  assert.ok(match, "importmap script must exist");
-  const importMap = JSON.parse(match[1]);
+  const importMap = assertRelativeImportMap(html);
   assert.equal(importMap.imports.three, "./vendor/three/build/three.module.js");
   assert.equal(importMap.imports["three/addons/"], "./vendor/three/examples/jsm/");
   assert.equal(importMap.imports["cannon-es"], "./vendor/cannon-es/cannon-es.js");
-  for (const target of Object.values(importMap.imports)) {
-    assert.doesNotMatch(target, /^https?:\/\//i, "no external CDN URLs");
-    assert.equal(target.startsWith("/"), false, "no root-absolute paths");
-    assert.equal(target.startsWith("./vendor/"), true, "must live under ./vendor/");
-  }
   assert.match(html, /id="realm-gate-notice"/);
   assert.match(html, /id="world"/);
   assert.match(html, /id="companion-panel"/);
@@ -266,10 +260,7 @@ test("public/src/three modules have zero Hebrew, zero external URLs, zero root-a
   const files = fs.readdirSync(dir).filter(f => f.endsWith(".js"));
   assert.ok(files.length >= 5, `expected >= 5 files under public/src/three, found ${files.length}`);
   for (const file of files) {
-    const src = fs.readFileSync(path.join(dir, file), "utf8");
-    assert.doesNotMatch(src, /[\u0590-\u05FF]/, `${file} must contain zero Hebrew characters`);
-    assert.doesNotMatch(src, /https?:\/\//i, `${file} must contain zero external URLs`);
-    assert.doesNotMatch(src, /\.innerHTML\b/, `${file} must not use innerHTML`);
+    assertSourceHygiene(fs.readFileSync(path.join(dir, file), "utf8"), file, { hebrew: true });
   }
 });
 

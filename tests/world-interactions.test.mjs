@@ -16,6 +16,7 @@ import {
   serializeInteractionAnchors,
   validateInteractionAnchors
 } from "../public/src/world-interactions.js";
+import { assertIncludesAll } from "./helpers/prose-assertions.mjs";
 
 const clone = value => structuredClone(value);
 
@@ -144,10 +145,7 @@ assert.equal(getInteractionAnchor(anchorsDocument, "theater-screen").label, "Wat
 assert.equal(getInteractionAnchor(anchorsDocument, "missing"), null);
 
 const describedAnchors = describeInteractionAnchors(anchorsDocument);
-assert.ok(describedAnchors.includes("4 anchor(s)"));
-assert.ok(describedAnchors.includes("2 world(s)"));
-assert.ok(describedAnchors.includes("3 storefront"));
-assert.ok(describedAnchors.includes("1 theater"));
+assertIncludesAll(describedAnchors, ["4 anchor(s)", "2 world(s)", "3 storefront", "1 theater"], "anchor description");
 assert.ok(describeInteractionAnchors({}).includes("unavailable"));
 
 // ---- Snapshot normalization ----
@@ -262,8 +260,7 @@ assert.equal(resolveWorldInteractions(anchorsDocument, snapshot(atlanticWorld, "
 
 // ---- Result description ----
 const describedResult = describeWorldInteractions(resolved);
-assert.ok(describedResult.includes("storefront"));
-assert.ok(describedResult.includes("atlantic-books"));
+assertIncludesAll(describedResult, ["storefront", "atlantic-books"], "interaction result description");
 assert.ok(describeWorldInteractions(emptyWorld).includes("no storefront or theater in range"));
 assert.ok(describeWorldInteractions({ ok: false, error: "broken" }).includes("unavailable"));
 

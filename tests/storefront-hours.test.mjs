@@ -16,6 +16,7 @@ import {
   validateStorefrontHours,
   validateStorefrontSchedule
 } from "../public/src/storefront-hours.js";
+import { assertIncludesAll } from "./helpers/prose-assertions.mjs";
 
 const clone = value => structuredClone(value);
 
@@ -149,9 +150,7 @@ schedule.weekly.mon = [];
 assert.equal(getStorefrontSchedule(hoursDocument, "marina-diner").weekly.mon.length, 1);
 assert.equal(getStorefrontSchedule(hoursDocument, "missing-shop"), null);
 
-assert.ok(describeStorefrontHours(hoursDocument).includes("2 storefront(s)"));
-assert.ok(describeStorefrontHours(hoursDocument).includes("2 time zone(s)"));
-assert.ok(describeStorefrontHours(hoursDocument).includes("7 weekly/exception window(s)"));
+assertIncludesAll(describeStorefrontHours(hoursDocument), ["2 storefront(s)", "2 time zone(s)", "7 weekly/exception window(s)"], "hours description");
 assert.ok(describeStorefrontHours({}).includes("unavailable"));
 
 // ---- Availability: open / closing-soon / closed ----
@@ -264,8 +263,7 @@ resolveStorefrontAvailability(marina, Date.UTC(2026, 11, 17, 17, 30));
 assert.deepEqual(marina, scheduleBefore);
 
 // ---- Result descriptions ----
-assert.ok(describeStorefrontAvailability(openResult).includes("marina-diner"));
-assert.ok(describeStorefrontAvailability(openResult).includes("open"));
+assertIncludesAll(describeStorefrontAvailability(openResult), ["marina-diner", "open"], "availability description");
 assert.ok(describeStorefrontAvailability({}).includes("unavailable"));
 assert.ok(describeStorefrontAvailability(resolveStorefrontAvailability(null, 0)).includes("unavailable"));
 

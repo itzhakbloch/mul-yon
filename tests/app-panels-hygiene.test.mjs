@@ -8,6 +8,11 @@ import {
   resolveControllerAnchors
 } from "../public/src/app/interaction-anchors.js";
 import { resolveWorldInteractions } from "../public/src/world-interactions.js";
+import {
+  assertNoExternalCssAssets,
+  assertNoExternalHtmlResources,
+  assertSourceHygiene
+} from "./helpers/static-contracts.mjs";
 
 const repoFile = relative => readFileSync(new URL(`../${relative}`, import.meta.url), "utf8");
 const readJson = relative => JSON.parse(repoFile(relative));
@@ -158,21 +163,17 @@ test("new browser modules stay relative, deterministic, and free of innerHTML or
   const modules = [...PANELS.map(panel => panel.module), "public/src/app/interaction-anchors.js"];
   for (const modulePath of modules) {
     const source = repoFile(modulePath);
-    assert.doesNotMatch(source, /innerHTML|outerHTML|document\.write/, modulePath);
+    assertSourceHygiene(source, modulePath, { externalUrls: "imports" });
+    assert.doesNotMatch(source, /outerHTML|document\.write/, modulePath);
     assert.doesNotMatch(source, /Math\.random|Date\.now|performance\.now/, modulePath);
-    assert.doesNotMatch(source, /from\s+"https?:\/\//, modulePath);
-    assert.doesNotMatch(source, /fetch\(\s*["']https?:\/\//, modulePath);
     assert.doesNotMatch(source, /from\s+"\//, modulePath);
     for (const match of source.matchAll(/from\s+"([^"]+)"/g)) {
       assert.equal(match[1].startsWith("."), true, `${modulePath} imports non-relative ${match[1]}`);
     }
   }
 
-  assert.doesNotMatch(html, /(?:src|href)="\//, "no root-absolute HTML resources");
-  assert.doesNotMatch(html, /(?:src|href)="https?:\/\//, "no external HTML resources");
-  assert.doesNotMatch(styles, /url\(\s*["']?https?:\/\//i, "no external CSS assets");
-  assert.doesNotMatch(styles, /url\(\s*["']?\//, "no root-absolute CSS assets");
-  assert.doesNotMatch(styles, /@import/, "no CSS imports");
+  assertNoExternalHtmlResources(html);
+  assertNoExternalCssAssets(styles);
 });
 
 test("menu-launched dialogs pass menuButton focus handoff and fall back cleanly from body/hidden openers", () => {

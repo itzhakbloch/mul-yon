@@ -23,40 +23,7 @@ import {
   summarizeHomeEditorSpace,
   undoDraft
 } from "../public/src/app/home-editor-panel.js";
-
-function makeStorage() {
-  const map = new Map();
-  return {
-    map,
-    getItem: key => (map.has(key) ? map.get(key) : null),
-    setItem: (key, value) => map.set(key, value)
-  };
-}
-
-function makeElement(id) {
-  const listeners = new Map();
-  return {
-    id,
-    hidden: false,
-    textContent: "",
-    value: "",
-    focused: false,
-    children: [],
-    isConnected: true,
-    addEventListener(type, handler) {
-      listeners.set(type, handler);
-    },
-    dispatch(type, event = {}) {
-      listeners.get(type)?.(event);
-    },
-    setAttribute(name, value) {
-      this[name] = value;
-    },
-    focus() {
-      this.focused = true;
-    }
-  };
-}
+import { makeElement, makeStorage } from "./helpers/fake-dom.mjs";
 
 test("a fresh draft creates one editable pillar space with the default interior", () => {
   const draft = createHomeEditorDraft();
