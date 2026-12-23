@@ -41,6 +41,7 @@ The converter:
 """
 
 import bpy
+import bmesh
 import json
 import math
 import os
@@ -64,6 +65,8 @@ KEEP_OBJECTS = [
     "low-polyMesh",
 ]
 DROP_OBJECTS = ["teeth_baseMesh"]
+# Meshes that are MakeHuman helper geometry, never part of a visible character.
+HELPER_NAME_TOKENS = ("teeth_base", "helper")
 HEAVY_OBJECTS = ("man1Mesh", "female_casualsuit01Mesh", "shoes05Mesh")
 # Per-mesh share of the heavy-mesh triangle budget pending on --target-tris.
 # man1Mesh carries the head, face, neck and arms, so it gets the bulk of the
@@ -73,6 +76,17 @@ HEAVY_MESH_SHARES = {
     "female_casualsuit01Mesh": 0.16,
     "shoes05Mesh": 0.09,
 }
+
+# Generic (non-man1) characters get role weights instead of name-specific shares.
+GENERIC_ROLE_WEIGHTS = {
+    "body": 5.0,
+    "cloth": 2.0,
+    "hair": 2.0,
+    "shoe": 1.5,
+    "face": 0.5,
+    "other": 1.0,
+}
+GENERIC_HEAVY_MIN_TRIS = 600
 
 # Source texture stem -> {size: "max"|"small", format: "png"|"jpg", colorspace}
 TEXTURE_SPECS = {
@@ -221,6 +235,54 @@ def meshObjects():
     return [o for o in bpy.data.objects if o.type == "MESH"]
 
 
+def findArmature():
+    """Primary armature object, or None for fully static FBX exports."""
+    return next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+
+
+def isHelperMesh(obj):
+    name = obj.name.lower()
+    return any(token in name for token in HELPER_NAME_TOKENS)
+
+
+def meshRole(name):
+    """Rough visual role used for generic triangle-budget weighting."""
+    lowered = name.lower()
+    if any(token in lowered for token in ("eyelash", "eyebrow", "eye", "low-poly", "high-poly")):
+        return "face"
+    if any(token in lowered for token in ("hair", "braid", "afro", "mhair")):
+        return "hair"
+    if any(token in lowered for token in ("shoe", "boot")):
+        return "shoe"
+    if any(token in lowered for token in ("suit", "casual", "cloth", "shirt", "pants", "dress")):
+        return "cloth"
+    if any(token in lowered for token in ("muscle", "body", "skin", "head", "man", "female", "male")):
+        return "body"
+    return "other"
+
+
+def findEyeMesh():
+    """Best eye/eyeball mesh for facing detection, skipping brows and lashes."""
+    candidates = [o for o in meshObjects()
+                  if "eyebrow" not in o.name.lower() and "eyelash" not in o.name.lower()]
+    for preferred in ("low-poly", "high-poly"):
+        for obj in candidates:
+            if preferred in obj.name.lower():
+                return obj
+    for obj in candidates:
+        if "eye" in obj.name.lower():
+            return obj
+    return None
+
+
+def findHairMesh():
+    for obj in meshObjects():
+        lowered = obj.name.lower()
+        if any(token in lowered for token in ("hair", "afro", "braid", "mhair")):
+            return obj
+    return None
+
+
 def triangleCount(obj):
     mesh = obj.data
     if mesh is None:
@@ -251,6 +313,29 @@ def imagesByStem():
     return {imageStem(img): img for img in bpy.data.images}
 
 
+def imageSourcePath(img):
+    if not img.filepath:
+        return None
+    return bpy.path.abspath(img.filepath)
+
+
+def imageSourceExists(img):
+    if img.packed_file is not None:
+        return True
+    path = imageSourcePath(img)
+    return bool(path and os.path.exists(path))
+
+
+def unlinkImage(img):
+    """Detach a missing/broken image while preserving material and UV data."""
+    for mat in bpy.data.materials:
+        if not mat.use_nodes or not mat.node_tree:
+            continue
+        for node in list(mat.node_tree.nodes):
+            if node.type == "TEX_IMAGE" and node.image is img:
+                mat.node_tree.nodes.remove(node)
+
+
 def processTextures(opts, tmpDir):
     """Scale, re-encode, and pack the textures used by the kept materials."""
     processed = {}
@@ -259,25 +344,69 @@ def processTextures(opts, tmpDir):
         if img is None:
             log("warning: texture not found:", stem)
             continue
-        width, height = img.size
-        maxDim = opts["max-tex"] if spec["size"] == "max" else opts["small-tex"]
-        if spec.get("cap"):
-            # The alpha hair PNG dominates the byte budget; cap it so the
-            # final GLB stays inside character_facial maxFileBytes.
-            maxDim = min(maxDim, spec["cap"])
-        if maxDim > 0 and max(width, height) > maxDim:
-            factor = maxDim / max(width, height)
-            img.scale(max(1, round(width * factor)), max(1, round(height * factor)))
-        ext = "jpg" if spec["format"] == "jpg" else "png"
-        target = os.path.join(tmpDir, stem + "." + ext)
-        img.file_format = "JPEG" if ext == "jpg" else "PNG"
-        img.filepath_raw = target
-        img.save(filepath=target, quality=85)
-        img.filepath_raw = target
-        img.pack()
-        img.filepath_raw = ""
-        img.colorspace_settings.name = spec.get("colorspace", "sRGB")
-        processed[stem] = img
+        if not imageSourceExists(img):
+            log("warning: texture file missing, unlinking:", stem)
+            unlinkImage(img)
+            continue
+        try:
+            width, height = img.size
+            maxDim = opts["max-tex"] if spec["size"] == "max" else opts["small-tex"]
+            if spec.get("cap"):
+                # The alpha hair PNG dominates the byte budget; cap it so the
+                # final GLB stays inside character_facial maxFileBytes.
+                maxDim = min(maxDim, spec["cap"])
+            if maxDim > 0 and max(width, height) > maxDim:
+                factor = maxDim / max(width, height)
+                img.scale(max(1, round(width * factor)), max(1, round(height * factor)))
+            ext = "jpg" if spec["format"] == "jpg" else "png"
+            target = os.path.join(tmpDir, stem + "." + ext)
+            img.file_format = "JPEG" if ext == "jpg" else "PNG"
+            img.filepath_raw = target
+            img.save(filepath=target, quality=85)
+            img.filepath_raw = target
+            img.pack()
+            img.filepath_raw = ""
+            img.colorspace_settings.name = spec.get("colorspace", "sRGB")
+            processed[stem] = img
+        except Exception as exc:  # keep the material/UVs even if one texture fails
+            log("warning: texture processing failed, keeping material:", stem, exc)
+            unlinkImage(img)
+    return processed
+
+
+def processGenericTextures(opts, tmpDir):
+    """Cap and pack every image used by the imported materials."""
+    processed = {}
+    counter = 0
+    for img in list(bpy.data.images):
+        if img.users == 0 or img.source == "GENERATED" or img.name in ("Render Result", "Viewer Node"):
+            continue
+        if not imageSourceExists(img):
+            log("warning: texture file missing, unlinking:", img.name)
+            unlinkImage(img)
+            continue
+        try:
+            width, height = img.size
+            maxDim = opts["max-tex"]
+            if maxDim > 0 and max(width, height) > maxDim:
+                factor = maxDim / max(width, height)
+                img.scale(max(1, round(width * factor)), max(1, round(height * factor)))
+            source = imageSourcePath(img) or img.name
+            stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", os.path.splitext(os.path.basename(source))[0]) or "image"
+            jpeg = os.path.splitext(source)[1].lower() in (".jpg", ".jpeg")
+            ext = "jpg" if jpeg else "png"
+            target = os.path.join(tmpDir, "%03d-%s.%s" % (counter, stem, ext))
+            counter += 1
+            img.file_format = "JPEG" if jpeg else "PNG"
+            img.filepath_raw = target
+            img.save(filepath=target, quality=85)
+            img.filepath_raw = target
+            img.pack()
+            img.filepath_raw = ""
+            processed[img.name] = img
+        except Exception as exc:
+            log("warning: texture processing failed, keeping material:", img.name, exc)
+            unlinkImage(img)
     return processed
 
 
@@ -381,8 +510,19 @@ def decimateObject(obj, ratio):
     bpy.ops.object.modifier_apply(modifier=decimate.name)
     for mod in armatureModifiers:
         mod.show_viewport = True
-    if obj.name == "man1Mesh":
+    if obj.name == "man1Mesh" or meshRole(obj.name) == "body":
         clearCustomNormalsSmooth(obj)
+
+
+def weldMesh(obj, threshold):
+    """Merge near-coincident vertices so card-based hair/lashes can collapse."""
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=threshold)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.validate(verbose=False)
+    obj.data.update()
 
 
 def decimateMeshes(opts, keepNames):
@@ -407,6 +547,63 @@ def decimateMeshes(opts, keepNames):
         ratio = max(0.05, min(1.0, (budget * share) / max(1, source)))
         ratios[obj.name] = ratio
         decimateObject(obj, ratio)
+    counts = {o.name: triangleCount(o) for o in objs}
+    return counts, ratios
+
+
+def decimateGenericMeshes(opts, meshes):
+    """Fit any MakeHuman mesh set into the triangle budget by visual role."""
+    objs = [o for o in meshes if o is not None]
+    heavy = [o for o in objs if triangleCount(o) > GENERIC_HEAVY_MIN_TRIS]
+    fixed = sum(triangleCount(o) for o in objs if o not in heavy)
+    heavyTotal = sum(triangleCount(o) for o in heavy)
+    target = float(opts["target-tris"])
+    budget = max(0.0, target - fixed)
+    if heavyTotal <= 0 or heavyTotal <= budget:
+        return {o.name: triangleCount(o) for o in objs}, {o.name: 1.0 for o in heavy}
+    for obj in heavy:
+        if meshRole(obj.name) == "body":
+            clearCustomNormalsSmooth(obj)
+    bounds = worldBounds()
+    weldThreshold = max(1e-5, max(bounds[1][i] - bounds[0][i] for i in range(3)) * 0.003)
+    weights = {o.name: GENERIC_ROLE_WEIGHTS.get(meshRole(o.name), 1.0) for o in heavy}
+    weightTotal = sum(weights.values()) or 1.0
+    ratios = {}
+    for obj in heavy:
+        source = triangleCount(obj)
+        share = weights[obj.name] / weightTotal
+        desired = budget * share
+        ratio = max(0.02, min(1.0, desired / max(1, source)))
+        ratios[obj.name] = ratio
+        decimateObject(obj, ratio)
+        # Card-based lashes/hair can hit a topological floor far above the
+        # requested ratio; weld their duplicate rims and try once more.
+        if triangleCount(obj) > max(64.0, desired * 2.0):
+            weldMesh(obj, weldThreshold)
+            remaining = triangleCount(obj)
+            if remaining > 0:
+                retry = max(0.02, min(1.0, desired / remaining))
+                ratios[obj.name] = retry
+                decimateObject(obj, retry)
+    # One corrective pass if topology floors pushed the total over budget.
+    for _ in range(3):
+        total = sum(triangleCount(o) for o in objs)
+        if total <= target:
+            break
+        improved = False
+        for obj in sorted(heavy, key=triangleCount, reverse=True):
+            total = sum(triangleCount(o) for o in objs)
+            if total <= target:
+                break
+            current = triangleCount(obj)
+            if current <= 64:
+                continue
+            desired = max(32.0, current - (total - target))
+            decimateObject(obj, max(0.02, min(1.0, desired / current)))
+            if triangleCount(obj) < current:
+                improved = True
+        if not improved:
+            break
     counts = {o.name: triangleCount(o) for o in objs}
     return counts, ratios
 
@@ -447,30 +644,46 @@ def worldBounds():
 def orientAndGround(armature, targetHeight):
     """Scale to targetHeight and put the lowest vertex at y=0.
 
-    Armature space is exported 1:1 into glTF space, so height and ground are
-    measured on the Blender world Y axis. The armature object rotation must
-    stay identity for a correct export; forward facing is fixed on the glTF
-    root node after export (see rotateGlbRootY180).
+    When an armature exists its object rotation is reset first: armature space
+    is exported 1:1 into glTF space, so height and ground are measured on the
+    Blender world Y axis. Static FBX exports (no armature) go through the
+    standard Z-up to Y-up conversion, so they are measured on world Z instead.
+    Forward facing is fixed on the glTF root node after export (see
+    rotateGlbRootY180).
     """
-    armature.rotation_euler = (0.0, 0.0, 0.0)
-    bpy.context.view_layer.update()
-    eyes = objectCentroid(bpy.data.objects.get("low-polyMesh"))
-    hair = objectCentroid(bpy.data.objects.get("afro01Mesh"))
+    hasArmature = armature is not None
+    if hasArmature:
+        armature.rotation_euler = (0.0, 0.0, 0.0)
+        bpy.context.view_layer.update()
+    heightAxis = 1 if hasArmature else 2
+    roots = [armature] if hasArmature else [o for o in meshObjects() if o.parent is None]
+    if not roots:
+        roots = meshObjects()
+    eyes = objectCentroid(findEyeMesh())
+    hair = objectCentroid(findHairMesh())
 
     minv, maxv = worldBounds()
-    span = maxv.y - minv.y
+    span = maxv[heightAxis] - minv[heightAxis]
     if span > 1e-6:
         factor = targetHeight / span
-        armature.scale = tuple(component * factor for component in armature.scale)
+        for root in roots:
+            if not hasArmature:
+                root.location = tuple(component * factor for component in root.location)
+            root.scale = tuple(component * factor for component in root.scale)
     bpy.context.view_layer.update()
 
     minv, _maxv = worldBounds()
-    armature.location.y -= minv.y
+    for root in roots:
+        root.location[heightAxis] -= minv[heightAxis]
     bpy.context.view_layer.update()
     bounds = worldBounds()
-    # Blender world Z maps to glTF Z before the post-export 180 degree yaw,
-    # so face-forward means eyes.z > hair.z here.
-    facing = bool(eyes is not None and hair is not None and eyes.z > hair.z)
+    # With an armature, Blender world Z maps to glTF Z before the post-export
+    # yaw, so face-forward means eyes.z > hair.z. Static meshes use the standard
+    # Y-up conversion (glTF Z = -Blender Y), which flips that comparison.
+    if eyes is not None and hair is not None:
+        facing = bool(eyes.z > hair.z) if hasArmature else bool(eyes.y < hair.y)
+    else:
+        facing = False
     return bounds, facing
 
 
@@ -628,7 +841,7 @@ def setupWalk(armature, walkActionName):
         log("SYNTH_WALK_USED=false (existing action: %s)" % existing.name)
         return existing
     if armature is None:
-        log("SYNTH_WALK_USED=true (no armature, no clip)")
+        log("SYNTH_WALK_USED=false (no armature, no clip)")
         return None
     action = createWalkCycle(armature)
     log("SYNTH_WALK_USED=true (WalkCycle action created)")
@@ -764,6 +977,19 @@ def parseGlb(filepath):
     skins = gltf.get("skins", [])
     joints = max((len(skin.get("joints", [])) for skin in skins), default=0)
 
+    bboxMin = [1e9, 1e9, 1e9]
+    bboxMax = [-1e9, -1e9, -1e9]
+    for mesh in gltf.get("meshes", []):
+        for prim in mesh.get("primitives", []):
+            attributes = prim.get("attributes", {})
+            if "POSITION" not in attributes:
+                continue
+            position = accessors[attributes["POSITION"]]
+            if position.get("min") and position.get("max"):
+                for i in range(3):
+                    bboxMin[i] = min(bboxMin[i], position["min"][i])
+                    bboxMax[i] = max(bboxMax[i], position["max"][i])
+
     return {
         "bytes": total,
         "triangles": triangles,
@@ -775,6 +1001,8 @@ def parseGlb(filepath):
         "animations": animationInfo,
         "externalImages": sum(1 for tex in textureInfo if tex["external"]),
         "extensionsUsed": gltf.get("extensionsUsed", []),
+        "minY": bboxMin[1] if bboxMin[1] < 1e9 else None,
+        "maxY": bboxMax[1] if bboxMax[1] > -1e9 else None,
     }
 
 
@@ -785,15 +1013,31 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.fbx(filepath=opts["input"])
 
-    keepNames = list(KEEP_OBJECTS)
-    if opts["keep-teeth"]:
-        keepNames.append("teeth_baseMesh")
+    man1Mode = bpy.data.objects.get("man1Mesh") is not None
+    if man1Mode:
+        keepNames = list(KEEP_OBJECTS)
+        if opts["keep-teeth"]:
+            keepNames.append("teeth_baseMesh")
+        else:
+            for name in DROP_OBJECTS:
+                obj = bpy.data.objects.get(name)
+                if obj is not None:
+                    bpy.data.objects.remove(obj, do_unlink=True)
     else:
-        for name in DROP_OBJECTS:
-            obj = bpy.data.objects.get(name)
-            if obj is not None:
+        keepMeshes = []
+        for obj in list(bpy.data.objects):
+            if obj.type != "MESH":
+                continue
+            keepTeeth = opts["keep-teeth"] and "teeth_base" in obj.name.lower()
+            if isHelperMesh(obj) and not keepTeeth:
                 bpy.data.objects.remove(obj, do_unlink=True)
+                continue
+            keepMeshes.append(obj)
+        if not keepMeshes:
+            raise SystemExit("no character meshes remained after filtering: " + opts["input"])
+        keepNames = [obj.name for obj in keepMeshes]
 
+    log("mode=%s keepMeshes=%s" % ("man1" if man1Mode else "generic", ",".join(keepNames)))
     dedupeImages()
 
     # Keep glTF mesh names aligned with the source object names.
@@ -804,16 +1048,22 @@ def main():
 
     tmpDir = tempfile.mkdtemp(prefix="mulyon-makehuman-")
     try:
-        images = processTextures(opts, tmpDir)
-        rebuildMaterials(images)
+        if man1Mode:
+            images = processTextures(opts, tmpDir)
+            rebuildMaterials(images)
+        else:
+            processGenericTextures(opts, tmpDir)
         pruneUnusedData()
 
-        counts, ratios = decimateMeshes(opts, keepNames)
+        if man1Mode:
+            counts, ratios = decimateMeshes(opts, keepNames)
+        else:
+            counts, ratios = decimateGenericMeshes(opts, keepMeshes)
         log("decimate ratios %s -> %s (total %d tris)"
             % (", ".join("%s=%.3f" % (k, v) for k, v in sorted(ratios.items())),
                ", ".join("%s=%d" % (k, v) for k, v in sorted(counts.items())), sum(counts.values())))
 
-        armature = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
+        armature = findArmature()
         (minv, maxv), facing = orientAndGround(armature, opts["target-height"])
         log("export bounds min=(%.4f, %.4f, %.4f) max=(%.4f, %.4f, %.4f) faces_gltf_minus_z=%s"
             % (minv.x, minv.y, minv.z, maxv.x, maxv.y, maxv.z, facing))
@@ -838,8 +1088,11 @@ def main():
     log("externalImageUris=%d extensionsUsed=%s" % (info["externalImages"], info["extensionsUsed"]))
     log("animations=" + ",".join("%s(%.3fs)" % (a["name"], a["duration"]) for a in info["animations"]))
     log("SYNTH_WALK_USED=%s" % ("true" if SYNTH_WALK_USED else "false"))
+    heightAxis = 1 if armature is not None else 2
+    height = maxv[heightAxis] - minv[heightAxis]
+    minY = 0.0 if abs(minv[heightAxis]) < 1e-4 else minv[heightAxis]
     log("final bbox height=%.4f min_y=%.4f faces_gltf_minus_z=%s"
-        % (maxv.y - minv.y, minv.y, facing))
+        % (height, minY, facing))
 
 
 if __name__ == "__main__":
