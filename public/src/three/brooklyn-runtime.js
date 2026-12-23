@@ -585,16 +585,22 @@ export function createBrooklynRuntime({
           continue;
         }
         const moved = computeMan1Moved(wrapper, p);
+        const effectiveMoved = moved > 1.0 ? 0 : moved;
+        const resting = Boolean(p.resting) || (p.pauseTimer > 0) || reducedMotion;
         const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));
-        const strideSwing = reducedMotion
+        const strideSwing = resting
           ? 0
-          : Math.sin(p.strideDistance * 7.2) * 0.34 * (moved > 1e-5 ? Math.min(1, moved / expected) : 0);
+          : Math.sin(p.strideDistance * 7.2) * 0.34 * (effectiveMoved > 1e-5 ? Math.min(1, effectiveMoved / expected) : 0);
+        const actualGroundSpeed = (!resting && effectiveMoved > 1e-5 && dt > 1e-6) ? (effectiveMoved / dt) : 0;
         const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(p.currentX) : 0.188;
         wrapper.position.set(p.currentX, groundY, p.currentZ);
         wrapper.rotation.y = p.yaw ?? 0;
         const hasWalk = Boolean(wrapper.userData?.hasWalkClip) || (Array.isArray(wrapper.userData?.fallback) && wrapper.userData.fallback.length > 0);
         if (hasWalk && wrapper.userData && typeof wrapper.userData.updateWalk === "function") {
-          wrapper.userData.updateWalk(strideSwing, moved, dt);
+          wrapper.userData.updateWalk(strideSwing, resting ? 0 : effectiveMoved, dt, {
+            groundSpeed: actualGroundSpeed,
+            resting
+          });
         }
       }
     }

@@ -55,7 +55,11 @@ import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js"
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
 import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
-import { createGlbPedestrianPlacer, disposeGlbPedestrian } from "./brooklyn-glb-pedestrian.js";
+import {
+  BROOKLYN_GLB_PEDESTRIAN_IDS,
+  createGlbPedestrianPlacer,
+  disposeGlbPedestrian
+} from "./brooklyn-glb-pedestrian.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import { createTheaterScreenSurface } from "./theater-screen-surface.js";
@@ -319,6 +323,41 @@ export function createBrooklynSceneAdapter({
     localParkedCarSlots: proceduralRenderer ? [] : BROOKLYN_RENAULT5_PARKED_CAR_SLOTS,
     disposables
   });
+  // Define GLB pedestrian slots before building procedural actors so matching
+  // procedural meshes are never spawned in Three.js mode (procedural fallback
+  // stays untouched under ?renderer=procedural).
+  const glbPedestrianSpecs = [
+    {
+      label: "man1",
+      assetId: "brooklyn-man1",
+      targetHeight: 1.75,
+      estimatedBytes: 1026884,
+      patrolId: "patrol-walker-1",
+      static: false
+    },
+    {
+      label: "1984_man2",
+      assetId: "brooklyn-1984-man2",
+      targetHeight: 1.75,
+      estimatedBytes: 2948336,
+      patrolId: "patrol-walker-2",
+      static: false
+    },
+    {
+      label: "1984_female1",
+      assetId: "brooklyn-1984-female1",
+      targetHeight: 1.75,
+      estimatedBytes: 1452412,
+      patrolId: "patrol-walker-3",
+      static: true,
+      staticPersonId: "patrol-walker-3"
+    }
+  ];
+  const useGlbPedestrians = !proceduralRenderer && Boolean(assetLoader);
+  const glbSkipIds = useGlbPedestrians
+    ? new Set(glbPedestrianSpecs.map(spec => spec.patrolId || spec.staticPersonId).filter(Boolean))
+    : null;
+
   const actors = buildActors({
     THREE,
     parent: exteriorGroup,
@@ -330,7 +369,8 @@ export function createBrooklynSceneAdapter({
     faceTex,
     faceTextures,
     softParticleTex,
-    disposables
+    disposables,
+    skipProceduralIds: glbSkipIds
   });
   const parallelBlock = siblingData
     ? buildParallelBlock({
@@ -408,41 +448,13 @@ export function createBrooklynSceneAdapter({
     }).catch(() => {});
   }
 
-  // GLB pedestrians (man1/man2 walking, female1 static). Replace matching
-  // procedural rigs when the GLB loads; keep procedural fallback on failure.
+  // GLB pedestrians (man1/man2 walking, female1 static). Matching procedural
+  // rigs were skipped during buildActors so zero duplicates exist in Three.js.
   const glbPedestrians = [];
   const glbPlacers = [];
   const getGlbPedestrians = () => glbPedestrians;
-  if (!proceduralRenderer && assetLoader) {
-    const specs = [
-      {
-        label: "man1",
-        assetId: "brooklyn-man1",
-        targetHeight: 1.75,
-        estimatedBytes: 993104,
-        patrolId: "patrol-walker-1",
-        static: false
-      },
-      {
-        label: "1984_man2",
-        assetId: "brooklyn-1984-man2",
-        targetHeight: 1.75,
-        estimatedBytes: 2948332,
-        patrolId: "patrol-walker-2",
-        static: false
-      },
-      {
-        label: "1984_female1",
-        assetId: "brooklyn-1984-female1",
-        targetHeight: 1.75,
-        estimatedBytes: 1699996,
-        patrolId: "patrol-walker-3",
-        static: true,
-        staticPersonId: "patrol-walker-3"
-      }
-    ];
-
-    for (const spec of specs) {
+  if (useGlbPedestrians) {
+    for (const spec of glbPedestrianSpecs) {
       const placer = createGlbPedestrianPlacer({
         THREE,
         assetLoader,
@@ -450,7 +462,9 @@ export function createBrooklynSceneAdapter({
         assetId: spec.assetId,
         targetHeight: spec.targetHeight,
         name: `${spec.label}-pedestrian`,
-        estimatedBytes: spec.estimatedBytes
+        estimatedBytes: spec.estimatedBytes,
+        contactShadowMaterial,
+        contactShadowGeometry
       });
       glbPlacers.push(placer);
 
@@ -482,13 +496,14 @@ export function createBrooklynSceneAdapter({
           return;
         }
         if (!wrapper) {
-          console.warn(`[brooklyn] ${spec.label} GLB unavailable; keeping procedural rig.`);
+          console.warn(`[brooklyn] ${spec.label} GLB unavailable; keeping empty slot.`);
           return;
         }
         wrapper.rotation.y = spawnYaw;
         wrapper.visible = true;
         exteriorGroup.add(wrapper);
         glbPedestrians.push({
+          label: spec.label,
           wrapper,
           patrolId: spec.static ? null : spec.patrolId,
           static: Boolean(spec.static),
@@ -496,17 +511,8 @@ export function createBrooklynSceneAdapter({
           z: spawnZ,
           yaw: spawnYaw
         });
-        // Hide the matching procedural rig (patrol rig or static person mesh).
-        const hideId = spec.patrolId || spec.staticPersonId;
-        if (hideId) {
-          exteriorGroup.traverse(object => {
-            if (object?.userData?.patrolId === hideId || object?.userData?.personId === hideId) {
-              object.visible = false;
-            }
-          });
-        }
       }).catch(error => {
-        console.warn(`[brooklyn] ${spec.label} GLB setup failed; keeping procedural rig.`, error);
+        console.warn(`[brooklyn] ${spec.label} GLB setup failed.`, error);
       });
     }
   }
@@ -774,6 +780,12 @@ export function createBrooklynSceneAdapter({
     // QA-only snapshot (allocates on demand, never in the frame loop).
     getLiveState() {
       const traffic = vehicles.ambientState;
+      const glbSlotIdSet = new Set(BROOKLYN_GLB_PEDESTRIAN_IDS);
+      let proceduralMatchesForGlbSlots = 0;
+      scene.traverse(object => {
+        const id = object?.userData?.patrolId || object?.userData?.personId;
+        if (id && glbSlotIdSet.has(id)) proceduralMatchesForGlbSlots += 1;
+      });
       return {
         ambientTraffic: {
           active: Boolean(traffic?.active),
@@ -789,6 +801,29 @@ export function createBrooklynSceneAdapter({
           generateMipmaps: Boolean(brickTex.map?.generateMipmaps),
           hasBumpMap: Boolean(brickTex.bumpMap)
         },
+        proceduralMatchesForGlbSlots,
+        glbPedestrians: glbPedestrians.map(entry => {
+          const w = entry.wrapper;
+          const ud = w?.userData || {};
+          const act = ud.walkAction || null;
+          return {
+            label: entry.label || w?.name || null,
+            patrolId: entry.patrolId,
+            static: Boolean(entry.static),
+            visible: Boolean(w?.visible),
+            x: Math.round((w?.position?.x ?? 0) * 1000) / 1000,
+            y: Math.round((w?.position?.y ?? 0) * 1000) / 1000,
+            z: Math.round((w?.position?.z ?? 0) * 1000) / 1000,
+            yaw: Math.round((w?.rotation?.y ?? 0) * 10000) / 10000,
+            hasContactShadow: Boolean(ud.hasContactShadow),
+            naturalStrideSpeed: Math.round((ud.naturalStrideSpeed ?? 0) * 10000) / 10000,
+            strideDisplacement: ud.strideDisplacement == null ? null : Math.round(ud.strideDisplacement * 10000) / 10000,
+            timeScale: Math.round((act?.timeScale ?? 0) * 10000) / 10000,
+            paused: Boolean(act?.paused),
+            time: Math.round((act?.time ?? 0) * 10000) / 10000,
+            instanceOffsetY: Math.round((ud.instance?.position?.y ?? 0) * 100000) / 100000
+          };
+        }),
         cast: actors.getLiveCastState()
       };
     },
