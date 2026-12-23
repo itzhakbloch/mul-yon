@@ -48,15 +48,6 @@ const SWING_ANGLES = Object.freeze({
   rightLowerArm: -Math.PI / 8
 });
 
-const disposedResources = new WeakSet();
-
-function disposeResourceOnce(resource) {
-  if (!resource || typeof resource.dispose !== "function" || disposedResources.has(resource)) return false;
-  disposedResources.add(resource);
-  resource.dispose();
-  return true;
-}
-
 function materialList(node) {
   if (!node || !node.material) return [];
   return Array.isArray(node.material) ? node.material : [node.material];
@@ -254,7 +245,8 @@ export function instantiateMan1Pedestrian(THREE, prototype, { x = 0, y = 0, z = 
 
 /**
  * Dispose a pedestrian instance: stop its clip action, uncache the mixer
- * root, and dispose reachable geometry/material/texture resources once.
+ * root, and detach the wrapper. Geometry/material/texture resources are shared
+ * with the assetLoader cache root, so they are NOT disposed here.
  * Safe to call twice (idempotent).
  */
 export function disposeMan1Pedestrian(THREE, pedestrian) {
@@ -265,22 +257,27 @@ export function disposeMan1Pedestrian(THREE, pedestrian) {
   if (data.mixer && typeof data.mixer.uncacheRoot === "function" && data.instance) {
     data.mixer.uncacheRoot(data.instance);
   }
-  const root = data.instance;
-  if (!root || typeof root.traverse !== "function") return;
-  root.traverse(node => {
-    if (!node) return;
-    disposeResourceOnce(node.geometry);
-    for (const material of materialList(node)) {
-      if (!material) continue;
-      disposeResourceOnce(material.map);
-      disposeResourceOnce(material.normalMap);
-      disposeResourceOnce(material.emissiveMap);
-      disposeResourceOnce(material.roughnessMap);
-      disposeResourceOnce(material.metalnessMap);
-      disposeResourceOnce(material.alphaMap);
-      disposeResourceOnce(material);
-    }
-  });
+  if (typeof pedestrian.removeFromParent === "function") {
+    pedestrian.removeFromParent();
+  } else if (pedestrian.parent && typeof pedestrian.parent.remove === "function") {
+    pedestrian.parent.remove(pedestrian);
+  }
+}
+
+/**
+ * Track actual per-frame displacement for a GLB pedestrian, independent of
+ * patrol state fields (p.lastX/p.lastZ are reset inside actors.step).
+ */
+export function computeMan1Moved(pedestrian, person) {
+  if (!pedestrian || !person) return 0;
+  const data = pedestrian.userData || (pedestrian.userData = {});
+  const x = Number.isFinite(person.currentX) ? person.currentX : 0;
+  const z = Number.isFinite(person.currentZ) ? person.currentZ : 0;
+  const prevX = Number.isFinite(data.prevX) ? data.prevX : x;
+  const prevZ = Number.isFinite(data.prevZ) ? data.prevZ : z;
+  data.prevX = x;
+  data.prevZ = z;
+  return Math.hypot(x - prevX, z - prevZ);
 }
 
 /**
@@ -297,7 +294,14 @@ export function createMan1PedestrianPlacer({
   let disposed = false;
   let prototypePromise = null;
   let prototype = null;
-  const pendingWaiters = [];
+  const pendingWaiters = new Set();
+
+  function settleWaiters(value) {
+    if (pendingWaiters.size === 0) return;
+    const waiters = Array.from(pendingWaiters);
+    pendingWaiters.clear();
+    for (const waiter of waiters) waiter(value);
+  }
 
   const resolvedTier = deviceTier === "mobile" || deviceTier === "desktop"
     ? deviceTier
@@ -311,15 +315,28 @@ export function createMan1PedestrianPlacer({
     maxRetries: 1,
     loadResource(_url, { signal }) {
       if (disposed || signal?.aborted) return null;
-      return Promise.resolve()
+      const loadPromise = Promise.resolve()
         .then(() => (disposed || signal?.aborted ? null : loadPrototype()))
         .catch(() => null);
+      // When the load settles, tick the scheduler so the ready entry is
+      // committed (and failed/null loads settle waiters promptly).
+      loadPromise.then(() => {
+        if (disposed) return;
+        queueMicrotask(() => {
+          if (disposed) return;
+          scheduler.update(DEFAULT_OBSERVER);
+          if (!prototype) {
+            const state = scheduler.getAssetState(MAN1_GLB_ID);
+            if (!state || state.failures.some(f => f.givenUp)) settleWaiters(null);
+          }
+        });
+      });
+      return loadPromise;
     },
     onCommitStage({ stage, resource }) {
       if (stage === STREAM_STAGES.LOD0 && resource !== null) {
         prototype = resource;
-        for (const resolve of pendingWaiters) resolve(prototype);
-        pendingWaiters.length = 0;
+        settleWaiters(prototype);
       }
     }
   });
@@ -360,19 +377,20 @@ export function createMan1PedestrianPlacer({
     if (disposed || !enabled || !assetLoader || !THREE) return Promise.resolve(null);
 
     prototypePromise = (async () => {
-      scheduler.update(DEFAULT_OBSERVER);
-      const state = scheduler.getAssetState(MAN1_GLB_ID);
-      if (state && state.committedStage === STREAM_STAGES.LOD0) return prototype;
       return new Promise(resolve => {
-        pendingWaiters.push(resolve);
+        let settled = false;
+        const finish = value => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          pendingWaiters.delete(finish);
+          resolve(value);
+        };
+        const timer = setTimeout(() => finish(null), 5000);
+        pendingWaiters.add(finish);
+        // First update starts the async load; second commits a cached ready entry.
         scheduler.update(DEFAULT_OBSERVER);
-        setTimeout(() => {
-          const index = pendingWaiters.indexOf(resolve);
-          if (index >= 0) {
-            pendingWaiters.splice(index, 1);
-            resolve(null);
-          }
-        }, 5000);
+        scheduler.update(DEFAULT_OBSERVER);
       });
     })();
     return prototypePromise;
@@ -388,21 +406,11 @@ export function createMan1PedestrianPlacer({
     if (disposed) return;
     disposed = true;
     scheduler.disposeAll();
-    if (prototype?.root && typeof prototype.root.traverse === "function") {
-      prototype.root.traverse(node => {
-        if (!node) return;
-        disposeResourceOnce(node.geometry);
-        for (const material of materialList(node)) {
-          if (!material) continue;
-          disposeResourceOnce(material.map);
-          disposeResourceOnce(material.normalMap);
-          disposeResourceOnce(material);
-        }
-      });
-    }
+    // Loaded geometry/materials/textures belong to assetLoader's cache; only
+    // resolve pending waiters and drop references here.
+    settleWaiters(null);
     prototype = null;
     prototypePromise = null;
-    pendingWaiters.length = 0;
   }
 
   return {

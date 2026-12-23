@@ -9,7 +9,9 @@ import {
   configureGlbMaterialAlpha,
   prepareMan1Prototype,
   instantiateMan1Pedestrian,
-  disposeMan1Pedestrian
+  disposeMan1Pedestrian,
+  computeMan1Moved,
+  createMan1PedestrianPlacer
 } from "../public/src/three/brooklyn-glb-pedestrian.js";
 
 const ROOT = process.cwd();
@@ -176,9 +178,10 @@ test("no-clip fallback keeps non-zero rest poses and restores them when stopped"
   disposeMan1Pedestrian(THREE, pedestrian);
 });
 
-test("disposeMan1Pedestrian is safe, idempotent, and disposes each resource once", () => {
+test("disposeMan1Pedestrian stops action, uncaches root, detaches wrapper, and keeps shared cache resources alive", () => {
   let stopCount = 0;
   let uncacheCount = 0;
+  let removedCount = 0;
   let geometryDisposeCount = 0;
   let materialDisposeCount = 0;
   let textureDisposeCount = 0;
@@ -196,14 +199,83 @@ test("disposeMan1Pedestrian is safe, idempotent, and disposes each resource once
       walkAction: { stop: () => { stopCount += 1; } },
       mixer: { uncacheRoot: () => { uncacheCount += 1; } },
       instance
-    }
+    },
+    removeFromParent: () => { removedCount += 1; }
   };
 
   disposeMan1Pedestrian(THREE, pedestrian);
   disposeMan1Pedestrian(THREE, pedestrian);
   assert.equal(stopCount, 1);
   assert.equal(uncacheCount, 1);
-  assert.equal(geometryDisposeCount, 1);
-  assert.equal(materialDisposeCount, 1);
-  assert.equal(textureDisposeCount, 1);
+  assert.equal(removedCount, 1);
+  assert.equal(geometryDisposeCount, 0, "shared cached geometry must not be disposed");
+  assert.equal(materialDisposeCount, 0, "shared cached material must not be disposed");
+  assert.equal(textureDisposeCount, 0, "shared cached texture must not be disposed");
+});
+
+test("createMan1PedestrianPlacer commits async GLB load promptly without waiting for timeout", async () => {
+  const { root } = makeSkinnedRoot();
+  const clipQuaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.5);
+  root.animations = [constantQuaternionClip("WalkCycle", "upperleg01.L", clipQuaternion)];
+  let loadCalls = 0;
+  const assetLoader = {
+    loadOptionalGltf: () => {
+      loadCalls += 1;
+      return new Promise(resolve => setTimeout(() => resolve(root), 20));
+    }
+  };
+  const placer = createMan1PedestrianPlacer({ THREE, assetLoader, deviceTier: "desktop" });
+  const started = Date.now();
+  const prototype = await placer.getPrototype();
+  const elapsed = Date.now() - started;
+  assert.ok(prototype, "prototype must resolve from async load");
+  assert.equal(loadCalls, 1);
+  assert.ok(elapsed < 1000, `resolved too slowly (${elapsed}ms)`);
+
+  const pedestrian = await placer.createPedestrian({ x: 1, y: 0.188, z: 2 });
+  assert.ok(pedestrian, "createPedestrian must return an instance");
+  assert.equal(pedestrian.position.y, 0.188);
+  disposeMan1Pedestrian(THREE, pedestrian);
+  placer.dispose();
+  placer.dispose();
+});
+
+test("createMan1PedestrianPlacer resolves null promptly when load returns null", async () => {
+  const assetLoader = { loadOptionalGltf: async () => null };
+  const placer = createMan1PedestrianPlacer({ THREE, assetLoader, deviceTier: "desktop" });
+  const started = Date.now();
+  const pedestrian = await placer.createPedestrian();
+  const elapsed = Date.now() - started;
+  assert.equal(pedestrian, null);
+  assert.ok(elapsed < 1000, `null load stalled for ${elapsed}ms`);
+  placer.dispose();
+});
+
+test("computeMan1Moved tracks displacement independently of p.lastX and pauses walk when stopped", () => {
+  const { root } = makeSkinnedRoot();
+  const clipQuaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.5);
+  root.animations = [constantQuaternionClip("WalkCycle", "upperleg01.L", clipQuaternion)];
+  const prototype = prepareMan1Prototype(THREE, root);
+  const pedestrian = instantiateMan1Pedestrian(THREE, prototype);
+  const person = { currentX: 0, currentZ: 0, lastX: 0, lastZ: 0, strideDistance: 0 };
+
+  computeMan1Moved(pedestrian, person);
+  person.currentX = 1;
+  person.lastX = 1; // actors.step already reset lastX to currentX
+  const moved = computeMan1Moved(pedestrian, person);
+  assert.ok(Math.abs(moved - 1) < 1e-6, `moved ${moved} must use tracked previous position`);
+
+  const action = pedestrian.userData.walkAction;
+  pedestrian.userData.updateWalk(0.5, moved, 0.016);
+  assert.ok(action.timeScale > 0, "walking must set a positive timeScale");
+  const tAfterWalk = action.time;
+  assert.ok(tAfterWalk > 0, "AnimationMixer must advance while moving");
+
+  const stopped = computeMan1Moved(pedestrian, person);
+  assert.equal(stopped, 0);
+  pedestrian.userData.updateWalk(0.5, stopped, 0.016);
+  assert.equal(action.timeScale, 0, "stopped walker must pause the action");
+  assert.equal(action.time, tAfterWalk, "paused action must hold its time");
+
+  disposeMan1Pedestrian(THREE, pedestrian);
 });
