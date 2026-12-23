@@ -341,6 +341,10 @@ test("server-security: serveStatic HEAD, 404, and path-scoped XFO/CSP headers", 
     assert.equal(head.headers.get("x-frame-options"), "DENY");
     assert.equal(head.headers.get("content-security-policy"), APP_SHELL_CSP);
     assert.match(head.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+    // Embedded GLB textures load through ImageBitmapLoader's fetch() of a
+    // blob: object URL, so the app shell must allow blob: in connect-src.
+    assert.match(head.headers.get("content-security-policy"), /connect-src 'self' blob:/);
+    assert.match(APP_SHELL_CSP, /connect-src 'self' blob:/);
 
     const missing = await fetch(`${base}/missing.html`);
     assert.equal(missing.status, 404);
@@ -353,6 +357,9 @@ test("server-security: serveStatic HEAD, 404, and path-scoped XFO/CSP headers", 
     assert.equal(game.headers.get("content-security-policy"), GAMES_CSP);
     assert.match(game.headers.get("content-security-policy"), /frame-ancestors 'self'/);
     assert.match(game.headers.get("content-security-policy"), /connect-src 'none'/);
+    // The app-shell blob: allowance must never leak into the games sandbox.
+    assert.doesNotMatch(game.headers.get("content-security-policy"), /blob:/);
+    assert.doesNotMatch(GAMES_CSP, /blob:/);
     assert.doesNotMatch(game.headers.get("content-security-policy"), /unsafe-inline/);
 
     const missingGame = await fetch(`${base}/games/missing.html`);

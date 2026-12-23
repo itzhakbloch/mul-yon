@@ -444,7 +444,10 @@ export function renderPatrol(gl, world, viewProjection, camera, timeSeconds) {
     const dz = person.currentZ - camera.position[2];
     if ((dx * dx + dz * dz) < 0.64) continue; // < 0.8m from camera center
     gl.uniform3f(world.entityOffset, person.currentX, getStreetSurfaceHeight(person.currentX, world.data?.street), person.currentZ);
-    gl.uniform1f(world.entityYaw, person.yaw);
+    // patrolYawForMovement() targets the Three.js rigs, whose front is -Z.
+    // This legacy procedural person is modeled facing +Z, so a half turn
+    // keeps the face (and bench pose) aligned with travel instead of backwards.
+    gl.uniform1f(world.entityYaw, person.yaw + Math.PI);
     gl.uniform1f(world.walkAmount, person.walkIntensity);
     gl.drawArrays(gl.TRIANGLES, person.vertexOffset, person.vertexCount);
   }
