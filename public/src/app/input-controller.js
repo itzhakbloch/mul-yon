@@ -417,6 +417,10 @@ export function createInputController({ dom, state, renderer, actions }) {
         actions.handleEscape();
         return;
       }
+      if (dom.theaterPanel?.hidden === false) {
+        actions.handleTheaterKey?.(event);
+        return;
+      }
       if (isTypingTarget(event.target)) return;
       if (!newspaperPanel.hidden || !storefrontPanel.hidden) return;
       if (event.code === "KeyM") {
