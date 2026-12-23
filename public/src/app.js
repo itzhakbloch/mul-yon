@@ -198,6 +198,8 @@ Object.assign(actions, {
   closeNewspaper: uiPanels.closeNewspaper,
   openTheaterPanel: theater.open,
   closeTheaterPanel: theater.close,
+  handleTheaterKey: theater.handleKey,
+  getActiveRendererEngine: () => renderer.getActiveEngine(),
   openAvatarPanel: avatarStudio.open,
   closeAvatarPanel: avatarStudio.close,
   openHomeEditorPanel: homeEditor.open,
@@ -222,6 +224,8 @@ Object.assign(actions, {
   toggleBrooklynEngine: worldTravel.toggleBrooklynEngine,
   getBrooklynEngineMenuState: worldTravel.getBrooklynEngineMenuState,
   leaveWorld: () => {
+    theater.close({ restoreFocus: false });
+    theater.pauseInWorld();
     audioBridge.dispose();
     worldTravel.leaveWorld();
   },
@@ -367,6 +371,7 @@ studyDesk.bindEvents();
 moderation.bindEvents();
 input.bindEvents();
 window.addEventListener("pagehide", () => {
+  theater.dispose();
   splash.dispose();
   renderer.dispose();
   audioBridge.dispose();

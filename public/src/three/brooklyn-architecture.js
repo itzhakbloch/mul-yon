@@ -597,8 +597,40 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
     // so shelves, mirrors, and menu boards never slice into the back wall.
     const clamped = clampInteriorFurnishing({ x: fx, z: fz, width: fw, depth: fd, halfWidth: halfW, halfDepth: halfD, wallInset });
     const box = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, fd), mat);
-    box.position.set(clamped.x, item.type === "theater-screen" ? 1.55 : fh * 0.5, clamped.z);
+    const centerY = item.type === "theater-screen" ? 1.55 : fh * 0.5;
+    box.position.set(clamped.x, centerY, clamped.z);
     group.add(box);
+    if (item.type === "theater-screen") {
+      const screenW = 3.52;
+      const screenH = 1.98;
+      const frameZ = clamped.z + fd * 0.5 + 0.01;
+      const frameMat = new THREE.MeshStandardMaterial({ color: rgbToHex(item.frameColor, 0xa88652), roughness: 0.42, metalness: 0.35 });
+      const curtainMat = new THREE.MeshStandardMaterial({ color: rgbToHex(item.curtainColor, 0x7e272b), roughness: 0.92 });
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(screenW + 0.16, 0.06, 0.04), frameMat);
+      topRail.position.set(clamped.x, centerY + screenH * 0.5 + 0.03, frameZ);
+      const bottomRail = new THREE.Mesh(new THREE.BoxGeometry(screenW + 0.16, 0.06, 0.04), frameMat);
+      bottomRail.position.set(clamped.x, centerY - screenH * 0.5 - 0.03, frameZ);
+      const curtainW = (fw - screenW) * 0.5;
+      const leftCurtain = new THREE.Mesh(new THREE.BoxGeometry(curtainW, fh, 0.06), curtainMat);
+      leftCurtain.position.set(clamped.x - screenW * 0.5 - curtainW * 0.5, centerY, frameZ + 0.01);
+      const rightCurtain = new THREE.Mesh(new THREE.BoxGeometry(curtainW, fh, 0.06), curtainMat);
+      rightCurtain.position.set(clamped.x + screenW * 0.5 + curtainW * 0.5, centerY, frameZ + 0.01);
+      group.add(topRail, bottomRail, leftCurtain, rightCurtain);
+      disposables.push(frameMat, curtainMat);
+
+      const mount = new THREE.Group();
+      mount.name = "theater-screen-mount";
+      mount.position.set(clamped.x, centerY, clamped.z + fd * 0.5 + 0.014);
+      mount.userData = {
+        theaterScreenAnchor: true,
+        homeId: home.id || null,
+        width: screenW,
+        height: screenH,
+        aspect: 16 / 9
+      };
+      group.add(mount);
+      group.userData.theaterScreenAnchor = mount;
+    }
   }
 
   const lampColor = rgbToHex(interior.lampColor, 0xf2d38f);
