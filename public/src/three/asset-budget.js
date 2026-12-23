@@ -46,6 +46,14 @@ export const ASSET_CLASS_TARGETS = deepFreeze({
     maxTextureDim: 1024,
     priorityWeight: 1.6
   },
+  building: {
+    maxFileBytes: 1572864,
+    maxTriangles: 12000,
+    maxPrimitives: 8,
+    maxMaterials: 8,
+    maxTextureDim: 512,
+    priorityWeight: 2.0
+  },
   character_static: {
     maxFileBytes: 3145728,
     maxTriangles: 20000,

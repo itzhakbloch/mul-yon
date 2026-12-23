@@ -5,6 +5,7 @@
 import { resolveStorefrontAvailability } from "../storefront-hours.js";
 import { createAwningStripeTexture, createSignboardTexture } from "./brooklyn-pbr.js";
 import { resolveBrooklynFacade } from "./brooklyn-facades.js";
+import { resolveBuildingGlbOverride } from "./brooklyn-building-glb.js";
 import { BROOKLYN_LOCAL_PBR_NORMAL_SCALES, tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 import { QUALITY_PRESETS } from "./quality-profile.js";
 import { addInstancedMesh, bakeGeometryColor, hash01, rgbToHex } from "./brooklyn-common.js";
@@ -162,7 +163,9 @@ export function buildArchitecture({
   unitBoxGeo,
   unitPlaneGeo,
   materialCache = null,
-  qualityProfile = null
+  qualityProfile = null,
+  assetLoader = null,
+  buildingGlbOverrides = null
 }) {
   const signboardOptions = qualityProfile?.signboard || QUALITY_PRESETS.desktop.signboard;
   const awningTex = createAwningStripeTexture(THREE, disposables, streetIdentity.awningAccent || [151, 59, 43]);
@@ -281,6 +284,7 @@ export function buildArchitecture({
   const plinthEntries = [];
   const trimCourseEntries = [];
   const corniceBandEntries = [];
+  const glbEntries = [];
 
   // Buildings: PBR brick, layered cornices, recessed window assemblies,
   // per-building tint variation, storefront assemblies, and brownstone stoops.
@@ -299,6 +303,37 @@ export function buildArchitecture({
       // Register the mass so entering any interior can cull it like every other
       // building shell (it is the only facade that bypasses the brick path).
       if (bauhaus?.mass) buildingMasses.set(bauhaus.buildingId, bauhaus.mass);
+      continue;
+    }
+
+    // Optional unified GLB building: one root replaces every fragmented
+    // facade piece (mass, window buckets, trim, sign, awning) so interior
+    // entry hides the entire building as a single unit.
+    const glbOverride = buildingGlbOverrides ? resolveBuildingGlbOverride(building.id) : null;
+    if (glbOverride) {
+      const overrideFacade = resolveBrooklynFacade(building);
+      const root = new THREE.Group();
+      root.name = `building-glb-${building.id}`;
+      root.position.set(cx, 0, cz);
+      root.userData.buildingId = building.id;
+      root.userData.glbAssetId = glbOverride.assetId;
+      parent.add(root);
+      buildingMasses.set(building.id, root);
+      const schedule = storefrontHoursList.find(entry => entry.storefrontId === building.id);
+      if (schedule) {
+        storefrontSigns.push({
+          storefrontId: building.id,
+          name: building.name,
+          schedule,
+          position: [faceX + dir * 0.35, 2.45, getDoorZ(building, homes)]
+        });
+      }
+      glbEntries.push({
+        root,
+        building,
+        override: glbOverride,
+        facadeColor: new THREE.Color(rgbToHex(overrideFacade.tint, 0x824738))
+      });
       continue;
     }
 
@@ -482,6 +517,56 @@ export function buildArchitecture({
     }
   }
 
+  // Mount each unified building GLB under its root. Until (or unless) the
+  // asset resolves, one solid fallback mass keeps the block complete; the
+  // legible canvas sign overlay is reused from the procedural path but stays
+  // a child of the same root, so it can never float separately.
+  const buildingGlbIds = [];
+  for (const entry of glbEntries) {
+    const { root, building, override, facadeColor } = entry;
+    const [bw, bh, bd] = building.size;
+    const dir = building.side === "left" ? 1 : -1;
+    const home = homes.find(h => h.buildingId === building.id);
+    buildingGlbIds.push(building.id);
+
+    const fallback = new THREE.Mesh(
+      bakeGeometryColor(THREE, new THREE.BoxGeometry(bw, bh, bd), facadeColor),
+      sharedBrickMat
+    );
+    fallback.name = `building-mass-${building.id}-glb-fallback`;
+    fallback.position.set(0, bh * 0.5, 0);
+    fallback.castShadow = true;
+    fallback.receiveShadow = true;
+    root.add(fallback);
+
+    const signW = bd * 0.64;
+    const signH = 0.5;
+    const signTex = createSignboardTexture(THREE, disposables, {
+      text: building.name,
+      subtext: home ? "WALK IN" : "",
+      bgRgb: building.signColor || streetIdentity.awningAccent || [47, 77, 74],
+      trimRgb: building.trim || [212, 184, 134],
+      meshWidth: signW,
+      meshHeight: signH,
+      ...signboardOptions
+    });
+    const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
+    const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, signH, signW), signMat);
+    signMesh.name = `storefront-sign-${building.id}`;
+    signMesh.position.set(dir * (bw * 0.5 + 0.15), 3.18, 0);
+    root.add(signMesh);
+
+    if (assetLoader?.loadOptionalGltf) {
+      assetLoader.loadOptionalGltf(override.assetId).then(gltfRoot => {
+        if (!gltfRoot || !root.parent) return;
+        gltfRoot.name = `${building.id}-glb`;
+        root.add(gltfRoot);
+        root.remove(fallback);
+        fallback.geometry.dispose();
+      }).catch(() => {});
+    }
+  }
+
   // Instanced facade detail: about a dozen draw calls for the whole avenue.
   windowBuckets.forEach((entries, i) => addInstancedMesh(THREE, parent, windowGeo, windowMaterials[i], entries, { receiveShadow: true }));
   addInstancedMesh(THREE, parent, unitBoxGeo, facadeTrimMat, trimEntries, { castShadow: true, receiveShadow: true });
@@ -508,6 +593,7 @@ export function buildArchitecture({
     storefrontSigns,
     storefrontStates,
     buildingMasses,
+    buildingGlbIds,
     bauhausBuildingId: bauhausBuilding?.id ?? null,
     refreshStorefrontStates(nowMs) {
       if (nowMs - lastStorefrontUpdate < 15000) return;
