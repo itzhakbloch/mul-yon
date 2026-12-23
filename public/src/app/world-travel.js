@@ -294,12 +294,14 @@ export function createWorldTravelController({
     const exitedHome = state.world.activeHome;
     const savedPosition = state.world.exteriorPosition;
     if (!savedPosition) return;
+    // Interior yaw 0 faces into the room; backing out means facing away from the exit door.
+    const facing = Math.cos(state.camera.yaw) > 0 ? "inward" : "outward";
     state.keys.clear();
     state.world.activeHome = null;
     state.world.exteriorPosition = null;
     setActiveScene(state.world.exterior, "exterior");
     const exitPose = exitedHome
-      ? getHomeExteriorExitPose(exitedHome, { height: savedPosition.position[1], isBlocked })
+      ? getHomeExteriorExitPose(exitedHome, { height: savedPosition.position[1], isBlocked, facing })
       : savedPosition;
     state.camera.position = [...exitPose.position];
     state.camera.yaw = exitPose.yaw;

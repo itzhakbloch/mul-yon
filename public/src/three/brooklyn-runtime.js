@@ -239,13 +239,26 @@ export function createBrooklynRuntime({
       disposeObject3D(interiorGroup, { seen: sharedSeen });
       const built = buildInteriorGroup({ THREE, home, woodTex, disposables });
       interiorGroup.add(built);
+      interiorLoadedHomeId = home.id;
       if (built.userData?.theaterScreenAnchor) {
         theaterScreenSurface?.mount?.(built.userData.theaterScreenAnchor, { homeId: home.id });
+      } else {
+        theaterScreenSurface?.unmount?.();
       }
-      interiorLoadedHomeId = home.id;
     } else {
-      theaterScreenSurface?.setVisible?.(true);
+      const built = interiorGroup.children.find(child => child?.userData?.theaterScreenAnchor);
+      if (built?.userData?.theaterScreenAnchor) {
+        const diag = theaterScreenSurface?.getDiagnostics?.();
+        if (!diag?.mounted) {
+          theaterScreenSurface?.mount?.(built.userData.theaterScreenAnchor, { homeId: home.id });
+        }
+      } else {
+        theaterScreenSurface?.unmount?.();
+      }
     }
+    // Always force visibility on entry so the screen cannot remain hidden after
+    // a previous exit/home switch or a missed mount-path toggle.
+    theaterScreenSurface?.setVisible?.(true);
     // Keep the street alive outside the windows: align the exterior so the
     // active building's facade sits just in front of the interior's
     // street-facing wall (a 30cm gap keeps plinth/trim/door layers from sharing
