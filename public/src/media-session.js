@@ -322,6 +322,7 @@ export function getMediaSessionPresentation(state) {
       direction: null,
       caption: null,
       speech: null,
+      rightsApproved: false,
       disclosure: state.resolution?.disclosure ?? "",
       announcement: state.announcement
     };
@@ -352,6 +353,18 @@ export function getMediaSessionPresentation(state) {
     }
   }
   const speechEntry = cue ? state.speech.entries.find(entry => entry.cueId === cue.cueId) : null;
+  const rightsApproved = Boolean(
+    state.manifest &&
+    state.manifest.consentStatus === "approved" &&
+    state.manifest.optIn?.enabled === true &&
+    state.manifest.revocation?.revoked !== true &&
+    state.resolution &&
+    state.resolution.track &&
+    typeof state.resolution.manifestId === "string" &&
+    state.resolution.manifestId !== "" &&
+    state.resolution.manifestId === state.manifest.manifestId &&
+    timeline.trackId
+  );
   return {
     version: MEDIA_SESSION_VERSION,
     status: state.status,
@@ -365,6 +378,7 @@ export function getMediaSessionPresentation(state) {
     direction,
     caption,
     speech: speechEntry ? structuredClone(speechEntry) : null,
+    rightsApproved,
     disclosure: state.resolution?.disclosure ?? "",
     announcement: state.announcement
   };

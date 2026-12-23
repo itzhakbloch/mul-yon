@@ -4,28 +4,80 @@
 
 export const THEATER_SCREEN_VERSION = 1;
 
+const BIDI_OVERRIDE_RE = /[\u202A-\u202E]/g;
+
+function estimateTextWidth(text, fontPx = 16) {
+  const safe = typeof text === "string" ? text : "";
+  const px = Number.isFinite(fontPx) && fontPx > 0 ? fontPx : 16;
+  return Math.ceil(safe.length * px * 0.62);
+}
+
+export function sanitizeCaptionText(text) {
+  if (typeof text !== "string") return "";
+  return text.replace(BIDI_OVERRIDE_RE, "");
+}
+
 export function resolveCaptionDirection(caption) {
   const dir = caption && typeof caption.direction === "string" ? caption.direction.toLowerCase() : "";
   if (dir === "rtl" || dir === "ltr") return dir;
   return "ltr";
 }
 
+function splitLongWord(word, limit, measureWidth) {
+  const chars = Array.from(word);
+  if (chars.length <= 1) return [word];
+  const chunks = [];
+  let chunk = "";
+  for (const ch of chars) {
+    const candidate = chunk + ch;
+    if (chunk !== "" && measureWidth(candidate) > limit) {
+      chunks.push(chunk);
+      chunk = ch;
+    } else {
+      chunk = candidate;
+    }
+  }
+  if (chunk !== "") chunks.push(chunk);
+  return chunks;
+}
+
 export function wrapCaptionText(text, maxWidth, measureText) {
-  const safe = typeof text === "string" ? text : "";
+  const safe = sanitizeCaptionText(text);
+  const limit = Number.isFinite(maxWidth) && maxWidth > 0 ? maxWidth : 80;
+  const measureWidth = (s) => {
+    if (typeof measureText === "function") {
+      const measured = measureText(s);
+      if (measured && Number.isFinite(measured.width) && measured.width >= 0) {
+        return measured.width;
+      }
+    }
+    return estimateTextWidth(s, 16);
+  };
   const lines = [];
   const paragraphs = safe.split(/\r?\n/);
-  const measure = typeof measureText === "function" ? measureText : (s) => ({ width: s.length * 8 });
   for (const para of paragraphs) {
     if (para === "") { lines.push(""); continue; }
-    const words = para.split(/\s+/);
+    const words = para.split(/\s+/).filter(Boolean);
+    if (words.length === 0) { lines.push(""); continue; }
     let current = "";
     for (const word of words) {
       const candidate = current ? `${current} ${word}` : word;
-      if (measure(candidate).width <= maxWidth || current === "") {
+      if (measureWidth(candidate) <= limit) {
         current = candidate;
-      } else {
-        if (current) lines.push(current);
+        continue;
+      }
+      if (current) {
+        lines.push(current);
+        current = "";
+      }
+      if (measureWidth(word) <= limit) {
         current = word;
+      } else {
+        const parts = splitLongWord(word, limit, measureWidth);
+        for (let i = 0; i < parts.length - 1; i += 1) {
+          lines.push(parts[i]);
+        }
+        current = parts[parts.length - 1] || "";
       }
     }
     if (current) lines.push(current);
@@ -38,12 +90,18 @@ export function buildTheaterScreenRenderState(presentation, options = {}) {
   const width = Number.isFinite(options.width) && options.width > 0 ? options.width : 640;
   const height = Number.isFinite(options.height) && options.height > 0 ? options.height : 360;
   const scale = Math.max(0.75, height / 360);
-  const trackId = typeof p.trackId === "string" && p.trackId.trim() ? p.trackId : null;
-  const approved = Boolean(trackId) && p.status !== "unavailable";
+  const captionFontPx = Math.round(18 * scale);
+  const captionPadX = Math.round(24 * scale);
+  const maxCaptionWidth = Math.max(80, width - captionPadX * 2);
+  const trackId = typeof p.trackId === "string" && p.trackId.trim() ? p.trackId.trim() : null;
+  const rightsApproved = p.rightsApproved === true;
+  const approved = rightsApproved && Boolean(trackId) && p.status !== "unavailable";
   const caption = p.caption && typeof p.caption === "object" ? p.caption : null;
-  const captionText = caption
-    ? (caption.displayText || caption.text || "")
-    : (typeof p.captionText === "string" ? p.captionText : "");
+  const captionText = sanitizeCaptionText(
+    caption
+      ? (caption.displayText || caption.text || "")
+      : (typeof p.captionText === "string" ? p.captionText : "")
+  );
   const override = typeof options.directionOverride === "string" ? options.directionOverride.toLowerCase() : "";
   const direction = (override === "rtl" || override === "ltr")
     ? override
@@ -54,8 +112,12 @@ export function buildTheaterScreenRenderState(presentation, options = {}) {
   const title = approved
     ? (typeof p.title === "string" && p.title.trim() ? p.title.trim() : (trackId || "Screening"))
     : "Playback unavailable";
+  const wrapMeasure = typeof options.measureText === "function"
+    ? options.measureText
+    : (s) => ({ width: estimateTextWidth(s, captionFontPx) });
   return {
     version: THEATER_SCREEN_VERSION,
+    rightsApproved: approved,
     approved,
     trackId,
     width,
@@ -69,11 +131,7 @@ export function buildTheaterScreenRenderState(presentation, options = {}) {
     progress,
     direction,
     captionText,
-    captionLines: wrapCaptionText(
-      captionText,
-      Math.max(80, width - Math.round(40 * scale)),
-      (s) => ({ width: s.length * 8 * scale })
-    ),
+    captionLines: wrapCaptionText(captionText, maxCaptionWidth, wrapMeasure),
     disclosure: typeof p.disclosure === "string" ? p.disclosure : "",
     fallback: !approved || p.status === "paused"
   };
@@ -85,7 +143,9 @@ export function drawTheaterScreen(ctx, state, options = {}) {
   const w = s.width, h = s.height;
   const scale = Math.max(0.75, h / 360);
   const padX = Math.round(16 * scale);
-  const captionPadX = Math.round(20 * scale);
+  const captionPadX = Math.round(24 * scale);
+  const maxCaptionWidth = Math.max(80, w - captionPadX * 2);
+  const maxMetaWidth = Math.max(80, w - padX * 2);
   const barHeight = Math.max(4, Math.round(6 * scale));
   const titleFontPx = Math.round(16 * scale);
   const metaFontPx = Math.round(12 * scale);
@@ -104,30 +164,42 @@ export function drawTheaterScreen(ctx, state, options = {}) {
   ctx.fillStyle = "#e5e7eb";
   ctx.font = `${titleFontPx}px sans-serif`;
   if (typeof ctx.fillText === "function") {
-    ctx.fillText(String(s.title), padX, Math.round(28 * scale));
+    ctx.fillText(String(s.title), padX, Math.round(28 * scale), maxMetaWidth);
     ctx.font = `${metaFontPx}px sans-serif`;
-    ctx.fillText(`${Math.round(s.positionMs / 1000)}s / ${Math.round(s.durationMs / 1000)}s`, padX, Math.round(48 * scale));
+    ctx.fillText(`${Math.round(s.positionMs / 1000)}s / ${Math.round(s.durationMs / 1000)}s`, padX, Math.round(48 * scale), maxMetaWidth);
   }
   if (s.fallback) {
     if (typeof ctx.fillText === "function") {
       ctx.fillStyle = "#9ca3af";
-      ctx.fillText(s.disclosure || "Playback unavailable.", padX, h / 2);
+      ctx.fillText(s.disclosure || "Playback unavailable.", padX, h / 2, maxMetaWidth);
     }
     return true;
   }
   const direction = resolveCaptionDirection({ direction: s.direction });
+  ctx.fillStyle = "#ffffff";
+  ctx.font = `${captionFontPx}px sans-serif`;
   if ("direction" in ctx) ctx.direction = direction;
   if ("textAlign" in ctx) ctx.textAlign = direction === "rtl" ? "right" : "left";
-  if (s.captionLines && typeof ctx.fillText === "function") {
-    ctx.fillStyle = "#ffffff";
-    ctx.font = `${captionFontPx}px sans-serif`;
+  const sourceText = sanitizeCaptionText(
+    typeof s.captionText === "string" && s.captionText !== ""
+      ? s.captionText
+      : (Array.isArray(s.captionLines) ? s.captionLines.join("\n") : "")
+  );
+  const lines = typeof ctx.measureText === "function"
+    ? wrapCaptionText(sourceText, maxCaptionWidth, str => ctx.measureText(str))
+    : (Array.isArray(s.captionLines)
+      ? s.captionLines.map(line => sanitizeCaptionText(String(line)))
+      : wrapCaptionText(sourceText, maxCaptionWidth, str => ({ width: estimateTextWidth(str, captionFontPx) })));
+  if (lines.length && typeof ctx.fillText === "function") {
     const x = direction === "rtl" ? w - captionPadX : captionPadX;
+    const minY = Math.round(72 * scale);
+    const maxY = h - barHeight - Math.round(8 * scale);
     let y = Math.max(
-      Math.round(72 * scale),
-      h - Math.round(22 * scale) - Math.max(1, s.captionLines.length) * lineHeight
+      minY,
+      maxY - Math.max(1, lines.length) * lineHeight + Math.round(6 * scale)
     );
-    for (const line of s.captionLines) {
-      ctx.fillText(String(line), x, y);
+    for (const line of lines) {
+      ctx.fillText(String(line), x, y, maxCaptionWidth);
       y += lineHeight;
     }
   }
