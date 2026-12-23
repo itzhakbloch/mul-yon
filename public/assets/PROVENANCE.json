@@ -264,9 +264,9 @@
       "source": "MakeHuman 1.3.0 user-created export",
       "license": "CC0-1.0",
       "verifiedDate": "2026-12-23",
-      "sha256": "1b87088789294b11d8f2958dab72bf124690fa293653d8c033b445c854d41dcc",
-      "bytes": 993132,
-      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward) with preserved body (man1Mesh), clothes (female_casualsuit01Mesh), shoes (shoes05Mesh), hair (afro01Mesh), eyebrows (eyebrow001Mesh), eyelashes (eyelashes01Mesh), and eyes (low-polyMesh); teeth_baseMesh dropped by default; embedded 512px-max textures; conditional WalkCycle walk clip; CC0-1.0"
+      "sha256": "6ec33e8120e7b873c47ab4f08cf0e551446d9d4a9291d5cf0fcfa4734370b2f8",
+      "bytes": 1026884,
+      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): man1Mesh 4152 tris with clean smooth normals, clothes, shoes, afro, eyebrows, eyelashes, eyes; teeth_baseMesh dropped by default; embedded 512px-max textures; conditional WalkCycle with frame-0 relaxed arms-down standing pose; CC0-1.0"
     }
   ]
 }
