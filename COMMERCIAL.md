@@ -1,59 +1,64 @@
-# Commercial Use & Future Monetization Notice
+# Commercial Use & Creator Revenue Policy
 
-> **Status: Informational notice — pending formal legal counsel review prior to commercial launch.**
+> **Status:** Active project policy published prior to commercial launch. Formal review by qualified legal counsel, plus written Terms of Service, Privacy Policy, and binding Track A creator agreements, will be completed before enabling live payments, user accounts, or commercial operations.
 
-This notice explains how **Mul-Yon**'s open license relates to future commercial operations by the Owner (**Itzhak Bloch**) and what third parties may and may not do with this software.
+This document explains how **Mul-Yon**'s noncommercial license relates to future commercial operations by the Owner (**Itzhak Bloch**), and how **Track A** independent creators and **Track B** core contributors are treated.
 
-## 1. Free-First Intent, Noncommercial License & Owner Rights
+## 1. Free-First Intent, License & Owner Rights
 
-Mul-Yon's primary intent is to be a fun, free-to-explore public 3D multiverse — not aggressive profit extraction. Running simulation and rendering locally on the player's device keeps server compute lean, though media storage, bandwidth, hosting, and content licensing still carry real ongoing costs.
+Mul-Yon's primary goal is a fun, free-to-explore 3D multiverse — not aggressive profit extraction. Simulation and rendering run locally in the browser to keep compute costs lean, though storage, bandwidth, hosting, and licensed media still carry real expenses.
 
 Mul-Yon's first-party source code and assets are published under the **PolyForm Noncommercial License 1.0.0** ([`LICENSE`](./LICENSE)).
 
 - **Third parties:** You may use, copy, modify, and share Mul-Yon solely for noncommercial purposes permitted by [`LICENSE`](./LICENSE).
-- **Licensor / Owner:** The PolyForm Noncommercial License restricts licensees, **not** the Licensor. It does not restrict **Itzhak Bloch** from operating commercial services, offering commercial or dual licenses, sustaining hosting and livelihood through the streams listed below, or monetizing official Mul-Yon deployments and derivative works.
+- **Licensor / Owner:** The PolyForm Noncommercial License restricts licensees, **not** the Licensor. It does not restrict **Itzhak Bloch** from offering commercial or dual licenses, operating official Mul-Yon services, or monetizing official deployments and derivative works.
 
-## 2. Potential Future Official Monetization
+## 2. Planned Official Monetization Streams
 
-Before or after formal launch, the official Mul-Yon platform operated by **Itzhak Bloch** may include one or more of the following revenue streams:
+Once live, official Mul-Yon services operated by **Itzhak Bloch** may include:
 
-- **Storefront, merchant, and service fees:** Commissions or service fees on storefronts, merchant sales, and paid service-provider offerings.
-- **Commercial or dual licensing:** Separate written licenses for businesses, studios, and organizations requiring rights beyond the PolyForm Noncommercial License.
-- **Designated, clearly labeled advertising:** Non-manipulative advertising displayed only in clearly labeled, designated placements.
-- **Rights-cleared collaborations:** Properly licensed commercial media or classic-game "time capsule" collaborations supported by explicit rights clearance and creator compensation.
+- **Storefront, merchant, and service fees:** Commissions or service fees on storefronts, merchant sales, and paid offerings inside the platform.
+- **Commercial or dual licensing:** Separate written licenses for businesses, studios, and organizations needing rights beyond the PolyForm Noncommercial License.
+- **Designated, clearly labeled advertising:** Non-manipulative ads limited strictly to clearly labeled placements.
+- **Rights-cleared collaborations:** Properly licensed commercial media or classic-game "time capsule" collaborations with explicit clearance and creator compensation.
 
-## 3. Creator Modules - Draft Principles (Track A)
+## 3. Track A — Independent Creator Modules, Games & Worlds
 
-> **Draft intent only - non-binding.** Every term below is a **proposed draft principle subject to formal legal review and a signed agreement** before monetization or external PR acceptance. Nothing here is an offer, contract, or legal advice.
+**Track A** is the recommended plug-in path for creators who build self-contained modules, games, or worlds (see [`docs/BUILD_A_MODULE.md`](./docs/BUILD_A_MODULE.md)):
 
-Mul-Yon separates two contribution tracks so independent creator work is never confused with core engine work:
+- **Ownership & independent use:** Creators retain copyright and full ownership of their modules and remain free to publish, distribute, or sell them elsewhere. Mul-Yon receives a **non-exclusive license** to host, showcase, and distribute the module inside the Mul-Yon hub/platform while it remains active there.
+- **Public credit:** The creator's chosen public name or GitHub handle is credited visibly alongside the module and in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md).
+- **50% module-attributable net revenue share:** Once monetization goes live and a written creator agreement is signed for the module, the creator receives **50% of module-attributable net revenue**. *Module-attributable net revenue* means gross receipts generated by that module minus:
+  - VAT and other applicable sales/transaction taxes,
+  - Refunds and chargebacks,
+  - Payment processor fees, and
+  - Direct variable hosting/API costs consumed by that module.
 
-**Track A - Independent creator modules, games, and worlds (the recommended plug-in track).** A creator ships a self-contained module (see [`docs/BUILD_A_MODULE.md`](./docs/BUILD_A_MODULE.md)) and keeps it independent:
+  It is **not** tied to overall platform profitability: unrelated platform R&D never zeroes out a module's share, and payouts never exceed a module's own net receipts. A reasonable minimum payout threshold, payout schedule, currency, reporting cadence, and takedown/settlement terms will be specified in the written creator agreement prior to live payments. Mul-Yon's 50% share funds shared infrastructure, security, moderation, growth, and core development.
+- **Hosting curation & takedown rights:** The Owner (**Itzhak Bloch**) retains final approval, curation, placement, quality/performance review, and takedown rights over what is hosted inside Mul-Yon, including removing content that harms users, violates safety/respect standards, breaches third-party rights, or breaks platform rules. This governs hosting inside Mul-Yon only, not ownership of the creator's independent code or design.
 
-- **Ownership and non-exclusive license:** The creator retains copyright and ownership of their module and may publish or run it elsewhere. Mul-Yon receives a **non-exclusive license** to host, showcase, and distribute the module inside the Mul-Yon hub/platform while it is active there.
-- **Credit:** The creator's chosen public name or handle is credited visibly alongside the module in the registry/UI and in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md).
-- **Proposed revenue share (draft, non-binding):** The target is **50% of module-attributable net revenue** to the creator once real monetization is live and a signed creator agreement is executed. *Module-attributable net revenue* means gross receipts generated by that module minus VAT/applicable taxes, refunds/chargebacks, payment processor fees, and direct variable hosting/API costs consumed by that module. It is **not** tied to overall platform profitability: unrelated platform R&D spend never zeroes out a creator's module, and the platform never pays out above a module's own net receipts. A future **minimum payout threshold** is expected to avoid wire/accounting losses on tiny balances. The platform's 50% share funds fixed infrastructure, security, moderation, growth, and core development.
-- **Owner final curation and approval rights:** Mul-Yon's owner (**Itzhak Bloch**) retains final approval, curation, placement, quality/performance review, and takedown rights over what is hosted inside Mul-Yon, including removing any design or content that harms users, violates safety/respect standards, breaches third-party rights, or breaks platform rules. This governs **hosting inside Mul-Yon**, not ownership of the creator's independent code or design.
+## 4. Track B — Core Engine & Shared Shell Contributions
 
-**Track B - Core engine and shared shell fixes.** Core contributions stay under the separate core workflow described in [`CLA.md`](./CLA.md), pending formal counsel review. Core fixes are never treated as revenue-sharing modules.
+Core engine, UI shell, tooling, and documentation contributions fall under [`CLA.md`](./CLA.md):
 
-## 4. Standing Product Boundaries
+- **Voluntary & no contractual royalties:** Track B contributions receive visible public credit in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) and carry no equity, ownership interest, partnership, or contractual revenue share/royalties.
+- **Discretionary future grants / bounties (non-binding intent):** If and when Mul-Yon generates sustainable commercial revenue, the Owner intends to allocate voluntary, discretionary one-time bounties or appreciation grants to recognize significant Track B core contributions. These future grants are discretionary and do not create a legal claim, debt, or ongoing royalty right.
 
-Regardless of monetization, Mul-Yon commits to the following boundaries:
+## 5. Standing Product Boundaries
+
+Regardless of monetization, Mul-Yon commits to:
 
 - **No pay-to-win mechanics**
 - **No gambling or wager loops**
 - **No manipulative ad loops**
 - **No speculative virtual land**
 
-## 5. Commercial Licensing Inquiries
+## 6. Commercial Licensing Inquiries
 
-Commercial use of Mul-Yon by any third party requires a separate written license from the Licensor (**Itzhak Bloch**). To request commercial licensing terms, please reach out through the repository owner's official GitHub profile or repository contact channels.
+Commercial use of Mul-Yon by any third party requires a separate written license from **Itzhak Bloch**. Please reach out through the repository owner's official GitHub profile or repository contact channels *(no public commercial email, postal address, or phone number is published prior to commercial launch)*.
 
-*(No public commercial email, postal address, or phone number is published in this repository prior to commercial launch.)*
-
-## 6. Future Legal Policies
+## 7. Future Operational Policies
 
 Formal **Terms of Service** (including standard limitation-of-liability protections as permitted by applicable law) and a **Privacy Policy** will be published before enabling live user accounts, payments, commissions, or advertising on any official Mul-Yon service.
 
-For contributor credit, contributor terms, and third-party asset tracking, see [`CONTRIBUTORS.md`](./CONTRIBUTORS.md), [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CLA.md`](./CLA.md) *(draft template)*, and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
+See also: [`CONTRIBUTING.md`](./CONTRIBUTING.md), [`CONTRIBUTORS.md`](./CONTRIBUTORS.md), [`CLA.md`](./CLA.md), and [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
