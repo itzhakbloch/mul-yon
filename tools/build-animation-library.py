@@ -43,6 +43,10 @@ CANONICAL_CLIP_MAP = {
     "sleep_to_Standing Up.fbx": "sleep_to_stand_up",
     "Hip Hop Dancing.fbx": "hip_hop_dancing",
     "Wheelbarrow Dump.fbx": "wheelbarrow_dump",
+    "Right Turn.fbx": "turn_right",
+    "Left Turn.fbx": "turn_left",
+    "soft_Right Turn.fbx": "turn_right_soft",
+    "soft_Left Turn.fbx": "turn_left_soft",
 }
 
 # Looping locomotion clips whose horizontal root drift (X/Y in Blender) is
@@ -77,6 +81,11 @@ GROUNDING_POLICY = {
     "sleep_to_stand_up": "clip_min_body",
     "sitting": "seated_clamp",
     "sitting_2": "seated_clamp",
+    # Turning clips: keep full body yaw and allow natural step/pivot drift.
+    "turn_right": "per_frame_shoe",
+    "turn_left": "per_frame_shoe",
+    "turn_right_soft": "per_frame_shoe",
+    "turn_left_soft": "per_frame_shoe",
 }
 
 # Direct 1:1 bone mapping: MakeHuman target bone -> Mixamo source bone
