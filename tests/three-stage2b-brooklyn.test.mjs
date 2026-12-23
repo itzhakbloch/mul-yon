@@ -638,6 +638,19 @@ test("brooklyn-pbr: every texture factory is Node-safe and registers nothing wit
   assert.equal(disposables.length, 0);
 });
 
+test("brooklyn-scene-adapter: creates one sidewalk texture set and reuses it for stone (no duplicate maps)", () => {
+  const src = fs.readFileSync(path.join(ROOT, "public/src/three/brooklyn-scene-adapter.js"), "utf8");
+  const calls = src.match(/createBrooklynSidewalkTextures\s*\(/g) || [];
+  assert.equal(calls.length, 1, "createBrooklynSidewalkTextures must be invoked exactly once");
+  assert.match(
+    src,
+    /const\s+stoneTex\s*=\s*\{\s*map:\s*sidewalkTex\.map,\s*bumpMap:\s*sidewalkTex\.bumpMap,\s*roughnessMap:\s*sidewalkTex\.roughnessMap\s*\}/,
+    "stoneTex must reuse the sidewalk texture maps (separate triplet wrapper for local-PBR swaps)"
+  );
+  assert.match(src, /concrete:\s*sidewalkTex/, "concrete local-PBR slot must still target sidewalkTex");
+  assert.match(src, /stone:\s*stoneTex/, "stone local-PBR slot must still target stoneTex");
+});
+
 test("three adapter: atlantic-ave and greenpoint build, update, and dispose in a Node canvas mock", () => {
   const previousDocument = globalThis.document;
   globalThis.document = {
