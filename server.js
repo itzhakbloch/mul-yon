@@ -42,7 +42,10 @@ const APP_SHELL_CSP = [
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "font-src 'self'",
-  "connect-src 'self'",
+  // blob: is required for embedded GLB textures: GLTFLoader turns bufferView
+  // image data into an object URL, and ImageBitmapLoader fetches it (connect-src),
+  // not just <img> (img-src, which already allows blob:).
+  "connect-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'none'",
   "frame-ancestors 'none'",
