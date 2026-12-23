@@ -1,4 +1,4 @@
-// Brooklyn street dressing and furniture: alley clutter, zone/portal visuals,
+﻿// Brooklyn street dressing and furniture: alley clutter, zone/portal visuals,
 // street-name blades, lamps, trees, benches, hydrants, mailboxes, trash cans,
 // newsstands, and the inspectable vinyl crate.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
@@ -416,14 +416,14 @@ export function buildStreetProps({
       { geometry: ribGeo, position: [0, 0.2, 0], rotation: [Math.PI / 2, 0, 0] },
       { geometry: ribGeo, position: [0, 0.36, 0], rotation: [Math.PI / 2, 0, 0] },
       { geometry: ribGeo, position: [0, 0.52, 0], rotation: [Math.PI / 2, 0, 0] },
-      { geometry: new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), position: [0, 0.66, 0], dispose: true },
+      { geometry: new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.5), position: [0, 0.565, 0], dispose: true },
       { geometry: nozzleGeo, position: [0, 0.42, -0.15], rotation: [Math.PI / 2, 0, 0] },
       { geometry: nozzleGeo, position: [0, 0.42, 0.15], rotation: [Math.PI / 2, 0, 0] },
       { geometry: new THREE.CylinderGeometry(0.06, 0.06, 0.16, 8), position: [0.15, 0.32, 0], rotation: [0, 0, Math.PI / 2], dispose: true }
     ], { includeUv: false });
     const hydDarkGeo = mergeStaticGeometries(THREE, [
       { geometry: new THREE.TorusGeometry(0.17, 0.014, 6, 12), position: [0, 0.08, 0], rotation: [Math.PI / 2, 0, 0], dispose: true },
-      { geometry: new THREE.CylinderGeometry(0.055, 0.065, 0.07, 5), position: [0, 0.82, 0], dispose: true },
+      { geometry: new THREE.CylinderGeometry(0.055, 0.065, 0.07, 5), position: [0, 0.73, 0], dispose: true },
       { geometry: capGeo, position: [0, 0.42, -0.24], rotation: [Math.PI / 2, 0, 0] },
       { geometry: capGeo, position: [0, 0.42, 0.24], rotation: [Math.PI / 2, 0, 0] }
     ], { includeUv: false });
