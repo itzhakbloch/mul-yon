@@ -170,10 +170,11 @@ export function createBrooklynSceneAdapter({
 
   // The procedural renderer uses the procedural Sky environment and textures.
   if (!proceduralRenderer) {
+    // The golden-hour HDRI is a dusk bake: hand it to the sky lighting so it is
+    // only adopted in warm evening light, never over bright morning daylight.
     assetLoader.loadOptionalHdrEnvironment("brooklyn-golden-hour").then(hdr => {
       if (!hdr?.envMap || disposed) return;
-      scene.environment = hdr.envMap;
-      skyLighting.disposeProceduralEnvironment();
+      skyLighting.setHdrEnvironment(hdr.envMap);
     }).catch(() => {});
   }
 

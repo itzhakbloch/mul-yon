@@ -57,6 +57,12 @@ export function createSkyLighting({
     scene.environment = proceduralEnv.envMap;
     envRenderTarget = makeIdempotentDispose(proceduralEnv.renderTarget);
   }
+  // The procedural sky probe is the neutral daylight bounce. The local HDRI is
+  // a warm dusk bake, so it is only adopted once the clock reaches evening;
+  // swapping it in during bright morning daylight is what made the street open
+  // bright and then suddenly sink into a dim sunset look.
+  const proceduralEnvMap = proceduralEnv?.envMap || null;
+  let hdrEnvironmentMap = null;
   function disposeProceduralEnvironment() {
     if (!envRenderTarget || envRenderTargetDisposed) return false;
     if (scene.environment === envRenderTarget.texture) return false;
@@ -291,6 +297,22 @@ export function createSkyLighting({
   let currentAtmosphere = initialAtmosphere;
   const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false, skyVisible: null };
 
+  function resolveEnvironment(atmo) {
+    const warmHour = atmo.nightAmount >= 0.3 || atmo.timeOfDay.evening >= 0.35;
+    if (hdrEnvironmentMap && warmHour) return hdrEnvironmentMap;
+    return proceduralEnvMap || hdrEnvironmentMap || null;
+  }
+
+  /**
+   * Register the golden-hour HDRI. It is kept aside until the atmosphere is
+   * warm enough to use it, so daytime keeps the bright procedural sky probe.
+   */
+  function setHdrEnvironment(envMap) {
+    hdrEnvironmentMap = envMap || null;
+    const next = resolveEnvironment(currentAtmosphere);
+    if (next && scene.environment !== next) scene.environment = next;
+  }
+
   function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime, skyVisible = null }) {
     // Solar arc: elevation from the atmosphere curve, azimuth drifting with the
     // clock. The signed sine term keeps the morning sun east of noon and the
@@ -335,6 +357,8 @@ export function createSkyLighting({
     scene.fog.color.copy(fogColor);
     scene.fog.density = 0.0068 + nightAmount * 0.0018;
     scene.background.copy(fogColor);
+    const envMap = resolveEnvironment(atmo);
+    if (envMap) scene.environment = envMap;
     scene.environmentIntensity = atmo.environmentIntensity;
     if (renderer) renderer.toneMappingExposure = atmo.exposure;
 
@@ -375,6 +399,7 @@ export function createSkyLighting({
     shadowSize,
     get envRenderTarget() { return envRenderTarget; },
     disposeProceduralEnvironment,
+    setHdrEnvironment,
     setLampPositions,
     update
   };
