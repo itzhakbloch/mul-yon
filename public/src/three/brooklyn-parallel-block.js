@@ -16,6 +16,23 @@ export const PARALLEL_ALLEY = Object.freeze({
   wallZSouth: 0.0
 });
 
+// The flanking building side walls sit exactly on the corridor bounds
+// (z = -2 and z = 0). The decorative alley brick walls are pulled this far into
+// the corridor so their inner faces never share a plane with the building mass
+// (a zero-gap overlap that Z-fights badly at grazing angles).
+export const ALLEY_WALL_CLEARANCE = 0.05;
+export const ALLEY_WALL_DEPTH = 0.24;
+
+/** World z centers for the two alley brick walls, clear of the building faces. */
+export function resolveAlleyWallCenters({ clearance = ALLEY_WALL_CLEARANCE } = {}) {
+  const half = ALLEY_WALL_DEPTH * 0.5;
+  const pad = Math.max(0, Number.isFinite(clearance) ? clearance : ALLEY_WALL_CLEARANCE);
+  return [
+    PARALLEL_ALLEY.wallZNorth + pad - half,
+    PARALLEL_ALLEY.wallZSouth - pad + half
+  ];
+}
+
 // Wide rear cross street behind the end buildings. Together with the mid-block
 // alley it turns the two avenues into a real navigable neighborhood loop.
 export const REAR_CONNECTOR = Object.freeze({
@@ -139,10 +156,12 @@ export function buildParallelAlleyway({
   floor.name = "parallel-alley-floor";
   group.add(floor);
 
-  // Brick side walls flanking the corridor with stone coping caps.
-  const wallZList = [PARALLEL_ALLEY.wallZNorth - 0.12, PARALLEL_ALLEY.wallZSouth + 0.12];
+  // Brick side walls flanking the corridor with stone coping caps. Their inner
+  // faces sit ALLEY_WALL_CLEARANCE inside the corridor so they render in front
+  // of the flanking building side walls instead of sharing their planes.
+  const wallZList = resolveAlleyWallCenters();
   const wallGeo = mergeStaticGeometries(THREE, wallZList.map(wallZ => ({
-    geometry: new THREE.BoxGeometry(spanX, 11.2, 0.24),
+    geometry: new THREE.BoxGeometry(spanX, 11.2, ALLEY_WALL_DEPTH),
     position: [centerX, 5.6, wallZ]
   })), { includeUv: true, disposeSources: true });
   const walls = new THREE.Mesh(wallGeo, wallMat);
