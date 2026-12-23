@@ -157,12 +157,12 @@ These sources are authentic in-world text, not translatable UI chrome:
 - (+95 more)
 
 ### `public/src/app/world-travel.js` - 26 candidates (js)
+- `app.worldTravel.worldReferencesMustStayInside` - "World references must stay inside the worlds directory." [js]
 - `app.worldTravel.worldRegistryIsInvalid` - "World registry is invalid." [js]
 - `app.worldTravel.worldRegistryIndex` - "World registry index:" [js]
 - `app.worldTravel.worldRegistryIndexUnavailable` - "World registry index unavailable." [js]
 - `app.worldTravel.portalValidation` - "Portal validation:" [js]
 - `app.worldTravel.worldRegistryIsNotLoaded` - "World registry is not loaded." [js]
-- `app.worldTravel.worldReferenceIsMissing` - "World reference is missing." [js]
 - (+20 more)
 
 ### `public/src/hub-ui/grid-viper-host.js` - 10 candidates (js)

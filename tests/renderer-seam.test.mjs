@@ -16,7 +16,10 @@ import {
   RENDERER_HOOK_NAMES,
   createRendererSeam
 } from "../public/src/app/renderer-seam.js";
-import { createWorldTravelController } from "../public/src/app/world-travel.js";
+import {
+  createWorldTravelController,
+  worldUrl
+} from "../public/src/app/world-travel.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
 import * as streetGeometry from "../public/src/street-geometry.js";
 
@@ -504,4 +507,449 @@ test("app controllers and decoupled tests contain zero static imports of world-r
     const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
     assert.doesNotMatch(src, staticImportRe, `${rel} must not statically import world-renderer.js`);
   }
+});
+
+function createDeferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+test("sticky dispose clears cached engines/promises and post-dispose calls resolve null safely", async () => {
+  await withWorldGlobals("", async () => {
+    const log = [];
+    const dom = makeFakeDom();
+    const state = {
+      activeEngine: "webgl1",
+      preferredBrooklynEngine: null,
+      webgl1World: null,
+      threeEngine: null,
+      threeCanvas: null,
+      world: null,
+      currentWorldPath: "",
+      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
+      keys: new Set()
+    };
+    const legacy = makeFakeLegacyFactory({ supported: true, log });
+    const three = makeFakeThreeFactory({ supported: true, log });
+    const seam = createRendererSeam({
+      dom,
+      state,
+      loadThreeEngineModule: three.load,
+      loadLegacyRendererModule: legacy.load
+    });
+    const travel = createWorldTravelController({
+      dom,
+      state,
+      renderer: seam,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      actions: {
+        registerTravelMenu() {},
+        recordJournalEntry() {},
+        showInteractionMessage() {},
+        releaseVehicleControls() {},
+        resetTouchState() {},
+        dismissSplash() {},
+        showError() {}
+      }
+    });
+
+    await seam.ensureThreeEngine();
+    await seam.ensureLegacyRenderer();
+    state.world = {
+      engine: "three",
+      environment: "street",
+      data: atlanticData,
+      name: atlanticData.name,
+      mode: "exterior",
+      transitioning: false
+    };
+    assert.ok(state.threeEngine);
+    assert.ok(state.threeCanvas);
+    assert.equal(seam.hasLegacyRenderer(), true);
+    assert.equal(seam.isDisposed(), false);
+
+    seam.dispose();
+    seam.dispose();
+    assert.equal(seam.isDisposed(), true);
+    assert.equal(state.threeEngine, null);
+    assert.equal(state.threeCanvas, null);
+    assert.equal(seam.hasLegacyRenderer(), false);
+    assert.equal(log.filter(e => e === "three-dispose").length, 1);
+    assert.equal(seam.isSupported(), false);
+    assert.equal(seam.isSupported("three"), false);
+    assert.equal(seam.isSupported("webgl1"), false);
+
+    assert.equal(await seam.ensureThreeEngine(), null);
+    assert.equal(await seam.ensureLegacyRenderer(), null);
+    assert.equal(three.getCreateCalls(), 1);
+    assert.equal(legacy.getCreateCalls(), 1);
+
+    const loadsBefore = log.filter(e => e.startsWith("three-load:") || e.startsWith("legacy-build:")).length;
+    const swThree = await travel.switchBrooklynEngine("three", { announce: false });
+    const swLegacy = await travel.switchBrooklynEngine("webgl1", { announce: false });
+    assert.equal(swThree.ok, false);
+    assert.equal(swThree.aborted, true);
+    assert.equal(swThree.reason, "disposed");
+    assert.equal(swLegacy.ok, false);
+    assert.equal(swLegacy.aborted, true);
+    assert.equal(swLegacy.reason, "disposed");
+
+    await travel.transitionThroughPortal({
+      id: "to-ocean",
+      label: "Harbor Reef",
+      targetWorldId: "real-world:ocean:harbor-reef-dive"
+    });
+    let readyCalls = 0;
+    await travel.loadInitialWorld(() => { readyCalls += 1; });
+    assert.equal(readyCalls, 0);
+    const loadsAfter = log.filter(e => e.startsWith("three-load:") || e.startsWith("legacy-build:")).length;
+    assert.equal(loadsAfter, loadsBefore);
+    assert.equal(state.threeEngine, null);
+    assert.equal(state.threeCanvas, null);
+    assert.equal(seam.hasLegacyRenderer(), false);
+  });
+});
+
+test("dispose while dynamic import is pending prevents resurrection and DOM/state mutations", async () => {
+  await withWorldGlobals("", async () => {
+    const log = [];
+    const dom = makeFakeDom();
+    const state = {
+      activeEngine: "webgl1",
+      preferredBrooklynEngine: "webgl1",
+      webgl1World: null,
+      threeEngine: null,
+      threeCanvas: null,
+      world: {
+        engine: "webgl1",
+        environment: "street",
+        data: atlanticData,
+        name: atlanticData.name,
+        mode: "exterior",
+        transitioning: false
+      },
+      currentWorldPath: "era/1980s/nyc/brooklyn/atlantic-ave.json",
+      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
+      keys: new Set()
+    };
+
+    const threeDeferred = createDeferred();
+    const threeBase = makeFakeThreeFactory({ supported: true, log });
+    const legacyDeferred = createDeferred();
+    const legacyBase = makeFakeLegacyFactory({ supported: true, log });
+    const seam = createRendererSeam({
+      dom,
+      state,
+      loadThreeEngineModule: () => threeDeferred.promise,
+      loadLegacyRendererModule: () => legacyDeferred.promise
+    });
+    const hookEvents = [];
+    seam.registerHook("onEngineChange", ctx => hookEvents.push(`engine:${ctx.engine}`), { engines: ["three", "webgl1"] });
+    seam.registerHook("onWorldLoad", ctx => hookEvents.push(`world:${ctx.engine}`), { engines: ["three", "webgl1"] });
+    const travel = createWorldTravelController({
+      dom,
+      state,
+      renderer: seam,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      actions: {
+        registerTravelMenu() {},
+        recordJournalEntry() {},
+        showInteractionMessage() {},
+        releaseVehicleControls() {},
+        resetTouchState() {}
+      }
+    });
+
+    const threeSwitchPromise = travel.switchBrooklynEngine("three", { announce: false });
+    const legacyEnsurePromise = seam.ensureLegacyRenderer();
+    seam.dispose();
+
+    threeDeferred.resolve(await threeBase.load());
+    legacyDeferred.resolve(await legacyBase.load());
+
+    const switchResult = await threeSwitchPromise;
+    const legacyResult = await legacyEnsurePromise;
+    assert.equal(switchResult.ok, false);
+    assert.equal(switchResult.aborted, true);
+    assert.equal(switchResult.reason, "disposed");
+    assert.equal(legacyResult, null);
+    assert.equal(threeBase.getCreateCalls(), 0);
+    assert.equal(legacyBase.getCreateCalls(), 0);
+    assert.equal(state.threeEngine, null);
+    assert.equal(state.threeCanvas, null);
+    assert.equal(seam.hasLegacyRenderer(), false);
+    assert.equal(dom.canvas.hidden, false);
+    assert.equal(dom.worldLabels.hidden, false);
+    assert.equal(log.some(e => e.startsWith("three-load:")), false);
+    assert.deepEqual(hookEvents, []);
+  });
+});
+
+test("dispose during pending legacy switch import prevents creating legacy renderer or mutating DOM", async () => {
+  await withWorldGlobals("?renderer=webgl1", async () => {
+    const log = [];
+    const dom = makeFakeDom();
+    dom.canvas.hidden = true;
+    dom.worldLabels.hidden = true;
+    const state = {
+      activeEngine: "three",
+      preferredBrooklynEngine: "three",
+      webgl1World: null,
+      threeEngine: null,
+      threeCanvas: null,
+      world: {
+        engine: "three",
+        environment: "street",
+        data: atlanticData,
+        name: atlanticData.name,
+        mode: "exterior",
+        transitioning: false
+      },
+      currentWorldPath: "era/1980s/nyc/brooklyn/atlantic-ave.json",
+      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
+      keys: new Set()
+    };
+    const legacyDeferred = createDeferred();
+    const legacyBase = makeFakeLegacyFactory({ supported: true, log });
+    const seam = createRendererSeam({
+      dom,
+      state,
+      loadLegacyRendererModule: () => legacyDeferred.promise
+    });
+    const travel = createWorldTravelController({
+      dom,
+      state,
+      renderer: seam,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      actions: {
+        registerTravelMenu() {},
+        recordJournalEntry() {},
+        showInteractionMessage() {},
+        releaseVehicleControls() {},
+        resetTouchState() {}
+      }
+    });
+
+    const swPromise = travel.switchBrooklynEngine("webgl1", { announce: false });
+    seam.dispose();
+    legacyDeferred.resolve(await legacyBase.load());
+
+    const res = await swPromise;
+    assert.equal(res.ok, false);
+    assert.equal(res.aborted, true);
+    assert.equal(res.reason, "disposed");
+    assert.equal(legacyBase.getCreateCalls(), 0);
+    assert.equal(seam.hasLegacyRenderer(), false);
+    assert.equal(dom.canvas.hidden, true);
+    assert.equal(dom.worldLabels.hidden, true);
+  });
+});
+
+test("interleaved switchBrooklynEngine calls keep the newer webgl1 engine and pose and skip stale loadWorld", async () => {
+  await withWorldGlobals("", async () => {
+    const log = [];
+    const dom = makeFakeDom();
+    const state = {
+      activeEngine: "webgl1",
+      preferredBrooklynEngine: "webgl1",
+      webgl1World: null,
+      threeEngine: null,
+      threeCanvas: null,
+      world: {
+        engine: "webgl1",
+        environment: "street",
+        data: atlanticData,
+        name: atlanticData.name,
+        mode: "exterior",
+        transitioning: false
+      },
+      currentWorldPath: "era/1980s/nyc/brooklyn/atlantic-ave.json",
+      camera: { position: [1, 1.65, 10], yaw: 0.25, pitch: 0.05, velocity: [0, 0, 0] },
+      keys: new Set()
+    };
+    const threeDeferred = createDeferred();
+    const threeBase = makeFakeThreeFactory({ supported: true, log });
+    const legacy = makeFakeLegacyFactory({ supported: true, log });
+    const seam = createRendererSeam({
+      dom,
+      state,
+      loadThreeEngineModule: () => threeDeferred.promise,
+      loadLegacyRendererModule: legacy.load
+    });
+    const travel = createWorldTravelController({
+      dom,
+      state,
+      renderer: seam,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      actions: {
+        registerTravelMenu() {},
+        recordJournalEntry() {},
+        showInteractionMessage() {},
+        releaseVehicleControls() {},
+        resetTouchState() {}
+      }
+    });
+
+    const pThree = travel.switchBrooklynEngine("three", { announce: false });
+
+    const newerPose = { position: [4, 1.65, -6], yaw: 1.2, pitch: -0.1 };
+    state.camera.position = [...newerPose.position];
+    state.camera.yaw = newerPose.yaw;
+    state.camera.pitch = newerPose.pitch;
+    const pWebgl1 = await travel.switchBrooklynEngine("webgl1", { announce: false });
+    assert.equal(pWebgl1.ok, true);
+    assert.equal(pWebgl1.engine, "webgl1");
+
+    threeDeferred.resolve(await threeBase.load());
+    const threeResult = await pThree;
+    assert.equal(threeResult.ok, false);
+    assert.equal(threeResult.aborted, true);
+    assert.equal(threeResult.reason, "superseded");
+    assert.equal(state.activeEngine, "webgl1");
+    assert.equal(state.preferredBrooklynEngine, "webgl1");
+    assert.deepEqual(state.camera.position, newerPose.position);
+    assert.equal(state.camera.yaw, newerPose.yaw);
+    assert.equal(state.camera.pitch, newerPose.pitch);
+    assert.equal(log.some(e => e.startsWith("three-load:")), false, "stale Three switch must not call loadWorld");
+  });
+});
+
+test("interleaved portal travel superseded by webgl1 switch skips stale threeEngine.loadWorld", async () => {
+  await withWorldGlobals("", async () => {
+    const log = [];
+    const dom = makeFakeDom();
+    const state = {
+      activeEngine: "webgl1",
+      preferredBrooklynEngine: "webgl1",
+      webgl1World: null,
+      threeEngine: null,
+      threeCanvas: null,
+      world: {
+        engine: "webgl1",
+        environment: "street",
+        data: atlanticData,
+        name: atlanticData.name,
+        mode: "exterior",
+        transitioning: false
+      },
+      currentWorldPath: "era/1980s/nyc/brooklyn/atlantic-ave.json",
+      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
+      keys: new Set()
+    };
+    const threeDeferred = createDeferred();
+    const threeBase = makeFakeThreeFactory({ supported: true, log });
+    const legacy = makeFakeLegacyFactory({ supported: true, log });
+    const seam = createRendererSeam({
+      dom,
+      state,
+      loadThreeEngineModule: () => threeDeferred.promise,
+      loadLegacyRendererModule: legacy.load
+    });
+    const travel = createWorldTravelController({
+      dom,
+      state,
+      renderer: seam,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      actions: {
+        registerTravelMenu() {},
+        recordJournalEntry() {},
+        showInteractionMessage() {},
+        releaseVehicleControls() {},
+        resetTouchState() {}
+      }
+    });
+
+    const portalPromise = travel.transitionThroughPortal({
+      id: "to-ocean",
+      label: "Harbor Reef",
+      targetWorldId: "real-world:ocean:harbor-reef-dive"
+    });
+    // Wait until portal reaches ensureThreeEngine (after registry + ocean JSON fetches).
+    await new Promise(resolve => setImmediate(resolve));
+    const swResult = await travel.switchBrooklynEngine("webgl1", { announce: false });
+    assert.equal(swResult.ok, true);
+
+    threeDeferred.resolve(await threeBase.load());
+    await portalPromise;
+
+    assert.equal(state.activeEngine, "webgl1");
+    assert.equal(state.currentWorldPath, "era/1980s/nyc/brooklyn/atlantic-ave.json");
+    assert.equal(state.world.environment, undefined);
+    assert.equal(state.world.transitioning, false);
+    assert.equal(log.some(e => e.startsWith("three-load:")), false, "superseded portal must not call loadWorld");
+  });
+});
+
+test("worldUrl and resolveWorldUrl enforce strict /worlds/ segment containment", async () => {
+  await withWorldGlobals("", async () => {
+    const dom = makeFakeDom();
+    const state = {
+      activeEngine: "webgl1",
+      preferredBrooklynEngine: "webgl1",
+      webgl1World: null,
+      threeEngine: null,
+      threeCanvas: null,
+      world: null,
+      currentWorldPath: "",
+      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
+      keys: new Set()
+    };
+    const seam = createRendererSeam({
+      dom,
+      state,
+      loadThreeEngineModule: makeFakeThreeFactory({ supported: true }).load,
+      loadLegacyRendererModule: makeFakeLegacyFactory({ supported: true }).load
+    });
+    const travel = createWorldTravelController({
+      dom,
+      state,
+      renderer: seam,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      actions: {
+        registerTravelMenu() {},
+        recordJournalEntry() {},
+        showInteractionMessage() {},
+        releaseVehicleControls() {},
+        resetTouchState() {}
+      }
+    });
+
+    await travel.loadInitialWorld(() => {});
+
+    for (const badRef of [
+      "..%2f..%2fpackage.json",
+      "%2e%2e/",
+      "%2e%2e/package.json",
+      "%2E%2E%2Fpackage.json",
+      "..\\..\\package.json",
+      "..%5c..%5cpackage.json",
+      "era\\1980s\\nyc\\brooklyn\\atlantic-ave.json",
+      "../../package.json",
+      "//evil.example/worlds/atlantic-ave.json",
+      "https://evil.example/worlds/atlantic-ave.json"
+    ]) {
+      assert.throws(() => travel.resolveWorldUrl(badRef), /stay inside the worlds directory/i, `expected reject for ${badRef}`);
+      assert.throws(() => worldUrl(badRef, "http://127.0.0.1/index.html"), /stay inside the worlds directory/i, `worldUrl expected reject for ${badRef}`);
+    }
+
+    assert.equal(
+      travel.resolveWorldUrl("mulyon").href,
+      "http://127.0.0.1/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json"
+    );
+    assert.equal(
+      worldUrl("era/1980s/nyc/brooklyn/greenpoint.json", "https://example.github.io/mul-yon/index.html").href,
+      "https://example.github.io/mul-yon/worlds/era/1980s/nyc/brooklyn/greenpoint.json"
+    );
+  });
 });
