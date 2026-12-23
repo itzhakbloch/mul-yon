@@ -5,6 +5,11 @@
  *
  * Zero dependencies. Audits a standalone game folder/file for Mul Yon safety,
  * portability (GitHub Pages subpath-safe relative paths), and hygiene rules.
+ *
+ * Static validation is defense-in-depth, not the security boundary: the
+ * sandboxed host (iframe sandbox="allow-scripts", no allow-same-origin) and the
+ * Content-Security-Policy enforced by server.js provide runtime isolation.
+ * This tool exists to catch mistakes before a game is dropped in.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -176,11 +181,49 @@ function scanTextForIssues(relFile, text, errors, warnings) {
     errors.push(`${relFile}:${lineForIndex(text, m.index)} external URL: ${m[0]}`);
   }
 
-  // eval / new Function
+  // eval / new Function / bare Function()
   const evalRe = /\beval\s*\(/g;
   while ((m = evalRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden eval()`);
   const fnRe = /\bnew\s+Function\s*\(/g;
   while ((m = fnRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden new Function()`);
+  const bareFnRe = /\bFunction\s*\(/g;
+  while ((m = bareFnRe.exec(text)) !== null) {
+    const prefix = text.slice(Math.max(0, m.index - 8), m.index);
+    if (/\bnew\s+$/.test(prefix)) continue; // already reported above
+    errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden Function() constructor`);
+  }
+
+  // Dynamic import() can pull code that static checks never see.
+  const dynImportRe = /\bimport\s*\(/g;
+  while ((m = dynImportRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden dynamic import()`);
+
+  // String-argument timers execute code.
+  const timerStringRe = /\bset(?:Timeout|Interval)\s*\(\s*["'`]/g;
+  while ((m = timerStringRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden string-argument timer (setTimeout/setInterval)`);
+
+  // HTML injection sinks beyond innerHTML.
+  const insertAdjacentRe = /\.\s*insertAdjacentHTML\s*\(/g;
+  while ((m = insertAdjacentRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} unsafe insertAdjacentHTML()`);
+  const outerHtmlRe = /\.\s*outerHTML\s*(?:=|\+=)/g;
+  while ((m = outerHtmlRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} unsafe outerHTML assignment`);
+
+  // Computed property access hides banned globals from the plain patterns.
+  const bracketBypassRe = /\[\s*["'`]\s*(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|eval|Function|import|setTimeout|setInterval|innerHTML|outerHTML|insertAdjacentHTML)\s*["'`]\s*\]/gi;
+  while ((m = bracketBypassRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden computed property access ${m[0].trim()}`);
+
+  // Protocol-relative URLs inherit the page scheme and escape the local origin.
+  const protocolRelativeRe = /(["'`])\s*\/\/(?:[a-z0-9-]+(?:\.[a-z0-9-]+)+|localhost|127\.0\.0\.1|\[::1\])(?::\d+)?/gi;
+  while ((m = protocolRelativeRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} protocol-relative URL found`);
+
+  // WebSocket schemes are network egress even without the WebSocket global.
+  const wsSchemeRe = /\bwss?:\/\//gi;
+  while ((m = wsSchemeRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} WebSocket URL scheme found (ws:// or wss://)`);
+
+  // <base> retargets every relative URL; meta refresh navigates away.
+  const baseTagRe = /<base\b/gi;
+  while ((m = baseTagRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden <base> tag`);
+  const metaRefreshRe = /<meta\b[^>]*http-equiv\s*=\s*["']?refresh/gi;
+  while ((m = metaRefreshRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden <meta http-equiv="refresh">`);
 
   // innerHTML assignment / usage
   const innerRe = /\.\s*innerHTML\s*(?:=|\+=)/g;
@@ -199,10 +242,10 @@ function scanTextForIssues(relFile, text, errors, warnings) {
   const dwRe = /\bdocument\.write(?:ln)?\s*\(/g;
   while ((m = dwRe.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} forbidden document.write()`);
 
-  // network / tracker / PII-ish APIs
+  // network / tracker / PII-ish APIs (hard error: standalone games are offline)
   for (const { re, label } of NETWORK_PATTERNS) {
     re.lastIndex = 0;
-    while ((m = re.exec(text)) !== null) warnings.push(`${relFile}:${lineForIndex(text, m.index)} network API ${label} detected (standalone games should be offline/local-only)`);
+    while ((m = re.exec(text)) !== null) errors.push(`${relFile}:${lineForIndex(text, m.index)} network API ${label} detected (standalone games must be offline/local-only)`);
   }
 
   // cookie/localStorage fingerprinty? not forbidden but localStorage is used by our games; only warn on cookie.
@@ -296,6 +339,7 @@ function main(argv) {
     ok: result.ok,
     target: path.resolve(target),
     filesChecked: result.filesChecked.length,
+    note: "Static validation is defense-in-depth; the sandboxed host and server CSP enforce runtime isolation.",
     errors: result.errors,
     warnings: result.warnings
   };

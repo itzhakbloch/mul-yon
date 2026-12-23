@@ -5,6 +5,7 @@
   <meta name="google" content="notranslate">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'self'">
   <title>Play — Mul Yon Arcade</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
   <meta name="description" content="Sandboxed standalone game host for Mul Yon arcade games.">
@@ -28,7 +29,7 @@
       <div class="frame-wrap" id="frame-wrap">
         <iframe id="game-frame" class="game-frame" title="Standalone game" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer"></iframe>
       </div>
-      <p class="note">Sandboxed host: game runs in an isolated frame with scripts only. External URLs and parent access are blocked.</p>
+      <p class="note">Sandboxed host: the game runs in an iframe with <code>sandbox="allow-scripts"</code> and no <code>allow-same-origin</code>, so it has an opaque origin and cannot read or change this page, its DOM, or its storage. The sandbox alone does not block network access: games are validated as offline-only, and when served by the local server they are also restricted by Content-Security-Policy.</p>
     </main>
   </div>
   <script type="module" src="./play-host.js"></script>
