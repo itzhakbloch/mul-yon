@@ -26,22 +26,25 @@ export function buildWarpCorridor(THREE, disposables) {
   return { group, rings };
 }
 
-export function buildPortalBeacon(THREE, portal, localPos, colorHex, disposables) {
+export function buildPortalBeacon(THREE, portal, localPos, colorHex, disposables, options = {}) {
+  const radius = Number.isFinite(options.radius) && options.radius > 0 ? options.radius : 9;
+  const gated = options.gated === true;
   const group = new THREE.Group();
-  group.name = `portal-beacon-${portal.id}`;
+  group.name = options.name ?? `portal-beacon-${portal.id}`;
   group.position.set(localPos.x, localPos.y, localPos.z);
 
+  const opacityScale = gated ? 0.62 : 1;
   const ringMat = new THREE.MeshBasicMaterial({
     color: colorHex,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.82 * opacityScale,
     side: THREE.DoubleSide,
     toneMapped: false
   });
   const glowMat = new THREE.MeshBasicMaterial({
     color: colorHex,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.22 * opacityScale,
     side: THREE.DoubleSide,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -56,5 +59,6 @@ export function buildPortalBeacon(THREE, portal, localPos, colorHex, disposables
   const inner = new THREE.Mesh(innerGeo, ringMat);
   const midRing = new THREE.Mesh(midGeo, glowMat);
   group.add(outer, inner, midRing);
+  group.scale.setScalar(radius / 9);
   return { group, outer, inner, midRing, portal };
 }

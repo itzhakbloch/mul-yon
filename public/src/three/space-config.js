@@ -87,12 +87,11 @@ export function writeQuatUp(out, q) {
  * Fills `out` with a deterministic asteroid orbit/tumble pose. Reuses `out` so
  * the belt updater allocates nothing per animation frame.
  */
-export function writeAsteroidPose(out, descriptor, simTime, reducedMotion) {
+export function writeAsteroidPose(out, descriptor, simTime, reducedMotion, belt = SPACE_LAYOUT.asteroidBelt) {
   const motion = reducedMotion ? 0 : 1;
   const angle = descriptor.angle + simTime * descriptor.angularSpeed * motion;
   const wobble = Math.sin(simTime * 0.12 * motion + descriptor.phase) * descriptor.radialWobble;
   const radius = descriptor.radius + wobble;
-  const belt = SPACE_LAYOUT.asteroidBelt;
   out.x = belt.center.x + Math.cos(angle) * radius;
   out.y = belt.center.y + descriptor.height
     + Math.sin(angle * 2.1 + descriptor.phase) * descriptor.verticalWobble;
@@ -134,9 +133,8 @@ export function writeThrusterStateVisual(out, shipState, simTime, reducedMotion)
 }
 
 /** Deterministic drifting probe/comet position and streak pose. */
-export function writeCometPose(out, simTime, reducedMotion) {
+export function writeCometPose(out, simTime, reducedMotion, comet = SPACE_LAYOUT.comet) {
   const motion = reducedMotion ? 0.18 : 1;
-  const comet = SPACE_LAYOUT.comet;
   const t = simTime * motion;
   const angle = t * comet.frequency;
   out.x = comet.startX + Math.cos(angle) * comet.driftX;

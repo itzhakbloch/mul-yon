@@ -123,12 +123,13 @@ export function buildStarfieldPoints(THREE, starfield, reducedMotion, disposable
   return { points: new THREE.Points(geo, mat), uniforms, total };
 }
 
-export function buildNebulaGlow(THREE, nebulaTexture, disposables) {
+export function buildNebulaGlow(THREE, nebulaTexture, disposables, sprites = SPACE_LAYOUT.nebulaSprites) {
   const group = new THREE.Group();
   group.name = "nebula-glow";
-  const sprites = [];
-  for (let i = 0; i < SPACE_LAYOUT.nebulaSprites.length; i += 1) {
-    const spec = SPACE_LAYOUT.nebulaSprites[i];
+  const spritesList = Array.isArray(sprites) && sprites.length > 0 ? sprites : SPACE_LAYOUT.nebulaSprites;
+  const built = [];
+  for (let i = 0; i < spritesList.length; i += 1) {
+    const spec = spritesList[i];
     const material = new THREE.SpriteMaterial({
       map: nebulaTexture,
       color: spec.color,
@@ -142,9 +143,9 @@ export function buildNebulaGlow(THREE, nebulaTexture, disposables) {
     sprite.scale.set(spec.scale[0], spec.scale[1], 1);
     disposables.push(material);
     group.add(sprite);
-    sprites.push({ sprite, material, baseOpacity: spec.opacity, phase: i * 1.7 });
+    built.push({ sprite, material, baseOpacity: spec.opacity, phase: i * 1.7 });
   }
-  return { group, sprites };
+  return { group, sprites: built };
 }
 
 export function updateNebulaGlow(nebula, simTime, reducedMotion) {
@@ -155,12 +156,17 @@ export function updateNebulaGlow(nebula, simTime, reducedMotion) {
   }
 }
 
-export function buildSunDisc(THREE, coronaTexture, sunDir, disposables) {
+export function buildSunDisc(THREE, coronaTexture, sunDir, disposables, options = {}) {
   const group = new THREE.Group();
-  group.name = "solar-corona";
+  group.name = options.name ?? "solar-corona";
+  const haloColor = Number.isFinite(options.haloColor) ? options.haloColor : 0xffc982;
+  const coreColor = Number.isFinite(options.coreColor) ? options.coreColor : 0xfff3d6;
+  const haloSize = Number.isFinite(options.haloScale) && options.haloScale > 0 ? options.haloScale : 1400;
+  const coreScale = Number.isFinite(options.coreScale) && options.coreScale > 0 ? options.coreScale : 430;
+  const distance = Number.isFinite(options.distance) && options.distance > 0 ? options.distance : 4800;
   const haloMat = new THREE.SpriteMaterial({
     map: coronaTexture,
-    color: 0xffc982,
+    color: haloColor,
     transparent: true,
     opacity: 0.42,
     blending: THREE.AdditiveBlending,
@@ -168,19 +174,19 @@ export function buildSunDisc(THREE, coronaTexture, sunDir, disposables) {
   });
   const coreMat = new THREE.SpriteMaterial({
     map: coronaTexture,
-    color: 0xfff3d6,
+    color: coreColor,
     transparent: true,
     opacity: 0.96,
     blending: THREE.AdditiveBlending,
     depthWrite: false
   });
   const halo = new THREE.Sprite(haloMat);
-  halo.scale.set(1400, 1400, 1);
+  halo.scale.set(haloSize, haloSize, 1);
   const core = new THREE.Sprite(coreMat);
-  core.scale.set(430, 430, 1);
+  core.scale.set(coreScale, coreScale, 1);
   disposables.push(haloMat, coreMat);
   group.add(halo, core);
-  const offset = sunDir.clone().multiplyScalar(4800);
+  const offset = sunDir.clone().multiplyScalar(distance);
   group.position.copy(offset);
   return { group, offset };
 }
