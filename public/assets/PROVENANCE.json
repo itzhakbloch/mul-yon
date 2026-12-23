@@ -275,8 +275,8 @@
       "source": "MakeHuman 1.3.0 user-created export",
       "license": "CC0-1.0",
       "verifiedDate": "2026-12-23",
-      "sha256": "d14a7c48504d117d95143412fb2eb236a361d2dff9800481cdec594931927dfc",
-      "bytes": 2731096,
+      "sha256": "4e53691f0054318f152ffd73168143fcb2a35f178269e10afdca2d252ae961cc",
+      "bytes": 2948336,
       "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_man2 rigged pedestrian with WalkCycle animation, 19990 tris, 137 joints, embedded 320px textures, zero external image URIs; CC0-1.0"
     },
     {
@@ -286,8 +286,8 @@
       "source": "MakeHuman 1.3.0 user-created export",
       "license": "CC0-1.0",
       "verifiedDate": "2026-12-23",
-      "sha256": "88f364934e8bdb9b21687b1af419ce6c3187a9bcfec62379e35c91bd9b88e9d4",
-      "bytes": 1700068,
+      "sha256": "d25a615ddadf2d3b3c50d3f37422e2f665d0491a2c86ff11ee429dd3529870e4",
+      "bytes": 1699996,
       "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 static standing character, 19997 tris, 0 joints, embedded 320px textures, zero external image URIs; CC0-1.0"
     }
   ]

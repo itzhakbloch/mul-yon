@@ -553,7 +553,10 @@ export function createBrooklynRuntime({
         const wrapper = entry?.wrapper;
         if (!wrapper) continue;
         if (entry.static) {
-          wrapper.visible = mode === "exterior";
+          // Keep static GLB pedestrians visible in interior mode too so they can
+          // be seen through house windows (exteriorGroup is transformed into the
+          // interior doorway view).
+          wrapper.visible = true;
           if (wrapper.visible) {
             const x = Number.isFinite(entry.x) ? entry.x : wrapper.position.x;
             const z = Number.isFinite(entry.z) ? entry.z : wrapper.position.z;
@@ -569,7 +572,9 @@ export function createBrooklynRuntime({
           : actors.patrolPeople?.[0];
         if (!p) continue;
         const hidden = Boolean(p.hidden) || Boolean(p.offDuty);
-        wrapper.visible = !hidden && mode === "exterior";
+        // Visible in both exterior and interior modes (exteriorGroup is rendered
+        // as the doorway/window street view while inside).
+        wrapper.visible = !hidden;
         if (!wrapper.visible) continue;
         const moved = computeMan1Moved(wrapper, p);
         const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));

@@ -74,18 +74,42 @@ export function cloneSkinned(THREE, source) {
   return clone;
 }
 
+const ALPHA_CUTOUT_NAME_RE = /hair|afro|braid|mhair|brow|lash|eyelash|eyebrow/i;
+const FORCE_OPAQUE_NAME_RE = /body|skin|suit|cloth|shoe|boot|eye|muscle|poly|teeth|tongue|man\d|female|casual|elegant|dress|shirt|pants/i;
+
 export function configureGlbMaterialAlpha(THREE, material) {
   if (!THREE || !material || typeof material !== "object") return;
-  const mode = material.transparent ? "BLEND" : material.alphaTest > 0 ? "MASK" : "OPAQUE";
-  if (mode === "BLEND") {
-    material.transparent = true;
-    material.depthWrite = false;
-    material.alphaTest = 0;
+  const name = String(material.name || "");
+  const isCutout = ALPHA_CUTOUT_NAME_RE.test(name);
+  const forceOpaque = !isCutout && FORCE_OPAQUE_NAME_RE.test(name);
+  const hasAlphaTexture = Boolean(material.alphaMap);
+  const wasBlend = Boolean(material.transparent) && (material.alphaTest ?? 0) === 0;
+
+  if (isCutout) {
+    // Hair/brows/lashes: alpha cutout (MASK) keeps depthWrite so road decals
+    // and other transparent surfaces cannot render over the character.
+    material.transparent = false;
+    material.alphaTest = material.alphaTest > 0 ? material.alphaTest : 0.45;
+    material.depthWrite = true;
     material.side = THREE.DoubleSide;
-  } else if (mode === "MASK") {
+  } else if (forceOpaque || (wasBlend && !hasAlphaTexture)) {
+    // Solid skin/cloth/shoes/eyes accidentally exported as BLEND: force OPAQUE.
+    material.transparent = false;
+    material.depthWrite = true;
+    material.alphaTest = 0;
+    material.side = THREE.FrontSide;
+  } else if (wasBlend && hasAlphaTexture) {
+    // Unknown textured BLEND: prefer MASK over BLEND to avoid depth-sort artifacts.
+    material.transparent = false;
+    material.alphaTest = material.alphaTest > 0 ? material.alphaTest : 0.5;
+    material.depthWrite = true;
+    material.side = THREE.FrontSide;
+  } else if (material.alphaTest > 0) {
+    // Already MASK.
     material.transparent = false;
     material.depthWrite = true;
   } else {
+    // OPAQUE.
     material.transparent = false;
     material.depthWrite = true;
     material.alphaTest = 0;

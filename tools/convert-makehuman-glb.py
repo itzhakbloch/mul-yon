@@ -388,6 +388,10 @@ def processGenericTextures(opts, tmpDir):
         try:
             width, height = img.size
             maxDim = opts["max-tex"]
+            stemLower = (imageStem(img) or img.name or "").lower()
+            # Keep normal/spec maps smaller than albedo to preserve quality budget.
+            if any(token in stemLower for token in ("normal", "spec", "rough", "metal", "ao")):
+                maxDim = min(maxDim, opts["small-tex"])
             if maxDim > 0 and max(width, height) > maxDim:
                 factor = maxDim / max(width, height)
                 img.scale(max(1, round(width * factor)), max(1, round(height * factor)))
@@ -452,7 +456,13 @@ def rebuildMaterial(mat, spec, images):
 
     mat.use_backface_culling = not spec.get("doubleSided", False)
     if hasattr(mat, "surface_render_method"):
-        mat.surface_render_method = "BLENDED" if spec.get("alphaFromTexture") else "DITHERED"
+        # Use MASK/CLIP for real alpha cutouts (hair/brows/lashes) so exporters
+        # emit alphaMode MASK with depthWrite, never BLEND which breaks depth sort.
+        mat.surface_render_method = "DITHERED" if spec.get("alphaFromTexture") else "DITHERED"
+    if hasattr(mat, "alpha_threshold"):
+        mat.alpha_threshold = 0.45 if spec.get("alphaFromTexture") else 0.5
+    if hasattr(mat, "blend_method"):
+        mat.blend_method = "CLIP" if spec.get("alphaFromTexture") else "OPAQUE"
     if hasattr(mat, "use_transparent_shadow"):
         mat.use_transparent_shadow = bool(spec.get("alphaFromTexture"))
 
@@ -466,6 +476,65 @@ def rebuildMaterials(images):
             log("warning: no material slot on", objName)
             continue
         rebuildMaterial(obj.material_slots[0].material, spec, images)
+
+
+ALPHA_CUTOUT_TOKENS = ("hair", "afro", "braid", "mhair", "brow", "lash", "eyelash", "eyebrow")
+
+
+def isAlphaCutoutMaterial(name):
+    lowered = (name or "").lower()
+    return any(token in lowered for token in ALPHA_CUTOUT_TOKENS)
+
+
+def normalizeGenericMaterials(meshes):
+    """Force solid materials to OPAQUE and hair/brow/lash cutouts to MASK/CLIP.
+
+    Generic MakeHuman FBX imports often arrive as BLEND + double-sided on every
+    material, which breaks depth sorting (transparent road decals render over the
+    character, inner backfaces show through). We keep alpha cutouts only where
+    they are actually needed.
+    """
+    seen = set()
+    for obj in meshes:
+        for slot in obj.material_slots:
+            mat = slot.material
+            if mat is None or mat.name in seen:
+                continue
+            seen.add(mat.name)
+            cutout = isAlphaCutoutMaterial(mat.name) or isAlphaCutoutMaterial(obj.name)
+            # Ensure nodes exist so glTF exporter sees a coherent setup.
+            if not mat.use_nodes:
+                mat.use_nodes = True
+            # For cutout materials, make sure an image alpha is wired if present.
+            if mat.use_nodes and mat.node_tree:
+                tree = mat.node_tree
+                bsdf = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+                tex = next((n for n in tree.nodes if n.type == "TEX_IMAGE" and n.image), None)
+                if bsdf and "Alpha" in bsdf.inputs:
+                    # Remove any existing alpha link first for deterministic control.
+                    for link in list(tree.links):
+                        if link.to_socket == bsdf.inputs["Alpha"]:
+                            tree.links.remove(link)
+                    bsdf.inputs["Alpha"].default_value = 1.0
+                    if cutout and tex and "Alpha" in tex.outputs:
+                        tree.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+            mat.use_backface_culling = not cutout
+            # Blender 4/5 glTF exporter: CLIP + alpha_threshold -> alphaMode MASK.
+            # OPAQUE -> alphaMode OPAQUE. Avoid BLEND for character parts.
+            if hasattr(mat, "blend_method"):
+                mat.blend_method = "CLIP" if cutout else "OPAQUE"
+            if hasattr(mat, "surface_render_method"):
+                # EEVEE Next: DITHERED is the non-BLENDED mode; CLIP is driven by blend_method/threshold.
+                mat.surface_render_method = "DITHERED"
+            if hasattr(mat, "alpha_threshold"):
+                mat.alpha_threshold = 0.45 if cutout else 0.5
+            if hasattr(mat, "use_transparency_overlap"):
+                mat.use_transparency_overlap = False
+            if hasattr(mat, "use_transparent_shadow"):
+                mat.use_transparent_shadow = bool(cutout)
+            log("material %s cutout=%s blend=%s alpha=%.2f" % (
+                mat.name, cutout, getattr(mat, "blend_method", "?"),
+                0.45 if cutout else 1.0))
 
 
 def pruneUnusedData():
@@ -717,6 +786,52 @@ def rotateGlbRootY180(filepath):
     for index in scene.get("nodes", []):
         node = nodes[index]
         node["rotation"] = list(quaternionMultiply((0.0, 1.0, 0.0, 0.0), tuple(node.get("rotation", (0.0, 0.0, 0.0, 1.0)))))
+    encoded = json.dumps(gltf, separators=(",", ":")).encode("utf8")
+    encoded += b" " * ((4 - len(encoded) % 4) % 4)
+    total = 12 + 8 + len(encoded) + len(rest)
+    with open(filepath, "wb") as handle:
+        handle.write(struct.pack("<III", magic, version, total))
+        handle.write(struct.pack("<II", len(encoded), 0x4E4F534A))
+        handle.write(encoded)
+        handle.write(rest)
+
+
+def patchGlbMaterialAlphaModes(filepath):
+    """Force solid character materials to OPAQUE and hair/brow/lash to MASK.
+
+    Blender 5.x exporter can emit alphaMode BLEND for materials that should be
+    OPAQUE or MASK, which breaks depth sorting (transparent decals render over
+    the character). This post-export patch makes the GLB deterministic.
+    """
+    with open(filepath, "rb") as handle:
+        buf = handle.read()
+    magic, version, _total = struct.unpack("<III", buf[:12])
+    jsonLen = struct.unpack("<I", buf[12:16])[0]
+    gltf = json.loads(buf[20:20 + jsonLen].decode("utf8").rstrip("\0"))
+    rest = buf[20 + jsonLen:]
+    changed = False
+    for mat in gltf.get("materials", []):
+        name = (mat.get("name") or "").lower()
+        cutout = any(token in name for token in ALPHA_CUTOUT_TOKENS)
+        if cutout:
+            if mat.get("alphaMode") != "MASK":
+                mat["alphaMode"] = "MASK"
+                changed = True
+            if not isinstance(mat.get("alphaCutoff"), (int, float)):
+                mat["alphaCutoff"] = 0.45
+                changed = True
+            mat["doubleSided"] = True
+        else:
+            if mat.get("alphaMode") in ("BLEND", "MASK"):
+                mat.pop("alphaMode", None)
+                changed = True
+            mat.pop("alphaCutoff", None)
+            # Solid character parts should not be double-sided.
+            if mat.get("doubleSided"):
+                mat["doubleSided"] = False
+                changed = True
+    if not changed:
+        return
     encoded = json.dumps(gltf, separators=(",", ":")).encode("utf8")
     encoded += b" " * ((4 - len(encoded) % 4) % 4)
     total = 12 + 8 + len(encoded) + len(rest)
@@ -1053,6 +1168,7 @@ def main():
             rebuildMaterials(images)
         else:
             processGenericTextures(opts, tmpDir)
+            normalizeGenericMaterials(keepMeshes)
         pruneUnusedData()
 
         if man1Mode:
@@ -1071,6 +1187,7 @@ def main():
         setupWalk(armature, opts["walk-action"])
         selectForExport(keepNames)
         exportGlb(opts["output"])
+        patchGlbMaterialAlphaModes(opts["output"])
         if facing:
             rotateGlbRootY180(opts["output"])
     finally:

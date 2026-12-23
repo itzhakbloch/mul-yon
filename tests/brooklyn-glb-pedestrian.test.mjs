@@ -113,24 +113,39 @@ test("selectWalkClip picks the walk clip and returns null when empty", () => {
   assert.equal(selectWalkClip([{ name: "Locomotion" }, { name: "Run" }]).name, "Locomotion");
 });
 
-test("configureGlbMaterialAlpha maps loaded alpha state to clean material flags", () => {
-  const blend = new THREE.MeshStandardMaterial({ transparent: true });
-  configureGlbMaterialAlpha(THREE, blend);
-  assert.equal(blend.transparent, true);
-  assert.equal(blend.depthWrite, false);
-  assert.equal(blend.alphaTest, 0);
-  assert.equal(blend.side, THREE.DoubleSide);
+test("configureGlbMaterialAlpha forces solid BLEND materials OPAQUE and keeps cutouts as MASK", () => {
+  // Solid material accidentally exported as BLEND must become OPAQUE (depthWrite on)
+  // so transparent road decals cannot render over the character.
+  const solidBlend = new THREE.MeshStandardMaterial({ transparent: true });
+  solidBlend.name = "male_casualsuit01";
+  configureGlbMaterialAlpha(THREE, solidBlend);
+  assert.equal(solidBlend.transparent, false);
+  assert.equal(solidBlend.depthWrite, true);
+  assert.equal(solidBlend.alphaTest, 0);
+  assert.equal(solidBlend.side, THREE.FrontSide);
+
+  // Hair/brow/lash cutouts become MASK (alphaTest) with depthWrite on, not BLEND.
+  const hairBlend = new THREE.MeshStandardMaterial({ transparent: true });
+  hairBlend.name = "mhair02";
+  configureGlbMaterialAlpha(THREE, hairBlend);
+  assert.equal(hairBlend.transparent, false);
+  assert.equal(hairBlend.depthWrite, true);
+  assert.equal(hairBlend.alphaTest >= 0.4, true);
+  assert.equal(hairBlend.side, THREE.DoubleSide);
 
   const mask = new THREE.MeshStandardMaterial({ alphaTest: 0.35 });
+  mask.name = "eyebrow008";
   configureGlbMaterialAlpha(THREE, mask);
   assert.equal(mask.transparent, false);
   assert.equal(mask.alphaTest, 0.35);
   assert.equal(mask.depthWrite, true);
 
   const opaque = new THREE.MeshStandardMaterial();
+  opaque.name = "1984_man2";
   configureGlbMaterialAlpha(THREE, opaque);
   assert.equal(opaque.transparent, false);
   assert.equal(opaque.alphaTest, 0);
+  assert.equal(opaque.depthWrite, true);
 });
 
 test("clip mode plays through AnimationMixer and skips procedural bone overrides", () => {

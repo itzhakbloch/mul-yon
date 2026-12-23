@@ -427,7 +427,7 @@ export function createBrooklynSceneAdapter({
         label: "1984_man2",
         assetId: "brooklyn-1984-man2",
         targetHeight: 1.75,
-        estimatedBytes: 2731096,
+        estimatedBytes: 2948332,
         patrolId: "patrol-walker-2",
         static: false
       },
@@ -435,7 +435,7 @@ export function createBrooklynSceneAdapter({
         label: "1984_female1",
         assetId: "brooklyn-1984-female1",
         targetHeight: 1.75,
-        estimatedBytes: 2501556,
+        estimatedBytes: 1699996,
         patrolId: "patrol-walker-3",
         static: true,
         staticPersonId: "patrol-walker-3"
