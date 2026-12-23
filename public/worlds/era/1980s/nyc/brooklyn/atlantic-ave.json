@@ -4,7 +4,11 @@
   "description": "A fictional, period-inspired neighborhood block in Brooklyn.",
   "backdrop": "bridge-el",
   "spawn": {
-    "position": [0, 1.65, 19],
+    "position": [
+      0,
+      1.65,
+      19
+    ],
     "yaw": 0
   },
   "movementBounds": {
@@ -16,7 +20,11 @@
   "floor": {
     "size": 80,
     "height": 0,
-    "color": [16, 20, 23]
+    "color": [
+      16,
+      20,
+      23
+    ]
   },
   "starField": {
     "count": 1100,
@@ -27,7 +35,11 @@
     "maxElevation": 1.42,
     "minSize": 2.6,
     "maxSize": 4.8,
-    "color": [255, 235, 206]
+    "color": [
+      255,
+      235,
+      206
+    ]
   },
   "dayNight": {
     "durationSeconds": 180,
@@ -38,28 +50,357 @@
     "length": 104,
     "centerZ": -23,
     "sidewalkWidth": 1,
-    "asphalt": [37, 39, 41],
-    "sidewalk": [106, 101, 91],
-    "curb": [173, 165, 148],
-    "laneMarking": [204, 174, 88],
+    "asphalt": [
+      37,
+      39,
+      41
+    ],
+    "sidewalk": [
+      106,
+      101,
+      91
+    ],
+    "curb": [
+      173,
+      165,
+      148
+    ],
+    "laneMarking": [
+      204,
+      174,
+      88
+    ],
     "crosswalkAt": 13
   },
   "streetIdentity": {
     "avenueName": "ATLANTIC AVE",
     "crossStreetName": "HOYT ST",
-    "awningAccent": [151, 59, 43],
-    "trimAccent": [196, 158, 104]
+    "awningAccent": [
+      151,
+      59,
+      43
+    ],
+    "trimAccent": [
+      196,
+      158,
+      104
+    ]
   },
   "buildings": [
-    { "id": "corner-theater", "name": "The Bijou Screening Room", "type": "theater", "side": "left", "position": [-9.5, 17], "size": [6, 11, 10], "brick": [122, 68, 56], "trim": [212, 184, 134], "window": [228, 186, 118], "signColor": [132, 46, 44], "floors": 3 },
-    { "id": "rosa-grocer", "name": "Rosa's Family Grocer", "type": "store", "side": "left", "position": [-9.5, 5], "size": [6, 12, 10], "brick": [139, 75, 58], "trim": [201, 168, 126], "window": [226, 184, 111], "signColor": [48, 86, 66], "floors": 3 },
-    { "id": "marina-diner", "name": "Marina Diner", "type": "diner", "side": "right", "position": [9.5, 5], "size": [6, 11, 10], "brick": [131, 77, 65], "trim": [218, 198, 155], "window": [244, 191, 105], "signColor": [151, 59, 43], "floors": 3 },
-    { "id": "empire-barber", "name": "Empire Barber Shop", "type": "store", "side": "left", "position": [-9.5, -7], "size": [6, 12, 10], "brick": [112, 67, 55], "trim": [191, 159, 119], "window": [223, 172, 103], "signColor": [40, 74, 101], "floors": 3 },
-    { "id": "needle-groove", "name": "Needle & Groove Records", "type": "store", "side": "right", "position": [9.5, -7], "size": [6, 12, 10], "brick": [145, 78, 55], "trim": [202, 174, 128], "window": [229, 179, 105], "signColor": [83, 55, 94], "floors": 3 },
-    { "id": "bright-day-laundry", "name": "Bright Day Laundromat", "type": "store", "side": "left", "position": [-9.5, -19], "size": [6, 12, 10], "brick": [133, 79, 63], "trim": [191, 170, 141], "window": [230, 193, 128], "signColor": [43, 94, 103], "floors": 3 },
-    { "id": "corner-pharmacy", "name": "Corner Pharmacy", "type": "store", "side": "right", "position": [9.5, -19], "size": [6, 12, 10], "brick": [116, 72, 59], "trim": [194, 169, 130], "window": [235, 190, 117], "signColor": [72, 94, 72], "floors": 3 },
-    { "id": "brownstone-row-west", "name": "Atlantic Avenue Brownstones", "type": "brownstone", "side": "left", "position": [-9.5, -31], "size": [6, 14, 10], "brick": [111, 58, 48], "trim": [183, 142, 106], "window": [219, 170, 103], "floors": 4 },
-    { "id": "brownstone-row-east", "name": "Atlantic Avenue Brownstones", "type": "brownstone", "side": "right", "position": [9.5, -31], "size": [6, 14, 10], "brick": [126, 67, 53], "trim": [190, 149, 112], "window": [226, 176, 108], "floors": 4 }
+    {
+      "id": "corner-theater",
+      "name": "The Bijou Screening Room",
+      "type": "theater",
+      "side": "left",
+      "position": [
+        -9.5,
+        17
+      ],
+      "size": [
+        6,
+        11,
+        10
+      ],
+      "brick": [
+        122,
+        68,
+        56
+      ],
+      "trim": [
+        212,
+        184,
+        134
+      ],
+      "window": [
+        228,
+        186,
+        118
+      ],
+      "signColor": [
+        132,
+        46,
+        44
+      ],
+      "floors": 3
+    },
+    {
+      "id": "rosa-grocer",
+      "name": "Rosa's Family Grocer",
+      "type": "store",
+      "side": "left",
+      "position": [
+        -9.5,
+        5
+      ],
+      "size": [
+        6,
+        12,
+        10
+      ],
+      "brick": [
+        139,
+        75,
+        58
+      ],
+      "trim": [
+        201,
+        168,
+        126
+      ],
+      "window": [
+        226,
+        184,
+        111
+      ],
+      "signColor": [
+        48,
+        86,
+        66
+      ],
+      "floors": 3
+    },
+    {
+      "id": "marina-diner",
+      "name": "Marina Diner",
+      "type": "diner",
+      "side": "right",
+      "position": [
+        9.5,
+        5
+      ],
+      "size": [
+        6,
+        11,
+        10
+      ],
+      "brick": [
+        131,
+        77,
+        65
+      ],
+      "trim": [
+        218,
+        198,
+        155
+      ],
+      "window": [
+        244,
+        191,
+        105
+      ],
+      "signColor": [
+        151,
+        59,
+        43
+      ],
+      "floors": 3
+    },
+    {
+      "id": "empire-barber",
+      "name": "Empire Barber Shop",
+      "type": "store",
+      "side": "left",
+      "position": [
+        -9.5,
+        -7
+      ],
+      "size": [
+        6,
+        12,
+        10
+      ],
+      "brick": [
+        112,
+        67,
+        55
+      ],
+      "trim": [
+        191,
+        159,
+        119
+      ],
+      "window": [
+        223,
+        172,
+        103
+      ],
+      "signColor": [
+        40,
+        74,
+        101
+      ],
+      "floors": 3
+    },
+    {
+      "id": "needle-groove",
+      "name": "Needle & Groove Records",
+      "type": "store",
+      "side": "right",
+      "position": [
+        9.5,
+        -7
+      ],
+      "size": [
+        6,
+        12,
+        10
+      ],
+      "brick": [
+        145,
+        78,
+        55
+      ],
+      "trim": [
+        202,
+        174,
+        128
+      ],
+      "window": [
+        229,
+        179,
+        105
+      ],
+      "signColor": [
+        83,
+        55,
+        94
+      ],
+      "floors": 3
+    },
+    {
+      "id": "bright-day-laundry",
+      "name": "Bright Day Laundromat",
+      "type": "store",
+      "side": "left",
+      "position": [
+        -9.5,
+        -19
+      ],
+      "size": [
+        6,
+        12,
+        10
+      ],
+      "brick": [
+        133,
+        79,
+        63
+      ],
+      "trim": [
+        191,
+        170,
+        141
+      ],
+      "window": [
+        230,
+        193,
+        128
+      ],
+      "signColor": [
+        43,
+        94,
+        103
+      ],
+      "floors": 3
+    },
+    {
+      "id": "corner-pharmacy",
+      "name": "Corner Pharmacy",
+      "type": "store",
+      "side": "right",
+      "position": [
+        9.5,
+        -19
+      ],
+      "size": [
+        6,
+        12,
+        10
+      ],
+      "brick": [
+        116,
+        72,
+        59
+      ],
+      "trim": [
+        194,
+        169,
+        130
+      ],
+      "window": [
+        235,
+        190,
+        117
+      ],
+      "signColor": [
+        72,
+        94,
+        72
+      ],
+      "floors": 3
+    },
+    {
+      "id": "brownstone-row-west",
+      "name": "Atlantic Avenue Brownstones",
+      "type": "brownstone",
+      "side": "left",
+      "position": [
+        -9.5,
+        -31
+      ],
+      "size": [
+        6,
+        14,
+        10
+      ],
+      "brick": [
+        111,
+        58,
+        48
+      ],
+      "trim": [
+        183,
+        142,
+        106
+      ],
+      "window": [
+        219,
+        170,
+        103
+      ],
+      "floors": 4
+    },
+    {
+      "id": "brownstone-row-east",
+      "name": "Atlantic Avenue Brownstones",
+      "type": "brownstone",
+      "side": "right",
+      "position": [
+        9.5,
+        -31
+      ],
+      "size": [
+        6,
+        14,
+        10
+      ],
+      "brick": [
+        126,
+        67,
+        53
+      ],
+      "trim": [
+        190,
+        149,
+        112
+      ],
+      "window": [
+        226,
+        176,
+        108
+      ],
+      "floors": 4
+    }
   ],
   "homes": [
     {
@@ -71,27 +412,178 @@
       "doorCenterZ": -34.1,
       "doorwayWidth": 1.45,
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": -0.05,
         "partitionOpeningWidth": 1.9,
-        "floorColor": [94, 64, 47],
-        "plankColor": [125, 87, 60],
-        "wallColor": [184, 162, 132],
-        "trimColor": [108, 72, 49],
-        "ceilingColor": [205, 194, 169],
-        "woodColor": [105, 67, 45],
-        "accentColor": [143, 59, 52],
-        "lampColor": [242, 211, 143],
-        "rug": { "position": [-1, 0.1], "size": [3.2, 2.2], "color": [102, 47, 42] },
+        "floorColor": [
+          94,
+          64,
+          47
+        ],
+        "plankColor": [
+          125,
+          87,
+          60
+        ],
+        "wallColor": [
+          184,
+          162,
+          132
+        ],
+        "trimColor": [
+          108,
+          72,
+          49
+        ],
+        "ceilingColor": [
+          205,
+          194,
+          169
+        ],
+        "woodColor": [
+          105,
+          67,
+          45
+        ],
+        "accentColor": [
+          143,
+          59,
+          52
+        ],
+        "lampColor": [
+          242,
+          211,
+          143
+        ],
+        "rug": {
+          "position": [
+            -1,
+            0.1
+          ],
+          "size": [
+            3.2,
+            2.2
+          ],
+          "color": [
+            102,
+            47,
+            42
+          ]
+        },
         "furnishings": [
-          { "type": "sofa", "position": [-1.25, 0, -2.65], "color": [78, 91, 83], "cushionColor": [104, 119, 105] },
-          { "type": "coffee-table", "position": [-1.1, 0, -0.95], "color": [111, 73, 48] },
-          { "type": "television", "position": [2.65, 0, -1.7], "color": [91, 62, 43], "screenColor": [52, 73, 79] },
-          { "type": "plant", "position": [-3.1, 0, -3.9], "color": [125, 76, 46], "leafColor": [65, 103, 58] },
-          { "type": "kitchen", "position": [-2.7, 0, 1.2], "color": [104, 71, 48], "upperColor": [126, 87, 57] },
-          { "type": "dining-set", "position": [2.35, 0, 1.15], "color": [117, 76, 48], "chairColor": [133, 87, 54] }
+          {
+            "type": "sofa",
+            "position": [
+              -1.25,
+              0,
+              -2.65
+            ],
+            "color": [
+              78,
+              91,
+              83
+            ],
+            "cushionColor": [
+              104,
+              119,
+              105
+            ]
+          },
+          {
+            "type": "coffee-table",
+            "position": [
+              -1.1,
+              0,
+              -0.95
+            ],
+            "color": [
+              111,
+              73,
+              48
+            ]
+          },
+          {
+            "type": "television",
+            "position": [
+              2.65,
+              0,
+              -1.7
+            ],
+            "color": [
+              91,
+              62,
+              43
+            ],
+            "screenColor": [
+              52,
+              73,
+              79
+            ]
+          },
+          {
+            "type": "plant",
+            "position": [
+              -3.1,
+              0,
+              -3.9
+            ],
+            "color": [
+              125,
+              76,
+              46
+            ],
+            "leafColor": [
+              65,
+              103,
+              58
+            ]
+          },
+          {
+            "type": "kitchen",
+            "position": [
+              -2.7,
+              0,
+              1.2
+            ],
+            "color": [
+              104,
+              71,
+              48
+            ],
+            "upperColor": [
+              126,
+              87,
+              57
+            ]
+          },
+          {
+            "type": "dining-set",
+            "position": [
+              2.35,
+              0,
+              1.15
+            ],
+            "color": [
+              117,
+              76,
+              48
+            ],
+            "chairColor": [
+              133,
+              87,
+              54
+            ]
+          }
         ]
       }
     },
@@ -104,27 +596,178 @@
       "doorCenterZ": -34.1,
       "doorwayWidth": 1.45,
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": -0.05,
         "partitionOpeningWidth": 1.9,
-        "floorColor": [82, 67, 50],
-        "plankColor": [111, 91, 67],
-        "wallColor": [190, 177, 150],
-        "trimColor": [89, 68, 51],
-        "ceilingColor": [216, 208, 187],
-        "woodColor": [88, 63, 46],
-        "accentColor": [65, 101, 111],
-        "lampColor": [244, 217, 153],
-        "rug": { "position": [0.8, 0.1], "size": [3.1, 2.1], "color": [54, 80, 83] },
+        "floorColor": [
+          82,
+          67,
+          50
+        ],
+        "plankColor": [
+          111,
+          91,
+          67
+        ],
+        "wallColor": [
+          190,
+          177,
+          150
+        ],
+        "trimColor": [
+          89,
+          68,
+          51
+        ],
+        "ceilingColor": [
+          216,
+          208,
+          187
+        ],
+        "woodColor": [
+          88,
+          63,
+          46
+        ],
+        "accentColor": [
+          65,
+          101,
+          111
+        ],
+        "lampColor": [
+          244,
+          217,
+          153
+        ],
+        "rug": {
+          "position": [
+            0.8,
+            0.1
+          ],
+          "size": [
+            3.1,
+            2.1
+          ],
+          "color": [
+            54,
+            80,
+            83
+          ]
+        },
         "furnishings": [
-          { "type": "sofa", "position": [-1.15, 0, -2.65], "color": [100, 79, 63], "cushionColor": [128, 103, 81] },
-          { "type": "coffee-table", "position": [-1.05, 0, -0.95], "color": [98, 68, 49] },
-          { "type": "television", "position": [2.65, 0, -1.7], "color": [79, 59, 45], "screenColor": [59, 75, 79] },
-          { "type": "plant", "position": [-3.1, 0, -3.9], "color": [120, 76, 48], "leafColor": [73, 112, 62] },
-          { "type": "kitchen", "position": [-2.7, 0, 1.2], "color": [91, 68, 49], "upperColor": [115, 91, 66] },
-          { "type": "dining-set", "position": [2.35, 0, 1.15], "color": [104, 71, 48], "chairColor": [123, 81, 57] }
+          {
+            "type": "sofa",
+            "position": [
+              -1.15,
+              0,
+              -2.65
+            ],
+            "color": [
+              100,
+              79,
+              63
+            ],
+            "cushionColor": [
+              128,
+              103,
+              81
+            ]
+          },
+          {
+            "type": "coffee-table",
+            "position": [
+              -1.05,
+              0,
+              -0.95
+            ],
+            "color": [
+              98,
+              68,
+              49
+            ]
+          },
+          {
+            "type": "television",
+            "position": [
+              2.65,
+              0,
+              -1.7
+            ],
+            "color": [
+              79,
+              59,
+              45
+            ],
+            "screenColor": [
+              59,
+              75,
+              79
+            ]
+          },
+          {
+            "type": "plant",
+            "position": [
+              -3.1,
+              0,
+              -3.9
+            ],
+            "color": [
+              120,
+              76,
+              48
+            ],
+            "leafColor": [
+              73,
+              112,
+              62
+            ]
+          },
+          {
+            "type": "kitchen",
+            "position": [
+              -2.7,
+              0,
+              1.2
+            ],
+            "color": [
+              91,
+              68,
+              49
+            ],
+            "upperColor": [
+              115,
+              91,
+              66
+            ]
+          },
+          {
+            "type": "dining-set",
+            "position": [
+              2.35,
+              0,
+              1.15
+            ],
+            "color": [
+              104,
+              71,
+              48
+            ],
+            "chairColor": [
+              123,
+              81,
+              57
+            ]
+          }
         ]
       }
     },
@@ -137,27 +780,200 @@
       "doorCenterZ": 1.9,
       "doorwayWidth": 1.45,
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": null,
         "floorStyle": "tile",
-        "floorColor": [89, 91, 83],
-        "plankColor": [133, 134, 122],
-        "wallColor": [188, 180, 155],
-        "trimColor": [60, 75, 74],
-        "ceilingColor": [214, 205, 182],
-        "woodColor": [92, 67, 50],
-        "accentColor": [157, 62, 47],
-        "lampColor": [246, 216, 152],
+        "floorColor": [
+          89,
+          91,
+          83
+        ],
+        "plankColor": [
+          133,
+          134,
+          122
+        ],
+        "wallColor": [
+          188,
+          180,
+          155
+        ],
+        "trimColor": [
+          60,
+          75,
+          74
+        ],
+        "ceilingColor": [
+          214,
+          205,
+          182
+        ],
+        "woodColor": [
+          92,
+          67,
+          50
+        ],
+        "accentColor": [
+          157,
+          62,
+          47
+        ],
+        "lampColor": [
+          246,
+          216,
+          152
+        ],
         "wallArt": false,
         "furnishings": [
-          { "type": "booth", "position": [-2.2, 0, 0.1], "color": [130, 55, 48], "backColor": [113, 46, 42], "tableColor": [189, 181, 162] },
-          { "type": "booth", "position": [2.2, 0, 0.1], "color": [130, 55, 48], "backColor": [113, 46, 42], "tableColor": [189, 181, 162] },
-          { "type": "counter", "position": [0, 0, -3.75], "color": [96, 76, 56], "topColor": [194, 188, 168], "accentColor": [157, 62, 47], "stoolColor": [95, 96, 88] },
-          { "type": "jukebox", "position": [3.1, 0, -2.2], "color": [125, 53, 43], "lightColor": [232, 179, 84], "screenColor": [74, 112, 117] },
-          { "type": "arcade-cabinet", "position": [-3.1, 0, -2.2], "cabinetId": "grid-viper", "color": [52, 58, 66], "screenColor": [66, 128, 96], "marqueeColor": [196, 84, 52] },
-          { "type": "menu-board", "position": [0, 0, -5.15], "color": [57, 55, 48], "textColor": [220, 207, 165] }
+          {
+            "type": "booth",
+            "position": [
+              -2.2,
+              0,
+              0.1
+            ],
+            "color": [
+              130,
+              55,
+              48
+            ],
+            "backColor": [
+              113,
+              46,
+              42
+            ],
+            "tableColor": [
+              189,
+              181,
+              162
+            ]
+          },
+          {
+            "type": "booth",
+            "position": [
+              2.2,
+              0,
+              0.1
+            ],
+            "color": [
+              130,
+              55,
+              48
+            ],
+            "backColor": [
+              113,
+              46,
+              42
+            ],
+            "tableColor": [
+              189,
+              181,
+              162
+            ]
+          },
+          {
+            "type": "counter",
+            "position": [
+              0,
+              0,
+              -3.75
+            ],
+            "color": [
+              96,
+              76,
+              56
+            ],
+            "topColor": [
+              194,
+              188,
+              168
+            ],
+            "accentColor": [
+              157,
+              62,
+              47
+            ],
+            "stoolColor": [
+              95,
+              96,
+              88
+            ]
+          },
+          {
+            "type": "jukebox",
+            "position": [
+              3.1,
+              0,
+              -2.2
+            ],
+            "color": [
+              125,
+              53,
+              43
+            ],
+            "lightColor": [
+              232,
+              179,
+              84
+            ],
+            "screenColor": [
+              74,
+              112,
+              117
+            ]
+          },
+          {
+            "type": "arcade-cabinet",
+            "position": [
+              -3.1,
+              0,
+              -2.2
+            ],
+            "cabinetId": "grid-viper",
+            "color": [
+              52,
+              58,
+              66
+            ],
+            "screenColor": [
+              66,
+              128,
+              96
+            ],
+            "marqueeColor": [
+              196,
+              84,
+              52
+            ]
+          },
+          {
+            "type": "menu-board",
+            "position": [
+              0,
+              0,
+              -5.15
+            ],
+            "color": [
+              57,
+              55,
+              48
+            ],
+            "textColor": [
+              220,
+              207,
+              165
+            ]
+          }
         ]
       }
     },
@@ -170,26 +986,181 @@
       "doorCenterZ": -7,
       "doorwayWidth": 1.6,
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": null,
         "floorStyle": "tile",
-        "floorColor": [99, 101, 88],
-        "plankColor": [150, 151, 132],
-        "wallColor": [181, 185, 158],
-        "trimColor": [55, 82, 72],
-        "ceilingColor": [217, 211, 190],
-        "woodColor": [86, 63, 46],
-        "accentColor": [157, 62, 47],
-        "lampColor": [245, 216, 152],
+        "floorColor": [
+          99,
+          101,
+          88
+        ],
+        "plankColor": [
+          150,
+          151,
+          132
+        ],
+        "wallColor": [
+          181,
+          185,
+          158
+        ],
+        "trimColor": [
+          55,
+          82,
+          72
+        ],
+        "ceilingColor": [
+          217,
+          211,
+          190
+        ],
+        "woodColor": [
+          86,
+          63,
+          46
+        ],
+        "accentColor": [
+          157,
+          62,
+          47
+        ],
+        "lampColor": [
+          245,
+          216,
+          152
+        ],
         "wallArt": false,
         "furnishings": [
-          { "type": "sofa", "position": [-2.8, 0, 1.1], "color": [75, 88, 83], "cushionColor": [101, 116, 105] },
-          { "type": "mirror-station", "position": [-1.7, 0, -4.95], "color": [91, 67, 48], "frameColor": [55, 82, 72], "mirrorColor": [126, 151, 151], "shelfColor": [151, 132, 101] },
-          { "type": "mirror-station", "position": [1.7, 0, -4.95], "color": [91, 67, 48], "frameColor": [55, 82, 72], "mirrorColor": [126, 151, 151], "shelfColor": [151, 132, 101] },
-          { "type": "barber-chair", "position": [-1.7, 0, -2.8], "color": [139, 57, 45], "backColor": [119, 49, 41], "baseColor": [75, 78, 72] },
-          { "type": "barber-chair", "position": [1.7, 0, -2.8], "color": [139, 57, 45], "backColor": [119, 49, 41], "baseColor": [75, 78, 72] }
+          {
+            "type": "sofa",
+            "position": [
+              -2.8,
+              0,
+              1.1
+            ],
+            "color": [
+              75,
+              88,
+              83
+            ],
+            "cushionColor": [
+              101,
+              116,
+              105
+            ]
+          },
+          {
+            "type": "mirror-station",
+            "position": [
+              -1.7,
+              0,
+              -4.95
+            ],
+            "color": [
+              91,
+              67,
+              48
+            ],
+            "frameColor": [
+              55,
+              82,
+              72
+            ],
+            "mirrorColor": [
+              126,
+              151,
+              151
+            ],
+            "shelfColor": [
+              151,
+              132,
+              101
+            ]
+          },
+          {
+            "type": "mirror-station",
+            "position": [
+              1.7,
+              0,
+              -4.95
+            ],
+            "color": [
+              91,
+              67,
+              48
+            ],
+            "frameColor": [
+              55,
+              82,
+              72
+            ],
+            "mirrorColor": [
+              126,
+              151,
+              151
+            ],
+            "shelfColor": [
+              151,
+              132,
+              101
+            ]
+          },
+          {
+            "type": "barber-chair",
+            "position": [
+              -1.7,
+              0,
+              -2.8
+            ],
+            "color": [
+              139,
+              57,
+              45
+            ],
+            "backColor": [
+              119,
+              49,
+              41
+            ],
+            "baseColor": [
+              75,
+              78,
+              72
+            ]
+          },
+          {
+            "type": "barber-chair",
+            "position": [
+              1.7,
+              0,
+              -2.8
+            ],
+            "color": [
+              139,
+              57,
+              45
+            ],
+            "backColor": [
+              119,
+              49,
+              41
+            ],
+            "baseColor": [
+              75,
+              78,
+              72
+            ]
+          }
         ]
       }
     },
@@ -202,23 +1173,119 @@
       "doorCenterZ": -7,
       "doorwayWidth": 1.6,
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": null,
-        "floorColor": [96, 76, 57],
-        "plankColor": [125, 96, 69],
-        "wallColor": [178, 164, 136],
-        "trimColor": [71, 62, 58],
-        "ceilingColor": [210, 198, 173],
-        "woodColor": [91, 67, 48],
-        "accentColor": [137, 67, 57],
-        "lampColor": [245, 215, 149],
+        "floorColor": [
+          96,
+          76,
+          57
+        ],
+        "plankColor": [
+          125,
+          96,
+          69
+        ],
+        "wallColor": [
+          178,
+          164,
+          136
+        ],
+        "trimColor": [
+          71,
+          62,
+          58
+        ],
+        "ceilingColor": [
+          210,
+          198,
+          173
+        ],
+        "woodColor": [
+          91,
+          67,
+          48
+        ],
+        "accentColor": [
+          137,
+          67,
+          57
+        ],
+        "lampColor": [
+          245,
+          215,
+          149
+        ],
         "wallArt": false,
         "furnishings": [
-          { "type": "record-bin", "position": [-2.35, 0, 0.1], "color": [87, 62, 44], "rimColor": [119, 84, 55] },
-          { "type": "record-bin", "position": [2.35, 0, 0.1], "color": [87, 62, 44], "rimColor": [119, 84, 55] },
-          { "type": "listening-station", "position": [2.45, 0, 2.05], "color": [76, 57, 43], "topColor": [164, 142, 112], "deckColor": [59, 66, 66] }
+          {
+            "type": "record-bin",
+            "position": [
+              -2.35,
+              0,
+              0.1
+            ],
+            "color": [
+              87,
+              62,
+              44
+            ],
+            "rimColor": [
+              119,
+              84,
+              55
+            ]
+          },
+          {
+            "type": "record-bin",
+            "position": [
+              2.35,
+              0,
+              0.1
+            ],
+            "color": [
+              87,
+              62,
+              44
+            ],
+            "rimColor": [
+              119,
+              84,
+              55
+            ]
+          },
+          {
+            "type": "listening-station",
+            "position": [
+              2.45,
+              0,
+              2.05
+            ],
+            "color": [
+              76,
+              57,
+              43
+            ],
+            "topColor": [
+              164,
+              142,
+              112
+            ],
+            "deckColor": [
+              59,
+              66,
+              66
+            ]
+          }
         ]
       }
     },
@@ -231,25 +1298,183 @@
       "doorCenterZ": -19,
       "doorwayWidth": 1.6,
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": null,
         "floorStyle": "tile",
-        "floorColor": [111, 112, 103],
-        "plankColor": [163, 162, 146],
-        "wallColor": [179, 187, 174],
-        "trimColor": [66, 91, 87],
-        "ceilingColor": [218, 215, 198],
-        "woodColor": [101, 82, 62],
-        "accentColor": [54, 105, 117],
-        "lampColor": [248, 224, 172],
+        "floorColor": [
+          111,
+          112,
+          103
+        ],
+        "plankColor": [
+          163,
+          162,
+          146
+        ],
+        "wallColor": [
+          179,
+          187,
+          174
+        ],
+        "trimColor": [
+          66,
+          91,
+          87
+        ],
+        "ceilingColor": [
+          218,
+          215,
+          198
+        ],
+        "woodColor": [
+          101,
+          82,
+          62
+        ],
+        "accentColor": [
+          54,
+          105,
+          117
+        ],
+        "lampColor": [
+          248,
+          224,
+          172
+        ],
         "wallArt": false,
         "furnishings": [
-          { "type": "laundry-machine", "position": [-2.7, 0, -4.55], "color": [198, 194, 179], "topColor": [218, 214, 198], "panelColor": [97, 105, 99], "glassColor": [48, 65, 69], "loadColor": [142, 131, 109] },
-          { "type": "laundry-machine", "position": [0, 0, -4.55], "color": [198, 194, 179], "topColor": [218, 214, 198], "panelColor": [97, 105, 99], "glassColor": [48, 65, 69], "loadColor": [163, 157, 139] },
-          { "type": "laundry-machine", "position": [2.7, 0, -4.55], "color": [198, 194, 179], "topColor": [218, 214, 198], "panelColor": [97, 105, 99], "glassColor": [48, 65, 69], "loadColor": [120, 139, 137] },
-          { "type": "folding-table", "position": [2.35, 0, 1.1], "color": [76, 82, 78], "topColor": [192, 185, 165], "legColor": [70, 76, 73] }
+          {
+            "type": "laundry-machine",
+            "position": [
+              -2.7,
+              0,
+              -4.55
+            ],
+            "color": [
+              198,
+              194,
+              179
+            ],
+            "topColor": [
+              218,
+              214,
+              198
+            ],
+            "panelColor": [
+              97,
+              105,
+              99
+            ],
+            "glassColor": [
+              48,
+              65,
+              69
+            ],
+            "loadColor": [
+              142,
+              131,
+              109
+            ]
+          },
+          {
+            "type": "laundry-machine",
+            "position": [
+              0,
+              0,
+              -4.55
+            ],
+            "color": [
+              198,
+              194,
+              179
+            ],
+            "topColor": [
+              218,
+              214,
+              198
+            ],
+            "panelColor": [
+              97,
+              105,
+              99
+            ],
+            "glassColor": [
+              48,
+              65,
+              69
+            ],
+            "loadColor": [
+              163,
+              157,
+              139
+            ]
+          },
+          {
+            "type": "laundry-machine",
+            "position": [
+              2.7,
+              0,
+              -4.55
+            ],
+            "color": [
+              198,
+              194,
+              179
+            ],
+            "topColor": [
+              218,
+              214,
+              198
+            ],
+            "panelColor": [
+              97,
+              105,
+              99
+            ],
+            "glassColor": [
+              48,
+              65,
+              69
+            ],
+            "loadColor": [
+              120,
+              139,
+              137
+            ]
+          },
+          {
+            "type": "folding-table",
+            "position": [
+              2.35,
+              0,
+              1.1
+            ],
+            "color": [
+              76,
+              82,
+              78
+            ],
+            "topColor": [
+              192,
+              185,
+              165
+            ],
+            "legColor": [
+              70,
+              76,
+              73
+            ]
+          }
         ]
       }
     },
@@ -262,26 +1487,210 @@
       "doorCenterZ": -19,
       "doorwayWidth": 1.6,
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": null,
         "floorStyle": "tile",
-        "floorColor": [115, 113, 101],
-        "plankColor": [168, 160, 139],
-        "wallColor": [190, 185, 160],
-        "trimColor": [62, 86, 74],
-        "ceilingColor": [220, 213, 192],
-        "woodColor": [103, 78, 55],
-        "accentColor": [59, 99, 73],
-        "lampColor": [246, 222, 169],
+        "floorColor": [
+          115,
+          113,
+          101
+        ],
+        "plankColor": [
+          168,
+          160,
+          139
+        ],
+        "wallColor": [
+          190,
+          185,
+          160
+        ],
+        "trimColor": [
+          62,
+          86,
+          74
+        ],
+        "ceilingColor": [
+          220,
+          213,
+          192
+        ],
+        "woodColor": [
+          103,
+          78,
+          55
+        ],
+        "accentColor": [
+          59,
+          99,
+          73
+        ],
+        "lampColor": [
+          246,
+          222,
+          169
+        ],
         "wallArt": false,
         "furnishings": [
-          { "type": "pharmacy-shelf", "position": [-2.7, 0, -4.5], "color": [91, 74, 56], "shelfColor": [150, 131, 104], "productColors": [[181, 166, 133], [112, 145, 127], [176, 100, 79], [122, 132, 157], [204, 194, 168]] },
-          { "type": "pharmacy-shelf", "position": [2.7, 0, -4.5], "color": [91, 74, 56], "shelfColor": [150, 131, 104], "productColors": [[181, 166, 133], [112, 145, 127], [176, 100, 79], [122, 132, 157], [204, 194, 168]] },
-          { "type": "pharmacy-shelf", "position": [-2.7, 0, -2.2], "color": [91, 74, 56], "shelfColor": [150, 131, 104] },
-          { "type": "pharmacy-shelf", "position": [2.7, 0, -2.2], "color": [91, 74, 56], "shelfColor": [150, 131, 104] },
-          { "type": "pharmacy-counter", "position": [2.4, 0, 0.7], "color": [92, 75, 55], "topColor": [187, 176, 151], "registerColor": [63, 70, 66] }
+          {
+            "type": "pharmacy-shelf",
+            "position": [
+              -2.7,
+              0,
+              -4.5
+            ],
+            "color": [
+              91,
+              74,
+              56
+            ],
+            "shelfColor": [
+              150,
+              131,
+              104
+            ],
+            "productColors": [
+              [
+                181,
+                166,
+                133
+              ],
+              [
+                112,
+                145,
+                127
+              ],
+              [
+                176,
+                100,
+                79
+              ],
+              [
+                122,
+                132,
+                157
+              ],
+              [
+                204,
+                194,
+                168
+              ]
+            ]
+          },
+          {
+            "type": "pharmacy-shelf",
+            "position": [
+              2.7,
+              0,
+              -4.5
+            ],
+            "color": [
+              91,
+              74,
+              56
+            ],
+            "shelfColor": [
+              150,
+              131,
+              104
+            ],
+            "productColors": [
+              [
+                181,
+                166,
+                133
+              ],
+              [
+                112,
+                145,
+                127
+              ],
+              [
+                176,
+                100,
+                79
+              ],
+              [
+                122,
+                132,
+                157
+              ],
+              [
+                204,
+                194,
+                168
+              ]
+            ]
+          },
+          {
+            "type": "pharmacy-shelf",
+            "position": [
+              -2.7,
+              0,
+              -2.2
+            ],
+            "color": [
+              91,
+              74,
+              56
+            ],
+            "shelfColor": [
+              150,
+              131,
+              104
+            ]
+          },
+          {
+            "type": "pharmacy-shelf",
+            "position": [
+              2.7,
+              0,
+              -2.2
+            ],
+            "color": [
+              91,
+              74,
+              56
+            ],
+            "shelfColor": [
+              150,
+              131,
+              104
+            ]
+          },
+          {
+            "type": "pharmacy-counter",
+            "position": [
+              2.4,
+              0,
+              0.7
+            ],
+            "color": [
+              92,
+              75,
+              55
+            ],
+            "topColor": [
+              187,
+              176,
+              151
+            ],
+            "registerColor": [
+              63,
+              70,
+              66
+            ]
+          }
         ]
       }
     },
@@ -294,27 +1703,269 @@
       "doorCenterZ": 1.9,
       "doorwayWidth": 1.6,
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": null,
-        "floorColor": [100, 79, 58],
-        "plankColor": [133, 103, 75],
-        "wallColor": [184, 170, 140],
-        "trimColor": [67, 82, 62],
-        "ceilingColor": [217, 204, 178],
-        "woodColor": [93, 66, 45],
-        "accentColor": [147, 63, 48],
-        "lampColor": [247, 218, 154],
+        "floorColor": [
+          100,
+          79,
+          58
+        ],
+        "plankColor": [
+          133,
+          103,
+          75
+        ],
+        "wallColor": [
+          184,
+          170,
+          140
+        ],
+        "trimColor": [
+          67,
+          82,
+          62
+        ],
+        "ceilingColor": [
+          217,
+          204,
+          178
+        ],
+        "woodColor": [
+          93,
+          66,
+          45
+        ],
+        "accentColor": [
+          147,
+          63,
+          48
+        ],
+        "lampColor": [
+          247,
+          218,
+          154
+        ],
         "wallArt": false,
         "furnishings": [
-          { "type": "grocery-shelf", "position": [-2.7, 0, -4.5], "color": [92, 68, 46], "shelfColor": [149, 121, 82], "productColors": [[155, 80, 57], [171, 135, 66], [91, 126, 67], [165, 130, 102], [191, 176, 139]] },
-          { "type": "grocery-shelf", "position": [2.7, 0, -4.5], "color": [92, 68, 46], "shelfColor": [149, 121, 82], "productColors": [[155, 80, 57], [171, 135, 66], [91, 126, 67], [165, 130, 102], [191, 176, 139]] },
-          { "type": "grocery-shelf", "position": [-2.7, 0, -2.2], "color": [92, 68, 46], "shelfColor": [149, 121, 82] },
-          { "type": "grocery-shelf", "position": [2.7, 0, -2.2], "color": [92, 68, 46], "shelfColor": [149, 121, 82] },
-          { "type": "produce-crate", "position": [-2.55, 0, 0.1], "color": [105, 75, 48], "fruitColors": [[169, 54, 43], [193, 113, 42], [97, 135, 61]] },
-          { "type": "produce-crate", "position": [-2.55, 0, 1.5], "color": [105, 75, 48], "fruitColors": [[188, 143, 52], [139, 62, 45], [114, 139, 65]] },
-          { "type": "grocery-counter", "position": [2.4, 0, 0.7], "color": [93, 70, 49], "topColor": [185, 164, 127], "registerColor": [62, 69, 63] }
+          {
+            "type": "grocery-shelf",
+            "position": [
+              -2.7,
+              0,
+              -4.5
+            ],
+            "color": [
+              92,
+              68,
+              46
+            ],
+            "shelfColor": [
+              149,
+              121,
+              82
+            ],
+            "productColors": [
+              [
+                155,
+                80,
+                57
+              ],
+              [
+                171,
+                135,
+                66
+              ],
+              [
+                91,
+                126,
+                67
+              ],
+              [
+                165,
+                130,
+                102
+              ],
+              [
+                191,
+                176,
+                139
+              ]
+            ]
+          },
+          {
+            "type": "grocery-shelf",
+            "position": [
+              2.7,
+              0,
+              -4.5
+            ],
+            "color": [
+              92,
+              68,
+              46
+            ],
+            "shelfColor": [
+              149,
+              121,
+              82
+            ],
+            "productColors": [
+              [
+                155,
+                80,
+                57
+              ],
+              [
+                171,
+                135,
+                66
+              ],
+              [
+                91,
+                126,
+                67
+              ],
+              [
+                165,
+                130,
+                102
+              ],
+              [
+                191,
+                176,
+                139
+              ]
+            ]
+          },
+          {
+            "type": "grocery-shelf",
+            "position": [
+              -2.7,
+              0,
+              -2.2
+            ],
+            "color": [
+              92,
+              68,
+              46
+            ],
+            "shelfColor": [
+              149,
+              121,
+              82
+            ]
+          },
+          {
+            "type": "grocery-shelf",
+            "position": [
+              2.7,
+              0,
+              -2.2
+            ],
+            "color": [
+              92,
+              68,
+              46
+            ],
+            "shelfColor": [
+              149,
+              121,
+              82
+            ]
+          },
+          {
+            "type": "produce-crate",
+            "position": [
+              -2.55,
+              0,
+              0.1
+            ],
+            "color": [
+              105,
+              75,
+              48
+            ],
+            "fruitColors": [
+              [
+                169,
+                54,
+                43
+              ],
+              [
+                193,
+                113,
+                42
+              ],
+              [
+                97,
+                135,
+                61
+              ]
+            ]
+          },
+          {
+            "type": "produce-crate",
+            "position": [
+              -2.55,
+              0,
+              1.5
+            ],
+            "color": [
+              105,
+              75,
+              48
+            ],
+            "fruitColors": [
+              [
+                188,
+                143,
+                52
+              ],
+              [
+                139,
+                62,
+                45
+              ],
+              [
+                114,
+                139,
+                65
+              ]
+            ]
+          },
+          {
+            "type": "grocery-counter",
+            "position": [
+              2.4,
+              0,
+              0.7
+            ],
+            "color": [
+              93,
+              70,
+              49
+            ],
+            "topColor": [
+              185,
+              164,
+              127
+            ],
+            "registerColor": [
+              62,
+              69,
+              63
+            ]
+          }
         ]
       }
     },
@@ -335,25 +1986,160 @@
         }
       },
       "interior": {
-        "size": [8, 3.2, 11],
-        "spawn": [0, 1.65, 3.75],
+        "size": [
+          8,
+          3.2,
+          11
+        ],
+        "spawn": [
+          0,
+          1.65,
+          3.75
+        ],
         "exitPlaneZ": 4.85,
         "partitionZ": null,
-        "floorColor": [68, 44, 42],
-        "plankColor": [89, 58, 52],
-        "wallColor": [104, 72, 68],
-        "trimColor": [172, 141, 92],
-        "ceilingColor": [72, 58, 56],
-        "woodColor": [82, 56, 42],
-        "accentColor": [146, 52, 48],
-        "lampColor": [244, 212, 142],
+        "floorColor": [
+          68,
+          44,
+          42
+        ],
+        "plankColor": [
+          89,
+          58,
+          52
+        ],
+        "wallColor": [
+          104,
+          72,
+          68
+        ],
+        "trimColor": [
+          172,
+          141,
+          92
+        ],
+        "ceilingColor": [
+          72,
+          58,
+          56
+        ],
+        "woodColor": [
+          82,
+          56,
+          42
+        ],
+        "accentColor": [
+          146,
+          52,
+          48
+        ],
+        "lampColor": [
+          244,
+          212,
+          142
+        ],
         "wallArt": false,
         "furnishings": [
-          { "type": "theater-screen", "position": [0, 0, -4.65], "color": [74, 52, 42], "frameColor": [168, 134, 82], "curtainColor": [126, 39, 43], "screenColor": [235, 214, 152] },
-          { "type": "theater-seat", "position": [-2.25, 0, -1.3], "color": [74, 52, 42], "seatColor": [134, 46, 46] },
-          { "type": "theater-seat", "position": [2.25, 0, -1.3], "color": [74, 52, 42], "seatColor": [134, 46, 46] },
-          { "type": "theater-seat", "position": [-2.25, 0, 0.85], "color": [74, 52, 42], "seatColor": [134, 46, 46] },
-          { "type": "theater-seat", "position": [2.25, 0, 0.85], "color": [74, 52, 42], "seatColor": [134, 46, 46] }
+          {
+            "type": "theater-screen",
+            "position": [
+              0,
+              0,
+              -4.65
+            ],
+            "color": [
+              74,
+              52,
+              42
+            ],
+            "frameColor": [
+              168,
+              134,
+              82
+            ],
+            "curtainColor": [
+              126,
+              39,
+              43
+            ],
+            "screenColor": [
+              235,
+              214,
+              152
+            ]
+          },
+          {
+            "type": "theater-seat",
+            "position": [
+              -2.25,
+              0,
+              -1.3
+            ],
+            "color": [
+              74,
+              52,
+              42
+            ],
+            "seatColor": [
+              134,
+              46,
+              46
+            ]
+          },
+          {
+            "type": "theater-seat",
+            "position": [
+              2.25,
+              0,
+              -1.3
+            ],
+            "color": [
+              74,
+              52,
+              42
+            ],
+            "seatColor": [
+              134,
+              46,
+              46
+            ]
+          },
+          {
+            "type": "theater-seat",
+            "position": [
+              -2.25,
+              0,
+              0.85
+            ],
+            "color": [
+              74,
+              52,
+              42
+            ],
+            "seatColor": [
+              134,
+              46,
+              46
+            ]
+          },
+          {
+            "type": "theater-seat",
+            "position": [
+              2.25,
+              0,
+              0.85
+            ],
+            "color": [
+              74,
+              52,
+              42
+            ],
+            "seatColor": [
+              134,
+              46,
+              46
+            ]
+          }
         ]
       }
     }
@@ -362,189 +2148,1472 @@
     {
       "id": "atlantic-to-greenpoint",
       "label": "Greenpoint Avenue",
-      "position": [0, -42.5],
+      "position": [
+        0,
+        -42.5
+      ],
       "direction": -1,
       "width": 2.8,
       "height": 3.1,
       "targetWorld": "era/1980s/nyc/brooklyn/greenpoint.json",
-      "targetSpawn": [0, 1.65, 18],
+      "targetSpawn": [
+        0,
+        1.65,
+        18
+      ],
       "targetYaw": 0,
-      "pillarColor": [111, 101, 82],
-      "trimColor": [178, 153, 113],
-      "signColor": [47, 77, 74]
+      "pillarColor": [
+        111,
+        101,
+        82
+      ],
+      "trimColor": [
+        178,
+        153,
+        113
+      ],
+      "signColor": [
+        47,
+        77,
+        74
+      ]
     }
   ],
   "streetFurniture": [
-    { "type": "lamp", "position": [-5.9, 0, 4.6] },
-    { "type": "lamp", "position": [5.9, 0, -3.25] },
-    { "type": "lamp", "position": [-5.9, 0, -17] },
-    { "type": "lamp", "position": [5.9, 0, -29.5] },
-    { "type": "lamp", "position": [-5.9, 0, -38] },
-    { "type": "tree", "position": [5.9, 0, 12], "height": 6.2, "foliage": [55, 91, 55] },
-    { "type": "tree", "position": [-5.9, 0, -0.5], "height": 5.8, "foliage": [68, 100, 58] },
-    { "type": "hydrant", "position": [-5.8, 0, 11.5] },
-    { "type": "mailbox", "position": [5.8, 0, -14] },
-    { "type": "trash", "position": [-6.02, 0, -10] },
-    { "type": "newsstand", "position": [4.4, 0, 16] },
-    { "type": "bench", "id": "bench-west-north", "position": [-6.14, 0, 8.8], "facing": 1, "slots": 2, "color": [116, 78, 51], "ironColor": [47, 51, 50] },
-    { "type": "bench", "id": "bench-east-north", "position": [6.14, 0, 14.8], "facing": -1, "slots": 2, "color": [108, 72, 49], "ironColor": [48, 52, 50] },
-    { "type": "bench", "id": "bench-east-south", "position": [6.14, 0, -22.2], "facing": -1, "slots": 2, "color": [112, 74, 50], "ironColor": [46, 50, 49] },
-    { "type": "bench", "id": "bench-west-south", "position": [-6.14, 0, -15.2], "facing": 1, "slots": 2, "color": [119, 80, 53], "ironColor": [49, 53, 50] },
-    { "type": "tree", "position": [5.9, 0, -11.5], "height": 6.4, "foliage": [60, 96, 60] },
-    { "type": "tree", "position": [-5.9, 0, -22], "height": 5.6, "foliage": [66, 97, 57] },
-    { "type": "hydrant", "position": [5.8, 0, -30] },
-    { "type": "bench", "id": "bench-east-far", "position": [6.14, 0, -27.5], "facing": -1, "slots": 2, "color": [110, 73, 48], "ironColor": [46, 50, 48] },
-    { "type": "bench", "id": "bench-west-mid", "position": [-6.14, 0, -28.2], "facing": 1, "slots": 2, "color": [121, 82, 54], "ironColor": [48, 52, 50] }
+    {
+      "type": "lamp",
+      "position": [
+        -5.9,
+        0,
+        4.6
+      ]
+    },
+    {
+      "type": "lamp",
+      "position": [
+        5.9,
+        0,
+        -3.25
+      ]
+    },
+    {
+      "type": "lamp",
+      "position": [
+        -5.9,
+        0,
+        -17
+      ]
+    },
+    {
+      "type": "lamp",
+      "position": [
+        5.9,
+        0,
+        -29.5
+      ]
+    },
+    {
+      "type": "lamp",
+      "position": [
+        -5.9,
+        0,
+        -38
+      ]
+    },
+    {
+      "type": "tree",
+      "position": [
+        5.9,
+        0,
+        12
+      ],
+      "height": 6.2,
+      "foliage": [
+        55,
+        91,
+        55
+      ]
+    },
+    {
+      "type": "tree",
+      "position": [
+        -5.9,
+        0,
+        -0.5
+      ],
+      "height": 5.8,
+      "foliage": [
+        68,
+        100,
+        58
+      ]
+    },
+    {
+      "type": "hydrant",
+      "position": [
+        -5.8,
+        0,
+        11.5
+      ]
+    },
+    {
+      "type": "mailbox",
+      "position": [
+        5.8,
+        0,
+        -14
+      ]
+    },
+    {
+      "type": "trash",
+      "position": [
+        -6.02,
+        0,
+        -10
+      ]
+    },
+    {
+      "type": "newsstand",
+      "position": [
+        4.4,
+        0,
+        16
+      ]
+    },
+    {
+      "type": "bench",
+      "id": "bench-west-north",
+      "position": [
+        -6.14,
+        0,
+        8.8
+      ],
+      "facing": 1,
+      "slots": 2,
+      "color": [
+        116,
+        78,
+        51
+      ],
+      "ironColor": [
+        47,
+        51,
+        50
+      ]
+    },
+    {
+      "type": "bench",
+      "id": "bench-east-north",
+      "position": [
+        6.14,
+        0,
+        14.8
+      ],
+      "facing": -1,
+      "slots": 2,
+      "color": [
+        108,
+        72,
+        49
+      ],
+      "ironColor": [
+        48,
+        52,
+        50
+      ]
+    },
+    {
+      "type": "bench",
+      "id": "bench-east-south",
+      "position": [
+        6.14,
+        0,
+        -22.2
+      ],
+      "facing": -1,
+      "slots": 2,
+      "color": [
+        112,
+        74,
+        50
+      ],
+      "ironColor": [
+        46,
+        50,
+        49
+      ]
+    },
+    {
+      "type": "bench",
+      "id": "bench-west-south",
+      "position": [
+        -6.14,
+        0,
+        -15.2
+      ],
+      "facing": 1,
+      "slots": 2,
+      "color": [
+        119,
+        80,
+        53
+      ],
+      "ironColor": [
+        49,
+        53,
+        50
+      ]
+    },
+    {
+      "type": "tree",
+      "position": [
+        5.9,
+        0,
+        -11.5
+      ],
+      "height": 6.4,
+      "foliage": [
+        60,
+        96,
+        60
+      ]
+    },
+    {
+      "type": "tree",
+      "position": [
+        -5.9,
+        0,
+        -22
+      ],
+      "height": 5.6,
+      "foliage": [
+        66,
+        97,
+        57
+      ]
+    },
+    {
+      "type": "hydrant",
+      "position": [
+        5.8,
+        0,
+        -30
+      ]
+    },
+    {
+      "type": "bench",
+      "id": "bench-east-far",
+      "position": [
+        6.14,
+        0,
+        -27.5
+      ],
+      "facing": -1,
+      "slots": 2,
+      "color": [
+        110,
+        73,
+        48
+      ],
+      "ironColor": [
+        46,
+        50,
+        48
+      ]
+    },
+    {
+      "type": "bench",
+      "id": "bench-west-mid",
+      "position": [
+        -6.14,
+        0,
+        -28.2
+      ],
+      "facing": 1,
+      "slots": 2,
+      "color": [
+        121,
+        82,
+        54
+      ],
+      "ironColor": [
+        48,
+        52,
+        50
+      ]
+    }
   ],
   "streetDetails": {
     "manholes": [
-      { "position": [2.4, 2] },
-      { "position": [-2.8, -9] },
-      { "position": [1.8, -22] },
-      { "position": [-2.2, -33] }
+      {
+        "position": [
+          2.4,
+          2
+        ]
+      },
+      {
+        "position": [
+          -2.8,
+          -9
+        ]
+      },
+      {
+        "position": [
+          1.8,
+          -22
+        ]
+      },
+      {
+        "position": [
+          -2.2,
+          -33
+        ]
+      }
     ],
     "drainGrates": [
-      { "position": [-5.15, -6] },
-      { "position": [5.15, 16] }
+      {
+        "position": [
+          -5.15,
+          -6
+        ]
+      },
+      {
+        "position": [
+          5.15,
+          16
+        ]
+      }
     ]
   },
   "cars": [
-    { "id": "hero-sedan", "drivable": true, "position": [-4.25, 0, 8], "color": [137, 54, 43] },
-    { "position": [4.25, 0, -12], "color": [47, 76, 99] },
-    { "position": [-4.25, 0, -26], "color": [173, 151, 91] },
-    { "position": [4.25, 0, 20], "color": [66, 91, 72] },
-    { "position": [-4.25, 0, -40], "color": [104, 82, 96] }
+    {
+      "id": "hero-sedan",
+      "drivable": true,
+      "position": [
+        -4.25,
+        0,
+        8
+      ],
+      "color": [
+        137,
+        54,
+        43
+      ]
+    },
+    {
+      "position": [
+        4.25,
+        0,
+        -12
+      ],
+      "color": [
+        47,
+        76,
+        99
+      ]
+    },
+    {
+      "position": [
+        -4.25,
+        0,
+        -26
+      ],
+      "color": [
+        173,
+        151,
+        91
+      ]
+    },
+    {
+      "position": [
+        4.25,
+        0,
+        20
+      ],
+      "color": [
+        66,
+        91,
+        72
+      ]
+    },
+    {
+      "position": [
+        -4.25,
+        0,
+        -40
+      ],
+      "color": [
+        104,
+        82,
+        96
+      ]
+    }
   ],
   "storefrontHours": {
     "version": 1,
     "storefronts": [
-      { "storefrontId": "marina-diner", "timeZone": "America/New_York", "closingSoonMinutes": 30, "weekly": { "sun": [{ "open": "09:00", "close": "21:00" }], "mon": [{ "open": "08:00", "close": "22:00" }], "tue": [{ "open": "08:00", "close": "22:00" }], "wed": [{ "open": "08:00", "close": "22:00" }], "thu": [{ "open": "08:00", "close": "22:00" }], "fri": [{ "open": "08:00", "close": "23:00" }], "sat": [{ "open": "09:00", "close": "23:00" }] } },
-      { "storefrontId": "rosa-grocer", "timeZone": "America/New_York", "weekly": { "sun": [{ "open": "09:00", "close": "18:00" }], "mon": [{ "open": "07:00", "close": "20:00" }], "tue": [{ "open": "07:00", "close": "20:00" }], "wed": [{ "open": "07:00", "close": "20:00" }], "thu": [{ "open": "07:00", "close": "20:00" }], "fri": [{ "open": "07:00", "close": "21:00" }], "sat": [{ "open": "08:00", "close": "21:00" }] } },
-      { "storefrontId": "needle-groove", "timeZone": "America/New_York", "weekly": { "sun": [], "mon": [], "tue": [{ "open": "11:00", "close": "19:00" }], "wed": [{ "open": "11:00", "close": "19:00" }], "thu": [{ "open": "11:00", "close": "19:00" }], "fri": [{ "open": "11:00", "close": "20:00" }], "sat": [{ "open": "10:00", "close": "20:00" }] } },
-      { "storefrontId": "corner-pharmacy", "timeZone": "America/New_York", "weekly": { "sun": [], "mon": [{ "open": "09:00", "close": "21:00" }], "tue": [{ "open": "09:00", "close": "21:00" }], "wed": [{ "open": "09:00", "close": "21:00" }], "thu": [{ "open": "09:00", "close": "21:00" }], "fri": [{ "open": "09:00", "close": "21:00" }], "sat": [{ "open": "10:00", "close": "18:00" }] } },
-      { "storefrontId": "empire-barber", "timeZone": "America/New_York", "closingSoonMinutes": 20, "weekly": { "sun": [], "mon": [], "tue": [{ "open": "09:00", "close": "18:00" }], "wed": [{ "open": "09:00", "close": "18:00" }], "thu": [{ "open": "09:00", "close": "18:00" }], "fri": [{ "open": "09:00", "close": "19:00" }], "sat": [{ "open": "08:00", "close": "16:00" }] } },
-      { "storefrontId": "bright-day-laundry", "timeZone": "America/New_York", "closingSoonMinutes": 30, "weekly": { "sun": [{ "open": "08:00", "close": "18:00" }], "mon": [{ "open": "07:00", "close": "21:00" }], "tue": [{ "open": "07:00", "close": "21:00" }], "wed": [{ "open": "07:00", "close": "21:00" }], "thu": [{ "open": "07:00", "close": "21:00" }], "fri": [{ "open": "07:00", "close": "21:00" }], "sat": [{ "open": "07:00", "close": "20:00" }] } }
+      {
+        "storefrontId": "marina-diner",
+        "timeZone": "America/New_York",
+        "closingSoonMinutes": 30,
+        "weekly": {
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "mon": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "08:00",
+              "close": "22:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "08:00",
+              "close": "23:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "09:00",
+              "close": "23:00"
+            }
+          ]
+        }
+      },
+      {
+        "storefrontId": "rosa-grocer",
+        "timeZone": "America/New_York",
+        "weekly": {
+          "sun": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "mon": [
+            {
+              "open": "07:00",
+              "close": "20:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "07:00",
+              "close": "20:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "07:00",
+              "close": "20:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "07:00",
+              "close": "20:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "07:00",
+              "close": "21:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "08:00",
+              "close": "21:00"
+            }
+          ]
+        }
+      },
+      {
+        "storefrontId": "needle-groove",
+        "timeZone": "America/New_York",
+        "weekly": {
+          "sun": [],
+          "mon": [],
+          "tue": [
+            {
+              "open": "11:00",
+              "close": "19:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "11:00",
+              "close": "19:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "11:00",
+              "close": "19:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "11:00",
+              "close": "20:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "20:00"
+            }
+          ]
+        }
+      },
+      {
+        "storefrontId": "corner-pharmacy",
+        "timeZone": "America/New_York",
+        "weekly": {
+          "sun": [],
+          "mon": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "21:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "10:00",
+              "close": "18:00"
+            }
+          ]
+        }
+      },
+      {
+        "storefrontId": "empire-barber",
+        "timeZone": "America/New_York",
+        "closingSoonMinutes": 20,
+        "weekly": {
+          "sun": [],
+          "mon": [],
+          "tue": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "09:00",
+              "close": "18:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "09:00",
+              "close": "19:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "08:00",
+              "close": "16:00"
+            }
+          ]
+        }
+      },
+      {
+        "storefrontId": "bright-day-laundry",
+        "timeZone": "America/New_York",
+        "closingSoonMinutes": 30,
+        "weekly": {
+          "sun": [
+            {
+              "open": "08:00",
+              "close": "18:00"
+            }
+          ],
+          "mon": [
+            {
+              "open": "07:00",
+              "close": "21:00"
+            }
+          ],
+          "tue": [
+            {
+              "open": "07:00",
+              "close": "21:00"
+            }
+          ],
+          "wed": [
+            {
+              "open": "07:00",
+              "close": "21:00"
+            }
+          ],
+          "thu": [
+            {
+              "open": "07:00",
+              "close": "21:00"
+            }
+          ],
+          "fri": [
+            {
+              "open": "07:00",
+              "close": "21:00"
+            }
+          ],
+          "sat": [
+            {
+              "open": "07:00",
+              "close": "20:00"
+            }
+          ]
+        }
+      }
     ]
   },
   "zones": {
     "version": 1,
     "worldId": "era:1980s:nyc:brooklyn:atlantic-ave",
     "zones": [
-      { "zoneId": "avenue-promenade", "type": "safe", "label": "Atlantic Avenue Promenade", "bounds": { "minX": -6.6, "maxX": 6.6, "minZ": -36, "maxZ": 24 }, "reason": "Public shopping street" },
-      { "zoneId": "back-lot-arena", "type": "combat", "label": "Back Lot Arena", "bounds": { "minX": -6, "maxX": 6, "minZ": -44, "maxZ": -36 }, "consentText": "Entering the back lot permits friendly sparring; leaving the bounds ends the bout.", "respawn": { "x": 0, "z": -35 }, "maxParticipants": 6 }
+      {
+        "zoneId": "avenue-promenade",
+        "type": "safe",
+        "label": "Atlantic Avenue Promenade",
+        "bounds": {
+          "minX": -6.6,
+          "maxX": 6.6,
+          "minZ": -36,
+          "maxZ": 24
+        },
+        "reason": "Public shopping street"
+      },
+      {
+        "zoneId": "back-lot-arena",
+        "type": "combat",
+        "label": "Back Lot Arena",
+        "bounds": {
+          "minX": -6,
+          "maxX": 6,
+          "minZ": -44,
+          "maxZ": -36
+        },
+        "consentText": "Entering the back lot permits friendly sparring; leaving the bounds ends the bout.",
+        "respawn": {
+          "x": 0,
+          "z": -35
+        },
+        "maxParticipants": 6
+      }
     ]
   },
   "inspectableProps": {
     "version": 1,
     "shelves": [
-      { "shelfId": "needle-groove-crate", "worldId": "era:1980s:nyc:brooklyn:atlantic-ave", "label": "Sidewalk Record Crate", "slots": [{ "slotId": "crate-slot", "propId": "vinyl-crate", "position": { "x": 6.2, "y": 0.181, "z": -2.5 } }] }
+      {
+        "shelfId": "needle-groove-crate",
+        "worldId": "era:1980s:nyc:brooklyn:atlantic-ave",
+        "label": "Sidewalk Record Crate",
+        "slots": [
+          {
+            "slotId": "crate-slot",
+            "propId": "vinyl-crate",
+            "position": {
+              "x": 6.2,
+              "y": 0.181,
+              "z": -2.5
+            }
+          }
+        ]
+      }
     ],
     "props": [
-      { "propId": "vinyl-crate", "worldId": "era:1980s:nyc:brooklyn:atlantic-ave", "label": "Vinyl Crate", "placement": "shelf", "home": { "position": { "x": 6.2, "y": 0.181, "z": -2.5 }, "rotationY": 0 }, "inspect": { "maxDistanceMeters": 2.5, "bounds": { "width": 0.62, "height": 0.4, "depth": 0.5 }, "rotation": { "minPitch": -20, "maxPitch": 20, "minYaw": -50, "maxYaw": 50, "snapDegrees": 10 } }, "accessibility": { "label": "Crate of vinyl records", "description": "A wooden crate holding colorful 1980s record sleeves." } }
+      {
+        "propId": "vinyl-crate",
+        "worldId": "era:1980s:nyc:brooklyn:atlantic-ave",
+        "label": "Vinyl Crate",
+        "placement": "shelf",
+        "home": {
+          "position": {
+            "x": 6.2,
+            "y": 0.181,
+            "z": -2.5
+          },
+          "rotationY": 0
+        },
+        "inspect": {
+          "maxDistanceMeters": 2.5,
+          "bounds": {
+            "width": 0.62,
+            "height": 0.4,
+            "depth": 0.5
+          },
+          "rotation": {
+            "minPitch": -20,
+            "maxPitch": 20,
+            "minYaw": -50,
+            "maxYaw": 50,
+            "snapDegrees": 10
+          }
+        },
+        "accessibility": {
+          "label": "Crate of vinyl records",
+          "description": "A wooden crate holding colorful 1980s record sleeves."
+        }
+      }
     ]
   },
   "people": [
-    { "position": [-6.15, 0, 6.0], "height": 1.72, "skin": [190, 142, 111], "hair": [69, 48, 40], "shirt": [102, 113, 127], "pants": [48, 54, 67], "bag": true },
-    { "position": [5.45, 0, 1], "height": 1.78, "skin": [173, 123, 92], "hair": [55, 44, 39], "shirt": [115, 77, 60], "pants": [52, 59, 65], "smoker": true },
-    { "position": [-6.15, 0, -5], "height": 1.66, "skin": [211, 166, 133], "hair": [106, 70, 46], "shirt": [133, 72, 68], "pants": [69, 73, 82] },
-    { "position": [6.15, 0, -9], "height": 1.82, "skin": [123, 83, 63], "hair": [48, 39, 35], "shirt": [76, 95, 78], "pants": [61, 58, 53] },
-    { "position": [-6.2, 0, -18], "height": 1.75, "skin": [200, 154, 119], "hair": [74, 56, 42], "shirt": [71, 88, 119], "pants": [51, 57, 69], "bag": true },
-    { "position": [5.55, 0, -24], "height": 1.7, "skin": [185, 128, 99], "hair": [55, 43, 38], "shirt": [132, 101, 65], "pants": [56, 63, 63] },
-    { "position": [6.15, 0, 7.6], "height": 1.68, "skin": [202, 158, 127], "hair": [84, 58, 44], "shirt": [177, 133, 69], "pants": [67, 72, 72], "bag": true },
-    { "position": [-6.15, 0, -12.4], "height": 1.8, "skin": [143, 99, 77], "hair": [42, 37, 34], "shirt": [70, 95, 88], "pants": [52, 58, 65], "hat": true },
-    { "position": [6.15, 0, -15.6], "height": 1.65, "skin": [216, 173, 139], "hair": [118, 79, 49], "shirt": [145, 78, 70], "pants": [65, 68, 75], "apron": true },
-    { "position": [-6.05, 0, -25.8], "height": 1.76, "skin": [179, 126, 94], "hair": [52, 41, 36], "shirt": [82, 102, 122], "pants": [54, 59, 66], "hat": true },
-    { "position": [6.15, 0, -31.1], "height": 1.72, "skin": [194, 146, 111], "hair": [80, 57, 41], "shirt": [133, 91, 66], "pants": [55, 61, 64], "bag": true },
-    { "position": [-6.15, 0, -34.2], "height": 1.69, "skin": [204, 158, 130], "hair": [66, 49, 42], "shirt": [96, 84, 114], "pants": [58, 63, 70], "apron": true },
-    { "position": [-5.85, 0, 15.8], "height": 1.73, "skin": [176, 127, 99], "hair": [55, 42, 37], "shirt": [91, 104, 119], "pants": [52, 61, 70], "bag": true },
-    { "position": [5.45, 0, 16.7], "height": 1.79, "skin": [203, 158, 127], "hair": [74, 53, 42], "shirt": [115, 82, 65], "pants": [60, 63, 61], "apron": true, "hat": true },
-    { "position": [5.9, 0, -6], "height": 1.7, "skin": [187, 139, 107], "hair": [63, 46, 40], "shirt": [98, 88, 76], "pants": [50, 56, 62], "hat": true },
-    { "position": [-5.9, 0, 20], "height": 1.76, "skin": [206, 161, 129], "hair": [89, 60, 43], "shirt": [80, 99, 92], "pants": [53, 59, 66], "bag": true },
+    {
+      "position": [
+        -6.15,
+        0,
+        6
+      ],
+      "height": 1.72,
+      "skin": [
+        190,
+        142,
+        111
+      ],
+      "hair": [
+        69,
+        48,
+        40
+      ],
+      "shirt": [
+        102,
+        113,
+        127
+      ],
+      "pants": [
+        48,
+        54,
+        67
+      ],
+      "bag": true
+    },
+    {
+      "position": [
+        5.45,
+        0,
+        1
+      ],
+      "height": 1.78,
+      "skin": [
+        173,
+        123,
+        92
+      ],
+      "hair": [
+        55,
+        44,
+        39
+      ],
+      "shirt": [
+        115,
+        77,
+        60
+      ],
+      "pants": [
+        52,
+        59,
+        65
+      ],
+      "smoker": true
+    },
+    {
+      "position": [
+        -6.15,
+        0,
+        -5
+      ],
+      "height": 1.66,
+      "skin": [
+        211,
+        166,
+        133
+      ],
+      "hair": [
+        106,
+        70,
+        46
+      ],
+      "shirt": [
+        133,
+        72,
+        68
+      ],
+      "pants": [
+        69,
+        73,
+        82
+      ]
+    },
+    {
+      "position": [
+        6.15,
+        0,
+        -9
+      ],
+      "height": 1.82,
+      "skin": [
+        123,
+        83,
+        63
+      ],
+      "hair": [
+        48,
+        39,
+        35
+      ],
+      "shirt": [
+        76,
+        95,
+        78
+      ],
+      "pants": [
+        61,
+        58,
+        53
+      ]
+    },
+    {
+      "position": [
+        -6.2,
+        0,
+        -18
+      ],
+      "height": 1.75,
+      "skin": [
+        200,
+        154,
+        119
+      ],
+      "hair": [
+        74,
+        56,
+        42
+      ],
+      "shirt": [
+        71,
+        88,
+        119
+      ],
+      "pants": [
+        51,
+        57,
+        69
+      ],
+      "bag": true
+    },
+    {
+      "position": [
+        5.55,
+        0,
+        -24
+      ],
+      "height": 1.7,
+      "skin": [
+        185,
+        128,
+        99
+      ],
+      "hair": [
+        55,
+        43,
+        38
+      ],
+      "shirt": [
+        132,
+        101,
+        65
+      ],
+      "pants": [
+        56,
+        63,
+        63
+      ]
+    },
+    {
+      "position": [
+        6.15,
+        0,
+        7.6
+      ],
+      "height": 1.68,
+      "skin": [
+        202,
+        158,
+        127
+      ],
+      "hair": [
+        84,
+        58,
+        44
+      ],
+      "shirt": [
+        177,
+        133,
+        69
+      ],
+      "pants": [
+        67,
+        72,
+        72
+      ],
+      "bag": true
+    },
+    {
+      "position": [
+        -6.15,
+        0,
+        -12.4
+      ],
+      "height": 1.8,
+      "skin": [
+        143,
+        99,
+        77
+      ],
+      "hair": [
+        42,
+        37,
+        34
+      ],
+      "shirt": [
+        70,
+        95,
+        88
+      ],
+      "pants": [
+        52,
+        58,
+        65
+      ],
+      "hat": true
+    },
+    {
+      "position": [
+        6.15,
+        0,
+        -15.6
+      ],
+      "height": 1.65,
+      "skin": [
+        216,
+        173,
+        139
+      ],
+      "hair": [
+        118,
+        79,
+        49
+      ],
+      "shirt": [
+        145,
+        78,
+        70
+      ],
+      "pants": [
+        65,
+        68,
+        75
+      ],
+      "apron": true
+    },
+    {
+      "position": [
+        -6.05,
+        0,
+        -25.8
+      ],
+      "height": 1.76,
+      "skin": [
+        179,
+        126,
+        94
+      ],
+      "hair": [
+        52,
+        41,
+        36
+      ],
+      "shirt": [
+        82,
+        102,
+        122
+      ],
+      "pants": [
+        54,
+        59,
+        66
+      ],
+      "hat": true
+    },
+    {
+      "position": [
+        6.15,
+        0,
+        -31.1
+      ],
+      "height": 1.72,
+      "skin": [
+        194,
+        146,
+        111
+      ],
+      "hair": [
+        80,
+        57,
+        41
+      ],
+      "shirt": [
+        133,
+        91,
+        66
+      ],
+      "pants": [
+        55,
+        61,
+        64
+      ],
+      "bag": true
+    },
+    {
+      "position": [
+        -6.15,
+        0,
+        -34.2
+      ],
+      "height": 1.69,
+      "skin": [
+        204,
+        158,
+        130
+      ],
+      "hair": [
+        66,
+        49,
+        42
+      ],
+      "shirt": [
+        96,
+        84,
+        114
+      ],
+      "pants": [
+        58,
+        63,
+        70
+      ],
+      "apron": true
+    },
+    {
+      "position": [
+        -5.85,
+        0,
+        15.8
+      ],
+      "height": 1.73,
+      "skin": [
+        176,
+        127,
+        99
+      ],
+      "hair": [
+        55,
+        42,
+        37
+      ],
+      "shirt": [
+        91,
+        104,
+        119
+      ],
+      "pants": [
+        52,
+        61,
+        70
+      ],
+      "bag": true
+    },
+    {
+      "position": [
+        5.45,
+        0,
+        16.7
+      ],
+      "height": 1.79,
+      "skin": [
+        203,
+        158,
+        127
+      ],
+      "hair": [
+        74,
+        53,
+        42
+      ],
+      "shirt": [
+        115,
+        82,
+        65
+      ],
+      "pants": [
+        60,
+        63,
+        61
+      ],
+      "apron": true,
+      "hat": true
+    },
+    {
+      "position": [
+        5.9,
+        0,
+        -6
+      ],
+      "height": 1.7,
+      "skin": [
+        187,
+        139,
+        107
+      ],
+      "hair": [
+        63,
+        46,
+        40
+      ],
+      "shirt": [
+        98,
+        88,
+        76
+      ],
+      "pants": [
+        50,
+        56,
+        62
+      ],
+      "hat": true
+    },
+    {
+      "position": [
+        -5.9,
+        0,
+        20
+      ],
+      "height": 1.76,
+      "skin": [
+        206,
+        161,
+        129
+      ],
+      "hair": [
+        89,
+        60,
+        43
+      ],
+      "shirt": [
+        80,
+        99,
+        92
+      ],
+      "pants": [
+        53,
+        59,
+        66
+      ],
+      "bag": true
+    },
     {
       "id": "patrol-walker-1",
-      "position": [-5.98, 0, 10.5],
+      "position": [
+        -5.98,
+        0,
+        10.5
+      ],
       "height": 1.74,
-      "skin": [188, 140, 108],
-      "hair": [62, 44, 38],
-      "shirt": [88, 102, 118],
-      "pants": [46, 52, 64],
+      "skin": [
+        188,
+        140,
+        108
+      ],
+      "hair": [
+        62,
+        44,
+        38
+      ],
+      "shirt": [
+        88,
+        102,
+        118
+      ],
+      "pants": [
+        46,
+        52,
+        64
+      ],
       "patrol": {
         "startZ": 10.5,
         "endZ": -8,
         "speed": 0.82,
-        "pauseAtEnds": 1.5,
-        "schedule": { "active": [6, 23], "rest": [12, 15], "benchId": "bench-west-north" }
+        "loop": {
+          "cooldownSeconds": 60
+        }
       }
     },
     {
       "id": "patrol-walker-2",
-      "position": [5.95, 0, 13.2],
+      "position": [
+        5.95,
+        0,
+        13.2
+      ],
       "height": 1.69,
-      "skin": [198, 152, 118],
-      "hair": [88, 56, 40],
-      "shirt": [129, 76, 68],
-      "pants": [54, 60, 72],
+      "skin": [
+        198,
+        152,
+        118
+      ],
+      "hair": [
+        88,
+        56,
+        40
+      ],
+      "shirt": [
+        129,
+        76,
+        68
+      ],
+      "pants": [
+        54,
+        60,
+        72
+      ],
       "bag": true,
       "patrol": {
         "startZ": 13.2,
         "endZ": -8.5,
         "speed": 0.76,
         "pauseAtEnds": 1.8,
-        "schedule": { "active": [6, 23], "rest": [12, 15], "benchId": "bench-east-north" }
+        "schedule": {
+          "active": [
+            6,
+            23
+          ],
+          "rest": [
+            12,
+            15
+          ],
+          "benchId": "bench-east-north"
+        }
       }
     },
     {
       "id": "patrol-walker-3",
-      "position": [6.0, 0, -16.5],
+      "position": [
+        6,
+        0,
+        -16.5
+      ],
       "height": 1.77,
-      "skin": [164, 116, 86],
-      "hair": [45, 38, 35],
-      "shirt": [74, 101, 95],
-      "pants": [52, 55, 61],
+      "skin": [
+        164,
+        116,
+        86
+      ],
+      "hair": [
+        45,
+        38,
+        35
+      ],
+      "shirt": [
+        74,
+        101,
+        95
+      ],
+      "pants": [
+        52,
+        55,
+        61
+      ],
       "hat": true,
-      "patrol": {
-        "startZ": -16.2,
-        "endZ": -28.4,
-        "speed": 0.88,
-        "pauseAtEnds": 1.2,
-        "schedule": { "active": [6, 23], "rest": [12, 15], "benchId": "bench-east-south" }
-      }
+      "static": true,
+      "rotationY": 270
     },
     {
       "id": "patrol-walker-4",
-      "position": [-6.0, 0, -11],
+      "position": [
+        -6,
+        0,
+        -11
+      ],
       "height": 1.71,
-      "skin": [208, 162, 130],
-      "hair": [112, 74, 48],
-      "shirt": [148, 116, 69],
-      "pants": [58, 63, 71],
+      "skin": [
+        208,
+        162,
+        130
+      ],
+      "hair": [
+        112,
+        74,
+        48
+      ],
+      "shirt": [
+        148,
+        116,
+        69
+      ],
+      "pants": [
+        58,
+        63,
+        71
+      ],
       "patrol": {
         "startZ": -11,
         "endZ": -30,
         "speed": 0.72,
-        "pauseAtEnds": 2.0,
-        "schedule": { "active": [6, 23], "rest": [12, 15], "benchId": "bench-west-south" }
+        "pauseAtEnds": 2,
+        "schedule": {
+          "active": [
+            6,
+            23
+          ],
+          "rest": [
+            12,
+            15
+          ],
+          "benchId": "bench-west-south"
+        }
       }
     }
   ],
   "animals": [
-    { "type": "dog", "name": "Benny", "position": [5.55, 0, 4.3], "coat": [133, 91, 61], "muzzle": [190, 157, 121], "paws": [83, 62, 48], "collar": [157, 52, 43] }
+    {
+      "type": "dog",
+      "name": "Benny",
+      "position": [
+        5.55,
+        0,
+        4.3
+      ],
+      "coat": [
+        133,
+        91,
+        61
+      ],
+      "muzzle": [
+        190,
+        157,
+        121
+      ],
+      "paws": [
+        83,
+        62,
+        48
+      ],
+      "collar": [
+        157,
+        52,
+        43
+      ]
+    }
   ],
   "smokeEmitters": [
-    { "origin": [5.1513, 1.688, 1.24], "count": 8, "radius": 0.25, "height": 1.8, "speed": 0.32, "color": [177, 174, 164] }
+    {
+      "origin": [
+        5.1513,
+        1.688,
+        1.24
+      ],
+      "count": 8,
+      "radius": 0.25,
+      "height": 1.8,
+      "speed": 0.32,
+      "color": [
+        177,
+        174,
+        164
+      ]
+    }
   ],
   "newspaper": {
-    "position": [4.4, 0, 16],
+    "position": [
+      4.4,
+      0,
+      16
+    ],
     "date": "Thursday, October 18, 1984",
     "masthead": "The Borough Evening",
     "kicker": "Atlantic Avenue · Local Edition",
     "headline": "NEIGHBORS PLAN AUTUMN STREET FAIR",
     "deck": "Merchants and block residents are organizing a Saturday gathering with music, food tables and a coat collection.",
     "stories": [
-      { "title": "Borough panel hears transit concerns", "text": "Residents asked for clearer late-night service notices and better lighting near neighborhood stations at a community meeting Tuesday." },
-      { "title": "Diner adds a little warmth", "text": "The Marina Diner has begun serving a weekday pot of soup for anyone coming in from the chilly evening air." },
-      { "title": "Young readers trade paperbacks", "text": "A sidewalk book swap outside the library is collecting mysteries, picture books and well-loved school atlases." },
-      { "title": "Rain expected after sundown", "text": "Clouds moving over the harbor may bring a brief shower. Shopkeepers say the awnings are ready." }
+      {
+        "title": "Borough panel hears transit concerns",
+        "text": "Residents asked for clearer late-night service notices and better lighting near neighborhood stations at a community meeting Tuesday."
+      },
+      {
+        "title": "Diner adds a little warmth",
+        "text": "The Marina Diner has begun serving a weekday pot of soup for anyone coming in from the chilly evening air."
+      },
+      {
+        "title": "Young readers trade paperbacks",
+        "text": "A sidewalk book swap outside the library is collecting mysteries, picture books and well-loved school atlases."
+      },
+      {
+        "title": "Rain expected after sundown",
+        "text": "Clouds moving over the harbor may bring a brief shower. Shopkeepers say the awnings are ready."
+      }
     ],
     "fictionNote": "An invented newspaper and fictional local stories created for this 1984-inspired scene."
   }

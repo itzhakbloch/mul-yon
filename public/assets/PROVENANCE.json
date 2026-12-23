@@ -267,6 +267,28 @@
       "sha256": "6ec33e8120e7b873c47ab4f08cf0e551446d9d4a9291d5cf0fcfa4734370b2f8",
       "bytes": 1026884,
       "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): man1Mesh 4152 tris with clean smooth normals, clothes, shoes, afro, eyebrows, eyelashes, eyes; teeth_baseMesh dropped by default; embedded 512px-max textures; conditional WalkCycle with frame-0 relaxed arms-down standing pose; CC0-1.0"
+    },
+    {
+      "id": "brooklyn-1984-man2",
+      "kind": "model",
+      "path": "models/brooklyn/1984_man2.glb",
+      "source": "MakeHuman 1.3.0 user-created export",
+      "license": "CC0-1.0",
+      "verifiedDate": "2026-12-23",
+      "sha256": "d14a7c48504d117d95143412fb2eb236a361d2dff9800481cdec594931927dfc",
+      "bytes": 2731096,
+      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_man2 rigged pedestrian with WalkCycle animation, 19990 tris, 137 joints, embedded 320px textures, zero external image URIs; CC0-1.0"
+    },
+    {
+      "id": "brooklyn-1984-female1",
+      "kind": "model",
+      "path": "models/brooklyn/1984_female1.glb",
+      "source": "MakeHuman 1.3.0 user-created export",
+      "license": "CC0-1.0",
+      "verifiedDate": "2026-12-23",
+      "sha256": "88f364934e8bdb9b21687b1af419ce6c3187a9bcfec62379e35c91bd9b88e9d4",
+      "bytes": 1700068,
+      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 static standing character, 19997 tris, 0 joints, embedded 320px textures, zero external image URIs; CC0-1.0"
     }
   ]
 }

@@ -957,6 +957,7 @@ export function buildActors({
     const yaw = resolveStaticFacing(p.position[0], i);
     rig.group.position.set(p.position[0], standY, p.position[2]);
     rig.group.rotation.y = yaw;
+    if (p.id) rig.group.userData.personId = p.id;
     parent.add(rig.group);
     if (contactShadowMaterial && contactShadowGeometry) {
       staticContactShadows.push({
@@ -1061,11 +1062,11 @@ export function buildActors({
   const PATROL_HAIR = ["long", "curly", "short"];
   const patrolRigs = patrolPeople.map((p, index) => {
     p.hairStyle = p.pacer ? "short" : PATROL_HAIR[index % PATROL_HAIR.length];
-    // Walkers get their own shoe/satchel materials so the horizon fade never
+    // Walkers get their own shoe/satchel materials so the horizon/loop fade never
     // touches a shared material, and transparent is pre-enabled at build time.
     const rig = createPersonMesh(THREE, p, {
       ...personShared,
-      fadeable: p.mode === "horizon",
+      fadeable: p.mode === "horizon" || p.mode === "loop",
       shoeMaterial: undefined,
       satchelMaterial: undefined
     });

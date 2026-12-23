@@ -36,29 +36,29 @@
       "priorityWeight": 1.6
     },
     "character_static": {
-      "maxFileBytes": 409600,
-      "maxTriangles": 3500,
+      "maxFileBytes": 3145728,
+      "maxTriangles": 20000,
       "lod1MaxTriangles": 1000,
-      "maxPrimitives": 3,
-      "maxMaterials": 2,
+      "maxPrimitives": 8,
+      "maxMaterials": 8,
       "maxTextureDim": 512,
       "style": "realistic",
       "priorityWeight": 1.5
     },
     "character_rigged": {
-      "maxFileBytes": 512000,
-      "maxTriangles": 5000,
+      "maxFileBytes": 3145728,
+      "maxTriangles": 20000,
       "lod1MaxTriangles": 1200,
-      "maxPrimitives": 3,
-      "maxMaterials": 2,
+      "maxPrimitives": 8,
+      "maxMaterials": 8,
       "maxTextureDim": 512,
-      "maxJoints": 52,
+      "maxJoints": 163,
       "style": "realistic",
       "priorityWeight": 1.8
     },
     "character_facial": {
-      "maxFileBytes": 1048576,
-      "maxTriangles": 8500,
+      "maxFileBytes": 3145728,
+      "maxTriangles": 20000,
       "maxPrimitives": 8,
       "maxMaterials": 8,
       "maxTextureDim": 512,
@@ -102,7 +102,14 @@
     "models/brooklyn/street_lamp_01.glb": "prop",
     "models/brooklyn/street_lamp_02.glb": "prop",
     "models/brooklyn/man1.glb": "character_facial",
-    "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": "hdri"
+    "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": "hdri",
+    "models/brooklyn/1984_man2.glb": "character_rigged",
+    "models/brooklyn/1984_female1.glb": "character_static"
   },
-  "legacyExceptions": {}
+  "legacyExceptions": {},
+  "assetResidency": {
+    "models/brooklyn/man1.glb": "streamable",
+    "models/brooklyn/1984_man2.glb": "streamable",
+    "models/brooklyn/1984_female1.glb": "streamable"
+  }
 }

@@ -243,18 +243,26 @@ export function createPatrolStates(patrolPeople, worldData) {
   const benches = collectBenches(worldData);
   const usedSlots = new Set();
   const horizon = getHorizonBounds(worldData);
-  // Exactly one pacer: the first scheduled patrol, else the first person.
-  let pacerIndex = 0;
+  // Exactly one pacer: the first scheduled non-loop patrol, else the first non-loop person.
+  let pacerIndex = -1;
   for (let i = 0; i < patrolPeople.length; i += 1) {
+    if (patrolPeople[i]?.patrol?.loop) continue;
     if (patrolPeople[i]?.patrol?.schedule?.benchId) {
       pacerIndex = i;
       break;
     }
   }
+  if (pacerIndex < 0) {
+    for (let i = 0; i < patrolPeople.length; i += 1) {
+      if (!patrolPeople[i]?.patrol?.loop) { pacerIndex = i; break; }
+    }
+  }
   return patrolPeople.map((person, index) => {
     const bounds = getSidewalkLaneBounds(person.position[0], worldData.street);
     const laneX = clamp(person.position[0], bounds.minX, bounds.maxX);
-    const isPacer = index === pacerIndex;
+    const loop = person.patrol?.loop || null;
+    const isLoop = Boolean(loop);
+    const isPacer = !isLoop && index === pacerIndex;
     const routeStartZ = person.patrol.startZ;
     const routeEndZ = person.patrol.endZ;
     const rawZ = clamp(person.position[2], Math.min(routeStartZ, routeEndZ), Math.max(routeStartZ, routeEndZ));
@@ -263,26 +271,35 @@ export function createPatrolStates(patrolPeople, worldData) {
     const startZ = isPacer ? initialZ - HORIZON_WALKER.pacerHalfSpan : routeStartZ;
     const endZ = isPacer ? initialZ + HORIZON_WALKER.pacerHalfSpan : routeEndZ;
     const goingToEnd = Math.abs(initialZ - endZ) > 0.05;
-    const direction = isPacer
-      ? ((goingToEnd ? endZ : startZ) >= initialZ ? 1 : -1)
-      : (index % 2 === 0 ? 1 : -1);
-    const targetZ = isPacer
-      ? (direction >= 0 ? endZ : startZ)
-      : (direction >= 0 ? horizon.maxZ : horizon.minZ);
+    const loopDirection = loop?.direction === -1 ? -1 : 1;
+    const direction = isLoop
+      ? ((endZ - startZ) >= 0 ? loopDirection : -loopDirection)
+      : isPacer
+        ? ((goingToEnd ? endZ : startZ) >= initialZ ? 1 : -1)
+        : (index % 2 === 0 ? 1 : -1);
+    const targetZ = isLoop
+      ? (direction >= 0 ? Math.max(startZ, endZ) : Math.min(startZ, endZ))
+      : isPacer
+        ? (direction >= 0 ? endZ : startZ)
+        : (direction >= 0 ? horizon.maxZ : horizon.minZ);
     const restSlot = isPacer ? chooseRestSlot(person, laneX, benches, usedSlots) : null;
+    const loopSpawnZ = isLoop
+      ? (direction >= 0 ? Math.min(startZ, endZ) : Math.max(startZ, endZ))
+      : initialZ;
 
     return {
       ...person,
       id: person.id || `patrol-${index + 1}`,
-      mode: isPacer ? "pacer" : "horizon",
+      mode: isLoop ? "loop" : isPacer ? "pacer" : "horizon",
       pacer: isPacer,
       fade: 1,
+      hidden: false,
       horizonMinZ: horizon.minZ,
       horizonMaxZ: horizon.maxZ,
       laneX,
       laneBounds: bounds,
       currentX: laneX,
-      currentZ: initialZ,
+      currentZ: isLoop ? loopSpawnZ : initialZ,
       startZ,
       endZ,
       targetZ,
@@ -298,7 +315,10 @@ export function createPatrolStates(patrolPeople, worldData) {
       restingApproach: false,
       restingExit: false,
       stuckTimer: 0,
-      offDuty: false
+      offDuty: false,
+      loopCooldownRemaining: 0,
+      loopCooldownSeconds: Math.max(0, loop?.cooldownSeconds ?? 60),
+      loopSpawnZ
     };
   });
 }
@@ -457,6 +477,102 @@ function targetZForDirection(person, direction) {
 }
 
 /**
+ * One-way loop walker: walks continuously in one direction, hides at the far
+ * end, waits for a cooldown, then reappears at the spawn point facing the same
+ * direction. No turn-around, no bench rest.
+ */
+function stepLoopWalker(person, obstacles, _playerPos, delta, patrolStates) {
+  person.offDuty = false;
+  person.resting = false;
+  person.restingApproach = false;
+  person.restingExit = false;
+  person.pauseTimer = 0;
+
+  if (person.hidden) {
+    person.loopCooldownRemaining = Math.max(0, (person.loopCooldownRemaining || 0) - delta);
+    person.fade = 0;
+    person.walkIntensity = 0;
+    if (person.loopCooldownRemaining > 0) return;
+    // Respawn at start facing the same direction (fade stays 0 this frame so
+    // the position jump is invisible; next frame resumes normal walking).
+    person.hidden = false;
+    person.currentX = person.laneX;
+    person.currentZ = person.loopSpawnZ;
+    person.stuckTimer = 0;
+    person.fade = 0;
+    person.walkIntensity = 0;
+    person.yaw = patrolYawForMovement(0, person.direction);
+    return;
+  }
+
+  const startX = person.currentX;
+  const startZ = person.currentZ;
+  const speed = person.patrol.speed || 0.8;
+  updateYawToward(person, patrolYawForMovement(0, person.direction), delta, 9);
+
+  const { x: desiredX } = chooseTargetLaneX(person, obstacles, patrolStates);
+  const dx = desiredX - person.currentX;
+  const maxLateralStep = speed * 2.2 * delta;
+  const nextX = Math.abs(dx) <= maxLateralStep
+    ? desiredX
+    : person.currentX + Math.sign(dx) * maxLateralStep;
+  if (isLaneClearAtX(
+    nextX,
+    person.currentZ - person.radius * 0.7,
+    person.currentZ + person.radius * 0.7,
+    person.radius,
+    obstacles,
+    patrolStates,
+    person.id
+  )) {
+    person.currentX = nextX;
+  }
+
+  const step = speed * delta * person.direction;
+  const nextZ = person.currentZ + step;
+  const others = person.stuckTimer > 2.5 ? NO_PATROLS : patrolStates;
+  const immediateClear = isLaneClearAtX(
+    person.currentX,
+    nextZ - person.radius,
+    nextZ + person.radius,
+    person.radius,
+    obstacles,
+    others,
+    person.id
+  );
+  if (immediateClear) {
+    person.currentZ = nextZ;
+    person.walkIntensity += (1 - person.walkIntensity) * Math.min(1, delta * 10);
+    person.stuckTimer = 0;
+  } else {
+    person.walkIntensity += (0 - person.walkIntensity) * Math.min(1, delta * 10);
+    person.stuckTimer += delta;
+  }
+
+  // Last-resort: if blocked too long, skip to end and hide (keeps one-way contract).
+  if (person.stuckTimer > 6) {
+    person.currentZ = person.targetZ;
+    person.stuckTimer = 0;
+  }
+
+  const reachedEnd = person.direction >= 0
+    ? person.currentZ >= person.targetZ
+    : person.currentZ <= person.targetZ;
+  if (reachedEnd) {
+    person.currentZ = person.targetZ;
+    person.hidden = true;
+    person.fade = 0;
+    person.walkIntensity = 0;
+    person.loopCooldownRemaining = person.loopCooldownSeconds;
+    person.yaw = patrolYawForMovement(0, person.direction);
+    return;
+  }
+
+  facePatrolMovement(person, startX, startZ);
+  person.fade = 1;
+}
+
+/**
  * One horizon walker step: keep the same heading forever, sidestep props, fade
  * out at the boundary, and recycle invisibly at the opposite end. Never turns
  * around in front of the player and never allocates.
@@ -545,6 +661,10 @@ export function stepPatrolStates(patrolStates, obstacles, playerPos, delta, cloc
   for (const person of patrolStates) {
     const frameStartX = person.currentX;
     const frameStartZ = person.currentZ;
+    if (person.mode === "loop") {
+      stepLoopWalker(person, obstacles, playerPos, delta, patrolStates);
+      continue;
+    }
     if (person.mode === "horizon") {
       stepHorizonWalker(person, obstacles, playerPos, delta, patrolStates);
       continue;
