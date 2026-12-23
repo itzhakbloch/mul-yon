@@ -14,7 +14,7 @@ import { buildInteriorGroup } from "./brooklyn-architecture.js";
 import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
 import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
-import { computeMan1Moved } from "./brooklyn-glb-pedestrian.js";
+import { computeMan1Moved, stepGlbPedestrianSteerer } from "./brooklyn-glb-pedestrian.js";
 
 // Distance kept between an active building facade and the interior front wall
 // while inside: large enough that no facade layer (plinth 0.03, trim base 0.2,
@@ -155,6 +155,7 @@ export function createBrooklynRuntime({
   const rigInputScratch = { mode: "third-person", look: { x: 0, y: 0 } };
   const rigContextScratch = { anchor: rigAnchorScratch, obstacles: [] };
   const cutsceneFrameScratch = createCutsceneFrameScratch();
+  const dynamicPedObstacles = [];
   const parallelOffsetX = parallelBlock ? parallelBlock.offsetX : 0;
   let lastFadeWritten = 0;
 
@@ -572,6 +573,84 @@ export function createBrooklynRuntime({
         const p = entry.patrolId
           ? actors.patrolPeople?.find(pp => pp.id === entry.patrolId)
           : actors.patrolPeople?.[0];
+        if (entry.steerer) {
+          // Continuous corridor steering: never hide/disappear mid-street.
+          wrapper.visible = true;
+          const hasWalk = Boolean(wrapper.userData?.hasWalkClip) || (Array.isArray(wrapper.userData?.fallback) && wrapper.userData.fallback.length > 0);
+          if (mode === "exterior" && !reducedMotion) {
+            dynamicPedObstacles.length = 0;
+            for (const other of glbPedestrians) {
+              if (other === entry || !other?.wrapper?.visible) continue;
+              const ox = other.steerer ? other.steerer.x : other.wrapper.position.x;
+              const oz = other.steerer ? other.steerer.z : other.wrapper.position.z;
+              dynamicPedObstacles.push({
+                kind: "pedestrian",
+                id: other.patrolId || other.label || null,
+                x: ox,
+                z: oz,
+                halfX: 0.24,
+                halfZ: 0.24,
+                radius: 0.26
+              });
+            }
+            if (Array.isArray(actors.patrolPeople)) {
+              for (const pp of actors.patrolPeople) {
+                if (!pp || pp.id === entry.patrolId || pp.hidden || pp.offDuty) continue;
+                if (glbPedestrians.some(g => g.patrolId === pp.id)) continue;
+                dynamicPedObstacles.push({
+                  kind: "pedestrian",
+                  id: pp.id || null,
+                  x: pp.currentX,
+                  z: pp.currentZ,
+                  halfX: 0.24,
+                  halfZ: 0.24,
+                  radius: 0.26
+                });
+              }
+            }
+            const step = stepGlbPedestrianSteerer(entry.steerer, dt, {
+              dynamicObstacles: dynamicPedObstacles,
+              playerPos: eyePos
+            });
+            const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(step.x) : 0.188;
+            wrapper.position.set(step.x, groundY, step.z);
+            wrapper.rotation.y = step.yaw;
+            if (wrapper.userData) {
+              wrapper.userData.prevX = step.x;
+              wrapper.userData.prevZ = step.z;
+            }
+            if (p) {
+              p.currentX = step.x;
+              p.currentZ = step.z;
+              p.yaw = step.yaw;
+              p.hidden = false;
+              p.offDuty = false;
+              p.fade = 1;
+              p.direction = step.direction;
+              p.strideDistance = (p.strideDistance || 0) + step.moved;
+            }
+            if (hasWalk && wrapper.userData && typeof wrapper.userData.updateWalk === "function") {
+              const strideSwing = Math.sin(entry.steerer.distance * 7.2) * 0.34;
+              wrapper.userData.updateWalk(strideSwing, step.moved, dt, {
+                groundSpeed: step.groundSpeed,
+                resting: false,
+                reducedMotion
+              });
+            }
+          } else {
+            const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(entry.steerer.x) : 0.188;
+            wrapper.position.set(entry.steerer.x, groundY, entry.steerer.z);
+            wrapper.rotation.y = entry.steerer.yaw;
+            if (hasWalk && wrapper.userData && typeof wrapper.userData.updateWalk === "function") {
+              wrapper.userData.updateWalk(0, 0, dt, {
+                groundSpeed: 0,
+                resting: true,
+                reducedMotion
+              });
+            }
+          }
+          continue;
+        }
         if (!p) continue;
         const hidden = Boolean(p.hidden) || Boolean(p.offDuty);
         // Visible in both exterior and interior modes (exteriorGroup is rendered

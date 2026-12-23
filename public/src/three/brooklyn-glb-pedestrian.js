@@ -8,6 +8,7 @@
 import { createAssetStreamScheduler, RESIDENCY_POLICIES, STREAM_STAGES } from "./asset-stream-scheduler.js";
 import { detectDeviceTier, estimateObjectVramBytes } from "./asset-budget.js";
 import { extractSkeletonRestPose } from "./brooklyn-animation-library.js";
+import { computeTreePitLayout } from "./brooklyn-street-props.js";
 
 export const MAN1_GLB_ID = "brooklyn-man1";
 export const MAN1_TARGET_HEIGHT = 1.75;
@@ -866,4 +867,536 @@ export function createMan1PedestrianPlacer(options = {}) {
     estimatedBytes: 993104,
     ...options
   });
+}
+
+// ---------------------------------------------------------------------------
+// Smooth sidewalk steering, obstacle avoidance & continuous end-of-block turns
+// ---------------------------------------------------------------------------
+
+export const PEDESTRIAN_STEER_DEFAULTS = Object.freeze({
+  pedRadius: 0.19,
+  clearancePad: 0.04,
+  maxYawRate: 2.4,
+  endTurnYawRate: 1.55,
+  yawDamping: 7.0,
+  lateralSmoothRate: 7.5,
+  lookaheadDistance: 3.1,
+  shortLookaheadDistance: 1.25,
+  carrotDistance: 0.9,
+  clearLaneOffset: 0.18,
+  turnSpeedFactor: 0.48,
+  wallMargin: 0.08
+});
+
+function normalizeSteerAngle(angle) {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+// Matches patrolYawForMovement: model forward vector is (-sin(yaw), -cos(yaw)).
+function steerYawForVector(dx, dz) {
+  if (Math.abs(dx) + Math.abs(dz) <= 1e-9) return 0;
+  return normalizeSteerAngle(Math.atan2(dx, dz) + Math.PI);
+}
+
+/**
+ * Collect real sidewalk obstacle footprints from world data:
+ * lamp poles, fire hydrants, mailboxes, benches, curb-safe tree pits, trash cans,
+ * newsstands, building edges / brownstone stoops, static pedestrians (including
+ * 1984_female1), dogs, and parked cars.
+ */
+export function collectSidewalkObstacles(worldData, { excludeIds = null } = {}) {
+  const world = worldData && typeof worldData === "object" ? worldData : {};
+  const street = world.street || {};
+  const bounds = world.movementBounds || {};
+  const streetIdentity = world.streetIdentity || {};
+  const openAlleySide = streetIdentity.openAlleySide || "right";
+
+  const roadHalf = (Number.isFinite(street.width) ? street.width : 11) * 0.5;
+  const sidewalkWidth = Number.isFinite(street.sidewalkWidth) ? street.sidewalkWidth : 1;
+  const facadeAbsX = roadHalf + sidewalkWidth;
+  const streetCenterZ = Number.isFinite(street.centerZ) ? street.centerZ : 0;
+  const streetHalfLen = (Number.isFinite(street.length) ? street.length : 80) * 0.5;
+  const streetMinZ = streetCenterZ - streetHalfLen;
+  const streetMaxZ = streetCenterZ + streetHalfLen;
+  const corridorMinZ = Number.isFinite(bounds.minZ)
+    ? Math.max(streetMinZ + 3, bounds.minZ + 1.5)
+    : streetMinZ + 4;
+  const corridorMaxZ = Number.isFinite(bounds.maxZ)
+    ? Math.min(streetMaxZ - 3, bounds.maxZ - 2)
+    : streetMaxZ - 4;
+  const defaultLaneAbsX = roadHalf + Math.min(PEDESTRIAN_STEER_DEFAULTS.clearLaneOffset, sidewalkWidth * 0.25);
+
+  const items = [];
+  const excluded = excludeIds instanceof Set
+    ? excludeIds
+    : (Array.isArray(excludeIds) ? new Set(excludeIds) : null);
+
+  // Street furniture footprints matching brooklyn-street-props.js geometry.
+  for (const item of world.streetFurniture || []) {
+    if (!item || !Array.isArray(item.position)) continue;
+    const [rawX, , z] = item.position;
+    if (!Number.isFinite(rawX) || !Number.isFinite(z)) continue;
+    // Skip open mid-block alley gap (mirrors brooklyn-street-props.js filter).
+    if (openAlleySide === "right" && rawX > 4.8 && z >= -2.2 && z <= 0.3) continue;
+    if (openAlleySide === "left" && rawX < -4.8 && z >= -2.2 && z <= 0.3) continue;
+
+    switch (item.type) {
+      case "lamp":
+        items.push({ kind: "lamp", x: rawX, z, halfX: 0.16, halfZ: 0.16, radius: 0.18 });
+        break;
+      case "hydrant":
+        items.push({ kind: "hydrant", x: rawX, z, halfX: 0.22, halfZ: 0.24, radius: 0.24 });
+        break;
+      case "mailbox":
+        items.push({ kind: "mailbox", x: rawX, z, halfX: 0.24, halfZ: 0.24, radius: 0.26 });
+        break;
+      case "bench":
+        items.push({ kind: "bench", x: rawX, z, halfX: 0.34, halfZ: 0.78, radius: 0.38 });
+        break;
+      case "tree": {
+        const pit = computeTreePitLayout(rawX, street);
+        items.push({
+          kind: "tree-pit",
+          x: pit.centerX,
+          z,
+          halfX: pit.halfW,
+          halfZ: pit.halfD,
+          radius: pit.halfW
+        });
+        break;
+      }
+      case "trash":
+        items.push({ kind: "trash", x: rawX, z, halfX: 0.30, halfZ: 0.30, radius: 0.30 });
+        break;
+      case "newsstand":
+        items.push({ kind: "newsstand", x: rawX, z, halfX: 0.72, halfZ: 0.72, radius: 0.72 });
+        break;
+      default:
+        break;
+    }
+  }
+
+  // Building edges protruding inward past facadeAbsX & brownstone stoops.
+  const buildingsById = new Map();
+  for (const b of world.buildings || []) {
+    if (!b) continue;
+    if (b.id) buildingsById.set(b.id, b);
+    if (!Array.isArray(b.position) || !Array.isArray(b.size)) continue;
+    const [bx, bz] = b.position;
+    const [bw, , bd] = b.size;
+    if (!Number.isFinite(bx) || !Number.isFinite(bz) || !Number.isFinite(bw) || !Number.isFinite(bd)) continue;
+    const halfX = bw * 0.5;
+    const halfZ = bd * 0.5;
+    const streetFaceAbsX = bx < 0 ? Math.abs(bx + halfX) : Math.abs(bx - halfX);
+    if (streetFaceAbsX < facadeAbsX - 1e-3) {
+      items.push({ kind: "building", x: bx, z: bz, halfX, halfZ, radius: Math.min(halfX, halfZ) });
+    }
+  }
+
+  for (const home of world.homes || []) {
+    if (!home) continue;
+    const building = buildingsById.get(home.buildingId);
+    if (building?.type !== "brownstone") continue;
+    const doorX = home.entryPlaneX;
+    const doorZ = home.doorCenterZ;
+    if (!Number.isFinite(doorX) || !Number.isFinite(doorZ)) continue;
+    const outsideDir = -(home.entryDirection || (doorX < 0 ? -1 : 1));
+    const depth = 0.95;
+    const xB = doorX + outsideDir * depth;
+    const halfZ = (Number.isFinite(home.doorwayWidth) ? home.doorwayWidth : 1.45) * 0.5 + 0.04;
+    items.push({
+      kind: "stoop",
+      x: (doorX + xB) * 0.5,
+      z: doorZ,
+      halfX: Math.abs(xB - doorX) * 0.5,
+      halfZ,
+      radius: Math.min(depth * 0.5, halfZ)
+    });
+  }
+
+  // Static pedestrians (includes 1984_female1 / patrol-walker-3).
+  for (const person of world.people || []) {
+    if (!person || person.patrol || !Array.isArray(person.position)) continue;
+    if (excluded && person.id && excluded.has(person.id)) continue;
+    const [px, , pz] = person.position;
+    if (!Number.isFinite(px) || !Number.isFinite(pz)) continue;
+    items.push({
+      kind: "pedestrian-static",
+      id: person.id || null,
+      x: px,
+      z: pz,
+      halfX: 0.22,
+      halfZ: 0.22,
+      radius: 0.24
+    });
+  }
+
+  for (const animal of world.animals || []) {
+    if (!animal || animal.type !== "dog" || !Array.isArray(animal.position)) continue;
+    const [ax, , az] = animal.position;
+    if (!Number.isFinite(ax) || !Number.isFinite(az)) continue;
+    items.push({ kind: "dog", x: ax, z: az, halfX: 0.24, halfZ: 0.45, radius: 0.26 });
+  }
+
+  for (const car of world.cars || []) {
+    if (!car || !Array.isArray(car.position)) continue;
+    const [cx, , cz] = car.position;
+    if (!Number.isFinite(cx) || !Number.isFinite(cz)) continue;
+    items.push({ kind: "car", x: cx, z: cz, halfX: 0.86, halfZ: 2.0, radius: 0.86 });
+  }
+
+  return {
+    items,
+    roadHalf,
+    sidewalkWidth,
+    facadeAbsX,
+    corridorMinZ,
+    corridorMaxZ,
+    defaultLaneAbsX
+  };
+}
+
+function isBoxListClear(items, cx, zMin, zMax, pedRadius, pad) {
+  for (let i = 0; i < items.length; i += 1) {
+    const ob = items[i];
+    const ex = ob.halfX + pedRadius + pad;
+    const ez = ob.halfZ + pedRadius + pad;
+    if (zMax > ob.z - ez && zMin < ob.z + ez && cx > ob.x - ex && cx < ob.x + ex) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function resolveSteerPushOut(x, z, items, pedRadius, side, innerAbsX, outerAbsX) {
+  let outX = x;
+  let outZ = z;
+  const minX = side < 0 ? -outerAbsX : innerAbsX;
+  const maxX = side < 0 ? -innerAbsX : outerAbsX;
+  outX = Math.max(minX, Math.min(maxX, outX));
+
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let i = 0; i < items.length; i += 1) {
+      const ob = items[i];
+      const ex = ob.halfX + pedRadius + 0.005;
+      const ez = ob.halfZ + pedRadius + 0.005;
+      const dx = outX - ob.x;
+      const dz = outZ - ob.z;
+      const ox = ex - Math.abs(dx);
+      const oz = ez - Math.abs(dz);
+      if (ox > 0 && oz > 0) {
+        if (ob.kind === "pedestrian" || ob.kind === "player" || ob.kind === "pedestrian-static") {
+          const minR = ob.radius + pedRadius + 0.01;
+          const dist = Math.hypot(dx, dz);
+          if (dist < minR) {
+            const nx = dist > 1e-5 ? dx / dist : -side;
+            const nz = dist > 1e-5 ? dz / dist : 0;
+            const push = minR - dist;
+            outX += nx * push;
+            outZ += nz * push;
+            outX = Math.max(minX, Math.min(maxX, outX));
+            continue;
+          }
+        }
+        if (ox < oz) {
+          const pushSign = dx >= 0 ? 1 : -1;
+          let candX = ob.x + pushSign * ex;
+          if (candX < minX || candX > maxX) {
+            candX = ob.x - pushSign * ex;
+          }
+          outX = Math.max(minX, Math.min(maxX, candX));
+        } else {
+          outZ = ob.z + (dz >= 0 ? 1 : -1) * ez;
+        }
+      }
+    }
+  }
+  return { x: outX, z: outZ };
+}
+
+function collectRelevantObstacles(state, dynamicObstacles, playerPos) {
+  const out = [];
+  const staticItems = state.obstacles?.items || [];
+  const side = state.side;
+  for (let i = 0; i < staticItems.length; i += 1) {
+    const ob = staticItems[i];
+    // Keep same-side obstacles and anything near the curb/sidewalk edge.
+    if ((ob.x * side >= 0) || Math.abs(ob.x - state.x) < 2.2) {
+      out.push(ob);
+    }
+  }
+  if (Array.isArray(dynamicObstacles)) {
+    for (let i = 0; i < dynamicObstacles.length; i += 1) {
+      const ob = dynamicObstacles[i];
+      if (!ob || (ob.id && ob.id === state.id)) continue;
+      if (!Number.isFinite(ob.x) || !Number.isFinite(ob.z)) continue;
+      out.push({
+        kind: ob.kind || "pedestrian",
+        id: ob.id || null,
+        x: ob.x,
+        z: ob.z,
+        halfX: Number.isFinite(ob.halfX) ? ob.halfX : 0.24,
+        halfZ: Number.isFinite(ob.halfZ) ? ob.halfZ : 0.24,
+        radius: Number.isFinite(ob.radius) ? ob.radius : 0.26
+      });
+    }
+  }
+  if (Array.isArray(playerPos) && Number.isFinite(playerPos[0]) && Number.isFinite(playerPos[2])) {
+    out.push({
+      kind: "player",
+      x: playerPos[0],
+      z: playerPos[2],
+      halfX: 0.30,
+      halfZ: 0.30,
+      radius: 0.32
+    });
+  }
+  return out;
+}
+
+function pickClearLaneX(state, items, lookahead, pad) {
+  const { cfg, side, innerDetourAbsX, outerAbsX, defaultLaneX, roadHalf } = state;
+  const dir = state.direction;
+  const zMin = Math.min(state.z - 0.15 * dir, state.z + lookahead * dir);
+  const zMax = Math.max(state.z - 0.15 * dir, state.z + lookahead * dir);
+  const nearMin = state.z - 0.30;
+  const nearMax = state.z + 0.30;
+
+  const candidates = [];
+  const steps = 24;
+  for (let i = 0; i <= steps; i += 1) {
+    const absX = innerDetourAbsX + ((outerAbsX - innerDetourAbsX) * i) / steps;
+    candidates.push(side * absX);
+  }
+  candidates.push(defaultLaneX, state.x);
+
+  let bestX = null;
+  let bestScore = Infinity;
+  for (let i = 0; i < candidates.length; i += 1) {
+    const cx = candidates[i];
+    if (
+      !isBoxListClear(items, cx, zMin, zMax, cfg.pedRadius, pad) ||
+      !isBoxListClear(items, cx, nearMin, nearMax, cfg.pedRadius, pad)
+    ) {
+      continue;
+    }
+    const laneErr = cx - defaultLaneX;
+    const prevErr = cx - state.prevTargetX;
+    const gutterDepth = Math.max(0, (roadHalf - 0.10) - Math.abs(cx));
+    let proximityPenalty = 0;
+    for (let j = 0; j < items.length; j += 1) {
+      const ob = items[j];
+      const ez = ob.halfZ + cfg.pedRadius + pad;
+      if (zMax <= ob.z - ez || zMin >= ob.z + ez) continue;
+      const edgeDist = Math.abs(cx - ob.x) - (ob.halfX + cfg.pedRadius);
+      if (edgeDist < 0.14) {
+        const deficit = 0.14 - Math.max(0, edgeDist);
+        proximityPenalty += deficit * deficit * 6.0;
+      }
+    }
+    const score = 1.6 * laneErr * laneErr + 0.55 * prevErr * prevErr + 2.2 * gutterDepth + proximityPenalty;
+    if (score < bestScore) {
+      bestScore = score;
+      bestX = cx;
+    }
+  }
+  return bestX;
+}
+
+/**
+ * Create a smooth sidewalk steering controller for one walking GLB pedestrian.
+ * Uses damped, rate-bounded yaw, clear-lane preference, local obstacle detour
+ * steering, and wide continuous end-of-block U-turns (zero mid-street resets).
+ */
+export function createGlbPedestrianSteerer({
+  id = "glb-ped",
+  side = -1,
+  startX = null,
+  startZ = 0,
+  initialDirection = -1,
+  speed = 0.8,
+  obstacles = null,
+  config = null
+} = {}) {
+  const cfg = { ...PEDESTRIAN_STEER_DEFAULTS, ...(config || {}) };
+  const obs = obstacles || collectSidewalkObstacles({});
+  const resolvedSide = side < 0 ? -1 : 1;
+  const defaultLaneX = resolvedSide * obs.defaultLaneAbsX;
+  const outerAbsX = obs.facadeAbsX - cfg.pedRadius - cfg.wallMargin;
+  const innerDetourAbsX = Math.max(obs.roadHalf - 0.65, 3.8);
+  const clampedZ = Math.max(
+    obs.corridorMinZ + 0.5,
+    Math.min(obs.corridorMaxZ - 0.5, Number.isFinite(startZ) ? startZ : 0)
+  );
+  const minX = resolvedSide < 0 ? -outerAbsX : innerDetourAbsX;
+  const maxX = resolvedSide < 0 ? -innerDetourAbsX : outerAbsX;
+  let spawnX = Number.isFinite(startX) ? Math.max(minX, Math.min(maxX, startX)) : defaultLaneX;
+
+  const sameSide = (obs.items || []).filter(ob => ob.x * resolvedSide >= 0);
+  if (!isBoxListClear(sameSide, spawnX, clampedZ - 0.35, clampedZ + 0.35, cfg.pedRadius, cfg.clearancePad)) {
+    if (isBoxListClear(sameSide, defaultLaneX, clampedZ - 0.35, clampedZ + 0.35, cfg.pedRadius, cfg.clearancePad)) {
+      spawnX = defaultLaneX;
+    } else {
+      const pushed = resolveSteerPushOut(spawnX, clampedZ, sameSide, cfg.pedRadius, resolvedSide, innerDetourAbsX, outerAbsX);
+      spawnX = pushed.x;
+    }
+  }
+
+  const direction = initialDirection >= 0 ? 1 : -1;
+  const yaw = steerYawForVector(0, direction);
+  return {
+    id,
+    side: resolvedSide,
+    x: spawnX,
+    z: clampedZ,
+    yaw,
+    direction,
+    speed: Number.isFinite(speed) && speed > 0.1 ? speed : 0.8,
+    defaultLaneX,
+    smoothedTargetX: spawnX,
+    prevTargetX: spawnX,
+    turning: null,
+    distance: 0,
+    groundSpeed: 0,
+    corridorMinZ: obs.corridorMinZ,
+    corridorMaxZ: obs.corridorMaxZ,
+    outerAbsX,
+    innerDetourAbsX,
+    roadHalf: obs.roadHalf,
+    obstacles: obs,
+    cfg
+  };
+}
+
+/**
+ * Advance one walking GLB pedestrian steering controller by `delta` seconds.
+ * Keeps motion continuous with damped, rate-bounded yaw (no stop-and-spin,
+ * no single-frame snaps, no mid-street disappearing or wrapping).
+ */
+export function stepGlbPedestrianSteerer(state, delta, { dynamicObstacles = null, playerPos = null } = {}) {
+  if (!state) {
+    return { x: 0, z: 0, yaw: 0, moved: 0, groundSpeed: 0, turning: false, direction: 1 };
+  }
+  const totalDt = Math.min(0.1, Math.max(0, Number.isFinite(delta) ? delta : 0));
+  if (totalDt <= 0) {
+    return {
+      x: state.x,
+      z: state.z,
+      yaw: state.yaw,
+      moved: 0,
+      groundSpeed: 0,
+      turning: Boolean(state.turning),
+      direction: state.direction
+    };
+  }
+
+  const startX = state.x;
+  const startZ = state.z;
+  const cfg = state.cfg || PEDESTRIAN_STEER_DEFAULTS;
+  const items = collectRelevantObstacles(state, dynamicObstacles, playerPos);
+  const steps = totalDt > 0.05 ? Math.ceil(totalDt / 0.05) : 1;
+  const dt = totalDt / steps;
+
+  for (let s = 0; s < steps; s += 1) {
+    // Initiate a wide, damped U-turn at the far ends of the sidewalk corridor.
+    if (
+      !state.turning &&
+      ((state.direction > 0 && state.z >= state.corridorMaxZ - 0.9) ||
+        (state.direction < 0 && state.z <= state.corridorMinZ + 0.9))
+    ) {
+      const targetDirection = -state.direction;
+      // Always arc away from the building wall toward the open curb side.
+      const turnSign = state.side * (-state.direction);
+      const targetYaw = steerYawForVector(0, targetDirection);
+      let remaining = ((turnSign * (targetYaw - state.yaw)) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+      if (remaining < 0.05 || remaining > Math.PI * 1.95) remaining = Math.PI;
+      state.turning = { targetDirection, turnSign, targetYaw, remaining };
+    }
+
+    if (state.turning) {
+      const turn = state.turning;
+      const stepAngle = Math.min(turn.remaining, cfg.endTurnYawRate * dt);
+      turn.remaining -= stepAngle;
+      state.yaw = normalizeSteerAngle(state.yaw + turn.turnSign * stepAngle);
+
+      const moveSpeed = state.speed * cfg.turnSpeedFactor;
+      const fwdX = -Math.sin(state.yaw);
+      const fwdZ = -Math.cos(state.yaw);
+      const nextX = state.x + fwdX * moveSpeed * dt;
+      const nextZ = state.z + fwdZ * moveSpeed * dt;
+      const turnInnerAbsX = Math.max(state.innerDetourAbsX, state.roadHalf - 0.42);
+      const pushed = resolveSteerPushOut(nextX, nextZ, items, cfg.pedRadius, state.side, turnInnerAbsX, state.outerAbsX);
+      state.x = pushed.x;
+      state.z = Math.max(state.corridorMinZ - 0.3, Math.min(state.corridorMaxZ + 0.3, pushed.z));
+
+      if (turn.remaining <= 1e-4) {
+        state.yaw = turn.targetYaw;
+        state.direction = turn.targetDirection;
+        state.turning = null;
+        state.smoothedTargetX = state.x;
+        state.prevTargetX = state.x;
+      }
+      continue;
+    }
+
+    // Normal walking: choose a clear sidewalk lane ahead with fallback tiers.
+    let desiredX = pickClearLaneX(state, items, cfg.lookaheadDistance, cfg.clearancePad);
+    if (desiredX === null) {
+      desiredX = pickClearLaneX(state, items, cfg.shortLookaheadDistance, cfg.clearancePad);
+    }
+    if (desiredX === null) {
+      desiredX = pickClearLaneX(state, items, cfg.shortLookaheadDistance, 0);
+    }
+    if (desiredX === null) {
+      desiredX = state.defaultLaneX;
+    }
+    state.prevTargetX = desiredX;
+
+    const latAlpha = 1 - Math.exp(-cfg.lateralSmoothRate * dt);
+    state.smoothedTargetX += (desiredX - state.smoothedTargetX) * latAlpha;
+
+    const steerDx = state.smoothedTargetX - state.x;
+    const steerDz = state.direction * cfg.carrotDistance;
+    const desiredYaw = steerYawForVector(steerDx, steerDz);
+    const yawDiff = normalizeSteerAngle(desiredYaw - state.yaw);
+    const damped = yawDiff * (1 - Math.exp(-cfg.yawDamping * dt));
+    const maxStep = cfg.maxYawRate * dt;
+    state.yaw = normalizeSteerAngle(state.yaw + Math.max(-maxStep, Math.min(maxStep, damped)));
+
+    const fwdX = -Math.sin(state.yaw);
+    const fwdZ = -Math.cos(state.yaw);
+    const speedScale = Math.max(0.68, Math.cos(Math.min(Math.PI * 0.45, Math.abs(yawDiff))));
+    const moveSpeed = state.speed * speedScale;
+    const nextX = state.x + fwdX * moveSpeed * dt;
+    const nextZ = state.z + fwdZ * moveSpeed * dt;
+    const pushed = resolveSteerPushOut(
+      nextX,
+      nextZ,
+      items,
+      cfg.pedRadius,
+      state.side,
+      state.innerDetourAbsX,
+      state.outerAbsX
+    );
+    state.x = pushed.x;
+    state.z = pushed.z;
+  }
+
+  const moved = Math.hypot(state.x - startX, state.z - startZ);
+  state.distance += moved;
+  if (state.distance > 4096) state.distance -= 4096;
+  state.groundSpeed = totalDt > 1e-6 ? moved / totalDt : 0;
+
+  return {
+    x: state.x,
+    z: state.z,
+    yaw: state.yaw,
+    moved,
+    groundSpeed: state.groundSpeed,
+    turning: Boolean(state.turning),
+    direction: state.direction
+  };
 }

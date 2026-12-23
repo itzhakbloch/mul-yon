@@ -9,6 +9,7 @@ import * as CANNON from "../public/vendor/cannon-es/cannon-es.js";
 import { parseGlbMetrics } from "../tools/check-asset-budget.mjs";
 import {
   BROOKLYN_GLB_PEDESTRIAN_IDS,
+  PEDESTRIAN_STEER_DEFAULTS,
   selectWalkClip,
   configureGlbMaterialAlpha,
   normalizeBoneName,
@@ -19,7 +20,10 @@ import {
   instantiateMan1Pedestrian,
   disposeMan1Pedestrian,
   computeMan1Moved,
-  createMan1PedestrianPlacer
+  createMan1PedestrianPlacer,
+  collectSidewalkObstacles,
+  createGlbPedestrianSteerer,
+  stepGlbPedestrianSteerer
 } from "../public/src/three/brooklyn-glb-pedestrian.js";
 import { buildActors } from "../public/src/three/brooklyn-actors.js";
 import { buildStreetProps, computeTreePitLayout } from "../public/src/three/brooklyn-street-props.js";
@@ -732,4 +736,186 @@ test("tree pit frames clear inside sidewalk curb boundary across all Atlantic Av
       assert.ok(minAbsX >= roadHalf - 1e-6, `${path.basename(worldPath)} border[${i}] street edge ${minAbsX.toFixed(4)} overhangs roadHalf ${roadHalf}`);
     }
   }
+});
+
+function angleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+test("collectSidewalkObstacles gathers real sidewalk furniture, tree pits, stoops, static pedestrians, and cars on clear lane", () => {
+  const world = JSON.parse(fs.readFileSync(ATLANTIC_AVE, "utf8"));
+  const obs = collectSidewalkObstacles(world);
+  const kinds = new Set(obs.items.map(item => item.kind));
+  for (const required of ["lamp", "hydrant", "mailbox", "bench", "tree-pit", "stoop", "pedestrian-static", "car"]) {
+    assert.ok(kinds.has(required), `missing obstacle kind: ${required}`);
+  }
+  assert.ok(
+    obs.defaultLaneAbsX > obs.roadHalf && obs.defaultLaneAbsX < 6.0,
+    `defaultLaneAbsX ${obs.defaultLaneAbsX} must sit on clear sidewalk strip`
+  );
+  const female1 = obs.items.find(item => item.id === "patrol-walker-3");
+  assert.ok(female1, "static 1984_female1 (patrol-walker-3) must be collected as an obstacle");
+
+  const treeItem = (world.streetFurniture || []).find(item => item.type === "tree");
+  const expectedPit = computeTreePitLayout(treeItem.position[0], world.street);
+  const matchedPit = obs.items.find(
+    item => item.kind === "tree-pit" && Math.abs(item.z - treeItem.position[2]) < 1e-6
+  );
+  assert.ok(matchedPit, "tree pit obstacle must exist");
+  assert.ok(Math.abs(matchedPit.x - expectedPit.centerX) < 1e-6, "tree pit X must match computeTreePitLayout");
+  assert.ok(Math.abs(matchedPit.halfX - expectedPit.halfW) < 1e-6, "tree pit halfX must match computeTreePitLayout");
+  assert.ok(Math.abs(matchedPit.halfZ - expectedPit.halfD) < 1e-6, "tree pit halfZ must match computeTreePitLayout");
+});
+
+test("GLB pedestrian steering runs continuously without mid-street resets, clips zero obstacles, bounds yaw rate, and syncs walk_neutral speed", () => {
+  const world = JSON.parse(fs.readFileSync(ATLANTIC_AVE, "utf8"));
+  const obs = collectSidewalkObstacles(world);
+  const man1 = createGlbPedestrianSteerer({
+    id: "patrol-walker-1",
+    side: -1,
+    startX: -5.98,
+    startZ: 10.5,
+    initialDirection: -1,
+    speed: 0.82,
+    obstacles: obs
+  });
+  const man2 = createGlbPedestrianSteerer({
+    id: "patrol-walker-2",
+    side: 1,
+    startX: 6.2,
+    startZ: 13.2,
+    initialDirection: -1,
+    speed: 0.76,
+    obstacles: obs
+  });
+
+  const { root } = makeSkinnedRoot();
+  const clipQuaternion = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.45);
+  root.animations = [constantQuaternionClip("walk_neutral", "upperleg01.L", clipQuaternion)];
+  const proto = prepareGlbPrototype(THREE, root, { targetHeight: 1.75 });
+  const pedMesh = instantiateGlbPedestrian(THREE, proto, { x: man1.x, y: 0.18, z: man1.z, name: "man1-pedestrian" });
+
+  const pedRadius = PEDESTRIAN_STEER_DEFAULTS.pedRadius;
+  const maxYawRate = PEDESTRIAN_STEER_DEFAULTS.maxYawRate;
+  const dt = 1 / 30;
+  const totalSteps = 220 * 30;
+  const stats = new Map([
+    [man1.id, { minZ: Infinity, maxZ: -Infinity, turnNeg: false, turnPos: false, maxTurnRate: 0, prevYaw: man1.yaw, prevDir: man1.direction }],
+    [man2.id, { minZ: Infinity, maxZ: -Infinity, turnNeg: false, turnPos: false, maxTurnRate: 0, prevYaw: man2.yaw, prevDir: man2.direction }]
+  ]);
+
+  try {
+    for (let i = 0; i < totalSteps; i += 1) {
+      const s1 = stepGlbPedestrianSteerer(man1, dt, {
+        dynamicObstacles: [{ id: man2.id, kind: "pedestrian", x: man2.x, z: man2.z, halfX: 0.24, halfZ: 0.24, radius: 0.26 }]
+      });
+      const s2 = stepGlbPedestrianSteerer(man2, dt, {
+        dynamicObstacles: [{ id: man1.id, kind: "pedestrian", x: man1.x, z: man1.z, halfX: 0.24, halfZ: 0.24, radius: 0.26 }]
+      });
+
+      // Keep walk_neutral playing and synced to ground speed on every frame.
+      pedMesh.userData.updateWalk(Math.sin(man1.distance * 7.2) * 0.34, s1.moved, dt, {
+        groundSpeed: s1.groundSpeed,
+        resting: false
+      });
+      const act = pedMesh.userData.walkAction;
+      assert.equal(act.paused, false, `step ${i}: walk_neutral must stay playing (including turns/detours)`);
+      const expectedScale = Math.max(0.15, Math.min(2.5, s1.groundSpeed / pedMesh.userData.naturalStrideSpeed));
+      assert.ok(
+        Math.abs(act.timeScale - expectedScale) < 1e-4,
+        `step ${i}: walk_neutral timeScale ${act.timeScale} != ${expectedScale}`
+      );
+
+      for (const [walker, step] of [[man1, s1], [man2, s2]]) {
+        const st = stats.get(walker.id);
+        assert.ok(
+          step.moved <= walker.speed * dt * 1.5 + 1e-4,
+          `${walker.id} step ${i} teleported/jumped: moved=${step.moved.toFixed(4)}m`
+        );
+        const turnRate = Math.abs(angleDiff(step.yaw, st.prevYaw)) / dt;
+        if (turnRate > st.maxTurnRate) st.maxTurnRate = turnRate;
+        assert.ok(
+          turnRate <= maxYawRate + 1e-3,
+          `${walker.id} step ${i} yaw snapped: ${turnRate.toFixed(3)} rad/s > ${maxYawRate}`
+        );
+        assert.ok(Math.abs(step.x) <= obs.facadeAbsX - pedRadius - 0.05 + 1e-3, `${walker.id} clipped building wall: x=${step.x.toFixed(3)}`);
+        assert.ok(Math.abs(step.x) >= 4.7 - 1e-3, `${walker.id} walked into road center: x=${step.x.toFixed(3)}`);
+
+        // Verify zero penetration into any static obstacle footprint.
+        for (const ob of obs.items) {
+          if (ob.x * walker.side < 0) continue;
+          const dx = Math.abs(step.x - ob.x);
+          const dz = Math.abs(step.z - ob.z);
+          if (dx < ob.halfX + pedRadius - 0.015 && dz < ob.halfZ + pedRadius - 0.015) {
+            assert.fail(`${walker.id} step ${i} clipped ${ob.kind} at (${ob.x.toFixed(2)}, ${ob.z.toFixed(2)}) from (${step.x.toFixed(2)}, ${step.z.toFixed(2)})`);
+          }
+        }
+
+        if (step.z < st.minZ) st.minZ = step.z;
+        if (step.z > st.maxZ) st.maxZ = step.z;
+        if (step.direction !== st.prevDir) {
+          if (st.prevDir < 0) st.turnNeg = true;
+          else st.turnPos = true;
+          st.prevDir = step.direction;
+        }
+        st.prevYaw = step.yaw;
+      }
+    }
+
+    for (const walker of [man1, man2]) {
+      const st = stats.get(walker.id);
+      assert.equal(st.turnNeg, true, `${walker.id} must smoothly turn around at south corridor end`);
+      assert.equal(st.turnPos, true, `${walker.id} must smoothly turn around at north corridor end`);
+      assert.ok(st.minZ < obs.corridorMinZ + 2.0, `${walker.id} did not reach south corridor end: minZ=${st.minZ.toFixed(2)}`);
+      assert.ok(st.maxZ > obs.corridorMaxZ - 2.0, `${walker.id} did not reach north corridor end: maxZ=${st.maxZ.toFixed(2)}`);
+    }
+  } finally {
+    disposeMan1Pedestrian(THREE, pedMesh);
+  }
+});
+
+test("dynamic pedestrian-to-pedestrian steering passes head-on without colliding or snapping yaw", () => {
+  const obs = collectSidewalkObstacles({
+    street: { width: 11, length: 60, centerZ: 0, sidewalkWidth: 1.5 },
+    movementBounds: { minZ: -25, maxZ: 25 },
+    streetFurniture: [],
+    buildings: [],
+    homes: [],
+    people: [],
+    animals: [],
+    cars: []
+  });
+  const a = createGlbPedestrianSteerer({ id: "ped-a", side: -1, startZ: -6, initialDirection: 1, speed: 0.85, obstacles: obs });
+  const b = createGlbPedestrianSteerer({ id: "ped-b", side: -1, startZ: 6, initialDirection: -1, speed: 0.85, obstacles: obs });
+  const dt = 1 / 30;
+  let minDist = Infinity;
+  let prevYawA = a.yaw;
+  let prevYawB = b.yaw;
+
+  for (let i = 0; i < 600; i += 1) {
+    const ax = a.x;
+    const az = a.z;
+    const bx = b.x;
+    const bz = b.z;
+    stepGlbPedestrianSteerer(a, dt, {
+      dynamicObstacles: [{ id: b.id, kind: "pedestrian", x: bx, z: bz, halfX: 0.24, halfZ: 0.24, radius: 0.26 }]
+    });
+    stepGlbPedestrianSteerer(b, dt, {
+      dynamicObstacles: [{ id: a.id, kind: "pedestrian", x: ax, z: az, halfX: 0.24, halfZ: 0.24, radius: 0.26 }]
+    });
+    const dist = Math.hypot(a.x - b.x, a.z - b.z);
+    if (dist < minDist) minDist = dist;
+    assert.ok(Math.abs(angleDiff(a.yaw, prevYawA)) / dt <= PEDESTRIAN_STEER_DEFAULTS.maxYawRate + 1e-3);
+    assert.ok(Math.abs(angleDiff(b.yaw, prevYawB)) / dt <= PEDESTRIAN_STEER_DEFAULTS.maxYawRate + 1e-3);
+    prevYawA = a.yaw;
+    prevYawB = b.yaw;
+  }
+
+  assert.ok(
+    minDist >= PEDESTRIAN_STEER_DEFAULTS.pedRadius * 1.8,
+    `head-on pedestrians collided: minDist=${minDist.toFixed(3)}m`
+  );
 });
