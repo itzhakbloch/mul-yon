@@ -74,7 +74,8 @@ test("batched local PBR swap runs one traverse, preserves still-bound textures, 
 
   const brickMat = makeCountingMaterial("brick", { map: brickOldMap, roughnessMap: brickOldRough });
   const asphaltMat = makeCountingMaterial("asphalt", { map: asphaltOldMap, bumpMap: asphaltOldBump, roughnessMap: asphaltOldRough });
-  // Untagged material still referencing asphaltOldBump (mirrors mulchMat in brooklyn-street-props.js).
+  // Untagged material still referencing asphaltOldBump (generic still-bound
+  // case; mulchMat in brooklyn-street-props.js is now asphalt-tagged).
   const mulchMat = makeCountingMaterial(null, { bumpMap: asphaltOldBump });
 
   const scene = makeSimpleScene([
