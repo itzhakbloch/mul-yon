@@ -19,36 +19,7 @@ import {
   saveStudyProgress,
   startStudySession
 } from "../public/src/app/education-panel.js";
-
-function makeStorage() {
-  const map = new Map();
-  return {
-    map,
-    getItem: key => (map.has(key) ? map.get(key) : null),
-    setItem: (key, value) => map.set(key, value)
-  };
-}
-
-function makeElement(id) {
-  const listeners = new Map();
-  return {
-    id,
-    hidden: false,
-    textContent: "",
-    value: "",
-    focused: false,
-    isConnected: true,
-    addEventListener(type, handler) {
-      listeners.set(type, handler);
-    },
-    dispatch(type, event = {}) {
-      listeners.get(type)?.(event);
-    },
-    focus() {
-      this.focused = true;
-    }
-  };
-}
+import { makeElement, makeStorage } from "./helpers/fake-dom.mjs";
 
 test("the study desk seeds the real education pillar with realm-labeled lessons", () => {
   const study = createEducationStudy({ now: 1 });

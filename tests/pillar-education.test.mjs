@@ -116,6 +116,10 @@ function assertValid(errors, label = "validation") {
   assert.deepEqual(errors, [], `${label}: expected no errors, got: ${errors.join(" | ")}`);
 }
 
+function assertInvalid(validate, base, overrides, fragment, label, ...rest) {
+  assertError(validate({ ...base, ...overrides }, ...rest), fragment, label);
+}
+
 // ---- Manifest & progress docs ----
 const manifest = JSON.parse(
   readFileSync(new URL("../public/src/pillars/education/pillar.json", import.meta.url), "utf8")
@@ -288,16 +292,8 @@ assertValid(
   validateEducationPolicy({ ...validPolicy, tutorMaxHintLevel: MAX_HINT_LEVEL }),
   "maximum hint level"
 );
-assertError(
-  validateEducationPolicy({ ...validPolicy, tutorMaxHintLevel: 0 }),
-  "policy.tutorMaxHintLevel",
-  "hint level below range"
-);
-assertError(
-  validateEducationPolicy({ ...validPolicy, tutorMaxHintLevel: MAX_HINT_LEVEL + 1 }),
-  "policy.tutorMaxHintLevel",
-  "hint level above range"
-);
+assertInvalid(validateEducationPolicy, validPolicy, { tutorMaxHintLevel: 0 }, "policy.tutorMaxHintLevel", "hint level below range");
+assertInvalid(validateEducationPolicy, validPolicy, { tutorMaxHintLevel: MAX_HINT_LEVEL + 1 }, "policy.tutorMaxHintLevel", "hint level above range");
 assertValid(
   validateEducationPolicy({ ...validPolicy, progressRetentionDays: MIN_PROGRESS_RETENTION_DAYS }),
   "minimum retention"
@@ -306,36 +302,12 @@ assertValid(
   validateEducationPolicy({ ...validPolicy, progressRetentionDays: MAX_PROGRESS_RETENTION_DAYS }),
   "maximum retention"
 );
-assertError(
-  validateEducationPolicy({ ...validPolicy, progressRetentionDays: MIN_PROGRESS_RETENTION_DAYS - 1 }),
-  "policy.progressRetentionDays",
-  "retention below range"
-);
-assertError(
-  validateEducationPolicy({ ...validPolicy, progressRetentionDays: MAX_PROGRESS_RETENTION_DAYS + 1 }),
-  "policy.progressRetentionDays",
-  "retention above range"
-);
-assertError(
-  validateEducationPolicy({ ...validPolicy, maxEnrollmentsPerLearner: 0 }),
-  "policy.maxEnrollmentsPerLearner",
-  "enrollment cap below range"
-);
-assertError(
-  validateEducationPolicy({ ...validPolicy, maxEnrollmentsPerLearner: 21 }),
-  "policy.maxEnrollmentsPerLearner",
-  "enrollment cap above range"
-);
-assertError(
-  validateEducationPolicy({ ...validPolicy, version: 2 }),
-  "policy.version",
-  "policy version"
-);
-assertError(
-  validateEducationPolicy({ ...validPolicy, extra: true }),
-  "policy.extra: unknown field",
-  "policy unknown field"
-);
+assertInvalid(validateEducationPolicy, validPolicy, { progressRetentionDays: MIN_PROGRESS_RETENTION_DAYS - 1 }, "policy.progressRetentionDays", "retention below range");
+assertInvalid(validateEducationPolicy, validPolicy, { progressRetentionDays: MAX_PROGRESS_RETENTION_DAYS + 1 }, "policy.progressRetentionDays", "retention above range");
+assertInvalid(validateEducationPolicy, validPolicy, { maxEnrollmentsPerLearner: 0 }, "policy.maxEnrollmentsPerLearner", "enrollment cap below range");
+assertInvalid(validateEducationPolicy, validPolicy, { maxEnrollmentsPerLearner: 21 }, "policy.maxEnrollmentsPerLearner", "enrollment cap above range");
+assertInvalid(validateEducationPolicy, validPolicy, { version: 2 }, "policy.version", "policy version");
+assertInvalid(validateEducationPolicy, validPolicy, { extra: true }, "policy.extra: unknown field", "policy unknown field");
 assert.deepEqual(validateEducationPolicy(null), ["policy: expected a plain object"]);
 
 // ---- Campus ----
@@ -343,76 +315,20 @@ assertValid(validateCampus(validCampus), "valid campus");
 for (const campusType of CAMPUS_TYPES) {
   assertValid(validateCampus({ ...validCampus, campusType }), `campus type ${campusType}`);
 }
-assertError(
-  validateCampus({ ...validCampus, zoneType: "pvp-arena" }),
-  "campuses are protected Non-Combat Safe Zones",
-  "campus zone"
-);
-assertError(
-  validateCampus({ ...validCampus, accessibilityFeatures: ["captions"] }),
-  '"screen-reader" is required',
-  "campus missing screen-reader"
-);
-assertError(
-  validateCampus({ ...validCampus, accessibilityFeatures: ["screen-reader"] }),
-  '"captions" is required',
-  "campus missing captions"
-);
-assertError(
-  validateCampus({ ...validCampus, accessibilityFeatures: ["captions", "screen-reader", "teleport"] }),
-  "accessibilityFeatures[2]",
-  "campus unknown accessibility feature"
-);
-assertError(
-  validateCampus({ ...validCampus, captionLanguages: [] }),
-  "campus.captionLanguages: expected 1-8 entries",
-  "campus empty caption languages"
-);
-assertError(
-  validateCampus({ ...validCampus, captionLanguages: ["en", "en"] }),
-  'duplicate locale "en"',
-  "campus duplicate caption locale"
-);
-assertError(
-  validateCampus({ ...validCampus, captionLanguages: ["english"] }),
-  "campus.captionLanguages[0]",
-  "campus invalid locale"
-);
-assertError(
-  validateCampus({ ...validCampus, capacity: MIN_CAMPUS_CAPACITY - 1 }),
-  "campus.capacity",
-  "campus capacity below range"
-);
-assertError(
-  validateCampus({ ...validCampus, capacity: MAX_CAMPUS_CAPACITY + 1 }),
-  "campus.capacity",
-  "campus capacity above range"
-);
-assertError(
-  validateCampus({ ...validCampus, campusId: "campus-1" }),
-  "campus.campusId",
-  "campus id format"
-);
-assertError(
-  validateCampus({ ...validCampus, createdAtMs: -1 }),
-  "campus.createdAtMs",
-  "campus timestamp"
-);
-assertError(
-  validateCampus({ ...validCampus, educatorDisplayName: "X" }),
-  "campus.educatorDisplayName",
-  "campus educator name"
-);
-assertError(
-  validateCampus({ ...validCampus, extra: true }),
-  "campus.extra: unknown field",
-  "campus unknown field"
-);
-assertError(
-  validateCampus({ ...validCampus, email: "teacher@example.com" }),
-  "campus.email: raw PII/private records are not allowed",
-  "campus raw PII"
-);
+assertInvalid(validateCampus, validCampus, { zoneType: "pvp-arena" }, "campuses are protected Non-Combat Safe Zones", "campus zone");
+assertInvalid(validateCampus, validCampus, { accessibilityFeatures: ["captions"] }, '"screen-reader" is required', "campus missing screen-reader");
+assertInvalid(validateCampus, validCampus, { accessibilityFeatures: ["screen-reader"] }, '"captions" is required', "campus missing captions");
+assertInvalid(validateCampus, validCampus, { accessibilityFeatures: ["captions", "screen-reader", "teleport"] }, "accessibilityFeatures[2]", "campus unknown accessibility feature");
+assertInvalid(validateCampus, validCampus, { captionLanguages: [] }, "campus.captionLanguages: expected 1-8 entries", "campus empty caption languages");
+assertInvalid(validateCampus, validCampus, { captionLanguages: ["en", "en"] }, 'duplicate locale "en"', "campus duplicate caption locale");
+assertInvalid(validateCampus, validCampus, { captionLanguages: ["english"] }, "campus.captionLanguages[0]", "campus invalid locale");
+assertInvalid(validateCampus, validCampus, { capacity: MIN_CAMPUS_CAPACITY - 1 }, "campus.capacity", "campus capacity below range");
+assertInvalid(validateCampus, validCampus, { capacity: MAX_CAMPUS_CAPACITY + 1 }, "campus.capacity", "campus capacity above range");
+assertInvalid(validateCampus, validCampus, { campusId: "campus-1" }, "campus.campusId", "campus id format");
+assertInvalid(validateCampus, validCampus, { createdAtMs: -1 }, "campus.createdAtMs", "campus timestamp");
+assertInvalid(validateCampus, validCampus, { educatorDisplayName: "X" }, "campus.educatorDisplayName", "campus educator name");
+assertInvalid(validateCampus, validCampus, { extra: true }, "campus.extra: unknown field", "campus unknown field");
+assertInvalid(validateCampus, validCampus, { email: "teacher@example.com" }, "campus.email: raw PII/private records are not allowed", "campus raw PII");
 
 // ---- Lesson media references ----
 assertValid(validateMediaReference(validMediaReference), "valid media reference");
@@ -420,133 +336,32 @@ assertValid(
   validateMediaReference({ ...validMediaReference, hasAudio: false, captionTrackIds: [] }),
   "silent media without captions"
 );
-assertError(
-  validateMediaReference({ ...validMediaReference, rightsStatus: "pending" }),
-  "media must have approved rights",
-  "pending media rights"
-);
-assertError(
-  validateMediaReference({ ...validMediaReference, rightsStatus: "revoked" }),
-  "media must have approved rights",
-  "revoked media rights"
-);
-assertError(
-  validateMediaReference({ ...validMediaReference, captionTrackIds: [] }),
-  "captioned tracks are required when media has audio",
-  "audio media without captions"
-);
-assertError(
-  validateMediaReference({
-    ...validMediaReference,
-    captionTrackIds: ["captions-water-cycle-en", "captions-water-cycle-en"]
-  }),
-  "duplicate track",
-  "duplicate caption track"
-);
-assertError(
-  validateMediaReference({ ...validMediaReference, locale: "english" }),
-  "mediaReference.locale",
-  "media locale"
-);
-assertError(
-  validateMediaReference({
-    ...validMediaReference,
-    captionTrackIds: Array.from({ length: 9 }, (_, index) => `captions-water-cycle-${index + 1}`)
-  }),
-  "at most 8 tracks",
-  "too many caption tracks"
-);
+assertInvalid(validateMediaReference, validMediaReference, { rightsStatus: "pending" }, "media must have approved rights", "pending media rights");
+assertInvalid(validateMediaReference, validMediaReference, { rightsStatus: "revoked" }, "media must have approved rights", "revoked media rights");
+assertInvalid(validateMediaReference, validMediaReference, { captionTrackIds: [] }, "captioned tracks are required when media has audio", "audio media without captions");
+assertInvalid(validateMediaReference, validMediaReference, { captionTrackIds: ["captions-water-cycle-en", "captions-water-cycle-en"] }, "duplicate track", "duplicate caption track");
+assertInvalid(validateMediaReference, validMediaReference, { locale: "english" }, "mediaReference.locale", "media locale");
+assertInvalid(validateMediaReference, validMediaReference, { captionTrackIds: Array.from({ length: 9 }, (_, index) => `captions-water-cycle-${index + 1}`) }, "at most 8 tracks", "too many caption tracks");
 
 // ---- Lesson ----
 assertValid(validateLesson(validLesson), "valid lesson");
-assertError(
-  validateLesson({ ...validLesson, objectives: [] }),
-  "lesson.objectives: expected 1-8 entries",
-  "lesson without objectives"
-);
-assertError(
-  validateLesson({ ...validLesson, socraticPrompts: ["short"] }),
-  "lesson.socraticPrompts[0]",
-  "lesson short Socratic prompt"
-);
-assertError(
-  validateLesson({ ...validLesson, estimatedMinutes: MIN_LESSON_MINUTES - 1 }),
-  "lesson.estimatedMinutes",
-  "lesson duration below range"
-);
-assertError(
-  validateLesson({ ...validLesson, estimatedMinutes: MAX_LESSON_MINUTES + 1 }),
-  "lesson.estimatedMinutes",
-  "lesson duration above range"
-);
-assertError(
-  validateLesson({
-    ...validLesson,
-    mediaReferences: Array.from({ length: MAX_MEDIA_REFERENCES_PER_LESSON + 1 }, (_, index) => ({
-      ...validMediaReference,
-      mediaId: `media-water-cycle-${index + 1}`
-    }))
-  }),
-  `at most ${MAX_MEDIA_REFERENCES_PER_LESSON} references`,
-  "too many media references"
-);
-assertError(
-  validateLesson({
-    ...validLesson,
-    mediaReferences: [validMediaReference, { ...validMediaReference }]
-  }),
-  'duplicate media "media-water-cycle"',
-  "duplicate media reference"
-);
-assertError(
-  validateLesson({
-    ...validLesson,
-    mediaReferences: [{ ...validMediaReference, rightsStatus: "denied" }]
-  }),
-  "media must have approved rights",
-  "lesson media rights propagation"
-);
+assertInvalid(validateLesson, validLesson, { objectives: [] }, "lesson.objectives: expected 1-8 entries", "lesson without objectives");
+assertInvalid(validateLesson, validLesson, { socraticPrompts: ["short"] }, "lesson.socraticPrompts[0]", "lesson short Socratic prompt");
+assertInvalid(validateLesson, validLesson, { estimatedMinutes: MIN_LESSON_MINUTES - 1 }, "lesson.estimatedMinutes", "lesson duration below range");
+assertInvalid(validateLesson, validLesson, { estimatedMinutes: MAX_LESSON_MINUTES + 1 }, "lesson.estimatedMinutes", "lesson duration above range");
+assertInvalid(validateLesson, validLesson, { mediaReferences: Array.from({ length: MAX_MEDIA_REFERENCES_PER_LESSON + 1 }, (_, index) => ({ ...validMediaReference, mediaId: `media-water-cycle-${index + 1}` })) }, `at most ${MAX_MEDIA_REFERENCES_PER_LESSON} references`, "too many media references");
+assertInvalid(validateLesson, validLesson, { mediaReferences: [validMediaReference, { ...validMediaReference }] }, 'duplicate media "media-water-cycle"', "duplicate media reference");
+assertInvalid(validateLesson, validLesson, { mediaReferences: [{ ...validMediaReference, rightsStatus: "denied" }] }, "media must have approved rights", "lesson media rights propagation");
 
 // ---- Course ----
 assertValid(validateCourse(validCourse), "valid course");
-assertError(
-  validateCourse({
-    ...validCourse,
-    lessons: [{ ...validLesson, lessonId: "lesson-0002-01" }]
-  }),
-  "must be scoped to its course as lesson-0001-NN",
-  "lesson scoped to wrong course"
-);
-assertError(
-  validateCourse({ ...validCourse, lessons: [validLesson, { ...validLesson }] }),
-  "duplicate lesson",
-  "duplicate lesson in course"
-);
-assertError(
-  validateCourse({ ...validCourse, lessons: [] }),
-  `expected 1-${MAX_LESSONS_PER_COURSE} lessons`,
-  "course without lessons"
-);
-assertError(
-  validateCourse({ ...validCourse, ageBands: ["toddler"] }),
-  "course.ageBands[0]",
-  "course invalid age band"
-);
-assertError(
-  validateCourse({ ...validCourse, summary: "too short" }),
-  "course.summary",
-  "course summary too short"
-);
-assertError(
-  validateCourse({ ...validCourse, language: "english" }),
-  "course.language",
-  "course invalid language"
-);
-assertError(
-  validateCourse({ ...validCourse, subject: "alchemy" }),
-  "course.subject",
-  "course invalid subject"
-);
+assertInvalid(validateCourse, validCourse, { lessons: [{ ...validLesson, lessonId: "lesson-0002-01" }] }, "must be scoped to its course as lesson-0001-NN", "lesson scoped to wrong course");
+assertInvalid(validateCourse, validCourse, { lessons: [validLesson, { ...validLesson }] }, "duplicate lesson", "duplicate lesson in course");
+assertInvalid(validateCourse, validCourse, { lessons: [] }, `expected 1-${MAX_LESSONS_PER_COURSE} lessons`, "course without lessons");
+assertInvalid(validateCourse, validCourse, { ageBands: ["toddler"] }, "course.ageBands[0]", "course invalid age band");
+assertInvalid(validateCourse, validCourse, { summary: "too short" }, "course.summary", "course summary too short");
+assertInvalid(validateCourse, validCourse, { language: "english" }, "course.language", "course invalid language");
+assertInvalid(validateCourse, validCourse, { subject: "alchemy" }, "course.subject", "course invalid subject");
 
 // ---- Learner progress & privacy ----
 assertValid(validateLearnerProgress(validLearner, validPolicy), "valid learner");
@@ -557,102 +372,17 @@ assertValid(
   ),
   "learner without consent"
 );
-assertError(
-  validateLearnerProgress({ ...validLearner, consentGrantedAtMs: null }, validPolicy),
-  "consent requires a grant timestamp",
-  "consent without timestamp"
-);
-assertError(
-  validateLearnerProgress(
-    { ...validLearner, privateRecordsConsent: false, consentGrantedAtMs: 123 },
-    validPolicy
-  ),
-  "must be null without consent",
-  "timestamp without consent"
-);
-assertError(
-  validateLearnerProgress(
-    {
-      ...validLearner,
-      enrollments: [validLearner.enrollments[0], { ...validLearner.enrollments[0] }]
-    },
-    validPolicy
-  ),
-  "duplicate enrollment",
-  "duplicate enrollment course"
-);
-assertError(
-  validateLearnerProgress(
-    {
-      ...validLearner,
-      enrollments: [{ ...validLearner.enrollments[0], enrolledAtMs: 1_700_000_300_000 }]
-    },
-    validPolicy
-  ),
-  "must not be after lastActiveAtMs",
-  "enrollment after last active"
-);
-assertError(
-  validateLearnerProgress(
-    {
-      ...validLearner,
-      enrollments: [
-        validLearner.enrollments[0],
-        { ...validLearner.enrollments[0], courseId: "course-0002" }
-      ]
-    },
-    { ...validPolicy, maxEnrollmentsPerLearner: 1 }
-  ),
-  "at most 1 enrollments",
-  "enrollment cap from policy"
-);
-assertError(
-  validateLearnerProgress(
-    {
-      ...validLearner,
-      enrollments: [
-        {
-          ...validLearner.enrollments[0],
-          completedLessonIds: ["lesson-0001-01", "lesson-0001-01"]
-        }
-      ]
-    },
-    validPolicy
-  ),
-  "duplicate lesson",
-  "duplicate completed lesson"
-);
-assertError(
-  validateLearnerProgress(
-    {
-      ...validLearner,
-      enrollments: [{ ...validLearner.enrollments[0], masteryLevel: "expert" }]
-    },
-    validPolicy
-  ),
-  "masteryLevel",
-  "invalid mastery level"
-);
-assertError(
-  validateLearnerProgress({ ...validLearner, guardianName: "Alex" }, validPolicy),
-  "learner.guardianName: raw PII/private records are not allowed",
-  "learner raw PII"
-);
-assertError(
-  validateLearnerProgress({ ...validLearner, ageBand: "toddler" }, validPolicy),
-  "learner.ageBand",
-  "learner invalid age band"
-);
-assertError(
-  validateLearnerProgress({ ...validLearner, learnerId: "learner-1" }, validPolicy),
-  "learner.learnerId",
-  "learner id format"
-);
-assertError(
-  validateLearnerProgress({ ...validLearner, enrollments: "none" }, validPolicy),
-  "learner.enrollments: expected an array",
-  "learner enrollments type"
-);
+assertInvalid(validateLearnerProgress, validLearner, { consentGrantedAtMs: null }, "consent requires a grant timestamp", "consent without timestamp", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { privateRecordsConsent: false, consentGrantedAtMs: 123 }, "must be null without consent", "timestamp without consent", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { enrollments: [validLearner.enrollments[0], { ...validLearner.enrollments[0] }] }, "duplicate enrollment", "duplicate enrollment course", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { enrollments: [{ ...validLearner.enrollments[0], enrolledAtMs: 1_700_000_300_000 }] }, "must not be after lastActiveAtMs", "enrollment after last active", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { enrollments: [validLearner.enrollments[0], { ...validLearner.enrollments[0], courseId: "course-0002" }] }, "at most 1 enrollments", "enrollment cap from policy", { ...validPolicy, maxEnrollmentsPerLearner: 1 });
+assertInvalid(validateLearnerProgress, validLearner, { enrollments: [{ ...validLearner.enrollments[0], completedLessonIds: ["lesson-0001-01", "lesson-0001-01"] }] }, "duplicate lesson", "duplicate completed lesson", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { enrollments: [{ ...validLearner.enrollments[0], masteryLevel: "expert" }] }, "masteryLevel", "invalid mastery level", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { guardianName: "Alex" }, "learner.guardianName: raw PII/private records are not allowed", "learner raw PII", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { ageBand: "toddler" }, "learner.ageBand", "learner invalid age band", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { learnerId: "learner-1" }, "learner.learnerId", "learner id format", validPolicy);
+assertInvalid(validateLearnerProgress, validLearner, { enrollments: "none" }, "learner.enrollments: expected an array", "learner enrollments type", validPolicy);
 
 // ---- Socratic tutor turns ----
 assertValid(validateTutorTurn(validTutorTurn, validPolicy), "valid tutor turn");
@@ -660,36 +390,12 @@ assertValid(
   validateTutorTurn({ ...validTutorTurn, hintLevel: MAX_HINT_LEVEL }, { ...validPolicy, tutorMaxHintLevel: MAX_HINT_LEVEL }),
   "tutor turn at policy ceiling"
 );
-assertError(
-  validateTutorTurn({ ...validTutorTurn, revealsAnswer: true }, validPolicy),
-  "must never reveal the final answer",
-  "tutor reveals answer"
-);
-assertError(
-  validateTutorTurn({ ...validTutorTurn, hintLevel: validPolicy.tutorMaxHintLevel + 1 }, validPolicy),
-  `expected an integer from ${MIN_HINT_LEVEL} to ${validPolicy.tutorMaxHintLevel}`,
-  "tutor hint above policy ceiling"
-);
-assertError(
-  validateTutorTurn({ ...validTutorTurn, hintLevel: -1 }, validPolicy),
-  "tutorTurn.hintLevel",
-  "tutor hint below range"
-);
-assertError(
-  validateTutorTurn({ ...validTutorTurn, prompt: "too short" }, validPolicy),
-  "tutorTurn.prompt",
-  "tutor prompt too short"
-);
-assertError(
-  validateTutorTurn({ ...validTutorTurn, turnId: "turn-1" }, validPolicy),
-  "tutorTurn.turnId",
-  "tutor turn id format"
-);
-assertError(
-  validateTutorTurn({ ...validTutorTurn, learnerId: "learner-1" }, validPolicy),
-  "tutorTurn.learnerId",
-  "tutor learner id format"
-);
+assertInvalid(validateTutorTurn, validTutorTurn, { revealsAnswer: true }, "must never reveal the final answer", "tutor reveals answer", validPolicy);
+assertInvalid(validateTutorTurn, validTutorTurn, { hintLevel: validPolicy.tutorMaxHintLevel + 1 }, `expected an integer from ${MIN_HINT_LEVEL} to ${validPolicy.tutorMaxHintLevel}`, "tutor hint above policy ceiling", validPolicy);
+assertInvalid(validateTutorTurn, validTutorTurn, { hintLevel: -1 }, "tutorTurn.hintLevel", "tutor hint below range", validPolicy);
+assertInvalid(validateTutorTurn, validTutorTurn, { prompt: "too short" }, "tutorTurn.prompt", "tutor prompt too short", validPolicy);
+assertInvalid(validateTutorTurn, validTutorTurn, { turnId: "turn-1" }, "tutorTurn.turnId", "tutor turn id format", validPolicy);
+assertInvalid(validateTutorTurn, validTutorTurn, { learnerId: "learner-1" }, "tutorTurn.learnerId", "tutor learner id format", validPolicy);
 
 // ---- Field trips ----
 assertValid(validateFieldTrip(validFieldTrip), "valid field trip");
@@ -701,41 +407,13 @@ assertValid(
   validateFieldTrip({ ...validFieldTrip, realmType: "fiction", realityLabel: "imagined" }),
   "fiction field trip"
 );
-assertError(
-  validateFieldTrip({ ...validFieldTrip, realmType: "era", realityLabel: "documented" }),
-  'era trips must be labeled "reconstruction"',
-  "era trip mislabeled"
-);
-assertError(
-  validateFieldTrip({ ...validFieldTrip, realmType: "fiction", realityLabel: "documented" }),
-  'fiction trips must be labeled "imagined"',
-  "fiction trip mislabeled"
-);
-assertError(
-  validateFieldTrip({ ...validFieldTrip, realmType: "real-world", realityLabel: "imagined" }),
-  'real-world trips must be labeled "documented"',
-  "real-world trip mislabeled"
-);
-assertError(
-  validateFieldTrip({ ...validFieldTrip, realmType: "dream" }),
-  "fieldTrip.realmType",
-  "field trip invalid realm"
-);
-assertError(
-  validateFieldTrip({ ...validFieldTrip, ageBands: [] }),
-  "fieldTrip.ageBands: expected 1-5 entries",
-  "field trip without age bands"
-);
-assertError(
-  validateFieldTrip({ ...validFieldTrip, educationalGoal: "short" }),
-  "fieldTrip.educationalGoal",
-  "field trip goal too short"
-);
-assertError(
-  validateFieldTrip({ ...validFieldTrip, destinationWorldId: "Not Kebab" }),
-  "fieldTrip.destinationWorldId",
-  "field trip destination id"
-);
+assertInvalid(validateFieldTrip, validFieldTrip, { realmType: "era", realityLabel: "documented" }, 'era trips must be labeled "reconstruction"', "era trip mislabeled");
+assertInvalid(validateFieldTrip, validFieldTrip, { realmType: "fiction", realityLabel: "documented" }, 'fiction trips must be labeled "imagined"', "fiction trip mislabeled");
+assertInvalid(validateFieldTrip, validFieldTrip, { realmType: "real-world", realityLabel: "imagined" }, 'real-world trips must be labeled "documented"', "real-world trip mislabeled");
+assertInvalid(validateFieldTrip, validFieldTrip, { realmType: "dream" }, "fieldTrip.realmType", "field trip invalid realm");
+assertInvalid(validateFieldTrip, validFieldTrip, { ageBands: [] }, "fieldTrip.ageBands: expected 1-5 entries", "field trip without age bands");
+assertInvalid(validateFieldTrip, validFieldTrip, { educationalGoal: "short" }, "fieldTrip.educationalGoal", "field trip goal too short");
+assertInvalid(validateFieldTrip, validFieldTrip, { destinationWorldId: "Not Kebab" }, "fieldTrip.destinationWorldId", "field trip destination id");
 
 // ---- State ----
 assertValid(validateEducationState(createEducationState()), "empty state");

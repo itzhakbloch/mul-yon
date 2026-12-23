@@ -138,6 +138,39 @@ function withWorldGlobals(search, fn) {
     });
 }
 
+function makeSeamState(overrides = {}) {
+  return {
+    activeEngine: "webgl1",
+    preferredBrooklynEngine: null,
+    webgl1World: null,
+    threeEngine: null,
+    threeCanvas: null,
+    world: null,
+    currentWorldPath: "",
+    camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
+    keys: new Set(),
+    ...overrides
+  };
+}
+
+function makeTravel({ dom, state, seam, actions = {} }) {
+  return createWorldTravelController({
+    dom,
+    state,
+    renderer: seam,
+    moduleRegistry: createModuleRegistry(),
+    getModuleContext: () => ({}),
+    actions: {
+      registerTravelMenu() {},
+      recordJournalEntry() {},
+      showInteractionMessage() {},
+      releaseVehicleControls() {},
+      resetTouchState() {},
+      ...actions
+    }
+  });
+}
+
 test("renderer-preference normalizes engine aliases, query params, overrides, and Brooklyn detection", () => {
   assert.equal(normalizeEngineName("three"), RENDERER_ENGINE_THREE);
   assert.equal(normalizeEngineName("THREEJS"), RENDERER_ENGINE_THREE);
@@ -170,17 +203,7 @@ test("seam lazy-loads Three.js by default without loading legacy WebGL1 and cach
   await withWorldGlobals("", async () => {
     const log = [];
     const dom = makeFakeDom();
-    const state = {
-      activeEngine: "webgl1",
-      preferredBrooklynEngine: null,
-      webgl1World: null,
-      threeEngine: null,
-      threeCanvas: null,
-      world: null,
-      currentWorldPath: "",
-      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
-      keys: new Set()
-    };
+    const state = makeSeamState();
     const legacy = makeFakeLegacyFactory({ supported: true, log });
     const three = makeFakeThreeFactory({ supported: true, log });
     const seam = createRendererSeam({
@@ -189,20 +212,7 @@ test("seam lazy-loads Three.js by default without loading legacy WebGL1 and cach
       loadThreeEngineModule: three.load,
       loadLegacyRendererModule: legacy.load
     });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam });
 
     let readyCalls = 0;
     await travel.loadInitialWorld(() => { readyCalls += 1; });
@@ -240,17 +250,7 @@ test("?renderer=webgl1 selects legacy fallback path and skips loading Three.js",
   await withWorldGlobals("?renderer=webgl1", async () => {
     const log = [];
     const dom = makeFakeDom();
-    const state = {
-      activeEngine: "webgl1",
-      preferredBrooklynEngine: null,
-      webgl1World: null,
-      threeEngine: null,
-      threeCanvas: null,
-      world: null,
-      currentWorldPath: "",
-      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
-      keys: new Set()
-    };
+    const state = makeSeamState();
     const legacy = makeFakeLegacyFactory({ supported: true, log });
     const three = makeFakeThreeFactory({ supported: true, log });
     const seam = createRendererSeam({
@@ -259,20 +259,7 @@ test("?renderer=webgl1 selects legacy fallback path and skips loading Three.js",
       loadThreeEngineModule: three.load,
       loadLegacyRendererModule: legacy.load
     });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam });
 
     let ready = false;
     await travel.loadInitialWorld(() => { ready = true; });
@@ -287,17 +274,7 @@ test("?renderer=webgl1 selects legacy fallback path and skips loading Three.js",
 test("unsupported Three.js falls back to legacy WebGL1; unsupported WebGL1 reports error", async () => {
   await withWorldGlobals("", async () => {
     const dom = makeFakeDom();
-    const state = {
-      activeEngine: "webgl1",
-      preferredBrooklynEngine: null,
-      webgl1World: null,
-      threeEngine: null,
-      threeCanvas: null,
-      world: null,
-      currentWorldPath: "",
-      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
-      keys: new Set()
-    };
+    const state = makeSeamState();
     const errors = [];
     const legacyOk = makeFakeLegacyFactory({ supported: true });
     const threeUnsupported = makeFakeThreeFactory({ supported: false, initError: "No WebGL2" });
@@ -307,21 +284,7 @@ test("unsupported Three.js falls back to legacy WebGL1; unsupported WebGL1 repor
       loadThreeEngineModule: threeUnsupported.load,
       loadLegacyRendererModule: legacyOk.load
     });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showError: msg => errors.push(msg),
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam, actions: { showError: msg => errors.push(msg) } });
 
     let ready = false;
     await travel.loadInitialWorld(() => { ready = true; });
@@ -332,17 +295,7 @@ test("unsupported Three.js falls back to legacy WebGL1; unsupported WebGL1 repor
 
   await withWorldGlobals("?renderer=webgl1", async () => {
     const dom = makeFakeDom();
-    const state = {
-      activeEngine: "webgl1",
-      preferredBrooklynEngine: null,
-      webgl1World: null,
-      threeEngine: null,
-      threeCanvas: null,
-      world: null,
-      currentWorldPath: "",
-      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
-      keys: new Set()
-    };
+    const state = makeSeamState();
     const errors = [];
     const dismissed = [];
     const seam = createRendererSeam({
@@ -351,19 +304,11 @@ test("unsupported Three.js falls back to legacy WebGL1; unsupported WebGL1 repor
       loadThreeEngineModule: makeFakeThreeFactory({ supported: false }).load,
       loadLegacyRendererModule: makeFakeLegacyFactory({ supported: false }).load
     });
-    const travel = createWorldTravelController({
+    const travel = makeTravel({
       dom,
       state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        dismissSplash: reason => dismissed.push(reason),
-        showError: msg => errors.push(msg),
-        showInteractionMessage() {}
-      }
+      seam,
+      actions: { dismissSplash: reason => dismissed.push(reason), showError: msg => errors.push(msg) }
     });
 
     let ready = false;
@@ -523,17 +468,7 @@ test("sticky dispose clears cached engines/promises and post-dispose calls resol
   await withWorldGlobals("", async () => {
     const log = [];
     const dom = makeFakeDom();
-    const state = {
-      activeEngine: "webgl1",
-      preferredBrooklynEngine: null,
-      webgl1World: null,
-      threeEngine: null,
-      threeCanvas: null,
-      world: null,
-      currentWorldPath: "",
-      camera: { position: [0, 1.65, 19], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
-      keys: new Set()
-    };
+    const state = makeSeamState();
     const legacy = makeFakeLegacyFactory({ supported: true, log });
     const three = makeFakeThreeFactory({ supported: true, log });
     const seam = createRendererSeam({
@@ -542,22 +477,7 @@ test("sticky dispose clears cached engines/promises and post-dispose calls resol
       loadThreeEngineModule: three.load,
       loadLegacyRendererModule: legacy.load
     });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {},
-        dismissSplash() {},
-        showError() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam, actions: { dismissSplash() {}, showError() {} } });
 
     await seam.ensureThreeEngine();
     await seam.ensureLegacyRenderer();
@@ -652,20 +572,7 @@ test("dispose while dynamic import is pending prevents resurrection and DOM/stat
     const hookEvents = [];
     seam.registerHook("onEngineChange", ctx => hookEvents.push(`engine:${ctx.engine}`), { engines: ["three", "webgl1"] });
     seam.registerHook("onWorldLoad", ctx => hookEvents.push(`world:${ctx.engine}`), { engines: ["three", "webgl1"] });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam });
 
     const threeSwitchPromise = travel.switchBrooklynEngine("three", { announce: false });
     const legacyEnsurePromise = seam.ensureLegacyRenderer();
@@ -723,20 +630,7 @@ test("dispose during pending legacy switch import prevents creating legacy rende
       state,
       loadLegacyRendererModule: () => legacyDeferred.promise
     });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam });
 
     const swPromise = travel.switchBrooklynEngine("webgl1", { announce: false });
     seam.dispose();
@@ -784,20 +678,7 @@ test("interleaved switchBrooklynEngine calls keep the newer webgl1 engine and po
       loadThreeEngineModule: () => threeDeferred.promise,
       loadLegacyRendererModule: legacy.load
     });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam });
 
     const pThree = travel.switchBrooklynEngine("three", { announce: false });
 
@@ -854,20 +735,7 @@ test("interleaved portal travel superseded by webgl1 switch skips stale threeEng
       loadThreeEngineModule: () => threeDeferred.promise,
       loadLegacyRendererModule: legacy.load
     });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam });
 
     const portalPromise = travel.transitionThroughPortal({
       id: "to-ocean",
@@ -910,20 +778,7 @@ test("worldUrl and resolveWorldUrl enforce strict /worlds/ segment containment",
       loadThreeEngineModule: makeFakeThreeFactory({ supported: true }).load,
       loadLegacyRendererModule: makeFakeLegacyFactory({ supported: true }).load
     });
-    const travel = createWorldTravelController({
-      dom,
-      state,
-      renderer: seam,
-      moduleRegistry: createModuleRegistry(),
-      getModuleContext: () => ({}),
-      actions: {
-        registerTravelMenu() {},
-        recordJournalEntry() {},
-        showInteractionMessage() {},
-        releaseVehicleControls() {},
-        resetTouchState() {}
-      }
-    });
+    const travel = makeTravel({ dom, state, seam });
 
     await travel.loadInitialWorld(() => {});
 

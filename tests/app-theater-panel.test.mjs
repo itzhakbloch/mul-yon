@@ -13,6 +13,7 @@ import {
   rightsManifestPathForId
 } from "../public/src/app/theater-panel.js";
 import { formatMediaAdaptationDisclosure } from "../public/src/media-preferences.js";
+import { makeElement as makeFakeElement } from "./helpers/fake-dom.mjs";
 
 const readJson = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 const atlantic = readJson("../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");
@@ -21,35 +22,6 @@ const originalTrack = readJson("../public/media/tracks/theater-original-en-us.js
 const regionalTrack = readJson("../public/media/tracks/theater-regional-he-il.json");
 const tracks = [originalTrack, regionalTrack];
 const baseHref = "https://example.github.io/mul-yon/public/";
-
-function makeFakeElement(id) {
-  const listeners = new Map();
-  return {
-    id,
-    hidden: false,
-    textContent: "",
-    dir: "",
-    lang: "",
-    value: "",
-    max: "0",
-    checked: false,
-    disabled: false,
-    focused: false,
-    isConnected: true,
-    addEventListener(type, handler) {
-      listeners.set(type, handler);
-    },
-    dispatch(type, event = {}) {
-      listeners.get(type)?.(event);
-    },
-    setAttribute(name, value) {
-      this[name] = value;
-    },
-    focus() {
-      this.focused = true;
-    }
-  };
-}
 
 function makeTheaterDom() {
   const ids = [

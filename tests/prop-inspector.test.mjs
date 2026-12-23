@@ -16,6 +16,7 @@ import {
   validatePropDocument,
   validatePropMetadata
 } from "../public/src/prop-inspector.js";
+import { assertIncludesAll } from "./helpers/prose-assertions.mjs";
 
 const clone = value => structuredClone(value);
 const world = "era:1980s:nyc:brooklyn:atlantic-ave";
@@ -204,10 +205,7 @@ shelf.slots[0].propId = "mutated";
 assert.equal(getShelf(propDocument, "record-wall").slots[0].propId, "brass-lamp");
 assert.equal(getShelf(propDocument, "missing-shelf"), null);
 
-assert.ok(describePropDocument(propDocument).includes("4 prop(s)"));
-assert.ok(describePropDocument(propDocument).includes("1 world(s)"));
-assert.ok(describePropDocument(propDocument).includes("2 shelf/shelves"));
-assert.ok(describePropDocument(propDocument).includes("3 slot(s)"));
+assertIncludesAll(describePropDocument(propDocument), ["4 prop(s)", "1 world(s)", "2 shelf/shelves", "3 slot(s)"], "prop document description");
 assert.ok(describePropDocument({}).includes("unavailable"));
 
 // ---- Rotation clamping and snapping ----
@@ -295,8 +293,7 @@ assert.deepEqual(resolvePropInspection(lamp, { x: 1.5, y: 1, z: 0 }).rotationLim
 assert.deepEqual(resolvePropInspection(lamp, { x: 1.5, y: 1, z: 0 }).returnAnchor.position, { x: 0, y: 1, z: 0 });
 
 // ---- Descriptions ----
-assert.ok(describePropInspection(inRange).includes("Brass Lamp"));
-assert.ok(describePropInspection(inRange).includes("snap 15"));
+assertIncludesAll(describePropInspection(inRange), ["Brass Lamp", "snap 15"], "in-range inspection description");
 assert.ok(describePropInspection(outOfRange).includes("out of range"));
 assert.ok(describePropInspection({}).includes("unavailable"));
 

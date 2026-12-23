@@ -21,6 +21,7 @@ import {
   normalizeSpatialLanguage,
   resolveSpatialLocale
 } from "../public/src/spatial-descriptions.js";
+import { assertIncludesAll } from "./helpers/prose-assertions.mjs";
 
 const clone = value => structuredClone(value);
 const HEBREW_PATTERN = /[\u0590-\u05FF]/;
@@ -53,29 +54,14 @@ assert.equal(storefrontEn.ok, true);
 assert.equal(storefrontEn.kind, "storefront");
 assert.equal(storefrontEn.language, "en");
 assert.equal(storefrontEn.direction, "ltr");
-assert.ok(storefrontEn.text.includes("Marina Diner"));
-assert.ok(storefrontEn.text.includes("diner"));
-assert.ok(storefrontEn.text.includes("12 meters"));
-assert.ok(storefrontEn.text.includes("ahead"));
-assert.ok(storefrontEn.text.includes("right side of the street"));
-assert.ok(storefrontEn.text.includes("street level"));
-assert.ok(storefrontEn.text.includes("opens to your right"));
-assert.ok(storefrontEn.text.includes("and is open"));
-assert.ok(storefrontEn.text.includes("\u2068Marina Diner\u2069"), "display name is bidi-isolated");
+assertIncludesAll(storefrontEn.text, ["Marina Diner", "diner", "12 meters", "ahead", "right side of the street", "street level", "opens to your right", "and is open", "\u2068Marina Diner\u2069"], "English storefront description");
 assert.deepEqual(storefront, storefrontSnapshot);
 
 const storefrontHe = describeStorefrontSpatially(storefront, { language: "he" });
 assert.equal(storefrontHe.ok, true);
 assert.equal(storefrontHe.language, "he");
 assert.equal(storefrontHe.direction, "rtl");
-assert.ok(storefrontHe.text.includes("Marina Diner"));
-assert.ok(storefrontHe.text.includes("דיינר"));
-assert.ok(storefrontHe.text.includes("12 מטרים"));
-assert.ok(storefrontHe.text.includes("לפניך"));
-assert.ok(storefrontHe.text.includes("ימין"));
-assert.ok(storefrontHe.text.includes("מפלס הרחוב"));
-assert.ok(storefrontHe.text.includes("נפתחת מימינך"));
-assert.ok(storefrontHe.text.includes("פתוחה"));
+assertIncludesAll(storefrontHe.text, ["Marina Diner", "דיינר", "12 מטרים", "לפניך", "ימין", "מפלס הרחוב", "נפתחת מימינך", "פתוחה"], "Hebrew storefront description");
 
 const bilingualStorefront = describeStorefrontBilingually(storefront);
 assert.equal(bilingualStorefront.en.ok, true);
@@ -118,25 +104,13 @@ const avatarEn = describeAvatarSpatially(avatar);
 assert.equal(avatarEn.ok, true);
 assert.equal(avatarEn.kind, "avatar");
 assert.equal(avatarEn.direction, "ltr");
-assert.ok(avatarEn.text.includes("Horned Wanderer"));
-assert.ok(avatarEn.text.includes("athletic build"));
-assert.ok(avatarEn.text.includes("Horns on the head"));
-assert.ok(avatarEn.text.includes("Tail on the body"));
-assert.ok(avatarEn.text.includes("Fangs at the mouth"));
-assert.ok(avatarEn.text.includes("Pendant necklace around the neck"));
+assertIncludesAll(avatarEn.text, ["Horned Wanderer", "athletic build", "Horns on the head", "Tail on the body", "Fangs at the mouth", "Pendant necklace around the neck"], "English avatar description");
 assert.deepEqual(avatar, avatarSnapshot);
 
 const avatarHe = describeAvatarSpatially(avatar, { language: "he" });
 assert.equal(avatarHe.ok, true);
 assert.equal(avatarHe.direction, "rtl");
-assert.ok(avatarHe.text.includes("אווטאר"));
-assert.ok(avatarHe.text.includes("קרניים"));
-assert.ok(avatarHe.text.includes("זנב"));
-assert.ok(avatarHe.text.includes("ניבים"));
-assert.ok(avatarHe.text.includes("שרשרת עם תליון"));
-assert.ok(avatarHe.text.includes("על הראש"));
-assert.ok(avatarHe.text.includes("בפה"));
-assert.ok(avatarHe.text.includes("\u2068Horned Wanderer\u2069"));
+assertIncludesAll(avatarHe.text, ["אווטאר", "קרניים", "זנב", "ניבים", "שרשרת עם תליון", "על הראש", "בפה", "\u2068Horned Wanderer\u2069"], "Hebrew avatar description");
 
 const bilingualAvatar = describeAvatarBilingually(avatar);
 assert.equal(bilingualAvatar.en.ok, true);
@@ -303,11 +277,7 @@ assert.deepEqual(notebook, notebookSnapshot, "product must not be mutated");
 const itemHe = buildStorefrontItemAnnouncement(notebook, { locale: "he" });
 assert.equal(itemHe.locale, "he");
 assert.equal(itemHe.direction, "rtl");
-assert.ok(itemHe.text.includes("\u2068Brooklyn Notebook\u2069"));
-assert.ok(itemHe.text.includes("מחיר: 4 אסימונים"));
-assert.ok(itemHe.text.includes("במלאי: 24"));
-assert.ok(itemHe.text.includes("משלוח: חבילה, 320 גרם"));
-assert.ok(itemHe.text.includes("\u2068US\u2069"));
+assertIncludesAll(itemHe.text, ["\u2068Brooklyn Notebook\u2069", "מחיר: 4 אסימונים", "במלאי: 24", "משלוח: חבילה, 320 גרם", "\u2068US\u2069"], "Hebrew item announcement");
 
 const lowStock = clone(notebook);
 lowStock.physical.inStock = 2;
@@ -356,44 +326,29 @@ assert.equal(avatarAnnouncementEn.ok, true);
 assert.equal(avatarAnnouncementEn.kind, "avatar-preview");
 assert.equal(avatarAnnouncementEn.locale, "en");
 assert.equal(avatarAnnouncementEn.direction, "ltr");
-assert.ok(avatarAnnouncementEn.text.includes("\u2068Horned Wanderer\u2069"));
-assert.ok(avatarAnnouncementEn.text.includes("athletic build"));
-assert.ok(avatarAnnouncementEn.text.includes("1.9 meters tall"));
-assert.ok(avatarAnnouncementEn.text.includes("Custom traits: curved horns, long tail, small fangs."));
-assert.ok(avatarAnnouncementEn.text.includes("Accessory: Pendant necklace."));
+assertIncludesAll(avatarAnnouncementEn.text, ["\u2068Horned Wanderer\u2069", "athletic build", "1.9 meters tall", "Custom traits: curved horns, long tail, small fangs.", "Accessory: Pendant necklace."], "English avatar preview");
 assert.deepEqual(fantastical, fantasticalSnapshot, "avatar must not be mutated");
 
 const avatarAnnouncementHe = buildAvatarPreviewAnnouncement(fantastical, { locale: "he" });
 assert.equal(avatarAnnouncementHe.locale, "he");
 assert.equal(avatarAnnouncementHe.direction, "rtl");
 assert.ok(HEBREW_PATTERN.test(avatarAnnouncementHe.text));
-assert.ok(avatarAnnouncementHe.text.includes("\u2068Horned Wanderer\u2069"));
-assert.ok(avatarAnnouncementHe.text.includes("תצוגה מקדימה של אווטאר"));
-assert.ok(avatarAnnouncementHe.text.includes("מבנה גוף ספורטיבי"));
-assert.ok(avatarAnnouncementHe.text.includes("גובה 1.9 מטרים"));
-assert.ok(avatarAnnouncementHe.text.includes("תכונות מיוחדות: קרניים מעוקלות, זנב ארוך, ניבים קטנים."));
-assert.ok(avatarAnnouncementHe.text.includes("אביזרים: שרשרת עם תליון."));
+assertIncludesAll(avatarAnnouncementHe.text, ["\u2068Horned Wanderer\u2069", "תצוגה מקדימה של אווטאר", "מבנה גוף ספורטיבי", "גובה 1.9 מטרים", "תכונות מיוחדות: קרניים מעוקלות, זנב ארוך, ניבים קטנים.", "אביזרים: שרשרת עם תליון."], "Hebrew avatar preview");
 
 const realistic = createAvatarFromPreset("realistic-everyday");
 const realisticEn = buildAvatarPreviewAnnouncement(realistic, { locale: "en" });
-assert.ok(realisticEn.text.includes("average build"));
-assert.ok(realisticEn.text.includes("No custom traits."));
-assert.ok(realisticEn.text.includes("No accessories."));
+assertIncludesAll(realisticEn.text, ["average build", "No custom traits.", "No accessories."], "realistic English preview");
 const realisticHe = buildAvatarPreviewAnnouncement(realistic, { locale: "he" });
-assert.ok(realisticHe.text.includes("ללא תכונות מיוחדות."));
-assert.ok(realisticHe.text.includes("ללא אביזרים."));
+assertIncludesAll(realisticHe.text, ["ללא תכונות מיוחדות.", "ללא אביזרים."], "realistic Hebrew preview");
 
 const expressive = withAvatarTraits(createAvatarFromPreset("realistic-expressive"), [
   { traitId: "horns", variantId: "spiral", color: "#aa8866", scale: 1.1 },
   { traitId: "tail", variantId: "fluffy", color: "#553322", scale: 1 }
 ]);
 const expressiveEn = buildAvatarPreviewAnnouncement(expressive, { locale: "en" });
-assert.ok(expressiveEn.text.includes("spiral horns, fluffy tail"));
-assert.ok(expressiveEn.text.includes("Accessory: Round glasses."));
+assertIncludesAll(expressiveEn.text, ["spiral horns, fluffy tail", "Accessory: Round glasses."], "expressive English preview");
 const expressiveHe = buildAvatarPreviewAnnouncement(expressive, { locale: "he" });
-assert.ok(expressiveHe.text.includes("קרניים מסתלסלות"));
-assert.ok(expressiveHe.text.includes("זנב שעיר"));
-assert.ok(expressiveHe.text.includes("אביזרים: משקפיים עגולים"));
+assertIncludesAll(expressiveHe.text, ["קרניים מסתלסלות", "זנב שעיר", "אביזרים: משקפיים עגולים"], "expressive Hebrew preview");
 
 const unknownCustom = {
   displayName: "Mystery",
@@ -403,11 +358,9 @@ const unknownCustom = {
   accessories: [{ accessoryId: "hover-board" }]
 };
 const unknownEn = buildAvatarPreviewAnnouncement(unknownCustom, { locale: "en" });
-assert.ok(unknownEn.text.includes("beam laser eyes"));
-assert.ok(unknownEn.text.includes("Accessory: hover board."));
+assertIncludesAll(unknownEn.text, ["beam laser eyes", "Accessory: hover board."], "unknown English preview");
 const unknownHe = buildAvatarPreviewAnnouncement(unknownCustom, { locale: "he" });
-assert.ok(unknownHe.text.includes("beam laser eyes"));
-assert.ok(unknownHe.text.includes("hover board"));
+assertIncludesAll(unknownHe.text, ["beam laser eyes", "hover board"], "unknown Hebrew preview");
 
 assert.ok(
   buildAvatarPreviewAnnouncement({ body: {}, face: {}, traits: [], accessories: [] }, { locale: "en" }).text.includes(
