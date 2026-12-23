@@ -623,7 +623,7 @@ test("1984_man2.glb grounding keeps animated shoe soles within 0.005m of y=0.18,
   }
 });
 
-test("1984_female1.glb is welded smooth, static (0 joints), under 3MB, and keeps embedded 512px-max textures", () => {
+test("1984_female1.glb is welded smooth, rigged to the canonical 137-bone skeleton, under 3MB, and keeps embedded 512px-max textures", () => {
   assert.ok(fs.existsSync(FEMALE1_GLB), "1984_female1.glb must exist");
   const buf = fs.readFileSync(FEMALE1_GLB);
   const metrics = parseGlbMetrics(buf);
@@ -632,7 +632,8 @@ test("1984_female1.glb is welded smooth, static (0 joints), under 3MB, and keeps
   assert.ok(metrics.triangles <= 20000, `triangles ${metrics.triangles}`);
   assert.ok(metrics.maxTextureDim <= 512, `maxTextureDim ${metrics.maxTextureDim}`);
   const gltf = readGlbJson(FEMALE1_GLB);
-  assert.equal((gltf.skins || []).length, 0, "female1 stays static with 0 joints");
+  assert.equal((gltf.skins || []).length, 1, "female1 is rigged to the canonical 137-joint MakeHuman skeleton");
+  assert.equal(gltf.skins[0].joints.length, 137, "female1 must have exactly 137 joints");
   for (const image of gltf.images || []) {
     assert.equal(image.uri, undefined, "no external image URIs allowed");
   }

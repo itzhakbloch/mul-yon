@@ -17,6 +17,8 @@ Arguments after ``--``:
   --small-tex           secondary texture cap (default 256)
   --keep-teeth          keep teeth_baseMesh (default off)
   --walk-action NAME    use this existing action instead of creating WalkCycle
+  --rig-from PATH       rig a static FBX onto a donor MakeHuman FBX armature
+  --no-synth-walk       do not synthesize a WalkCycle when no action exists
 
 The converter:
   * keeps man1Mesh, female_casualsuit01Mesh, shoes05Mesh, afro01Mesh,
@@ -50,7 +52,7 @@ import shutil
 import struct
 import sys
 import tempfile
-from mathutils import Quaternion, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 WALK_RE = re.compile(r"walk|stride|locomotion|stroll|run", re.IGNORECASE)
 
@@ -195,12 +197,14 @@ def parse_args(argv):
         "small-tex": 256,
         "keep-teeth": False,
         "walk-action": None,
+        "rig-from": None,
+        "no-synth-walk": False,
     }
     i = 0
     while i < len(argv):
         arg = argv[i]
         if arg in ("--input", "--output", "--target-height", "--target-tris",
-                   "--max-tex", "--small-tex", "--walk-action"):
+                   "--max-tex", "--small-tex", "--walk-action", "--rig-from"):
             if i + 1 >= len(argv):
                 raise SystemExit("missing value for " + arg)
             key = arg[2:]
@@ -213,6 +217,9 @@ def parse_args(argv):
             i += 2
         elif arg == "--keep-teeth":
             opts["keep-teeth"] = True
+            i += 1
+        elif arg == "--no-synth-walk":
+            opts["no-synth-walk"] = True
             i += 1
         else:
             raise SystemExit("unknown argument: " + arg)
@@ -980,7 +987,7 @@ def createWalkCycle(armature):
     return action
 
 
-def setupWalk(armature, walkActionName):
+def setupWalk(armature, walkActionName, noSynthWalk=False):
     global SYNTH_WALK_USED
     existing = findWalkAction(walkActionName)
     if existing is not None:
@@ -992,9 +999,262 @@ def setupWalk(armature, walkActionName):
     if armature is None:
         log("SYNTH_WALK_USED=false (no armature, no clip)")
         return None
+    if noSynthWalk:
+        if armature.animation_data is not None:
+            armature.animation_data_clear()
+        SYNTH_WALK_USED = False
+        log("SYNTH_WALK_USED=false (--no-synth-walk)")
+        return None
     action = createWalkCycle(armature)
     log("SYNTH_WALK_USED=true (WalkCycle action created)")
     return action
+
+
+def objectsWorldBounds(objs):
+    dg = bpy.context.evaluated_depsgraph_get()
+    minv = Vector((1e9, 1e9, 1e9))
+    maxv = Vector((-1e9, -1e9, -1e9))
+    for obj in objs:
+        ev = obj.evaluated_get(dg)
+        mesh = ev.to_mesh()
+        for vertex in mesh.vertices:
+            co = ev.matrix_world @ vertex.co
+            for i in range(3):
+                minv[i] = min(minv[i], co[i])
+                maxv[i] = max(maxv[i], co[i])
+        ev.to_mesh_clear()
+    return minv, maxv
+
+
+def rigStaticFromDonor(targetMeshes, donorPath, targetHeight=1.75):
+    """Rig static MakeHuman meshes onto the canonical MakeHuman GLB skeleton.
+
+    When ``donorPath`` is a ``.glb`` (recommended: ``1984_man2.glb``), the donor
+    armature already has clean identity pose bones, stands Z-up facing +Y at
+    ``targetHeight`` grounded at Z=0 (which exports straight to glTF Y-up -Z
+    forward without needing a post-export root yaw). Static MakeHuman FBX
+    meshes stand Z-up facing -Y, so they are rotated 180 deg around Z, scaled
+    to ``targetHeight``, and grounded to overlap the canonical donor directly
+    before weight transfer.
+    """
+    targetNames = {obj.name for obj in targetMeshes}
+    beforeObjs = set(bpy.data.objects)
+    beforeActions = set(bpy.data.actions)
+
+    isGlbDonor = donorPath.lower().endswith((".glb", ".gltf"))
+    if isGlbDonor:
+        bpy.ops.import_scene.gltf(filepath=donorPath)
+    else:
+        bpy.ops.import_scene.fbx(filepath=donorPath)
+
+    newObjs = [o for o in bpy.data.objects if o not in beforeObjs]
+    donorArm = next((o for o in newObjs if o.type == "ARMATURE"), None)
+    allNewMeshes = [o for o in newObjs if o.type == "MESH"]
+    # Blender's glTF importer creates an unweighted Icosphere helper object for
+    # custom bone display shapes; exclude it from bounds and weight transfer.
+    donorMeshes = [o for o in allNewMeshes if len(o.vertex_groups) > 0]
+    if donorArm is None or not donorMeshes:
+        raise SystemExit("donor lacks armature or meshes: " + donorPath)
+
+    # Clear donor animations and ensure clean identity pose bones.
+    if donorArm.animation_data is not None:
+        donorArm.animation_data_clear()
+    for act in list(bpy.data.actions):
+        if act not in beforeActions:
+            bpy.data.actions.remove(act, do_unlink=True)
+    if isGlbDonor:
+        for pb in donorArm.pose.bones:
+            pb.location = (0.0, 0.0, 0.0)
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = Quaternion((1.0, 0.0, 0.0, 0.0))
+            pb.scale = (1.0, 1.0, 1.0)
+    bpy.context.view_layer.update()
+
+    # Align target meshes (Z-up, facing -Y) onto the donor GLB frame (Z-up, facing +Y, grounded at Z=0).
+    if isGlbDonor:
+        rotZ180 = Matrix.Rotation(math.pi, 4, "Z")
+        for obj in targetMeshes:
+            obj.matrix_world = rotZ180 @ obj.matrix_world
+        bpy.context.view_layer.update()
+
+        tMin, tMax = objectsWorldBounds(targetMeshes)
+        dMin, dMax = objectsWorldBounds(donorMeshes)
+        tHeight = tMax.z - tMin.z
+        dHeight = dMax.z - dMin.z
+        fitScale = (dHeight / tHeight) if tHeight > 1e-6 else 1.0
+        for obj in targetMeshes:
+            obj.location = tuple(c * fitScale for c in obj.location)
+            obj.scale = tuple(c * fitScale for c in obj.scale)
+        bpy.context.view_layer.update()
+
+        tMin, tMax = objectsWorldBounds(targetMeshes)
+        tCenterX = 0.5 * (tMin.x + tMax.x)
+        dCenterX = 0.5 * (dMin.x + dMax.x)
+        tEye = next((o for o in targetMeshes if "low-poly" in o.name.lower() or "high-poly" in o.name.lower()), None)
+        dEye = next((o for o in donorMeshes if "high-poly" in o.name.lower() or "low-poly" in o.name.lower()), None)
+        tEyeC = objectCentroid(tEye) if tEye else None
+        dEyeC = objectCentroid(dEye) if dEye else None
+        deltaY = (dEyeC.y - tEyeC.y) if (tEyeC is not None and dEyeC is not None) else (0.5 * (dMin.y + dMax.y) - 0.5 * (tMin.y + tMax.y))
+        deltaX = dCenterX - tCenterX
+        deltaZ = dMin.z - tMin.z
+        for obj in targetMeshes:
+            obj.location.x += deltaX
+            obj.location.y += deltaY
+            obj.location.z += deltaZ
+        bpy.context.view_layer.update()
+
+        tMin, tMax = objectsWorldBounds(targetMeshes)
+        log("rig-from GLB align: fitScale=%.4f target_z=[%.4f,%.4f] donor_z=[%.4f,%.4f] delta=(%.4f,%.4f,%.4f)"
+            % (fitScale, tMin.z, tMax.z, dMin.z, dMax.z, deltaX, deltaY, deltaZ))
+    else:
+        tMin, tMax = objectsWorldBounds(targetMeshes)
+        dMin, dMax = objectsWorldBounds(donorMeshes)
+        tHeight = tMax.z - tMin.z
+        dHeight = dMax.z - dMin.z
+        scaleFactor = (tHeight / dHeight) if dHeight > 1e-6 else 1.0
+        donorArm.scale = tuple(c * scaleFactor for c in donorArm.scale)
+        bpy.context.view_layer.update()
+        dMin, dMax = objectsWorldBounds(donorMeshes)
+        tCenterX = 0.5 * (tMin.x + tMax.x)
+        dCenterX = 0.5 * (dMin.x + dMax.x)
+        tEye = next((o for o in targetMeshes if "low-poly" in o.name.lower() or "high-poly" in o.name.lower()), None)
+        dEye = next((o for o in donorMeshes if "high-poly" in o.name.lower() or "low-poly" in o.name.lower()), None)
+        tEyeC = objectCentroid(tEye) if tEye else None
+        dEyeC = objectCentroid(dEye) if dEye else None
+        deltaY = (tEyeC.y - dEyeC.y) if (tEyeC is not None and dEyeC is not None) else (0.5 * (tMin.y + tMax.y) - 0.5 * (dMin.y + dMax.y))
+        donorArm.location.x += (tCenterX - dCenterX)
+        donorArm.location.y += deltaY
+        donorArm.location.z += (tMin.z - dMin.z)
+        bpy.context.view_layer.update()
+        dMin, dMax = objectsWorldBounds(donorMeshes)
+        log("rig-from FBX align: scale=%.4f target_z=[%.4f,%.4f] donor_z=[%.4f,%.4f]"
+            % (scaleFactor, tMin.z, tMax.z, dMin.z, dMax.z))
+
+    # Build a single joined donor source mesh from body/suit/shoes (excluding
+    # hair cards, eyes, brows, lashes) for clean weight transfer.
+    transferSources = []
+    for obj in donorMeshes:
+        role = meshRole(obj.name)
+        if role in ("body", "cloth", "shoe") and len(obj.vertex_groups) > 0:
+            dup = obj.copy()
+            dup.data = obj.data.copy()
+            bpy.context.collection.objects.link(dup)
+            transferSources.append(dup)
+    if not transferSources:
+        raise SystemExit("no weighted donor body/cloth/shoe meshes found in " + donorPath)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    for dup in transferSources:
+        dup.select_set(True)
+    bpy.context.view_layer.objects.active = transferSources[0]
+    if len(transferSources) > 1:
+        bpy.ops.object.join()
+    joinedDonor = bpy.context.view_layer.objects.active
+    for mod in list(joinedDonor.modifiers):
+        if mod.type == "ARMATURE":
+            joinedDonor.modifiers.remove(mod)
+    # Apply world transform onto temp donor mesh only when it's safe (keeps world vertices aligned).
+    if isGlbDonor:
+        mw = joinedDonor.matrix_world.copy()
+        joinedDonor.parent = None
+        joinedDonor.matrix_world = mw
+    bpy.context.view_layer.update()
+
+    boneNames = {b.name for b in donorArm.data.bones}
+    headBoneName = "head" if "head" in boneNames else next(iter(boneNames))
+    headBone = donorArm.data.bones.get(headBoneName)
+    headWorldZ = (donorArm.matrix_world @ headBone.head_local).z if headBone else (tMin.z + 0.85 * (tMax.z - tMin.z))
+    neckBone = donorArm.data.bones.get("neck01")
+    neckWorldZ = (donorArm.matrix_world @ neckBone.head_local).z if neckBone else (headWorldZ - 0.10)
+    boneWorldHeads = {b.name: (donorArm.matrix_world @ b.head_local) for b in donorArm.data.bones}
+
+    for obj in targetMeshes:
+        role = meshRole(obj.name)
+        obj.vertex_groups.clear()
+
+        isFaceRig = role == "face"
+        isHair = role == "hair"
+
+        if isFaceRig:
+            vg = obj.vertex_groups.new(name=headBoneName)
+            vg.add(list(range(len(obj.data.vertices))), 1.0, "REPLACE")
+        else:
+            bpy.ops.object.select_all(action="DESELECT")
+            joinedDonor.select_set(True)
+            obj.select_set(True)
+            bpy.context.view_layer.objects.active = obj
+            dt = obj.modifiers.new(name="WeightTransfer", type="DATA_TRANSFER")
+            dt.object = joinedDonor
+            dt.use_vert_data = True
+            dt.data_types_verts = {"VGROUP_WEIGHTS"}
+            dt.vert_mapping = "POLYINTERP_NEAREST"
+            bpy.ops.object.datalayout_transfer(modifier=dt.name, data_type="VGROUP_WEIGHTS")
+            bpy.ops.object.modifier_apply(modifier=dt.name)
+
+            for vg in list(obj.vertex_groups):
+                if vg.name not in boneNames:
+                    obj.vertex_groups.remove(vg)
+
+            if isHair:
+                # Lock upper hair/braid to head; smoothly blend lower braid to torso weights.
+                headVg = obj.vertex_groups.get(headBoneName) or obj.vertex_groups.new(name=headBoneName)
+                blendTop = neckWorldZ + 0.04
+                blendBot = neckWorldZ - 0.14
+                for v in obj.data.vertices:
+                    wz = (obj.matrix_world @ v.co).z
+                    if wz >= blendTop:
+                        for vg in obj.vertex_groups:
+                            vg.remove([v.index])
+                        headVg.add([v.index], 1.0, "REPLACE")
+                    elif wz > blendBot:
+                        t = (wz - blendBot) / max(1e-5, blendTop - blendBot)
+                        prev = 0.0
+                        for g in list(v.groups):
+                            vg = obj.vertex_groups[g.group]
+                            if vg.name == headBoneName:
+                                prev = g.weight
+                            else:
+                                vg.add([v.index], g.weight * (1.0 - t), "REPLACE")
+                        headVg.add([v.index], prev * (1.0 - t) + t, "REPLACE")
+
+        fallbackCount = 0
+        for v in obj.data.vertices:
+            totalW = sum(g.weight for g in v.groups)
+            if totalW < 1e-4:
+                wp = obj.matrix_world @ v.co
+                nearest = min(boneWorldHeads.items(), key=lambda kv: (kv[1] - wp).length_squared)[0]
+                vg = obj.vertex_groups.get(nearest) or obj.vertex_groups.new(name=nearest)
+                vg.add([v.index], 1.0, "REPLACE")
+                fallbackCount += 1
+
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="OBJECT")
+        if len(obj.vertex_groups) > 0:
+            bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
+            bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
+
+        worldMat = obj.matrix_world.copy()
+        obj.parent = donorArm
+        obj.matrix_parent_inverse = donorArm.matrix_world.inverted()
+        obj.matrix_world = worldMat
+        armMod = obj.modifiers.new(name="Armature", type="ARMATURE")
+        armMod.object = donorArm
+        log("rigged %s: vgroups=%d fallback_verts=%d" % (obj.name, len(obj.vertex_groups), fallbackCount))
+
+    if joinedDonor and joinedDonor.name in bpy.data.objects:
+        bpy.data.objects.remove(joinedDonor, do_unlink=True)
+    for obj in allNewMeshes:
+        if obj.name in bpy.data.objects:
+            bpy.data.objects.remove(obj, do_unlink=True)
+    pruneUnusedData()
+    bpy.context.view_layer.update()
+    remaining = [o.name for o in bpy.data.objects if o.type == "MESH"]
+    extra = [n for n in remaining if n not in targetNames]
+    if extra:
+        raise SystemExit("unexpected donor meshes remained: " + ",".join(extra))
+    return donorArm, isGlbDonor
 
 
 def selectForExport(keepNames):
@@ -1214,11 +1474,20 @@ def main():
                ", ".join("%s=%d" % (k, v) for k, v in sorted(counts.items())), sum(counts.values())))
 
         armature = findArmature()
-        (minv, maxv), facing = orientAndGround(armature, opts["target-height"])
+        glbRigged = False
+        if armature is None and opts.get("rig-from"):
+            targetObjs = [bpy.data.objects[name] for name in keepNames if bpy.data.objects.get(name)]
+            armature, glbRigged = rigStaticFromDonor(targetObjs, opts["rig-from"], opts["target-height"])
+        if glbRigged:
+            # Already scaled to targetHeight, grounded at Z=0, facing +Y (glTF -Z).
+            minv, maxv = worldBounds()
+            facing = False
+        else:
+            (minv, maxv), facing = orientAndGround(armature, opts["target-height"])
         log("export bounds min=(%.4f, %.4f, %.4f) max=(%.4f, %.4f, %.4f) faces_gltf_minus_z=%s"
             % (minv.x, minv.y, minv.z, maxv.x, maxv.y, maxv.z, facing))
 
-        setupWalk(armature, opts["walk-action"])
+        setupWalk(armature, opts["walk-action"], noSynthWalk=opts.get("no-synth-walk", False))
         selectForExport(keepNames)
         exportGlb(opts["output"])
         patchGlbMaterialAlphaModes(opts["output"])
@@ -1239,11 +1508,11 @@ def main():
     log("externalImageUris=%d extensionsUsed=%s" % (info["externalImages"], info["extensionsUsed"]))
     log("animations=" + ",".join("%s(%.3fs)" % (a["name"], a["duration"]) for a in info["animations"]))
     log("SYNTH_WALK_USED=%s" % ("true" if SYNTH_WALK_USED else "false"))
-    heightAxis = 1 if armature is not None else 2
+    heightAxis = 2 if glbRigged else (1 if armature is not None else 2)
     height = maxv[heightAxis] - minv[heightAxis]
     minY = 0.0 if abs(minv[heightAxis]) < 1e-4 else minv[heightAxis]
     log("final bbox height=%.4f min_y=%.4f faces_gltf_minus_z=%s"
-        % (height, minY, facing))
+        % (height, minY, True if glbRigged else facing))
 
 
 if __name__ == "__main__":

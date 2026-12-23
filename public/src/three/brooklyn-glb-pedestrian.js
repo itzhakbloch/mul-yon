@@ -7,6 +7,7 @@
 
 import { createAssetStreamScheduler, RESIDENCY_POLICIES, STREAM_STAGES } from "./asset-stream-scheduler.js";
 import { detectDeviceTier, estimateObjectVramBytes } from "./asset-budget.js";
+import { extractSkeletonRestPose } from "./brooklyn-animation-library.js";
 
 export const MAN1_GLB_ID = "brooklyn-man1";
 export const MAN1_TARGET_HEIGHT = 1.75;
@@ -216,9 +217,8 @@ export function sampleGroundingOffset(profile, phase01) {
   return profile[i0] + (profile[i1] - profile[i0]) * frac;
 }
 
-function analyzeWalkCycleMetrics(THREE, normalized, scale, baseOffsetY, animations) {
-  const walkClip = selectWalkClip(animations);
-  if (!walkClip || !(walkClip.duration > 0)) {
+function analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, clip, sampleCount = GROUNDING_PROFILE_SAMPLES) {
+  if (!clip || !(clip.duration > 0)) {
     return {
       groundingProfile: null,
       strideDisplacement: null,
@@ -263,14 +263,13 @@ function analyzeWalkCycleMetrics(THREE, normalized, scale, baseOffsetY, animatio
   const footR = rightFoot || rightLower;
 
   const mixer = new THREE.AnimationMixer(probe);
-  const action = mixer.clipAction(walkClip);
+  const action = mixer.clipAction(clip);
   action.play();
   action.paused = false;
   action.timeScale = 1;
 
-  const sampleCount = GROUNDING_PROFILE_SAMPLES;
   const groundingProfile = new Float32Array(sampleCount);
-  const dur = walkClip.duration;
+  const dur = clip.duration;
   const v = new THREE.Vector3();
   const footPos = new THREE.Vector3();
   let minLZ = Infinity;
@@ -331,7 +330,11 @@ function analyzeWalkCycleMetrics(THREE, normalized, scale, baseOffsetY, animatio
   };
 }
 
-export function prepareGlbPrototype(THREE, root, { targetHeight = MAN1_TARGET_HEIGHT } = {}) {
+export function prepareGlbPrototype(THREE, root, {
+  targetHeight = MAN1_TARGET_HEIGHT,
+  animationLibrary = null,
+  defaultClip = null
+} = {}) {
   if (!THREE || !root) return null;
 
   const normalized = cloneSkinned(THREE, root);
@@ -376,7 +379,23 @@ export function prepareGlbPrototype(THREE, root, { targetHeight = MAN1_TARGET_HE
 
   const animations = Array.isArray(normalized.animations) ? normalized.animations.slice() : [];
   const baseOffsetY = -fittedBox.min.y;
-  const walkMetrics = analyzeWalkCycleMetrics(THREE, normalized, scale, baseOffsetY, animations);
+  const jointCount = countJoints(normalized);
+
+  let clipsByName = new Map();
+  let restPose = null;
+  if (jointCount > 0 && animationLibrary && typeof animationLibrary.isLoaded === "function" && animationLibrary.isLoaded()) {
+    restPose = extractSkeletonRestPose(normalized);
+    if (restPose?.bones?.size > 0 && typeof animationLibrary.getAllClipsForTarget === "function") {
+      clipsByName = animationLibrary.getAllClipsForTarget(restPose);
+    }
+  }
+
+  const walkClip = clipsByName.get("walk_neutral") || selectWalkClip(animations);
+  const idleClip = clipsByName.get("standing_idle") || null;
+  const walkMetrics = analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, walkClip, GROUNDING_PROFILE_SAMPLES);
+  const idleMetrics = idleClip
+    ? analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, idleClip, 12)
+    : null;
 
   return {
     root: normalized,
@@ -384,9 +403,13 @@ export function prepareGlbPrototype(THREE, root, { targetHeight = MAN1_TARGET_HE
     size: [fittedSize.x, fittedSize.y, fittedSize.z],
     offset: [-fittedCenter.x, baseOffsetY, -fittedCenter.z],
     skinnedMesh,
-    jointCount: countJoints(normalized),
+    jointCount,
     animations,
+    clipsByName,
+    restPose,
+    defaultClip: defaultClip || (clipsByName.has("walk_neutral") ? "walk_neutral" : null),
     groundingProfile: walkMetrics.groundingProfile,
+    idleGroundingProfile: idleMetrics ? idleMetrics.groundingProfile : null,
     strideDisplacement: walkMetrics.strideDisplacement,
     naturalStrideSpeed: walkMetrics.naturalStrideSpeed
   };
@@ -409,6 +432,7 @@ export function instantiateGlbPedestrian(THREE, prototype, {
   z = 0,
   yawOffset = 0,
   name = "glb-pedestrian",
+  defaultClip = null,
   contactShadowMaterial = null,
   contactShadowGeometry = null
 } = {}) {
@@ -425,9 +449,15 @@ export function instantiateGlbPedestrian(THREE, prototype, {
   const sin = Math.sin(yawOffset);
   const baseInstanceY = prototype.offset[1];
   const groundingProfile = prototype.groundingProfile || null;
+  const idleGroundingProfile = prototype.idleGroundingProfile || null;
+  const clipsByName = prototype.clipsByName instanceof Map ? prototype.clipsByName : new Map();
+  const resolvedDefaultClip = defaultClip || prototype.defaultClip || null;
+  const initialProfile = (resolvedDefaultClip === "standing_idle" && idleGroundingProfile)
+    ? idleGroundingProfile
+    : groundingProfile;
   instance.position.set(
     prototype.offset[0] * cos + prototype.offset[2] * sin,
-    baseInstanceY + sampleGroundingOffset(groundingProfile, 0),
+    baseInstanceY + sampleGroundingOffset(initialProfile, 0),
     -prototype.offset[0] * sin + prototype.offset[2] * cos
   );
   wrapper.add(instance);
@@ -443,18 +473,72 @@ export function instantiateGlbPedestrian(THREE, prototype, {
   }
 
   const mixer = new THREE.AnimationMixer(instance);
+  const actionsByName = new Map();
+  let activeClipName = null;
+  let activeAction = null;
+
+  function getOrCreateAction(clipName) {
+    if (actionsByName.has(clipName)) return actionsByName.get(clipName);
+    const clip = clipsByName.get(clipName);
+    if (!clip) return null;
+    const action = mixer.clipAction(clip);
+    actionsByName.set(clipName, action);
+    return action;
+  }
+
+  function playClip(clipName, { loop = true, fadeSeconds = 0.2, timeScale = 1 } = {}) {
+    const next = getOrCreateAction(clipName);
+    if (!next) return false;
+    next.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    next.clampWhenFinished = !loop;
+    next.timeScale = timeScale;
+    next.paused = false;
+
+    if (activeAction && activeAction !== next) {
+      next.reset();
+      next.play();
+      if (fadeSeconds > 0 && typeof activeAction.crossFadeTo === "function") {
+        activeAction.crossFadeTo(next, fadeSeconds, false);
+      } else {
+        activeAction.stop();
+      }
+    } else if (!activeAction) {
+      next.reset();
+      next.play();
+    }
+    activeAction = next;
+    activeClipName = clipName;
+    if (clipName === "walk_neutral") userData.walkAction = next;
+    return true;
+  }
+
   const clips = Array.isArray(prototype.animations) ? prototype.animations : [];
-  const walkClip = selectWalkClip(clips);
+  const walkClip = clipsByName.get("walk_neutral") || selectWalkClip(clips);
   const clipDuration = walkClip && walkClip.duration > 1e-6 ? walkClip.duration : 0;
+  const idleClip = clipsByName.get("standing_idle") || null;
+  const idleDuration = idleClip && idleClip.duration > 1e-6 ? idleClip.duration : 0;
   const naturalStrideSpeed = Number.isFinite(prototype.naturalStrideSpeed) && prototype.naturalStrideSpeed > 1e-4
     ? prototype.naturalStrideSpeed
     : DEFAULT_NATURAL_STRIDE_SPEED;
 
   let walkAction = null;
   let fallback = null;
-  if (walkClip) {
+  if (clipsByName.size > 0 && resolvedDefaultClip && clipsByName.has(resolvedDefaultClip)) {
+    const started = getOrCreateAction(resolvedDefaultClip);
+    if (started) {
+      started.setLoop(THREE.LoopRepeat, Infinity);
+      started.play();
+      activeAction = started;
+      activeClipName = resolvedDefaultClip;
+      if (resolvedDefaultClip === "walk_neutral") walkAction = started;
+      else if (clipsByName.has("walk_neutral")) walkAction = getOrCreateAction("walk_neutral");
+      mixer.update(0);
+    }
+  } else if (walkClip) {
     walkAction = mixer.clipAction(walkClip);
     walkAction.play();
+    activeAction = walkAction;
+    activeClipName = walkClip.name || "walk";
   } else {
     fallback = [];
     const walkBoneKeys = new Map(
@@ -477,17 +561,46 @@ export function instantiateGlbPedestrian(THREE, prototype, {
   const userData = {
     mixer,
     walkAction,
+    actionsByName,
+    clipsByName,
     fallback,
     instance,
     contactShadow,
     hasContactShadow: Boolean(contactShadow),
     baseInstanceY,
     groundingProfile,
+    idleGroundingProfile,
     strideDisplacement: prototype.strideDisplacement ?? null,
     naturalStrideSpeed,
     lastStrideSwing: 0,
     hasWalkClip: Boolean(walkAction),
+    hasIdleClip: Boolean(idleClip),
     jointCount: prototype.jointCount || 0,
+    playClip,
+    getAvailableClips: () => [...clipsByName.keys()],
+    getActiveClipName: () => activeClipName,
+    updateIdle(delta, { reducedMotion = false } = {}) {
+      if (!idleClip) return;
+      const dt = Number.isFinite(delta) ? Math.max(0, delta) : 0;
+      if (activeClipName !== "standing_idle") {
+        playClip("standing_idle", { loop: true, fadeSeconds: 0.2, timeScale: 1 });
+      }
+      const action = getOrCreateAction("standing_idle");
+      if (!action) return;
+      if (reducedMotion) {
+        action.paused = true;
+        action.timeScale = 0;
+        action.time = 0;
+        mixer.update(0);
+      } else {
+        action.paused = false;
+        action.timeScale = 1;
+        mixer.update(dt);
+      }
+      if (idleGroundingProfile && idleDuration > 0) {
+        instance.position.y = baseInstanceY + sampleGroundingOffset(idleGroundingProfile, action.time / idleDuration);
+      }
+    },
     updateWalk(strideSwing, moved, delta, options = {}) {
       if (!hasWalkControls) return;
       const dt = Number.isFinite(delta) ? Math.max(0, delta) : 0;
@@ -499,6 +612,9 @@ export function instantiateGlbPedestrian(THREE, prototype, {
 
       if (walkAction) {
         if (moving) {
+          if (clipsByName.has("walk_neutral") && activeClipName !== "walk_neutral") {
+            playClip("walk_neutral", { loop: true, fadeSeconds: 0.15, timeScale: 1 });
+          }
           const explicitSpeed = options?.groundSpeed;
           const actualGroundSpeed = Number.isFinite(explicitSpeed) && explicitSpeed > 0
             ? explicitSpeed
@@ -506,14 +622,18 @@ export function instantiateGlbPedestrian(THREE, prototype, {
           walkAction.paused = false;
           walkAction.timeScale = Math.max(0.15, Math.min(2.5, actualGroundSpeed / naturalStrideSpeed));
           mixer.update(dt);
+          const phase01 = clipDuration > 0 ? walkAction.time / clipDuration : 0;
+          instance.position.y = baseInstanceY + sampleGroundingOffset(groundingProfile, phase01);
+        } else if (idleClip) {
+          this.updateIdle(dt, { reducedMotion: Boolean(options?.reducedMotion) });
         } else {
           walkAction.paused = true;
           walkAction.timeScale = 0;
           walkAction.time = 0;
           mixer.update(0);
+          const phase01 = clipDuration > 0 ? walkAction.time / clipDuration : 0;
+          instance.position.y = baseInstanceY + sampleGroundingOffset(groundingProfile, phase01);
         }
-        const phase01 = clipDuration > 0 ? walkAction.time / clipDuration : 0;
-        instance.position.y = baseInstanceY + sampleGroundingOffset(groundingProfile, phase01);
         return;
       }
 
@@ -557,6 +677,12 @@ export function disposeGlbPedestrian(THREE, wrapper) {
   if (!wrapper || !wrapper.userData || wrapper.userData.__glbDisposed) return;
   wrapper.userData.__glbDisposed = true;
   const data = wrapper.userData;
+  if (data.actionsByName instanceof Map) {
+    for (const action of data.actionsByName.values()) {
+      if (action && typeof action.stop === "function") action.stop();
+    }
+    data.actionsByName.clear();
+  }
   if (data.walkAction && typeof data.walkAction.stop === "function") data.walkAction.stop();
   if (data.mixer && typeof data.mixer.uncacheRoot === "function" && data.instance) {
     data.mixer.uncacheRoot(data.instance);
@@ -573,6 +699,8 @@ export const disposeMan1Pedestrian = disposeGlbPedestrian;
 export function createGlbPedestrianPlacer({
   THREE,
   assetLoader = null,
+  animationLibrary = null,
+  defaultClip = null,
   enabled = true,
   deviceTier = null,
   maxConcurrentLoads = 1,
@@ -646,9 +774,18 @@ export function createGlbPedestrianPlacer({
   async function loadPrototype() {
     if (!assetLoader) return null;
     try {
-      const root = await assetLoader.loadOptionalGltf(assetId);
+      const [root] = await Promise.all([
+        assetLoader.loadOptionalGltf(assetId),
+        animationLibrary && typeof animationLibrary.load === "function"
+          ? animationLibrary.load().catch(() => false)
+          : Promise.resolve(false)
+      ]);
       if (disposed || !root) return null;
-      const prepared = prepareGlbPrototype(THREE, root, { targetHeight });
+      const prepared = prepareGlbPrototype(THREE, root, {
+        targetHeight,
+        animationLibrary,
+        defaultClip
+      });
       if (!prepared) return null;
       return {
         resource: prepared,
@@ -698,6 +835,7 @@ export function createGlbPedestrianPlacer({
       z,
       yawOffset,
       name,
+      defaultClip,
       contactShadowMaterial,
       contactShadowGeometry
     });

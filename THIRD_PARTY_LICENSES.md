@@ -63,9 +63,10 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 
 These CC0 assets do not require attribution; creator and source details are retained here and in the machine-checked provenance ledger.
 
-### Other Bundled CC0-1.0 Assets
+### Other Bundled CC0-1.0 & Royalty-Free Assets
 
 - `renault-5.glb` — `public/assets/models/brooklyn/renault-5.glb`, source recorded as Sketchfab, license `CC0-1.0`; attribution is not required.
+- `animations.glb` — `public/assets/models/brooklyn/animations.glb`, 16 baked Adobe Mixamo skeletal animations retargeted onto the canonical 137-bone MakeHuman Brooklyn character rig via `tools/build-animation-library.py` (animation-only GLB: 0 meshes, 0 textures, 30 FPS). Source: Adobe Mixamo (`https://www.mixamo.com/`), license `Mixamo-Royalty-Free` (royalty-free for commercial and non-commercial use in interactive runtime software per Adobe Mixamo Terms; raw `.fbx` source files are kept strictly outside Git).
 
 ## Planned Third-Party Assets (Not Yet Bundled)
 

@@ -6,7 +6,8 @@
                             "Apache-2.0",
                             "BSD-2-Clause",
                             "BSD-3-Clause",
-                            "ISC"
+                            "ISC",
+                            "Mixamo-Royalty-Free"
                         ],
     "forbiddenLicenses":  [
                               "GPL",
@@ -294,12 +295,25 @@
                        "id":  "brooklyn-1984-female1",
                        "kind":  "model",
                        "path":  "models/brooklyn/1984_female1.glb",
-                       "source":  "MakeHuman 1.3.0 user-created export",
+                       "source":  "MakeHuman 1.3.0 user-created export (rigged onto canonical 137-bone MakeHuman skeleton via tools/convert-makehuman-glb.py --rig-from)",
                        "license":  "CC0-1.0",
                        "verifiedDate":  "2026-12-23",
-                       "sha256":  "38cdde2541d2f09ea8eddedbb530b48b619b02b95421eed2dbca24f6c56118de",
-                       "bytes":  1452412,
-                       "description":  "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 static standing character, 19997 tris, 0 joints, welded smooth normals (sharp_edge/custom split normals cleared on body/suit/boots), embedded 512px-max textures (256px normal maps), zero external image URIs; CC0-1.0"
+                       "sha256":  "e77ab2071e9a4e959d5625519de3dd2b3d6082ebae6167a6748be523d152e348",
+                       "bytes":  1814596,
+                       "description":  "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 rigged character, 19997 tris, 137 joints (canonical Default simplified skeleton), welded smooth normals, embedded 512px-max textures (256px normal maps), zero external image URIs; CC0-1.0"
+                   },
+                   {
+                       "id":  "brooklyn-animations",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/animations.glb",
+                       "source":  "Adobe Mixamo (16 FBX clips retargeted onto canonical 137-bone MakeHuman rig via tools/build-animation-library.py; raw FBX sources kept outside Git)",
+                       "author":  "Adobe Mixamo",
+                       "license":  "Mixamo-Royalty-Free",
+                       "url":  "https://www.mixamo.com/",
+                       "verifiedDate":  "2026-12-23",
+                       "sha256":  "f516c13bc3cca0a576094d8d72228919dcc084fc2eac797b8e85da0935e8a544",
+                       "bytes":  3378744,
+                       "description":  "Shared Brooklyn animation-only GLB library (0 meshes, 0 materials, 0 textures, 30 FPS): 16 canonical Mixamo clips (walk_neutral, standing_idle, walk_female, walk_strut, walk_sad, walk_fear, bored, laughing, sitting, sitting_2, stand_to_sit, stand_up, stand_up_from_floor, sleep_to_stand_up, hip_hop_dancing, wheelbarrow_dump). Raw .fbx sources remain strictly outside the repository."
                    }
                ]
 }

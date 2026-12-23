@@ -364,6 +364,7 @@ export function classifyAsset(relPath, config = null, metrics = null) {
   if (/\.(?:jpe?g|png|webp)$/.test(lower)) return "texture";
   if (/tree|foliage|bush|shrub/.test(lower)) return "tree";
   if (/vehicle|car|sedan|truck|van|bus|renault|peugeot|anadol/.test(lower)) return "vehicle";
+  if (metrics?.meshes === 0 && metrics?.animations > 0) return "animation_library";
   if (metrics?.maxJoints > 0 || /character|person|walker|human|npc/.test(lower)) {
     return metrics?.maxJoints > 0 ? "character_rigged" : "character_static";
   }
