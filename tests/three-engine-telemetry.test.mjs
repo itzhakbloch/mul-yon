@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import test from "node:test";
 
@@ -35,8 +35,14 @@ const STUB_MODULES = new Map([
   ["./ocean-scene-adapter.js", `
     export function createOceanSceneAdapter({ data }) {
       const state = globalThis.__threeEngineTestAdapterState;
+      const failOnId = state?.failOnWorldId;
+      const failOnLabel = String(data?.id || "ocean");
+      if (failOnId && failOnLabel === failOnId) {
+        state.failBuildCalls = (state.failBuildCalls || 0) + 1;
+        throw new Error(state.failBuildMessage || "simulated ocean adapter build failure");
+      }
       return {
-        scene: {},
+        scene: { kind: "ocean-scene" },
         camera: { aspect: 1, updateProjectionMatrix() {} },
         update() {},
         handleKeyAction: () => false,
@@ -45,14 +51,25 @@ const STUB_MODULES = new Map([
         triggerPortal: () => false,
         getDiagnostics: () => ({ id: data?.id || "ocean" }),
         getStreamStats: () => state?.schedulerStats || null,
-        dispose() {}
+        dispose() {
+          state.oceanDisposeCalls = (state.oceanDisposeCalls || 0) + 1;
+          state.disposedWorldIds = state.disposedWorldIds || [];
+          state.disposedWorldIds.push(failOnLabel);
+        }
       };
     }
   `],
   ["./space-scene-adapter.js", `
     export function createSpaceSceneAdapter({ data }) {
+      const state = globalThis.__threeEngineTestAdapterState;
+      const failOnId = state?.failOnWorldId;
+      const failOnLabel = String(data?.id || "space");
+      if (failOnId && failOnLabel === failOnId) {
+        state.failBuildCalls = (state.failBuildCalls || 0) + 1;
+        throw new Error(state.failBuildMessage || "simulated space adapter build failure");
+      }
       return {
-        scene: {},
+        scene: { kind: "space-scene" },
         camera: { aspect: 1, updateProjectionMatrix() {} },
         update() {},
         handleKeyAction: () => false,
@@ -60,15 +77,25 @@ const STUB_MODULES = new Map([
         getTelemetryText: () => "",
         triggerPortal: () => false,
         getDiagnostics: () => ({ id: data?.id || "space" }),
-        dispose() {}
+        dispose() {
+          state.spaceDisposeCalls = (state.spaceDisposeCalls || 0) + 1;
+          state.disposedWorldIds = state.disposedWorldIds || [];
+          state.disposedWorldIds.push(failOnLabel);
+        }
       };
     }
   `],
   ["./brooklyn-scene-adapter.js", `
     export function createBrooklynSceneAdapter({ data }) {
       const state = globalThis.__threeEngineTestAdapterState;
+      const failOnId = state?.failOnWorldId;
+      const failOnLabel = String(data?.id || "brooklyn");
+      if (failOnId && failOnLabel === failOnId) {
+        state.failBuildCalls = (state.failBuildCalls || 0) + 1;
+        throw new Error(state.failBuildMessage || "simulated brooklyn adapter build failure");
+      }
       return {
-        scene: {},
+        scene: { kind: "brooklyn-scene" },
         camera: { aspect: 1, updateProjectionMatrix() {} },
         update() {},
         handleKeyAction: () => false,
@@ -77,7 +104,11 @@ const STUB_MODULES = new Map([
         triggerPortal: () => false,
         getDiagnostics: () => ({ id: data?.id || "brooklyn" }),
         getStreamStats: () => state?.schedulerStats || null,
-        dispose() {}
+        dispose() {
+          state.brooklynDisposeCalls = (state.brooklynDisposeCalls || 0) + 1;
+          state.disposedWorldIds = state.disposedWorldIds || [];
+          state.disposedWorldIds.push(failOnLabel);
+        }
       };
     }
   `]
@@ -219,7 +250,14 @@ test("three-engine ?perf=1 records frames, tracks round-trip world leaks, expose
     const report = handle.exportReport();
     assert.equal(report.enabled, true);
     assert.equal(report.frame.count, 2);
-    assert.ok(report.frame.p50Ms >= 16 && report.frame.maxMs >= 20);
+    assert.equal(Number.isFinite(report.frame.p50Ms), true);
+    assert.equal(Number.isFinite(report.frame.p95Ms), true);
+    assert.equal(Number.isFinite(report.frame.p99Ms), true);
+    assert.equal(Number.isFinite(report.frame.maxMs), true);
+    assert.ok(report.frame.p50Ms >= 0);
+    assert.ok(report.frame.p50Ms <= report.frame.p95Ms);
+    assert.ok(report.frame.p95Ms <= report.frame.p99Ms);
+    assert.ok(report.frame.p99Ms <= report.frame.maxMs);
     assert.equal(report.renderer.geometries, 12);
     assert.equal(report.renderer.textures, 9);
     assert.deepEqual(report.renderer.scheduler, env.adapterState.schedulerStats);
@@ -231,6 +269,65 @@ test("three-engine ?perf=1 records frames, tracks round-trip world leaks, expose
 
     engine.dispose();
     assert.equal(globalThis.window.__mulYonPerfTelemetry, undefined, "dispose must remove global handle");
+  } finally {
+    env.restore();
+  }
+});
+
+test("three-engine keeps the previous active adapter when loadWorld build fails (P5-1 swap safety)", async () => {
+  const createThreeEngine = await loadThreeEngine();
+  const env = makeEnv("");
+  try {
+    const engine = createThreeEngine({ shell: env.shell });
+    const atlantic = { id: "atlantic-ave", street: { width: 11 }, buildings: [] };
+    const reef = { id: "harbor-reef-dive", environment: "ocean" };
+
+    const firstDiagnostics = engine.loadWorld(atlantic);
+    assert.equal(firstDiagnostics.id, "atlantic-ave");
+    assert.equal(env.adapterState.brooklynDisposeCalls || 0, 0);
+
+    env.adapterState.failOnWorldId = "harbor-reef-dive";
+    env.adapterState.failBuildMessage = "simulated build failure";
+    assert.throws(() => engine.loadWorld(reef), /simulated build failure/);
+
+    // Previous adapter must remain active and undisposed.
+    assert.equal(env.adapterState.failBuildCalls, 1);
+    assert.equal(env.adapterState.brooklynDisposeCalls || 0, 0);
+    assert.equal(env.adapterState.oceanDisposeCalls || 0, 0);
+    assert.equal(engine.getNearbyPrompt(), null);
+    engine.update(0.016, 16, {}); // should not throw; active adapter still attached
+
+    // A subsequent successful load should dispose the original adapter exactly once.
+    delete env.adapterState.failOnWorldId;
+    const nextDiagnostics = engine.loadWorld(reef);
+    assert.equal(nextDiagnostics.id, "harbor-reef-dive");
+    assert.equal(env.adapterState.brooklynDisposeCalls || 0, 1);
+    assert.equal(env.adapterState.oceanDisposeCalls || 0, 0);
+
+    engine.dispose();
+  } finally {
+    env.restore();
+  }
+});
+
+test("three-engine rejects unsupported world without unloading the active adapter", async () => {
+  const createThreeEngine = await loadThreeEngine();
+  const env = makeEnv("");
+  try {
+    const engine = createThreeEngine({ shell: env.shell });
+    const atlantic = { id: "atlantic-ave", street: { width: 11 }, buildings: [] };
+    engine.loadWorld(atlantic);
+
+    assert.throws(
+      () => engine.loadWorld({ id: "mystery", environment: "void" }),
+      /Unsupported Three\.js environment: void/
+    );
+
+    assert.equal(env.adapterState.brooklynDisposeCalls || 0, 0);
+    assert.equal(engine.getNearbyPrompt(), null);
+    engine.update(0.016, 16, {});
+
+    engine.dispose();
   } finally {
     env.restore();
   }

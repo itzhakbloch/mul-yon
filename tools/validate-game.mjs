@@ -171,6 +171,55 @@ function checkRelativeRef(ref, sourceFile, text, errors, warnings) {
   }
 }
 
+function extractMetaCspContent(html) {
+  const re = /<meta\b[^>]*http-equiv\s*=\s*["']Content-Security-Policy["'][^>]*>/gi;
+  let m;
+  let content = null;
+  while ((m = re.exec(html)) !== null) {
+    const tag = m[0];
+    const contentMatch = tag.match(/\bcontent\s*=\s*(["'])([\s\S]*?)\1/i);
+    if (contentMatch) content = contentMatch[2];
+  }
+  return content;
+}
+
+function checkMetaCsp(relFile, html, errors) {
+  const csp = extractMetaCspContent(html);
+  if (csp === null) {
+    errors.push(`${relFile}: missing restrictive <meta http-equiv="Content-Security-Policy"> (required for static hosts like GitHub Pages where HTTP response CSP headers are not configurable; the iframe sandbox alone does not block network egress)`);
+    return;
+  }
+  const lower = csp.toLowerCase();
+  if (/\bunsafe-inline\b/.test(lower)) {
+    errors.push(`${relFile}: CSP meta must not allow 'unsafe-inline' (weakens script/style isolation)`);
+  }
+  if (/\bunsafe-eval\b/.test(lower)) {
+    errors.push(`${relFile}: CSP meta must not allow 'unsafe-eval' (weakens script isolation)`);
+  }
+  // connect-src must not allow network egress. Flag if missing or permissive.
+  const connectMatch = lower.match(/\bconnect-src\s+([^;]*)/);
+  if (!connectMatch) {
+    errors.push(`${relFile}: CSP meta missing connect-src directive (standalone games must declare connect-src 'none' for static-host egress protection)`);
+  } else {
+    const value = connectMatch[1].trim();
+    if (value !== "'none'" && value !== '"none"') {
+      errors.push(`${relFile}: CSP meta connect-src must be 'none' (standalone games must be offline/local-only; required on static hosts like GitHub Pages)`);
+    }
+  }
+  // Disallow external hosts in any directive value.
+  const directiveValues = lower.split(";").map((s) => s.trim()).filter(Boolean);
+  for (const directive of directiveValues) {
+    const parts = directive.split(/\s+/).slice(1); // skip directive name
+    for (const token of parts) {
+      if (token === "'self'" || token === "'none'" || token === "data:" || token === "blob:") continue;
+      if (token.startsWith("'nonce-") || token.startsWith("'sha256-") || token.startsWith("'sha384-") || token.startsWith("'sha512-")) continue;
+      if (/^https?:\/\//.test(token) || /^wss?:\/\//.test(token) || token === "*" || token.startsWith("*.")) {
+        errors.push(`${relFile}: CSP meta allows external/permissive source "${token}" (standalone games must stay local-only on static hosts like GitHub Pages)`);
+      }
+    }
+  }
+}
+
 function scanTextForIssues(relFile, text, errors, warnings) {
   // External URLs in code/text (beyond refs we already parse). The W3C SVG
   // namespace inside xmlns attributes is masked first (see above).
@@ -310,6 +359,7 @@ export function validateGamePath(targetPath) {
       if (!/name\s*=\s*["']viewport["']/i.test(text)) warnings.push(`${rel}: missing mobile viewport meta tag`);
       if (!/meta\s+name\s*=\s*["']google["']\s+content\s*=\s*["']notranslate["']/i.test(text)) warnings.push(`${rel}: missing google notranslate meta`);
       if (!/launcher\.html#games|href\s*=\s*["'][^"']*#games["']/i.test(text)) warnings.push(`${rel}: missing Back-to-Games launcher link (#games)`);
+      checkMetaCsp(rel, text, errors);
       // Check refs
       for (const ref of collectRefsFromHtml(text)) checkRelativeRef(ref, file, text, errors, warnings);
       // Inline script/style external refs already caught by URL scan; also check src/href absence of http covered.
