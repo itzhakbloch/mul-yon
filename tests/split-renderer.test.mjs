@@ -12,6 +12,7 @@ import {
   buildEntityVertices,
   packGeometry
 } from '../public/src/renderer/gl-utils.js';
+import * as dynamicActors from '../public/src/renderer/dynamic-actors.js';
 import {
   clampLabelScreenX,
   getStaticGroundY,
@@ -19,20 +20,23 @@ import {
   getPersonAnatomy,
   getPersonCigarettePose,
   getPersonCigaretteTip
-} from '../public/src/renderer/dynamic-actors.js';
+} from '../public/src/street-geometry.js';
 import { updateLighting, renderNightLights } from '../public/src/renderer/lighting-pass.js';
+import * as geometryBuilders from '../public/src/renderer/geometry-builders.js';
+import {
+  addPart,
+  addBackdropElement
+} from '../public/src/renderer/geometry-builders.js';
 import {
   SIDEWALK_TOP,
   ASPHALT_TOP,
   MANHOLE_TOP,
   DRAIN_GRATE_TOP,
   getStorefrontDoorZ,
-  getStorefrontDisplayPanels,
-  addPart,
-  addBackdropElement
-} from '../public/src/renderer/geometry-builders.js';
+  getStorefrontDisplayPanels
+} from '../public/src/street-geometry.js';
 import { ROAD_GLOW_Y, getNightLighting } from '../public/src/night-lighting.js';
-import * as worldRenderer from '../public/src/world-renderer.js';
+import * as streetGeometry from '../public/src/street-geometry.js';
 
 function isBalanced(source, open, close) {
   let depth = 0;
@@ -247,23 +251,27 @@ test('geometry-builders.js skips night-only backdrop elements and preserves stor
   }
 });
 
-test('world-renderer.js preserves all 12 re-exported pure contracts plus createWorldRenderer', () => {
+test('street-geometry.js exports all 12 canonical pure contracts and legacy renderer modules re-export them identically', () => {
   const expectedNumbers = { SIDEWALK_TOP, ASPHALT_TOP, MANHOLE_TOP, DRAIN_GRATE_TOP };
   for (const [key, val] of Object.entries(expectedNumbers)) {
-    assert.equal(worldRenderer[key], val, `${key} re-export mismatch`);
+    assert.equal(streetGeometry[key], val, `${key} canonical export mismatch`);
+    assert.equal(geometryBuilders[key], val, `${key} geometry-builders re-export mismatch`);
   }
-  const expectedFunctions = [
+  const geometryFunctions = ['getStorefrontDoorZ', 'getStorefrontDisplayPanels'];
+  for (const fnName of geometryFunctions) {
+    assert.equal(typeof streetGeometry[fnName], 'function', `${fnName} must be exported as a function`);
+    assert.equal(geometryBuilders[fnName], streetGeometry[fnName], `${fnName} geometry-builders re-export mismatch`);
+  }
+  const actorFunctions = [
     'getStaticGroundY',
     'getStreetSurfaceHeight',
     'getPersonAnatomy',
     'getPersonCigarettePose',
     'getPersonCigaretteTip',
-    'getStorefrontDoorZ',
-    'getStorefrontDisplayPanels',
-    'clampLabelScreenX',
-    'createWorldRenderer'
+    'clampLabelScreenX'
   ];
-  for (const fnName of expectedFunctions) {
-    assert.equal(typeof worldRenderer[fnName], 'function', `${fnName} must be exported as a function`);
+  for (const fnName of actorFunctions) {
+    assert.equal(typeof streetGeometry[fnName], 'function', `${fnName} must be exported as a function`);
+    assert.equal(dynamicActors[fnName], streetGeometry[fnName], `${fnName} dynamic-actors re-export mismatch`);
   }
 });

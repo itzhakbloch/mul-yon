@@ -93,6 +93,9 @@ export function createInputController({ dom, state, renderer, actions }) {
   let resumeLookVisible = false;
 
   function getActiveCanvas() {
+    if (typeof renderer?.getActiveCanvas === "function") {
+      return renderer.getActiveCanvas() || canvas;
+    }
     return state.activeEngine === "three" && state.threeCanvas ? state.threeCanvas : canvas;
   }
 
@@ -489,8 +492,12 @@ export function createInputController({ dom, state, renderer, actions }) {
       actions.releaseVehicleControls?.("visibilitychange");
     });
     window.addEventListener("resize", () => {
+      if (typeof renderer?.resize === "function") {
+        renderer.resize();
+        return;
+      }
       if (state.activeEngine === "three") state.threeEngine?.resize();
-      else if (renderer.isSupported()) renderer.resizeCanvas();
+      else if (renderer?.isSupported?.()) renderer.resizeCanvas();
     });
 
     enterButton.addEventListener("click", async () => {
