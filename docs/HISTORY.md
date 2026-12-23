@@ -1516,3 +1516,29 @@ Verified **137 test files, 961 passing tests, 0 failures, 0 skipped**, `node too
 - **Placement guards:** the scene adapter now skips (and logs) a GLB pedestrian whose patrol/person id is missing instead of spawning it at the origin; the runtime resets the displacement tracker while a walker is hidden so a loop respawn cannot produce a stride spike; the prototype wait timeout is 30 s and no longer caches a permanent null, so a slow startup cannot silently drop all GLB pedestrians.
 - **Runtime trace (10:00 start, t = 0/1/5/15/30/65 s):** man1 `x -5.75..-5.60` (hidden during loop cooldown at t=5/15/30, visible again at t=65); man2 `x 5.46..5.60` on the right sidewalk, walk time advancing (0.52 -> 0.41 -> 0.60 s) and paused at 0 while resting at the bench; female1 static at `(6.2, -17.4)`. `upperleg01L` quaternions differ across samples (e.g. man2 `[0.433,0.548,0.485,0.527]` at t=1 vs `[0.389,0.506,0.527,0.561]` at t=65), proving the mixer drives the cloned skeleton.
 - **Remaining asset notes:** `1984_man2.glb`'s eye UVs only sample sclera/blank texels around the iris; the iris is visible through the cornea cutout but the eye mesh still has no explicit iris material. `1984_female1.glb` is unrigged (0 joints, static A-pose) and its braid texture is 100% opaque, so the choppy braid look is hard split normals/geometry, not `alphaTest`; her skin normals are present with `flatShading false`.
+
+## 16. Brooklyn Three.js 4-Bug Visual Fix Pass (2026-12-23)
+
+Fixed four verified visual bugs strictly in the Three.js Brooklyn module (legacy WebGL 1 renderer `world-renderer.js` / `dynamic-actors.js` and brick shaders untouched).
+
+- **1. No procedural duplicate spawning for GLB slots (`brooklyn-glb-pedestrian.js`, `brooklyn-actors.js`, `brooklyn-scene-adapter.js`):**
+  - Exported `BROOKLYN_GLB_PEDESTRIAN_IDS = ["patrol-walker-1", "patrol-walker-2", "patrol-walker-3"]` and added `skipProceduralIds` to `buildActors`.
+  - In Three.js mode, procedural meshes (and static contact shadow for `patrol-walker-3`) are skipped at creation time while patrol simulation, obstacle avoidance, loop cooldown, bench resting, and non-GLB residents/families remain active. Removed the post-load visibility-hiding traversal. `?renderer=procedural` keeps procedural meshes.
+  - Verified zero duplicates (`proceduralMatchesForGlbSlots: 0`, `scanGlbDuplicates: []`) in both Node tests and live headless Chrome.
+- **2. `1984_man2` animated grounding, contact shadow & stride-matched playback (`brooklyn-glb-pedestrian.js`, `brooklyn-runtime.js`, `brooklyn-scene-adapter.js`):**
+  - Added `analyzeWalkCycleMetrics` in `prepareGlbPrototype` to sample 24 frames of `WalkCycle` via `applyBoneTransform`, baking a per-phase `groundingProfile` (fixing the `-0.0179 m` mid-stride dip on `1984_man2.glb` and `-0.0184 m` on `man1.glb`) and measuring `foot.L`/`foot.R` travel (`1984_man2`: `strideDisplacement = 0.7231 m`, `naturalStrideSpeed = 0.7231 m/s`; `man1`: `0.7300 m` / `0.7300 m/s`).
+  - Replaced sinusoidal `timeScale` oscillation with `actualGroundSpeed / naturalStrideSpeed` (`1.051` for `man2` at `0.76 m/s`), pausing cleanly at frame `0` when stationary or resting at the bench (`pauseTimer > 0` or `p.resting`).
+  - Attached shared `glb-contact-shadow` disc (`y = 0.005`, `0.76 x 0.56`) under each GLB pedestrian without disposing shared shadow geometry/material on teardown.
+  - Runtime Chrome measurement for `1984_man2`: walking `shoeMinY = 0.17999` (delta `-0.00001 m` vs `0.18`), resting `shoeMinY = 0.18000` (delta `0.00000 m`), well inside `<= 0.005 m` tolerance.
+- **3. `1984_female1.glb` split-edge & sharp-edge smoothing (`tools/convert-makehuman-glb.py`, `1984_female1.glb`, `PROVENANCE.json`):**
+  - Root cause: Blender 5.3's `customdata_custom_splitnormals_clear()` and `poly.use_smooth = True` leave imported FBX `sharp_edge` attributes intact (14,674 sharp edges on `female_muscle_13442Mesh`), splitting glTF normals and bloating vertex counts.
+  - Updated `clearCustomNormalsSmooth` to strip `sharp_edge`/`sharp_face` attributes, clear `use_edge_sharp`, and apply `shade_smooth()`; added `weldAndSmoothMesh` before early return in `decimateGenericMeshes` and JPEG encoding for opaque diffuse maps at `--max-tex 512 --small-tex 256`.
+  - Before → After (GLB binary, `joints = 0`, `19,997 tris`, UVs preserved):
+    - `female_muscle_13442Mesh`: `12,096 → 5,109` verts, mean split angle `24.35° → 0.005°` (`3,774 → 0` splits `> 5°`).
+    - `female_elegantsuit01Mesh`: `6,942 → 2,144` verts, mean split angle `20.93° → 0.005°` (`1,816 → 0` splits `> 5°`).
+    - `boots_ankle_maleMesh`: `4,624 → 1,678` verts, mean split angle `31.58° → 0.005°` (`1,269 → 0` splits `> 5°`).
+    - File size: `1,699,996 B` (320px) → `1,452,412 B` (512px max, `-247.6 KB`, sha256 `38cdde2541d2f09ea8eddedbb530b48b619b02b95421eed2dbca24f6c56118de`).
+- **4. Tree-pit frame curb containment (`brooklyn-street-props.js`):**
+  - Added exported `computeTreePitLayout(tx, street)` shrinking the frame from `1.33 x 1.33 m` (street edge `5.235`, overhanging `0.265 m` past `roadHalf = 5.50` / `0.085 m` past curb `5.32`) to `0.74 x 0.96 m` with `0.03 m` curb margin (auto-nudging inward if closer).
+  - Verified across all 4 `atlantic-ave.json` and 6 `greenpoint.json` trees: every `tree-pit-borders` street edge sits at `|x| = 5.53` (inside `roadHalf = 5.50` and curb cap `5.52`, zero asphalt overhang).
+- **QA:** Added focused unit tests in `tests/brooklyn-glb-pedestrian.test.mjs` covering all 4 fixes; visually confirmed all 4 close-up screenshots in headless Chrome (`glError: 0`, `0` exceptions) and cleaned up `%TEMP%` artifacts.

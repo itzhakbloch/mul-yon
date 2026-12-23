@@ -286,9 +286,9 @@
       "source": "MakeHuman 1.3.0 user-created export",
       "license": "CC0-1.0",
       "verifiedDate": "2026-12-23",
-      "sha256": "d25a615ddadf2d3b3c50d3f37422e2f665d0491a2c86ff11ee429dd3529870e4",
-      "bytes": 1699996,
-      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 static standing character, 19997 tris, 0 joints, embedded 320px textures, zero external image URIs; CC0-1.0"
+      "sha256": "38cdde2541d2f09ea8eddedbb530b48b619b02b95421eed2dbca24f6c56118de",
+      "bytes": 1452412,
+      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 static standing character, 19997 tris, 0 joints, welded smooth normals (sharp_edge/custom split normals cleared on body/suit/boots), embedded 512px-max textures (256px normal maps), zero external image URIs; CC0-1.0"
     }
   ]
 }

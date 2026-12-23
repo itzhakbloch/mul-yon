@@ -909,8 +909,10 @@ export function buildActors({
   faceTextures = null,
   softParticleTex = null,
   disposables = null,
-  includeHeroVignettes = true
+  includeHeroVignettes = true,
+  skipProceduralIds = null
 }) {
+  const skipSet = skipProceduralIds ? new Set(skipProceduralIds) : null;
   const staticBodyMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     vertexColors: true,
@@ -936,7 +938,11 @@ export function buildActors({
   // Cycled silhouettes guarantee a visibly diverse cast: rich curls, a clean
   // bald scalp, and several long loose manes among the short cuts.
   const STATIC_HAIR_STYLES = ["long", "short", "curly", "short", "long", "bald", "short", "long", "short", "long", "curly", "short", "bald", "long", "short", "short"];
-  const staticPeople = (data.people || []).filter(p => !p.patrol && (includeHeroVignettes || !p.smoker));
+  const staticPeople = (data.people || []).filter(p => (
+    !p.patrol
+    && (includeHeroVignettes || !p.smoker)
+    && !(skipSet && p.id && skipSet.has(p.id))
+  ));
   const staticRigs = [];
   const smokerRigs = [];
   const staticContactShadows = [];
@@ -1062,6 +1068,12 @@ export function buildActors({
   const PATROL_HAIR = ["long", "curly", "short"];
   const patrolRigs = patrolPeople.map((p, index) => {
     p.hairStyle = p.pacer ? "short" : PATROL_HAIR[index % PATROL_HAIR.length];
+    // Stride is driven by ACTUAL displacement, never wall-clock time: a walker
+    // wedged against a curb, prop, or another walker stands perfectly still.
+    p.lastX = p.currentX;
+    p.lastZ = p.currentZ;
+    p.strideDistance = 0;
+    if (skipSet && p.id && skipSet.has(p.id)) return null;
     // Walkers get their own shoe/satchel materials so the horizon/loop fade never
     // touches a shared material, and transparent is pre-enabled at build time.
     const rig = createPersonMesh(THREE, p, {
@@ -1074,11 +1086,6 @@ export function buildActors({
     rig.group.userData.patrolId = p.id;
     rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
     rig.group.rotation.y = p.yaw ?? 0;
-    // Stride is driven by ACTUAL displacement, never wall-clock time: a walker
-    // wedged against a curb, prop, or another walker stands perfectly still.
-    p.lastX = p.currentX;
-    p.lastZ = p.currentZ;
-    p.strideDistance = 0;
     parent.add(rig.group);
     return rig;
   });
@@ -1210,14 +1217,15 @@ export function buildActors({
       for (let i = 0; i < patrolPeople.length; i += 1) {
         const p = patrolPeople[i];
         const rig = patrolRigs[i];
-        rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
-        rig.group.rotation.y = p.yaw ?? 0;
-        rig.setFade?.(p.fade ?? 1);
         const moved = Math.hypot(p.currentX - p.lastX, p.currentZ - p.lastZ);
         p.lastX = p.currentX;
         p.lastZ = p.currentZ;
         p.strideDistance += moved;
         if (p.strideDistance > 4096) p.strideDistance -= 4096;
+        if (!rig) continue;
+        rig.group.position.set(p.currentX, streetSurfaceY(p.currentX), p.currentZ);
+        rig.group.rotation.y = p.yaw ?? 0;
+        rig.setFade?.(p.fade ?? 1);
         const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));
         const swing = reducedMotion
           ? 0

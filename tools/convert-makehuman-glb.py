@@ -389,15 +389,19 @@ def processGenericTextures(opts, tmpDir):
             width, height = img.size
             maxDim = opts["max-tex"]
             stemLower = (imageStem(img) or img.name or "").lower()
+            isNonColorMap = any(token in stemLower for token in ("normal", "norm", "spec", "rough", "metal", "ao"))
+            isCutoutOrEye = isAlphaCutoutMaterial(stemLower) or ("eye" in stemLower) or ("cornea" in stemLower)
             # Keep normal/spec maps smaller than albedo to preserve quality budget.
-            if any(token in stemLower for token in ("normal", "spec", "rough", "metal", "ao")):
+            if isNonColorMap:
                 maxDim = min(maxDim, opts["small-tex"])
             if maxDim > 0 and max(width, height) > maxDim:
                 factor = maxDim / max(width, height)
                 img.scale(max(1, round(width * factor)), max(1, round(height * factor)))
             source = imageSourcePath(img) or img.name
             stem = re.sub(r"[^A-Za-z0-9_.-]+", "_", os.path.splitext(os.path.basename(source))[0]) or "image"
-            jpeg = os.path.splitext(source)[1].lower() in (".jpg", ".jpeg")
+            # Encode opaque diffuse maps as JPEG to keep 512px GLBs compact (<3 MB),
+            # while keeping PNG for alpha cutouts, eyes (transparent cornea), and data maps.
+            jpeg = (os.path.splitext(source)[1].lower() in (".jpg", ".jpeg")) or (not isNonColorMap and not isCutoutOrEye)
             ext = "jpg" if jpeg else "png"
             target = os.path.join(tmpDir, "%03d-%s.%s" % (counter, stem, ext))
             counter += 1
@@ -547,21 +551,30 @@ def pruneUnusedData():
 
 
 def clearCustomNormalsSmooth(obj):
-    """Drop imported custom split normals and shade the mesh smoothly.
+    """Drop imported custom split normals and sharp-edge flags, then shade smoothly.
 
-    MakeHuman FBX meshes carry custom split normals that the Decimate collapse
-    can leave tangled, producing dark shading streaks across the face, neck and
-    forearms. Clearing them before and after decimation yields clean averaged
-    vertex normals.
+    MakeHuman FBX meshes carry custom split normals and thousands of sharp_edge
+    attributes (Blender 4/5 does not clear sharp_edge when setting use_smooth=True
+    or clearing custom split normals), causing faceted shading and bloated split
+    vertices in the exported glTF.
     """
     bpy.ops.object.select_all(action="DESELECT")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    if obj.data is not None and obj.data.has_custom_normals:
-        bpy.ops.mesh.customdata_custom_splitnormals_clear()
-    for poly in obj.data.polygons:
-        poly.use_smooth = True
-    obj.data.update()
+    me = obj.data
+    if me is not None:
+        if me.has_custom_normals:
+            bpy.ops.mesh.customdata_custom_splitnormals_clear()
+        for attrName in ("sharp_edge", "sharp_face"):
+            attr = me.attributes.get(attrName)
+            if attr is not None:
+                me.attributes.remove(attr)
+        for edge in me.edges:
+            edge.use_edge_sharp = False
+        for poly in me.polygons:
+            poly.use_smooth = True
+        bpy.ops.object.shade_smooth()
+        me.update()
 
 
 def decimateObject(obj, ratio):
@@ -579,7 +592,7 @@ def decimateObject(obj, ratio):
     bpy.ops.object.modifier_apply(modifier=decimate.name)
     for mod in armatureModifiers:
         mod.show_viewport = True
-    if obj.name == "man1Mesh" or meshRole(obj.name) == "body":
+    if obj.name == "man1Mesh" or (obj.name != "female_casualsuit01Mesh" and obj.name != "shoes05Mesh" and meshRole(obj.name) in ("body", "cloth", "shoe")):
         clearCustomNormalsSmooth(obj)
 
 
@@ -592,6 +605,25 @@ def weldMesh(obj, threshold):
     bm.free()
     obj.data.validate(verbose=False)
     obj.data.update()
+
+
+def weldAndSmoothMesh(obj, relThreshold=5e-5):
+    """Weld split-edge duplicate vertices while preserving loop UVs, clear custom
+    split normals, and apply smooth shading so faceted silhouettes become smooth.
+    """
+    me = obj.data
+    if me is None or len(me.vertices) == 0:
+        return
+    xs = [v.co.x for v in me.vertices]
+    ys = [v.co.y for v in me.vertices]
+    zs = [v.co.z for v in me.vertices]
+    span = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs))
+    dist = max(1e-5, span * relThreshold)
+    beforeVerts = len(me.vertices)
+    weldMesh(obj, dist)
+    clearCustomNormalsSmooth(obj)
+    afterVerts = len(obj.data.vertices)
+    log("weldAndSmooth %s: dist=%.6f verts %d -> %d" % (obj.name, dist, beforeVerts, afterVerts))
 
 
 def decimateMeshes(opts, keepNames):
@@ -623,6 +655,11 @@ def decimateMeshes(opts, keepNames):
 def decimateGenericMeshes(opts, meshes):
     """Fit any MakeHuman mesh set into the triangle budget by visual role."""
     objs = [o for o in meshes if o is not None]
+    # Always weld split-edge duplicate vertices and smooth skin/cloth/shoe meshes
+    # even when the mesh already fits under --target-tris (e.g. static exports).
+    for obj in objs:
+        if meshRole(obj.name) in ("body", "cloth", "shoe"):
+            weldAndSmoothMesh(obj)
     heavy = [o for o in objs if triangleCount(o) > GENERIC_HEAVY_MIN_TRIS]
     fixed = sum(triangleCount(o) for o in objs if o not in heavy)
     heavyTotal = sum(triangleCount(o) for o in heavy)
@@ -630,9 +667,6 @@ def decimateGenericMeshes(opts, meshes):
     budget = max(0.0, target - fixed)
     if heavyTotal <= 0 or heavyTotal <= budget:
         return {o.name: triangleCount(o) for o in objs}, {o.name: 1.0 for o in heavy}
-    for obj in heavy:
-        if meshRole(obj.name) == "body":
-            clearCustomNormalsSmooth(obj)
     bounds = worldBounds()
     weldThreshold = max(1e-5, max(bounds[1][i] - bounds[0][i] for i in range(3)) * 0.003)
     weights = {o.name: GENERIC_ROLE_WEIGHTS.get(meshRole(o.name), 1.0) for o in heavy}

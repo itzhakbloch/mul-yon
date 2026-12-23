@@ -12,6 +12,40 @@ import { addInstancedMesh, groundShadow, hash01, mergeStaticGeometries, mutedRgb
 import { isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
 
 /**
+ * Compute a curb-safe sidewalk tree pit footprint so its street-facing border
+ * clears inside the sidewalk curb boundary (zero overhang over asphalt).
+ */
+export function computeTreePitLayout(tx, street = null) {
+  const outerW = 0.74;
+  const outerD = 0.96;
+  const halfW = outerW * 0.5;
+  const halfD = outerD * 0.5;
+  const borderThickness = 0.05;
+  const borderHeight = 0.045;
+  const mulchW = outerW - borderThickness;
+  const mulchD = outerD - borderThickness;
+  const curbMargin = 0.03;
+  const roadHalf = (Number.isFinite(street?.width) ? street.width : 11) * 0.5;
+  const minStreetEdge = roadHalf + curbMargin;
+  const side = tx >= 0 ? 1 : -1;
+  const centerAbsX = Math.max(Math.abs(tx), minStreetEdge + halfW);
+  return {
+    centerX: side * centerAbsX,
+    outerW,
+    outerD,
+    halfW,
+    halfD,
+    borderThickness,
+    borderHeight,
+    mulchW,
+    mulchD,
+    streetEdgeAbsX: centerAbsX - halfW,
+    buildingEdgeAbsX: centerAbsX + halfW,
+    roadHalf
+  };
+}
+
+/**
  * Build every instanced street prop and the alley/zone/portal dressing around
  * the road surface from brooklyn-street.js. Returns the lamp list for pooled
  * lighting, the portal shimmer animation, and the instanced prop count.
@@ -308,7 +342,9 @@ export function buildStreetProps({
     const trunks = [], flares = [], boughs = [], clusters = [], pits = [], pitBorders = [];
     const up = new THREE.Vector3(0, 1, 0);
     trees.forEach((item, i) => {
-      const [tx, , tz] = item.position;
+      const [rawTx, , tz] = item.position;
+      const pitLayout = computeTreePitLayout(rawTx, street);
+      const tx = pitLayout.centerX;
       const th = item.height || 5.8;
       const trunkH = Math.min(3.1, th * 0.5);
       trunks.push({ p: [tx, SIDEWALK_Y + trunkH * 0.5, tz], s: [1, trunkH, 1] });
@@ -348,9 +384,16 @@ export function buildStreetProps({
         });
       }
 
-      pits.push({ p: [tx, SIDEWALK_Y + 0.004, tz], r: [-Math.PI / 2, 0, 0], s: [1.15, 1.15, 1] });
-      for (const [ox, oz, w, d] of [[0, 0.63, 1.32, 0.07], [0, -0.63, 1.32, 0.07], [0.63, 0, 0.07, 1.32], [-0.63, 0, 0.07, 1.32]]) {
-        pitBorders.push({ p: [tx + ox, SIDEWALK_Y + 0.02, tz + oz], s: [w, 0.05, d] });
+      pits.push({ p: [tx, SIDEWALK_Y + 0.004, tz], r: [-Math.PI / 2, 0, 0], s: [pitLayout.mulchW, pitLayout.mulchD, 1] });
+      const offX = pitLayout.halfW - pitLayout.borderThickness * 0.5;
+      const offZ = pitLayout.halfD - pitLayout.borderThickness * 0.5;
+      for (const [ox, oz, w, d] of [
+        [0, offZ, pitLayout.outerW, pitLayout.borderThickness],
+        [0, -offZ, pitLayout.outerW, pitLayout.borderThickness],
+        [offX, 0, pitLayout.borderThickness, pitLayout.outerD],
+        [-offX, 0, pitLayout.borderThickness, pitLayout.outerD]
+      ]) {
+        pitBorders.push({ p: [tx + ox, SIDEWALK_Y + pitLayout.borderHeight * 0.5, tz + oz], s: [w, pitLayout.borderHeight, d] });
       }
     });
 
@@ -358,8 +401,10 @@ export function buildStreetProps({
     addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.14, 0.24, 0.34, 8), trunkMat, flares, { castShadow: true });
     addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.03, 0.055, 1, 6), trunkMat, boughs, { castShadow: true });
     addInstancedMesh(THREE, parent, new THREE.IcosahedronGeometry(1, 1), canopyMat, clusters, { castShadow: true, receiveShadow: true });
-    addInstancedMesh(THREE, parent, unitPlaneGeo, mulchMat, pits);
-    addInstancedMesh(THREE, parent, unitBoxGeo, pitBorderMat, pitBorders);
+    const treePitsMesh = addInstancedMesh(THREE, parent, unitPlaneGeo, mulchMat, pits);
+    if (treePitsMesh) treePitsMesh.name = "tree-pits";
+    const treePitBordersMesh = addInstancedMesh(THREE, parent, unitBoxGeo, pitBorderMat, pitBorders);
+    if (treePitBordersMesh) treePitBordersMesh.name = "tree-pit-borders";
     instancedPropCount += trees.length;
   }
 
