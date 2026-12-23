@@ -401,6 +401,8 @@ export function buildParallelBlock({
   buildPierAndSubmarine = null,
   materialCache = null,
   qualityProfile = null,
+  assetLoader = null,
+  buildingGlbOverrides = null,
   offsetX = PARALLEL_STREET_OFFSET_X
 }) {
   if (!siblingData || !siblingData.street || !Array.isArray(siblingData.buildings)) {
@@ -447,7 +449,9 @@ export function buildParallelBlock({
     unitBoxGeo,
     unitPlaneGeo,
     materialCache,
-    qualityProfile
+    qualityProfile,
+    assetLoader,
+    buildingGlbOverrides
   });
   const streetScene = buildStreet({
     THREE,

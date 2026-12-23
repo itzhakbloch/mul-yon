@@ -35,6 +35,14 @@
       "maxTextureDim": 1024,
       "priorityWeight": 1.6
     },
+    "building": {
+      "maxFileBytes": 1572864,
+      "maxTriangles": 12000,
+      "maxPrimitives": 8,
+      "maxMaterials": 8,
+      "maxTextureDim": 512,
+      "priorityWeight": 2.0
+    },
     "character_static": {
       "maxFileBytes": 3145728,
       "maxTriangles": 20000,
@@ -102,12 +110,14 @@
     "models/brooklyn/street_lamp_01.glb": "prop",
     "models/brooklyn/street_lamp_02.glb": "prop",
     "models/brooklyn/man1.glb": "character_facial",
+    "models/brooklyn/corner-pharmacy.glb": "building",
     "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": "hdri",
     "models/brooklyn/1984_man2.glb": "character_rigged",
     "models/brooklyn/1984_female1.glb": "character_static"
   },
   "legacyExceptions": {},
   "assetResidency": {
+    "models/brooklyn/corner-pharmacy.glb": "shared-persistent",
     "models/brooklyn/man1.glb": "streamable",
     "models/brooklyn/1984_man2.glb": "streamable",
     "models/brooklyn/1984_female1.glb": "streamable"

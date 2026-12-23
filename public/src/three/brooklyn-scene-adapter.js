@@ -55,6 +55,7 @@ import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js"
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
 import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
+import { BROOKLYN_BUILDING_GLB_OVERRIDES } from "./brooklyn-building-glb.js";
 import {
   BROOKLYN_GLB_PEDESTRIAN_IDS,
   createGlbPedestrianPlacer,
@@ -256,7 +257,9 @@ export function createBrooklynSceneAdapter({
     unitBoxGeo,
     unitPlaneGeo,
     materialCache: architectureMaterialCache,
-    qualityProfile
+    qualityProfile,
+    assetLoader,
+    buildingGlbOverrides: proceduralRenderer ? null : BROOKLYN_BUILDING_GLB_OVERRIDES
   });
   const streetScene = buildStreet({
     THREE,
@@ -396,7 +399,9 @@ export function createBrooklynSceneAdapter({
         unitPlaneGeo,
         buildPierAndSubmarine,
         materialCache: architectureMaterialCache,
-        qualityProfile
+        qualityProfile,
+        assetLoader,
+        buildingGlbOverrides: proceduralRenderer ? null : BROOKLYN_BUILDING_GLB_OVERRIDES
       })
     : null;
   skyLighting.setLampPositions([
@@ -733,6 +738,7 @@ export function createBrooklynSceneAdapter({
       instancedPropCount,
       localModelCount: localModels.getPlacedCount(),
       bauhausBuildingId: architecture.bauhausBuildingId,
+      buildingGlbIds: architecture.buildingGlbIds,
       avenueBend: {
         length: avenueBend.length,
         buildings: avenueBend.buildingCount,
