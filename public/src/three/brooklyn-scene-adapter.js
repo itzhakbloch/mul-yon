@@ -456,9 +456,21 @@ export function createBrooklynSceneAdapter({
 
       const patrol = !spec.static ? (actors.patrolPeople || []).find(p => p.id === spec.patrolId) : null;
       const staticPerson = spec.static ? (data.people || []).find(p => p.id === spec.staticPersonId) : null;
-      const spawnX = patrol ? patrol.currentX : (staticPerson?.position?.[0] ?? 0);
-      const spawnZ = patrol ? patrol.currentZ : (staticPerson?.position?.[2] ?? 0);
-      const spawnYaw = patrol ? (patrol.yaw ?? 0) : (((staticPerson?.rotationY ?? 0) * Math.PI) / 180);
+      // Never spawn a GLB wrapper at the origin when its patrol/person binding
+      // is missing: that parks a full-size character in the middle of the road.
+      if (!spec.static && !patrol) {
+        console.warn(`[brooklyn] ${spec.label} patrol "${spec.patrolId}" not found; skipping GLB pedestrian.`);
+        placer.dispose();
+        continue;
+      }
+      if (spec.static && !staticPerson) {
+        console.warn(`[brooklyn] ${spec.label} person "${spec.staticPersonId}" not found; skipping GLB pedestrian.`);
+        placer.dispose();
+        continue;
+      }
+      const spawnX = patrol ? patrol.currentX : staticPerson.position[0];
+      const spawnZ = patrol ? patrol.currentZ : staticPerson.position[2];
+      const spawnYaw = patrol ? (patrol.yaw ?? 0) : (((staticPerson.rotationY ?? 0) * Math.PI) / 180);
 
       placer.createPedestrian({
         x: spawnX,
