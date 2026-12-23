@@ -46,6 +46,8 @@ import {
 import { buildWarpCorridor } from "./space-fx.js";
 import { normalizeSpaceLayout } from "./space-layout.js";
 import {
+  BROOKLYN_WEBGL1_PORTAL_ID,
+  BROOKLYN_WEBGL1_TARGET,
   buildPortalAnchor,
   createPortalPolicy,
   createPortalRegistry,
@@ -62,14 +64,24 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
   const zone = built.zone;
   const layout = normalizeSpaceLayout(data, zone);
 
-  const normalizedPortals = normalizeSpacePortalList(data.portals ?? [], {
+  const policy = createPortalPolicy(portalPolicy ?? data.portalPolicy ?? null);
+  const portalSource = Array.isArray(data.portals) ? [...data.portals] : [];
+  const isSolarOrigin = zone.worldId === policy.legacySourceWorldId || data.id === "solar-orbit";
+  if (isSolarOrigin && !portalSource.some(portal => portal?.id === BROOKLYN_WEBGL1_PORTAL_ID)) {
+    portalSource.push({
+      id: BROOKLYN_WEBGL1_PORTAL_ID,
+      label: "Classic Brooklyn (WebGL 1)",
+      targetWorldId: BROOKLYN_WEBGL1_TARGET,
+      position: [0, 0, 3000]
+    });
+  }
+  const normalizedPortals = normalizeSpacePortalList(portalSource, {
     sourceRealmType: data.realm ?? zone.realm ?? "real-world",
     targetRealmTypes: data.portalTargetRealms ?? {}
   });
   if (!normalizedPortals.ok) {
     throw new Error(`Invalid space portals: ${normalizedPortals.errors.join("; ")}`);
   }
-  const policy = createPortalPolicy(portalPolicy ?? data.portalPolicy ?? null);
   const portalEntries = normalizedPortals.portals.map((portal, index) => {
     const anchor = layout.portalAnchors?.[portal.id] ?? portal.position;
     const anchorPosition = Array.isArray(anchor)

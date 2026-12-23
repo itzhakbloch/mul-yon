@@ -284,6 +284,66 @@ test("?renderer=webgl1 selects legacy fallback path and skips loading Three.js",
   });
 });
 
+test("solar-to-brooklyn-webgl1 portal forces the Classic WebGL1 Brooklyn engine", async () => {
+  await withWorldGlobals("", async () => {
+    const log = [];
+    const dom = makeFakeDom();
+    const state = {
+      activeEngine: "three",
+      preferredBrooklynEngine: null,
+      webgl1World: null,
+      threeEngine: null,
+      threeCanvas: null,
+      world: {
+        engine: "three",
+        environment: "space",
+        data: { id: "solar-orbit", name: "Solar Orbit Hub", realm: "real-world" },
+        name: "Solar Orbit Hub",
+        mode: "exterior",
+        transitioning: false
+      },
+      currentWorldPath: "real-world/space/solar-orbit.json",
+      camera: { position: [0, 0, 0], yaw: 0, pitch: 0, velocity: [0, 0, 0] },
+      keys: new Set()
+    };
+    const legacy = makeFakeLegacyFactory({ supported: true, log });
+    const three = makeFakeThreeFactory({ supported: true, log });
+    const seam = createRendererSeam({
+      dom,
+      state,
+      loadThreeEngineModule: three.load,
+      loadLegacyRendererModule: legacy.load
+    });
+    const travel = createWorldTravelController({
+      dom,
+      state,
+      renderer: seam,
+      moduleRegistry: createModuleRegistry(),
+      getModuleContext: () => ({}),
+      actions: {
+        registerTravelMenu() {},
+        recordJournalEntry() {},
+        showInteractionMessage() {},
+        releaseVehicleControls() {},
+        resetTouchState() {}
+      }
+    });
+
+    await travel.transitionThroughPortal({
+      id: "solar-to-brooklyn-webgl1",
+      label: "Classic Brooklyn (WebGL 1)",
+      targetWorldId: "atlantic-ave",
+      position: [0, 0, 3000]
+    });
+
+    assert.equal(state.preferredBrooklynEngine, "webgl1");
+    assert.equal(state.activeEngine, "webgl1");
+    assert.equal(state.currentWorldPath, "era/1980s/nyc/brooklyn/atlantic-ave.json");
+    assert.equal(three.getCreateCalls(), 0, "Classic portal must not boot the Three.js engine");
+    assert.equal(legacy.getCreateCalls(), 1);
+  });
+});
+
 test("unsupported Three.js falls back to legacy WebGL1; unsupported WebGL1 reports error", async () => {
   await withWorldGlobals("", async () => {
     const dom = makeFakeDom();

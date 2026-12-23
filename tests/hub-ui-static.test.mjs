@@ -66,6 +66,13 @@ test("launcher.html defaults to English LTR, ships the Town-to-Orbit M brand mar
   assert.doesNotMatch(html, /<footer\b/i);
 });
 
+test("hub launcher no longer offers the Classic WebGL 1 shortcut; Three.js stays the default", () => {
+  const main = read("public/src/hub-ui/main.js");
+  assert.doesNotMatch(main, /Classic WebGL 1/);
+  assert.doesNotMatch(main, /world-webgl1-fallback/);
+  assert.doesNotMatch(main, /renderer=webgl1/);
+});
+
 test("standalone Grid Viper exists, imports real repo arcade-session, and has zero WebGL dependency", () => {
   assert.ok(exists("public/games/grid-viper.html"));
   assert.ok(exists("public/src/hub-ui/grid-viper-host.js"));

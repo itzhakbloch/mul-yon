@@ -50,6 +50,8 @@ const ALLOWED_WORLD_IDS = Object.freeze([
 ]);
 
 const LEGACY_SOURCE_WORLD_ID = "real-world:space:solar-orbit";
+export const BROOKLYN_WEBGL1_PORTAL_ID = "solar-to-brooklyn-webgl1";
+export const BROOKLYN_WEBGL1_TARGET = "atlantic-ave";
 const LEGACY_PORTAL_IDS = Object.freeze(["solar-to-lunar", "solar-to-launchpad"]);
 const LEGACY_TARGET_IDS = Object.freeze([
   "lunar-base",
@@ -320,6 +322,13 @@ export function resolvePortalTarget(portal, policy, sourceWorldId = "") {
   const targetRealm = portal.targetRealmType ?? null;
   if (targetRealm && targetRealm !== sourceRealm && effectivePolicy.allowCrossRealm !== true) {
     return { status: "blocked", reason: "cross-realm target is not allowed" };
+  }
+
+  const isBrooklynWebgl1Return = sourceWorldId === effectivePolicy.legacySourceWorldId
+    && portal.id === BROOKLYN_WEBGL1_PORTAL_ID
+    && targetRef === BROOKLYN_WEBGL1_TARGET;
+  if (isBrooklynWebgl1Return) {
+    return { status: "active", reason: "solar hub return to Brooklyn Classic WebGL 1" };
   }
 
   const isLegacy = sourceWorldId === effectivePolicy.legacySourceWorldId
