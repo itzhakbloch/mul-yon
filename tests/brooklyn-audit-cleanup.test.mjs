@@ -214,7 +214,7 @@ test("skyLighting disposes overwritten envRenderTarget once and guards fallback 
   assert.equal(rtDisposeCount, 1);
 });
 
-test("buildArchitecture deduplicates brick, trim, and plinth materials across matching buildings and blocks", () => {
+test("buildArchitecture keeps per-building brick tint/roughness variation while sharing textures and trim/plinth materials", () => {
   const sharedData = {
     buildings: [
       { id: "b1", name: "Shop One", type: "store", side: "left", position: [-9.5, 5], size: [6, 12, 10], brick: [130, 72, 58], trim: [200, 170, 130], floors: 3 },
@@ -247,10 +247,15 @@ test("buildArchitecture deduplicates brick, trim, and plinth materials across ma
   const massA3 = parentA.getObjectByName("building-mass-b3");
   const massB2 = parentB.getObjectByName("building-mass-b2");
   assert.ok(massA2 && massA3 && massB2);
-  assert.equal(massA2.material, massA3.material, "distinct brick buildings inside one block share one vertex-colored brick material");
-  assert.equal(massA2.material, massB2.material, "shared brick material is reused across blocks via materialCache");
-  assert.equal(massA2.material.vertexColors, true, "shared brick material uses per-building vertex colors");
+  assert.notEqual(massA2.material, massA3.material, "distinct buildings get per-building brick material variation");
+  assert.notEqual(massA2.material, massB2.material, "separate block build uses its own per-building material instance");
+  assert.equal(massA2.material.vertexColors, true, "brick material uses per-building vertex colors");
   assert.ok(massA2.geometry.getAttribute("color"), "building mass bakes tint into vertex colors");
+  // Shared textures (zero extra VRAM) — maps are the same references.
+  assert.equal(massA2.material.map, massA3.material.map);
+  assert.equal(massA2.material.roughnessMap, massA3.material.roughnessMap);
+  const roughnesses = [massA2, massA3, massB2].map(m => m.material.roughness);
+  assert.ok(new Set(roughnesses.map(v => v.toFixed(4))).size >= 2, "roughness varies across buildings");
 
   const plinthsA = parentA.getObjectByName("building-plinths");
   const plinthsB = parentB.getObjectByName("building-plinths");

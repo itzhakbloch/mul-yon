@@ -159,7 +159,7 @@ test("alley clutter is instanced and zone boundary paint quads are merged into o
   });
 });
 
-test("architecture shares brick/plinth/trim materials across HSL-jittered buildings while keeping individual masses hideable", () => {
+test("architecture gives per-building brick tint/roughness variation while keeping textures shared and masses hideable", () => {
   withCanvasDocument(() => {
     const parent = new THREE.Group();
     const disposables = [];
@@ -184,15 +184,20 @@ test("architecture shares brick/plinth/trim materials across HSL-jittered buildi
 
     const brickMasses = [...arch.buildingMasses.values()].filter(m => m.name.startsWith("building-mass-"));
     assert.ok(brickMasses.length >= 6);
+    // Per-building materials for subtle tint/roughness variety, but textures are shared (zero extra VRAM).
     const brickMats = new Set(brickMasses.map(m => m.material));
-    assert.equal(brickMats.size, 1, "all brick masses share exactly 1 base material");
-    const brickMat = brickMasses[0].material;
-    assert.equal(brickMat.vertexColors, true);
-    assert.equal(brickMat.userData?.brooklynLocalPbrSurface, "brick");
+    assert.ok(brickMats.size >= 3, "brick masses use per-building material variation");
+    const first = brickMasses[0].material;
+    assert.equal(first.vertexColors, true);
+    assert.equal(first.userData?.brooklynLocalPbrSurface, "brick");
     for (const mass of brickMasses) {
       assert.ok(mass.geometry.parameters?.width > 0, "BoxGeometry parameters stay intact for interior culling");
       assert.ok(mass.geometry.getAttribute("color"), "per-building brick tint baked into vertex colors");
+      assert.equal(mass.material.map, first.map, "brick texture shared");
+      assert.equal(mass.material.roughnessMap, first.roughnessMap, "brick roughness map shared");
     }
+    const roughnesses = new Set(brickMasses.map(m => m.material.roughness.toFixed(4)));
+    assert.ok(roughnesses.size >= 2, "roughness varies across buildings");
 
     // Individual mass hiding (used by showInteriorForHome) leaves siblings visible.
     brickMasses[0].visible = false;
