@@ -275,7 +275,7 @@ test("computeMan1Moved tracks displacement independently of p.lastX and pauses w
   assert.equal(stopped, 0);
   pedestrian.userData.updateWalk(0.5, stopped, 0.016);
   assert.equal(action.timeScale, 0, "stopped walker must pause the action");
-  assert.equal(action.time, tAfterWalk, "paused action must hold its time");
+  assert.equal(action.time, 0, "paused action must reset to relaxed frame-0 idle pose");
 
   disposeMan1Pedestrian(THREE, pedestrian);
 });

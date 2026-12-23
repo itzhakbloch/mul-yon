@@ -143,7 +143,10 @@ export function prepareMan1Prototype(THREE, root) {
   normalized.traverse(node => {
     if (!node.isMesh) return;
     node.castShadow = true;
-    node.receiveShadow = true;
+    // Skinned GLB meshes (the MakeHuman man1 character) cast a grounded
+    // shadow but must not receive shadow-map self-shadowing: the directional
+    // shadow bias smears dark diagonal acne streaks across face/neck/arms.
+    node.receiveShadow = !node.isSkinnedMesh;
     if (node.isSkinnedMesh) node.frustumCulled = false;
     for (const material of materialList(node)) {
       configureGlbMaterialAlpha(THREE, material);
@@ -221,7 +224,10 @@ export function instantiateMan1Pedestrian(THREE, prototype, { x = 0, y = 0, z = 
         const speed = Math.min(4, moved / dt);
         walkAction.timeScale = Math.min(1.8, Math.max(0.3, speed / WALK_REFERENCE_SPEED));
       } else {
+        // Paused/resting walkers hold frame 0 of WalkCycle, the relaxed
+        // standing base pose (arms down beside the torso), never a wide A-pose.
         walkAction.timeScale = 0;
+        walkAction.time = 0;
       }
       mixer.update(dt);
       return;

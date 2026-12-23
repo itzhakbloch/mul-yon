@@ -11,7 +11,7 @@ Arguments after ``--``:
   --input PATH          (required) source FBX
   --output PATH         (required) destination GLB
   --target-height       character height in meters (default 1.75)
-  --target-tris         total triangle budget (default 8000)
+  --target-tris         total triangle budget (default 8460)
   --max-tex             primary texture cap (default 512; the alpha hair PNG
                         is capped at 256 so the GLB stays under 1 MB)
   --small-tex           secondary texture cap (default 256)
@@ -25,15 +25,19 @@ The converter:
   * removes duplicate Non-Color diffuse image nodes created by the
     MakeHuman FBX import
   * downscales textures and embeds all of them (zero external URIs)
-  * decimates the heavier body/clothes/shoes meshes so the total
-    triangle count stays under --target-tris
+  * decimates the heavy body/clothes/shoes meshes with per-mesh triangle
+    shares (man1Mesh gets 75% so facial loops/arms stay intact) while
+    staying strictly under --target-tris; clears imported custom split
+    normals and recalculates clean smooth shading
   * grounds the character (lowest vertex at y=0 in the exported glTF
     space) and yaws the glTF root node so it faces -Z (the forward axis
     used by the Brooklyn actors)
   * uses an existing walk/locomotion action when present (or
     --walk-action), otherwise creates one clean looping WalkCycle
-    action keyed relative to the rest pose with lateral pitch axes
-    computed from each bone's matrix_local
+    action whose frame 0 is a relaxed standing base pose (arms adducted
+    down beside the torso, relaxed elbows, hip-width legs) so paused
+    walkers never hold the FBX wide A-pose; bone axes are computed from
+    each bone's matrix_local
 """
 
 import bpy
@@ -61,6 +65,14 @@ KEEP_OBJECTS = [
 ]
 DROP_OBJECTS = ["teeth_baseMesh"]
 HEAVY_OBJECTS = ("man1Mesh", "female_casualsuit01Mesh", "shoes05Mesh")
+# Per-mesh share of the heavy-mesh triangle budget pending on --target-tris.
+# man1Mesh carries the head, face, neck and arms, so it gets the bulk of the
+# collapse budget instead of being crushed equally with clothes and shoes.
+HEAVY_MESH_SHARES = {
+    "man1Mesh": 0.75,
+    "female_casualsuit01Mesh": 0.16,
+    "shoes05Mesh": 0.09,
+}
 
 # Source texture stem -> {size: "max"|"small", format: "png"|"jpg", colorspace}
 TEXTURE_SPECS = {
@@ -78,7 +90,7 @@ TEXTURE_SPECS = {
 MATERIAL_SPECS = {
     "man1Mesh": {
         "baseColor": (0.75, 0.563, 0.451, 1.0),
-        "roughness": 0.9,
+        "roughness": 0.72,
         "metallic": 0.0,
     },
     "female_casualsuit01Mesh": {
@@ -141,6 +153,21 @@ WALK_BONES = (
 WALK_FPS = 24
 WALK_FRAME_COUNT = 24  # one-second loop at 24 fps: frame 0 == frame 24
 
+# Relaxed standing base pose baked into every synthesized WalkCycle frame.
+# World axes here are Blender world axes after orientAndGround(): X lateral,
+# Y depth (face looks toward -Y), Z up.
+ARM_ADDUCTION = 0.62   # rad (~35.5 deg) upper arms brought down beside torso
+# MakeHuman's FBX rest pose already holds the forearms ~43 deg forward in the
+# bind stroke; counter-rotating +0.55 rad around X relaxes them to a ~12 deg
+# forward elbow bend with the hands hanging beside the thighs.
+ELBOW_RELAX = 0.55
+LEG_ADDUCTION = 0.07   # rad (~4 deg) legs brought to natural hip-width stance
+ARM_SWING = 0.18
+THIGH_SWING = 0.34
+KNEE_FLEX = 0.45
+ELBOW_SWING = 0.08
+SPINE_SWAY = 0.02
+
 SYNTH_WALK_USED = False
 
 
@@ -149,7 +176,7 @@ def parse_args(argv):
         "input": None,
         "output": None,
         "target-height": 1.75,
-        "target-tris": 8000,
+        "target-tris": 8460,
         "max-tex": 512,
         "small-tex": 256,
         "keep-teeth": False,
@@ -321,32 +348,67 @@ def pruneUnusedData():
             bpy.data.images.remove(img, do_unlink=True)
 
 
+def clearCustomNormalsSmooth(obj):
+    """Drop imported custom split normals and shade the mesh smoothly.
+
+    MakeHuman FBX meshes carry custom split normals that the Decimate collapse
+    can leave tangled, producing dark shading streaks across the face, neck and
+    forearms. Clearing them before and after decimation yields clean averaged
+    vertex normals.
+    """
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    if obj.data is not None and obj.data.has_custom_normals:
+        bpy.ops.mesh.customdata_custom_splitnormals_clear()
+    for poly in obj.data.polygons:
+        poly.use_smooth = True
+    obj.data.update()
+
+
+def decimateObject(obj, ratio):
+    """Collapse-decimate one mesh to ratio while keeping its armature modifier."""
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+    armatureModifiers = [m for m in obj.modifiers if m.type == "ARMATURE"]
+    for mod in armatureModifiers:
+        mod.show_viewport = False
+    decimate = obj.modifiers.new(name="Decimate", type="DECIMATE")
+    decimate.ratio = ratio
+    decimate.use_collapse_triangulate = True
+    bpy.ops.object.modifier_move_to_index(modifier=decimate.name, index=0)
+    bpy.ops.object.modifier_apply(modifier=decimate.name)
+    for mod in armatureModifiers:
+        mod.show_viewport = True
+    if obj.name == "man1Mesh":
+        clearCustomNormalsSmooth(obj)
+
+
 def decimateMeshes(opts, keepNames):
-    """Collapse-decimate the heavy meshes to fit the global triangle budget."""
+    """Collapse-decimate the heavy meshes with per-mesh shares of the budget."""
     objs = [bpy.data.objects[name] for name in keepNames if bpy.data.objects.get(name)]
+    # Only the bare skin mesh gets its imported split normals cleared; the
+    # textured hair/clothes/shoes keep their FBX normals and UV seam layout.
+    skin = bpy.data.objects.get("man1Mesh")
+    if skin is not None:
+        clearCustomNormalsSmooth(skin)
     fixed = sum(triangleCount(o) for o in objs if o.name not in HEAVY_OBJECTS)
     heavy = [o for o in objs if o.name in HEAVY_OBJECTS]
     heavyTotal = sum(triangleCount(o) for o in heavy)
     budget = max(0.0, float(opts["target-tris"]) - fixed)
     if heavyTotal <= 0 or heavyTotal <= budget:
-        return {o.name: triangleCount(o) for o in objs}, 1.0
-    ratio = max(0.05, min(1.0, budget / heavyTotal))
+        return {o.name: triangleCount(o) for o in objs}, {o.name: 1.0 for o in heavy}
+    shareTotal = sum(HEAVY_MESH_SHARES.get(o.name, 1.0 / len(heavy)) for o in heavy) or 1.0
+    ratios = {}
     for obj in heavy:
-        bpy.ops.object.select_all(action="DESELECT")
-        obj.select_set(True)
-        bpy.context.view_layer.objects.active = obj
-        armatureModifiers = [m for m in obj.modifiers if m.type == "ARMATURE"]
-        for mod in armatureModifiers:
-            mod.show_viewport = False
-        decimate = obj.modifiers.new(name="Decimate", type="DECIMATE")
-        decimate.ratio = ratio
-        decimate.use_collapse_triangulate = True
-        bpy.ops.object.modifier_move_to_index(modifier=decimate.name, index=0)
-        bpy.ops.object.modifier_apply(modifier=decimate.name)
-        for mod in armatureModifiers:
-            mod.show_viewport = True
+        share = HEAVY_MESH_SHARES.get(obj.name, 1.0 / len(heavy)) / shareTotal
+        source = triangleCount(obj)
+        ratio = max(0.05, min(1.0, (budget * share) / max(1, source)))
+        ratios[obj.name] = ratio
+        decimateObject(obj, ratio)
     counts = {o.name: triangleCount(o) for o in objs}
-    return counts, ratio
+    return counts, ratios
 
 
 def objectCentroid(obj):
@@ -471,29 +533,44 @@ def findWalkAction(explicitName=None):
     return None
 
 
-def lateralAxis(armature, boneName):
-    """World lateral (X) axis expressed in the bone's local rotation space."""
+def boneWorldAxis(armature, boneName, worldAxis):
+    """World axis expressed in a bone's local rotation space."""
     bone = armature.data.bones.get(boneName)
     if bone is None:
-        return Vector((1.0, 0.0, 0.0))
+        return Vector(worldAxis).normalized()
     worldToBone = (armature.matrix_world.to_3x3() @ bone.matrix_local.to_3x3()).inverted()
-    axis = worldToBone @ Vector((1.0, 0.0, 0.0))
-    return axis.normalized()
+    return (worldToBone @ Vector(worldAxis)).normalized()
 
 
-def walkAngle(kind, sign, phase):
+def walkBoneRotation(kind, sign, phase, swingAxis, adductionAxis):
+    """Pose rotation for one WalkCycle bone at phase.
+
+    Frame 0 (phase 0) resolves to the relaxed standing base pose: arms down
+    beside the torso with relaxed elbow flexion, legs at natural hip width.
+    """
     swing = math.sin(phase)
     if kind == "thigh":
-        return sign * 0.35 * swing
+        return (Quaternion(swingAxis, sign * THIGH_SWING * swing)
+                @ Quaternion(adductionAxis, sign * LEG_ADDUCTION))
     if kind == "knee":
-        return -0.5 * max(0.0, sign * math.cos(phase))
+        # Positive X rotation flexes the shin naturally backward; flex only
+        # while the leg swings forward (sin < 0 for the left leg, > 0 right).
+        flex = max(0.0, -sign * swing)
+        return Quaternion(swingAxis, KNEE_FLEX * flex)
     if kind == "arm":
-        return sign * 0.18 * swing
+        # sign is -1 for .L and +1 for .R, so -sign * ARM_ADDUCTION is a
+        # positive world-Y rotation on the left arm and negative on the right:
+        # both upper arms move down alongside the torso.
+        return (Quaternion(swingAxis, sign * ARM_SWING * swing)
+                @ Quaternion(adductionAxis, -sign * ARM_ADDUCTION))
     if kind == "elbow":
-        return 0.08 + 0.06 * max(0.0, sign * math.cos(phase))
+        # Counter-rotate the forward-bent MakeHuman bind forearm to a relaxed
+        # ~12 deg bend, and flex it slightly more while the arm swings forward.
+        extra = max(0.0, sign * swing)
+        return Quaternion(swingAxis, ELBOW_RELAX - ELBOW_SWING * extra)
     if kind == "spine":
-        return 0.02 * swing
-    return 0.0
+        return Quaternion(swingAxis, SPINE_SWAY * swing)
+    return Quaternion((1.0, 0.0, 0.0, 0.0))
 
 
 def createWalkCycle(armature):
@@ -508,7 +585,13 @@ def createWalkCycle(armature):
     armature.animation_data_create()
     armature.animation_data.action = action
 
-    axes = {name: lateralAxis(armature, name) for name, _kind, _sign in WALK_BONES}
+    # Lateral (pitch) swing is world X; adduction lowering arms/legs toward
+    # the torso is world Y (depth axis) in the grounded Blender rest frame.
+    axes = {
+        name: (boneWorldAxis(armature, name, (1.0, 0.0, 0.0)),
+               boneWorldAxis(armature, name, (0.0, 1.0, 0.0)))
+        for name, _kind, _sign in WALK_BONES
+    }
     # The FBX import stores its bind pose as pose-bone offsets. Clear them so
     # sampled, unkeyed bones match the exported rest transforms.
     for poseBone in armature.pose.bones:
@@ -523,8 +606,8 @@ def createWalkCycle(armature):
             poseBone = armature.pose.bones.get(name)
             if poseBone is None:
                 continue
-            angle = walkAngle(kind, sign, phase)
-            poseBone.rotation_quaternion = Quaternion(axes[name], angle)
+            swingAxis, adductionAxis = axes[name]
+            poseBone.rotation_quaternion = walkBoneRotation(kind, sign, phase, swingAxis, adductionAxis)
             poseBone.keyframe_insert(data_path="rotation_quaternion", frame=frame, group=name)
 
     action.use_frame_range = True
@@ -725,9 +808,10 @@ def main():
         rebuildMaterials(images)
         pruneUnusedData()
 
-        counts, ratio = decimateMeshes(opts, keepNames)
-        log("decimate ratio %.3f -> %s (total %d tris)"
-            % (ratio, ", ".join("%s=%d" % (k, v) for k, v in sorted(counts.items())), sum(counts.values())))
+        counts, ratios = decimateMeshes(opts, keepNames)
+        log("decimate ratios %s -> %s (total %d tris)"
+            % (", ".join("%s=%.3f" % (k, v) for k, v in sorted(ratios.items())),
+               ", ".join("%s=%d" % (k, v) for k, v in sorted(counts.items())), sum(counts.values())))
 
         armature = next((o for o in bpy.data.objects if o.type == "ARMATURE"), None)
         (minv, maxv), facing = orientAndGround(armature, opts["target-height"])

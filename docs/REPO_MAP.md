@@ -431,7 +431,7 @@ Summary: 237 source/tool scripts, 138 test files, 48 web/data assets, 36 markdow
   - exports: CUTSCENE_DURATIONS, RETURN_LATCH_SECONDS, armBoardingReturnLatch, createBoardingCutsceneState, createCutsceneFrameScratch, isBoardingLatched, skipBoardingCutscene, startBoardingCutscene, stepBoardingCutscene | usedBy: 4
 - `public/src/three/brooklyn-entries.js` (548 lines) — Diegetic world entries for Brooklyn: the Greenpoint waterfront (wide sunlit
   - exports: LAUNCHPAD_BOARDING, PIER_BOARDING, SPACESHIP_WORLD_ID, SUBMARINE_WORLD_ID, buildPierAndSubmarine, buildWorldEntries | imports: ./brooklyn-common.js | usedBy: 4
-- `public/src/three/brooklyn-glb-pedestrian.js` (422 lines) — GLB pedestrian (man1) integration for Brooklyn
+- `public/src/three/brooklyn-glb-pedestrian.js` (428 lines) — GLB pedestrian (man1) integration for Brooklyn
   - exports: MAN1_GLB_ID, MAN1_TARGET_HEIGHT, WALK_REFERENCE_SPEED, cloneSkinned, computeMan1Moved, configureGlbMaterialAlpha, createMan1PedestrianPlacer, disposeMan1Pedestrian, instantiateMan1Pedestrian, prepareMan1Prototype, selectWalkClip | imports: ./asset-budget.js, ./asset-stream-scheduler.js | usedBy: 3
 - `public/src/three/brooklyn-interactions.js` (261 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
   - exports: BROOKLYN_CAMERA_MODES, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../npc-greetings.js, ./brooklyn-cutscenes.js | usedBy: 4
@@ -786,7 +786,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1496 lines)
+- `docs/HISTORY.md` (1506 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)
