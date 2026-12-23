@@ -7,15 +7,18 @@ import { parseGlbMetrics } from "../tools/check-asset-budget.mjs";
 import {
   selectWalkClip,
   configureGlbMaterialAlpha,
+  normalizeBoneName,
   prepareMan1Prototype,
   instantiateMan1Pedestrian,
   disposeMan1Pedestrian,
   computeMan1Moved,
   createMan1PedestrianPlacer
 } from "../public/src/three/brooklyn-glb-pedestrian.js";
+import { buildPatrolObstacles, createPatrolStates, stepPatrolStates } from "../public/src/patrol.js";
 
 const ROOT = process.cwd();
 const MAN1_GLB = path.join(ROOT, "public/assets/models/brooklyn/man1.glb");
+const ATLANTIC_AVE = path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");
 
 function readGlbJson(file) {
   const buf = fs.readFileSync(file);
@@ -293,4 +296,115 @@ test("computeMan1Moved tracks displacement independently of p.lastX and pauses w
   assert.equal(action.time, 0, "paused action must reset to relaxed frame-0 idle pose");
 
   disposeMan1Pedestrian(THREE, pedestrian);
+});
+
+test("cloneSkinned binds every instance to its own cloned skeleton, not the prototype", () => {
+  const { root } = makeSkinnedRoot();
+  const prototype = prepareMan1Prototype(THREE, root);
+  const first = instantiateMan1Pedestrian(THREE, prototype);
+  const second = instantiateMan1Pedestrian(THREE, prototype);
+
+  const firstMesh = [];
+  first.traverse(node => { if (node.isSkinnedMesh) firstMesh.push(node); });
+  const secondMesh = [];
+  second.traverse(node => { if (node.isSkinnedMesh) secondMesh.push(node); });
+
+  assert.ok(firstMesh.length > 0 && secondMesh.length > 0);
+  assert.notEqual(firstMesh[0].skeleton.bones[0], secondMesh[0].skeleton.bones[0], "instances must not share skeleton bones");
+  assert.notEqual(firstMesh[0].skeleton.bones[0], prototype.skinnedMesh.skeleton.bones[0], "instance must not reuse prototype bones");
+
+  for (const wrapper of [first, second]) {
+    let mesh = null;
+    wrapper.traverse(node => { if (node.isSkinnedMesh && !mesh) mesh = node; });
+    for (const bone of mesh.skeleton.bones) {
+      let node = bone;
+      let inside = false;
+      while (node) { if (node === wrapper) { inside = true; break; } node = node.parent; }
+      assert.equal(inside, true, `bone ${bone.name} must live under its own wrapper`);
+    }
+  }
+
+  disposeMan1Pedestrian(THREE, first);
+  disposeMan1Pedestrian(THREE, second);
+});
+
+test("normalizeBoneName matches MakeHuman bone names after GLTFLoader sanitization", () => {
+  assert.equal(normalizeBoneName("upperleg01.L"), normalizeBoneName("upperleg01L"));
+  assert.equal(normalizeBoneName("upperarm01.R"), normalizeBoneName("upperarm01R"));
+  assert.notEqual(normalizeBoneName("upperleg01.L"), normalizeBoneName("upperleg01.R"));
+});
+
+test("WalkCycle advances skeleton bone transforms between frames", () => {
+  const { root } = makeSkinnedRoot();
+  const q0 = new THREE.Quaternion();
+  const q1 = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.6);
+  const track = new THREE.QuaternionKeyframeTrack(
+    "upperleg01.L.quaternion",
+    [0, 1],
+    [q0.x, q0.y, q0.z, q0.w, q1.x, q1.y, q1.z, q1.w]
+  );
+  root.animations = [new THREE.AnimationClip("WalkCycle", 1, [track])];
+
+  const prototype = prepareMan1Prototype(THREE, root);
+  const pedestrian = instantiateMan1Pedestrian(THREE, prototype);
+  const bone = pedestrian.userData.instance.getObjectByName("upperleg01.L");
+  const before = bone.quaternion.clone();
+  pedestrian.userData.updateWalk(0.5, 1, 0.25);
+  const after = bone.quaternion.clone();
+  assert.ok(before.angleTo(after) > 1e-3, "mixer must advance the skeleton over time");
+  pedestrian.userData.updateWalk(0.5, 1, 0.25);
+  assert.ok(after.angleTo(bone.quaternion) > 1e-3, "second update must keep advancing");
+  disposeMan1Pedestrian(THREE, pedestrian);
+});
+
+test("configureGlbMaterialAlpha keeps the eye/cornea as MASK, solid parts OPAQUE, hair cutout, and clamps chrome PBR", () => {
+  const cornea = new THREE.MeshPhysicalMaterial({ metalness: 1, roughness: 0.9 });
+  cornea.name = "high-poly";
+  cornea.specularColor.setRGB(2, 2, 2);
+  configureGlbMaterialAlpha(THREE, cornea);
+  assert.equal(cornea.transparent, false);
+  assert.ok(cornea.alphaTest >= 0.5, "cornea must be MASK, never a solid opaque shell");
+  assert.equal(cornea.depthWrite, true);
+  assert.equal(cornea.metalness, 0, "character materials are dielectric");
+  assert.deepEqual(cornea.specularColor.toArray(), [1, 1, 1], "specular boost must be clamped");
+
+  const body = new THREE.MeshPhysicalMaterial({ metalness: 1 });
+  body.name = "1984_man2";
+  configureGlbMaterialAlpha(THREE, body);
+  assert.equal(body.transparent, false);
+  assert.equal(body.alphaTest, 0);
+  assert.equal(body.depthWrite, true);
+
+  const hair = new THREE.MeshStandardMaterial({ transparent: true });
+  hair.name = "mhair02";
+  configureGlbMaterialAlpha(THREE, hair);
+  assert.equal(hair.transparent, false);
+  assert.ok(hair.alphaTest > 0);
+  assert.equal(hair.side, THREE.DoubleSide);
+});
+
+test("man1/man2 patrol bindings stay on distinct sidewalks and man1 hides during loop cooldown", () => {
+  const world = JSON.parse(fs.readFileSync(ATLANTIC_AVE, "utf8"));
+  const patrolPeople = (world.people || []).filter(person => person.patrol);
+  const states = createPatrolStates(patrolPeople, world);
+  const obstacles = buildPatrolObstacles(world);
+  const man1 = states.find(state => state.id === "patrol-walker-1");
+  const man2 = states.find(state => state.id === "patrol-walker-2");
+  assert.ok(man1 && man2, "both GLB walkers must bind to a patrol");
+  assert.ok(man1.currentX < -5 && man2.currentX > 5, `opposite sidewalks ${man1.currentX}/${man2.currentX}`);
+
+  let man1HiddenSeen = false;
+  let man1Respawned = false;
+  for (let step = 0; step < 30 * 100; step += 1) {
+    stepPatrolStates(states, obstacles, [0, 1.6, 0], 1 / 30, 20);
+    // Gutter sidesteps may leave the curb, but never the sidewalk vicinity or
+    // the road center where the double yellow lines are.
+    assert.ok(Math.abs(man1.currentX) > 4, `man1 left the sidewalk: ${man1.currentX}`);
+    assert.ok(Math.abs(man2.currentX) > 5, `man2 left the right sidewalk: ${man2.currentX}`);
+    assert.ok(Math.abs(man1.currentX - man2.currentX) > 2, "walkers must never overlap");
+    if (man1.hidden) man1HiddenSeen = true;
+    else if (man1HiddenSeen) man1Respawned = true;
+  }
+  assert.equal(man1HiddenSeen, true, "man1 must disappear during loop cooldown");
+  assert.equal(man1Respawned, true, "man1 must respawn after loop cooldown");
 });

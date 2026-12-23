@@ -49,6 +49,12 @@ const SWING_ANGLES = Object.freeze({
   rightLowerArm: -Math.PI / 8
 });
 
+// Three's GLTFLoader sanitizes node names ("upperleg01.L" -> "upperleg01L"),
+// so compare bones with punctuation and case stripped.
+export function normalizeBoneName(name) {
+  return String(name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
 function materialList(node) {
   if (!node || !node.material) return [];
   return Array.isArray(node.material) ? node.material : [node.material];
@@ -57,8 +63,42 @@ function materialList(node) {
 export function cloneSkinned(THREE, source) {
   if (!THREE || !source) return null;
   const clone = source.clone(true);
-  const cloneBones = new Map();
-  source.traverse(node => { if (node.isBone) cloneBones.set(node.name, node); });
+  // Pair bones by traversal order (hierarchy is preserved by clone) instead of
+  // by name: MakeHuman rigs can contain duplicate bone names, and a name map
+  // built from the source would leave every instance bound to the shared
+  // prototype skeleton at the origin (frozen A-pose, all pedestrians stacked).
+  const sourceBones = [];
+  source.traverse(node => { if (node.isBone) sourceBones.push(node); });
+  const cloneBones = [];
+  clone.traverse(node => { if (node.isBone) cloneBones.push(node); });
+  const boneMap = new Map();
+  sourceBones.forEach((bone, index) => { boneMap.set(bone, cloneBones[index] || bone); });
+  // Skeletons can outlive the object they were cloned from (asset-loader
+  // returns a plain Object3D.clone, whose SkinnedMeshes still point at the
+  // cached root's bones). Resolve those by name against the clone's own bones.
+  const cloneBonesByName = new Map();
+  for (const bone of cloneBones) {
+    const list = cloneBonesByName.get(bone.name);
+    if (list) list.push(bone); else cloneBonesByName.set(bone.name, [bone]);
+  }
+  const usedByName = new Map();
+  const resolvedBones = new Map();
+  function resolveBone(bone) {
+    if (resolvedBones.has(bone)) return resolvedBones.get(bone);
+    const direct = boneMap.get(bone);
+    let resolved = direct;
+    if (!resolved) {
+      const list = cloneBonesByName.get(bone.name);
+      if (list && list.length > 0) {
+        const used = usedByName.get(bone.name) || 0;
+        usedByName.set(bone.name, used + 1);
+        resolved = list[Math.min(used, list.length - 1)];
+      }
+    }
+    resolved = resolved || bone;
+    resolvedBones.set(bone, resolved);
+    return resolved;
+  }
   const sourceSkinned = [];
   const cloneSkinnedMeshes = [];
   source.traverse(node => { if (node.isSkinnedMesh) sourceSkinned.push(node); });
@@ -66,7 +106,7 @@ export function cloneSkinned(THREE, source) {
   sourceSkinned.forEach((sourceMesh, index) => {
     const target = cloneSkinnedMeshes[index];
     if (!target || !sourceMesh.skeleton) return;
-    const bones = sourceMesh.skeleton.bones.map(bone => cloneBones.get(bone.name) || bone);
+    const bones = sourceMesh.skeleton.bones.map(resolveBone);
     target.skeleton = new THREE.Skeleton(bones, sourceMesh.skeleton.boneInverses);
     target.bindMatrix.copy(sourceMesh.bindMatrix);
     target.bindMatrixInverse.copy(sourceMesh.bindMatrixInverse);
@@ -75,13 +115,38 @@ export function cloneSkinned(THREE, source) {
 }
 
 const ALPHA_CUTOUT_NAME_RE = /hair|afro|braid|mhair|brow|lash|eyelash|eyebrow/i;
-const FORCE_OPAQUE_NAME_RE = /body|skin|suit|cloth|shoe|boot|eye|muscle|poly|teeth|tongue|man\d|female|casual|elegant|dress|shirt|pants/i;
+// MakeHuman eye meshes are named "high-poly"/"low-poly" (or "eye"/"cornea").
+// They combine an opaque sclera/iris shell with an outer cornea shell whose
+// texels are fully transparent, so they must stay MASK: forcing them OPAQUE
+// turns the cornea into a solid shell that hides the iris and pupil.
+const EYE_MATERIAL_NAME_RE = /(?:^|[._-])(?:eye|cornea|sclera|iris|pupil)(?:$|[._-])|^(?:high|low)-poly$/i;
+const FORCE_OPAQUE_NAME_RE = /body|skin|suit|cloth|shoe|boot|muscle|teeth|tongue|man\d|female|casual|elegant|dress|shirt|pants/i;
+
+/**
+ * MakeHuman FBX materials arrive metallic with a non-physical specular boost
+ * (metalness 1, KHR_materials_specular color [2,2,2]), which makes skin, hair,
+ * and eyes look chrome-faceted. Characters are dielectric: clamp to a normal
+ * PBR surface.
+ */
+export function normalizeGlbMaterialPbr(material) {
+  if (!material || typeof material !== "object") return material;
+  if ("metalness" in material) material.metalness = 0;
+  if ("flatShading" in material) material.flatShading = false;
+  if (material.specularColor && typeof material.specularColor.setRGB === "function") {
+    material.specularColor.setRGB(1, 1, 1);
+  }
+  if ("specularIntensity" in material) {
+    material.specularIntensity = Math.min(material.specularIntensity ?? 1, 1);
+  }
+  return material;
+}
 
 export function configureGlbMaterialAlpha(THREE, material) {
   if (!THREE || !material || typeof material !== "object") return;
   const name = String(material.name || "");
   const isCutout = ALPHA_CUTOUT_NAME_RE.test(name);
-  const forceOpaque = !isCutout && FORCE_OPAQUE_NAME_RE.test(name);
+  const isEye = !isCutout && EYE_MATERIAL_NAME_RE.test(name);
+  const forceOpaque = !isCutout && !isEye && FORCE_OPAQUE_NAME_RE.test(name);
   const hasAlphaTexture = Boolean(material.alphaMap);
   const wasBlend = Boolean(material.transparent) && (material.alphaTest ?? 0) === 0;
 
@@ -92,8 +157,15 @@ export function configureGlbMaterialAlpha(THREE, material) {
     material.alphaTest = material.alphaTest > 0 ? material.alphaTest : 0.45;
     material.depthWrite = true;
     material.side = THREE.DoubleSide;
+  } else if (isEye) {
+    // Cornea texels are alpha 0: MASK removes the outer shell while the
+    // sclera/iris stays solid with depthWrite, so the iris is not occluded.
+    material.transparent = false;
+    material.alphaTest = Math.max(material.alphaTest ?? 0, 0.5);
+    material.depthWrite = true;
+    material.side = THREE.FrontSide;
   } else if (forceOpaque || (wasBlend && !hasAlphaTexture)) {
-    // Solid skin/cloth/shoes/eyes accidentally exported as BLEND: force OPAQUE.
+    // Solid skin/cloth/shoes accidentally exported as BLEND: force OPAQUE.
     material.transparent = false;
     material.depthWrite = true;
     material.alphaTest = 0;
@@ -114,6 +186,7 @@ export function configureGlbMaterialAlpha(THREE, material) {
     material.depthWrite = true;
     material.alphaTest = 0;
   }
+  normalizeGlbMaterialPbr(material);
   material.needsUpdate = true;
 }
 
@@ -218,8 +291,11 @@ export function instantiateGlbPedestrian(THREE, prototype, { x = 0, y = 0, z = 0
     walkAction.play();
   } else {
     fallback = [];
+    const walkBoneKeys = new Map(
+      Object.keys(WALK_BONES).map(key => [normalizeBoneName(WALK_BONES[key]), key])
+    );
     for (const bone of collectBones(instance)) {
-      const key = Object.keys(WALK_BONES).find(n => WALK_BONES[n] === bone.name);
+      const key = walkBoneKeys.get(normalizeBoneName(bone.name));
       if (!key) continue;
       fallback.push({
         bone,
@@ -323,7 +399,8 @@ export function createGlbPedestrianPlacer({
   assetId = MAN1_GLB_ID,
   targetHeight = MAN1_TARGET_HEIGHT,
   name = "glb-pedestrian",
-  estimatedBytes = 993104
+  estimatedBytes = 993104,
+  prototypeTimeoutMs = 30000
 } = {}) {
   let prototype = null;
   let prototypePromise = null;
@@ -415,7 +492,13 @@ export function createGlbPedestrianPlacer({
           pendingWaiters.delete(finish);
           resolve(value);
         };
-        const timer = setTimeout(() => finish(null), 5000);
+        // A slow startup can outlast a short timeout; do not cache the null
+        // forever, so a later createPedestrian() can still pick up the
+        // prototype once the scheduler commits it.
+        const timer = setTimeout(() => {
+          prototypePromise = null;
+          finish(null);
+        }, Math.max(0, prototypeTimeoutMs));
         pendingWaiters.add(finish);
         scheduler.update(DEFAULT_OBSERVER);
         scheduler.update(DEFAULT_OBSERVER);

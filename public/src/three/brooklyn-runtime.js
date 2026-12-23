@@ -575,7 +575,15 @@ export function createBrooklynRuntime({
         // Visible in both exterior and interior modes (exteriorGroup is rendered
         // as the doorway/window street view while inside).
         wrapper.visible = !hidden;
-        if (!wrapper.visible) continue;
+        if (!wrapper.visible) {
+          // Keep the displacement tracker in sync while hidden so the first
+          // visible frame after a loop respawn does not read as a huge stride.
+          if (wrapper.userData) {
+            wrapper.userData.prevX = p.currentX;
+            wrapper.userData.prevZ = p.currentZ;
+          }
+          continue;
+        }
         const moved = computeMan1Moved(wrapper, p);
         const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));
         const strideSwing = reducedMotion
