@@ -58,7 +58,9 @@ import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
 import { BROOKLYN_BUILDING_GLB_OVERRIDES } from "./brooklyn-building-glb.js";
 import {
   BROOKLYN_GLB_PEDESTRIAN_IDS,
+  collectSidewalkObstacles,
   createGlbPedestrianPlacer,
+  createGlbPedestrianSteerer,
   disposeGlbPedestrian
 } from "./brooklyn-glb-pedestrian.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
@@ -471,6 +473,7 @@ export function createBrooklynSceneAdapter({
   if (animationLibrary) {
     animationLibrary.load().catch(() => false);
   }
+  const sidewalkObstacles = useGlbPedestrians ? collectSidewalkObstacles(data) : null;
   if (useGlbPedestrians) {
     for (const spec of glbPedestrianSpecs) {
       const placer = createGlbPedestrianPlacer({
@@ -502,9 +505,22 @@ export function createBrooklynSceneAdapter({
         placer.dispose();
         continue;
       }
-      const spawnX = patrol ? patrol.currentX : staticPerson.position[0];
-      const spawnZ = patrol ? patrol.currentZ : staticPerson.position[2];
-      const spawnYaw = patrol ? (patrol.yaw ?? 0) : (((staticPerson.rotationY ?? 0) * Math.PI) / 180);
+      const rawSpawnX = patrol ? patrol.currentX : staticPerson.position[0];
+      const rawSpawnZ = patrol ? patrol.currentZ : staticPerson.position[2];
+      const steerer = !spec.static
+        ? createGlbPedestrianSteerer({
+            id: spec.patrolId || spec.label,
+            side: rawSpawnX < 0 ? -1 : 1,
+            startX: rawSpawnX,
+            startZ: rawSpawnZ,
+            initialDirection: patrol?.direction ?? -1,
+            speed: patrol?.patrol?.speed || 0.8,
+            obstacles: sidewalkObstacles
+          })
+        : null;
+      const spawnX = steerer ? steerer.x : rawSpawnX;
+      const spawnZ = steerer ? steerer.z : rawSpawnZ;
+      const spawnYaw = steerer ? steerer.yaw : (((staticPerson.rotationY ?? 0) * Math.PI) / 180);
 
       placer.createPedestrian({
         x: spawnX,
@@ -527,6 +543,7 @@ export function createBrooklynSceneAdapter({
           wrapper,
           patrolId: spec.static ? null : spec.patrolId,
           static: Boolean(spec.static),
+          steerer,
           x: spawnX,
           z: spawnZ,
           yaw: spawnYaw
