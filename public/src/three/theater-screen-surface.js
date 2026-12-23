@@ -227,6 +227,7 @@ export function createTheaterScreenSurface({
     material = nextMaterial;
     mesh = nextMesh;
     visible = true;
+    mesh.visible = true;
     pendingDraw = true;
     lastDrawKey = null;
 

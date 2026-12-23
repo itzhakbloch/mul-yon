@@ -687,11 +687,18 @@ export function createBrooklynPhysicsWorld({
   function exitHome(nowMs = 0) {
     if (disposed || mode !== "interior") return null;
     const exited = activeHome;
+    // Interior yaw 0 faces into the room (-Z); yaw near PI faces the exit door (+Z).
+    // Backing out means the player is facing into the room as they cross the exit.
+    const facing = Math.cos(playerYaw) > 0 ? "inward" : "outward";
     mode = "exterior";
     activeHome = null;
     rebuildActiveStaticBodies();
     const exitPose = exited
-      ? getHomeExteriorExitPose(exited, { height: PLAYER_EYE_HEIGHT, isBlocked: (x, z) => isBlocked(x, z) })
+      ? getHomeExteriorExitPose(exited, {
+        height: PLAYER_EYE_HEIGHT,
+        isBlocked: (x, z) => isBlocked(x, z),
+        facing
+      })
       : (exteriorSavedPose || { position: [...spawnPos], yaw: playerYaw, pitch: 0 });
     exteriorSavedPose = null;
     playerBody.position.set(exitPose.position[0], 0, exitPose.position[2]);

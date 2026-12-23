@@ -448,7 +448,9 @@ test("world-travel: default Brooklyn engine is Three.js and ?renderer=webgl1 sel
   assert.equal(resolveInitialBrooklynEnginePreference("?renderer=webgl1", null), "webgl1");
   assert.equal(resolveInitialBrooklynEnginePreference("?renderer=legacy", null), "webgl1");
   assert.equal(resolveInitialBrooklynEnginePreference("?renderer=classic", null), "webgl1");
-  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=webgl1", "three"), "three");
+  // Explicit URL wins over stale in-memory preference (prevents sticky webgl1 fallback).
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=webgl1", "three"), "webgl1");
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=three", "webgl1"), "three");
   assert.equal(resolveInitialBrooklynEnginePreference("", "webgl1"), "webgl1");
 });
 

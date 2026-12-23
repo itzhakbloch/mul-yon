@@ -27,10 +27,14 @@ export function parseRendererPreferenceFromSearch(searchString = "") {
 }
 
 export function resolveInitialBrooklynEnginePreference(searchString = "", preferredEngine = null) {
+  // Explicit URL/query selection wins so a stale in-memory fallback cannot
+  // poison normal travel when the user requested a renderer via URL.
+  const fromUrl = parseRendererPreferenceFromSearch(searchString);
+  if (fromUrl === RENDERER_ENGINE_THREE || fromUrl === RENDERER_ENGINE_LEGACY) return fromUrl;
   if (typeof preferredEngine === "string" && (preferredEngine === RENDERER_ENGINE_THREE || preferredEngine === RENDERER_ENGINE_LEGACY)) {
     return preferredEngine;
   }
-  return parseRendererPreferenceFromSearch(searchString) || RENDERER_ENGINE_THREE;
+  return RENDERER_ENGINE_THREE;
 }
 
 export function isBrooklynStreetData(data) {

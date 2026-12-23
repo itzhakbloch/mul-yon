@@ -43,15 +43,18 @@ function normalizeGuard(guard) {
 }
 
 /**
- * Compute an exterior exit pose clearly outside `home.entryPlaneX` with yaw
- * facing directly away from the building into the street.
+ * Compute an exterior exit pose clearly outside `home.entryPlaneX`.
+ * Default yaw faces directly away from the building into the street.
+ * When exiting backward (`facing: "inward"`), yaw faces the building/door so
+ * the player's orientation stays consistent with the exit direction of travel.
  */
 export function getHomeExteriorExitPose(
   home,
   {
     exitOffset = DEFAULT_DOOR_EXIT_OFFSET,
     height = 1.65,
-    isBlocked = null
+    isBlocked = null,
+    facing = "outward"
   } = {}
 ) {
   const outwardX = home && home.entryDirection < 0 ? 1 : -1;
@@ -69,7 +72,8 @@ export function getHomeExteriorExitPose(
       }
     }
   }
-  const yaw = outwardX > 0 ? Math.PI / 2 : -Math.PI / 2;
+  const outwardYaw = outwardX > 0 ? Math.PI / 2 : -Math.PI / 2;
+  const yaw = facing === "inward" ? -outwardYaw : outwardYaw;
   return {
     position: [round4(entryPlaneX + outwardX * chosenOffset), round4(safeHeight), round4(doorCenterZ)],
     yaw: round4(yaw),

@@ -294,12 +294,14 @@ export function createWorldTravelController({
     const exitedHome = state.world.activeHome;
     const savedPosition = state.world.exteriorPosition;
     if (!savedPosition) return;
+    // Interior yaw 0 faces into the room; backing out means facing away from the exit door.
+    const facing = Math.cos(state.camera.yaw) > 0 ? "inward" : "outward";
     state.keys.clear();
     state.world.activeHome = null;
     state.world.exteriorPosition = null;
     setActiveScene(state.world.exterior, "exterior");
     const exitPose = exitedHome
-      ? getHomeExteriorExitPose(exitedHome, { height: savedPosition.position[1], isBlocked })
+      ? getHomeExteriorExitPose(exitedHome, { height: savedPosition.position[1], isBlocked, facing })
       : savedPosition;
     state.camera.position = [...exitPose.position];
     state.camera.yaw = exitPose.yaw;
@@ -659,6 +661,10 @@ export function createWorldTravelController({
       const targetYaw = normalized.targetYaw === undefined ? data.spawn.yaw : normalized.targetYaw;
       if (normalized.id === BROOKLYN_WEBGL1_PORTAL_ID) {
         state.preferredBrooklynEngine = "webgl1";
+      } else {
+        // Normal portal travel must not inherit a sticky WebGL1 fallback from a
+        // prior failure/toggle; explicit fallback is opt-in (WebGL1 portal or URL).
+        state.preferredBrooklynEngine = null;
       }
       const useThreeForBrooklyn = readInitialBrooklynEnginePreference() === "three" && isBrooklynStreetData(data);
 
@@ -717,7 +723,7 @@ export function createWorldTravelController({
         } catch (threeErr) {
           if (!isTravelCurrent(token)) return;
           console.warn("Three.js Brooklyn unavailable, falling back to WebGL 1:", threeErr);
-          state.preferredBrooklynEngine = "webgl1";
+          // Do not persist a sticky fallback here; normal travel should retry Three.js.
         }
       }
 

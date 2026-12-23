@@ -191,8 +191,9 @@ test("renderer-preference normalizes engine aliases, query params, overrides, an
 
   assert.equal(resolveInitialBrooklynEnginePreference("", null), RENDERER_ENGINE_THREE);
   assert.equal(resolveInitialBrooklynEnginePreference("?renderer=webgl1", null), RENDERER_ENGINE_LEGACY);
-  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=webgl1", "three"), RENDERER_ENGINE_THREE);
-  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=three", "webgl1"), RENDERER_ENGINE_LEGACY);
+  // Explicit URL wins over stale in-memory preference (prevents sticky webgl1 fallback).
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=webgl1", "three"), RENDERER_ENGINE_LEGACY);
+  assert.equal(resolveInitialBrooklynEnginePreference("?renderer=three", "webgl1"), RENDERER_ENGINE_THREE);
 
   assert.equal(isBrooklynStreetData(atlanticData), true);
   assert.equal(isBrooklynStreetData({ environment: "ocean" }), false);
