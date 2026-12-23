@@ -34,6 +34,39 @@ export function resolveAlleyWallCenters({ clearance = ALLEY_WALL_CLEARANCE } = {
 }
 
 /**
+ * Scale a BoxGeometry's UVs so every face uses the same real-world texture
+ * density as the front/back (width x height) faces. BoxGeometry face order is
+ * +X,-X,+Y,-Y,+Z,-Z with dimensions (d,h),(d,h),(w,d),(w,d),(w,h),(w,h).
+ * This prevents narrow end caps from looking stretched/dark versus long faces.
+ */
+export function scaleBoxGeometryUvToWorld(geometry, width, height, depth) {
+  const uv = geometry?.getAttribute?.("uv");
+  if (!uv || !Number.isFinite(width) || !Number.isFinite(height) || !Number.isFinite(depth)) return geometry;
+  if (!(width > 0) || !(height > 0) || !(depth > 0)) return geometry;
+  // Per-face (uScale, vScale) relative to the front face (width x height).
+  const faceScales = [
+    depth / width, 1,           // +X: depth x height
+    depth / width, 1,           // -X: depth x height
+    1, depth / height,          // +Y: width x depth
+    1, depth / height,          // -Y: width x depth
+    1, 1,                       // +Z: width x height (reference)
+    1, 1                        // -Z: width x height (reference)
+  ];
+  for (let face = 0; face < 6; face += 1) {
+    const uScale = faceScales[face * 2];
+    const vScale = faceScales[face * 2 + 1];
+    const vertStart = face * 4;
+    for (let v = 0; v < 4; v += 1) {
+      const vi = vertStart + v;
+      uv.setX(vi, uv.getX(vi) * uScale);
+      uv.setY(vi, uv.getY(vi) * vScale);
+    }
+  }
+  uv.needsUpdate = true;
+  return geometry;
+}
+
+/**
  * X span for the walkable alley floor. It abuts the outer edges of both avenue
  * sidewalks (x = 6.85 on Atlantic Ave, offsetX - 6.85 on Greenpoint Ave) so the
  * floor top never overlaps a sidewalk top at the shared y = 0.18 plane.
@@ -42,6 +75,25 @@ export function resolveAlleyFloorSpanX(offsetX = PARALLEL_STREET_OFFSET_X, sidew
   const edge = Math.max(0, Number.isFinite(sidewalkInnerEdge) ? sidewalkInnerEdge : 6.85);
   const maxX = Math.max(edge, offsetX - edge);
   return { minX: edge, maxX, width: maxX - edge, centerX: offsetX * 0.5 };
+}
+
+/**
+ * Canonical alley AC unit mounts. Each mount targets the decorative alley brick
+ * inner face (outer brick surface facing the alley), never the building mass
+ * plane. Positions stay on solid building-backed wall spans and clear of
+ * sconces at x = 8.6, 13.0, 17.4 on the north wall.
+ */
+export function resolveAlleyAirconMounts({
+  clearance = ALLEY_WALL_CLEARANCE,
+  mountClearance = 0.008
+} = {}) {
+  const northFaceZ = PARALLEL_ALLEY.wallZNorth + clearance;
+  const southFaceZ = PARALLEL_ALLEY.wallZSouth - clearance;
+  return [
+    { id: "alley-ac-north-west", x: 11.2, y: 2.15, wallZ: northFaceZ, facing: 1, clearance: mountClearance },
+    { id: "alley-ac-north-east", x: 15.0, y: 2.15, wallZ: northFaceZ, facing: 1, clearance: mountClearance },
+    { id: "alley-ac-south-mid", x: 10.2, y: 2.25, wallZ: southFaceZ, facing: -1, clearance: mountClearance }
+  ];
 }
 
 // Wide rear cross street behind the end buildings. Together with the mid-block
@@ -140,7 +192,12 @@ export function buildParallelAlleyway({
   const wallMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0x7e4d3f,
     map: brickTex?.map || null,
-    roughness: 0.94
+    bumpMap: brickTex?.bumpMap || null,
+    bumpScale: brickTex?.bumpMap ? 0.012 : 0,
+    roughnessMap: brickTex?.roughnessMap || null,
+    roughness: 1.0,
+    metalness: 0.02,
+    envMapIntensity: 0.28
   }), "brick");
   const copingMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xb5a489,
@@ -174,14 +231,14 @@ export function buildParallelAlleyway({
   // of the flanking building side walls instead of sharing their planes.
   const wallZList = resolveAlleyWallCenters();
   const wallGeo = mergeStaticGeometries(THREE, wallZList.map(wallZ => ({
-    geometry: new THREE.BoxGeometry(spanX, 11.2, ALLEY_WALL_DEPTH),
+    geometry: scaleBoxGeometryUvToWorld(new THREE.BoxGeometry(spanX, 11.2, ALLEY_WALL_DEPTH), spanX, 11.2, ALLEY_WALL_DEPTH),
     position: [centerX, 5.6, wallZ]
   })), { includeUv: true, disposeSources: true });
   const walls = new THREE.Mesh(wallGeo, wallMat);
   walls.receiveShadow = true;
   walls.castShadow = true;
   const copingGeo = mergeStaticGeometries(THREE, wallZList.map(wallZ => ({
-    geometry: new THREE.BoxGeometry(spanX + 0.12, 0.22, 0.36),
+    geometry: scaleBoxGeometryUvToWorld(new THREE.BoxGeometry(spanX + 0.12, 0.22, 0.36), spanX + 0.12, 0.22, 0.36),
     position: [centerX, 11.28, wallZ]
   })), { includeUv: true, disposeSources: true });
   group.add(walls, new THREE.Mesh(copingGeo, copingMat));
