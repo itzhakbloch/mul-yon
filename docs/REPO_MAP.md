@@ -433,14 +433,14 @@ Summary: 236 source/tool scripts, 137 test files, 48 web/data assets, 36 markdow
   - exports: LAUNCHPAD_BOARDING, PIER_BOARDING, SPACESHIP_WORLD_ID, SUBMARINE_WORLD_ID, buildPierAndSubmarine, buildWorldEntries | imports: ./brooklyn-common.js | usedBy: 4
 - `public/src/three/brooklyn-interactions.js` (261 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
   - exports: BROOKLYN_CAMERA_MODES, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../npc-greetings.js, ./brooklyn-cutscenes.js | usedBy: 4
-- `public/src/three/brooklyn-local-models.js` (692 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
-  - exports: BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, clampSidewalkPropX, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype, resolveStreetSidewalkBounds, tintLampGlow | imports: ./asset-budget.js, ./asset-stream-scheduler.js | usedBy: 5
+- `public/src/three/brooklyn-local-models.js` (721 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
+  - exports: BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, clampSidewalkPropX, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype, resolveAirconMountTransform, resolveStreetSidewalkBounds, tintLampGlow | imports: ./asset-budget.js, ./asset-stream-scheduler.js | usedBy: 6
 - `public/src/three/brooklyn-local-pbr.js` (254 lines) — Local, provenance-registered Brooklyn PBR maps. Procedural maps remain the
   - exports: BROOKLYN_LOCAL_PBR_NORMAL_SCALES, BROOKLYN_LOCAL_PBR_TEXTURES, applyBrooklynLocalPbrBatch, downscaleTextureImage, isBrooklynProceduralRenderer, loadBrooklynLocalPbrTextures, tagBrooklynLocalPbrMaterial | imports: ./disposal.js, ./quality-profile.js | usedBy: 10
 - `public/src/three/brooklyn-look.js` (198 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
   - exports: BROOKLYN_LOOK_VERSION, getBrooklynAtmosphere, getDuskAmount, getLampGlow, getNightAmountForHour, getStarOpacity, getWindowGlow, resolveMaxAnisotropy | usedBy: 4
-- `public/src/three/brooklyn-parallel-block.js` (516 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
-  - exports: ALLEY_WALL_CLEARANCE, ALLEY_WALL_DEPTH, PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, REAR_CONNECTOR, buildParallelAlleyway, buildParallelBlock, buildRearConnector, isInParallelAlley, isInRearConnector, isStreetToStreetBrooklynPortal, rearConnectorCut, resolveAlleyFloorSpanX, resolveAlleyWallCenters, resolveParallelStreetLabel | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 8
+- `public/src/three/brooklyn-parallel-block.js` (568 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
+  - exports: ALLEY_WALL_CLEARANCE, ALLEY_WALL_DEPTH, PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, REAR_CONNECTOR, buildParallelAlleyway, buildParallelBlock, buildRearConnector, isInParallelAlley, isInRearConnector, isStreetToStreetBrooklynPortal, rearConnectorCut, resolveAlleyAirconMounts, resolveAlleyFloorSpanX, resolveAlleyWallCenters, resolveParallelStreetLabel (+1) | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 8
 - `public/src/three/brooklyn-pbr-common.js` (72 lines) — Shared helpers for the Brooklyn procedural PBR texture generators
   - exports: clamp, emptyTriplet, grain, hasCanvasSupport, hash2D, lerp, makeCanvas, registerTexture | usedBy: 5
 - `public/src/three/brooklyn-pbr-facades.js` (365 lines) — Facade PBR maps: storefront windows, awnings, signboards, skyline facades
@@ -453,7 +453,7 @@ Summary: 236 source/tool scripts, 137 test files, 48 web/data assets, 36 markdow
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 6
 - `public/src/three/brooklyn-runtime.js` (584 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
   - exports: INTERIOR_EXTERIOR_FACADE_GAP, clampBrooklynCameraPosition, collectIntersectingMassIds, createBrooklynRuntime, getInteriorExteriorRoomBounds | imports: ../camera/camera-rig.js, ../patrol.js, ../zone-rules.js, ./brooklyn-architecture.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js | usedBy: 4
-- `public/src/three/brooklyn-scene-adapter.js` (699 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
+- `public/src/three/brooklyn-scene-adapter.js` (701 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../patrol.js, ./asset-loader.js, ./brooklyn-actors.js, ./brooklyn-architecture.js, ./brooklyn-avenue-bend.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-entries.js, ./brooklyn-interactions.js, ./brooklyn-local-models.js, ./brooklyn-local-pbr.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js, ./brooklyn-runtime.js, ./brooklyn-sky-lighting.js, ./brooklyn-skyline.js, ./brooklyn-street-props.js, ./brooklyn-street.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js, ./quality-profile.js, ./theater-screen-surface.js | usedBy: 5
 - `public/src/three/brooklyn-sky-lighting.js` (377 lines) — Brooklyn sky dome, PMREM environment, sun/hemisphere lights, night starfield,
   - exports: createSkyLighting | imports: ./brooklyn-common.js, ./brooklyn-look.js | usedBy: 5
@@ -635,7 +635,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/asset-stream-scheduler.test.mjs` (579 lines)
 - `tests/assets-provenance.test.mjs` (536 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)
-- `tests/brooklyn-alley-zfight.test.mjs` (111 lines)
+- `tests/brooklyn-alley-zfight.test.mjs` (283 lines)
 - `tests/brooklyn-audit-cleanup.test.mjs` (397 lines)
 - `tests/brooklyn-brick-shimmer.test.mjs` (97 lines)
 - `tests/brooklyn-camera-logo.test.mjs` (123 lines)
