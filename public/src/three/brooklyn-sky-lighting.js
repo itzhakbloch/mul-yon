@@ -19,7 +19,8 @@ export function createSkyLighting({
   Sky = null,
   data,
   initialNightAmount = 0,
-  isCoarsePointer = false
+  isCoarsePointer = false,
+  qualityProfile = null
 } = {}) {
   const initialAtmosphere = getBrooklynAtmosphere(initialNightAmount);
   const fogColor = new THREE.Color(rgbToHex(initialAtmosphere.fogColor, 0x7a8a96));
@@ -89,7 +90,10 @@ export function createSkyLighting({
   );
   sunLight.position.set(28, 42, -46);
   sunLight.castShadow = true;
-  const shadowSize = isCoarsePointer ? 1024 : 2048;
+  // Desktop keeps the sharp 2048 map; the mobile preset drops to 512 (1.00 MB).
+  const shadowSize = Number.isFinite(qualityProfile?.sunShadowMapSize)
+    ? qualityProfile.sunShadowMapSize
+    : (isCoarsePointer ? 1024 : 2048);
   sunLight.shadow.mapSize.set(shadowSize, shadowSize);
   sunLight.shadow.camera.near = 2;
   sunLight.shadow.camera.far = 140;

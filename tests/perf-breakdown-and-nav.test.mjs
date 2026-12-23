@@ -320,7 +320,8 @@ test("applyBrooklynLocalPbrBatch disposes replaced procedural textures while spa
   roadMat.bumpMap = procBump;
   roadMat.roughnessMap = procRough;
 
-  // Mirrors mulchMat in brooklyn-street-props.js sharing asphaltTex.bumpMap.
+  // Untagged material sharing asphaltTex.bumpMap keeps it alive (generic
+  // still-bound case; mulchMat is now asphalt-tagged in brooklyn-street-props.js).
   const mulchMat = new THREE.MeshStandardMaterial();
   mulchMat.bumpMap = procBump;
 

@@ -207,7 +207,10 @@ export function createSignboardTexture(
     width = 512,
     height = 128,
     meshWidth = null,
-    meshHeight = null
+    meshHeight = null,
+    targetHeight = 128,
+    maxWidth = 1536,
+    minHeight = 64
   } = {}
 ) {
   if (!hasCanvasSupport()) return null;
@@ -215,7 +218,7 @@ export function createSignboardTexture(
     Number.isFinite(meshWidth) && meshWidth > 0 &&
     Number.isFinite(meshHeight) && meshHeight > 0
   )
-    ? computeSignboardCanvasSize(meshWidth, meshHeight)
+    ? computeSignboardCanvasSize(meshWidth, meshHeight, { targetHeight, maxWidth, minHeight })
     : { width, height };
   const canvasW = resolved.width;
   const canvasH = resolved.height;
@@ -302,10 +305,10 @@ export function createSignboardTexture(
  * instanced street-tree canopies.
  */
 
-export function createSkylineFacadeTextures(THREE, disposables) {
+export function createSkylineFacadeTextures(THREE, disposables, options = {}) {
   if (!hasCanvasSupport()) return emptyTriplet();
-  const width = 512;
-  const height = 256;
+  const width = Number.isFinite(options.width) && options.width > 0 ? Math.round(options.width) : 512;
+  const height = Number.isFinite(options.height) && options.height > 0 ? Math.round(options.height) : 256;
   const cMap = makeCanvas(width, height);
   const cEmit = makeCanvas(width, height);
   const ctxM = cMap.getContext("2d");

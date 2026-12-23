@@ -2,6 +2,7 @@
 // synchronous fallback until each local texture has loaded successfully.
 
 import { TEXTURE_MATERIAL_KEYS } from "./disposal.js";
+import { computeDownscaledSize } from "./quality-profile.js";
 
 export const BROOKLYN_LOCAL_PBR_TEXTURES = Object.freeze([
   { surface: "brick", channel: "diffuse", file: "red_brick_diff_512.jpg" },
@@ -37,6 +38,31 @@ export function isBrooklynProceduralRenderer(searchString = "") {
 export function tagBrooklynLocalPbrMaterial(material, surface) {
   if (material?.userData) material.userData.brooklynLocalPbrSurface = surface;
   return material;
+}
+
+/**
+ * Downscale a texture's image source in place before its first GPU upload.
+ * The texture is rebound to a smaller canvas so only the target size is ever
+ * uploaded; the original image is released (ImageBitmaps are closed explicitly,
+ * HTMLImageElements are dropped and left to GC). Returns a small result record.
+ */
+export function downscaleTextureImage(texture, maxSize, { documentRef = null } = {}) {
+  const image = texture?.image;
+  const width = image?.naturalWidth ?? image?.width ?? 0;
+  const height = image?.naturalHeight ?? image?.height ?? 0;
+  const target = computeDownscaledSize(width, height, maxSize);
+  if (!target) return { resized: false, width, height };
+  const doc = documentRef || (typeof document !== "undefined" ? document : null);
+  if (!doc || typeof doc.createElement !== "function") return { resized: false, width, height };
+  const canvas = doc.createElement("canvas");
+  canvas.width = target.width;
+  canvas.height = target.height;
+  const ctx = typeof canvas.getContext === "function" ? canvas.getContext("2d") : null;
+  if (!ctx || typeof ctx.drawImage !== "function") return { resized: false, width, height };
+  ctx.drawImage(image, 0, 0, target.width, target.height);
+  texture.image = canvas;
+  if (typeof image?.close === "function") image.close();
+  return { resized: true, width: target.width, height: target.height, sourceWidth: width, sourceHeight: height };
 }
 
 export function applyBrooklynLocalPbrBatch({
@@ -143,6 +169,7 @@ export function loadBrooklynLocalPbrTextures(THREE, {
   anisotropy = 1,
   repeats = {},
   enabled = true,
+  maxTextureSize = 0,
   searchString = "",
   onTexture = null,
   onBatchReady = null
@@ -183,6 +210,10 @@ export function loadBrooklynLocalPbrTextures(THREE, {
           loadedTexture.dispose?.();
           return;
         }
+
+        // Rebind oversized images to a smaller canvas before the first upload
+        // (mobile only; the desktop cap equals the authored 512px source).
+        if (maxTextureSize > 0) downscaleTextureImage(loadedTexture, maxTextureSize);
 
         loadedTexture.colorSpace = entry.channel === "diffuse"
           ? THREE.SRGBColorSpace
