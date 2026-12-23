@@ -43,7 +43,7 @@
   },
   "dayNight": {
     "durationSeconds": 180,
-    "startPhase": 0.2
+    "startPhase": 0.84
   },
   "street": {
     "width": 11,
@@ -142,6 +142,7 @@
         75,
         58
       ],
+      "facade": { "style": "painted-brick", "tint": [214, 201, 172] },
       "trim": [
         201,
         168,
@@ -178,6 +179,7 @@
         77,
         65
       ],
+      "facade": { "style": "limestone", "tint": [207, 198, 178] },
       "trim": [
         218,
         198,
@@ -250,6 +252,7 @@
         78,
         55
       ],
+      "facade": { "style": "painted-brick", "tint": [142, 154, 130] },
       "trim": [
         202,
         174,
@@ -286,6 +289,7 @@
         79,
         63
       ],
+      "facade": { "style": "painted-brick", "tint": [118, 124, 130] },
       "trim": [
         191,
         170,
@@ -358,6 +362,7 @@
         58,
         48
       ],
+      "facade": { "style": "brownstone", "tint": [150, 100, 78] },
       "trim": [
         183,
         142,
@@ -389,6 +394,7 @@
         67,
         53
       ],
+      "facade": { "style": "brownstone", "tint": [170, 118, 88] },
       "trim": [
         190,
         149,

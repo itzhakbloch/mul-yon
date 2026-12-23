@@ -4,6 +4,7 @@
 
 import { resolveStorefrontAvailability } from "../storefront-hours.js";
 import { createAwningStripeTexture, createSignboardTexture } from "./brooklyn-pbr.js";
+import { resolveBrooklynFacade } from "./brooklyn-facades.js";
 import { BROOKLYN_LOCAL_PBR_NORMAL_SCALES, tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 import { QUALITY_PRESETS } from "./quality-profile.js";
 import { addInstancedMesh, bakeGeometryColor, hash01, rgbToHex } from "./brooklyn-common.js";
@@ -208,6 +209,22 @@ export function buildArchitecture({
       envMapIntensity: 0.28
     }), "brick")
   );
+  // Stone/plaster family for limestone, brownstone, stucco, and painted
+  // masonry. Same local stone maps as the plinth/trim, so zero extra VRAM.
+  const sharedStoneMassMat = getCachedMaterial(
+    `stone-mass:shared:${stoneTexKey}`,
+    () => tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      map: stoneTex.map,
+      bumpMap: stoneTex.bumpMap,
+      bumpScale: 0.012,
+      roughnessMap: stoneTex.roughnessMap,
+      roughness: 1.0,
+      metalness: 0.02,
+      envMapIntensity: 0.3
+    }), "stone")
+  );
   const sharedPlinthMat = getCachedMaterial(
     `plinth:shared:${stoneTexKey}`,
     () => tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
@@ -285,8 +302,9 @@ export function buildArchitecture({
       continue;
     }
 
-    const brickColor = new THREE.Color(rgbToHex(building.brick, 0x824738));
-    brickColor.offsetHSL(
+    const facade = resolveBrooklynFacade(building);
+    const facadeColor = new THREE.Color(rgbToHex(facade.tint, 0x824738));
+    facadeColor.offsetHSL(
       (hash01(41, bi, 3) - 0.5) * 0.02,
       (hash01(43, bi, 5) - 0.5) * 0.08,
       (hash01(47, bi, 7) - 0.5) * 0.06
@@ -294,22 +312,27 @@ export function buildArchitecture({
     const trimColor = new THREE.Color(rgbToHex(building.trim, 0xcab086));
     trimColor.offsetHSL(0, (hash01(53, bi, 2) - 0.5) * 0.05, (hash01(59, bi, 6) - 0.5) * 0.05);
 
-    // Per-building brick material: subtle tint + roughness variation across
-    // adjacent buildings using the shared brick textures (zero extra VRAM).
-    const brickMat = sharedBrickMat.clone();
-    brickMat.color = new THREE.Color().setHSL(
+    // Per-building facade material inside its texture family (brick or
+    // stone/plaster): subtle tint + roughness variation across adjacent
+    // buildings using the shared maps (zero extra VRAM).
+    const baseMassMat = facade.surface === "stone" ? sharedStoneMassMat : sharedBrickMat;
+    const massMat = baseMassMat.clone();
+    massMat.color = new THREE.Color().setHSL(
       0.04 + (hash01(61, bi, 11) - 0.5) * 0.03,
       0.08 + hash01(67, bi, 13) * 0.06,
       0.94 + (hash01(71, bi, 17) - 0.5) * 0.08
     );
-    brickMat.roughness = 0.9 + (hash01(73, bi, 19) - 0.5) * 0.18;
-    if (Array.isArray(disposables)) disposables.push(brickMat);
+    massMat.roughness = Math.max(0.55, Math.min(1, facade.roughness + (hash01(73, bi, 19) - 0.5) * 0.18));
+    massMat.envMapIntensity = facade.envMapIntensity;
+    if (Array.isArray(disposables)) disposables.push(massMat);
 
-    const mass = new THREE.Mesh(bakeGeometryColor(THREE, new THREE.BoxGeometry(bw, bh, bd), brickColor), brickMat);
+    const mass = new THREE.Mesh(bakeGeometryColor(THREE, new THREE.BoxGeometry(bw, bh, bd), facadeColor), massMat);
     mass.position.set(cx, bh * 0.5, cz);
     mass.castShadow = true;
     mass.receiveShadow = true;
     mass.name = `building-mass-${building.id}`;
+    mass.userData.facadeStyle = facade.style;
+    mass.userData.facadeSurface = facade.surface;
     parent.add(mass);
     buildingMasses.set(building.id, mass);
 

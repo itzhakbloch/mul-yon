@@ -30,6 +30,7 @@ import {
   getLampGlow,
   getNightAmountForHour,
   getStarOpacity,
+  getTimeOfDayShift,
   getWindowGlow,
   resolveMaxAnisotropy
 } from "../public/src/three/brooklyn-look.js";
@@ -539,6 +540,54 @@ test("brooklyn-look: daylight sky/exposure/fog stay bounded and stars are strict
     assert.ok(atmo.fogColor.every(c => c >= 0 && c <= 255));
     assert.ok(atmo.fogColor.some(c => c < 232), "fog must never clamp to pure white");
   }
+});
+
+test("brooklyn-look: morning daylight is cooler than sunset at equal daylight elevation", () => {
+  const morningShift = getTimeOfDayShift(8);
+  const eveningShift = getTimeOfDayShift(18.5);
+  assert.equal(morningShift.morning, 1);
+  assert.equal(morningShift.evening, 0);
+  assert.equal(eveningShift.morning, 0);
+  assert.equal(eveningShift.evening, 1);
+  assert.equal(getTimeOfDayShift(12).warmth, 0, "noon is neutral");
+  assert.equal(getTimeOfDayShift(null).warmth, 0, "missing hour stays neutral");
+
+  // Same nightAmount means the same sun-elevation scalar; only the signed
+  // clock hour may separate the two palettes.
+  for (const nightAmount of [0, 0.08, 0.2]) {
+    const morning = getBrooklynAtmosphere(nightAmount, 8);
+    const evening = getBrooklynAtmosphere(nightAmount, 18.5);
+    assert.ok(
+      morning.fogColor[2] > evening.fogColor[2] + 20,
+      `morning fog must keep more blue (${morning.fogColor} vs ${evening.fogColor})`
+    );
+    assert.ok(
+      (morning.fogColor[0] - morning.fogColor[2]) < (evening.fogColor[0] - evening.fogColor[2]) - 20,
+      "morning fog must carry less orange bias than sunset"
+    );
+    assert.ok(
+      (morning.sunColor[0] - morning.sunColor[2]) < (evening.sunColor[0] - evening.sunColor[2]),
+      `morning sun must be less orange (${morning.sunColor} vs ${evening.sunColor})`
+    );
+    assert.ok(
+      morning.hemiSkyColor[2] > evening.hemiSkyColor[2],
+      "morning sky fill must keep more blue"
+    );
+    assert.ok(
+      morning.environmentIntensity < evening.environmentIntensity,
+      "golden-hour HDRI cast is attenuated in the morning"
+    );
+    assert.ok(
+      morning.sunElevation > evening.sunElevation,
+      "morning sun rides higher than the sunset sun"
+    );
+  }
+
+  // Legacy single-argument calls stay on the neutral palette.
+  const legacy = getBrooklynAtmosphere(0);
+  assert.equal(legacy.timeOfDay.morning, 0);
+  assert.equal(legacy.timeOfDay.evening, 0);
+  assert.equal(legacy.fogColor[2], 198);
 });
 
 test("computeSignboardCanvasSize matches 3D sign mesh aspect ratios without horizontal stretch", () => {

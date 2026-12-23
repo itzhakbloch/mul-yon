@@ -161,6 +161,7 @@ export function createBrooklynSceneAdapter({
     Sky,
     data,
     initialNightAmount: startNightAmount,
+    initialClockHour: startHour,
     isCoarsePointer,
     qualityProfile
   });
