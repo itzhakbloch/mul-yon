@@ -56,6 +56,7 @@ export function getArcadeHubHref(baseHref = "http://localhost/", searchString = 
 // menu. Brooklyn street worlds keep their normal travel entries.
 export const DIGETIC_ONLY_WORLD_IDS = Object.freeze(new Set([
   "real-world:ocean:harbor-reef-dive",
+  "real-world:ocean:coral-atoll-lagoon",
   "real-world:space:solar-orbit"
 ]));
 

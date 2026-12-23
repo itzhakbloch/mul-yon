@@ -929,12 +929,11 @@ test('world-travel.js refuses menu travel to unrendered ocean and space paths be
       }
     });
 
-    travel.travelThroughMenu('real-world/ocean/coral-atoll-lagoon.json');
     travel.travelThroughMenu('real-world/space/lunar-base.json');
     travel.travelThroughMenu('fiction/space/kepler-outpost.json');
     travel.travelThroughMenu('fiction/deep-sea/abyssal-trench.json');
 
-    assert.equal(messages.length, 4);
+    assert.equal(messages.length, 3);
     assert.equal(closed, 0);
     assert.equal(built, 0);
     for (const msg of messages) assert.match(msg, /coming soon/i);

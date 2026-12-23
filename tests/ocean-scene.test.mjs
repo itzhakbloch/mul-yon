@@ -67,9 +67,14 @@ function countLiveGeometries(root) {
 }
 
 const oceanData = readJson("public/worlds/real-world/ocean/harbor-reef-dive.json");
+const atollData = readJson("public/worlds/real-world/ocean/coral-atoll-lagoon.json");
 
 function buildAdapter(opts = {}) {
   return createOceanSceneAdapter({ THREE, data: oceanData, reducedMotion: false, actions: {}, ...opts });
+}
+
+function buildAtollAdapter(opts = {}) {
+  return createOceanSceneAdapter({ THREE, data: atollData, reducedMotion: false, actions: {}, ...opts });
 }
 
 test("ocean adapter: builds harbor-reef-dive with flora/fauna/atmosphere and disposes cleanly", () => {
@@ -190,6 +195,48 @@ test("ocean adapter: portal prompt and trigger preserve Greenpoint return contra
     } finally {
       adapter.dispose();
     }
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});
+
+test("ocean adapter: builds coral-atoll-lagoon with reef flora/fauna/wrecks and disposes cleanly", () => {
+  const previousDocument = globalThis.document;
+  globalThis.document = { baseURI: "", createElement: (tag) => (tag === "canvas" ? makeCanvasMock() : null) };
+  try {
+    const transitions = [];
+    const adapter = buildAtollAdapter({ actions: { transitionThroughPortal: (p) => transitions.push(p) } });
+    try {
+      const diag = adapter.getDiagnostics();
+      assert.equal(diag.environment, "ocean");
+      assert.equal(diag.worldId, atollData.worldId);
+      assert.equal(diag.counts.wrecks, atollData.wrecks.length);
+      assert.ok(diag.counts.corals >= 20, `expected lagoon corals, got ${diag.counts.corals}`);
+      assert.ok(diag.counts.fish >= 20, `expected lagoon fish, got ${diag.counts.fish}`);
+      assert.ok(diag.counts.baitfish >= 10, `expected sardine school, got ${diag.counts.baitfish}`);
+      assert.equal(diag.counts.vents, atollData.vents.length);
+      assert.equal(diag.counts.portals, atollData.portals.length);
+      assert.equal(diag.portals[0].targetRef, "harbor-reef-dive");
+      assert.equal(diag.portals[0].realmGate, false);
+
+      for (let i = 0; i < 45; i += 1) {
+        adapter.update(0.016, i * 16, { throttle: 0.5, steer: 0.1, dive: -0.1, lookX: 0, lookY: 0 });
+      }
+      const after = adapter.getDiagnostics();
+      for (const v of after.position) assert.equal(Number.isFinite(v), true);
+      assert.ok(after.position[1] <= -0.5, "submarine must remain submerged");
+      assert.match(adapter.getTelemetryText(), /DEPTH/);
+      assert.match(adapter.getTelemetryText(), /PRESS/);
+
+      assert.equal(adapter.triggerPortal(diag.portals[0].id), true);
+      assert.equal(transitions.length, 1);
+      assert.equal(transitions[0].targetRef, "harbor-reef-dive");
+    } finally {
+      adapter.dispose();
+    }
+    assert.equal(adapter.scene.children.length, 0, "dispose must clear the scene graph");
+    assert.equal(countLiveGeometries(adapter.scene), 0, "dispose must leave zero live geometries");
   } finally {
     if (previousDocument === undefined) delete globalThis.document;
     else globalThis.document = previousDocument;

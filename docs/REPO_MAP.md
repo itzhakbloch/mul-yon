@@ -187,7 +187,7 @@ Summary: 228 source/tool scripts, 127 test files, 48 web/data assets, 32 markdow
   - exports: SPLASH_FADE_MS, SPLASH_FAILSAFE_MS, SPLASH_PREVIEW_HOLD_MS, SPLASH_STAGES, createSplashProgress, mountSplashScreen | usedBy: 2
 - `public/src/app/theater-panel.js` (422 lines) — Browser-shell adapter for the in-world Bijou screening room
   - exports: THEATER_DEFAULT_LOCALE, THEATER_MAX_STEP_MS, THEATER_PANEL_VERSION, buildTheaterTrackRequests, createTheaterPanel, createTheaterSession, describeTheaterSession, formatTheaterTime, getTheaterDomElements, getTheaterFixture, resolveTheaterAssetUrl, rightsManifestPathForId | imports: ../media-preferences.js, ../media-session.js | usedBy: 2
-- `public/src/app/ui-panels.js` (1122 lines)
+- `public/src/app/ui-panels.js` (1123 lines)
   - exports: DIGETIC_ONLY_WORLD_IDS, MODE_BOARDING_CUES, MODE_CONTROLS, MODE_LABELS, PLAY_MODES, createInitialMenuRegistry, createUIPanels, getArcadeHubHref, getLauncherHubHref, getModeControls | imports: ../field-journal.js, ../hub/hub-router.js, ../media-preferences.js, ../storefront-catalog.js, ../three/portal-normalizer.js, ../ui-menu.js, ../zone-rules.js | usedBy: 5
 - `public/src/app/world-travel.js` (754 lines)
   - exports: createWorldTravelController, resolveInitialBrooklynEnginePreference | imports: ../door-transitions.js, ../sparring-ring.js, ../three/portal-normalizer.js, ../world-registry.js, ../world-validator.js | usedBy: 4
@@ -479,7 +479,7 @@ Summary: 228 source/tool scripts, 127 test files, 48 web/data assets, 32 markdow
   - exports: buildOceanSurfaceAndShafts | imports: ../biomes/rng.js | usedBy: 1
 - `public/src/three/physics-world.js` (1135 lines) — Thin cannon-es physics adapter for Brooklyn (atlantic-ave & greenpoint)
   - exports: BROOKLYN_PHYSICS_VERSION, PLAYER_EYE_HEIGHT, PLAYER_RADIUS, createBrooklynPhysicsWorld | imports: ../alley-dressing.js, ../car-controller.js, ../door-transitions.js, ../inspect-rotation.js, ../prop-inspector.js, ../vehicles/vehicle-contract.js, ./brooklyn-avenue-bend.js, ./brooklyn-parallel-block.js | usedBy: 5
-- `public/src/three/portal-normalizer.js` (355 lines) — Pure portal schema normalizer, Stage 2A expansion allowlist, and travel target resolver
+- `public/src/three/portal-normalizer.js` (358 lines) — Pure portal schema normalizer, Stage 2A expansion allowlist, and travel target resolver
   - exports: PORTAL_NORMALIZER_VERSION, RENDERABLE_EXPANSION_WORLD_IDS, RENDERABLE_EXPANSION_WORLD_PATHS, UNSUPPORTED_WORLD_TOAST, clampPortalRadius, formatRealmGateNotice, isExpansionWorld, isRenderableExpansionWorld, normalizePortalEntry, normalizePortalList, normalizeWorldPath, resolveTravelTarget | usedBy: 8
 - `public/src/three/procedural-pbr.js` (791 lines) — Procedural high-resolution PBR Canvas texture factory for Stage 2A Three.js slices
   - exports: createCausticsTexture, createCoralTextures, createEarthTextures, createMoonTextures, createRustedSteelTextures, createSeafloorPbrTextures, createSoftParticleTexture, createStationMetalTextures, createSubmarineHullTextures, createWeatheredWoodTextures | imports: ../biomes/rng.js | usedBy: 4
@@ -683,7 +683,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/net-ws-client.test.mjs` (200 lines)
 - `tests/night-lighting.test.mjs` (202 lines)
 - `tests/npc-greetings.test.mjs` (194 lines)
-- `tests/ocean-scene.test.mjs` (197 lines)
+- `tests/ocean-scene.test.mjs` (244 lines)
 - `tests/perf-breakdown-and-nav.test.mjs` (453 lines)
 - `tests/pillar-education.test.mjs` (2159 lines)
 - `tests/pillar-home-editor.test.mjs` (1570 lines)
@@ -700,7 +700,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (464 lines)
 - `tests/splash-screen.test.mjs` (239 lines)
-- `tests/split-app.test.mjs` (942 lines)
+- `tests/split-app.test.mjs` (941 lines)
 - `tests/split-renderer.test.mjs` (269 lines)
 - `tests/stage2b-seams.test.mjs` (218 lines)
 - `tests/storefront-catalog.test.mjs` (201 lines)
@@ -709,7 +709,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/storefront.test.mjs` (250 lines)
 - `tests/street-backdrop.test.mjs` (227 lines)
 - `tests/three-engine-telemetry.test.mjs` (237 lines)
-- `tests/three-stage2a.test.mjs` (401 lines)
+- `tests/three-stage2a.test.mjs` (430 lines)
 - `tests/three-stage2b-brooklyn.test.mjs` (741 lines)
 - `tests/ui-menu.test.mjs` (176 lines)
 - `tests/validate-game.test.mjs` (168 lines)
@@ -731,7 +731,7 @@ Total: 15 vendored files across 2 libraries.
 - `CONTRIBUTORS.md` (48 lines)
 - `OVERNIGHT_670_679_REPORT.md` (57 lines)
 - `QUEUE.md` (143 lines)
-- `README.md` (78 lines)
+- `README.md` (43 lines)
 - `THIRD_PARTY_LICENSES.md` (184 lines)
 - `docs/ASSET_BUDGET_AND_STREAMING.md` (87 lines)
 - `docs/BUILD_A_MODULE.md` (121 lines)

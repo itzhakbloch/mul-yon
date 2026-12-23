@@ -6,16 +6,19 @@ export const UNSUPPORTED_WORLD_TOAST = "Coming soon — world not yet enabled in
 
 export const RENDERABLE_EXPANSION_WORLD_IDS = Object.freeze(new Set([
   "real-world:ocean:harbor-reef-dive",
+  "real-world:ocean:coral-atoll-lagoon",
   "real-world:space:solar-orbit"
 ]));
 
 export const RENDERABLE_EXPANSION_WORLD_PATHS = Object.freeze(new Set([
   "real-world/ocean/harbor-reef-dive.json",
+  "real-world/ocean/coral-atoll-lagoon.json",
   "real-world/space/solar-orbit.json"
 ]));
 
 const RENDERABLE_SHORT_IDS = Object.freeze(new Set([
   "harbor-reef-dive",
+  "coral-atoll-lagoon",
   "solar-orbit"
 ]));
 

@@ -42,17 +42,19 @@ function loadRegistryFixture() {
   return { registry, registryIndex };
 }
 
-test("portal-normalizer: Stage 2A allowlist unlocks strictly harbor-reef-dive and solar-orbit", () => {
-  assert.equal(RENDERABLE_EXPANSION_WORLD_IDS.size, 2);
+test("portal-normalizer: Stage 2A allowlist unlocks strictly harbor-reef-dive, coral-atoll-lagoon, and solar-orbit", () => {
+  assert.equal(RENDERABLE_EXPANSION_WORLD_IDS.size, 3);
   assert.equal(isRenderableExpansionWorld("real-world:ocean:harbor-reef-dive"), true);
   assert.equal(isRenderableExpansionWorld("real-world/ocean/harbor-reef-dive.json"), true);
+  assert.equal(isRenderableExpansionWorld("real-world:ocean:coral-atoll-lagoon"), true);
+  assert.equal(isRenderableExpansionWorld("real-world/ocean/coral-atoll-lagoon.json"), true);
+  assert.equal(isRenderableExpansionWorld("coral-atoll-lagoon"), true);
   assert.equal(isRenderableExpansionWorld("real-world:space:solar-orbit"), true);
   assert.equal(isRenderableExpansionWorld("real-world/space/solar-orbit.json"), true);
   assert.equal(isRenderableExpansionWorld("harbor-reef-dive"), true);
   assert.equal(isRenderableExpansionWorld("solar-orbit"), true);
 
   const gatedIds = [
-    "real-world:ocean:coral-atoll-lagoon",
     "fiction:deep-sea:abyssal-trench",
     "fiction:deep-sea:sunken-arch-sanctuary",
     "real-world:space:lunar-base",
@@ -140,6 +142,10 @@ test("portal-normalizer: resolveTravelTarget resolves allowed targets and refuse
   const reef = resolveTravelTarget("real-world:ocean:harbor-reef-dive", { registry, registryIndex });
   assert.equal(reef.status, "ok");
   assert.equal(reef.path, "real-world/ocean/harbor-reef-dive.json");
+
+  const atoll = resolveTravelTarget("real-world:ocean:coral-atoll-lagoon", { registry, registryIndex });
+  assert.equal(atoll.status, "ok");
+  assert.equal(atoll.path, "real-world/ocean/coral-atoll-lagoon.json");
 
   const orbit = resolveTravelTarget("real-world:space:solar-orbit", { registry, registryIndex });
   assert.equal(orbit.status, "ok");
@@ -398,4 +404,27 @@ test("world-travel.js gracefully refuses solar-orbit portals to lunar-base and e
     globalThis.document = prevDoc;
     globalThis.fetch = prevFetch;
   }
+});
+
+test("world-travel.js keeps the remaining 8 expansion worlds gated while coral-atoll-lagoon resolves through the registry", async () => {
+  const { registry, registryIndex } = loadRegistryFixture();
+  const gated = [
+    "fiction:deep-sea:abyssal-trench",
+    "fiction:deep-sea:sunken-arch-sanctuary",
+    "real-world:space:lunar-base",
+    "real-world:space:mars-jezero-outpost",
+    "real-world:space:saturn-ring-station",
+    "fiction:space:kepler-outpost",
+    "fiction:space:europa-ice-citadel",
+    "fiction:space:amber-nebula-relay"
+  ];
+  for (const id of gated) {
+    const result = resolveTravelTarget(id, { registry, registryIndex });
+    assert.equal(result.status, "gated", `expected gated: ${id}`);
+    assert.equal(result.reason, UNSUPPORTED_WORLD_TOAST);
+  }
+  const atoll = resolveTravelTarget("coral-atoll-lagoon", { registry, registryIndex });
+  assert.equal(atoll.status, "ok");
+  assert.equal(atoll.path, "real-world/ocean/coral-atoll-lagoon.json");
+  assert.equal(atoll.realmType, "real-world");
 });
