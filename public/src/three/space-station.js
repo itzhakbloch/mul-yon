@@ -20,9 +20,9 @@ function addLitWindowInstances(THREE, parent, geometry, material, transforms, co
   return mesh;
 }
 
-export function buildOrbitalStation(THREE, stationTex, disposables) {
+export function buildOrbitalStation(THREE, stationTex, disposables, options = {}) {
   const root = new THREE.Group();
-  root.name = "orbital-station-alpha";
+  root.name = options.name ?? "orbital-station-alpha";
 
   const hullMat = new THREE.MeshStandardMaterial({
     map: stationTex.hullMap,

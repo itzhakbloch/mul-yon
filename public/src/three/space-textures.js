@@ -274,14 +274,15 @@ function createCometTailTexture(THREE, disposables) {
   });
 }
 
-export function createSpaceTextures(THREE, disposables) {
+export function createSpaceTextures(THREE, disposables, options = {}) {
   const station = createStationMetalTextures(THREE, disposables);
   const earth = createEarthTextures(THREE, disposables);
   const moon = createMoonTextures(THREE, disposables);
   const corona = createSoftParticleTexture(THREE, disposables);
   const layered = layerPlanetDetail(earth, moon);
   const gasGiant = createGasGiantTextures(THREE, disposables);
-  const ringBands = SPACE_LAYOUT.gasGiant.ringBands.map(band => createRingBandTexture(THREE, disposables, band));
+  const ringBands = (options.ringBands ?? SPACE_LAYOUT.gasGiant.ringBands)
+    .map(band => createRingBandTexture(THREE, disposables, band));
   const nebula = createNebulaGlowTexture(THREE, disposables);
   const cometTail = createCometTailTexture(THREE, disposables);
   return { station, earth, moon, corona, gasGiant, ringBands, nebula, cometTail, layered };
