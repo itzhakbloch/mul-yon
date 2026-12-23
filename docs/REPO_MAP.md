@@ -197,8 +197,8 @@ Summary: 236 source/tool scripts, 134 test files, 48 web/data assets, 36 markdow
   - exports: THEATER_DEFAULT_LOCALE, THEATER_DIRECTION_MODES, THEATER_MAX_STEP_MS, THEATER_PANEL_VERSION, THEATER_SURFACE_ID, buildTheaterTrackRequests, createTheaterPanel, createTheaterSession, describeTheaterSession, formatTheaterTime, getTheaterDomElements, getTheaterFixture, normalizeTheaterDirectionMode, resolveTheaterAssetUrl, resolveTheaterDirection, rightsManifestPathForId | imports: ../media-preferences.js, ../media-session.js, ../theater-screen.js | usedBy: 3
 - `public/src/app/ui-panels.js` (1122 lines)
   - exports: DIGETIC_ONLY_WORLD_IDS, MODE_BOARDING_CUES, MODE_CONTROLS, MODE_LABELS, PLAY_MODES, createInitialMenuRegistry, createUIPanels, getArcadeHubHref, getLauncherHubHref, getModeControls | imports: ../field-journal.js, ../hub/hub-router.js, ../media-preferences.js, ../storefront-catalog.js, ../three/portal-normalizer.js, ../ui-menu.js, ../zone-rules.js | usedBy: 5
-- `public/src/app/world-travel.js` (948 lines)
-  - exports: createWorldTravelController, resolveInitialBrooklynEnginePreference, worldUrl | imports: ../door-transitions.js, ../renderer-preference.js, ../sparring-ring.js, ../three/portal-normalizer.js, ../world-registry.js, ../world-validator.js | usedBy: 5
+- `public/src/app/world-travel.js` (952 lines)
+  - exports: createWorldTravelController, resolveInitialBrooklynEnginePreference, worldUrl | imports: ../door-transitions.js, ../renderer-preference.js, ../sparring-ring.js, ../three/portal-normalizer.js, ../three/space-portals.js, ../world-registry.js, ../world-validator.js | usedBy: 5
 
 ### `public/src/biomes`
 
@@ -286,7 +286,7 @@ Summary: 236 source/tool scripts, 134 test files, 48 web/data assets, 36 markdow
 
 - `public/src/hub-ui/grid-viper-host.js` (675 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
-- `public/src/hub-ui/main.js` (493 lines)
+- `public/src/hub-ui/main.js` (486 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
 - `public/src/hub-ui/starfield-3d.js` (197 lines) — Dual-layer crisp pinpoint starfield renderer (no blurry blobs, no external assets)
   - exports: mountDualStarfield | usedBy: 2
@@ -503,9 +503,9 @@ Summary: 236 source/tool scripts, 134 test files, 48 web/data assets, 36 markdow
   - exports: buildPortalBeacon, buildWarpCorridor | usedBy: 2
 - `public/src/three/space-layout.js` (290 lines) — Pure layout resolver for the space scene engine. Zero Three.js, DOM, storage,
   - exports: normalizeSpaceLayout | imports: ./space-config.js | usedBy: 1
-- `public/src/three/space-portals.js` (433 lines) — Validated, realm-safe portal anchors for space scenes. Pure metadata
-  - exports: PORTAL_COLOR_PALETTE, PORTAL_REALMS, SPACE_PORTAL_SCHEMA_VERSION, buildPortalAnchor, createDefaultPortalPolicy, createPortalPolicy, createPortalRegistry, inferRealmFromTarget, normalizeSpacePortal, normalizeSpacePortalList, resolvePortalTarget | imports: ./space-fx.js | usedBy: 2
-- `public/src/three/space-scene-adapter.js` (613 lines) — Data-driven Three.js space scene with a realm-safe portal anchor layer
+- `public/src/three/space-portals.js` (442 lines) — Validated, realm-safe portal anchors for space scenes. Pure metadata
+  - exports: BROOKLYN_WEBGL1_PORTAL_ID, BROOKLYN_WEBGL1_TARGET, PORTAL_COLOR_PALETTE, PORTAL_REALMS, SPACE_PORTAL_SCHEMA_VERSION, buildPortalAnchor, createDefaultPortalPolicy, createPortalPolicy, createPortalRegistry, inferRealmFromTarget, normalizeSpacePortal, normalizeSpacePortalList, resolvePortalTarget | imports: ./space-fx.js | usedBy: 3
+- `public/src/three/space-scene-adapter.js` (625 lines) — Data-driven Three.js space scene with a realm-safe portal anchor layer
   - exports: createSpaceSceneAdapter | imports: ../biomes/orbital-mechanics.js, ../biomes/space-scene.js, ../vehicles/spaceship-controller.js, ../vehicles/vehicle-contract.js, ./disposal.js, ./space-bodies.js, ./space-config.js, ./space-craft.js, ./space-fx.js, ./space-layout.js, ./space-portals.js, ./space-starfield.js, ./space-station.js, ./space-textures.js | usedBy: 3
 - `public/src/three/space-starfield.js` (192 lines) — Multi-hue twinkling starfield, layered nebula glow sprites, and the solar
   - exports: buildNebulaGlow, buildStarfieldPoints, buildSunDisc, updateNebulaGlow | imports: ../biomes/rng.js, ./space-config.js | usedBy: 1
@@ -680,7 +680,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/hub-media.test.mjs` (43 lines)
 - `tests/hub-pillars-integration.test.mjs` (104 lines)
 - `tests/hub-shops.test.mjs` (138 lines)
-- `tests/hub-ui-static.test.mjs` (294 lines)
+- `tests/hub-ui-static.test.mjs` (301 lines)
 - `tests/i18n-foundation.test.mjs` (213 lines)
 - `tests/iris-verifier.test.mjs` (200 lines)
 - `tests/map-provider.test.mjs` (291 lines)
@@ -710,12 +710,12 @@ Total: 15 vendored files across 2 libraries.
 - `tests/playtest-core-bugs.test.mjs` (357 lines)
 - `tests/procedural-textures.test.mjs` (318 lines)
 - `tests/prop-inspector.test.mjs` (305 lines)
-- `tests/renderer-seam.test.mjs` (955 lines)
+- `tests/renderer-seam.test.mjs` (1015 lines)
 - `tests/sample-fixtures.test.mjs` (101 lines)
 - `tests/semantic-input.test.mjs` (306 lines)
 - `tests/server-content-types.test.mjs` (37 lines)
 - `tests/server-security.test.mjs` (412 lines)
-- `tests/space-data-driven.test.mjs` (709 lines)
+- `tests/space-data-driven.test.mjs` (733 lines)
 - `tests/space-upgrade.test.mjs` (385 lines)
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (464 lines)

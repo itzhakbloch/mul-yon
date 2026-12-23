@@ -270,7 +270,7 @@ test("space data-driven: solar-orbit default layout matches the original anchors
     assert.equal(diagnostics.counts.gasGiants, 1);
     assert.equal(diagnostics.counts.ringBands, 3);
     assert.equal(diagnostics.counts.asteroids, 180);
-    assert.equal(diagnostics.counts.portals, 2);
+    assert.equal(diagnostics.counts.portals, 3);
     assert.equal(diagnostics.counts.nebulaSprites, 4);
     assert.equal(diagnostics.counts.probeComets, 1);
     assert.equal(diagnostics.layerDetails.cloudSwirls, 28);
@@ -302,6 +302,13 @@ test("space data-driven: solar-orbit default layout matches the original anchors
     assert.deepEqual(beacon.position.toArray(), [110, 24, -210]);
     assert.equal(adapter.getPortals()[0].state, "active");
     assert.deepEqual(adapter.getPortals()[0].declaredPosition, [0, 0, 1800]);
+
+    const webgl1Portal = adapter.getPortals().find(portal => portal.id === "solar-to-brooklyn-webgl1");
+    assert.ok(webgl1Portal, "solar-orbit exposes the Classic Brooklyn WebGL 1 portal");
+    assert.equal(webgl1Portal.state, "active");
+    assert.equal(webgl1Portal.targetWorldId, "atlantic-ave");
+    assert.deepEqual(webgl1Portal.declaredPosition, [0, 0, 3000]);
+    assert.equal(solarData.portals.some(portal => portal.id === "solar-to-brooklyn-webgl1"), false, "source data stays unmutated");
   } finally {
     adapter.dispose();
   }
@@ -706,4 +713,21 @@ test("gated worlds: all nine expansion worlds remain non-renderable and blocked 
   assert.equal(isRenderableExpansionWorld("real-world:ocean:harbor-reef-dive"), true);
   assert.equal(resolveTravelTarget("lunar-base", { registry, registryIndex }).status, "gated");
   assert.equal(resolveTravelTarget("earth-launchpad", { registry, registryIndex }).status, "unknown");
+
+  const policy = createDefaultPortalPolicy();
+  const brooklynReturn = resolvePortalTarget(
+    { id: "solar-to-brooklyn-webgl1", targetWorldId: "atlantic-ave", gated: false },
+    policy,
+    "real-world:space:solar-orbit"
+  );
+  assert.equal(brooklynReturn.status, "active");
+  assert.equal(brooklynReturn.reason, "solar hub return to Brooklyn Classic WebGL 1");
+  for (const id of gatedIds) {
+    const resolution = resolvePortalTarget(
+      { id: "expansion-probe", targetWorldId: id, gated: false },
+      policy,
+      "real-world:space:solar-orbit"
+    );
+    assert.equal(resolution.status, "gated", `${id} must stay gated through the portal resolver`);
+  }
 });
