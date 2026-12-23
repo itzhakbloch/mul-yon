@@ -411,8 +411,8 @@ Summary: 236 source/tool scripts, 134 test files, 48 web/data assets, 36 markdow
   - exports: RESIDENCY_POLICIES, STREAM_STAGES, chooseProgressiveStage, computeAssetSignal, createObserverScratch, desiredStageForAsset, fillObserver, getStageSpec, hasFilterMatch, normalizeStageSpec, rankActiveAnimatedIds, sortRecordsDesc, stageName | usedBy: 2
 - `public/src/three/brooklyn-actors.js` (1303 lines) — Brooklyn residents, patrolling pedestrians, dogs, ambient smoke, and the
   - exports: SMOKER_CYCLE_SECONDS, buildActors, computeHeadTurn, computeStrideSwing, getSmokerPose, resolveStaticFacing, resolveStoopSurfaceY | imports: ../patrol.js, ./brooklyn-cast-looks.js, ./brooklyn-cast-props.js, ./brooklyn-cast-vignettes.js, ./brooklyn-common.js | usedBy: 5
-- `public/src/three/brooklyn-architecture.js` (671 lines) — Brooklyn building facades: brick masses, cornices, plinths, window bays,
-  - exports: BROOKLYN_FACADE_OFFSETS, THEATER_SCREEN_CURTAIN_DEPTH, THEATER_SCREEN_LAYER_GAP, THEATER_SCREEN_RAIL_DEPTH, buildArchitecture, buildInteriorGroup, clampInteriorFurnishing, createWindowMaterials, resolveAwningLayout, resolveTheaterScreenDepthStack | imports: ../storefront-hours.js, ./brooklyn-bauhaus.js, ./brooklyn-common.js, ./brooklyn-local-pbr.js, ./brooklyn-pbr.js, ./quality-profile.js | usedBy: 8
+- `public/src/three/brooklyn-architecture.js` (717 lines) — Brooklyn building facades: brick masses, cornices, plinths, window bays,
+  - exports: BROOKLYN_FACADE_OFFSETS, INTERIOR_TRIM_CLEARANCE, THEATER_SCREEN_CURTAIN_DEPTH, THEATER_SCREEN_LAYER_GAP, THEATER_SCREEN_RAIL_DEPTH, buildArchitecture, buildInteriorGroup, clampInteriorFurnishing, createWindowMaterials, resolveAwningLayout, resolveInteriorTrimClearances, resolveTheaterScreenDepthStack | imports: ../storefront-hours.js, ./brooklyn-bauhaus.js, ./brooklyn-common.js, ./brooklyn-local-pbr.js, ./brooklyn-pbr.js, ./quality-profile.js | usedBy: 9
 - `public/src/three/brooklyn-avenue-bend.js` (277 lines) — Sweeping curved avenue bend + straight continuation segment at the far +Z
   - exports: AVENUE_DRIVE_HALF, AVENUE_ROAD_HALF, AVENUE_WALK_HALF, buildAvenueBend, createAvenuePathSpec, evaluateAvenuePath | imports: ./brooklyn-common.js | usedBy: 4
 - `public/src/three/brooklyn-bauhaus.js` (147 lines) — One crisp International-Style Bauhaus building among the Brooklyn
@@ -439,8 +439,8 @@ Summary: 236 source/tool scripts, 134 test files, 48 web/data assets, 36 markdow
   - exports: BROOKLYN_LOCAL_PBR_NORMAL_SCALES, BROOKLYN_LOCAL_PBR_TEXTURES, applyBrooklynLocalPbrBatch, downscaleTextureImage, isBrooklynProceduralRenderer, loadBrooklynLocalPbrTextures, tagBrooklynLocalPbrMaterial | imports: ./disposal.js, ./quality-profile.js | usedBy: 10
 - `public/src/three/brooklyn-look.js` (198 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
   - exports: BROOKLYN_LOOK_VERSION, getBrooklynAtmosphere, getDuskAmount, getLampGlow, getNightAmountForHour, getStarOpacity, getWindowGlow, resolveMaxAnisotropy | usedBy: 4
-- `public/src/three/brooklyn-parallel-block.js` (503 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
-  - exports: ALLEY_WALL_CLEARANCE, ALLEY_WALL_DEPTH, PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, REAR_CONNECTOR, buildParallelAlleyway, buildParallelBlock, buildRearConnector, isInParallelAlley, isInRearConnector, isStreetToStreetBrooklynPortal, rearConnectorCut, resolveAlleyWallCenters, resolveParallelStreetLabel | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 8
+- `public/src/three/brooklyn-parallel-block.js` (516 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
+  - exports: ALLEY_WALL_CLEARANCE, ALLEY_WALL_DEPTH, PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, REAR_CONNECTOR, buildParallelAlleyway, buildParallelBlock, buildRearConnector, isInParallelAlley, isInRearConnector, isStreetToStreetBrooklynPortal, rearConnectorCut, resolveAlleyFloorSpanX, resolveAlleyWallCenters, resolveParallelStreetLabel | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 8
 - `public/src/three/brooklyn-pbr-common.js` (72 lines) — Shared helpers for the Brooklyn procedural PBR texture generators
   - exports: clamp, emptyTriplet, grain, hasCanvasSupport, hash2D, lerp, makeCanvas, registerTexture | usedBy: 5
 - `public/src/three/brooklyn-pbr-facades.js` (365 lines) — Facade PBR maps: storefront windows, awnings, signboards, skyline facades
@@ -635,7 +635,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/asset-stream-scheduler.test.mjs` (579 lines)
 - `tests/assets-provenance.test.mjs` (536 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)
-- `tests/brooklyn-alley-zfight.test.mjs` (40 lines)
+- `tests/brooklyn-alley-zfight.test.mjs` (111 lines)
 - `tests/brooklyn-audit-cleanup.test.mjs` (397 lines)
 - `tests/brooklyn-brick-shimmer.test.mjs` (97 lines)
 - `tests/brooklyn-camera-logo.test.mjs` (123 lines)
