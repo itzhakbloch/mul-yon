@@ -132,6 +132,7 @@ export function createBrooklynRuntime({
   inspectPropMeshes,
   exteriorGroup,
   interiorGroup,
+  theaterScreenSurface = null,
   woodTex,
   disposables,
   stateRef = null,
@@ -229,12 +230,21 @@ export function createBrooklynRuntime({
 
   function showInteriorForHome(home) {
     if (interiorLoadedHomeId !== home.id) {
+      // Unmount the dynamic theater screen surface before interior disposal so
+      // disposeObject3D never double-disposes its texture/material/geometry.
+      theaterScreenSurface?.unmount?.();
       // Protect shared exterior textures (wood planks are reused by benches and
       // crates) from the interior-only disposal pass.
       const sharedSeen = new Set([woodTex.map, woodTex.bumpMap, woodTex.normalMap, woodTex.roughnessMap].filter(Boolean));
       disposeObject3D(interiorGroup, { seen: sharedSeen });
-      interiorGroup.add(buildInteriorGroup({ THREE, home, woodTex, disposables }));
+      const built = buildInteriorGroup({ THREE, home, woodTex, disposables });
+      interiorGroup.add(built);
+      if (built.userData?.theaterScreenAnchor) {
+        theaterScreenSurface?.mount?.(built.userData.theaterScreenAnchor, { homeId: home.id });
+      }
       interiorLoadedHomeId = home.id;
+    } else {
+      theaterScreenSurface?.setVisible?.(true);
     }
     // Keep the street alive outside the windows: align the exterior so the
     // active building's facade sits just in front of the interior's
@@ -294,6 +304,7 @@ export function createBrooklynRuntime({
 
   function showExterior() {
     interiorGroup.visible = false;
+    theaterScreenSurface?.setVisible?.(false);
     restoreHiddenBuildingMasses();
     restoreStreetGroups();
     if (exteriorAlignedHomeId) {

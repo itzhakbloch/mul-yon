@@ -1207,6 +1207,7 @@ assert.equal(theaterPresentation.cueId, "t1");
 assert.equal(theaterPresentation.caption.text, "At the Bijou Room, house lights dim and curtains rise.");
 assert.equal(theaterPresentation.caption.direction, "ltr");
 assert.equal(theaterPresentation.speech, null);
+assert.equal(theaterPresentation.rightsApproved, true);
 assert.equal(theaterPresentation.disclosure, "");
 
 const playingSession = playMediaSession(theaterSessionEn);
@@ -1248,6 +1249,7 @@ assert.equal(theaterSessionHe.captions.segments[0].source, "regional");
 assert.equal(theaterSessionHe.speech.entries.length, 0);
 assert.equal(theaterSessionHe.speech.fallbacks[0].reason, "missing-voice-id");
 assert.equal(getMediaSessionPresentation(theaterSessionHe).caption.direction, "rtl");
+assert.equal(getMediaSessionPresentation(theaterSessionHe).rightsApproved, true);
 
 // RTL font unavailable: captions fall back to the original English text.
 const theaterSessionHeNoFont = createMediaSession({
@@ -1278,8 +1280,10 @@ assert.equal(invalidLocaleSession.status, "unavailable");
 assert.equal(invalidLocaleSession.timeline, null);
 assert.equal(playMediaSession(invalidLocaleSession).status, "unavailable");
 assert.equal(getMediaSessionPresentation(invalidLocaleSession).caption, null);
+assert.equal(getMediaSessionPresentation(invalidLocaleSession).rightsApproved, false);
 const noRightsSession = createMediaSession({ tracks: theaterTracks, requestedLocale: "en-US" });
 assert.equal(noRightsSession.status, "unavailable");
+assert.equal(getMediaSessionPresentation(noRightsSession).rightsApproved, false);
 assert.ok(describeMediaSession(noRightsSession).includes("unavailable"));
 assert.throws(() => createMediaSession({ manifest: theaterManifestRaw, tracks: theaterTracks, requestedLocale: "en-US", rate: 0 }), /Invalid media session rate/);
 

@@ -57,6 +57,7 @@ import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, rea
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
+import { createTheaterScreenSurface } from "./theater-screen-surface.js";
 import {
   armBoardingReturnLatch,
   createBoardingCutsceneState,
@@ -518,6 +519,12 @@ export function createBrooklynSceneAdapter({
     return res;
   }
 
+  const theaterScreenSurface = createTheaterScreenSurface({
+    THREE,
+    qualityProfile,
+    registerHook: actions.registerRendererHook
+  });
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -538,6 +545,7 @@ export function createBrooklynSceneAdapter({
     inspectPropMeshes,
     exteriorGroup,
     interiorGroup,
+    theaterScreenSurface,
     woodTex,
     disposables,
     stateRef,
@@ -626,6 +634,7 @@ export function createBrooklynSceneAdapter({
         duration: cutsceneState.duration,
         latched: cutsceneState.returnLatchSeconds > 0
       },
+      theaterScreen: theaterScreenSurface.getDiagnostics(),
       portals: normalizedPortals.map(p => ({ id: p.id, targetRef: p.targetRef, realmGate: p.realmGate }))
     };
   }
@@ -672,6 +681,7 @@ export function createBrooklynSceneAdapter({
     dispose() {
       if (disposed) return;
       disposed = true;
+      theaterScreenSurface.dispose();
       localModels.dispose();
       localPbrTextures.dispose();
       runtimeLoop.resetFade();
