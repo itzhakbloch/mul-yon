@@ -1,6 +1,7 @@
-// Realistic Three.js orbital vertical slice for real-world:space:solar-orbit.
-// Thin orchestrator: builds modular space-* bodies, station, craft, starfield,
-// and FX, then updates deterministic visuals with preallocated state.
+// Data-driven Three.js space scene with a realm-safe portal anchor layer.
+// The solar-orbit baseline remains visually identical: its layout resolves to
+// the original orbital anchors, ring bands, belt seed/count, and beacon poses.
+// New worlds supply world.spaceLayout (or body visual overrides) and portals.
 
 import { buildSpaceZone, getStationPosition } from "../biomes/space-scene.js";
 import { getOrbitalPosition, isFloat32Safe } from "../biomes/orbital-mechanics.js";
@@ -10,11 +11,9 @@ import {
   stepSpaceship
 } from "../vehicles/spaceship-controller.js";
 import { normalizeControlInput } from "../vehicles/vehicle-contract.js";
-import { normalizePortalList } from "./portal-normalizer.js";
 import { disposeSceneResources } from "./disposal.js";
 import {
   SPACE_CAMERA_MODES,
-  SPACE_LAYOUT,
   SPACE_STAR_EXTRA_COUNT,
   clamp,
   writeCometPose,
@@ -44,18 +43,49 @@ import {
   buildProbeComet,
   buildSpaceshipGroup
 } from "./space-craft.js";
-import { buildPortalBeacon, buildWarpCorridor } from "./space-fx.js";
+import { buildWarpCorridor } from "./space-fx.js";
+import { normalizeSpaceLayout } from "./space-layout.js";
+import {
+  buildPortalAnchor,
+  createPortalPolicy,
+  createPortalRegistry,
+  normalizeSpacePortalList,
+  PORTAL_COLOR_PALETTE
+} from "./space-portals.js";
 
-export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, actions = {} }) {
+export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, actions = {}, portalPolicy = null }) {
   const disposables = [];
   const built = buildSpaceZone(data);
   if (!built.ok || !built.zone) {
     throw new Error(`Invalid space world: ${(built.errors || ["unknown error"]).join("; ")}`);
   }
   const zone = built.zone;
-  const normalizedPortals = normalizePortalList(data.portals ?? [], {
-    sourceRealmType: data.realm ?? "real-world"
-  }).portals;
+  const layout = normalizeSpaceLayout(data, zone);
+
+  const normalizedPortals = normalizeSpacePortalList(data.portals ?? [], {
+    sourceRealmType: data.realm ?? zone.realm ?? "real-world",
+    targetRealmTypes: data.portalTargetRealms ?? {}
+  });
+  if (!normalizedPortals.ok) {
+    throw new Error(`Invalid space portals: ${normalizedPortals.errors.join("; ")}`);
+  }
+  const policy = createPortalPolicy(portalPolicy ?? data.portalPolicy ?? null);
+  const portalEntries = normalizedPortals.portals.map((portal, index) => {
+    const anchor = layout.portalAnchors?.[portal.id] ?? portal.position;
+    const anchorPosition = Array.isArray(anchor)
+      ? [...anchor]
+      : [anchor.x, anchor.y, anchor.z];
+    return {
+      ...portal,
+      anchorPosition,
+      effectiveColor: portal.color ?? PORTAL_COLOR_PALETTE[index % PORTAL_COLOR_PALETTE.length]
+    };
+  });
+  const registry = createPortalRegistry(portalEntries, {
+    policy,
+    sourceWorldId: zone.worldId,
+    sourceRealmType: zone.realm
+  });
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x02040a);
@@ -76,13 +106,18 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
   shipFillLight.position.set(-0.4, 0.6, 1.0).multiplyScalar(1200);
   scene.add(shipFillLight);
 
-  const textures = createSpaceTextures(THREE, disposables);
-  const earthAnchor = SPACE_LAYOUT.earthWorldAnchor;
-  const stationOffset = SPACE_LAYOUT.stationVisualOffset;
-  const moonOffset = SPACE_LAYOUT.moonVisualOffset;
-  const gasGiantAnchor = SPACE_LAYOUT.gasGiant.worldAnchor;
+  const textures = createSpaceTextures(THREE, disposables, {
+    ringBands: layout.gasGiant.ringBands
+  });
 
-  const sunDisc = buildSunDisc(THREE, textures.corona, sunDir, disposables);
+  const sunDisc = buildSunDisc(THREE, textures.corona, sunDir, disposables, {
+    name: layout.star.name,
+    haloColor: layout.star.haloColor,
+    coreColor: layout.star.coreColor,
+    haloScale: layout.star.haloScale,
+    coreScale: layout.star.coreScale,
+    distance: layout.star.distance
+  });
   scene.add(sunDisc.group);
 
   // 1. Multi-hue twinkling starfield + layered nebula glow sprites
@@ -91,62 +126,94 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
     : 1;
   const starfieldObj = buildStarfieldPoints(THREE, zone.starfield, reducedMotion, disposables, pixelRatio);
   scene.add(starfieldObj.points);
-  const nebula = buildNebulaGlow(THREE, textures.nebula, disposables);
+  const nebula = buildNebulaGlow(THREE, textures.nebula, disposables, layout.nebulaSprites);
   scene.add(nebula.group);
 
-  // 2. Layered PBR Earth + dual cloud shells + Fresnel Rayleigh atmosphere halo
-  const earthSystem = buildEarthSystem(
-    THREE,
-    textures.earth,
-    SPACE_LAYOUT.earthRadius,
-    sunDir,
-    disposables
-  );
-  scene.add(earthSystem.group);
+  // 2. Layered PBR planet + dual cloud shells + Fresnel Rayleigh atmosphere halo
+  let earthSystem = null;
+  if (layout.planet.id) {
+    earthSystem = buildEarthSystem(
+      THREE,
+      textures.earth,
+      layout.planet.radius,
+      sunDir,
+      disposables,
+      {
+        name: `planet-${layout.planet.id}`,
+        axialTilt: layout.planet.axialTilt
+      }
+    );
+    scene.add(earthSystem.group);
+  }
 
-  // 3. Cratered PBR Moon driven by analytic orbital-mechanics.js
-  const moonBody = zone.orbitalBodies.find(b => b.id === "moon") ?? null;
-  const moonMesh = buildMoonMesh(THREE, textures.moon, disposables);
-  scene.add(moonMesh);
+  // 3. Cratered moon driven by analytic orbital-mechanics.js
+  let moonMesh = null;
+  if (layout.moon.id) {
+    moonMesh = buildMoonMesh(THREE, textures.moon, disposables, {
+      name: `planet-${layout.moon.id}`,
+      radius: layout.moon.radius
+    });
+    scene.add(moonMesh);
+  }
 
   // 4. Tilted multi-band ringed gas giant anchored in distant sunlit sky
-  const gasGiant = buildRingedGasGiant(
-    THREE,
-    textures.gasGiant,
-    textures.ringBands,
-    sunDir,
-    disposables
-  );
-  scene.add(gasGiant.group);
+  let gasGiant = null;
+  if (layout.gasGiant.enabled && (layout.gasGiant.id || layout.gasGiant.decorative)) {
+    gasGiant = buildRingedGasGiant(
+      THREE,
+      textures.gasGiant,
+      textures.ringBands,
+      sunDir,
+      disposables,
+      {
+        spec: layout.gasGiant,
+        name: layout.gasGiant.id ? `ringed-${layout.gasGiant.id}` : "ringed-gas-giant"
+      }
+    );
+    scene.add(gasGiant.group);
+  }
 
-  // 5. InstancedMesh tumbling asteroid belt at a safe sightline distance
-  const asteroidBelt = buildAsteroidBelt(THREE, disposables);
-  scene.add(asteroidBelt.mesh);
+  // 5. InstancedMesh asteroid belt(s) at a safe sightline distance
+  const belts = layout.asteroidBelts.map(belt => {
+    const builtBelt = buildAsteroidBelt(THREE, disposables, belt, belt.count, {
+      name: belt.name
+    });
+    scene.add(builtBelt.mesh);
+    return builtBelt;
+  });
 
   // 6. Metallic PBR orbital station / relay hub
-  const stationSpec = zone.stations.stations[0] ?? {
-    id: "orbital-station-alpha",
-    orbitRadius: 1200,
-    periodSeconds: 5400,
-    phaseAtEpoch: 0.2,
-    inclination: 0.05
-  };
-  const stationEpochPos = getStationPosition(stationSpec, 0);
-  const stationObj = buildOrbitalStation(THREE, textures.station, disposables);
-  scene.add(stationObj.group);
+  let stationObj = null;
+  let stationEpochPos = { x: 0, y: 0, z: 0 };
+  if (layout.station.enabled && layout.station.spec) {
+    stationEpochPos = getStationPosition(layout.station.spec, 0);
+    stationObj = buildOrbitalStation(THREE, textures.station, disposables, {
+      name: layout.station.id
+    });
+    scene.add(stationObj.group);
+  }
 
-  // 7. Local warp corridor rings & portal beacons (gracefully refused targets still render)
+  // 7. Local warp corridor rings & validated portal anchors
   const warp = buildWarpCorridor(THREE, disposables);
   scene.add(warp.group);
-  const portalVisualAnchors = normalizedPortals.map((p, i) => ({
-    portal: p,
-    worldPos: i === 0 ? { x: 110, y: 24, z: -210 } : { x: -115, y: -12, z: -165 },
-    color: i === 0 ? 0x62e2ff : 0xffc66e
-  }));
-  const portalBeacons = portalVisualAnchors.map(entry => {
-    const beacon = buildPortalBeacon(THREE, entry.portal, entry.worldPos, entry.color, disposables);
+  const portalAnchors = registry.portals.map(portal => {
+    const beacon = buildPortalAnchor(THREE, portal, disposables, {
+      position: portal.anchorPosition,
+      color: portal.effectiveColor,
+      state: portal.state,
+      radius: portal.radius
+    });
     scene.add(beacon.group);
-    return { ...beacon, worldPos: entry.worldPos, local: { x: 0, y: 0, z: 0 } };
+    return {
+      ...beacon,
+      portal,
+      worldPos: {
+        x: portal.anchorPosition[0],
+        y: portal.anchorPosition[1],
+        z: portal.anchorPosition[2]
+      },
+      local: { x: 0, y: 0, z: 0 }
+    };
   });
 
   // 8. Player spaceship (pure quaternion flight via stepSpaceship) + drifting probe/comet
@@ -173,16 +240,20 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
     overhead: initialHints.overhead.fov
   };
 
-  // Precomputed epoch offsets so Moon and station frame cleanly at t = 0
-  const moonEpochRaw = moonBody ? getOrbitalPosition(moonBody.orbit, 0) : { x: 0, y: 0, z: 0 };
+  // Precomputed epoch offsets so bodies frame cleanly at t = 0
+  const moonEpochRaw = layout.moon.orbit ? getOrbitalPosition(layout.moon.orbit, 0) : { x: 0, y: 0, z: 0 };
   const moonCurrent = { x: moonEpochRaw.x, y: moonEpochRaw.y, z: moonEpochRaw.z };
   let moonSampleTime = 0;
+  const gasEpochRaw = layout.gasGiant.orbit ? getOrbitalPosition(layout.gasGiant.orbit, 0) : { x: 0, y: 0, z: 0 };
+  const gasCurrent = { x: gasEpochRaw.x, y: gasEpochRaw.y, z: gasEpochRaw.z };
+  let gasSampleTime = 0;
   const stationWorld = { x: 0, y: 0, z: 0 };
   const stationLocal = { x: 0, y: 0, z: 0 };
   const moonWorld = { x: 0, y: 0, z: 0 };
   const moonLocal = { x: 0, y: 0, z: 0 };
-  const earthLocal = { x: 0, y: 0, z: 0 };
+  const gasWorld = { x: 0, y: 0, z: 0 };
   const gasLocal = { x: 0, y: 0, z: 0 };
+  const earthLocal = { x: 0, y: 0, z: 0 };
   const cometPose = { x: 0, y: 0, z: 0, rotationY: 0, tailAngle: 0, glowOpacity: 0, headScale: 1 };
   const plumeVisual = {
     intensity: 0,
@@ -239,58 +310,88 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
     lastRebasedOrigin.z = shipPos.z;
 
     // Floating-origin rebase: express all world anchors relative to the ship origin
-    writeLocalOffset(earthLocal, earthAnchor, shipPos);
-    earthSystem.group.position.set(earthLocal.x, earthLocal.y, earthLocal.z);
-    earthSystem.earthSphere.rotation.y += (reducedMotion ? 0.002 : 0.012) * dt;
-    earthSystem.cloudSphere.rotation.y += (reducedMotion ? 0.003 : 0.018) * dt;
-    earthSystem.cloudHigh.rotation.y -= (reducedMotion ? 0.0015 : 0.009) * dt;
-
-    if (moonBody && simTime - moonSampleTime >= 0.5) {
-      const cur = getOrbitalPosition(moonBody.orbit, simTime);
-      moonCurrent.x = cur.x;
-      moonCurrent.y = cur.y;
-      moonCurrent.z = cur.z;
-      moonSampleTime = simTime;
-    }
-    moonWorld.x = moonOffset.x + (moonCurrent.x - moonEpochRaw.x) * 0.08;
-    moonWorld.y = moonOffset.y + (moonCurrent.y - moonEpochRaw.y) * 0.08;
-    moonWorld.z = moonOffset.z + (moonCurrent.z - moonEpochRaw.z) * 0.08;
-    writeLocalOffset(moonLocal, moonWorld, shipPos);
-    moonMesh.position.set(moonLocal.x, moonLocal.y, moonLocal.z);
-    moonMesh.rotation.y += (reducedMotion ? 0.0012 : 0.004) * dt;
-
-    writeLocalOffset(gasLocal, gasGiantAnchor, shipPos);
-    gasGiant.group.position.set(gasLocal.x, gasLocal.y, gasLocal.z);
-    gasGiant.planet.rotation.y += (reducedMotion ? 0.004 : 0.03) * dt;
-
-    const stationCurrent = getStationPosition(stationSpec, simTime);
-    stationWorld.x = stationOffset.x + (stationCurrent.x - stationEpochPos.x) * 0.25;
-    stationWorld.y = stationOffset.y + (stationCurrent.y - stationEpochPos.y) * 0.25;
-    stationWorld.z = stationOffset.z + (stationCurrent.z - stationEpochPos.z) * 0.25;
-    writeLocalOffset(stationLocal, stationWorld, shipPos);
-    rebasedSafe = isFloat32Safe(stationLocal.x) && isFloat32Safe(stationLocal.y) && isFloat32Safe(stationLocal.z);
-    stationObj.group.position.set(stationLocal.x, stationLocal.y, stationLocal.z);
-    stationObj.habGroup.rotation.x += (reducedMotion ? 0.04 : 0.22) * dt;
-    stationObj.dockRingGroup.rotation.x += (reducedMotion ? 0.09 : 0.38) * dt;
-    const beaconPulse = Math.floor(simTime * 2.4);
-    for (let i = 0; i < stationObj.beacons.length; i += 1) {
-      stationObj.beacons[i].visible = (beaconPulse + i) % 3 !== 0;
-    }
-    const navRate = reducedMotion ? 0.9 : 1.8;
-    for (let i = 0; i < stationObj.navLights.length; i += 1) {
-      const light = stationObj.navLights[i];
-      light.visible = Math.floor(simTime * navRate + light.userData.phase) % 4 < 2;
+    if (earthSystem) {
+      writeLocalOffset(earthLocal, layout.planet.worldAnchor, shipPos);
+      earthSystem.group.position.set(earthLocal.x, earthLocal.y, earthLocal.z);
+      earthSystem.earthSphere.rotation.y += (reducedMotion ? layout.planet.reducedSpinSpeed : layout.planet.spinSpeed) * dt;
+      earthSystem.cloudSphere.rotation.y += (reducedMotion ? layout.planet.reducedCloudSpinSpeed : layout.planet.cloudSpinSpeed) * dt;
+      earthSystem.cloudHigh.rotation.y -= (reducedMotion ? layout.planet.reducedCloudHighSpinSpeed : layout.planet.cloudHighSpinSpeed) * dt;
     }
 
-    asteroidBelt.mesh.position.set(-shipPos.x, -shipPos.y, -shipPos.z);
-    updateAsteroidBelt(asteroidBelt, simTime, reducedMotion);
+    if (moonMesh && layout.moon.orbit) {
+      if (simTime - moonSampleTime >= 0.5) {
+        const cur = getOrbitalPosition(layout.moon.orbit, simTime);
+        moonCurrent.x = cur.x;
+        moonCurrent.y = cur.y;
+        moonCurrent.z = cur.z;
+        moonSampleTime = simTime;
+      }
+      moonWorld.x = layout.moon.worldAnchor.x + (moonCurrent.x - moonEpochRaw.x) * layout.moon.visualOrbitScale;
+      moonWorld.y = layout.moon.worldAnchor.y + (moonCurrent.y - moonEpochRaw.y) * layout.moon.visualOrbitScale;
+      moonWorld.z = layout.moon.worldAnchor.z + (moonCurrent.z - moonEpochRaw.z) * layout.moon.visualOrbitScale;
+      writeLocalOffset(moonLocal, moonWorld, shipPos);
+      moonMesh.position.set(moonLocal.x, moonLocal.y, moonLocal.z);
+      moonMesh.rotation.y += (reducedMotion ? layout.moon.reducedSpinSpeed : layout.moon.spinSpeed) * dt;
+    } else if (moonMesh) {
+      writeLocalOffset(moonLocal, layout.moon.worldAnchor, shipPos);
+      moonMesh.position.set(moonLocal.x, moonLocal.y, moonLocal.z);
+      moonMesh.rotation.y += (reducedMotion ? layout.moon.reducedSpinSpeed : layout.moon.spinSpeed) * dt;
+    }
+
+    if (gasGiant) {
+      if (layout.gasGiant.orbit) {
+        if (simTime - gasSampleTime >= 0.5) {
+          const cur = getOrbitalPosition(layout.gasGiant.orbit, simTime);
+          gasCurrent.x = cur.x;
+          gasCurrent.y = cur.y;
+          gasCurrent.z = cur.z;
+          gasSampleTime = simTime;
+        }
+        gasWorld.x = layout.gasGiant.worldAnchor.x + (gasCurrent.x - gasEpochRaw.x) * layout.gasGiant.visualOrbitScale;
+        gasWorld.y = layout.gasGiant.worldAnchor.y + (gasCurrent.y - gasEpochRaw.y) * layout.gasGiant.visualOrbitScale;
+        gasWorld.z = layout.gasGiant.worldAnchor.z + (gasCurrent.z - gasEpochRaw.z) * layout.gasGiant.visualOrbitScale;
+      } else {
+        gasWorld.x = layout.gasGiant.worldAnchor.x;
+        gasWorld.y = layout.gasGiant.worldAnchor.y;
+        gasWorld.z = layout.gasGiant.worldAnchor.z;
+      }
+      writeLocalOffset(gasLocal, gasWorld, shipPos);
+      gasGiant.group.position.set(gasLocal.x, gasLocal.y, gasLocal.z);
+      gasGiant.planet.rotation.y += (reducedMotion ? layout.gasGiant.reducedSpinSpeed : layout.gasGiant.spinSpeed) * dt;
+    }
+
+    if (stationObj && layout.station.spec) {
+      const stationCurrent = getStationPosition(layout.station.spec, simTime);
+      stationWorld.x = layout.station.worldAnchor.x + (stationCurrent.x - stationEpochPos.x) * layout.station.visualOrbitScale;
+      stationWorld.y = layout.station.worldAnchor.y + (stationCurrent.y - stationEpochPos.y) * layout.station.visualOrbitScale;
+      stationWorld.z = layout.station.worldAnchor.z + (stationCurrent.z - stationEpochPos.z) * layout.station.visualOrbitScale;
+      writeLocalOffset(stationLocal, stationWorld, shipPos);
+      rebasedSafe = isFloat32Safe(stationLocal.x) && isFloat32Safe(stationLocal.y) && isFloat32Safe(stationLocal.z);
+      stationObj.group.position.set(stationLocal.x, stationLocal.y, stationLocal.z);
+      stationObj.habGroup.rotation.x += (reducedMotion ? 0.04 : 0.22) * dt;
+      stationObj.dockRingGroup.rotation.x += (reducedMotion ? 0.09 : 0.38) * dt;
+      const beaconPulse = Math.floor(simTime * 2.4);
+      for (let i = 0; i < stationObj.beacons.length; i += 1) {
+        stationObj.beacons[i].visible = (beaconPulse + i) % 3 !== 0;
+      }
+      const navRate = reducedMotion ? 0.9 : 1.8;
+      for (let i = 0; i < stationObj.navLights.length; i += 1) {
+        const light = stationObj.navLights[i];
+        light.visible = Math.floor(simTime * navRate + light.userData.phase) % 4 < 2;
+      }
+    }
+
+    for (const belt of belts) {
+      belt.mesh.position.set(-shipPos.x, -shipPos.y, -shipPos.z);
+      updateAsteroidBelt(belt, simTime, reducedMotion, belt.spec);
+    }
 
     const warpSpin = reducedMotion ? 0.3 : 1;
     for (let i = 0; i < warp.rings.length; i += 1) {
       warp.rings[i].rotation.z = simTime * (0.28 + i * 0.06) * warpSpin;
     }
-    for (let i = 0; i < portalBeacons.length; i += 1) {
-      const beacon = portalBeacons[i];
+    for (let i = 0; i < portalAnchors.length; i += 1) {
+      const beacon = portalAnchors[i];
       writeLocalOffset(beacon.local, beacon.worldPos, shipPos);
       beacon.group.position.set(beacon.local.x, beacon.local.y, beacon.local.z);
       beacon.outer.rotation.z = simTime * 0.35 * warpSpin;
@@ -304,7 +405,7 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
     shipRig.group.quaternion.set(q.x, q.y, q.z, q.w);
     writeThrusterStateVisual(plumeVisual, shipState, simTime, reducedMotion);
     applySpaceshipThrusterVisuals(shipRig, plumeVisual);
-    writeCometPose(cometPose, simTime, reducedMotion);
+    writeCometPose(cometPose, simTime, reducedMotion, layout.comet);
     comet.group.position.set(cometPose.x - shipPos.x, cometPose.y - shipPos.y, cometPose.z - shipPos.z);
     applyProbeCometVisual(comet, cometPose);
 
@@ -362,18 +463,19 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
   }
 
   function getNearbyPrompt() {
-    for (const b of portalBeacons) {
-      const dist = Math.hypot(
-        shipState.position.x - b.worldPos.x,
-        shipState.position.y - b.worldPos.y,
-        shipState.position.z - b.worldPos.z
+    for (const portal of registry.portals) {
+      if (portal.state !== "active") continue;
+      const distance = Math.hypot(
+        shipState.position.x - portal.anchorPosition[0],
+        shipState.position.y - portal.anchorPosition[1],
+        shipState.position.z - portal.anchorPosition[2]
       );
-      if (dist <= 48) {
+      if (distance <= 48) {
         return {
-          id: `portal-${b.portal.id}`,
-          label: `${b.portal.label.toUpperCase()} · TRANSIT`,
+          id: `portal-${portal.id}`,
+          label: `${portal.label.toUpperCase()} · TRANSIT`,
           keyHint: "E",
-          onTrigger: () => actions.transitionThroughPortal?.(b.portal)
+          onTrigger: () => actions.transitionThroughPortal?.(portal)
         };
       }
     }
@@ -381,8 +483,8 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
   }
 
   function triggerPortal(portalId) {
-    const portal = normalizedPortals.find(p => p.id === portalId) ?? null;
-    if (!portal) return false;
+    const portal = registry.get(portalId);
+    if (!portal || portal.state !== "active") return false;
     actions.transitionThroughPortal?.(portal);
     return true;
   }
@@ -390,6 +492,21 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
   function getTelemetryText() {
     const speed = Math.hypot(shipState.velocity.x, shipState.velocity.y, shipState.velocity.z);
     return `ORBIT · ${speed.toFixed(1)} m/s · ${shipState.mode.toUpperCase()} · X ${shipState.position.x.toFixed(0)} · Z ${shipState.position.z.toFixed(0)}`;
+  }
+
+  function getPortals() {
+    return registry.portals.map(portal => ({
+      ...portal,
+      position: [...portal.anchorPosition],
+      declaredPosition: [...portal.position]
+    }));
+  }
+
+  function getNearbyPortals(position, radius = 96) {
+    return registry.findNearby(position, radius).map(portal => ({
+      ...portal,
+      position: [...portal.anchorPosition]
+    }));
   }
 
   function getDiagnostics() {
@@ -409,14 +526,70 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
         stars: zone.starfield.stars.length + SPACE_STAR_EXTRA_COUNT,
         bodies: zone.orbitalBodies.length,
         stations: zone.stations.stations.length,
-        portals: normalizedPortals.length,
-        asteroids: asteroidBelt.count,
-        gasGiants: 1,
-        ringBands: gasGiant.rings.length,
-        nebulaSprites: nebula.sprites.length,
+        portals: registry.portals.length,
+        asteroids: belts.reduce((sum, belt) => sum + belt.count, 0),
+        gasGiants: gasGiant ? 1 : 0,
+        ringBands: gasGiant ? layout.gasGiant.ringBands.length : 0,
+        nebulaSprites: layout.nebulaSprites.length,
         probeComets: 1
       },
-      portals: normalizedPortals.map(p => ({ id: p.id, targetRef: p.targetRef, realmGate: p.realmGate }))
+      portals: registry.portals.map(portal => ({
+        id: portal.id,
+        label: portal.label,
+        targetRef: portal.targetWorldId,
+        targetRealm: portal.targetRealmType,
+        realmGate: Boolean(portal.targetRealmType && portal.targetRealmType !== zone.realm),
+        state: portal.state,
+        gated: portal.gated,
+        reason: portal.reason,
+        position: [...portal.anchorPosition],
+        declaredPosition: [...portal.position],
+        radius: portal.radius,
+        color: portal.effectiveColor
+      })),
+      layout: {
+        planet: {
+          id: layout.planet.id,
+          radius: layout.planet.radius,
+          worldAnchor: { ...layout.planet.worldAnchor },
+          visualOrbitScale: layout.planet.visualOrbitScale
+        },
+        moon: {
+          id: layout.moon.id,
+          radius: layout.moon.radius,
+          worldAnchor: { ...layout.moon.worldAnchor },
+          visualOrbitScale: layout.moon.visualOrbitScale
+        },
+        gasGiant: {
+          id: layout.gasGiant.id,
+          enabled: layout.gasGiant.enabled,
+          decorative: layout.gasGiant.decorative,
+          radius: layout.gasGiant.radius,
+          worldAnchor: { ...layout.gasGiant.worldAnchor },
+          ringBands: layout.gasGiant.ringBands.length,
+          visualOrbitScale: layout.gasGiant.visualOrbitScale
+        },
+        station: {
+          id: layout.station.id,
+          worldAnchor: { ...layout.station.worldAnchor },
+          visualOrbitScale: layout.station.visualOrbitScale
+        },
+        asteroidBelts: layout.asteroidBelts.map(belt => ({
+          name: belt.name,
+          count: belt.count,
+          center: { ...belt.center },
+          innerRadius: belt.innerRadius,
+          outerRadius: belt.outerRadius,
+          seed: belt.seed
+        })),
+        star: {
+          name: layout.star.name,
+          haloScale: layout.star.haloScale,
+          coreScale: layout.star.coreScale,
+          distance: layout.star.distance
+        },
+        comet: { ...layout.comet }
+      }
     };
   }
 
@@ -431,6 +604,8 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
     triggerPortal,
     getTelemetryText,
     getDiagnostics,
+    getPortals,
+    getNearbyPortals,
     dispose() {
       disposeSceneResources(scene, disposables);
     }
