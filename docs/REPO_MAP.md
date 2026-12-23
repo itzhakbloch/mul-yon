@@ -513,7 +513,7 @@ Summary: 235 source/tool scripts, 132 test files, 48 web/data assets, 36 markdow
   - exports: buildOrbitalStation | usedBy: 1
 - `public/src/three/space-textures.js` (289 lines) — Layered procedural space textures: PBR Earth/Moon detail passes, banded gas
   - exports: createSpaceTextures | imports: ../biomes/rng.js, ./procedural-pbr.js, ./space-config.js | usedBy: 1
-- `public/src/three/three-engine.js` (455 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
+- `public/src/three/three-engine.js` (516 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
   - exports: createThreeEngine | imports: ../diag/perf-telemetry.js, ./brooklyn-scene-adapter.js, ./disposal.js, ./ocean-scene-adapter.js, ./space-scene-adapter.js
 
 ### `public/src/vehicles`
@@ -533,7 +533,7 @@ Summary: 235 source/tool scripts, 132 test files, 48 web/data assets, 36 markdow
   - exports: classifyAsset, classifyAssetResidency, evaluateAssetBudget, formatBudgetReport, loadBudgetConfig, parseGlbMetrics, parseHdrMetrics, parseImageDimensions, parseStandaloneTextureMetrics | imports: ../public/src/three/asset-budget.js | usedBy: 2
 - `tools/scan-ui-strings.mjs` (407 lines) — Deterministic, zero-dependency UI string inventory for Mul-Yon
   - exports: DIEGETIC_EXCLUDES, OUTPUT_REL, SCAN_TARGETS, buildI18nMap, checkI18nMap, collectUiFiles, isCandidateCopy, isExcludedSource, writeI18nMap | usedBy: 1
-- `tools/validate-game.mjs` (351 lines) — Mul Yon drop-in game validator
+- `tools/validate-game.mjs` (401 lines) — Mul Yon drop-in game validator
   - exports: validateGamePath | usedBy: 1
 
 ### `tools/net-dev`
@@ -560,16 +560,16 @@ Total: 15 vendored files across 2 libraries.
 - `public/companions/personas.json` (200 lines)
 - `public/favicon.svg` (5 lines)
 - `public/games/court-rally.css` (52 lines)
-- `public/games/court-rally.html` (112 lines)
-- `public/games/grid-viper.html` (92 lines)
+- `public/games/court-rally.html` (113 lines)
+- `public/games/grid-viper.html` (93 lines)
 - `public/games/harbor-tiles.css` (52 lines)
-- `public/games/harbor-tiles.html` (103 lines)
+- `public/games/harbor-tiles.html` (104 lines)
 - `public/games/neon-alley.css` (153 lines)
-- `public/games/neon-alley.html` (117 lines)
+- `public/games/neon-alley.html` (118 lines)
 - `public/games/play.css` (30 lines)
 - `public/games/play.html` (37 lines)
 - `public/games/signal-bastion.css` (88 lines)
-- `public/games/signal-bastion.html` (97 lines)
+- `public/games/signal-bastion.html` (98 lines)
 - `public/index.html` (706 lines)
 - `public/launcher.css` (1412 lines)
 - `public/launcher.html` (309 lines)
@@ -685,9 +685,9 @@ Total: 15 vendored files across 2 libraries.
 - `tests/media-preferences.test.mjs` (286 lines)
 - `tests/mobile-controls.test.mjs` (189 lines)
 - `tests/module-registry.test.mjs` (197 lines)
-- `tests/net-e2e-integration.test.mjs` (176 lines)
+- `tests/net-e2e-integration.test.mjs` (205 lines)
 - `tests/net-hardening.test.mjs` (397 lines)
-- `tests/net-phase1-regressions.test.mjs` (130 lines)
+- `tests/net-phase1-regressions.test.mjs` (138 lines)
 - `tests/net-protocol.test.mjs` (117 lines)
 - `tests/net-room-relay.test.mjs` (148 lines)
 - `tests/net-security-hardening.test.mjs` (104 lines)
@@ -726,12 +726,12 @@ Total: 15 vendored files across 2 libraries.
 - `tests/storefront.test.mjs` (250 lines)
 - `tests/street-backdrop.test.mjs` (227 lines)
 - `tests/theater-screen.test.mjs` (42 lines)
-- `tests/three-engine-telemetry.test.mjs` (237 lines)
+- `tests/three-engine-telemetry.test.mjs` (337 lines)
 - `tests/three-quality-profile.test.mjs` (510 lines)
 - `tests/three-stage2a.test.mjs` (401 lines)
 - `tests/three-stage2b-brooklyn.test.mjs` (741 lines)
 - `tests/ui-menu.test.mjs` (176 lines)
-- `tests/validate-game.test.mjs` (208 lines)
+- `tests/validate-game.test.mjs` (251 lines)
 - `tests/vehicle-control-intent.test.mjs` (50 lines)
 - `tests/world-interactions.test.mjs` (272 lines)
 - `tests/world-placement.test.mjs` (498 lines)
