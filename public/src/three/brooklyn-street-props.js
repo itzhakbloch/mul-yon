@@ -7,6 +7,7 @@ import { getAlleyDressingElements } from "../alley-dressing.js";
 import { getPortalThresholdElements, getZoneBoundaryElements } from "../zone-visuals.js";
 import { createSignboardTexture } from "./brooklyn-pbr.js";
 import { tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
+import { QUALITY_PRESETS } from "./quality-profile.js";
 import { addInstancedMesh, groundShadow, hash01, mergeStaticGeometries, mutedRgb, rgbToHex } from "./brooklyn-common.js";
 import { isStreetToStreetBrooklynPortal } from "./brooklyn-parallel-block.js";
 
@@ -32,9 +33,11 @@ export function buildStreetProps({
   contactShadowMaterial,
   contactShadowGeometry,
   unitBoxGeo,
-  unitPlaneGeo
+  unitPlaneGeo,
+  qualityProfile = null
 }) {
   const SIDEWALK_Y = 0.18;
+  const signboardOptions = qualityProfile?.signboard || QUALITY_PRESETS.desktop.signboard;
   let instancedPropCount = 0;
   // Handles for optional local GLB models: when a model set loads, only its
   // matching procedural stand-ins are hidden (contact shadows always stay).
@@ -183,7 +186,8 @@ export function buildStreetProps({
       bgRgb: portal.signColor || [47, 77, 74],
       trimRgb: portal.trimColor || [178, 153, 113],
       meshWidth: pw + 0.9,
-      meshHeight: 0.62
+      meshHeight: 0.62,
+      ...signboardOptions
     });
     const header = new THREE.Mesh(
       new THREE.BoxGeometry(pw + 0.9, 0.62, 0.48),
@@ -206,7 +210,8 @@ export function buildStreetProps({
       bgRgb: [36, 78, 56],
       trimRgb: [232, 230, 222],
       meshWidth: 1.5,
-      meshHeight: 0.3
+      meshHeight: 0.3,
+      ...signboardOptions
     });
     const blade = new THREE.Mesh(
       new THREE.BoxGeometry(1.5, 0.3, 0.06),
@@ -285,7 +290,10 @@ export function buildStreetProps({
       flatShading: true,
       envMapIntensity: 0.24
     });
-    const mulchMat = new THREE.MeshStandardMaterial({
+    // The mulch pit borrows asphalt detail, so it must carry the same surface
+    // tag: applyBrooklynLocalPbrBatch can then swap in the local asphalt maps
+    // and dispose the procedural 512px bump instead of keeping it bound.
+    const mulchMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
       color: 0x2a2118,
       bumpMap: asphaltTex.bumpMap,
       bumpScale: 0.05,
@@ -294,7 +302,7 @@ export function buildStreetProps({
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1
-    });
+    }), "asphalt");
     const pitBorderMat = new THREE.MeshStandardMaterial({ color: 0x24282a, metalness: 0.55, roughness: 0.55 });
 
     const trunks = [], flares = [], boughs = [], clusters = [], pits = [], pitBorders = [];
@@ -519,7 +527,8 @@ export function buildStreetProps({
         bgRgb: [36, 58, 50],
         trimRgb: [214, 196, 158],
         meshWidth: 1.0,
-        meshHeight: 0.24
+        meshHeight: 0.24,
+        ...signboardOptions
       });
       const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.5 });
       const sign = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 1.0), signMat);

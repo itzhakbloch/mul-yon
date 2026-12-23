@@ -311,6 +311,7 @@ export function buildParallelBlock({
   unitPlaneGeo,
   buildPierAndSubmarine = null,
   materialCache = null,
+  qualityProfile = null,
   offsetX = PARALLEL_STREET_OFFSET_X
 }) {
   if (!siblingData || !siblingData.street || !Array.isArray(siblingData.buildings)) {
@@ -356,7 +357,8 @@ export function buildParallelBlock({
     windowMaterials,
     unitBoxGeo,
     unitPlaneGeo,
-    materialCache
+    materialCache,
+    qualityProfile
   });
   const streetScene = buildStreet({
     THREE,
@@ -388,7 +390,8 @@ export function buildParallelBlock({
     contactShadowMaterial,
     contactShadowGeometry,
     unitBoxGeo,
-    unitPlaneGeo
+    unitPlaneGeo,
+    qualityProfile
   });
   const parkedVehicles = buildVehicles({
     THREE,
