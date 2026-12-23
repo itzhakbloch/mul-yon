@@ -1,25 +1,25 @@
 import { createProceduralTextureRegistry } from "./procedural-textures.js";
 import {
+  ASPHALT_TOP,
+  DRAIN_GRATE_TOP,
+  MANHOLE_TOP,
+  SIDEWALK_TOP,
+  clampLabelScreenX,
+  getPersonAnatomy,
+  getPersonCigarettePose,
+  getPersonCigaretteTip,
+  getStaticGroundY,
+  getStorefrontDisplayPanels,
+  getStorefrontDoorZ,
+  getStreetSurfaceHeight
+} from "./street-geometry.js";
+import {
   createWorldPrograms,
   lookAt,
   multiplyMatrices,
   perspective
 } from "./renderer/gl-utils.js";
 import {
-  ASPHALT_TOP,
-  DRAIN_GRATE_TOP,
-  MANHOLE_TOP,
-  SIDEWALK_TOP,
-  getStorefrontDisplayPanels,
-  getStorefrontDoorZ
-} from "./renderer/geometry-builders.js";
-import {
-  clampLabelScreenX,
-  getPersonAnatomy,
-  getPersonCigarettePose,
-  getPersonCigaretteTip,
-  getStaticGroundY,
-  getStreetSurfaceHeight,
   renderCockpit,
   renderHeroCar,
   renderInspectProps,
@@ -44,6 +44,7 @@ import {
   rebuildWorldLabels
 } from "./renderer/world-scene-builder.js";
 
+/** @deprecated Legacy re-exports — import pure street geometry helpers from "./street-geometry.js" instead. */
 export {
   SIDEWALK_TOP,
   ASPHALT_TOP,

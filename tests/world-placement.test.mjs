@@ -15,7 +15,7 @@ import {
   getStreetSurfaceHeight,
   getStorefrontDisplayPanels,
   getStorefrontDoorZ
-} from "../public/src/world-renderer.js";
+} from "../public/src/street-geometry.js";
 import { stepInspectRotation } from "../public/src/inspect-rotation.js";
 import {
   ALLEY_MOUTH_X,
