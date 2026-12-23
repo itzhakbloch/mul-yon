@@ -22,7 +22,11 @@ export const BROOKLYN_ANIMATION_CLIPS = Object.freeze([
   "stand_up_from_floor",
   "sleep_to_stand_up",
   "hip_hop_dancing",
-  "wheelbarrow_dump"
+  "wheelbarrow_dump",
+  "turn_right",
+  "turn_left",
+  "turn_right_soft",
+  "turn_left_soft"
 ]);
 
 function normalizeBoneName(name) {

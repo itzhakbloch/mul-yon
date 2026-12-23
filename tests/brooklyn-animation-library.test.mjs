@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -67,7 +67,7 @@ function readGlbJson(file) {
   return JSON.parse(buf.toString("utf8", 20, 20 + jsonLen).replace(/\0+$/, ""));
 }
 
-test("animations.glb is an animation-only GLB with all 16 canonical clips, 0 meshes, 0 textures, and 0 external URIs", () => {
+test("animations.glb is an animation-only GLB with all 20 canonical clips, 0 meshes, 0 textures, and 0 external URIs", () => {
   assert.ok(fs.existsSync(ANIM_GLB), "animations.glb must exist");
   const buf = fs.readFileSync(ANIM_GLB);
   const metrics = parseGlbMetrics(buf);
@@ -78,7 +78,7 @@ test("animations.glb is an animation-only GLB with all 16 canonical clips, 0 mes
   assert.equal(metrics.materials, 0, "must embed zero materials");
   assert.equal(metrics.textures, 0, "must embed zero textures");
   assert.equal(metrics.images, 0, "must embed zero images");
-  assert.equal(metrics.animations, BROOKLYN_ANIMATION_CLIPS.length, "must contain all 16 canonical clips");
+  assert.equal(metrics.animations, BROOKLYN_ANIMATION_CLIPS.length, "must contain all 20 canonical clips");
   assert.ok(buf.length <= 8388608, `bytes ${buf.length} exceeds 8MB animation_library ceiling`);
 
   const gltf = readGlbJson(ANIM_GLB);
