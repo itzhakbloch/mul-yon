@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ASPHALT_TOP, SIDEWALK_TOP } from "../public/src/world-renderer.js";
+import { ASPHALT_TOP, SIDEWALK_TOP } from "../public/src/street-geometry.js";
 import {
   LAMP_HEAD_HEIGHT,
   LAMP_POOL_Y,

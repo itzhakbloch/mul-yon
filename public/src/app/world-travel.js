@@ -17,22 +17,14 @@ import {
   resolveTravelTarget
 } from "../three/portal-normalizer.js";
 
-const WORLD_ROOT = "worlds/";
+import {
+  isBrooklynStreetData,
+  resolveInitialBrooklynEnginePreference
+} from "../renderer-preference.js";
 
-export function resolveInitialBrooklynEnginePreference(searchString = "", preferredEngine = null) {
-  if (typeof preferredEngine === "string" && (preferredEngine === "three" || preferredEngine === "webgl1")) {
-    return preferredEngine;
-  }
-  try {
-    const params = new URLSearchParams(searchString || "");
-    const pref = (params.get("renderer") || params.get("engine") || params.get("brooklyn") || "").toLowerCase();
-    if (pref === "webgl1" || pref === "legacy" || pref === "classic" || pref === "gl1") return "webgl1";
-    if (pref === "three" || pref === "threejs" || pref === "pbr") return "three";
-  } catch {
-    // ignore invalid URL search strings in minimal environments
-  }
-  return "three";
-}
+export { resolveInitialBrooklynEnginePreference };
+
+const WORLD_ROOT = "worlds/";
 
 export function createWorldTravelController({
   dom,
@@ -252,12 +244,67 @@ export function createWorldTravelController({
   }
 
   async function ensureThreeEngine() {
+    if (typeof renderer?.ensureThreeEngine === "function") {
+      return renderer.ensureThreeEngine();
+    }
     if (state.threeEngine) return state.threeEngine;
     const mod = await import("../three/three-engine.js");
     const engine = mod.createThreeEngine({ shell, actions });
     state.threeEngine = engine;
     state.threeCanvas = engine.getCanvas();
     return engine;
+  }
+
+  async function ensureLegacyRenderer() {
+    if (typeof renderer?.ensureLegacyRenderer === "function") {
+      return renderer.ensureLegacyRenderer();
+    }
+    return renderer;
+  }
+
+  function isLegacySupported() {
+    if (typeof renderer?.ensureLegacyRenderer === "function" && typeof renderer?.isSupported === "function") {
+      return Boolean(renderer.isSupported("webgl1"));
+    }
+    return typeof renderer?.isSupported === "function" ? Boolean(renderer.isSupported()) : true;
+  }
+
+  function showCanvasForEngine(engine) {
+    if (typeof renderer?.setCanvasVisibility === "function") {
+      renderer.setCanvasVisibility(engine);
+      return;
+    }
+    if (engine === "three") {
+      if (document.pointerLockElement === canvas) document.exitPointerLock?.();
+      if (dom.worldLabels) dom.worldLabels.hidden = true;
+      canvas.hidden = true;
+      canvas.style.display = "none";
+      return;
+    }
+    canvas.hidden = false;
+    canvas.style.display = "block";
+    if (dom.worldLabels) dom.worldLabels.hidden = false;
+  }
+
+  function activateEngine(engine, meta = {}) {
+    if (typeof renderer?.activateEngine === "function") {
+      return renderer.activateEngine(engine, meta);
+    }
+    showCanvasForEngine(engine);
+    state.activeEngine = engine;
+    return engine;
+  }
+
+  function unloadThree() {
+    if (typeof renderer?.unloadThreeScene === "function") {
+      renderer.unloadThreeScene();
+      return;
+    }
+    state.threeEngine?.unloadScene?.();
+  }
+
+  function notifyWorldLoaded(world, data) {
+    renderer?.notifyWorldLoad?.(world, data);
   }
 
   function announceRealmGate(text) {
@@ -274,14 +321,13 @@ export function createWorldTravelController({
   }
 
   function readInitialBrooklynEnginePreference() {
+    if (typeof renderer?.resolvePreferredEngine === "function") {
+      return renderer.resolvePreferredEngine();
+    }
     return resolveInitialBrooklynEnginePreference(
       window.location?.search || "",
       state.preferredBrooklynEngine
     );
-  }
-
-  function isBrooklynStreetData(data) {
-    return Boolean(data && data.street && Array.isArray(data.buildings));
   }
 
   async function fetchSiblingBrooklynData(data) {
@@ -325,11 +371,8 @@ export function createWorldTravelController({
           if (announce) actions.showInteractionMessage?.(msg);
           return { ok: false, reason: msg };
         }
-        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         actions.resetTouchState?.();
-        if (dom.worldLabels) dom.worldLabels.hidden = true;
-        canvas.hidden = true;
-        canvas.style.display = "none";
+        showCanvasForEngine("three");
         const baseWorld = state.webgl1World || state.world;
         state.world = {
           ...baseWorld,
@@ -343,7 +386,8 @@ export function createWorldTravelController({
         };
         const siblingData = await fetchSiblingBrooklynData(data);
         threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom, siblingData });
-        state.activeEngine = "three";
+        activateEngine("three", { reason: "switch" });
+        notifyWorldLoaded(state.world, data);
         state.camera.position = [...pose.position];
         state.camera.yaw = pose.yaw;
         state.camera.pitch = pose.pitch;
@@ -352,11 +396,8 @@ export function createWorldTravelController({
         return { ok: true, engine: "three" };
       } catch (error) {
         state.preferredBrooklynEngine = "webgl1";
-        state.threeEngine?.unloadScene?.();
-        state.activeEngine = "webgl1";
-        canvas.hidden = false;
-        canvas.style.display = "block";
-        if (dom.worldLabels) dom.worldLabels.hidden = false;
+        unloadThree();
+        activateEngine("webgl1", { reason: "fallback" });
         const msg = `Three.js Brooklyn failed (${error.message}). Reverted to WebGL 1.`;
         if (announce) actions.showInteractionMessage?.(msg);
         return { ok: false, reason: msg };
@@ -364,16 +405,21 @@ export function createWorldTravelController({
     }
 
     // Switching back to WebGL 1 fallback
-    state.threeEngine?.unloadScene?.();
-    state.activeEngine = "webgl1";
-    canvas.hidden = false;
-    canvas.style.display = "block";
-    if (dom.worldLabels) dom.worldLabels.hidden = false;
+    await ensureLegacyRenderer();
+    if (!isLegacySupported()) {
+      const msg = "WebGL 1 fallback renderer is unavailable in this browser.";
+      if (announce) actions.showInteractionMessage?.(msg);
+      return { ok: false, reason: msg };
+    }
+    unloadThree();
+    activateEngine("webgl1", { reason: "switch" });
     renderer.resizeCanvas?.();
     const baseWorld = state.webgl1World || renderer.createWorldPrograms(data.name);
     state.world = { ...baseWorld, engine: "webgl1", transitioning: false };
     if (baseWorld.data !== data || !baseWorld.exterior) {
       renderer.buildWorldGeometry(state.world, data);
+    } else {
+      notifyWorldLoaded(state.world, data);
     }
     setActiveScene(state.world.exterior, "exterior");
     renderer.rebuildLabels?.(state.world);
@@ -454,14 +500,11 @@ export function createWorldTravelController({
           actions.showInteractionMessage(fallback);
           return;
         }
-        if (document.pointerLockElement === canvas) document.exitPointerLock?.();
         actions.resetTouchState?.();
-        if (dom.worldLabels) dom.worldLabels.hidden = true;
-        canvas.hidden = true;
-        canvas.style.display = "none";
+        showCanvasForEngine("three");
 
         threeEngine.loadWorld(data);
-        state.activeEngine = "three";
+        activateEngine("three", { reason: "portal" });
         state.currentWorldPath = resolved.path;
         state.world = {
           engine: "three",
@@ -475,6 +518,7 @@ export function createWorldTravelController({
             targetRealmTypes
           }).portals
         };
+        notifyWorldLoaded(state.world, data);
         if (Array.isArray(data.spawn?.position)) {
           state.camera.position = [...data.spawn.position];
         }
@@ -507,11 +551,8 @@ export function createWorldTravelController({
         try {
           const threeEngine = await ensureThreeEngine();
           if (threeEngine.isSupported()) {
-            if (document.pointerLockElement === canvas) document.exitPointerLock?.();
             actions.resetTouchState?.();
-            if (dom.worldLabels) dom.worldLabels.hidden = true;
-            canvas.hidden = true;
-            canvas.style.display = "none";
+            showCanvasForEngine("three");
             state.currentWorldPath = resolved.path;
             const baseWorld = state.webgl1World || previousWorld;
             state.world = {
@@ -532,7 +573,8 @@ export function createWorldTravelController({
               domRefs: dom,
               siblingData
             });
-            state.activeEngine = "three";
+            activateEngine("three", { reason: "portal" });
+            notifyWorldLoaded(state.world, data);
             state.camera.position = [...spawn];
             state.camera.yaw = targetYaw;
             state.camera.pitch = 0;
@@ -560,12 +602,13 @@ export function createWorldTravelController({
         }
       }
 
+      await ensureLegacyRenderer();
+      if (!isLegacySupported()) {
+        throw new Error("WebGL 1 fallback renderer is unavailable in this browser.");
+      }
       if (comingFromThree) {
-        state.threeEngine?.unloadScene();
-        state.activeEngine = "webgl1";
-        canvas.hidden = false;
-        canvas.style.display = "block";
-        if (dom.worldLabels) dom.worldLabels.hidden = false;
+        unloadThree();
+        activateEngine("webgl1", { reason: "portal" });
         renderer.resizeCanvas?.();
       }
       state.currentWorldPath = resolved.path;
@@ -634,13 +677,9 @@ export function createWorldTravelController({
       state.currentWorldPath = previousWorldPath;
       state.activeEngine = previousEngine;
       if (previousEngine === "three") {
-        canvas.hidden = true;
-        canvas.style.display = "none";
-        if (dom.worldLabels) dom.worldLabels.hidden = true;
+        showCanvasForEngine("three");
       } else {
-        canvas.hidden = false;
-        canvas.style.display = "block";
-        if (dom.worldLabels) dom.worldLabels.hidden = false;
+        showCanvasForEngine("webgl1");
         if (state.world?.activeScene) setActiveScene(state.world.activeScene, state.world.mode);
         renderer.rebuildLabels?.(state.world);
       }
@@ -696,12 +735,6 @@ export function createWorldTravelController({
   }
 
   async function loadInitialWorld(onReady) {
-    if (!renderer.isSupported()) {
-      actions.dismissSplash?.("error");
-      actions.showError("This browser does not support WebGL. Try a current version of Chrome, Edge, or Firefox.");
-      return;
-    }
-
     try {
       await loadWorldRegistry();
       actions.reportSplashStage?.("world");
@@ -709,24 +742,57 @@ export function createWorldTravelController({
       const response = await fetch(resolveWorldUrl("mulyon"));
       if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
       const data = await response.json();
+
+      let initialMetadataRecorded = false;
+      function recordInitialWorldMetadata() {
+        if (initialMetadataRecorded) return;
+        initialMetadataRecorded = true;
+        state.camera.position = [...data.spawn.position];
+        state.camera.yaw = data.spawn.yaw;
+        worldName.textContent = data.name;
+        connectionLabel.textContent = "WORLD ONLINE";
+        actions.recordJournalEntry("world", data.id, data.name);
+        validateLoadedPortals(data);
+        const validation = validateWorldDocument(data);
+        if (!validation.ok) console.warn("World validation:", validation.errors[0]);
+      }
+
+      if (readInitialBrooklynEnginePreference() === "three" && isBrooklynStreetData(data)) {
+        state.world = {
+          engine: "three",
+          environment: "street",
+          data,
+          name: data.name,
+          mode: "exterior",
+          activeHome: null,
+          transitioning: false,
+          portals: data.portals || []
+        };
+        actions.reportSplashStage?.("street");
+        recordInitialWorldMetadata();
+        actions.reportSplashStage?.("dusk");
+        const switched = await switchBrooklynEngine("three", { announce: false });
+        if (switched.ok) {
+          actions.reportSplashStage?.("details");
+          moduleRegistry.notifyWorldLoad(getModuleContext());
+          onReady();
+          return;
+        }
+      }
+
+      await ensureLegacyRenderer();
+      if (!isLegacySupported()) {
+        actions.dismissSplash?.("error");
+        actions.showError("This browser does not support WebGL. Try a current version of Chrome, Edge, or Firefox.");
+        return;
+      }
       state.world = renderer.createWorldPrograms(data.name);
       state.webgl1World = state.world;
-      state.activeEngine = "webgl1";
+      activateEngine("webgl1", { reason: "initial" });
       renderer.buildWorldGeometry(state.world, data);
-      actions.reportSplashStage?.("street");
+      if (!initialMetadataRecorded) actions.reportSplashStage?.("street");
       setActiveScene(state.world.exterior, "exterior");
-      state.camera.position = [...data.spawn.position];
-      state.camera.yaw = data.spawn.yaw;
-      worldName.textContent = data.name;
-      connectionLabel.textContent = "WORLD ONLINE";
-      actions.recordJournalEntry("world", data.id, data.name);
-      validateLoadedPortals(data);
-      const validation = validateWorldDocument(data);
-      if (!validation.ok) console.warn("World validation:", validation.errors[0]);
-      if (readInitialBrooklynEnginePreference() === "three" && isBrooklynStreetData(data)) {
-        actions.reportSplashStage?.("dusk");
-        await switchBrooklynEngine("three", { announce: false });
-      }
+      recordInitialWorldMetadata();
       actions.reportSplashStage?.("details");
       moduleRegistry.notifyWorldLoad(getModuleContext());
       onReady();

@@ -1,45 +1,22 @@
 import { getLampHeadPosition } from "../night-lighting.js";
+import {
+  ASPHALT_TOP,
+  DRAIN_GRATE_TOP,
+  MANHOLE_TOP,
+  SIDEWALK_TOP,
+  getStorefrontDisplayPanels,
+  getStorefrontDoorZ
+} from "../street-geometry.js";
 import { normalizeVector } from "./gl-utils.js";
 
-// Supporting surfaces shared by street geometry, entity grounding, and tests.
-// The textured sidewalk overlay is drawn at y=0.188; the asphalt sits at 0.02.
-export const SIDEWALK_TOP = 0.188;
-export const ASPHALT_TOP = 0.02;
-// Street micro-details sit just above the asphalt but below the 0.05 zone paint.
-export const MANHOLE_TOP = ASPHALT_TOP + 0.018;
-export const DRAIN_GRATE_TOP = ASPHALT_TOP + 0.024;
-
-// Decorative storefront doors and hours signs must sit on the real doorway
-// when a walk-in home exists, otherwise on the building center.
-export function getStorefrontDoorZ(building, homes = []) {
-  const home = Array.isArray(homes) ? homes.find(candidate => candidate.buildingId === building?.id) : null;
-  return home ? home.doorCenterZ : (building?.position?.[1] ?? 0);
-}
-
-// Display panels hug the doorway symmetrically, stay inside the building
-// footprint, and are skipped when a shifted walk-in door leaves no room.
-export function getStorefrontDisplayPanels(building, homes = []) {
-  const [, centerZ] = building.position;
-  const depth = building.size[2];
-  const doorZ = getStorefrontDoorZ(building, homes);
-  const doorWidth = building.type === "brownstone" ? 1.45 : 1.05;
-  const home = (homes || []).find(candidate => candidate.buildingId === building.id);
-  const doorwayWidth = Math.max(doorWidth, home?.doorwayWidth ?? 0);
-  const doorClearMin = doorZ - doorwayWidth / 2 - .15;
-  const doorClearMax = doorZ + doorwayWidth / 2 + .15;
-  const span = Math.max(.6, Math.min(2.2, depth - 2.4));
-  const minCenter = centerZ - depth / 2 + .1 + span / 2;
-  const maxCenter = centerZ + depth / 2 - .1 - span / 2;
-  const panels = [];
-  for (const side of [-1, 1]) {
-    const edge = side > 0 ? doorClearMax + .15 : doorClearMin - .15;
-    let panelZ = side > 0 ? edge + span / 2 : edge - span / 2;
-    panelZ = Math.max(minCenter, Math.min(maxCenter, panelZ));
-    if (panelZ + span / 2 > doorClearMin && panelZ - span / 2 < doorClearMax) continue;
-    panels.push({ centerZ: panelZ, span, warm: side > 0 });
-  }
-  return panels;
-}
+export {
+  SIDEWALK_TOP,
+  ASPHALT_TOP,
+  MANHOLE_TOP,
+  DRAIN_GRATE_TOP,
+  getStorefrontDoorZ,
+  getStorefrontDisplayPanels
+};
 
 export function addTriangle(mesh, points, color, smoothNormals) {
   const [a, b, c] = points;

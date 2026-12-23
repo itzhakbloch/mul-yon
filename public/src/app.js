@@ -1,6 +1,5 @@
 import { stepPatrolStates } from "./patrol.js";
 import { adaptCompanionContext } from "./companion-context.js";
-import { createWorldRenderer } from "./world-renderer.js";
 import { createCompanionUI } from "./companion-ui.js";
 import { createModuleRegistry } from "./module-registry.js";
 import { registerExpansionModules } from "./expansion-registry.js";
@@ -12,6 +11,7 @@ import { createUIPanels } from "./app/ui-panels.js";
 import { createWorldTravelController } from "./app/world-travel.js";
 import { createInteractionController } from "./app/interaction-controller.js";
 import { createInputController } from "./app/input-controller.js";
+import { createRendererSeam } from "./app/renderer-seam.js";
 import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
 import { createAudioBridge } from "./app/audio-bridge.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
@@ -68,13 +68,6 @@ const dom = {
 };
 
 const splash = mountSplashScreen({ documentRef: document, locationRef: window.location });
-
-const renderer = createWorldRenderer({
-  canvas: dom.canvas,
-  shell: dom.shell,
-  worldLabels: dom.worldLabels,
-  timeOfDayLabel: dom.timeOfDayLabel
-});
 
 const state = {
   camera: {
@@ -151,6 +144,8 @@ function buildCompanionWorldContext() {
 // Late-bound controller action bridge keeps every module under public/src/app/
 // free of sibling or parent imports (zero circular dependencies by construction).
 const actions = {};
+
+const renderer = createRendererSeam({ dom, state, actions });
 
 const uiPanels = createUIPanels({ dom, state, moduleRegistry, getModuleContext, getBrowserStorage, actions });
 const arcade = createArcadePanelController({ dom, state, moduleRegistry, getModuleContext, getBrowserStorage, actions });
@@ -249,7 +244,9 @@ Object.assign(actions, {
   handleThreeEscape: () => Boolean(state.threeEngine?.handleEscape?.()),
   cycleCameraMode: () => Boolean(state.threeEngine?.handleKeyAction?.("KeyV")),
   getCameraMode: () => state.threeEngine?.getDiagnostics?.().cameraMode || "third-person",
-  syncCameraButton: () => uiPanels.syncCameraToggle?.()
+  syncCameraButton: () => uiPanels.syncCameraToggle?.(),
+  registerRendererHook: (hookName, handler, options) => renderer.registerHook(hookName, handler, options),
+  notifyRendererSurface: (surfaceId, surfaceState, extra) => renderer.notifySurface(surfaceId, surfaceState, extra)
 });
 
 function updatePatrol(delta) {
@@ -294,6 +291,7 @@ function render(time) {
       }
       if (typeof diag.yaw === "number") state.camera.yaw = diag.yaw;
       if (typeof diag.pitch === "number") state.camera.pitch = diag.pitch;
+      renderer.invokeHook("onFrame", { delta, time, world: state.world, camera: state.camera });
     }
     const prompt = dom.shell.classList.contains("is-playing") && !overlayOpen
       ? state.threeEngine.getNearbyPrompt()
@@ -324,22 +322,14 @@ function render(time) {
 }
 
 window.__MULYON_STAGE2A__ = Object.freeze({
-  getActiveEngine: () => state.activeEngine,
+  getActiveEngine: () => renderer.getActiveEngine(),
   getCurrentWorldPath: () => state.currentWorldPath,
-  getMemoryInfo: () => (state.threeEngine ? state.threeEngine.getMemoryInfo() : { geometries: 0, textures: 0, programs: 0, calls: 0, triangles: 0, dpr: window.devicePixelRatio || 1 }),
-  getGlError() {
-    const gl1 = dom.canvas.getContext("webgl");
-    const gl1Err = gl1 ? gl1.getError() : 0;
-    const gl2Err = state.threeEngine ? state.threeEngine.getGlError() : 0;
-    return gl1Err || gl2Err || 0;
-  },
-  getSceneStats: () => (state.threeEngine ? state.threeEngine.getDiagnostics() : { environment: "street", worldId: state.world?.data?.id ?? null }),
+  getMemoryInfo: () => renderer.getMemoryInfo(),
+  getGlError: () => renderer.getGlError(),
+  getSceneStats: () => renderer.getSceneStats(),
   triggerPortal: portalId => (state.threeEngine ? state.threeEngine.triggerPortal(portalId) : false),
   getKeysSize: () => state.keys.size,
-  getWorldVisible: () => ({
-    webgl1Hidden: Boolean(dom.canvas.hidden),
-    threeHidden: state.threeCanvas ? Boolean(state.threeCanvas.hidden) : true
-  })
+  getWorldVisible: () => renderer.getWorldVisible()
 });
 
 window.__MULYON_STAGE2B__ = Object.freeze({
@@ -378,7 +368,7 @@ moderation.bindEvents();
 input.bindEvents();
 window.addEventListener("pagehide", () => {
   splash.dispose();
-  state.threeEngine?.dispose();
+  renderer.dispose();
   audioBridge.dispose();
   moduleRegistry.disposeAll(getModuleContext());
 });
