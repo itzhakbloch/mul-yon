@@ -21,7 +21,7 @@ https://itzhakbloch.github.io/mul-yon/
 ## How It's Built
 
 * **Runs locally, no bloat:** Simulation and rendering happen in the browser to keep hosting lean. Plain ES modules, locally vendored `Three.js` and `cannon-es`, relative paths, no bundler, no external CDNs.
-* **Plug-in architecture:** Creators keep copyright in their own games and worlds and drop them in through a single validator (`docs/BUILD_A_MODULE.md`).
+* **Plug-in architecture:** Creators keep copyright in their own games and worlds and drop them in through a single validator ([docs/BUILD_A_MODULE.md](docs/BUILD_A_MODULE.md)).
 * **Fair rules:** Peaceful public zones, transparent moderation with appeals (no shadowbans), and an identity roadmap based on uniqueness proofs with no raw biometric storage (mocked today in `iris-verifier.js`).
 
 ## Run Locally
@@ -36,8 +36,8 @@ Open `http://127.0.0.1:3456` (`/launcher.html` for the Hub, `/index.html` for Br
 
 ## Docs
 
-ARCHITECTURE.md · STATUS.json · QUEUE.md · docs/BUILD_A_MODULE.md · CONTRIBUTING.md · COMMERCIAL.md · THIRD_PARTY_LICENSES.md
+[Architecture](ARCHITECTURE.md) · [Status](STATUS.json) · [Queue](QUEUE.md) · [Build a Module](docs/BUILD_A_MODULE.md) · [Contributing](CONTRIBUTING.md) · [Commercial](COMMERCIAL.md) · [Third-Party Licenses](THIRD_PARTY_LICENSES.md)
 
 ## License
 
-PolyForm Noncommercial License 1.0.0 — see `LICENSE`. Copyright Itzhak Bloch (2026). Commercial use requires a separate written license — see `COMMERCIAL.md`.
+PolyForm Noncommercial License 1.0.0 ([LICENSE](LICENSE)) · Copyright Itzhak Bloch (2026). Commercial use requires a separate written license ([COMMERCIAL.md](COMMERCIAL.md)).
