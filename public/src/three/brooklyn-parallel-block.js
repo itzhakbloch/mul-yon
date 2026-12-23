@@ -33,6 +33,17 @@ export function resolveAlleyWallCenters({ clearance = ALLEY_WALL_CLEARANCE } = {
   ];
 }
 
+/**
+ * X span for the walkable alley floor. It abuts the outer edges of both avenue
+ * sidewalks (x = 6.85 on Atlantic Ave, offsetX - 6.85 on Greenpoint Ave) so the
+ * floor top never overlaps a sidewalk top at the shared y = 0.18 plane.
+ */
+export function resolveAlleyFloorSpanX(offsetX = PARALLEL_STREET_OFFSET_X, sidewalkInnerEdge = 6.85) {
+  const edge = Math.max(0, Number.isFinite(sidewalkInnerEdge) ? sidewalkInnerEdge : 6.85);
+  const maxX = Math.max(edge, offsetX - edge);
+  return { minX: edge, maxX, width: maxX - edge, centerX: offsetX * 0.5 };
+}
+
 // Wide rear cross street behind the end buildings. Together with the mid-block
 // alley it turns the two avenues into a real navigable neighborhood loop.
 export const REAR_CONNECTOR = Object.freeze({
@@ -149,9 +160,11 @@ export function buildParallelAlleyway({
   const crateMat = new THREE.MeshStandardMaterial({ color: 0x6f4f36, roughness: 0.88 });
   disposables.push(floorMat, wallMat, copingMat, sconceMetalMat, sconceGlowMat, crateMat);
 
-  // Paved floor connecting both sidewalks seamlessly at y = 0.18m.
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(spanX + 0.6, 0.2, alleyWidth + 0.16), floorMat);
-  floor.position.set(centerX, floorY - 0.1, centerZ);
+  // Paved floor connecting both sidewalks seamlessly at y = 0.18m. Its X
+  // footprint stops at the sidewalk edges so the two top faces never overlap.
+  const floorSpan = resolveAlleyFloorSpanX(offsetX);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(floorSpan.width, 0.2, alleyWidth + 0.16), floorMat);
+  floor.position.set(floorSpan.centerX, floorY - 0.1, centerZ);
   floor.receiveShadow = true;
   floor.name = "parallel-alley-floor";
   group.add(floor);

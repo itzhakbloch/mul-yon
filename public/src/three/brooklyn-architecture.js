@@ -63,6 +63,49 @@ export function clampInteriorFurnishing({ x = 0, z = 0, width = 1, depth = 1, ha
   };
 }
 
+// Interior doorway/window trim clearance. Every trim box overhangs a wall
+// strip edge, so it is pulled this far off the shared plane instead of sitting
+// coplanar with it (1cm, far above depth-buffer precision at room distances).
+export const INTERIOR_TRIM_CLEARANCE = 0.01;
+
+/**
+ * Resolved interior trim placements: jambs move outward off x = +/-doorW/2 and
+ * shrink off y = 0 / y = doorH, the header clears both the wall above the door
+ * and the jamb tops, the window hBar stays inside x = wx +/- windowW/2, and the
+ * sill drops below the wall-below-window top at y = windowSill.
+ */
+export function resolveInteriorTrimClearances({
+  clearance = INTERIOR_TRIM_CLEARANCE,
+  doorW = 1.45,
+  doorH = 2.35,
+  windowW = 1.35,
+  windowSill = 1.02,
+  jambWidth = 0.12,
+  headerHeight = 0.14,
+  sillHeight = 0.08
+} = {}) {
+  return {
+    clearance,
+    jamb: {
+      width: jambWidth,
+      height: doorH - clearance * 2,
+      centerX: doorW * 0.5 + jambWidth * 0.5 + clearance,
+      centerY: doorH * 0.5
+    },
+    header: {
+      height: headerHeight,
+      centerY: doorH + headerHeight * 0.5 + clearance
+    },
+    hBar: {
+      width: windowW - clearance * 2
+    },
+    sill: {
+      height: sillHeight,
+      centerY: windowSill - sillHeight * 0.5 - clearance
+    }
+  };
+}
+
 // In-world screening surface depth stack, measured in metres from the front
 // face of the screen's backing box toward the room. Every layer clears the next
 // by at least THEATER_SCREEN_LAYER_GAP so no two faces are coplanar or
@@ -550,15 +593,18 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
     }
   }
 
+  // Trim boxes overhang wall-strip edges, so each is pulled off the shared
+  // plane by INTERIOR_TRIM_CLEARANCE instead of sitting coplanar with it.
+  const trimLayout = resolveInteriorTrimClearances({ doorW, windowW, windowSill });
   for (const wx of windowCenters) {
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(windowW - 0.06, windowH - 0.06), windowGlassMat);
     glass.position.set(wx, windowSill + windowH / 2, frontZ - 0.02);
     const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, windowH, 0.06), trimMat);
     vBar.position.set(wx, windowSill + windowH / 2, frontZ - 0.05);
-    const hBar = new THREE.Mesh(new THREE.BoxGeometry(windowW, 0.05, 0.06), trimMat);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(trimLayout.hBar.width, 0.05, 0.06), trimMat);
     hBar.position.set(wx, windowSill + windowH * 0.55, frontZ - 0.05);
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(windowW + 0.16, 0.08, 0.18), trimMat);
-    sill.position.set(wx, windowSill - 0.04, frontZ - 0.04);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(windowW + 0.16, trimLayout.sill.height, 0.18), trimMat);
+    sill.position.set(wx, trimLayout.sill.centerY, frontZ - 0.04);
     group.add(glass, vBar, hBar, sill);
   }
 
@@ -566,13 +612,13 @@ export function buildInteriorGroup({ THREE, home, woodTex, disposables }) {
   // Depth stays 1cm behind the front-wall face so the trim never shares a
   // plane with the wall slab (which would z-fight at the doorway edges).
   for (const side of [-1, 1]) {
-    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.12, doorH, 0.24), trimMat);
-    jamb.position.set(side * (doorW / 2 + 0.06), doorH / 2, halfD - 0.03);
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(trimLayout.jamb.width, trimLayout.jamb.height, 0.24), trimMat);
+    jamb.position.set(side * trimLayout.jamb.centerX, trimLayout.jamb.centerY, halfD - 0.03);
     jamb.name = "doorway-jamb";
     group.add(jamb);
   }
-  const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.24, 0.14, 0.24), trimMat);
-  header.position.set(0, doorH + 0.07, halfD - 0.03);
+  const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.24, trimLayout.header.height, 0.24), trimMat);
+  header.position.set(0, trimLayout.header.centerY, halfD - 0.03);
   header.name = "doorway-header";
   group.add(header);
 
