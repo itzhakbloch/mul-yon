@@ -3414,7 +3414,7 @@
     {
       "id": "patrol-walker-2",
       "position": [
-        5.95,
+        6.2,
         0,
         13.2
       ],
@@ -3461,9 +3461,9 @@
     {
       "id": "patrol-walker-3",
       "position": [
-        6,
+        6.2,
         0,
-        -16.5
+        -17.4
       ],
       "height": 1.77,
       "skin": [
