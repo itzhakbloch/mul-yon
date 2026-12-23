@@ -2,15 +2,13 @@
 
 ![Mul-Yon](./docs/media/mul-yon-banner.jpg)
 
-A 3D web that stops acting like a flat brochure.
-
-https://itzhakbloch.github.io/mul-yon/
+A 3D platform that stops acting like a flat brochure.
 
 ## What You Can Play Today
 
-* **Brooklyn, October 1984 (`index.html`):** Atlantic Avenue and Greenpoint with a live day/dusk/night cycle, local PBR materials, walk-in brownstones, and 6 storefronts with window displays and opening hours. Drive the sedan, inspect props (`vinyl-crate`), step into the opt-in sparring ring, talk to your Companion (`C`), or open the Avatar, Home, and Study editors.
-* **Hub & 5 Arcade Games (`launcher.html`):** Grid Viper, Neon Alley, Court Rally, Signal Bastion, and Harbor Tiles, plus a sandboxed host (`games/play.html`) for drop-in community games.
-* **Beyond Brooklyn:** Harbor Reef Dive and Solar Orbit already run on Three.js. Nine more ocean and space worlds are registered in the atlas and gated until ready.
+* **Brooklyn, October 1984 (`index.html`):** Atlantic Avenue and Greenpoint on Three.js with a live day/dusk/night cycle, local PBR materials, walk-in brownstones, 6 storefronts with window displays and opening hours, and The Bijou's rights-gated screening room with viewer-local RTL/LTR captions. Drive the sedan, inspect props (`vinyl-crate`), step into the opt-in sparring ring, talk to your Companion (`C`), or open the Avatar, Home, and Study editors.
+* **Hub & 5 Arcade Games (`launcher.html`):** Grid Viper, Neon Alley, Court Rally, Signal Bastion, and Harbor Tiles, plus a sandboxed host (`games/play.html`) with strict CSP for community games.
+* **Beyond Brooklyn:** Harbor Reef Dive and Solar Orbit run on Three.js with data-driven portal anchors. Nine more ocean and space worlds are registered in the atlas and gated until ready.
 
 ## Where This Is Going
 
@@ -18,7 +16,11 @@ Walk down old Paris alleys straight up to the Mona Lisa with a headset on, no pl
 
 Travel through space portals into fantasy worlds with friends, drive cars, fly planes and spaceships, or wander arcades packed with classics and new games. Real people share the same spaces as AI characters. Public towns stay strictly non-combat; duels and arenas for magic, tech, or melee are always opt-in. Horns, tail, fangs, wings: build whatever avatar you want, as long as it's one real human per account.
 
-That's the destination. Today it starts on one playable block of Brooklyn.
+That's the destination — native across desktop, mobile, and headsets, not confined to a browser tab. Today it starts on one playable block of Brooklyn.
+
+Play now!
+
+https://itzhakbloch.github.io/mul-yon/
 
 ## Contribute & Build With Us
 
@@ -31,7 +33,7 @@ We're open for Pull Requests today — start with [CONTRIBUTING.md](CONTRIBUTING
 
 ## How It's Built
 
-* **Runs locally, no bloat:** Simulation and rendering happen in the browser to keep hosting lean. Plain ES modules, locally vendored `Three.js` and `cannon-es`, relative paths, no bundler, no external CDNs.
+* **Local-first, built to go beyond the browser:** Today the client runs directly in the browser with zero install to keep hosting lean and iteration fast (plain ES modules, locally vendored `Three.js` and `cannon-es`, relative paths, no bundler, no external CDNs). Core worlds, geometry, and scene logic stay data-driven so native desktop, mobile, and headset clients can replace the browser shell as the platform grows.
 * **Fair rules:** Peaceful public zones, transparent moderation with appeals (no shadowbans), and an identity roadmap based on uniqueness proofs with no raw biometric storage (mocked today in `iris-verifier.js`).
 * **Indie & transparent:** Built as an early-stage indie project with AI coding agents working under human review and automated tests.
 
