@@ -9,7 +9,16 @@ import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
 const serverMod = require("../server.js");
-const { startServer } = serverMod;
+const {
+  startServer,
+  parseHostHeader,
+  isLoopbackHostHeader,
+  isForbiddenWriteName,
+  isWindowsReservedBasename,
+  resolveWriteTarget,
+  APP_SHELL_CSP,
+  GAMES_CSP,
+} = serverMod;
 
 async function withServer(options, fn) {
   const prevWrite = process.env.ENABLE_MCP_WRITE;
@@ -41,20 +50,30 @@ function rpcWriteFile(name, content, id = 1) {
   return { jsonrpc: "2.0", id, method: "tools/call", params: { name: "write_file", arguments: { filename: name, content } } };
 }
 
-async function rawHttpRequest(port, requestText) {
+async function rawHttpRequest(port, requestText, options = {}) {
   return await new Promise((resolve, reject) => {
     const socket = net.createConnection({ host: "127.0.0.1", port }, () => {
       socket.write(requestText);
+      if (options.endAfterWrite) socket.end();
     });
     let data = "";
+    let settled = false;
+    let timer = null;
+    const finish = (settle, value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      socket.destroy();
+      settle(value);
+    };
     socket.setEncoding("utf8");
     socket.on("data", (chunk) => { data += chunk; });
-    socket.on("end", () => resolve(data));
-    socket.on("error", reject);
-    socket.setTimeout(3000, () => {
-      socket.destroy();
-      resolve(data);
+    socket.on("end", () => finish(resolve, data));
+    socket.on("error", (err) => {
+      if (options.resolveOnError) finish(resolve, data);
+      else finish(reject, err);
     });
+    timer = setTimeout(() => finish(resolve, data), 3000);
   });
 }
 
@@ -255,5 +274,132 @@ test("server-security follow-up: non-string method is rejected safely and Window
     // Ensure no blocked file was created in temp root.
     const entries = fs.readdirSync(tempRoot);
     assert.deepEqual(entries, ["public"]);
+  });
+});
+
+test("server-security: parseHostHeader and isLoopbackHostHeader unit behavior", () => {
+  assert.deepEqual(parseHostHeader("127.0.0.1:3456"), { host: "127.0.0.1", port: "3456" });
+  assert.deepEqual(parseHostHeader("LOCALHOST:3456"), { host: "localhost", port: "3456" });
+  assert.deepEqual(parseHostHeader("[::1]:3456"), { host: "[::1]", port: "3456" });
+  assert.deepEqual(parseHostHeader("[::1]"), { host: "[::1]", port: "" });
+  assert.deepEqual(parseHostHeader("localhost"), { host: "localhost", port: "" });
+  for (const bad of ["", "   ", "a/b", "a\\b", "user@host", "[::1", "127.0.0.1:abc", "x".repeat(257), null, 42]) {
+    assert.equal(parseHostHeader(bad), null, `expected null for ${String(bad)}`);
+  }
+
+  assert.equal(isLoopbackHostHeader("127.0.0.1:3456", 3456), true);
+  assert.equal(isLoopbackHostHeader("localhost:3456", 3456), true);
+  assert.equal(isLoopbackHostHeader("[::1]:3456", 3456), true);
+  assert.equal(isLoopbackHostHeader("127.0.0.1:3457", 3456), false);
+  assert.equal(isLoopbackHostHeader("127.0.0.1", 3456), false);
+  assert.equal(isLoopbackHostHeader("evil.example:3456", 3456), false);
+  assert.equal(isLoopbackHostHeader("127.0.0.1:99999", 99999), false);
+});
+
+test("server-security: write-name guards and resolveWriteTarget", (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-write-"));
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+
+  for (const name of ["server.js", "package.json", ".env", ".gitignore", "a/b", "a\\b", "CON", "nul.txt", "name.", " name", "a:b", "a~1", "", "..", null]) {
+    assert.equal(isForbiddenWriteName(name), true, `expected forbidden: ${String(name)}`);
+  }
+  for (const name of ["notes.txt", "my-file.md", "con-artist.txt", "console.log"]) {
+    assert.equal(isForbiddenWriteName(name), false, `expected allowed: ${name}`);
+  }
+
+  assert.equal(isWindowsReservedBasename("CON"), true);
+  assert.equal(isWindowsReservedBasename("nul.tar.gz"), true);
+  assert.equal(isWindowsReservedBasename("COM1.txt"), true);
+  assert.equal(isWindowsReservedBasename("com10"), false);
+  assert.equal(isWindowsReservedBasename("console.log"), false);
+
+  const ok = resolveWriteTarget("notes.txt", tempRoot);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.safeName, "notes.txt");
+  assert.equal(path.dirname(ok.target), path.resolve(tempRoot));
+
+  for (const name of ["../escape", "..\\escape", "sub/notes.txt", ".env", "server.js", "CON", ".", ".."]) {
+    const res = resolveWriteTarget(name, tempRoot);
+    assert.equal(res.ok, false, `expected write target rejected: ${name}`);
+    assert.equal(res.status, 403);
+  }
+});
+
+test("server-security: serveStatic HEAD, 404, and path-scoped XFO/CSP headers", async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-static-"));
+  const tempPublic = path.join(tempRoot, "public");
+  fs.mkdirSync(path.join(tempPublic, "games"), { recursive: true });
+  fs.writeFileSync(path.join(tempPublic, "index.html"), "<!doctype html><h1>ok</h1>", "utf8");
+  fs.writeFileSync(path.join(tempPublic, "launcher.html"), "<!doctype html><h1>launcher</h1>", "utf8");
+  fs.writeFileSync(path.join(tempPublic, "games", "game.html"), "<!doctype html><h1>game</h1>", "utf8");
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+
+  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, envWrite: undefined }, async ({ base }) => {
+    const head = await fetch(`${base}/index.html`, { method: "HEAD" });
+    assert.equal(head.status, 200);
+    assert.equal(await head.text(), "");
+    assert.equal(head.headers.get("x-frame-options"), "DENY");
+    assert.equal(head.headers.get("content-security-policy"), APP_SHELL_CSP);
+    assert.match(head.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+
+    const missing = await fetch(`${base}/missing.html`);
+    assert.equal(missing.status, 404);
+    assert.equal(missing.headers.get("x-frame-options"), "DENY");
+    assert.equal(missing.headers.get("content-security-policy"), APP_SHELL_CSP);
+
+    const game = await fetch(`${base}/games/game.html`);
+    assert.equal(game.status, 200);
+    assert.equal(game.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(game.headers.get("content-security-policy"), GAMES_CSP);
+    assert.match(game.headers.get("content-security-policy"), /frame-ancestors 'self'/);
+    assert.match(game.headers.get("content-security-policy"), /connect-src 'none'/);
+    assert.doesNotMatch(game.headers.get("content-security-policy"), /unsafe-inline/);
+
+    const missingGame = await fetch(`${base}/games/missing.html`);
+    assert.equal(missingGame.status, 404);
+    assert.equal(missingGame.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.equal(missingGame.headers.get("content-security-policy"), GAMES_CSP);
+  });
+});
+
+test("server-security: CSP inline-source audit matches entry pages", () => {
+  // These pages are why the app-shell policy keeps 'unsafe-inline'.
+  const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
+  assert.match(indexHtml, /<script type="importmap">/);
+  const texturePreview = fs.readFileSync(path.resolve("public/texture-preview.html"), "utf8");
+  assert.match(texturePreview, /<style>/);
+  assert.match(texturePreview, /<script type="module">/);
+
+  // Games (and play.html) use external scripts/styles only, so the stricter
+  // games policy can drop inline sources entirely.
+  for (const name of ["play.html", "grid-viper.html", "neon-alley.html", "court-rally.html", "signal-bastion.html", "harbor-tiles.html"]) {
+    const html = fs.readFileSync(path.resolve("public/games", name), "utf8");
+    assert.doesNotMatch(html, /<script\b(?![^>]*\bsrc=)[^>]*>/i, `${name} should not rely on inline scripts`);
+    assert.doesNotMatch(html, /<style\b/i, `${name} should not rely on inline styles`);
+  }
+});
+
+test("server-security: aborted POST settles with 400 instead of hanging", async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-abort-"));
+  const tempPublic = path.join(tempRoot, "public");
+  fs.mkdirSync(tempPublic, { recursive: true });
+  fs.writeFileSync(path.join(tempPublic, "index.html"), "<!doctype html><h1>ok</h1>", "utf8");
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+
+  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, envWrite: undefined }, async ({ port, base }) => {
+    const raw = await rawHttpRequest(port, [
+      "POST / HTTP/1.1",
+      `Host: 127.0.0.1:${port}`,
+      "Content-Type: application/json",
+      "Content-Length: 100",
+      "Connection: close",
+      "",
+      "{\"jsonrpc\":\"2.0\",",
+    ].join("\r\n"), { endAfterWrite: true, resolveOnError: true });
+    assert.equal(statusFromRawHttp(raw), 400, `expected 400, got: ${JSON.stringify(raw)}`);
+
+    // Server is still healthy after the aborted request.
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
   });
 });
