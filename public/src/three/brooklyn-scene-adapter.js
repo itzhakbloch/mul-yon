@@ -55,7 +55,7 @@ import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js"
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
 import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
-import { createMan1PedestrianPlacer } from "./brooklyn-glb-pedestrian.js";
+import { createMan1PedestrianPlacer, disposeMan1Pedestrian } from "./brooklyn-glb-pedestrian.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import { createTheaterScreenSurface } from "./theater-screen-surface.js";
@@ -402,8 +402,9 @@ export function createBrooklynSceneAdapter({
 
   // GLB pedestrian (man1) - replaces first patrol walker with MakeHuman character
   let glbPedestrian = null;
+  let man1Placer = null;
   if (!proceduralRenderer && assetLoader) {
-    const man1Placer = createMan1PedestrianPlacer({
+    man1Placer = createMan1PedestrianPlacer({
       THREE,
       assetLoader,
       enabled: true
@@ -417,17 +418,24 @@ export function createBrooklynSceneAdapter({
         y: streetScene.streetSurfaceY(firstPatrol.currentX),
         z: firstPatrol.currentZ
       }).then(ped => {
-        if (ped) {
-          glbPedestrian = ped;
-          exteriorGroup.add(ped);
-          // Hide the procedural rig for this patrol person (first person-patrol)
-          const proceduralRig = exteriorGroup.getObjectByName("person-patrol");
-          if (proceduralRig) proceduralRig.visible = false;
+        if (disposed) {
+          disposeMan1Pedestrian(THREE, ped);
+          return;
         }
-      }).catch(() => {});
+        if (!ped) {
+          console.warn("[brooklyn] man1 GLB pedestrian unavailable; keeping procedural rig.");
+          return;
+        }
+        glbPedestrian = ped;
+        exteriorGroup.add(ped);
+        // Hide the exact procedural rig matching this patrol id.
+        exteriorGroup.traverse(object => {
+          if (object?.userData?.patrolId === firstPatrol.id) object.visible = false;
+        });
+      }).catch(error => {
+        console.warn("[brooklyn] man1 GLB pedestrian setup failed; keeping procedural rig.", error);
+      });
     }
-    // Dispose placer on world unload
-    disposables.push({ dispose: () => man1Placer.dispose() });
   }
 
   if (vehicles.heroRig) {
@@ -582,6 +590,7 @@ export function createBrooklynSceneAdapter({
     stateRef,
     domRefs,
     isReducedMotion: () => isReducedMotion,
+    streetSurfaceY: streetScene.streetSurfaceY,
     getGlbPedestrian: () => glbPedestrian
   });
 
@@ -713,6 +722,13 @@ export function createBrooklynSceneAdapter({
     dispose() {
       if (disposed) return;
       disposed = true;
+      if (glbPedestrian) {
+        disposeMan1Pedestrian(THREE, glbPedestrian);
+        if (glbPedestrian.parent) glbPedestrian.parent.remove(glbPedestrian);
+        glbPedestrian = null;
+      }
+      man1Placer?.dispose();
+      man1Placer = null;
       theaterScreenSurface.dispose();
       localModels.dispose();
       localPbrTextures.dispose();
