@@ -289,7 +289,7 @@
                        "verifiedDate":  "2026-12-23",
                        "sha256":  "4e53691f0054318f152ffd73168143fcb2a35f178269e10afdca2d252ae961cc",
                        "bytes":  2948336,
-                       "description":  "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_man2 rigged pedestrian with WalkCycle animation, 19990 tris, 137 joints, embedded 320px textures, zero external image URIs; CC0-1.0"
+                       "description":  "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_man2 rigged pedestrian with WalkCycle animation, 11990 tris, 137 joints, welded topology-smooth normals on body/clothes/shoes, embedded 320px textures, zero external image URIs; CC0-1.0"
                    },
                    {
                        "id":  "brooklyn-1984-female1",
