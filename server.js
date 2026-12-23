@@ -8,6 +8,8 @@ const ROOT = __dirname;
 const PUBLIC_ROOT = path.join(ROOT, "public");
 const DEFAULT_PORT = Number(process.env.PORT || 3456);
 const MAX_RPC_BODY_BYTES = 256 * 1024;
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const DEFAULT_HEADERS_TIMEOUT_MS = 10_000;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const FORBIDDEN_WRITE_BASENAMES = new Set([
   "server.js",
@@ -28,16 +30,73 @@ function isWindowsReservedBasename(name) {
   return WINDOWS_RESERVED_DEVICE_NAMES.has(first);
 }
 
+// App-shell CSP. `script-src`/`style-src` keep 'unsafe-inline' because
+// public/index.html ships an inline import map and public/texture-preview.html
+// ships an inline <style> plus an inline module script. The main goal here is
+// blocking all off-origin loads and connections while those local pages keep
+// working.
+const APP_SHELL_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+// Standalone games (and the sandboxed play.html host) use only external local
+// scripts/styles, so they get a stricter policy with no inline sources and no
+// network access at all. frame-ancestors 'self' mirrors X-Frame-Options:
+// SAMEORIGIN so play.html may embed a game.
+const GAMES_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "img-src 'self' data:",
+  "media-src 'self'",
+  "font-src 'self'",
+  "connect-src 'none'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+].join("; ");
+
 const SECURITY_HEADERS = Object.freeze({
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
   "X-Frame-Options": "DENY",
+  "Content-Security-Policy": APP_SHELL_CSP,
 });
 
-function applySecurityHeaders(res) {
-  for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+const GAMES_SECURITY_HEADERS = Object.freeze({
+  ...SECURITY_HEADERS,
+  "X-Frame-Options": "SAMEORIGIN",
+  "Content-Security-Policy": GAMES_CSP,
+});
+
+function isGamesPathname(pathname) {
+  return typeof pathname === "string" && pathname.toLowerCase().startsWith("/games/");
+}
+
+function securityHeadersForPath(pathname) {
+  return isGamesPathname(pathname) ? GAMES_SECURITY_HEADERS : SECURITY_HEADERS;
+}
+
+function applySecurityHeaders(res, pathname) {
+  for (const [name, value] of Object.entries(securityHeadersForPath(pathname))) {
     res.setHeader(name, value);
   }
+}
+
+function getRawPathname(url) {
+  const raw = typeof url === "string" ? url : "/";
+  const queryIndex = raw.indexOf("?");
+  return queryIndex === -1 ? raw : raw.slice(0, queryIndex);
 }
 
 function parseHostHeader(value) {
@@ -397,8 +456,10 @@ function hasUnsafePathSegments(pathname) {
 function serveStatic(req, res, options = {}) {
   const publicRoot = options.publicRoot || PUBLIC_ROOT;
   const rawUrl = typeof req.url === "string" ? req.url : "/";
-  const qIdx = rawUrl.indexOf("?");
-  const rawPath = qIdx === -1 ? rawUrl : rawUrl.slice(0, qIdx);
+  const rawPath = getRawPathname(rawUrl);
+  // Applied here as well as in the request handler so direct callers (and
+  // tests) get the same path-scoped headers.
+  applySecurityHeaders(res, rawPath);
 
   const decoded = decodePathname(rawPath);
   if (!decoded.ok) {
@@ -531,7 +592,11 @@ function readJsonBody(req, maxBytes) {
       else finish({ ok: false, status: 400, error: "Bad request" });
     });
     req.on("close", () => {
-      if (!done && tooLarge) finish({ ok: false, status: 413, error: "Payload too large" });
+      // A client can abort mid-body, in which case neither "end" nor "error"
+      // is guaranteed. Always settle so an aborted POST cannot hang forever.
+      if (done) return;
+      if (tooLarge) finish({ ok: false, status: 413, error: "Payload too large" });
+      else finish({ ok: false, status: 400, error: "Bad request" });
     });
   });
 }
@@ -543,9 +608,10 @@ function createAppServer(options = {}) {
   const writeEnabledOption = typeof options.enableMcpWrite === "boolean" ? options.enableMcpWrite : null;
 
   const server = http.createServer(async (req, res) => {
+    const requestPathname = getRawPathname(req.url);
     try {
     const expectedPort = getBoundPort(server, defaultPort);
-    applySecurityHeaders(res);
+    applySecurityHeaders(res, requestPathname);
 
     // DNS rebinding / Host header validation (loopback-only).
     if (!isLoopbackHostHeader(req.headers.host, expectedPort)) {
@@ -637,10 +703,12 @@ function createAppServer(options = {}) {
 
     res.writeHead(405, { "Content-Type": "text/plain; charset=utf-8" });
     res.end("Method not allowed");
-    } catch {
+    } catch (err) {
+      // Log unexpected failures server-side only; never send details to clients.
+      console.error("[server] Unexpected request error:", err);
       if (!res.headersSent) {
         try {
-          applySecurityHeaders(res);
+          applySecurityHeaders(res, requestPathname);
           sendText(res, 500, "Internal server error");
         } catch {
           try { res.destroy(); } catch { /* noop */ }
@@ -650,6 +718,18 @@ function createAppServer(options = {}) {
       }
     }
   });
+
+  // Bound slow/aborted requests. Defaults are explicit and may be overridden
+  // through createAppServer options; headersTimeout can never exceed
+  // requestTimeout because Node rejects that combination.
+  const requestTimeout = Number.isInteger(options.requestTimeout) && options.requestTimeout > 0
+    ? options.requestTimeout
+    : DEFAULT_REQUEST_TIMEOUT_MS;
+  const headersTimeoutOption = Number.isInteger(options.headersTimeout) && options.headersTimeout > 0
+    ? options.headersTimeout
+    : DEFAULT_HEADERS_TIMEOUT_MS;
+  server.requestTimeout = requestTimeout;
+  server.headersTimeout = Math.min(headersTimeoutOption, requestTimeout);
 
   return server;
 }
@@ -673,6 +753,9 @@ module.exports = {
   DEFAULT_PORT,
   MAX_RPC_BODY_BYTES,
   SECURITY_HEADERS,
+  GAMES_SECURITY_HEADERS,
+  APP_SHELL_CSP,
+  GAMES_CSP,
   createAppServer,
   startServer,
   handleRpc,
@@ -680,6 +763,8 @@ module.exports = {
   isLoopbackHostHeader,
   getLoopbackOrigin,
   isMcpWriteEnabled,
+  isForbiddenWriteName,
+  isWindowsReservedBasename,
   isAllowedWriteName: (name) => !isForbiddenWriteName(name),
   resolveWriteTarget,
   serveStatic,
