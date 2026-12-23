@@ -528,7 +528,7 @@ Summary: 228 source/tool scripts, 127 test files, 48 web/data assets, 32 markdow
   - exports: createFaultTransport, createMulberry32 | usedBy: 1
 - `tools/net-dev/relay-server.mjs` (214 lines) — tools/net-dev/relay-server.mjs
   - exports: startRelayServer | imports: ../../public/src/net/net-config.js, ../../public/src/net/room-core.js | usedBy: 4
-- `tools/net-dev/smoke-load.mjs` (220 lines) — tools/net-dev/smoke-load.mjs
+- `tools/net-dev/smoke-load.mjs` (238 lines) — tools/net-dev/smoke-load.mjs
   - exports: runSmokeLoad | imports: ../../public/src/net/protocol.js, ./relay-server.mjs | usedBy: 2
 
 ## Vendored Third-Party Libraries

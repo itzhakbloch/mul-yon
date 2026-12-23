@@ -50,6 +50,24 @@ function waitOpen(ws) {
   });
 }
 
+function waitClose(ws, timeoutMs = 5000) {
+  return new Promise((resolve) => {
+    if (ws.readyState === WebSocket.CLOSED) {
+      resolve();
+      return;
+    }
+    const timer = setTimeout(() => {
+      ws.off("close", onClose);
+      resolve();
+    }, timeoutMs);
+    function onClose() {
+      clearTimeout(timer);
+      resolve();
+    }
+    ws.once("close", onClose);
+  });
+}
+
 export async function runSmokeLoad(options = {}) {
   const clientsN = Math.max(2, Math.min(64, Math.floor(options.clients ?? 12)));
   const durationMs = Math.max(100, Math.min(30000, Math.floor(options.durationMs ?? 2000)));
@@ -161,11 +179,11 @@ export async function runSmokeLoad(options = {}) {
     }
     totalClients += clients.length;
 
-    // Disconnect round clients.
+    // Disconnect round clients and wait for close handshake to complete.
     for (const c of clients) {
       try { c.ws.close(); } catch { /* noop */ }
     }
-    await sleep(80);
+    await Promise.all(clients.map((c) => waitClose(c.ws)));
     lingeringSockets += clients.filter((c) => c.ws.readyState !== WebSocket.CLOSED).length;
   }
 
