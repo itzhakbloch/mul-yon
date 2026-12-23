@@ -165,8 +165,10 @@ export function createBrooklynSceneAdapter({
   // Shared PBR textures (all registered in disposables for world unload)
   const brickTex = createBrooklynBrickTextures(THREE, disposables, { repeat: [4, 4] });
   const asphaltTex = createBrooklynAsphaltTextures(THREE, disposables);
+  // Sidewalk and stone share one procedural texture set (identical generator/options).
+  // Keep separate triplet wrappers so local PBR batch can swap concrete/stone surfaces independently.
   const sidewalkTex = createBrooklynSidewalkTextures(THREE, disposables);
-  const stoneTex = createBrooklynSidewalkTextures(THREE, disposables);
+  const stoneTex = { map: sidewalkTex.map, bumpMap: sidewalkTex.bumpMap, roughnessMap: sidewalkTex.roughnessMap };
   const windowTexVariants = [0, 1, 2].map(variant => createStorefrontWindowTextures(THREE, disposables, { variant }));
   const woodTex = createWoodPlankTextures(THREE, disposables);
   const foliageTex = createFoliageClusterTexture(THREE, disposables);
