@@ -192,7 +192,12 @@ export function buildParallelAlleyway({
   const wallMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0x7e4d3f,
     map: brickTex?.map || null,
-    roughness: 0.94
+    bumpMap: brickTex?.bumpMap || null,
+    bumpScale: brickTex?.bumpMap ? 0.012 : 0,
+    roughnessMap: brickTex?.roughnessMap || null,
+    roughness: 1.0,
+    metalness: 0.02,
+    envMapIntensity: 0.28
   }), "brick");
   const copingMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0xb5a489,

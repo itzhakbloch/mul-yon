@@ -647,6 +647,7 @@ export function createBrooklynLocalModelPlacer({
    */
   async function place({
     parent = null,
+    airconParent = null,
     streetProps = null,
     streetSurfaceY = null,
     airconMounts = [],
@@ -677,7 +678,7 @@ export function createBrooklynLocalModelPlacer({
       if (disposed) return { placed };
     }
     placed += await placeAircons({
-      parent,
+      parent: airconParent || parent,
       mounts: Array.isArray(airconMounts) ? airconMounts : []
     });
     placedCount += placed;

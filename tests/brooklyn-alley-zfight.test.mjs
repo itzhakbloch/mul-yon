@@ -16,7 +16,8 @@ import {
   INTERIOR_TRIM_CLEARANCE,
   resolveInteriorTrimClearances
 } from "../public/src/three/brooklyn-architecture.js";
-import { resolveAirconMountTransform } from "../public/src/three/brooklyn-local-models.js";
+import { resolveAirconMountTransform, createBrooklynLocalModelPlacer } from "../public/src/three/brooklyn-local-models.js";
+import * as THREE from "../public/vendor/three/build/three.module.js";
 
 const atlantic = JSON.parse(
   readFileSync(new URL("../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json", import.meta.url), "utf8")
@@ -280,4 +281,76 @@ test("alley brick wall end faces keep the same world UV scale as broad faces", (
     assert.ok(Math.abs(f.u2 - 1) < 1e-6, `face ${face} U should keep full width scale`);
     assert.ok(Math.abs(f.v0 - expectedTopV) < 1e-6, `face ${face} V should match world depth/height`);
   }
+
+  // World-space brick density must match even when the texture repeats non-uniformly.
+  // Effective density = rawUVScale * repeat. Broad +Z face uses (1,1); end cap uses (depth/width,1).
+  const repeat = [4, 2.5];
+  const broadU = 1 * repeat[0];
+  const broadV = 1 * repeat[1];
+  const capU = expectedEndU * repeat[0];
+  const capV = 1 * repeat[1];
+  assert.ok(Math.abs((capU / broadU) - (depth / width)) < 1e-9, "end cap U density stays proportional to world width");
+  assert.ok(Math.abs(capV - broadV) < 1e-9, "end cap V density matches broad face height density");
+});
+
+test("alley AC units mount under the alley group hidden in interior mode and restore on exit", () => {
+  const adapterSrc = readFileSync(new URL("../public/src/three/brooklyn-scene-adapter.js", import.meta.url), "utf8");
+  const localModelsSrc = readFileSync(new URL("../public/src/three/brooklyn-local-models.js", import.meta.url), "utf8");
+  const runtimeSrc = readFileSync(new URL("../public/src/three/brooklyn-runtime.js", import.meta.url), "utf8");
+  const parallelBlockSrc = readFileSync(new URL("../public/src/three/brooklyn-parallel-block.js", import.meta.url), "utf8");
+
+  // Adapter wires ACs to the alley group (identity transform, hidden with alley walls) instead of exteriorGroup.
+  assert.match(adapterSrc, /const\s+alleyAirconParent\s*=\s*parallelBlock\?\.alley\?\.group\s*\|\|\s*exteriorGroup/);
+  assert.match(adapterSrc, /airconParent:\s*alleyAirconParent/);
+  // The main street prop parent stays exteriorGroup.
+  assert.match(adapterSrc, /localModels\.place\(\{[\s\S]*?parent:\s*exteriorGroup,[\s\S]*?airconParent:\s*alleyAirconParent/);
+
+  // Local model placer honors an explicit aircon parent.
+  assert.match(localModelsSrc, /airconParent\s*=\s*null/);
+  assert.match(localModelsSrc, /parent:\s*airconParent\s*\|\|\s*parent,\s*mounts:/);
+
+  // Runtime hides the alley group on enterHome and restores it on exitHome, so alley-mounted ACs follow.
+  assert.match(runtimeSrc, /hideStreetGroup\(parallelBlock\?\.alley\?\.group\);/);
+  assert.match(runtimeSrc, /function restoreStreetGroups\(\)\s*\{[\s\S]*?for\s*\(const group of hiddenStreetGroups\)\s*group\.visible = true;/);
+
+  // Alley group is at identity world transform (coordinate parity for world-space mounts).
+  assert.match(parallelBlockSrc, /const group = new THREE\.Group\(\);/);
+  assert.doesNotMatch(parallelBlockSrc, /group\.position\.set\(/);
+
+  // Behavioral lifecycle simulation: AC wrappers are children of the alley group.
+  // enterHome hides the alley group (runtime.hideStreetGroup), exitHome restores it.
+  const exteriorGroup = new THREE.Group();
+  exteriorGroup.visible = true;
+  const alleyGroup = new THREE.Group();
+  alleyGroup.name = "parallel-walkable-alley";
+  exteriorGroup.add(alleyGroup);
+
+  // Simulate placed AC wrappers (as placeAircons would add to airconParent).
+  const mounts = resolveAlleyAirconMounts();
+  for (const mount of mounts) {
+    const wrapper = new THREE.Group();
+    wrapper.name = "brooklyn-exterior-aircon-unit";
+    wrapper.position.set(mount.x, mount.y, mount.wallZ);
+    alleyGroup.add(wrapper);
+  }
+  assert.equal(alleyGroup.children.length, 3);
+  assert.equal(exteriorGroup.children.filter(c => c.name === "brooklyn-exterior-aircon-unit").length, 0);
+
+  // enterHome: exterior stays visible but alley group is hidden (and so are ACs).
+  const hiddenStreetGroups = [];
+  const hideStreetGroup = (group) => {
+    if (!group || group.visible === false) return;
+    group.visible = false;
+    hiddenStreetGroups.push(group);
+  };
+  hideStreetGroup(alleyGroup);
+  assert.equal(exteriorGroup.visible, true, "exteriorGroup remains visible in interior mode");
+  assert.equal(alleyGroup.visible, false, "alley group hidden in interior mode");
+  assert.equal(alleyGroup.children.every(c => c.name === "brooklyn-exterior-aircon-unit"), true);
+
+  // exitHome: restore street groups.
+  for (const group of hiddenStreetGroups) group.visible = true;
+  hiddenStreetGroups.length = 0;
+  assert.equal(alleyGroup.visible, true, "alley group restored on exit");
+  assert.equal(exteriorGroup.visible, true);
 });

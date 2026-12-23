@@ -379,8 +379,14 @@ export function createBrooklynSceneAdapter({
     clearance: ALLEY_WALL_CLEARANCE,
     mountClearance: 0.008
   });
+  // AC units mount on the walkable alley's brick walls (alley.group is at
+  // identity world transform). Parenting them under alley.group keeps world
+  // coordinates unchanged and ties their lifecycle to the alley walls, which
+  // runtime hides during interior mode so no AC pokes through the room.
+  const alleyAirconParent = parallelBlock?.alley?.group || exteriorGroup;
   localModels.place({
     parent: exteriorGroup,
+    airconParent: alleyAirconParent,
     streetProps,
     streetSurfaceY: streetScene.streetSurfaceY,
     airconMounts: alleyAirconMounts,
