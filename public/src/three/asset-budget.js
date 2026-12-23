@@ -97,6 +97,9 @@ export const ASSET_CLASS_TARGETS = deepFreeze({
 });
 
 // vramByteBudget values are tunable soft caps for streamable managed assets only.
+// TEMP DEV CEILING (2026-12-23): desktop raised to 256 MB during active development
+// so agents do not downgrade texture resolution/geometry quality. Restore to a
+// production-verified cap during the final optimization/compression pass.
 export const DEFAULT_DEVICE_TIERS = deepFreeze({
   mobile: {
     vramByteBudget: 33554432,
@@ -107,7 +110,7 @@ export const DEFAULT_DEVICE_TIERS = deepFreeze({
     worldAssetPayloadTargetBytes: 4194304
   },
   desktop: {
-    vramByteBudget: 67108864,
+    vramByteBudget: 268435456,
     maxConcurrentLoads: 2,
     maxActivationsPerStep: 1,
     frameCommitBudgetMs: 4,

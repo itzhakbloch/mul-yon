@@ -277,6 +277,9 @@ def build_building(world, building, home, project_root, out_path):
     facade_x = direction * width * 0.5
     back_x = facade_x - direction * width
     wall_t = 0.25
+    # Small clearance keeps nested vestibule/trim from sitting coplanar with the
+    # brick shell (z-fighting shows as a flickering dotted outline on the facade).
+    wall_clearance = 0.02
     door_z = float(home.get("doorCenterZ", building["position"][1])) - float(building["position"][1])
     door_w = float(home.get("doorwayWidth", 1.6))
     door_h = 2.35
@@ -402,8 +405,10 @@ def build_building(world, building, home, project_root, out_path):
     def add_trim(name, center, size):
         trim_parts.append(box_object(name, center, size, stone_mat))
 
-    # Plinth ring (facade + both exposed sides).
-    add_trim("plinth-front", (facade_x + direction * 0.06, 0, 0.45), (0.12, depth + 0.06, 0.9))
+    # Plinth ring (facade + both exposed sides). Nudge 1cm inward so the trim's
+    # back face is buried in the brick shell instead of coplanar with it.
+    trim_in = 0.01
+    add_trim("plinth-front", (facade_x + direction * (0.06 - trim_in), 0, 0.45), (0.12, depth + 0.06, 0.9))
     add_trim("plinth-a", (facade_x - direction * width * 0.5, -depth * 0.5 - 0.03, 0.45), (width, 0.12, 0.9))
     add_trim("plinth-b", (facade_x - direction * width * 0.5, depth * 0.5 + 0.03, 0.45), (width, 0.12, 0.9))
     # Belt course across the facade, like the neighbouring procedural buildings.
@@ -441,14 +446,16 @@ def build_building(world, building, home, project_root, out_path):
     for key, (y0, y1) in storefront.items():
         cy = (y0 + y1) * 0.5
         span = abs(y1 - y0)
-        # perimeter frame + transom + centre mullion
-        add_metal("shop-head", (facade_x + direction * 0.09, cy, 2.5), (0.18, span + 0.16, 0.16))
-        add_metal("shop-sill", (facade_x + direction * 0.09, cy, 0.52), (0.18, span + 0.16, 0.18))
-        add_metal("shop-jamb-a", (facade_x + direction * 0.09, y0, 1.5), (0.18, 0.12, 2.1))
-        add_metal("shop-jamb-b", (facade_x + direction * 0.09, y1, 1.5), (0.18, 0.12, 2.1))
-        add_metal("shop-transom", (facade_x + direction * 0.07, cy, 2.12), (0.12, span, 0.07))
-        add_metal("shop-mullion", (facade_x + direction * 0.07, cy, 1.4), (0.12, 0.07, 1.7))
-        add_metal("shop-kick", (facade_x + direction * 0.05, cy, 0.22), (0.1, span, 0.44))
+        # perimeter frame + transom + centre mullion. The 1cm inward nudge buries
+        # each frame's back face inside the brick shell (no coplanar z-fighting).
+        frame_in = 0.01
+        add_metal("shop-head", (facade_x + direction * (0.09 - frame_in), cy, 2.5), (0.18, span + 0.16, 0.16))
+        add_metal("shop-sill", (facade_x + direction * (0.09 - frame_in), cy, 0.52), (0.18, span + 0.16, 0.18))
+        add_metal("shop-jamb-a", (facade_x + direction * (0.09 - frame_in), y0, 1.5), (0.18, 0.12, 2.1))
+        add_metal("shop-jamb-b", (facade_x + direction * (0.09 - frame_in), y1, 1.5), (0.18, 0.12, 2.1))
+        add_metal("shop-transom", (facade_x + direction * (0.07 - frame_in), cy, 2.12), (0.12, span, 0.07))
+        add_metal("shop-mullion", (facade_x + direction * (0.07 - frame_in), cy, 1.4), (0.12, 0.07, 1.7))
+        add_metal("shop-kick", (facade_x + direction * (0.05 - frame_in), cy, 0.22), (0.1, span, 0.44))
         add_glass(glass_parts, "shop-glass", (facade_x - direction * 0.06, cy, 1.42), (0.03, span - 0.1, 1.86), glass_mat)
 
     # Door surround + threshold (doorway stays open).
@@ -459,9 +466,10 @@ def build_building(world, building, home, project_root, out_path):
 
     # Signboard backing slab (the legible text overlay stays a Three.js canvas
     # texture parented under the same root, so it hides with the building).
+    # 1cm inward nudge buries the back face inside the brick shell.
     metal_parts.append(box_object(
         "signboard-backing",
-        (facade_x + direction * 0.07, 0, 3.18),
+        (facade_x + direction * (0.07 - frame_in), 0, 3.18),
         (0.14, depth * 0.64, 0.5),
         sign_mat
     ))
@@ -480,14 +488,22 @@ def build_building(world, building, home, project_root, out_path):
             add_metal("win-mullion-v", (facade_x - direction * 0.045, wz, wy), (0.06, 0.05, window_h - 0.04))
             add_metal("win-mullion-h", (facade_x - direction * 0.045, wz, wy), (0.06, window_w - 0.04, 0.05))
 
-    # Vestibule behind the storefront and open door.
+    # Vestibule behind the storefront and open door. Recessed inside the wall
+    # shell (clearance from inner wall faces) so no vestibule face is coplanar
+    # with the brick facade or side walls (which caused a flickering outline).
+    vest_front_x = facade_x - direction * (wall_t + wall_clearance)
     vest_x = facade_x - direction * 2.0
+    vest_cx = (vest_front_x + vest_x) * 0.5
+    vest_sx = abs(vest_x - vest_front_x)
+    vest_depth = depth - 2 * wall_t - 2 * wall_clearance
+    vest_side_y = depth * 0.5 - wall_t - wall_clearance - 0.03  # 0.03 = half side thickness
+    vest_floor_z = 0.03  # lift above street plane to avoid ground z-fighting
     interior_parts += [
-        box_object("vest-floor", ((facade_x + vest_x) * 0.5, 0, 0.01), (abs(vest_x - facade_x), depth - 0.3, 0.02), vestibule_mat),
-        box_object("vest-ceiling", ((facade_x + vest_x) * 0.5, 0, 2.62), (abs(vest_x - facade_x), depth - 0.3, 0.06), vestibule_mat),
-        box_object("vest-back", (vest_x, 0, 1.3), (0.08, depth - 0.3, 2.6), vestibule_mat),
-        box_object("vest-side-a", ((facade_x + vest_x) * 0.5, -depth * 0.5 + 0.16, 1.3), (abs(vest_x - facade_x), 0.06, 2.6), vestibule_mat),
-        box_object("vest-side-b", ((facade_x + vest_x) * 0.5, depth * 0.5 - 0.16, 1.3), (abs(vest_x - facade_x), 0.06, 2.6), vestibule_mat)
+        box_object("vest-floor", (vest_cx, 0, vest_floor_z), (vest_sx, vest_depth, 0.02), vestibule_mat),
+        box_object("vest-ceiling", (vest_cx, 0, 2.62), (vest_sx, vest_depth, 0.06), vestibule_mat),
+        box_object("vest-back", (vest_x, 0, 1.3), (0.08, vest_depth, 2.6), vestibule_mat),
+        box_object("vest-side-a", (vest_cx, -vest_side_y, 1.3), (vest_sx, 0.06, 2.6), vestibule_mat),
+        box_object("vest-side-b", (vest_cx, vest_side_y, 1.3), (vest_sx, 0.06, 2.6), vestibule_mat)
     ]
     # Warm shelf silhouettes so the shop window reads as a pharmacy, not a hole.
     for index, sz in enumerate([-2.4, -1.2, 1.4, 2.6]):
@@ -512,7 +528,9 @@ def build_building(world, building, home, project_root, out_path):
     shade_flat(interior)
 
     # --- striped awning ---------------------------------------------------
-    inner_x = facade_x
+    # Recess inner edge slightly into the wall so its back face is not coplanar
+    # with the brick facade (z-fighting).
+    inner_x = facade_x - direction * wall_clearance
     outer_x = facade_x + direction * 0.55
     top_inner, top_outer = 2.88, 2.62
     thick = 0.05

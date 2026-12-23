@@ -1,305 +1,305 @@
 {
-  "schemaVersion": 1,
-  "allowedLicenses": [
-    "CC0-1.0",
-    "MIT",
-    "Apache-2.0",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "ISC"
-  ],
-  "forbiddenLicenses": [
-    "GPL",
-    "AGPL",
-    "LGPL",
-    "CC-BY-NC",
-    "editorial-only",
-    "unlicensed"
-  ],
-  "assets": [
-    {
-      "id": "brooklyn-red-brick-diff-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/red_brick_diff_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/red_brick",
-      "verifiedDate": "2026-12-22",
-      "sha256": "d49da7f1e1b514aef6d25314184f3744122062fdc51a4b4f89047b687c142887"
-    },
-    {
-      "id": "brooklyn-red-brick-nor-gl-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/red_brick_nor_gl_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/red_brick",
-      "verifiedDate": "2026-12-22",
-      "sha256": "fdc5b32c37098ca3b0903513880c22f587d0968543a48eadc9d673ee77067567"
-    },
-    {
-      "id": "brooklyn-red-brick-rough-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/red_brick_rough_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/red_brick",
-      "verifiedDate": "2026-12-22",
-      "sha256": "992b316fbe8b0219e82d910e41c14806bdca55e0828dff3e4e3ae8f75b3222bd"
-    },
-    {
-      "id": "brooklyn-asphalt-02-diff-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/asphalt_02_diff_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/asphalt_02",
-      "verifiedDate": "2026-12-22",
-      "sha256": "63b7e7206f5234790b13d0b76d994c6d60efc07ae3238a83d59735935fd75932"
-    },
-    {
-      "id": "brooklyn-asphalt-02-nor-gl-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/asphalt_02_nor_gl_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/asphalt_02",
-      "verifiedDate": "2026-12-22",
-      "sha256": "6f07dc0836fa8b15a203f95e5de228ea99428e73f36c0987592351e4b74f103c"
-    },
-    {
-      "id": "brooklyn-asphalt-02-rough-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/asphalt_02_rough_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/asphalt_02",
-      "verifiedDate": "2026-12-22",
-      "sha256": "6db928f4faa70465d9bfd4cbb802288c3dc8eea548cf97bfea28b906f60aa1a3"
-    },
-    {
-      "id": "brooklyn-concrete-layers-diff-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/concrete_layers_diff_512.jpg",
-      "source": "Poly Haven",
-      "author": "Amal Kumar",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/concrete_layers",
-      "verifiedDate": "2026-12-22",
-      "sha256": "82cc2a1c5b5d33db98e22d1156575711236ca23c5a94bcf501521124fa6e8702"
-    },
-    {
-      "id": "brooklyn-concrete-layers-nor-gl-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/concrete_layers_nor_gl_512.jpg",
-      "source": "Poly Haven",
-      "author": "Amal Kumar",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/concrete_layers",
-      "verifiedDate": "2026-12-22",
-      "sha256": "284ad05d7165ba8780a27f03a414856155beb523de1b1b3e89bc76dde718b964"
-    },
-    {
-      "id": "brooklyn-concrete-layers-rough-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/concrete_layers_rough_512.jpg",
-      "source": "Poly Haven",
-      "author": "Amal Kumar",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/concrete_layers",
-      "verifiedDate": "2026-12-22",
-      "sha256": "fd5298391a92ece8bc9924b44e4d0caadf5017a1434e7638968cef583ed21a88"
-    },
-    {
-      "id": "brooklyn-coated-pine-diff-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/coated_pine_diff_512.jpg",
-      "source": "Poly Haven",
-      "author": "Charlotte Baglioni, Rico Cilliers",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/coated_pine",
-      "verifiedDate": "2026-12-22",
-      "sha256": "c793c38ef97d20ad551185ce83c7f5a123cf6c607a48cd68439d527cd81eb4e3"
-    },
-    {
-      "id": "brooklyn-coated-pine-nor-gl-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/coated_pine_nor_gl_512.jpg",
-      "source": "Poly Haven",
-      "author": "Charlotte Baglioni, Rico Cilliers",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/coated_pine",
-      "verifiedDate": "2026-12-22",
-      "sha256": "4f700d491fecd6a736350f15f72b6b95c25fd10af90b0eb0360e41e2ffb3f7bf"
-    },
-    {
-      "id": "brooklyn-coated-pine-rough-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/coated_pine_rough_512.jpg",
-      "source": "Poly Haven",
-      "author": "Charlotte Baglioni, Rico Cilliers",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/coated_pine",
-      "verifiedDate": "2026-12-22",
-      "sha256": "6d1782e64e6a4f86a067d62b769d811d2f1b2e4f423c514b7c14fd8572eb4bc6"
-    },
-    {
-      "id": "brooklyn-plastered-stone-wall-diff-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/plastered_stone_wall_diff_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/plastered_stone_wall",
-      "verifiedDate": "2026-12-22",
-      "sha256": "764fcf3e5f5561c87856d438cb681dd1da84a414df033a5e0c151165f2e21573"
-    },
-    {
-      "id": "brooklyn-plastered-stone-wall-nor-gl-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/plastered_stone_wall_nor_gl_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/plastered_stone_wall",
-      "verifiedDate": "2026-12-22",
-      "sha256": "400e127924d6138a329ec13c95d22067df528c56f920a591e0839f34a5be270a"
-    },
-    {
-      "id": "brooklyn-plastered-stone-wall-rough-512",
-      "kind": "texture",
-      "path": "textures/brooklyn/plastered_stone_wall_rough_512.jpg",
-      "source": "Poly Haven",
-      "author": "Rob Tuytel",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/plastered_stone_wall",
-      "verifiedDate": "2026-12-22",
-      "sha256": "6e966c69b411da964f302085209431f12dc353dd251e4f8e0d98a3ac347e096f"
-    },
-    {
-      "id": "brooklyn-golden-hour",
-      "kind": "hdri",
-      "path": "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr",
-      "source": "Poly Haven",
-      "author": "Greg Zaal, Jarod Guest",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
-      "verifiedDate": "2026-12-21",
-      "sha256": "6b9e5beebbaaccc9fa8c861919b7496f7bde88e4d3ee986a019c3d8ebb69b1bf"
-    },
-    {
-      "id": "brooklyn-street-lamp-01",
-      "kind": "model",
-      "path": "models/brooklyn/street_lamp_01.glb",
-      "source": "Poly Haven",
-      "author": "Josh Dean",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/street_lamp_01",
-      "verifiedDate": "2026-12-21",
-      "sha256": "f0389b8e390b2913ca98754cb7cf7fa88f6d3031e9f0b2210c26c894f4cc647a"
-    },
-    {
-      "id": "brooklyn-street-lamp-02",
-      "kind": "model",
-      "path": "models/brooklyn/street_lamp_02.glb",
-      "source": "Poly Haven",
-      "author": "Josh Dean",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/street_lamp_02",
-      "verifiedDate": "2026-12-21",
-      "sha256": "da4c17c419958b89d12e8cb092e60c66fdd64d5a63b321f419e336aceab1e4af"
-    },
-    {
-      "id": "brooklyn-metal-trash-can",
-      "kind": "model",
-      "path": "models/brooklyn/metal_trash_can.glb",
-      "source": "Poly Haven",
-      "author": "GurJas Studios",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/metal_trash_can",
-      "verifiedDate": "2026-12-21",
-      "sha256": "2b76778d1a1f70aea18340d8d0f57a577d2c089d48d5d9569b910b105798d25b"
-    },
-    {
-      "id": "brooklyn-modular-street-seating",
-      "kind": "model",
-      "path": "models/brooklyn/modular_street_seating.glb",
-      "source": "Poly Haven",
-      "author": "Stuart Attenborrow",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/modular_street_seating",
-      "verifiedDate": "2026-12-21",
-      "sha256": "35e3dcfec7762d344465fbd740f77e8c7bf32b9e53e3282ecd650c08e17f6f5a"
-    },
-    {
-      "id": "brooklyn-exterior-aircon-unit",
-      "kind": "model",
-      "path": "models/brooklyn/exterior_aircon_unit.glb",
-      "source": "Poly Haven",
-      "author": "Monsta3D",
-      "license": "CC0-1.0",
-      "url": "https://polyhaven.com/a/exterior_aircon_unit",
-      "verifiedDate": "2026-12-21",
-      "sha256": "84e1b42e1395ea40d4b910d0b0bb569fa1a771032267b4b420f97a8233bd353f"
-    },
-    {
-      "id": "brooklyn-corner-pharmacy-building",
-      "kind": "model",
-      "path": "models/brooklyn/corner-pharmacy.glb",
-      "source": "Mul-Yon original (headless Blender 5.3 generator tools/build-brooklyn-building.py)",
-      "license": "CC0-1.0",
-      "verifiedDate": "2026-12-23",
-      "sha256": "5e24354529d6a3edded809171d3e001b9e6c9589ebc72f108ea7e7050e05403a",
-      "bytes": 597948,
-      "description": "Corner Pharmacy unified building: single corner-pharmacy root node with connected brick wall shell, true recessed door/storefront/upper-window apertures, stone trim, storefront framing, striped awning, signboard backing, and dark vestibule; embedded 512px-max local repo textures, zero external URIs; CC0-1.0"
-    },
-    {
-      "id": "brooklyn-renault-5",
-      "kind": "model",
-      "path": "models/brooklyn/renault-5.glb",
-      "source": "Sketchfab",
-      "license": "CC0-1.0",
-      "verifiedDate": "2026-12-21",
-      "sha256": "de4a9cb3168519bf9ef296252c202b0892beb9e5508ef563e4ef3bfacb5cbb69"
-    },
-    {
-      "id": "brooklyn-man1",
-      "kind": "model",
-      "path": "models/brooklyn/man1.glb",
-      "source": "MakeHuman 1.3.0 user-created export",
-      "license": "CC0-1.0",
-      "verifiedDate": "2026-12-23",
-      "sha256": "6ec33e8120e7b873c47ab4f08cf0e551446d9d4a9291d5cf0fcfa4734370b2f8",
-      "bytes": 1026884,
-      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): man1Mesh 4152 tris with clean smooth normals, clothes, shoes, afro, eyebrows, eyelashes, eyes; teeth_baseMesh dropped by default; embedded 512px-max textures; conditional WalkCycle with frame-0 relaxed arms-down standing pose; CC0-1.0"
-    },
-    {
-      "id": "brooklyn-1984-man2",
-      "kind": "model",
-      "path": "models/brooklyn/1984_man2.glb",
-      "source": "MakeHuman 1.3.0 user-created export",
-      "license": "CC0-1.0",
-      "verifiedDate": "2026-12-23",
-      "sha256": "4e53691f0054318f152ffd73168143fcb2a35f178269e10afdca2d252ae961cc",
-      "bytes": 2948336,
-      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_man2 rigged pedestrian with WalkCycle animation, 19990 tris, 137 joints, embedded 320px textures, zero external image URIs; CC0-1.0"
-    },
-    {
-      "id": "brooklyn-1984-female1",
-      "kind": "model",
-      "path": "models/brooklyn/1984_female1.glb",
-      "source": "MakeHuman 1.3.0 user-created export",
-      "license": "CC0-1.0",
-      "verifiedDate": "2026-12-23",
-      "sha256": "38cdde2541d2f09ea8eddedbb530b48b619b02b95421eed2dbca24f6c56118de",
-      "bytes": 1452412,
-      "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 static standing character, 19997 tris, 0 joints, welded smooth normals (sharp_edge/custom split normals cleared on body/suit/boots), embedded 512px-max textures (256px normal maps), zero external image URIs; CC0-1.0"
-    }
-  ]
+    "schemaVersion":  1,
+    "allowedLicenses":  [
+                            "CC0-1.0",
+                            "MIT",
+                            "Apache-2.0",
+                            "BSD-2-Clause",
+                            "BSD-3-Clause",
+                            "ISC"
+                        ],
+    "forbiddenLicenses":  [
+                              "GPL",
+                              "AGPL",
+                              "LGPL",
+                              "CC-BY-NC",
+                              "editorial-only",
+                              "unlicensed"
+                          ],
+    "assets":  [
+                   {
+                       "id":  "brooklyn-red-brick-diff-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/red_brick_diff_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/red_brick",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "d49da7f1e1b514aef6d25314184f3744122062fdc51a4b4f89047b687c142887"
+                   },
+                   {
+                       "id":  "brooklyn-red-brick-nor-gl-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/red_brick_nor_gl_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/red_brick",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "fdc5b32c37098ca3b0903513880c22f587d0968543a48eadc9d673ee77067567"
+                   },
+                   {
+                       "id":  "brooklyn-red-brick-rough-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/red_brick_rough_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/red_brick",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "992b316fbe8b0219e82d910e41c14806bdca55e0828dff3e4e3ae8f75b3222bd"
+                   },
+                   {
+                       "id":  "brooklyn-asphalt-02-diff-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/asphalt_02_diff_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/asphalt_02",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "63b7e7206f5234790b13d0b76d994c6d60efc07ae3238a83d59735935fd75932"
+                   },
+                   {
+                       "id":  "brooklyn-asphalt-02-nor-gl-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/asphalt_02_nor_gl_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/asphalt_02",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "6f07dc0836fa8b15a203f95e5de228ea99428e73f36c0987592351e4b74f103c"
+                   },
+                   {
+                       "id":  "brooklyn-asphalt-02-rough-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/asphalt_02_rough_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/asphalt_02",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "6db928f4faa70465d9bfd4cbb802288c3dc8eea548cf97bfea28b906f60aa1a3"
+                   },
+                   {
+                       "id":  "brooklyn-concrete-layers-diff-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/concrete_layers_diff_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Amal Kumar",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/concrete_layers",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "82cc2a1c5b5d33db98e22d1156575711236ca23c5a94bcf501521124fa6e8702"
+                   },
+                   {
+                       "id":  "brooklyn-concrete-layers-nor-gl-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/concrete_layers_nor_gl_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Amal Kumar",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/concrete_layers",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "284ad05d7165ba8780a27f03a414856155beb523de1b1b3e89bc76dde718b964"
+                   },
+                   {
+                       "id":  "brooklyn-concrete-layers-rough-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/concrete_layers_rough_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Amal Kumar",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/concrete_layers",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "fd5298391a92ece8bc9924b44e4d0caadf5017a1434e7638968cef583ed21a88"
+                   },
+                   {
+                       "id":  "brooklyn-coated-pine-diff-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/coated_pine_diff_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Charlotte Baglioni, Rico Cilliers",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/coated_pine",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "c793c38ef97d20ad551185ce83c7f5a123cf6c607a48cd68439d527cd81eb4e3"
+                   },
+                   {
+                       "id":  "brooklyn-coated-pine-nor-gl-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/coated_pine_nor_gl_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Charlotte Baglioni, Rico Cilliers",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/coated_pine",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "4f700d491fecd6a736350f15f72b6b95c25fd10af90b0eb0360e41e2ffb3f7bf"
+                   },
+                   {
+                       "id":  "brooklyn-coated-pine-rough-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/coated_pine_rough_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Charlotte Baglioni, Rico Cilliers",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/coated_pine",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "6d1782e64e6a4f86a067d62b769d811d2f1b2e4f423c514b7c14fd8572eb4bc6"
+                   },
+                   {
+                       "id":  "brooklyn-plastered-stone-wall-diff-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/plastered_stone_wall_diff_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/plastered_stone_wall",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "764fcf3e5f5561c87856d438cb681dd1da84a414df033a5e0c151165f2e21573"
+                   },
+                   {
+                       "id":  "brooklyn-plastered-stone-wall-nor-gl-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/plastered_stone_wall_nor_gl_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/plastered_stone_wall",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "400e127924d6138a329ec13c95d22067df528c56f920a591e0839f34a5be270a"
+                   },
+                   {
+                       "id":  "brooklyn-plastered-stone-wall-rough-512",
+                       "kind":  "texture",
+                       "path":  "textures/brooklyn/plastered_stone_wall_rough_512.jpg",
+                       "source":  "Poly Haven",
+                       "author":  "Rob Tuytel",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/plastered_stone_wall",
+                       "verifiedDate":  "2026-12-22",
+                       "sha256":  "6e966c69b411da964f302085209431f12dc353dd251e4f8e0d98a3ac347e096f"
+                   },
+                   {
+                       "id":  "brooklyn-golden-hour",
+                       "kind":  "hdri",
+                       "path":  "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr",
+                       "source":  "Poly Haven",
+                       "author":  "Greg Zaal, Jarod Guest",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/qwantani_dusk_2_puresky",
+                       "verifiedDate":  "2026-12-21",
+                       "sha256":  "6b9e5beebbaaccc9fa8c861919b7496f7bde88e4d3ee986a019c3d8ebb69b1bf"
+                   },
+                   {
+                       "id":  "brooklyn-street-lamp-01",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/street_lamp_01.glb",
+                       "source":  "Poly Haven",
+                       "author":  "Josh Dean",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/street_lamp_01",
+                       "verifiedDate":  "2026-12-21",
+                       "sha256":  "f0389b8e390b2913ca98754cb7cf7fa88f6d3031e9f0b2210c26c894f4cc647a"
+                   },
+                   {
+                       "id":  "brooklyn-street-lamp-02",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/street_lamp_02.glb",
+                       "source":  "Poly Haven",
+                       "author":  "Josh Dean",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/street_lamp_02",
+                       "verifiedDate":  "2026-12-21",
+                       "sha256":  "da4c17c419958b89d12e8cb092e60c66fdd64d5a63b321f419e336aceab1e4af"
+                   },
+                   {
+                       "id":  "brooklyn-metal-trash-can",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/metal_trash_can.glb",
+                       "source":  "Poly Haven",
+                       "author":  "GurJas Studios",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/metal_trash_can",
+                       "verifiedDate":  "2026-12-21",
+                       "sha256":  "2b76778d1a1f70aea18340d8d0f57a577d2c089d48d5d9569b910b105798d25b"
+                   },
+                   {
+                       "id":  "brooklyn-modular-street-seating",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/modular_street_seating.glb",
+                       "source":  "Poly Haven",
+                       "author":  "Stuart Attenborrow",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/modular_street_seating",
+                       "verifiedDate":  "2026-12-21",
+                       "sha256":  "35e3dcfec7762d344465fbd740f77e8c7bf32b9e53e3282ecd650c08e17f6f5a"
+                   },
+                   {
+                       "id":  "brooklyn-exterior-aircon-unit",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/exterior_aircon_unit.glb",
+                       "source":  "Poly Haven",
+                       "author":  "Monsta3D",
+                       "license":  "CC0-1.0",
+                       "url":  "https://polyhaven.com/a/exterior_aircon_unit",
+                       "verifiedDate":  "2026-12-21",
+                       "sha256":  "84e1b42e1395ea40d4b910d0b0bb569fa1a771032267b4b420f97a8233bd353f"
+                   },
+                   {
+                       "id":  "brooklyn-corner-pharmacy-building",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/corner-pharmacy.glb",
+                       "source":  "Mul-Yon original (headless Blender 5.3 generator tools/build-brooklyn-building.py)",
+                       "license":  "CC0-1.0",
+                       "verifiedDate":  "2026-12-23",
+                       "sha256":  "9538b5b3bdfcbe714a9c2022308b63ab4e62f9ad9581c5c9886a23988bffc9d0",
+                       "bytes":  597984,
+                       "description":  "Corner Pharmacy unified building: single corner-pharmacy root node with connected brick wall shell, true recessed door/storefront/upper-window apertures, stone trim, storefront framing, striped awning, signboard backing, and recessed vestibule with wall-clearance (no coplanar z-fighting); embedded 512px-max local repo textures, zero external URIs; CC0-1.0"
+                   },
+                   {
+                       "id":  "brooklyn-renault-5",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/renault-5.glb",
+                       "source":  "Sketchfab",
+                       "license":  "CC0-1.0",
+                       "verifiedDate":  "2026-12-21",
+                       "sha256":  "de4a9cb3168519bf9ef296252c202b0892beb9e5508ef563e4ef3bfacb5cbb69"
+                   },
+                   {
+                       "id":  "brooklyn-man1",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/man1.glb",
+                       "source":  "MakeHuman 1.3.0 user-created export",
+                       "license":  "CC0-1.0",
+                       "verifiedDate":  "2026-12-23",
+                       "sha256":  "6ec33e8120e7b873c47ab4f08cf0e551446d9d4a9291d5cf0fcfa4734370b2f8",
+                       "bytes":  1026884,
+                       "description":  "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): man1Mesh 4152 tris with clean smooth normals, clothes, shoes, afro, eyebrows, eyelashes, eyes; teeth_baseMesh dropped by default; embedded 512px-max textures; conditional WalkCycle with frame-0 relaxed arms-down standing pose; CC0-1.0"
+                   },
+                   {
+                       "id":  "brooklyn-1984-man2",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/1984_man2.glb",
+                       "source":  "MakeHuman 1.3.0 user-created export",
+                       "license":  "CC0-1.0",
+                       "verifiedDate":  "2026-12-23",
+                       "sha256":  "4e53691f0054318f152ffd73168143fcb2a35f178269e10afdca2d252ae961cc",
+                       "bytes":  2948336,
+                       "description":  "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_man2 rigged pedestrian with WalkCycle animation, 19990 tris, 137 joints, embedded 320px textures, zero external image URIs; CC0-1.0"
+                   },
+                   {
+                       "id":  "brooklyn-1984-female1",
+                       "kind":  "model",
+                       "path":  "models/brooklyn/1984_female1.glb",
+                       "source":  "MakeHuman 1.3.0 user-created export",
+                       "license":  "CC0-1.0",
+                       "verifiedDate":  "2026-12-23",
+                       "sha256":  "38cdde2541d2f09ea8eddedbb530b48b619b02b95421eed2dbca24f6c56118de",
+                       "bytes":  1452412,
+                       "description":  "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 static standing character, 19997 tris, 0 joints, welded smooth normals (sharp_edge/custom split normals cleared on body/suit/boots), embedded 512px-max textures (256px normal maps), zero external image URIs; CC0-1.0"
+                   }
+               ]
 }
