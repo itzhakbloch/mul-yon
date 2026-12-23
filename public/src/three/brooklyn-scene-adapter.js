@@ -55,6 +55,7 @@ import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js"
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
 import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
+import { createMan1PedestrianPlacer } from "./brooklyn-glb-pedestrian.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import { createTheaterScreenSurface } from "./theater-screen-surface.js";
@@ -399,6 +400,36 @@ export function createBrooklynSceneAdapter({
     }).catch(() => {});
   }
 
+  // GLB pedestrian (man1) - replaces first patrol walker with MakeHuman character
+  let glbPedestrian = null;
+  if (!proceduralRenderer && assetLoader) {
+    const man1Placer = createMan1PedestrianPlacer({
+      THREE,
+      assetLoader,
+      enabled: true
+    });
+    // Create pedestrian at first patrol person's initial position
+    const firstPatrol = actors.patrolPeople?.[0];
+    if (firstPatrol) {
+      man1Placer.createPedestrian({
+        x: firstPatrol.currentX,
+        y: streetScene.streetSurfaceY(firstPatrol.currentX),
+        z: firstPatrol.currentZ,
+        yawOffset: firstPatrol.yaw ?? 0
+      }).then(ped => {
+        if (ped) {
+          glbPedestrian = ped;
+          exteriorGroup.add(ped);
+          // Hide the procedural rig for this patrol person (first person-patrol)
+          const proceduralRig = exteriorGroup.getObjectByName("person-patrol");
+          if (proceduralRig) proceduralRig.visible = false;
+        }
+      }).catch(() => {});
+    }
+    // Dispose placer on world unload
+    disposables.push({ dispose: () => man1Placer.dispose() });
+  }
+
   if (vehicles.heroRig) {
     assetLoader.loadOptionalGltf("hero-sedan").then(gltfRoot => {
       if (!gltfRoot || disposed || !vehicles.heroRig) return;
@@ -550,7 +581,8 @@ export function createBrooklynSceneAdapter({
     disposables,
     stateRef,
     domRefs,
-    isReducedMotion: () => isReducedMotion
+    isReducedMotion: () => isReducedMotion,
+    glbPedestrian
   });
 
   const interactions = createBrooklynInteractions({

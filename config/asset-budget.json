@@ -92,7 +92,13 @@
     "models/brooklyn/renault-5.glb": "vehicle",
     "models/brooklyn/street_lamp_01.glb": "prop",
     "models/brooklyn/street_lamp_02.glb": "prop",
+    "models/brooklyn/man1.glb": "character_rigged",
     "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": "hdri"
   },
-  "legacyExceptions": {}
+  "legacyExceptions": {
+    "models/brooklyn/man1.glb": {
+      "maxJoints": 163,
+      "reason": "MakeHuman default rig with full facial bones preserved for future facial/blink animation support"
+    }
+  }
 }
