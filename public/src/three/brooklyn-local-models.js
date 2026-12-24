@@ -12,6 +12,17 @@ export const GLB_MAGIC = 0x46546c67;
 export const GLB_JSON_CHUNK = 0x4e4f534a;
 export const BROOKLYN_RENAULT5_ID = "brooklyn-renault-5";
 export const BROOKLYN_RENAULT5_TARGET_LENGTH = 3.55;
+// Scaled footprint matching renault-5.glb normalized to target length 3.55m.
+export const BROOKLYN_RENAULT5_DIMENSIONS = Object.freeze({
+  width: 1.644,
+  height: 1.307,
+  length: BROOKLYN_RENAULT5_TARGET_LENGTH,
+  halfWidth: 0.822,
+  halfHeight: 0.654,
+  halfLength: 1.775,
+  parkHalfX: 0.92,
+  parkHalfZ: 1.88
+});
 
 // Provenance ids double as the runtime asset-loader keys. Heights are the
 // real-world metres each model is normalized to; source bounds are measured
@@ -612,7 +623,7 @@ export function createBrooklynLocalModelPlacer({
     return placed;
   }
 
-  async function placeRenault5({ parent, slots = [], roadSurfaceY = null, hideProceduralSlot = null } = {}) {
+  async function placeRenault5({ parent, slots = [], roadSurfaceY = null, hideProceduralSlot = null, onPlacedInstance = null } = {}) {
     if (!isEnabled() || !THREE || !parent || !slots.length) return { placed: 0, hiddenNames: [] };
     const prepared = await getRenault5Prototype();
     if (disposed || !prepared?.prototype) return { placed: 0, hiddenNames: [] };
@@ -623,16 +634,30 @@ export function createBrooklynLocalModelPlacer({
       const position = Array.isArray(slot?.position) ? slot.position : [0, 0, 0];
       const x = Number.isFinite(position[0]) ? position[0] : 0;
       const y = typeof roadSurfaceY === "function" ? roadSurfaceY(x) : 0.02;
+      const z = Number.isFinite(position[2]) ? position[2] : 0;
+      const yaw = Number.isFinite(slot?.yaw) ? slot.yaw : 0;
+      // Rotate the wrapper itself so runtime driving updates rotation.y cleanly
+      // while the normalized GLB nose stays oriented along local -Z.
       const wrapper = instantiateLocalModel(THREE, prototype, {
         x,
         y,
-        z: Number.isFinite(position[2]) ? position[2] : 0,
-        yawOffset: Number.isFinite(slot?.yaw) ? slot.yaw : 0
+        z,
+        yawOffset: 0
       });
       if (!wrapper) continue;
+      wrapper.rotation.y = yaw;
       parent.add(wrapper);
       if (Number.isInteger(slot.slotIndex) && typeof hideProceduralSlot === "function") {
         hideProceduralSlot(slot.slotIndex);
+      }
+      if (typeof onPlacedInstance === "function") {
+        onPlacedInstance({
+          slotIndex: slot.slotIndex,
+          carId: slot.carId || `renault-5-slot-${slot.slotIndex}`,
+          wrapper,
+          position: [x, y, z],
+          yaw
+        });
       }
       placed += 1;
     }

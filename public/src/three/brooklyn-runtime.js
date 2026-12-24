@@ -14,7 +14,7 @@ import { buildInteriorGroup } from "./brooklyn-architecture.js";
 import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
 import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
-import { computeMan1Moved, stepGlbPedestrianSteerer } from "./brooklyn-glb-pedestrian.js";
+import { computeGlbPedestrianMoved, stepGlbPedestrianSteerer } from "./brooklyn-glb-pedestrian.js";
 
 // Distance kept between an active building facade and the interior front wall
 // while inside: large enough that no facade layer (plinth 0.03, trim base 0.2,
@@ -157,6 +157,7 @@ export function createBrooklynRuntime({
   streetSurfaceY = null,
   getGlbPedestrian = () => null,
   getGlbPedestrians = null,
+  drivableCarRigs = null,
   smartRooms = null
 }) {
   let currentZone = null;
@@ -436,12 +437,22 @@ export function createBrooklynRuntime({
       if (carRes) {
         runtime.yaw += carRes.yawDelta || 0;
         eyePos = carRes.driverSeat;
-        syncHeroDriving(vehicles.heroRig, carRes, {
-          dt,
-          cameraMode: runtime.cameraMode,
-          headlightsOn: runtime.headlightsOn,
-          nightAmount: runtime.nightAmount
-        });
+        const customCarRig = carRes.vehicleId && drivableCarRigs instanceof Map
+          ? drivableCarRigs.get(carRes.vehicleId)
+          : null;
+        if (customCarRig?.group) {
+          syncHeroWalking(vehicles.heroRig, { headlightsOn: runtime.headlightsOn, nightAmount: runtime.nightAmount });
+          const roadY = typeof streetSurfaceY === "function" ? streetSurfaceY(carRes.x) : 0.02;
+          customCarRig.group.position.set(carRes.x, roadY, carRes.z);
+          customCarRig.group.rotation.y = -carRes.yaw;
+        } else {
+          syncHeroDriving(vehicles.heroRig, carRes, {
+            dt,
+            cameraMode: runtime.cameraMode,
+            headlightsOn: runtime.headlightsOn,
+            nightAmount: runtime.nightAmount
+          });
+        }
       }
     } else {
       syncHeroWalking(vehicles.heroRig, { headlightsOn: runtime.headlightsOn, nightAmount: runtime.nightAmount });
@@ -482,10 +493,20 @@ export function createBrooklynRuntime({
     const activeBounds = physics.getActiveBounds?.() || data.movementBounds || null;
 
     if (runtime.cameraMode === "third-person" || runtime.cameraMode === "overhead") {
-      if (drivingState.active && vehicles.heroRig) {
-        rigAnchorScratch.x = vehicles.heroRig.group.position.x;
-        rigAnchorScratch.y = 1.35;
-        rigAnchorScratch.z = vehicles.heroRig.group.position.z;
+      if (drivingState.active) {
+        const customCarRig = drivingState.vehicleId && drivableCarRigs instanceof Map
+          ? drivableCarRigs.get(drivingState.vehicleId)
+          : null;
+        const activeCarGroup = customCarRig?.group || vehicles.heroRig?.group || null;
+        if (activeCarGroup) {
+          rigAnchorScratch.x = activeCarGroup.position.x;
+          rigAnchorScratch.y = 1.35;
+          rigAnchorScratch.z = activeCarGroup.position.z;
+        } else {
+          rigAnchorScratch.x = eyePos[0];
+          rigAnchorScratch.y = PLAYER_EYE_HEIGHT;
+          rigAnchorScratch.z = eyePos[2];
+        }
       } else {
         rigAnchorScratch.x = eyePos[0];
         rigAnchorScratch.y = PLAYER_EYE_HEIGHT;
@@ -564,7 +585,7 @@ export function createBrooklynRuntime({
       mode,
       ambientTraffic: vehicles.ambientState || null
     });
-    // Update GLB pedestrians (man1/man2 walking, female1 static).
+    // Update GLB cast characters (smokers, window watchers, clerk, seated benches, and walkers).
     const glbPedestrians = typeof getGlbPedestrians === "function"
       ? getGlbPedestrians()
       : (getGlbPedestrian() ? [{ wrapper: getGlbPedestrian(), patrolId: actors.patrolPeople?.[0]?.id || null, static: false }] : []);
@@ -573,18 +594,21 @@ export function createBrooklynRuntime({
         const wrapper = entry?.wrapper;
         if (!wrapper) continue;
         if (entry.static) {
-          // Keep static GLB pedestrians visible in interior mode too so they can
+          // Keep static GLB characters visible in interior mode too so they can
           // be seen through house windows (exteriorGroup is transformed into the
-          // interior doorway view).
+          // interior doorway view). Preserve explicit entry.y (e.g. clerk_pharmacy 0.19).
           wrapper.visible = true;
           if (wrapper.visible) {
             const x = Number.isFinite(entry.x) ? entry.x : wrapper.position.x;
             const z = Number.isFinite(entry.z) ? entry.z : wrapper.position.z;
-            const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(x) : 0.188;
+            const groundY = Number.isFinite(entry.y) ? entry.y : (typeof streetSurfaceY === "function" ? streetSurfaceY(x) : 0.188);
             wrapper.position.set(x, groundY, z);
             if (Number.isFinite(entry.yaw)) wrapper.rotation.y = entry.yaw;
             if (typeof wrapper.userData?.updateIdle === "function") {
-              wrapper.userData.updateIdle(dt, { reducedMotion });
+              wrapper.userData.updateIdle(dt, { reducedMotion, clipName: entry.defaultClip || null });
+            }
+            if (typeof wrapper.userData?.applyLife === "function") {
+              wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
           }
           continue;
@@ -653,8 +677,12 @@ export function createBrooklynRuntime({
               wrapper.userData.updateWalk(strideSwing, step.moved, dt, {
                 groundSpeed: step.groundSpeed,
                 resting: false,
-                reducedMotion
+                reducedMotion,
+                strideCadenceScale: entry.strideCadenceScale
               });
+            }
+            if (typeof wrapper.userData?.applyLife === "function") {
+              wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
           } else {
             const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(entry.steerer.x) : 0.188;
@@ -666,6 +694,9 @@ export function createBrooklynRuntime({
                 resting: true,
                 reducedMotion
               });
+            }
+            if (typeof wrapper.userData?.applyLife === "function") {
+              wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
           }
           continue;
@@ -684,7 +715,7 @@ export function createBrooklynRuntime({
           }
           continue;
         }
-        const moved = computeMan1Moved(wrapper, p);
+        const moved = computeGlbPedestrianMoved(wrapper, p);
         const effectiveMoved = moved > 1.0 ? 0 : moved;
         const resting = Boolean(p.resting) || (p.pauseTimer > 0) || reducedMotion;
         const expected = Math.max(1e-4, (p.patrol?.speed || 0.8) * Math.max(dt, 1e-4));

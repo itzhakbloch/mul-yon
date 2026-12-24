@@ -1,7 +1,7 @@
 // Shared Brooklyn character animation library loader and rest-pose retargeter.
 // Loads public/assets/models/brooklyn/animations.glb ONCE per scene via
 // asset-loader and caches canonical AnimationClips for reuse across every
-// rigged Brooklyn character (man1, 1984_man2, 1984_female1, and future NPCs).
+// rigged Brooklyn character (and all future NPCs).
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 export const BROOKLYN_ANIMATION_LIBRARY_ID = "brooklyn-animations";
@@ -66,7 +66,7 @@ function computeUniformScale(node, stopAt) {
 /**
  * Extract rest-pose bone quaternions (in armature space), local positions,
  * and armature uniform scale for basis-change retargeting between MakeHuman
- * character rigs (e.g. 137-joint 1984_man2/1984_female1 vs 163-joint man1).
+ * character rigs (for example 137-bone MPFB/MakeHuman rigs vs 163-bone rigs).
  */
 export function extractSkeletonRestPose(root) {
   const bones = new Map();

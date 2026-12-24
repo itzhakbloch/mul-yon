@@ -1,0 +1,625 @@
+// Single source of truth for the 8 Blender 5.3 + MPFB 2.0.18 Brooklyn GLB
+// characters, their sidewalk/interior/bench anchors, deterministic facial life
+// (staggered blinking, smoker inhale/exhale expressions, clerk boredom cycle),
+// cigarette + ember prop attachment, and seated newspaper/coffee-cup props.
+// Pure helpers remain Node-runnable with zero DOM/WebGL access.
+// Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
+
+import { SMOKER_CYCLE_SECONDS, getSmokerPose } from "./brooklyn-actors.js";
+import { hash01 } from "./brooklyn-common.js";
+
+// modular_street_seating.glb raw POSITION metrics (verified from GLB accessors):
+// metal frame y = 0..0.8669146, timber slats top surface y = 0.450.
+export const BENCH_MODEL_RAW_HEIGHT = 0.8669146;
+export const BENCH_MODEL_TARGET_HEIGHT = 0.86;
+export const BENCH_MODEL_RAW_SEAT_TOP_Y = 0.45;
+export const BENCH_MODEL_SCALE = BENCH_MODEL_TARGET_HEIGHT / BENCH_MODEL_RAW_HEIGHT;
+
+export function computeBenchSeatSurfaceY(sidewalkY = 0.18) {
+  const base = Number.isFinite(sidewalkY) ? sidewalkY : 0.18;
+  return base + BENCH_MODEL_RAW_SEAT_TOP_Y * BENCH_MODEL_SCALE;
+}
+
+export function computeSeatedBenchPlacement(
+  bench,
+  { sidewalkY = 0.18, lateralOffsetZ = 0, forwardOffset = 0.06 } = {}
+) {
+  const pos = Array.isArray(bench?.position) ? bench.position : [0, 0, 0];
+  const facing = bench?.facing === -1 ? -1 : 1;
+  const seatSurfaceY = computeBenchSeatSurfaceY(sidewalkY);
+  return {
+    x: (Number.isFinite(pos[0]) ? pos[0] : 0) + facing * forwardOffset,
+    y: Number.isFinite(sidewalkY) ? sidewalkY : 0.18,
+    z: (Number.isFinite(pos[2]) ? pos[2] : 0) + lateralOffsetZ,
+    // GLB characters face local +Z: +PI/2 faces +X (east), -PI/2 faces -X (west).
+    yaw: facing > 0 ? Math.PI / 2 : -Math.PI / 2,
+    seatSurfaceY,
+    facing
+  };
+}
+
+export const BROOKLYN_GLB_SKIP_PROCEDURAL_IDS = Object.freeze([
+  "patrol-walker-1",
+  "patrol-walker-2",
+  "patrol-walker-3",
+  "smoker",
+  "seated-reader"
+]);
+
+export const BROOKLYN_FAMILY_TRIO_OBSTACLE = Object.freeze({
+  kind: "family-trio",
+  id: "family-trio",
+  x: 5.82,
+  z: 9.75,
+  halfX: 0.45,
+  halfZ: 1.35,
+  radius: 0.6
+});
+
+export const BROOKLYN_VINYL_CRATE_OBSTACLE = Object.freeze({
+  kind: "vinyl-crate",
+  id: "vinyl-crate",
+  x: 6.2,
+  z: -2.5,
+  halfX: 0.31,
+  halfZ: 0.25,
+  radius: 0.31
+});
+
+// Single source of truth for all 8 installed v11 characters (Blender 5.3 + MPFB 2.0.18).
+export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
+  Object.freeze({
+    label: "man_smoker",
+    assetId: "brooklyn-man-smoker",
+    role: "smoker",
+    targetHeight: 1.80,
+    estimatedBytes: 1315444,
+    defaultClip: "standing_idle",
+    static: true,
+    worldX: 6.16,
+    worldZ: 0.65,
+    yaw: -Math.PI / 2,
+    replacesProceduralId: "smoker",
+    blinkSeed: 1
+  }),
+  Object.freeze({
+    label: "woman_casual",
+    assetId: "brooklyn-woman-casual",
+    role: "window-watcher",
+    targetHeight: 1.67,
+    estimatedBytes: 1166420,
+    defaultClip: "standing_idle",
+    static: true,
+    worldX: 6.18,
+    worldZ: 5.75,
+    yaw: Math.PI / 2,
+    pointOfInterest: "marina-diner-window",
+    blinkSeed: 2
+  }),
+  Object.freeze({
+    label: "clerk_pharmacy",
+    assetId: "brooklyn-clerk-pharmacy",
+    role: "pharmacy-clerk",
+    targetHeight: 1.69,
+    estimatedBytes: 1181492,
+    defaultClip: "standing_idle",
+    secondaryClip: "bored",
+    static: true,
+    indoor: true,
+    worldX: 11.62,
+    worldY: 0.19,
+    worldZ: -19.0,
+    yaw: -Math.PI / 2,
+    blinkSeed: 3
+  }),
+  Object.freeze({
+    label: "elder_guard",
+    assetId: "brooklyn-elder-guard",
+    role: "seated-reader",
+    targetHeight: 1.68,
+    estimatedBytes: 1243196,
+    defaultClip: "sitting",
+    static: true,
+    seated: true,
+    benchId: "bench-west-north",
+    worldX: -6.08,
+    worldZ: 8.62,
+    yaw: Math.PI / 2,
+    lateralOffsetZ: -0.18,
+    hasNewspaper: true,
+    hasCoffeeCup: true,
+    coffeeCupOffset: Object.freeze([-0.42, BENCH_MODEL_RAW_SEAT_TOP_Y * BENCH_MODEL_SCALE, -0.02]),
+    replacesProceduralId: "seated-reader",
+    blinkSeed: 4
+  }),
+  Object.freeze({
+    label: "man_suit",
+    assetId: "brooklyn-man-suit",
+    role: "seated-commuter",
+    targetHeight: 1.81,
+    estimatedBytes: 1140164,
+    defaultClip: "sitting",
+    static: true,
+    seated: true,
+    benchId: "bench-east-south",
+    worldX: 6.08,
+    worldZ: -22.2,
+    yaw: -Math.PI / 2,
+    headTurn: true,
+    blinkSeed: 5
+  }),
+  Object.freeze({
+    label: "man_worker",
+    assetId: "brooklyn-man-worker",
+    role: "walker",
+    targetHeight: 1.78,
+    estimatedBytes: 1351616,
+    defaultClip: "walk_neutral",
+    static: false,
+    patrolId: "patrol-walker-1",
+    side: -1,
+    worldX: -5.74,
+    worldZ: -3.0,
+    corridorMinZ: -9.1,
+    corridorMaxZ: -1.4,
+    initialDirection: -1,
+    speed: 0.78,
+    yawOffset: Math.PI,
+    blinkSeed: 6
+  }),
+  Object.freeze({
+    label: "girl_kid",
+    assetId: "brooklyn-girl-kid",
+    role: "walker",
+    targetHeight: 1.28,
+    estimatedBytes: 1230532,
+    defaultClip: "walk_neutral",
+    static: false,
+    patrolId: "patrol-walker-2",
+    side: 1,
+    worldX: 5.72,
+    worldZ: -18.0,
+    corridorMinZ: -20.8,
+    corridorMaxZ: -14.7,
+    initialDirection: 1,
+    speed: 0.72,
+    yawOffset: Math.PI,
+    blinkSeed: 7
+  }),
+  Object.freeze({
+    label: "baby_stroller",
+    assetId: "brooklyn-baby-stroller",
+    role: "walker-toddler",
+    targetHeight: 0.72,
+    estimatedBytes: 1109844,
+    defaultClip: "walk_neutral",
+    static: false,
+    side: 1,
+    worldX: 5.95,
+    worldZ: 19.5,
+    corridorMinZ: 17.5,
+    corridorMaxZ: 22.6,
+    initialDirection: 1,
+    speed: 0.44,
+    pedRadius: 0.14,
+    strideCadenceScale: 0.72,
+    yawOffset: Math.PI,
+    blinkSeed: 8
+  })
+]);
+
+const CLERK_CYCLE_SECONDS = 15.0;
+const CLERK_BORED_START = 9.5;
+const CLERK_BORED_END = 13.0;
+const BLINK_PULSE_SECONDS = 0.16;
+
+function normalizeKey(name) {
+  return String(name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
+/**
+ * Deterministic staggered natural blink envelope [0..1].
+ * Period varies smoothly per character seed (3.2-5.8s). Always 0 under reducedMotion.
+ */
+export function computeBlinkAmount(simTime, seed = 0, reducedMotion = false) {
+  if (reducedMotion) return 0;
+  const raw = Number.isFinite(simTime) ? simTime : 0;
+  const s = Math.abs(Math.floor(seed)) || 0;
+  const period = 3.2 + hash01(1409, s, 1) * 2.6;
+  const phaseOffset = hash01(1423, s, 3) * period;
+  const t = (((raw + phaseOffset) % period) + period) % period;
+  if (t > BLINK_PULSE_SECONDS) return 0;
+  const u = t / BLINK_PULSE_SECONDS;
+  // Asymmetric close (fast) / open (slightly gentler) curve.
+  return u < 0.42
+    ? Math.sin((u / 0.42) * Math.PI * 0.5)
+    : Math.cos(((u - 0.42) / 0.58) * Math.PI * 0.5);
+}
+
+/**
+ * Rest-pose-relative facial and arm offsets for man_smoker over the 6.4s smoking cycle.
+ * Returns zeroed values when reducedMotion is enabled. Allocation-free when `out` is passed.
+ */
+export function computeSmokerFacialOffsets(simTime, seed = 1, reducedMotion = false, out = null) {
+  const target = out || {
+    blink: 0,
+    squint: 0,
+    jawRelax: 0,
+    cheekRelax: 0,
+    shoulder: 0,
+    elbow: 0,
+    armLift: 0,
+    puff: 0
+  };
+  if (reducedMotion) {
+    target.blink = 0;
+    target.squint = 0;
+    target.jawRelax = 0;
+    target.cheekRelax = 0;
+    target.shoulder = 0;
+    target.elbow = 0;
+    target.armLift = 0;
+    target.puff = 0;
+    return target;
+  }
+  const pose = getSmokerPose(simTime, target);
+  const armLift = Math.max(0, Math.min(1, pose.shoulder / 0.9));
+  const t = (((Number.isFinite(simTime) ? simTime : 0) % SMOKER_CYCLE_SECONDS) + SMOKER_CYCLE_SECONDS) % SMOKER_CYCLE_SECONDS / SMOKER_CYCLE_SECONDS;
+  const inhale = armLift > 0.35 ? (armLift - 0.35) / 0.65 : 0;
+  let exhale = 0;
+  if (t > 0.58 && t < 0.84) {
+    exhale = Math.sin(((t - 0.58) / 0.26) * Math.PI);
+  }
+  target.blink = computeBlinkAmount(simTime, seed, false);
+  target.squint = inhale * 0.34;
+  target.jawRelax = exhale * 0.11;
+  target.cheekRelax = exhale * 0.14;
+  target.armLift = armLift;
+  return target;
+}
+
+/**
+ * Pharmacy clerk ambient clip schedule: standing_idle with occasional bored transition.
+ */
+export function computeClerkClipPhase(simTime, reducedMotion = false) {
+  if (reducedMotion) return "standing_idle";
+  const raw = Number.isFinite(simTime) ? simTime : 0;
+  const t = ((raw % CLERK_CYCLE_SECONDS) + CLERK_CYCLE_SECONDS) % CLERK_CYCLE_SECONDS;
+  return (t >= CLERK_BORED_START && t <= CLERK_BORED_END) ? "bored" : "standing_idle";
+}
+
+function captureBone(boneMap, key) {
+  const bone = boneMap.get(key);
+  if (!bone || !bone.quaternion) return null;
+  return { bone, rest: bone.quaternion.clone() };
+}
+
+function trackLocal(localList, sharedDisposables, resource) {
+  if (!resource) return resource;
+  localList.push(resource);
+  if (Array.isArray(sharedDisposables)) sharedDisposables.push(resource);
+  return resource;
+}
+
+function buildCigaretteProp(THREE, instanceScale, localOwned, sharedDisposables) {
+  const invScale = instanceScale > 1e-4 ? 1 / instanceScale : 1;
+  const group = new THREE.Group();
+  group.name = "glb-smoker-cigarette";
+  group.scale.setScalar(invScale);
+  // Placed slightly forward in the palm/finger grip of wrist.R.
+  group.position.set(0.015 * invScale, 0.08 * invScale, 0.03 * invScale);
+  group.rotation.set(Math.PI * 0.45, 0, -0.15);
+
+  const paperGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0055, 0.0055, 0.082, 8));
+  const paperMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xf2eee5, roughness: 0.84, metalness: 0 }));
+  const paper = new THREE.Mesh(paperGeo, paperMat);
+  paper.name = "glb-smoker-paper";
+
+  const filterGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0058, 0.0058, 0.022, 8));
+  const filterMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xc9965c, roughness: 0.86, metalness: 0 }));
+  const filter = new THREE.Mesh(filterGeo, filterMat);
+  filter.position.y = -0.03;
+
+  const emberGeo = trackLocal(localOwned, sharedDisposables, new THREE.SphereGeometry(0.0075, 6, 5));
+  const emberMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
+    color: 0xff9254,
+    emissive: 0xff5a1f,
+    emissiveIntensity: 1.8,
+    roughness: 0.45,
+    metalness: 0
+  }));
+  const ember = new THREE.Mesh(emberGeo, emberMat);
+  ember.name = "glb-smoker-ember";
+  ember.position.y = 0.044;
+
+  group.add(paper, filter, ember);
+  return { group, ember };
+}
+
+function buildNewspaperProp(THREE, localOwned, sharedDisposables) {
+  const group = new THREE.Group();
+  group.name = "elder-guard-newspaper";
+  // Held slightly tilted in front of seated chest/lap (GLB faces +Z).
+  group.position.set(0, 0.82, 0.34);
+  group.rotation.set(-0.42, 0, 0);
+
+  const paperMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
+    color: 0xeee6d3,
+    roughness: 0.94,
+    metalness: 0,
+    side: THREE.DoubleSide
+  }));
+  const headlineMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
+    color: 0x3b352d,
+    roughness: 0.9,
+    metalness: 0
+  }));
+  const spineMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
+    color: 0xc8bfa9,
+    roughness: 0.95,
+    metalness: 0
+  }));
+
+  const pageGeo = trackLocal(localOwned, sharedDisposables, new THREE.PlaneGeometry(0.21, 0.28));
+  const leftPage = new THREE.Mesh(pageGeo, paperMat);
+  leftPage.position.set(-0.10, 0, 0.015);
+  leftPage.rotation.y = -0.22;
+
+  const rightPage = new THREE.Mesh(pageGeo, paperMat);
+  rightPage.position.set(0.10, 0, 0.015);
+  rightPage.rotation.y = 0.22;
+
+  const spineGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.006, 0.006, 0.28, 6));
+  const spine = new THREE.Mesh(spineGeo, spineMat);
+  spine.position.set(0, 0, 0.038);
+
+  const bandGeo = trackLocal(localOwned, sharedDisposables, new THREE.BoxGeometry(0.15, 0.028, 0.004));
+  const mast = new THREE.Mesh(bandGeo, headlineMat);
+  mast.position.set(-0.10, 0.095, 0.012);
+  mast.rotation.y = -0.22;
+
+  group.add(leftPage, rightPage, spine, mast);
+  return group;
+}
+
+function buildCoffeeCupProp(THREE, offset, localOwned, sharedDisposables) {
+  const group = new THREE.Group();
+  group.name = "elder-guard-coffee-cup";
+  group.position.set(offset[0], offset[1], offset[2]);
+
+  const cupGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.036, 0.028, 0.094, 12));
+  const cupMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.78, metalness: 0 }));
+  const cup = new THREE.Mesh(cupGeo, cupMat);
+  cup.position.y = 0.047;
+
+  const sleeveGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0345, 0.0315, 0.042, 12));
+  const sleeveMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x8f5d3a, roughness: 0.9, metalness: 0 }));
+  const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
+  sleeve.position.y = 0.046;
+
+  const lidGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.039, 0.037, 0.014, 12));
+  const lidMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.68, metalness: 0 }));
+  const lid = new THREE.Mesh(lidGeo, lidMat);
+  lid.position.y = 0.098;
+
+  group.add(cup, sleeve, lid);
+  return group;
+}
+
+/**
+ * Attach facial blinking, role-specific expressions/clips, seated bench grounding
+ * and props (cigarette + ember, newspaper + coffee cup) to an instantiated GLB
+ * character wrapper. Zero per-frame allocations inside applyLife().
+ */
+export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables = null } = {}) {
+  if (!THREE || !wrapper?.userData?.instance) return null;
+  const ud = wrapper.userData;
+  const instance = ud.instance;
+  const localOwned = Array.isArray(ud.ownedDisposables) ? ud.ownedDisposables : (ud.ownedDisposables = []);
+
+  const boneMap = new Map();
+  instance.traverse(node => {
+    if (!node?.isBone) return;
+    const key = normalizeKey(node.name);
+    if (key && !boneMap.has(key)) boneMap.set(key, node);
+  });
+
+  const lidUpper = [captureBone(boneMap, "oculi01l"), captureBone(boneMap, "oculi01r")].filter(Boolean);
+  const lidLower = [captureBone(boneMap, "oculi02l"), captureBone(boneMap, "oculi02r")].filter(Boolean);
+  const orbUpper = [captureBone(boneMap, "orbicularis03l"), captureBone(boneMap, "orbicularis03r")].filter(Boolean);
+  const orbLower = [captureBone(boneMap, "orbicularis04l"), captureBone(boneMap, "orbicularis04r")].filter(Boolean);
+  const jawEntry = captureBone(boneMap, "jaw");
+  const cheekEntries = [
+    captureBone(boneMap, "risorius02l"),
+    captureBone(boneMap, "risorius03l"),
+    captureBone(boneMap, "risorius02r"),
+    captureBone(boneMap, "risorius03r")
+  ].filter(Boolean);
+  const headEntry = captureBone(boneMap, "head");
+  const neckEntry = captureBone(boneMap, "neck02");
+  const upperArmR = captureBone(boneMap, "upperarm01r");
+  const lowerArmR = captureBone(boneMap, "lowerarm01r");
+  const wristR = boneMap.get("wristr") || null;
+
+  const axisX = new THREE.Vector3(1, 0, 0);
+  const axisY = new THREE.Vector3(0, 1, 0);
+  const axisZ = new THREE.Vector3(0, 0, 1);
+  const qScratch = new THREE.Quaternion();
+  const qScratch2 = new THREE.Quaternion();
+  const smokerScratch = {
+    blink: 0,
+    squint: 0,
+    jawRelax: 0,
+    cheekRelax: 0,
+    shoulder: 0,
+    elbow: 0,
+    armLift: 0,
+    puff: 0
+  };
+  let smokePuffAmount = 0;
+
+  // Seated bench vertical alignment so hips/thighs sit cleanly on bench slats.
+  if (spec.seated) {
+    const targetSeatAboveSidewalk = BENCH_MODEL_RAW_SEAT_TOP_Y * BENCH_MODEL_SCALE;
+    const rawSeatContactY = Number.isFinite(ud.seatContactY) ? ud.seatContactY : null;
+    if (rawSeatContactY !== null) {
+      const seatShift = targetSeatAboveSidewalk - rawSeatContactY;
+      const seatedBaseY = Math.max(0, (ud.baseInstanceY || 0) + seatShift);
+      ud.baseInstanceY = seatedBaseY;
+      ud.seatAlignedY = seatedBaseY;
+      instance.position.y = seatedBaseY;
+    } else {
+      ud.seatAlignedY = ud.baseInstanceY || 0;
+    }
+    if (ud.contactShadow) {
+      ud.contactShadow.scale.set(0.68, 0.48, 1);
+    }
+  }
+
+  // Smoker cigarette + glowing ember mounted directly to right wrist bone.
+  let cigarette = null;
+  let emberMesh = null;
+  if (spec.role === "smoker" && wristR) {
+    const built = buildCigaretteProp(THREE, instance.scale?.y || 1, localOwned, disposables);
+    wristR.add(built.group);
+    cigarette = built.group;
+    emberMesh = built.ember;
+    ud.cigaretteMesh = cigarette;
+    ud.emberMesh = emberMesh;
+  }
+
+  // Seated reader props: newspaper in hands/lap + coffee cup grounded on bench slat.
+  let newspaperMesh = null;
+  let coffeeCupMesh = null;
+  if (spec.hasNewspaper) {
+    newspaperMesh = buildNewspaperProp(THREE, localOwned, disposables);
+    wrapper.add(newspaperMesh);
+    ud.newspaperMesh = newspaperMesh;
+  }
+  if (spec.hasCoffeeCup) {
+    const offset = Array.isArray(spec.coffeeCupOffset)
+      ? spec.coffeeCupOffset
+      : [-0.42, BENCH_MODEL_RAW_SEAT_TOP_Y * BENCH_MODEL_SCALE, -0.02];
+    coffeeCupMesh = buildCoffeeCupProp(THREE, offset, localOwned, disposables);
+    wrapper.add(coffeeCupMesh);
+    ud.coffeeCupMesh = coffeeCupMesh;
+  }
+
+  const blinkSeed = Number.isFinite(spec.blinkSeed) ? spec.blinkSeed : 0;
+
+  function applyEyelidClosure(closure) {
+    if (closure <= 0 && lidUpper.length === 0 && orbUpper.length === 0) return;
+    if (lidUpper.length > 0) {
+      qScratch.setFromAxisAngle(axisX, closure * 0.42);
+      for (let i = 0; i < lidUpper.length; i += 1) {
+        lidUpper[i].bone.quaternion.copy(lidUpper[i].rest).multiply(qScratch);
+      }
+    }
+    if (lidLower.length > 0) {
+      qScratch.setFromAxisAngle(axisX, -closure * 0.14);
+      for (let i = 0; i < lidLower.length; i += 1) {
+        lidLower[i].bone.quaternion.copy(lidLower[i].rest).multiply(qScratch);
+      }
+    }
+    if (orbUpper.length > 0) {
+      qScratch.setFromAxisAngle(axisX, closure * 0.24);
+      for (let i = 0; i < orbUpper.length; i += 1) {
+        orbUpper[i].bone.quaternion.copy(orbUpper[i].rest).multiply(qScratch);
+      }
+    }
+    if (orbLower.length > 0) {
+      qScratch.setFromAxisAngle(axisX, -closure * 0.1);
+      for (let i = 0; i < orbLower.length; i += 1) {
+        orbLower[i].bone.quaternion.copy(orbLower[i].rest).multiply(qScratch);
+      }
+    }
+  }
+
+  let lastClerkClip = spec.defaultClip || "standing_idle";
+  let lastBlink = 0;
+
+  function applyLife(simTime, _delta = 0.016, { reducedMotion = false } = {}) {
+    const t = Number.isFinite(simTime) ? simTime : 0;
+    const isReduced = Boolean(reducedMotion);
+
+    if (spec.role === "smoker") {
+      const f = computeSmokerFacialOffsets(t, blinkSeed, isReduced, smokerScratch);
+      smokePuffAmount = f.puff;
+      lastBlink = f.blink;
+      applyEyelidClosure(Math.min(1, f.blink + f.squint));
+
+      if (jawEntry) {
+        qScratch.setFromAxisAngle(axisX, f.jawRelax);
+        jawEntry.bone.quaternion.copy(jawEntry.rest).multiply(qScratch);
+      }
+      if (cheekEntries.length > 0) {
+        qScratch.setFromAxisAngle(axisZ, f.cheekRelax * 0.35);
+        for (let i = 0; i < cheekEntries.length; i += 1) {
+          cheekEntries[i].bone.quaternion.copy(cheekEntries[i].rest).multiply(qScratch);
+        }
+      }
+      // Layer smoking right-arm lift smoothly on top of the active standing_idle clip.
+      if (upperArmR && !isReduced && f.armLift > 0.001) {
+        qScratch.setFromAxisAngle(axisX, -f.armLift * 0.92);
+        qScratch2.setFromAxisAngle(axisY, -f.armLift * 0.22);
+        upperArmR.bone.quaternion.multiply(qScratch).multiply(qScratch2);
+      }
+      if (lowerArmR && !isReduced && f.armLift > 0.001) {
+        qScratch.setFromAxisAngle(axisX, -f.armLift * 1.15);
+        lowerArmR.bone.quaternion.multiply(qScratch);
+      }
+      return;
+    }
+
+    if (spec.role === "pharmacy-clerk") {
+      const desired = computeClerkClipPhase(t, isReduced);
+      if (desired !== lastClerkClip && typeof ud.playClip === "function") {
+        if (ud.playClip(desired, { loop: true, fadeSeconds: 0.45, timeScale: 1 })) {
+          lastClerkClip = desired;
+        }
+      }
+    }
+
+    const blink = computeBlinkAmount(t, blinkSeed, isReduced);
+    lastBlink = blink;
+    applyEyelidClosure(blink);
+
+    if (isReduced) return;
+
+    if (spec.role === "window-watcher" && headEntry) {
+      const glance = Math.sin(t * 0.55) * 0.16;
+      const tilt = Math.sin(t * 0.35 + 1.1) * 0.05;
+      qScratch.setFromAxisAngle(axisY, glance);
+      qScratch2.setFromAxisAngle(axisX, tilt);
+      headEntry.bone.quaternion.multiply(qScratch).multiply(qScratch2);
+    } else if (spec.role === "seated-reader" && headEntry) {
+      const scan = Math.sin(t * 0.48) * 0.09;
+      qScratch.setFromAxisAngle(axisX, 0.24);
+      qScratch2.setFromAxisAngle(axisY, scan);
+      headEntry.bone.quaternion.multiply(qScratch).multiply(qScratch2);
+    } else if (spec.headTurn && headEntry) {
+      const slowYaw = Math.sin(t * 0.38 + blinkSeed) * 0.22;
+      qScratch.setFromAxisAngle(axisY, slowYaw);
+      headEntry.bone.quaternion.multiply(qScratch);
+      if (neckEntry) {
+        qScratch2.setFromAxisAngle(axisY, slowYaw * 0.35);
+        neckEntry.bone.quaternion.multiply(qScratch2);
+      }
+    }
+  }
+
+  ud.applyLife = applyLife;
+  ud.getSmokePuffAmount = () => smokePuffAmount;
+  ud.getBlinkAmount = () => lastBlink;
+  ud.hasFacialBlink = lidUpper.length > 0 || orbUpper.length > 0;
+  ud.role = spec.role || null;
+  ud.benchId = spec.benchId || null;
+
+  return {
+    emberMesh,
+    cigarette,
+    newspaperMesh,
+    coffeeCupMesh,
+    applyLife
+  };
+}

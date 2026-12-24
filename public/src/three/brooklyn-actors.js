@@ -942,6 +942,7 @@ export function buildActors({
     !p.patrol
     && (includeHeroVignettes || !p.smoker)
     && !(skipSet && p.id && skipSet.has(p.id))
+    && !(skipSet && p.smoker && skipSet.has("smoker"))
   ));
   const staticRigs = [];
   const smokerRigs = [];
@@ -977,10 +978,11 @@ export function buildActors({
   }
 
   // Seated cross-legged coffee & broadsheet reader on the first bench (top slat y = 0.645m).
+  // Skipped in Three.js mode when elder_guard.glb replaces the procedural reader.
   const benches = (data.streetFurniture || []).filter(item => item.type === "bench");
   const readerBench = benches[0] || null;
   let seatedReader = null;
-  if (includeHeroVignettes && readerBench) {
+  if (includeHeroVignettes && readerBench && !(skipSet && skipSet.has("seated-reader"))) {
     seatedReader = createSeatedReader(THREE, personShared, disposables);
     const face = readerBench.facing === -1 ? -1 : 1;
     seatedReader.group.position.set(
@@ -999,9 +1001,13 @@ export function buildActors({
     : null;
   if (familyTrio) parent.add(familyTrio.group);
 
-  // Pooled cigarette puff sprites emitted directly from the live ember tip.
+  // Pooled cigarette puff sprites emitted directly from the live ember tip
+  // (either the procedural smoker or an attached external GLB smoker ember).
   const leadSmoker = smokerRigs[0] || null;
-  const puffCount = leadSmoker ? 3 : 0;
+  const allowExternalSmoker = includeHeroVignettes && Boolean(skipSet && skipSet.has("smoker"));
+  const puffCount = (leadSmoker || allowExternalSmoker) ? 3 : 0;
+  let externalSmokerTip = null;
+  let externalSmokerPuffFn = null;
   const puffSprites = [];
   for (let i = 0; i < puffCount; i += 1) {
     const puffMat = new THREE.SpriteMaterial({
@@ -1172,6 +1178,10 @@ export function buildActors({
     patrolPeople,
     playerAvatar,
     getCrossingGuardPosition: () => elder?.getPosition() ?? null,
+    setExternalSmokerTip(emberMesh, getPuffAmount = null) {
+      externalSmokerTip = emberMesh || null;
+      externalSmokerPuffFn = typeof getPuffAmount === "function" ? getPuffAmount : null;
+    },
     // QA-only snapshot (allocates on demand, never in the frame loop).
     getLiveCastState() {
       const walkers = [];
@@ -1255,9 +1265,17 @@ export function buildActors({
         entry.rig.rightElbow.rotation.x = pose.elbow;
         if (i === 0) leadPuff = pose.puff;
       }
-      if (leadSmoker && leadSmoker.rig.ember) {
-        leadSmoker.rig.group.updateMatrixWorld(true);
-        leadSmoker.rig.ember.getWorldPosition(smokeTipScratch);
+      if (externalSmokerTip && externalSmokerPuffFn) {
+        leadPuff = reducedMotion ? 0 : externalSmokerPuffFn();
+      }
+      const activeEmber = externalSmokerTip || (leadSmoker ? leadSmoker.rig.ember : null);
+      if (activeEmber && puffSprites.length > 0) {
+        if (externalSmokerTip) {
+          externalSmokerTip.updateWorldMatrix?.(true, false);
+        } else {
+          leadSmoker.rig.group.updateMatrixWorld(true);
+        }
+        activeEmber.getWorldPosition(smokeTipScratch);
         parent.worldToLocal(smokeTipScratch);
         for (let i = 0; i < puffSprites.length; i += 1) {
           const sprite = puffSprites[i];
@@ -1285,10 +1303,15 @@ export function buildActors({
       if (!visible) return;
       const speedMul = reducedMotion ? 0.15 : 1.0;
       const arr = smokeGeo.attributes.position.array;
-      const hasLiveTip = Boolean(leadSmoker && leadSmoker.rig.ember);
+      const activeEmber = externalSmokerTip || (leadSmoker ? leadSmoker.rig.ember : null);
+      const hasLiveTip = Boolean(activeEmber);
       if (hasLiveTip) {
-        leadSmoker.rig.group.updateMatrixWorld(true);
-        leadSmoker.rig.ember.getWorldPosition(smokeTipScratch);
+        if (externalSmokerTip) {
+          externalSmokerTip.updateWorldMatrix?.(true, false);
+        } else {
+          leadSmoker.rig.group.updateMatrixWorld(true);
+        }
+        activeEmber.getWorldPosition(smokeTipScratch);
         parent.worldToLocal(smokeTipScratch);
       }
       for (let i = 0; i < smokePoints.length; i += 1) {

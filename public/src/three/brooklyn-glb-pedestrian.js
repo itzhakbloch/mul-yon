@@ -9,17 +9,13 @@ import { createAssetStreamScheduler, RESIDENCY_POLICIES, STREAM_STAGES } from ".
 import { detectDeviceTier, estimateObjectVramBytes } from "./asset-budget.js";
 import { extractSkeletonRestPose } from "./brooklyn-animation-library.js";
 import { computeTreePitLayout } from "./brooklyn-street-props.js";
+import { BROOKLYN_GLB_SKIP_PROCEDURAL_IDS } from "./brooklyn-cast-glb.js";
 
-export const MAN1_GLB_ID = "brooklyn-man1";
-export const MAN1_TARGET_HEIGHT = 1.75;
+export const DEFAULT_GLB_TARGET_HEIGHT = 1.75;
 export const WALK_REFERENCE_SPEED = 1.35;
 export const DEFAULT_NATURAL_STRIDE_SPEED = 0.74;
 export const GROUNDING_PROFILE_SAMPLES = 24;
-export const BROOKLYN_GLB_PEDESTRIAN_IDS = Object.freeze([
-  "patrol-walker-1",
-  "patrol-walker-2",
-  "patrol-walker-3"
-]);
+export const BROOKLYN_GLB_PEDESTRIAN_IDS = BROOKLYN_GLB_SKIP_PROCEDURAL_IDS;
 
 const DEFAULT_OBSERVER = Object.freeze({ x: 0, z: 0 });
 const WALK_CLIP_RE = /walk|stride|locomotion|stroll|run/i;
@@ -123,13 +119,13 @@ export function cloneSkinned(THREE, source) {
   return clone;
 }
 
-const ALPHA_CUTOUT_NAME_RE = /hair|afro|braid|mhair|brow|lash|eyelash|eyebrow/i;
+const ALPHA_CUTOUT_NAME_RE = /hair|beard|afro|braid|mhair|brow|lash|eyelash|eyebrow/i;
 // MakeHuman eye meshes are named "high-poly"/"low-poly" (or "eye"/"cornea").
 // They combine an opaque sclera/iris shell with an outer cornea shell whose
 // texels are fully transparent, so they must stay MASK: forcing them OPAQUE
 // turns the cornea into a solid shell that hides the iris and pupil.
 const EYE_MATERIAL_NAME_RE = /(?:^|[._-])(?:eye|cornea|sclera|iris|pupil)(?:$|[._-])|^(?:high|low)-poly$/i;
-const FORCE_OPAQUE_NAME_RE = /body|skin|suit|cloth|shoe|boot|muscle|teeth|tongue|man\d|female|casual|elegant|dress|shirt|pants/i;
+const FORCE_OPAQUE_NAME_RE = /body|skin|suit|cloth|shoe|boot|muscle|teeth|tongue|casual|elegant|dress|shirt|pants|top/i;
 
 /**
  * MakeHuman FBX materials arrive metallic with a non-physical specular boost
@@ -160,12 +156,15 @@ export function configureGlbMaterialAlpha(THREE, material) {
   const wasBlend = Boolean(material.transparent) && (material.alphaTest ?? 0) === 0;
 
   if (isCutout) {
-    // Hair/brows/lashes: alpha cutout (MASK) keeps depthWrite so road decals
-    // and other transparent surfaces cannot render over the character.
+    // Hair/beard/brows/lashes: alpha cutout (MASK) keeps depthWrite so road decals
+    // and other transparent surfaces cannot render over the character. Keep matte.
     material.transparent = false;
     material.alphaTest = material.alphaTest > 0 ? material.alphaTest : 0.45;
     material.depthWrite = true;
     material.side = THREE.DoubleSide;
+    if ("roughness" in material) {
+      material.roughness = Math.max(Number.isFinite(material.roughness) ? material.roughness : 0.85, 0.8);
+    }
   } else if (isEye) {
     // Cornea texels are alpha 0: MASK removes the outer shell while the
     // sclera/iris stays solid with depthWrite, so the iris is not occluded.
@@ -331,8 +330,71 @@ function analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, clip, sampleC
   };
 }
 
+function analyzeSittingMetrics(THREE, normalized, scale, baseOffsetY, sittingClip) {
+  if (!sittingClip || !(sittingClip.duration > 0)) return null;
+  const probe = cloneSkinned(THREE, normalized);
+  if (!probe) return null;
+  probe.position.set(0, baseOffsetY, 0);
+  probe.quaternion.identity();
+  probe.scale.setScalar(scale);
+  probe.updateMatrixWorld(true);
+
+  const mixer = new THREE.AnimationMixer(probe);
+  const action = mixer.clipAction(sittingClip);
+  action.play();
+  action.time = 0;
+  mixer.update(0);
+  probe.updateMatrixWorld(true);
+
+  let pelvis = null;
+  let thighL = null;
+  let thighR = null;
+  probe.traverse(node => {
+    if (!node.isBone) return;
+    const key = normalizeBoneName(node.name);
+    if (key === "spine05") pelvis = node;
+    else if (key === "upperleg01l") thighL = node;
+    else if (key === "upperleg01r") thighR = node;
+  });
+
+  const v = new THREE.Vector3();
+  const refNode = pelvis || thighL || thighR;
+  const refPos = refNode ? refNode.getWorldPosition(new THREE.Vector3()) : null;
+  let seatContactY = Infinity;
+  let sittingMinY = Infinity;
+
+  probe.traverse(node => {
+    if (!node.isSkinnedMesh || !node.geometry?.attributes?.position || typeof node.applyBoneTransform !== "function") return;
+    node.skeleton?.update?.();
+    const pos = node.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i += 2) {
+      v.fromBufferAttribute(pos, i);
+      node.applyBoneTransform(i, v);
+      v.applyMatrix4(node.matrixWorld);
+      if (v.y < sittingMinY) sittingMinY = v.y;
+      if (
+        refPos &&
+        Math.abs(v.z - refPos.z) < 0.14 &&
+        v.y > refPos.y - 0.28 &&
+        v.y < refPos.y + 0.05 &&
+        v.y < seatContactY
+      ) {
+        seatContactY = v.y;
+      }
+    }
+  });
+
+  action.stop();
+  mixer.uncacheRoot(probe);
+
+  return {
+    seatContactY: Number.isFinite(seatContactY) ? seatContactY : (refPos ? refPos.y - 0.12 : null),
+    sittingMinY: Number.isFinite(sittingMinY) ? sittingMinY : null
+  };
+}
+
 export function prepareGlbPrototype(THREE, root, {
-  targetHeight = MAN1_TARGET_HEIGHT,
+  targetHeight = DEFAULT_GLB_TARGET_HEIGHT,
   animationLibrary = null,
   defaultClip = null
 } = {}) {
@@ -393,9 +455,13 @@ export function prepareGlbPrototype(THREE, root, {
 
   const walkClip = clipsByName.get("walk_neutral") || selectWalkClip(animations);
   const idleClip = clipsByName.get("standing_idle") || null;
+  const sittingClip = clipsByName.get("sitting") || null;
   const walkMetrics = analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, walkClip, GROUNDING_PROFILE_SAMPLES);
   const idleMetrics = idleClip
     ? analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, idleClip, 12)
+    : null;
+  const sittingMetrics = (defaultClip === "sitting" && sittingClip)
+    ? analyzeSittingMetrics(THREE, normalized, scale, baseOffsetY, sittingClip)
     : null;
 
   return {
@@ -411,13 +477,11 @@ export function prepareGlbPrototype(THREE, root, {
     defaultClip: defaultClip || (clipsByName.has("walk_neutral") ? "walk_neutral" : null),
     groundingProfile: walkMetrics.groundingProfile,
     idleGroundingProfile: idleMetrics ? idleMetrics.groundingProfile : null,
+    seatContactY: sittingMetrics ? sittingMetrics.seatContactY : null,
+    sittingMinY: sittingMetrics ? sittingMetrics.sittingMinY : null,
     strideDisplacement: walkMetrics.strideDisplacement,
     naturalStrideSpeed: walkMetrics.naturalStrideSpeed
   };
-}
-
-export function prepareMan1Prototype(THREE, root) {
-  return prepareGlbPrototype(THREE, root, { targetHeight: MAN1_TARGET_HEIGHT });
 }
 
 function collectBones(root) {
@@ -453,9 +517,11 @@ export function instantiateGlbPedestrian(THREE, prototype, {
   const idleGroundingProfile = prototype.idleGroundingProfile || null;
   const clipsByName = prototype.clipsByName instanceof Map ? prototype.clipsByName : new Map();
   const resolvedDefaultClip = defaultClip || prototype.defaultClip || null;
-  const initialProfile = (resolvedDefaultClip === "standing_idle" && idleGroundingProfile)
-    ? idleGroundingProfile
-    : groundingProfile;
+  const initialProfile = (resolvedDefaultClip === "sitting")
+    ? null
+    : ((resolvedDefaultClip === "standing_idle" && idleGroundingProfile)
+      ? idleGroundingProfile
+      : groundingProfile);
   instance.position.set(
     prototype.offset[0] * cos + prototype.offset[2] * sin,
     baseInstanceY + sampleGroundingOffset(initialProfile, 0),
@@ -571,22 +637,32 @@ export function instantiateGlbPedestrian(THREE, prototype, {
     baseInstanceY,
     groundingProfile,
     idleGroundingProfile,
+    seatContactY: prototype.seatContactY ?? null,
+    sittingMinY: prototype.sittingMinY ?? null,
+    seatAlignedY: null,
     strideDisplacement: prototype.strideDisplacement ?? null,
     naturalStrideSpeed,
     lastStrideSwing: 0,
     hasWalkClip: Boolean(walkAction),
     hasIdleClip: Boolean(idleClip),
+    hasSittingClip: Boolean(clipsByName.has("sitting")),
     jointCount: prototype.jointCount || 0,
+    ownedDisposables: [],
     playClip,
     getAvailableClips: () => [...clipsByName.keys()],
     getActiveClipName: () => activeClipName,
-    updateIdle(delta, { reducedMotion = false } = {}) {
-      if (!idleClip) return;
+    updateIdle(delta, { reducedMotion = false, clipName = null } = {}) {
+      const targetClipName = clipName
+        || (activeClipName && clipsByName.has(activeClipName) ? activeClipName : null)
+        || (resolvedDefaultClip && clipsByName.has(resolvedDefaultClip) ? resolvedDefaultClip : null)
+        || "standing_idle";
+      const targetClip = clipsByName.get(targetClipName);
+      if (!targetClip) return;
       const dt = Number.isFinite(delta) ? Math.max(0, delta) : 0;
-      if (activeClipName !== "standing_idle") {
-        playClip("standing_idle", { loop: true, fadeSeconds: 0.2, timeScale: 1 });
+      if (activeClipName !== targetClipName) {
+        playClip(targetClipName, { loop: true, fadeSeconds: 0.25, timeScale: 1 });
       }
-      const action = getOrCreateAction("standing_idle");
+      const action = getOrCreateAction(targetClipName);
       if (!action) return;
       if (reducedMotion) {
         action.paused = true;
@@ -598,8 +674,10 @@ export function instantiateGlbPedestrian(THREE, prototype, {
         action.timeScale = 1;
         mixer.update(dt);
       }
-      if (idleGroundingProfile && idleDuration > 0) {
-        instance.position.y = baseInstanceY + sampleGroundingOffset(idleGroundingProfile, action.time / idleDuration);
+      if (targetClipName === "sitting" && Number.isFinite(this.seatAlignedY)) {
+        instance.position.y = this.seatAlignedY;
+      } else if (targetClipName === "standing_idle" && idleGroundingProfile && idleDuration > 0) {
+        instance.position.y = this.baseInstanceY + sampleGroundingOffset(idleGroundingProfile, action.time / idleDuration);
       }
     },
     updateWalk(strideSwing, moved, delta, options = {}) {
@@ -608,6 +686,9 @@ export function instantiateGlbPedestrian(THREE, prototype, {
       const swing = Number.isFinite(strideSwing) ? strideSwing : 0;
       const resting = Boolean(options?.resting);
       const moving = !resting && Number.isFinite(moved) && moved > 1e-5;
+      const cadenceScale = Number.isFinite(options?.strideCadenceScale) && options.strideCadenceScale > 0
+        ? options.strideCadenceScale
+        : 1;
       this.lastStrideSwing = moving ? swing : 0;
       const activeSwing = this.lastStrideSwing;
 
@@ -621,12 +702,12 @@ export function instantiateGlbPedestrian(THREE, prototype, {
             ? explicitSpeed
             : (dt > 1e-6 ? moved / dt : naturalStrideSpeed);
           walkAction.paused = false;
-          walkAction.timeScale = Math.max(0.15, Math.min(2.5, actualGroundSpeed / naturalStrideSpeed));
+          walkAction.timeScale = Math.max(0.15, Math.min(2.5, (actualGroundSpeed / naturalStrideSpeed) * cadenceScale));
           mixer.update(dt);
           const phase01 = clipDuration > 0 ? walkAction.time / clipDuration : 0;
           instance.position.y = baseInstanceY + sampleGroundingOffset(groundingProfile, phase01);
         } else if (idleClip) {
-          this.updateIdle(dt, { reducedMotion: Boolean(options?.reducedMotion) });
+          this.updateIdle(dt, { reducedMotion: Boolean(options?.reducedMotion), clipName: "standing_idle" });
         } else {
           walkAction.paused = true;
           walkAction.timeScale = 0;
@@ -656,10 +737,6 @@ export function instantiateGlbPedestrian(THREE, prototype, {
   return wrapper;
 }
 
-export function instantiateMan1Pedestrian(THREE, prototype, options = {}) {
-  return instantiateGlbPedestrian(THREE, prototype, { ...options, name: "man1-pedestrian" });
-}
-
 export function computeGlbPedestrianMoved(wrapper, patrolPerson) {
   if (!wrapper || !patrolPerson) return 0;
   const data = wrapper.userData || (wrapper.userData = {});
@@ -671,8 +748,6 @@ export function computeGlbPedestrianMoved(wrapper, patrolPerson) {
   data.prevZ = z;
   return Math.hypot(x - prevX, z - prevZ);
 }
-
-export const computeMan1Moved = computeGlbPedestrianMoved;
 
 export function disposeGlbPedestrian(THREE, wrapper) {
   if (!wrapper || !wrapper.userData || wrapper.userData.__glbDisposed) return;
@@ -688,6 +763,12 @@ export function disposeGlbPedestrian(THREE, wrapper) {
   if (data.mixer && typeof data.mixer.uncacheRoot === "function" && data.instance) {
     data.mixer.uncacheRoot(data.instance);
   }
+  if (Array.isArray(data.ownedDisposables)) {
+    for (const resource of data.ownedDisposables) {
+      if (resource && typeof resource.dispose === "function") resource.dispose();
+    }
+    data.ownedDisposables.length = 0;
+  }
   if (typeof wrapper.removeFromParent === "function") {
     wrapper.removeFromParent();
   } else if (wrapper.parent && typeof wrapper.parent.remove === "function") {
@@ -695,20 +776,19 @@ export function disposeGlbPedestrian(THREE, wrapper) {
   }
 }
 
-export const disposeMan1Pedestrian = disposeGlbPedestrian;
-
 export function createGlbPedestrianPlacer({
   THREE,
   assetLoader = null,
   animationLibrary = null,
   defaultClip = null,
+  yawOffset = 0,
   enabled = true,
   deviceTier = null,
   maxConcurrentLoads = 1,
-  assetId = MAN1_GLB_ID,
-  targetHeight = MAN1_TARGET_HEIGHT,
+  assetId = null,
+  targetHeight = DEFAULT_GLB_TARGET_HEIGHT,
   name = "glb-pedestrian",
-  estimatedBytes = 993104,
+  estimatedBytes = 1200000,
   prototypeTimeoutMs = 30000,
   contactShadowMaterial = null,
   contactShadowGeometry = null
@@ -759,13 +839,13 @@ export function createGlbPedestrianPlacer({
   });
 
   scheduler.registerAsset({
-    id: assetId,
-    assetClass: "character_facial",
+    id: assetId || name,
+    assetClass: "character_rigged",
     residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
     priorityWeight: 1.8,
     lod0: {
-      key: assetId,
-      url: assetId,
+      key: assetId || name,
+      url: assetId || name,
       estimatedBytes,
       enterRadius: Infinity,
       exitRadius: Infinity
@@ -827,14 +907,14 @@ export function createGlbPedestrianPlacer({
     return prototypePromise;
   }
 
-  async function createPedestrian({ x = 0, y = 0, z = 0, yawOffset = 0 } = {}) {
+  async function createPedestrian({ x = 0, y = 0, z = 0, yawOffset: callYawOffset = yawOffset } = {}) {
     const prepared = await getPrototype();
     if (disposed || !prepared) return null;
     return instantiateGlbPedestrian(THREE, prepared, {
       x,
       y,
       z,
-      yawOffset,
+      yawOffset: callYawOffset,
       name,
       defaultClip,
       contactShadowMaterial,
@@ -857,16 +937,6 @@ export function createGlbPedestrianPlacer({
     dispose,
     isEnabled: () => Boolean(enabled) && !disposed && Boolean(assetLoader) && Boolean(THREE)
   };
-}
-
-export function createMan1PedestrianPlacer(options = {}) {
-  return createGlbPedestrianPlacer({
-    assetId: MAN1_GLB_ID,
-    targetHeight: MAN1_TARGET_HEIGHT,
-    name: "man1-pedestrian",
-    estimatedBytes: 993104,
-    ...options
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -904,10 +974,10 @@ function steerYawForVector(dx, dz) {
 /**
  * Collect real sidewalk obstacle footprints from world data:
  * lamp poles, fire hydrants, mailboxes, benches, curb-safe tree pits, trash cans,
- * newsstands, building edges / brownstone stoops, static pedestrians (including
- * 1984_female1), dogs, and parked cars.
+ * newsstands, building edges / brownstone stoops, static pedestrians,
+ * dogs, and parked cars. Optional `extraObstacles` accepts runtime props/NPCs.
  */
-export function collectSidewalkObstacles(worldData, { excludeIds = null } = {}) {
+export function collectSidewalkObstacles(worldData, { excludeIds = null, extraObstacles = null } = {}) {
   const world = worldData && typeof worldData === "object" ? worldData : {};
   const street = world.street || {};
   const bounds = world.movementBounds || {};
@@ -1017,7 +1087,7 @@ export function collectSidewalkObstacles(worldData, { excludeIds = null } = {}) 
     });
   }
 
-  // Static pedestrians (includes 1984_female1 / patrol-walker-3).
+  // Static pedestrians from world JSON.
   for (const person of world.people || []) {
     if (!person || person.patrol || !Array.isArray(person.position)) continue;
     if (excluded && person.id && excluded.has(person.id)) continue;
@@ -1046,6 +1116,21 @@ export function collectSidewalkObstacles(worldData, { excludeIds = null } = {}) 
     const [cx, , cz] = car.position;
     if (!Number.isFinite(cx) || !Number.isFinite(cz)) continue;
     items.push({ kind: "car", x: cx, z: cz, halfX: 0.86, halfZ: 2.0, radius: 0.86 });
+  }
+
+  if (Array.isArray(extraObstacles)) {
+    for (const ob of extraObstacles) {
+      if (!ob || !Number.isFinite(ob.x) || !Number.isFinite(ob.z)) continue;
+      items.push({
+        kind: ob.kind || "extra",
+        id: ob.id || null,
+        x: ob.x,
+        z: ob.z,
+        halfX: Number.isFinite(ob.halfX) ? ob.halfX : 0.22,
+        halfZ: Number.isFinite(ob.halfZ) ? ob.halfZ : 0.22,
+        radius: Number.isFinite(ob.radius) ? ob.radius : 0.24
+      });
+    }
   }
 
   return {
@@ -1216,6 +1301,8 @@ export function createGlbPedestrianSteerer({
   side = -1,
   startX = null,
   startZ = 0,
+  corridorMinZ = null,
+  corridorMaxZ = null,
   initialDirection = -1,
   speed = 0.8,
   obstacles = null,
@@ -1226,10 +1313,13 @@ export function createGlbPedestrianSteerer({
   const resolvedSide = side < 0 ? -1 : 1;
   const defaultLaneX = resolvedSide * obs.defaultLaneAbsX;
   const outerAbsX = obs.facadeAbsX - cfg.pedRadius - cfg.wallMargin;
-  const innerDetourAbsX = Math.max(obs.roadHalf - 0.65, 3.8);
+  // Keep walkers strictly inside the sidewalk (no stepping off the curb into the road).
+  const innerDetourAbsX = Math.min(outerAbsX, obs.roadHalf + 0.12);
+  const resolvedMinZ = Number.isFinite(corridorMinZ) ? corridorMinZ : obs.corridorMinZ;
+  const resolvedMaxZ = Number.isFinite(corridorMaxZ) ? corridorMaxZ : obs.corridorMaxZ;
   const clampedZ = Math.max(
-    obs.corridorMinZ + 0.5,
-    Math.min(obs.corridorMaxZ - 0.5, Number.isFinite(startZ) ? startZ : 0)
+    resolvedMinZ + 0.35,
+    Math.min(resolvedMaxZ - 0.35, Number.isFinite(startZ) ? startZ : 0)
   );
   const minX = resolvedSide < 0 ? -outerAbsX : innerDetourAbsX;
   const maxX = resolvedSide < 0 ? -innerDetourAbsX : outerAbsX;
@@ -1261,8 +1351,8 @@ export function createGlbPedestrianSteerer({
     turning: null,
     distance: 0,
     groundSpeed: 0,
-    corridorMinZ: obs.corridorMinZ,
-    corridorMaxZ: obs.corridorMaxZ,
+    corridorMinZ: resolvedMinZ,
+    corridorMaxZ: resolvedMaxZ,
     outerAbsX,
     innerDetourAbsX,
     roadHalf: obs.roadHalf,
@@ -1327,10 +1417,10 @@ export function stepGlbPedestrianSteerer(state, delta, { dynamicObstacles = null
       const fwdZ = -Math.cos(state.yaw);
       const nextX = state.x + fwdX * moveSpeed * dt;
       const nextZ = state.z + fwdZ * moveSpeed * dt;
-      const turnInnerAbsX = Math.max(state.innerDetourAbsX, state.roadHalf - 0.42);
-      const pushed = resolveSteerPushOut(nextX, nextZ, items, cfg.pedRadius, state.side, turnInnerAbsX, state.outerAbsX);
+      const turnInnerAbsX = Math.max(state.innerDetourAbsX, state.roadHalf + 0.12);
+      const pushed = resolveSteerPushOut(nextX, nextZ, items, cfg.pedRadius, state.side, Math.min(turnInnerAbsX, state.outerAbsX), state.outerAbsX);
       state.x = pushed.x;
-      state.z = Math.max(state.corridorMinZ - 0.3, Math.min(state.corridorMaxZ + 0.3, pushed.z));
+      state.z = Math.max(state.corridorMinZ - 0.2, Math.min(state.corridorMaxZ + 0.2, pushed.z));
 
       if (turn.remaining <= 1e-4) {
         state.yaw = turn.targetYaw;

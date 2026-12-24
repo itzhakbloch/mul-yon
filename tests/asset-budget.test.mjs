@@ -256,11 +256,11 @@ test("parseHdrMetrics parses Radiance RGBE resolution and rejects invalid header
   assert.deepEqual(parseHdrMetrics(Buffer.from("#?RADIANCE\n\nNO_RES_LINE\n")), { ok: false, reason: "hdr-resolution" });
 });
 
-test("real public/assets passes ratchet mode and strict mode across all 27 assets", () => {
+test("real public/assets passes ratchet mode and strict mode across all 32 assets", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
   const ratchet = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: false });
   assert.equal(ratchet.ok, true, formatBudgetReport(ratchet));
-  assert.equal(ratchet.totalFiles, 27); // 11 GLBs + 1 HDRI + 15 JPG textures
+  assert.equal(ratchet.totalFiles, 32); // 16 GLBs + 1 HDRI + 15 JPG textures
   assert.equal(ratchet.staleExceptions.length, 0);
 
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
@@ -270,21 +270,22 @@ test("real public/assets passes ratchet mode and strict mode across all 27 asset
   for (const tex of textureResults) {
     assert.equal(tex.status, "pass", `${tex.file} should pass strict texture budget`);
   }
-  // man1.glb passes strict under the clean character_facial class
-  const man1Result = strict.results.find(r => r.file === "models/brooklyn/man1.glb");
-  assert.ok(man1Result, "man1.glb should be in results");
-  assert.equal(man1Result.assetClass, "character_facial");
-  assert.equal(man1Result.status, "pass");
-
-  const man2Result = strict.results.find(r => r.file === "models/brooklyn/1984_man2.glb");
-  assert.ok(man2Result, "1984_man2.glb should be in results");
-  assert.equal(man2Result.assetClass, "character_rigged");
-  assert.equal(man2Result.status, "pass");
-
-  const female1Result = strict.results.find(r => r.file === "models/brooklyn/1984_female1.glb");
-  assert.ok(female1Result, "1984_female1.glb should be in results");
-  assert.equal(female1Result.assetClass, "character_rigged");
-  assert.equal(female1Result.status, "pass");
+  const expectedCharacters = [
+    "models/brooklyn/baby_stroller.glb",
+    "models/brooklyn/clerk_pharmacy.glb",
+    "models/brooklyn/elder_guard.glb",
+    "models/brooklyn/girl_kid.glb",
+    "models/brooklyn/man_smoker.glb",
+    "models/brooklyn/man_suit.glb",
+    "models/brooklyn/man_worker.glb",
+    "models/brooklyn/woman_casual.glb"
+  ];
+  for (const relPath of expectedCharacters) {
+    const res = strict.results.find(r => r.file === relPath);
+    assert.ok(res, `${relPath} should be in budget results`);
+    assert.equal(res.assetClass, "character_rigged", `${relPath} class`);
+    assert.equal(res.status, "pass", `${relPath} strict status`);
+  }
 
   const animLibResult = strict.results.find(r => r.file === "models/brooklyn/animations.glb");
   assert.ok(animLibResult, "animations.glb should be in results");
@@ -362,11 +363,11 @@ test("evaluateAssetBudget and formatBudgetReport emit honest Total Assets EstVRA
   const config = loadBudgetConfig(CONFIG_PATH);
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
   assert.equal(strict.ok, true);
-  // man1.glb passes strict under the clean character_facial class
-  const man1Result = strict.results.find(r => r.file === "models/brooklyn/man1.glb");
-  assert.ok(man1Result, "man1.glb should be in results");
-  assert.equal(man1Result.assetClass, "character_facial");
-  assert.equal(man1Result.status, "pass");
+  assert.equal(strict.totalFiles, 32);
+  const smokerResult = strict.results.find(r => r.file === "models/brooklyn/man_smoker.glb");
+  assert.ok(smokerResult, "man_smoker.glb should be in results");
+  assert.equal(smokerResult.assetClass, "character_rigged");
+  assert.equal(smokerResult.status, "pass");
 
   const v = strict.vramSummary;
   assert.ok(v, "report must include vramSummary");

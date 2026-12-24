@@ -270,39 +270,6 @@
             "sha256": "de4a9cb3168519bf9ef296252c202b0892beb9e5508ef563e4ef3bfacb5cbb69"
         },
         {
-            "id": "brooklyn-man1",
-            "kind": "model",
-            "path": "models/brooklyn/man1.glb",
-            "source": "MakeHuman 1.3.0 user-created export",
-            "license": "CC0-1.0",
-            "verifiedDate": "2026-12-23",
-            "sha256": "6ec33e8120e7b873c47ab4f08cf0e551446d9d4a9291d5cf0fcfa4734370b2f8",
-            "bytes": 1026884,
-            "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): man1Mesh 4152 tris with clean smooth normals, clothes, shoes, afro, eyebrows, eyelashes, eyes; teeth_baseMesh dropped by default; embedded 512px-max textures; conditional WalkCycle with frame-0 relaxed arms-down standing pose; CC0-1.0"
-        },
-        {
-            "id": "brooklyn-1984-man2",
-            "kind": "model",
-            "path": "models/brooklyn/1984_man2.glb",
-            "source": "MakeHuman 1.3.0 user-created export",
-            "license": "CC0-1.0",
-            "verifiedDate": "2026-12-23",
-            "sha256": "9cbe4ac7d9e2f16bfb703552f69bef79f2dc47b683c5bee55ab8f16446e2f4e6",
-            "bytes": 2948336,
-            "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_man2 rigged pedestrian with WalkCycle animation, 11990 tris, 137 joints, welded topology-smooth normals on body/clothes/shoes, embedded 512px-max textures, zero external image URIs; CC0-1.0"
-        },
-        {
-            "id": "brooklyn-1984-female1",
-            "kind": "model",
-            "path": "models/brooklyn/1984_female1.glb",
-            "source": "MakeHuman 1.3.0 user-created export (rigged onto canonical 137-bone MakeHuman skeleton via tools/convert-makehuman-glb.py --rig-from)",
-            "license": "CC0-1.0",
-            "verifiedDate": "2026-12-23",
-            "sha256": "e77ab2071e9a4e959d5625519de3dd2b3d6082ebae6167a6748be523d152e348",
-            "bytes": 1814596,
-            "description": "MakeHuman 1.3.0 GLB (1.75m, grounded, -Z forward): 1984_female1 rigged character, 19997 tris, 137 joints (canonical Default simplified skeleton), welded smooth normals, embedded 512px-max textures (256px normal maps), zero external image URIs; CC0-1.0"
-        },
-        {
             "id": "brooklyn-animations",
             "kind": "model",
             "path": "models/brooklyn/animations.glb",
@@ -314,6 +281,94 @@
             "sha256": "93e983f964a4428bb593d909d41a4330bb706eca9dc2cb8477629bac34567a1c",
             "bytes": 3834932,
             "description": "Animation-only GLB (0 meshes/mats/textures, 30 FPS), 20 Mixamo clips: walk_neutral, standing_idle, walk_female, walk_strut, walk_sad, walk_fear, bored, laughing, sitting, sitting_2, stand_to_sit, stand_up, stand_up_from_floor, sleep_to_stand_up, hip_hop_dancing, wheelbarrow_dump, turn_right, turn_left, turn_right_soft, turn_left_soft. Raw .fbx outside Git."
+        },
+        {
+            "id": "brooklyn-baby-stroller",
+            "kind": "model",
+            "path": "models/brooklyn/baby_stroller.glb",
+            "license": "CC0-1.0",
+            "bytes": 1109844,
+            "sha256": "e8dbe0f8b50483555e29bfa6d766caf836c7fb6e6228586f4e74c35f68e65f37",
+            "verifiedDate": "2026-12-24",
+            "description": "1984 Brooklyn toddler GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, procedural anatomical skin/iris PBR, 3D brows/lashes, MASK hair); CC0-1.0",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+        },
+        {
+            "id": "brooklyn-clerk-pharmacy",
+            "kind": "model",
+            "path": "models/brooklyn/clerk_pharmacy.glb",
+            "license": "CC0-1.0",
+            "bytes": 1181492,
+            "sha256": "5433ddaa47772f4e719d893475a7591f42a2ce124c09dd7c2894631cbf66a1ec",
+            "verifiedDate": "2026-12-24",
+            "description": "1984 Brooklyn pharmacy clerk GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, bun hair, 3D brows/lashes, procedural PBR); CC0-1.0",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+        },
+        {
+            "id": "brooklyn-elder-guard",
+            "kind": "model",
+            "path": "models/brooklyn/elder_guard.glb",
+            "license": "CC0-1.0",
+            "bytes": 1243196,
+            "sha256": "e4180a56417df35352e708468bd56f3d5f1ac155475e4a389ff6b7c6ffc1ef21",
+            "verifiedDate": "2026-12-24",
+            "description": "1984 Brooklyn elder GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, beard, knit sweater, procedural PBR); CC0-1.0",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+        },
+        {
+            "id": "brooklyn-girl-kid",
+            "kind": "model",
+            "path": "models/brooklyn/girl_kid.glb",
+            "license": "CC0-1.0",
+            "bytes": 1230532,
+            "sha256": "bf12605f55858075d1afe71274b8712174fcbf8df68a9ca79425f1549c28d23b",
+            "verifiedDate": "2026-12-24",
+            "description": "1984 Brooklyn child girl GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, double braid, 3D brows/lashes, procedural PBR); CC0-1.0",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+        },
+        {
+            "id": "brooklyn-man-suit",
+            "kind": "model",
+            "path": "models/brooklyn/man_suit.glb",
+            "license": "CC0-1.0",
+            "bytes": 1140164,
+            "sha256": "ce31aa47c4a26df5458d2512d8463ad8f7ebfb4a7a44f5ff1b74986c27614515",
+            "verifiedDate": "2026-12-24",
+            "description": "1984 Brooklyn man in suit GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, pinstripe outfit, procedural PBR); CC0-1.0",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+        },
+        {
+            "id": "brooklyn-man-worker",
+            "kind": "model",
+            "path": "models/brooklyn/man_worker.glb",
+            "license": "CC0-1.0",
+            "bytes": 1351616,
+            "sha256": "de58db2bc43579548267d826b952cd18ff96298e3407b263b1b02c523765819d",
+            "verifiedDate": "2026-12-24",
+            "description": "1984 Brooklyn worker man GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, moustache, polo & cargo pants, procedural PBR); CC0-1.0",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+        },
+        {
+            "id": "brooklyn-woman-casual",
+            "kind": "model",
+            "path": "models/brooklyn/woman_casual.glb",
+            "license": "CC0-1.0",
+            "bytes": 1166420,
+            "sha256": "e5d9dd3c899edadb4761fe67a32d620a5978a9291efeb59585c72b4bab6d858a",
+            "verifiedDate": "2026-12-24",
+            "description": "1984 Brooklyn casual woman GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, bob hair, 3D brows/lashes, procedural PBR); CC0-1.0",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+        },
+        {
+            "id": "brooklyn-man-smoker",
+            "kind": "model",
+            "path": "models/brooklyn/man_smoker.glb",
+            "license": "CC0-1.0",
+            "bytes": 1315444,
+            "sha256": "eef3b3f6989a02d31ea3810681846e49998877a57d2314493fd4b0238e6d2056",
+            "verifiedDate": "2026-12-24",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+            "description": "1984 Brooklyn smoker man GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, scruffy beard, dark knit sweater, procedural PBR); CC0-1.0"
         }
     ]
 }

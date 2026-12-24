@@ -10,6 +10,7 @@ import {
   resolveAlleyAirconMounts,
   resolveAlleyFloorSpanX,
   resolveAlleyWallCenters,
+  resolveAlleyWallSpanX,
   scaleBoxGeometryUvToWorld
 } from "../public/src/three/brooklyn-parallel-block.js";
 import {
@@ -240,7 +241,8 @@ test("alley brick wall end faces keep the same world UV scale as broad faces", (
     return { getAttribute: (name) => (name === "uv" ? attr : null), _uv: arr, _attr: attr };
   }
 
-  const width = PARALLEL_STREET_OFFSET_X - 13.0; // 13m alley wall span
+  const wallSpan = resolveAlleyWallSpanX(PARALLEL_STREET_OFFSET_X);
+  const width = wallSpan.width; // inset alley wall span (12.90m)
   const height = 11.2;
   const depth = ALLEY_WALL_DEPTH;
   const geo = mockBoxGeometryUv();
@@ -353,4 +355,13 @@ test("alley AC units mount under the alley group hidden in interior mode and res
   hiddenStreetGroups.length = 0;
   assert.equal(alleyGroup.visible, true, "alley group restored on exit");
   assert.equal(exteriorGroup.visible, true);
+});
+
+test("alley brick wall and coping X end caps clear marina-diner, needle-groove, and Greenpoint facades and plinths", () => {
+  const span = resolveAlleyWallSpanX(PARALLEL_STREET_OFFSET_X);
+  assert.ok(span.minX >= 6.5 + 0.04, `west end ${span.minX} must clear x=6.50 facade and plinth`);
+  assert.ok(span.maxX <= PARALLEL_STREET_OFFSET_X - 6.5 - 0.04, `east end ${span.maxX} must clear Greenpoint west facade and plinth`);
+  assert.ok(Math.abs(span.width - 12.9) < 1e-9);
+  const parallelBlockSrc = readFileSync(new URL("../public/src/three/brooklyn-parallel-block.js", import.meta.url), "utf8");
+  assert.doesNotMatch(parallelBlockSrc, /spanX\s*\+\s*0\.12/, "coping must not overhang past wall ends into flanking facades");
 });
