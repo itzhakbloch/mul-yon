@@ -313,7 +313,7 @@
             "verifiedDate": "2026-12-23",
             "sha256": "93e983f964a4428bb593d909d41a4330bb706eca9dc2cb8477629bac34567a1c",
             "bytes": 3834932,
-            "description": "Shared Brooklyn animation-only GLB library (0 meshes, 0 materials, 0 textures, 30 FPS): 20 canonical Mixamo clips (walk_neutral, standing_idle, walk_female, walk_strut, walk_sad, walk_fear, bored, laughing, sitting, sitting_2, stand_to_sit, stand_up, stand_up_from_floor, sleep_to_stand_up, hip_hop_dancing, wheelbarrow_dump, turn_right, turn_left, turn_right_soft, turn_left_soft). Raw .fbx sources remain strictly outside the repository."
+            "description": "Animation-only GLB (0 meshes/mats/textures, 30 FPS), 20 Mixamo clips: walk_neutral, standing_idle, walk_female, walk_strut, walk_sad, walk_fear, bored, laughing, sitting, sitting_2, stand_to_sit, stand_up, stand_up_from_floor, sleep_to_stand_up, hip_hop_dancing, wheelbarrow_dump, turn_right, turn_left, turn_right_soft, turn_left_soft. Raw .fbx outside Git."
         }
     ]
 }
