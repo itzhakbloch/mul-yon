@@ -55,7 +55,8 @@ import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js"
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
 import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
-import { BROOKLYN_BUILDING_GLB_OVERRIDES } from "./brooklyn-building-glb.js";
+import { BROOKLYN_BUILDING_GLB_OVERRIDES, listSeamlessWalkInBuildingIds } from "./brooklyn-building-glb.js";
+import { buildSmartColliderSpecs, buildSmartRoomBounds, disposeSmartObjects } from "./brooklyn-smart-objects.js";
 import {
   BROOKLYN_GLB_PEDESTRIAN_IDS,
   collectSidewalkObstacles,
@@ -142,12 +143,18 @@ export function createBrooklynSceneAdapter({
   const initialCanvasHeight = Math.max(1, renderer?.domElement?.clientHeight || 720);
   const camera = new THREE.PerspectiveCamera(55, initialCanvasWidth / initialCanvasHeight, 0.15, 520);
   const avenuePathSpec = createAvenuePathSpec(data.street);
+  const seamlessWalkInIds = !proceduralRenderer
+    ? listSeamlessWalkInBuildingIds(BROOKLYN_BUILDING_GLB_OVERRIDES)
+    : [];
+  const smartBuildings = new Map();
+  const smartRooms = [];
   const physics = createBrooklynPhysicsWorld({
     CANNON,
     worldData: data,
     initialPose,
     avenuePathSpec,
     siblingData,
+    seamlessWalkInIds,
     parallelEnabled: true
   });
   const assetLoader = createAssetLoader({ THREE, renderer, GLTFLoader, HDRLoader });
@@ -263,7 +270,22 @@ export function createBrooklynSceneAdapter({
     materialCache: architectureMaterialCache,
     qualityProfile,
     assetLoader,
-    buildingGlbOverrides: proceduralRenderer ? null : BROOKLYN_BUILDING_GLB_OVERRIDES
+    buildingGlbOverrides: proceduralRenderer ? null : BROOKLYN_BUILDING_GLB_OVERRIDES,
+    onBuildingGlbLoaded: ({ buildingId, building, override, smartObjects, placement }) => {
+      if (disposed || !override?.seamlessWalkIn || !smartObjects?.seamlessWalkIn) return;
+      const colliderSpecs = buildSmartColliderSpecs(smartObjects, placement);
+      const room = buildSmartRoomBounds(smartObjects, placement);
+      const doorEntry = smartObjects.anchors.find(a => a.kind === "door-entry");
+      if (room) {
+        room.label = override.label || building?.name || buildingId;
+        room.zoneId = doorEntry?.zoneId || buildingId;
+        const existingIdx = smartRooms.findIndex(r => r.buildingId === buildingId);
+        if (existingIdx >= 0) smartRooms[existingIdx] = room;
+        else smartRooms.push(room);
+      }
+      smartBuildings.set(buildingId, { buildingId, smartObjects, placement, room });
+      physics.setBuildingSmartColliders?.(buildingId, colliderSpecs, room);
+    }
   });
   const streetScene = buildStreet({
     THREE,
@@ -707,7 +729,8 @@ export function createBrooklynSceneAdapter({
     domRefs,
     isReducedMotion: () => isReducedMotion,
     streetSurfaceY: streetScene.streetSurfaceY,
-    getGlbPedestrians
+    getGlbPedestrians,
+    smartRooms
   });
 
   const interactions = createBrooklynInteractions({
@@ -717,6 +740,7 @@ export function createBrooklynSceneAdapter({
     storefrontSigns: architecture.storefrontSigns,
     storefrontStates: architecture.storefrontStates,
     patrolPeople: actors.patrolPeople,
+    smartBuildings,
     normalizedPortals,
     boardings: combinedBoardings,
     cutsceneState,
@@ -840,6 +864,12 @@ export function createBrooklynSceneAdapter({
           hasBumpMap: Boolean(brickTex.bumpMap)
         },
         proceduralMatchesForGlbSlots,
+        smartBuildings: Array.from(smartBuildings.values()).map(entry => ({
+          buildingId: entry.buildingId,
+          colliderCount: entry.smartObjects.colliders.length,
+          anchorCount: entry.smartObjects.anchors.length,
+          seamlessWalkIn: Boolean(entry.smartObjects.seamlessWalkIn)
+        })),
         animationLibrary: {
           loaded: Boolean(animationLibrary?.isLoaded?.()),
           clipCount: animationLibrary ? animationLibrary.listClipNames().length : 0,
@@ -887,6 +917,9 @@ export function createBrooklynSceneAdapter({
       glbPedestrians.length = 0;
       for (const placer of glbPlacers) placer?.dispose?.();
       glbPlacers.length = 0;
+      for (const entry of smartBuildings.values()) disposeSmartObjects(entry.smartObjects);
+      smartBuildings.clear();
+      smartRooms.length = 0;
       animationLibrary?.dispose?.();
       theaterScreenSurface.dispose();
       localModels.dispose();
