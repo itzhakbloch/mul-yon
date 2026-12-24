@@ -648,7 +648,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/brooklyn-animation-library.test.mjs` (255 lines)
 - `tests/brooklyn-audit-cleanup.test.mjs` (402 lines)
 - `tests/brooklyn-brick-shimmer.test.mjs` (97 lines)
-- `tests/brooklyn-building-glb.test.mjs` (340 lines)
+- `tests/brooklyn-building-glb.test.mjs` (477 lines)
 - `tests/brooklyn-camera-logo.test.mjs` (123 lines)
 - `tests/brooklyn-cast-polish-stage2.test.mjs` (397 lines)
 - `tests/brooklyn-cast-stage2.test.mjs` (501 lines)
@@ -798,7 +798,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1580 lines)
+- `docs/HISTORY.md` (1586 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)
