@@ -255,10 +255,10 @@
             "path": "models/brooklyn/corner-pharmacy.glb",
             "source": "Mul-Yon original (headless Blender 5.3 generator tools/build-brooklyn-building.py)",
             "license": "CC0-1.0",
-            "verifiedDate": "2026-12-23",
-            "sha256": "9538b5b3bdfcbe714a9c2022308b63ab4e62f9ad9581c5c9886a23988bffc9d0",
-            "bytes": 597984,
-            "description": "Corner Pharmacy unified building: single corner-pharmacy root node with connected brick wall shell, true recessed door/storefront/upper-window apertures, stone trim, storefront framing, striped awning, signboard backing, and recessed vestibule with wall-clearance (no coplanar z-fighting); embedded 512px-max local repo textures, zero external URIs; CC0-1.0"
+            "verifiedDate": "2026-12-24",
+            "sha256": "49ab3f4a6bd30b5af1b0fb256eabd9cfeb0dd7f2e2272c1513772870a2979bbc",
+            "bytes": 1088276,
+            "description": "Corner Pharmacy walk-in building GLB: single root, cut brick shell, recessed full-depth sleeves (bench-clear), warm concrete/plaster interior shell, counters, shelving, Smart Object v1 col_*/anchor_* Empties, 512px embedded textures, zero external URIs; CC0-1.0"
         },
         {
             "id": "brooklyn-renault-5",

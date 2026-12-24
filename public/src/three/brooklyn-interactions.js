@@ -4,6 +4,7 @@
 
 import { findNearbyTalkTarget, getNpcGreeting } from "../npc-greetings.js";
 import { isBoardingLatched } from "./brooklyn-cutscenes.js";
+import { findNearestSmartAnchor } from "./brooklyn-smart-objects.js";
 
 export const BROOKLYN_CAMERA_MODES = Object.freeze(["third-person", "overhead", "first-person"]);
 
@@ -33,7 +34,8 @@ export function createBrooklynInteractions({
   onSkipBoardingCutscene = null,
   runtime,
   getClockPhase,
-  syncSharedWorldState = () => {}
+  syncSharedWorldState = () => {},
+  smartBuildings = null
 }) {
   function getNearbyPrompt() {
     const inspectState = physics.getInspectState();
@@ -164,6 +166,33 @@ export function createBrooklynInteractions({
           label: "READ THE DAILY BULLETIN",
           keyHint: "E",
           onTrigger: () => actions.openNewspaper?.()
+        };
+      }
+    }
+
+    if (smartBuildings instanceof Map && smartBuildings.size > 0) {
+      for (const entry of smartBuildings.values()) {
+        if (!entry?.smartObjects) continue;
+        const anchor = findNearestSmartAnchor(
+          entry.smartObjects,
+          { x: pos[0], y: pos[1], z: pos[2] },
+          { interactableOnly: true, placement: entry.placement }
+        );
+        if (!anchor) continue;
+        return {
+          id: `smart-${entry.buildingId}-${anchor.id}`,
+          label: anchor.prompt || "INTERACT",
+          keyHint: "E",
+          onTrigger: () => {
+            if (anchor.action === "storefront-card" && anchor.storefrontId) {
+              const sign = storefrontSigns.find(s => s.storefrontId === anchor.storefrontId);
+              if (sign) {
+                actions.openStorefrontCard?.(sign);
+                return;
+              }
+            }
+            actions.showInteractionMessage?.("1984 remedies, vitamins, and glass apothecary bottles line the shelves.");
+          }
         };
       }
     }
