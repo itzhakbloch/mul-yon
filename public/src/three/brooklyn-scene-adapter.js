@@ -54,7 +54,7 @@ import { buildSkyline } from "./brooklyn-skyline.js";
 import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js";
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
 import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
-import { createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
+import { BROOKLYN_RENAULT5_DIMENSIONS, createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
 import { BROOKLYN_BUILDING_GLB_OVERRIDES, listSeamlessWalkInBuildingIds } from "./brooklyn-building-glb.js";
 import { buildSmartColliderSpecs, buildSmartRoomBounds, disposeSmartObjects } from "./brooklyn-smart-objects.js";
 import {
@@ -64,6 +64,13 @@ import {
   createGlbPedestrianSteerer,
   disposeGlbPedestrian
 } from "./brooklyn-glb-pedestrian.js";
+import {
+  BROOKLYN_FAMILY_TRIO_OBSTACLE,
+  BROOKLYN_GLB_CAST_SPECS,
+  BROOKLYN_GLB_SKIP_PROCEDURAL_IDS,
+  BROOKLYN_VINYL_CRATE_OBSTACLE,
+  attachGlbCharacterLife
+} from "./brooklyn-cast-glb.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -148,6 +155,23 @@ export function createBrooklynSceneAdapter({
     : [];
   const smartBuildings = new Map();
   const smartRooms = [];
+  const heroCarDef = (data.cars || []).find(c => c.drivable === true) || null;
+  const parkedCarDefs = (data.cars || []).filter(c => c !== heroCarDef);
+  const extraDrivableCars = !proceduralRenderer
+    ? BROOKLYN_RENAULT5_PARKED_CAR_SLOTS
+        .filter(slotIndex => Boolean(parkedCarDefs[slotIndex]))
+        .map(slotIndex => ({
+          id: `renault-5-slot-${slotIndex}`,
+          label: "Renault 5",
+          position: parkedCarDefs[slotIndex].position,
+          yaw: parkedCarDefs[slotIndex].yaw || 0,
+          halfWidth: BROOKLYN_RENAULT5_DIMENSIONS.halfWidth,
+          halfHeight: BROOKLYN_RENAULT5_DIMENSIONS.halfHeight,
+          halfLength: BROOKLYN_RENAULT5_DIMENSIONS.halfLength,
+          parkHalfX: BROOKLYN_RENAULT5_DIMENSIONS.parkHalfX,
+          parkHalfZ: BROOKLYN_RENAULT5_DIMENSIONS.parkHalfZ
+        }))
+    : [];
   const physics = createBrooklynPhysicsWorld({
     CANNON,
     worldData: data,
@@ -155,7 +179,8 @@ export function createBrooklynSceneAdapter({
     avenuePathSpec,
     siblingData,
     seamlessWalkInIds,
-    parallelEnabled: true
+    parallelEnabled: true,
+    extraDrivableCars
   });
   const assetLoader = createAssetLoader({ THREE, renderer, GLTFLoader, HDRLoader });
 
@@ -353,43 +378,12 @@ export function createBrooklynSceneAdapter({
     localParkedCarSlots: proceduralRenderer ? [] : BROOKLYN_RENAULT5_PARKED_CAR_SLOTS,
     disposables
   });
-  // Define GLB pedestrian slots before building procedural actors so matching
-  // procedural meshes are never spawned in Three.js mode (procedural fallback
-  // stays untouched under ?renderer=procedural).
-  const glbPedestrianSpecs = [
-    {
-      label: "man1",
-      assetId: "brooklyn-man1",
-      targetHeight: 1.75,
-      estimatedBytes: 1026884,
-      patrolId: "patrol-walker-1",
-      defaultClip: "walk_neutral",
-      static: false
-    },
-    {
-      label: "1984_man2",
-      assetId: "brooklyn-1984-man2",
-      targetHeight: 1.75,
-      estimatedBytes: 2948336,
-      patrolId: "patrol-walker-2",
-      defaultClip: "walk_neutral",
-      static: false
-    },
-    {
-      label: "1984_female1",
-      assetId: "brooklyn-1984-female1",
-      targetHeight: 1.75,
-      estimatedBytes: 1814596,
-      patrolId: "patrol-walker-3",
-      defaultClip: "standing_idle",
-      static: true,
-      staticPersonId: "patrol-walker-3"
-    }
-  ];
+  // Use the single-source-of-truth GLB cast manifest so matching procedural
+  // rigs are never spawned in Three.js mode (procedural fallback stays untouched
+  // under ?renderer=procedural).
+  const glbPedestrianSpecs = BROOKLYN_GLB_CAST_SPECS;
   const useGlbPedestrians = !proceduralRenderer && Boolean(assetLoader);
-  const glbSkipIds = useGlbPedestrians
-    ? new Set(glbPedestrianSpecs.map(spec => spec.patrolId || spec.staticPersonId).filter(Boolean))
-    : null;
+  const glbSkipIds = useGlbPedestrians ? new Set(BROOKLYN_GLB_SKIP_PROCEDURAL_IDS) : null;
 
   const actors = buildActors({
     THREE,
@@ -468,11 +462,16 @@ export function createBrooklynSceneAdapter({
     airconMounts: alleyAirconMounts,
     street: data.street
   }).catch(() => {});
+  const drivableCarRigs = new Map();
   localModels.placeRenault5({
     parent: exteriorGroup,
     slots: vehicles.parkedCarSlots,
     roadSurfaceY: streetScene.streetSurfaceY,
-    hideProceduralSlot: vehicles.hideParkedCarSlot
+    hideProceduralSlot: vehicles.hideParkedCarSlot,
+    onPlacedInstance(placed) {
+      if (disposed || !placed?.carId || !placed?.wrapper) return;
+      drivableCarRigs.set(placed.carId, { group: placed.wrapper, isGlb: true });
+    }
   }).catch(() => {});
   if (parallelBlock?.streetProps) {
     localModels.place({
@@ -483,9 +482,9 @@ export function createBrooklynSceneAdapter({
     }).catch(() => {});
   }
 
-  // GLB pedestrians (man1/man2 walking, female1 standing_idle). Matching procedural
-  // rigs were skipped during buildActors so zero duplicates exist in Three.js.
-  // One shared animation library (animations.glb) is loaded once per scene.
+  // Shared GLB cast (8 Blender 5.3 + MPFB 2.0.18 characters). Matching
+  // procedural rigs were skipped during buildActors so zero duplicates exist in
+  // Three.js. One shared animation library (animations.glb) loads once per scene.
   const glbPedestrians = [];
   const glbPlacers = [];
   const getGlbPedestrians = () => glbPedestrians;
@@ -495,7 +494,26 @@ export function createBrooklynSceneAdapter({
   if (animationLibrary) {
     animationLibrary.load().catch(() => false);
   }
-  const sidewalkObstacles = useGlbPedestrians ? collectSidewalkObstacles(data) : null;
+  const extraSidewalkObstacles = useGlbPedestrians
+    ? [
+        BROOKLYN_FAMILY_TRIO_OBSTACLE,
+        BROOKLYN_VINYL_CRATE_OBSTACLE,
+        ...glbPedestrianSpecs
+          .filter(spec => spec.static && !spec.indoor && !spec.seated)
+          .map(spec => ({
+            kind: "glb-static-npc",
+            id: spec.label,
+            x: spec.worldX,
+            z: spec.worldZ,
+            halfX: 0.22,
+            halfZ: 0.22,
+            radius: 0.24
+          }))
+      ]
+    : null;
+  const sidewalkObstacles = useGlbPedestrians
+    ? collectSidewalkObstacles(data, { excludeIds: glbSkipIds, extraObstacles: extraSidewalkObstacles })
+    : null;
   if (useGlbPedestrians) {
     for (const spec of glbPedestrianSpecs) {
       const placer = createGlbPedestrianPlacer({
@@ -503,6 +521,7 @@ export function createBrooklynSceneAdapter({
         assetLoader,
         animationLibrary,
         defaultClip: spec.defaultClip || null,
+        yawOffset: spec.yawOffset || 0,
         enabled: true,
         assetId: spec.assetId,
         targetHeight: spec.targetHeight,
@@ -513,41 +532,47 @@ export function createBrooklynSceneAdapter({
       });
       glbPlacers.push(placer);
 
-      const patrol = !spec.static ? (actors.patrolPeople || []).find(p => p.id === spec.patrolId) : null;
-      const staticPerson = spec.static ? (data.people || []).find(p => p.id === spec.staticPersonId) : null;
-      // Never spawn a GLB wrapper at the origin when its patrol/person binding
-      // is missing: that parks a full-size character in the middle of the road.
-      if (!spec.static && !patrol) {
+      const hasWorldAnchor = Number.isFinite(spec.worldX) && Number.isFinite(spec.worldZ);
+      const patrol = spec.patrolId ? (actors.patrolPeople || []).find(p => p.id === spec.patrolId) : null;
+      const staticPerson = (spec.static && !hasWorldAnchor) ? (data.people || []).find(p => p.id === spec.staticPersonId) : null;
+      if (!spec.static && !hasWorldAnchor && !patrol) {
         console.warn(`[brooklyn] ${spec.label} patrol "${spec.patrolId}" not found; skipping GLB pedestrian.`);
         placer.dispose();
         continue;
       }
-      if (spec.static && !staticPerson) {
+      if (spec.static && !hasWorldAnchor && !staticPerson) {
         console.warn(`[brooklyn] ${spec.label} person "${spec.staticPersonId}" not found; skipping GLB pedestrian.`);
         placer.dispose();
         continue;
       }
-      const rawSpawnX = patrol ? patrol.currentX : staticPerson.position[0];
-      const rawSpawnZ = patrol ? patrol.currentZ : staticPerson.position[2];
+      const rawSpawnX = hasWorldAnchor ? spec.worldX : (patrol ? patrol.currentX : staticPerson.position[0]);
+      const rawSpawnZ = hasWorldAnchor ? spec.worldZ : (patrol ? patrol.currentZ : staticPerson.position[2]);
       const steerer = !spec.static
         ? createGlbPedestrianSteerer({
             id: spec.patrolId || spec.label,
-            side: rawSpawnX < 0 ? -1 : 1,
+            side: Number.isFinite(spec.side) ? spec.side : (rawSpawnX < 0 ? -1 : 1),
             startX: rawSpawnX,
             startZ: rawSpawnZ,
-            initialDirection: patrol?.direction ?? -1,
-            speed: patrol?.patrol?.speed || 0.8,
+            corridorMinZ: spec.corridorMinZ,
+            corridorMaxZ: spec.corridorMaxZ,
+            initialDirection: Number.isFinite(spec.initialDirection) ? spec.initialDirection : (patrol?.direction ?? -1),
+            speed: Number.isFinite(spec.speed) ? spec.speed : (patrol?.patrol?.speed || 0.8),
+            config: Number.isFinite(spec.pedRadius) ? { pedRadius: spec.pedRadius } : null,
             obstacles: sidewalkObstacles
           })
         : null;
       const spawnX = steerer ? steerer.x : rawSpawnX;
       const spawnZ = steerer ? steerer.z : rawSpawnZ;
-      const spawnYaw = steerer ? steerer.yaw : (((staticPerson.rotationY ?? 0) * Math.PI) / 180);
+      const spawnY = Number.isFinite(spec.worldY) ? spec.worldY : streetScene.streetSurfaceY(spawnX);
+      const spawnYaw = steerer
+        ? steerer.yaw
+        : (Number.isFinite(spec.yaw) ? spec.yaw : (((staticPerson?.rotationY ?? 0) * Math.PI) / 180));
 
       placer.createPedestrian({
         x: spawnX,
-        y: streetScene.streetSurfaceY(spawnX),
-        z: spawnZ
+        y: spawnY,
+        z: spawnZ,
+        yawOffset: spec.yawOffset || 0
       }).then(wrapper => {
         if (disposed) {
           disposeGlbPedestrian(THREE, wrapper);
@@ -557,16 +582,23 @@ export function createBrooklynSceneAdapter({
           console.warn(`[brooklyn] ${spec.label} GLB unavailable; keeping empty slot.`);
           return;
         }
+        const life = attachGlbCharacterLife(THREE, wrapper, spec, { disposables });
+        if (spec.role === "smoker" && life?.emberMesh) {
+          actors.setExternalSmokerTip?.(life.emberMesh, wrapper.userData.getSmokePuffAmount);
+        }
         wrapper.rotation.y = spawnYaw;
         wrapper.visible = true;
         exteriorGroup.add(wrapper);
         glbPedestrians.push({
           label: spec.label,
           wrapper,
-          patrolId: spec.static ? null : spec.patrolId,
+          patrolId: spec.static ? null : (spec.patrolId || null),
+          defaultClip: spec.defaultClip || null,
+          strideCadenceScale: spec.strideCadenceScale || 1,
           static: Boolean(spec.static),
           steerer,
           x: spawnX,
+          y: Number.isFinite(spec.worldY) ? spawnY : null,
           z: spawnZ,
           yaw: spawnYaw
         });
@@ -574,13 +606,6 @@ export function createBrooklynSceneAdapter({
         console.warn(`[brooklyn] ${spec.label} GLB setup failed.`, error);
       });
     }
-  }
-
-  if (vehicles.heroRig) {
-    assetLoader.loadOptionalGltf("hero-sedan").then(gltfRoot => {
-      if (!gltfRoot || disposed || !vehicles.heroRig) return;
-      vehicles.heroRig.group.add(gltfRoot);
-    }).catch(() => {});
   }
 
   // Inspectable props (vinyl-crate) + optional provenance-gated CC0 glTF hook
@@ -730,6 +755,7 @@ export function createBrooklynSceneAdapter({
     isReducedMotion: () => isReducedMotion,
     streetSurfaceY: streetScene.streetSurfaceY,
     getGlbPedestrians,
+    drivableCarRigs,
     smartRooms
   });
 
@@ -920,6 +946,7 @@ export function createBrooklynSceneAdapter({
       for (const entry of smartBuildings.values()) disposeSmartObjects(entry.smartObjects);
       smartBuildings.clear();
       smartRooms.length = 0;
+      drivableCarRigs.clear();
       animationLibrary?.dispose?.();
       theaterScreenSurface.dispose();
       localModels.dispose();

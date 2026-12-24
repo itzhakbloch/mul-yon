@@ -121,18 +121,32 @@ export function createBrooklynInteractions({
       }
     }
 
-    const heroCar = physics.getHeroCar();
-    if (heroCar && Math.hypot(pos[0] - heroCar.position[0], pos[2] - heroCar.position[2]) <= 3.4) {
+    const drivableCars = typeof physics.getDrivableCars === "function"
+      ? physics.getDrivableCars()
+      : (physics.getHeroCar() ? [physics.getHeroCar()] : []);
+    let nearestCar = null;
+    let nearestCarDist = Infinity;
+    for (const car of drivableCars) {
+      if (!car || !Array.isArray(car.position)) continue;
+      const dist = Math.hypot(pos[0] - car.position[0], pos[2] - car.position[2]);
+      if (dist <= 3.4 && dist < nearestCarDist) {
+        nearestCar = car;
+        nearestCarDist = dist;
+      }
+    }
+    if (nearestCar) {
+      const carLabel = nearestCar.label === "Renault 5" ? "SIT IN THE RENAULT 5" : "SIT IN THE CAR";
       return {
         id: "enter-car",
-        label: "SIT IN THE CAR",
+        label: carLabel,
         keyHint: "E",
         onTrigger: () => {
-          const entered = physics.enterCar();
+          const entered = physics.enterCar(nearestCar.id);
           if (entered) {
             runtime.yaw = entered.yaw;
             runtime.pitch = 0;
-            actions.showInteractionMessage?.("You slide into the driver's seat. W/Up accelerates, S/Down brakes, A/D steers, E steps out.");
+            const vehicleName = nearestCar.label === "Renault 5" ? "the yellow Renault 5" : "the driver's seat";
+            actions.showInteractionMessage?.(`You slide into ${vehicleName}. W/Up accelerates, S/Down brakes, A/D steers, E steps out.`);
             syncSharedWorldState();
           }
         }

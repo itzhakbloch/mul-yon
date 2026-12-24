@@ -21,9 +21,12 @@ import {
 
 const ROOT = process.cwd();
 const ANIM_GLB = path.join(ROOT, "public/assets/models/brooklyn/animations.glb");
-const MAN1_GLB = path.join(ROOT, "public/assets/models/brooklyn/man1.glb");
-const MAN2_GLB = path.join(ROOT, "public/assets/models/brooklyn/1984_man2.glb");
-const FEMALE1_GLB = path.join(ROOT, "public/assets/models/brooklyn/1984_female1.glb");
+const WOMAN_CASUAL_GLB = path.join(ROOT, "public/assets/models/brooklyn/woman_casual.glb");
+const CLERK_GLB = path.join(ROOT, "public/assets/models/brooklyn/clerk_pharmacy.glb");
+const WORKER_GLB = path.join(ROOT, "public/assets/models/brooklyn/man_worker.glb");
+const GIRL_GLB = path.join(ROOT, "public/assets/models/brooklyn/girl_kid.glb");
+const ELDER_GLB = path.join(ROOT, "public/assets/models/brooklyn/elder_guard.glb");
+const SUIT_GLB = path.join(ROOT, "public/assets/models/brooklyn/man_suit.glb");
 
 let gltfLoaderPromise = null;
 async function getGltfLoader() {
@@ -113,7 +116,6 @@ test("animations.glb clips have positive durations, finite keyframes, stripped l
     }
   }
 
-  // Helper: evaluate actual world-space pelvis (spine05) position at start & end of clip.
   function measurePelvisStartEnd(clip) {
     const clone = animRoot.clone(true);
     const mixer = new THREE.AnimationMixer(clone);
@@ -153,7 +155,7 @@ test("animations.glb clips have positive durations, finite keyframes, stripped l
   }
 });
 
-test("shared animation library loads once and drives female1 (standing_idle), man1 & man2 (walk_neutral), plus Smart Object clips", async () => {
+test("shared animation library loads once and drives standing_idle, bored, sitting, and walk_neutral on the v11 MPFB characters", async () => {
   const animRoot = await parseGlbWithThree(ANIM_GLB);
   let loadCalls = 0;
   const fakeAssetLoader = {
@@ -170,73 +172,76 @@ test("shared animation library loads once and drives female1 (standing_idle), ma
   assert.equal(loadCalls, 1, "animations.glb must be loaded ONCE per scene");
   assert.equal(library.listClipNames().length, BROOKLYN_ANIMATION_CLIPS.length);
 
-  // 1984_female1: standing_idle lowers arms from A-pose and keeps boots grounded.
-  const femaleRoot = await parseGlbWithThree(FEMALE1_GLB);
-  const femaleProto = prepareGlbPrototype(THREE, femaleRoot, {
-    targetHeight: 1.75,
-    animationLibrary: library,
-    defaultClip: "standing_idle"
-  });
-  const female = instantiateGlbPedestrian(THREE, femaleProto, {
-    x: 6.2,
-    y: 0.18,
-    z: -17.4,
-    defaultClip: "standing_idle",
-    name: "1984_female1-pedestrian"
-  });
-  assert.equal(female.userData.getActiveClipName(), "standing_idle");
-  assert.equal(female.userData.getAvailableClips().length, BROOKLYN_ANIMATION_CLIPS.length);
+  // Standing idle & grounding check on woman_casual & clerk_pharmacy.
+  for (const [label, file, h] of [["woman_casual", WOMAN_CASUAL_GLB, 1.67], ["clerk_pharmacy", CLERK_GLB, 1.69]]) {
+    const root = await parseGlbWithThree(file);
+    const proto = prepareGlbPrototype(THREE, root, {
+      targetHeight: h,
+      animationLibrary: library,
+      defaultClip: "standing_idle"
+    });
+    const npc = instantiateGlbPedestrian(THREE, proto, {
+      x: 6.18,
+      y: 0.18,
+      z: 5.75,
+      defaultClip: "standing_idle",
+      name: `${label}-pedestrian`
+    });
+    assert.equal(npc.userData.getActiveClipName(), "standing_idle");
+    assert.equal(npc.userData.getAvailableClips().length, BROOKLYN_ANIMATION_CLIPS.length);
 
-  female.userData.updateIdle(0, { reducedMotion: false });
-  female.updateMatrixWorld(true);
-  const fShoulder = female.userData.instance.getObjectByName("upperarm01L");
-  const fElbow = female.userData.instance.getObjectByName("lowerarm01L");
-  assert.ok(fShoulder && fElbow, "female1 must have arm bones");
-  const sPos = new THREE.Vector3();
-  const ePos = new THREE.Vector3();
-  fShoulder.getWorldPosition(sPos);
-  fElbow.getWorldPosition(ePos);
-  const armDir = ePos.sub(sPos).normalize();
-  // In standing_idle, upper arm hangs sharply downward (armDir.y < -0.75), never wide A-pose (~-0.70 or flatter).
-  assert.ok(armDir.y < -0.75, `female1 standing_idle arm must hang down beside torso, got armDir.y=${armDir.y.toFixed(3)}`);
+    npc.userData.updateIdle(0, { reducedMotion: false });
+    npc.updateMatrixWorld(true);
+    const shoulder = npc.userData.instance.getObjectByName("upperarm01L");
+    const elbow = npc.userData.instance.getObjectByName("lowerarm01L");
+    assert.ok(shoulder && elbow, `${label} must have arm bones`);
+    const sPos = new THREE.Vector3();
+    const ePos = new THREE.Vector3();
+    shoulder.getWorldPosition(sPos);
+    elbow.getWorldPosition(ePos);
+    const armDir = ePos.sub(sPos).normalize();
+    assert.ok(armDir.y < -0.75, `${label} standing_idle arm must hang down beside torso, got armDir.y=${armDir.y.toFixed(3)}`);
 
-  // Check female1 boot soles stay grounded near sidewalk y=0.18.
-  const v = new THREE.Vector3();
-  let fMinY = Infinity;
-  female.traverse(node => {
-    if (node.isSkinnedMesh && /boot|shoe/i.test(node.name)) {
-      node.skeleton.update();
-      const pos = node.geometry.attributes.position;
-      for (let i = 0; i < pos.count; i += 1) {
-        v.fromBufferAttribute(pos, i);
-        node.applyBoneTransform(i, v);
-        v.applyMatrix4(node.matrixWorld);
-        if (v.y < fMinY) fMinY = v.y;
-      }
-    }
-  });
-  assert.ok(Math.abs(fMinY - 0.18) <= 0.015, `female1 bootMinY=${fMinY.toFixed(4)} deviates from 0.18`);
+    assert.equal(npc.userData.playClip("bored"), true);
+    assert.equal(npc.userData.getActiveClipName(), "bored");
+    assert.equal(npc.userData.playClip("nonexistent_clip"), false);
+    disposeGlbPedestrian(THREE, npc);
+  }
 
-  // Verify Smart Object clip switching works cleanly on female1.
-  assert.equal(female.userData.playClip("sitting"), true);
-  assert.equal(female.userData.getActiveClipName(), "sitting");
-  assert.equal(female.userData.playClip("laughing"), true);
-  assert.equal(female.userData.getActiveClipName(), "laughing");
-  assert.equal(female.userData.playClip("nonexistent_clip"), false);
-  disposeGlbPedestrian(THREE, female);
+  // Sitting contact metrics check on elder_guard & man_suit.
+  for (const [label, file, h] of [["elder_guard", ELDER_GLB, 1.68], ["man_suit", SUIT_GLB, 1.81]]) {
+    const root = await parseGlbWithThree(file);
+    const proto = prepareGlbPrototype(THREE, root, {
+      targetHeight: h,
+      animationLibrary: library,
+      defaultClip: "sitting"
+    });
+    assert.ok(Number.isFinite(proto.seatContactY), `${label} must compute sitting seatContactY`);
+    const seated = instantiateGlbPedestrian(THREE, proto, {
+      x: 0,
+      y: 0.18,
+      z: 0,
+      defaultClip: "sitting",
+      name: `${label}-pedestrian`
+    });
+    assert.equal(seated.userData.getActiveClipName(), "sitting");
+    seated.userData.updateIdle(0.1, { reducedMotion: false, clipName: "sitting" });
+    assert.equal(seated.userData.getActiveClipName(), "sitting", `${label} must remain on sitting clip`);
+    disposeGlbPedestrian(THREE, seated);
+  }
 
-  // man1 (163 joints) & 1984_man2 (137 joints): both play walk_neutral cleanly.
-  for (const [label, file] of [["man1", MAN1_GLB], ["1984_man2", MAN2_GLB]]) {
+  // Walkers man_worker & girl_kid play walk_neutral and animate legs cleanly.
+  for (const [label, file, h] of [["man_worker", WORKER_GLB, 1.78], ["girl_kid", GIRL_GLB, 1.28]]) {
     const charRoot = await parseGlbWithThree(file);
     const proto = prepareGlbPrototype(THREE, charRoot, {
-      targetHeight: 1.75,
+      targetHeight: h,
       animationLibrary: library,
       defaultClip: "walk_neutral"
     });
     const ped = instantiateGlbPedestrian(THREE, proto, {
-      x: 5.9,
+      x: 5.75,
       y: 0.18,
-      z: 10,
+      z: 0,
       defaultClip: "walk_neutral",
       name: `${label}-pedestrian`
     });

@@ -118,19 +118,29 @@
     "models/brooklyn/renault-5.glb": "vehicle",
     "models/brooklyn/street_lamp_01.glb": "prop",
     "models/brooklyn/street_lamp_02.glb": "prop",
-    "models/brooklyn/man1.glb": "character_facial",
     "models/brooklyn/corner-pharmacy.glb": "building",
     "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": "hdri",
-    "models/brooklyn/1984_man2.glb": "character_rigged",
-    "models/brooklyn/1984_female1.glb": "character_rigged",
-    "models/brooklyn/animations.glb": "animation_library"
+    "models/brooklyn/animations.glb": "animation_library",
+    "models/brooklyn/baby_stroller.glb": "character_rigged",
+    "models/brooklyn/clerk_pharmacy.glb": "character_rigged",
+    "models/brooklyn/elder_guard.glb": "character_rigged",
+    "models/brooklyn/girl_kid.glb": "character_rigged",
+    "models/brooklyn/man_smoker.glb": "character_rigged",
+    "models/brooklyn/man_suit.glb": "character_rigged",
+    "models/brooklyn/man_worker.glb": "character_rigged",
+    "models/brooklyn/woman_casual.glb": "character_rigged"
   },
   "legacyExceptions": {},
   "assetResidency": {
     "models/brooklyn/corner-pharmacy.glb": "shared-persistent",
     "models/brooklyn/animations.glb": "shared-persistent",
-    "models/brooklyn/man1.glb": "streamable",
-    "models/brooklyn/1984_man2.glb": "streamable",
-    "models/brooklyn/1984_female1.glb": "streamable"
+    "models/brooklyn/baby_stroller.glb": "streamable",
+    "models/brooklyn/clerk_pharmacy.glb": "streamable",
+    "models/brooklyn/elder_guard.glb": "streamable",
+    "models/brooklyn/girl_kid.glb": "streamable",
+    "models/brooklyn/man_smoker.glb": "streamable",
+    "models/brooklyn/man_suit.glb": "streamable",
+    "models/brooklyn/man_worker.glb": "streamable",
+    "models/brooklyn/woman_casual.glb": "streamable"
   }
 }

@@ -22,6 +22,18 @@ export const PARALLEL_ALLEY = Object.freeze({
 // (a zero-gap overlap that Z-fights badly at grazing angles).
 export const ALLEY_WALL_CLEARANCE = 0.05;
 export const ALLEY_WALL_DEPTH = 0.24;
+// Pull alley wall and coping end caps inside the building facade planes (x=6.50
+// and x=offsetX-6.50) and past their plinth/belt projections (+/-0.03m) so end
+// caps never share a coplanar seam with marina-diner, needle-groove, or sibling walls.
+export const ALLEY_WALL_END_INSET = 0.05;
+
+/** World X span for the alley brick walls and coping, clear of both facade planes. */
+export function resolveAlleyWallSpanX(offsetX = PARALLEL_STREET_OFFSET_X, endInset = ALLEY_WALL_END_INSET) {
+  const inset = Math.max(0, Number.isFinite(endInset) ? endInset : ALLEY_WALL_END_INSET);
+  const minX = 6.5 + inset;
+  const maxX = Math.max(minX, offsetX - 6.5 - inset);
+  return { minX, maxX, width: maxX - minX, centerX: offsetX * 0.5 };
+}
 
 /** World z centers for the two alley brick walls, clear of the building faces. */
 export function resolveAlleyWallCenters({ clearance = ALLEY_WALL_CLEARANCE } = {}) {
@@ -178,8 +190,9 @@ export function buildParallelAlleyway({
   const group = new THREE.Group();
   group.name = "parallel-walkable-alley";
 
-  const spanX = offsetX - 13.0; // 13m corridor from x=6.5 to x=19.5
-  const centerX = offsetX * 0.5;
+  const wallSpan = resolveAlleyWallSpanX(offsetX);
+  const spanX = wallSpan.width; // inset clear of x=6.5 and x=offsetX-6.5 facades/plinths
+  const centerX = wallSpan.centerX;
   const centerZ = -1.0;
   const alleyWidth = 2.0;
   const floorY = 0.18;
@@ -238,7 +251,7 @@ export function buildParallelAlleyway({
   walls.receiveShadow = true;
   walls.castShadow = true;
   const copingGeo = mergeStaticGeometries(THREE, wallZList.map(wallZ => ({
-    geometry: scaleBoxGeometryUvToWorld(new THREE.BoxGeometry(spanX + 0.12, 0.22, 0.36), spanX + 0.12, 0.22, 0.36),
+    geometry: scaleBoxGeometryUvToWorld(new THREE.BoxGeometry(spanX, 0.22, 0.36), spanX, 0.22, 0.36),
     position: [centerX, 11.28, wallZ]
   })), { includeUv: true, disposeSources: true });
   group.add(walls, new THREE.Mesh(copingGeo, copingMat));

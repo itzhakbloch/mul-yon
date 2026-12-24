@@ -235,7 +235,8 @@ export function createBrooklynPhysicsWorld({
   siblingData = null,
   parallelOffsetX = PARALLEL_STREET_OFFSET_X,
   parallelEnabled = true,
-  seamlessWalkInIds = null
+  seamlessWalkInIds = null,
+  extraDrivableCars = null
 } = {}) {
   if (!CANNON || typeof CANNON.World !== "function") {
     throw new Error("createBrooklynPhysicsWorld requires a valid cannon-es module instance.");
@@ -350,34 +351,82 @@ export function createBrooklynPhysicsWorld({
   playerBody.position.set(spawnPos[0], 0, spawnPos[2]);
   world.addBody(playerBody);
 
-  // Hero drivable sedan rigid body
+  // Hero drivable sedan rigid body plus optional extra drivable vehicles (e.g. Renault 5 GLBs).
+  const drivableCars = [];
   let heroCarBody = null;
   let heroCar = null;
   let heroCarCollider = null;
-  if (heroCarData) {
-    const [cx, , cz] = heroCarData.position;
-    heroCar = {
-      id: heroCarData.id || "hero-sedan",
+  let activeCar = null;
+
+  function registerDrivableCar(spec, isHeroSedan = false) {
+    if (!spec || !Array.isArray(spec.position)) return null;
+    const [cx, , cz] = spec.position;
+    const halfWidth = isFiniteNumber(spec.halfWidth) ? spec.halfWidth : CAR_HALF_WIDTH;
+    const halfHeight = isFiniteNumber(spec.halfHeight) ? spec.halfHeight : CAR_HALF_HEIGHT;
+    const halfLength = isFiniteNumber(spec.halfLength) ? spec.halfLength : CAR_HALF_LENGTH;
+    const parkHalfX = isFiniteNumber(spec.parkHalfX) ? spec.parkHalfX : CAR_PARK_HALF_X;
+    const parkHalfZ = isFiniteNumber(spec.parkHalfZ) ? spec.parkHalfZ : CAR_PARK_HALF_Z;
+    const yaw = isFiniteNumber(spec.yaw) ? spec.yaw : 0;
+
+    if (!isHeroSedan) {
+      // Remove the matching static parked-car collider so the drivable body owns this slot.
+      for (let i = exteriorColliders.length - 1; i >= 0; i -= 1) {
+        const c = exteriorColliders[i];
+        if (c.kind !== "parked-car") continue;
+        const midX = (c.minX + c.maxX) * 0.5;
+        const midZ = (c.minZ + c.maxZ) * 0.5;
+        if (Math.hypot(midX - cx, midZ - cz) < 0.5) {
+          exteriorColliders.splice(i, 1);
+        }
+      }
+    }
+
+    const carEntry = {
+      id: spec.id || (isHeroSedan ? "hero-sedan" : `car-${drivableCars.length}`),
+      label: spec.label || (isHeroSedan ? "Sedan" : "Car"),
       position: [cx, 0, cz],
-      yaw: isFiniteNumber(heroCarData.yaw) ? heroCarData.yaw : 0
+      yaw,
+      halfWidth,
+      halfHeight,
+      halfLength,
+      parkHalfX,
+      parkHalfZ,
+      isHeroSedan
     };
-    heroCarCollider = {
-      minX: cx - CAR_PARK_HALF_X,
-      maxX: cx + CAR_PARK_HALF_X,
-      minZ: cz - CAR_PARK_HALF_Z,
-      maxZ: cz + CAR_PARK_HALF_Z,
-      height: 1.5,
-      kind: "hero-car"
+    const collider = {
+      minX: cx - parkHalfX,
+      maxX: cx + parkHalfX,
+      minZ: cz - parkHalfZ,
+      maxZ: cz + parkHalfZ,
+      height: halfHeight * 2.2,
+      kind: isHeroSedan ? "hero-car" : "drivable-car",
+      id: carEntry.id
     };
-    heroCarBody = new CANNON.Body({
+    const body = new CANNON.Body({
       mass: 0,
       type: CANNON.Body.STATIC,
       material: defaultMat
     });
-    heroCarBody.addShape(new CANNON.Box(new CANNON.Vec3(CAR_HALF_WIDTH, CAR_HALF_HEIGHT, CAR_HALF_LENGTH)));
-    heroCarBody.position.set(cx, CAR_HALF_HEIGHT, cz);
-    heroCarBody.quaternion.setFromEuler(0, -heroCar.yaw, 0);
-    world.addBody(heroCarBody);
+    body.addShape(new CANNON.Box(new CANNON.Vec3(halfWidth, halfHeight, halfLength)));
+    body.position.set(cx, halfHeight, cz);
+    body.quaternion.setFromEuler(0, -yaw, 0);
+    world.addBody(body);
+
+    const record = { ...carEntry, collider, body };
+    drivableCars.push(record);
+    return record;
+  }
+
+  if (heroCarData) {
+    const heroRecord = registerDrivableCar(heroCarData, true);
+    heroCar = heroRecord;
+    heroCarCollider = heroRecord.collider;
+    heroCarBody = heroRecord.body;
+  }
+  if (Array.isArray(extraDrivableCars)) {
+    for (const extra of extraDrivableCars) {
+      registerDrivableCar(extra, false);
+    }
   }
 
   // Inspectable prop static bodies (home anchor)
@@ -489,7 +538,9 @@ export function createBrooklynPhysicsWorld({
       activeBounds = exteriorBounds;
       activeColliders = [
         ...exteriorColliders,
-        ...(heroCarCollider && !driving.active ? [heroCarCollider] : []),
+        ...drivableCars
+          .filter(car => !(driving.active && activeCar === car))
+          .map(car => car.collider),
         ...propColliders.values()
       ];
       addPerimeterWalls(activeBounds, 6, {
@@ -507,7 +558,9 @@ export function createBrooklynPhysicsWorld({
         world.addBody(b);
         activeStaticBodies.push(b);
       }
-      if (heroCarBody && !world.bodies.includes(heroCarBody)) world.addBody(heroCarBody);
+      for (const car of drivableCars) {
+        if (car.body && !world.bodies.includes(car.body)) world.addBody(car.body);
+      }
       for (const pb of propBodies.values()) {
         if (!world.bodies.includes(pb)) world.addBody(pb);
       }
@@ -527,7 +580,9 @@ export function createBrooklynPhysicsWorld({
         world.addBody(b);
         activeStaticBodies.push(b);
       }
-      if (heroCarBody && world.bodies.includes(heroCarBody)) world.removeBody(heroCarBody);
+      for (const car of drivableCars) {
+        if (car.body && world.bodies.includes(car.body)) world.removeBody(car.body);
+      }
       for (const pb of propBodies.values()) {
         if (world.bodies.includes(pb)) world.removeBody(pb);
       }
@@ -603,15 +658,22 @@ export function createBrooklynPhysicsWorld({
     return false;
   }
 
-  function isCarBlocked(x, z, yaw) {
+  function isCarBlocked(x, z, yaw, carOverride = null) {
+    const car = carOverride || activeCar || heroCar;
+    const hw = car?.halfWidth ?? CAR_HALF_WIDTH;
+    const hl = car?.halfLength ?? CAR_HALF_LENGTH;
     const cos = Math.cos(yaw);
     const sin = Math.sin(yaw);
-    const checkList = [...exteriorColliders, ...propColliders.values()];
+    const checkList = [
+      ...exteriorColliders,
+      ...drivableCars.filter(c => c !== car).map(c => c.collider),
+      ...propColliders.values()
+    ];
     const corners = [
-      [-CAR_HALF_WIDTH, -CAR_HALF_LENGTH],
-      [CAR_HALF_WIDTH, -CAR_HALF_LENGTH],
-      [-CAR_HALF_WIDTH, CAR_HALF_LENGTH],
-      [CAR_HALF_WIDTH, CAR_HALF_LENGTH],
+      [-hw, -hl],
+      [hw, -hl],
+      [-hw, hl],
+      [hw, hl],
       [0, 0]
     ];
     for (const [lx, lz] of corners) {
@@ -629,17 +691,19 @@ export function createBrooklynPhysicsWorld({
     return false;
   }
 
-  function getDriverSeat() {
-    if (!heroCar) return [playerBody.position.x, 1.22, playerBody.position.z];
-    const yaw = heroCar.yaw;
+  function getDriverSeat(carOverride = null) {
+    const car = carOverride || activeCar || heroCar;
+    if (!car) return [playerBody.position.x, 1.22, playerBody.position.z];
+    const yaw = car.yaw;
     const rightX = Math.cos(yaw);
     const rightZ = Math.sin(yaw);
     const forwardX = Math.sin(yaw);
     const forwardZ = -Math.cos(yaw);
+    const seatLateral = car.isHeroSedan === false ? 0.31 : 0.35;
     return [
-      heroCar.position[0] - rightX * 0.35 - forwardX * 0.12,
+      car.position[0] - rightX * seatLateral - forwardX * 0.12,
       1.22,
-      heroCar.position[2] - rightZ * 0.35 - forwardZ * 0.12
+      car.position[2] - rightZ * seatLateral - forwardZ * 0.12
     ];
   }
 
@@ -768,64 +832,74 @@ export function createBrooklynPhysicsWorld({
     };
   }
 
-  function enterCar() {
-    if (disposed || !heroCar || mode !== "exterior" || driving.active || inspect.active) return null;
+  function enterCar(carId = null) {
+    if (disposed || mode !== "exterior" || driving.active || inspect.active) return null;
+    const target = carId
+      ? drivableCars.find(c => c.id === carId) || null
+      : (heroCar || drivableCars[0] || null);
+    if (!target) return null;
+    activeCar = target;
     driving = {
       active: true,
-      carState: createCarState({ x: heroCar.position[0], z: heroCar.position[2], yaw: heroCar.yaw }),
+      carState: createCarState({ x: target.position[0], z: target.position[2], yaw: target.yaw }),
       speed: 0,
       steerAngle: 0,
       blocked: false
     };
-    if (heroCarBody) {
-      heroCarBody.type = CANNON.Body.KINEMATIC;
-      heroCarBody.collisionResponse = false;
-      heroCarBody.velocity.set(0, 0, 0);
-      heroCarBody.angularVelocity.set(0, 0, 0);
+    if (target.body) {
+      target.body.type = CANNON.Body.KINEMATIC;
+      target.body.collisionResponse = false;
+      target.body.velocity.set(0, 0, 0);
+      target.body.angularVelocity.set(0, 0, 0);
     }
-    activeColliders = activeColliders.filter(c => c !== heroCarCollider);
+    activeColliders = activeColliders.filter(c => c !== target.collider);
     playerBody.velocity.set(0, 0, 0);
-    const seat = getDriverSeat();
+    const seat = getDriverSeat(target);
     return {
       active: true,
+      vehicleId: target.id,
       position: seat,
-      yaw: heroCar.yaw,
+      yaw: target.yaw,
       pitch: 0
     };
   }
 
   function exitCar() {
-    if (disposed || !heroCar || !driving.active) return null;
-    const cos = Math.cos(heroCar.yaw);
-    const sin = Math.sin(heroCar.yaw);
+    const car = activeCar || heroCar;
+    if (disposed || !car || !driving.active) return null;
+    const cos = Math.cos(car.yaw);
+    const sin = Math.sin(car.yaw);
+    const sideExit = car.halfWidth + 0.6;
+    const endExit = car.halfLength + 0.6;
     const candidates = [
-      [1.6, 0],
-      [-1.6, 0],
-      [0, 2.6],
-      [0, -2.6]
+      [sideExit, 0],
+      [-sideExit, 0],
+      [0, endExit],
+      [0, -endExit]
     ].map(([lx, lz]) => [
-      heroCar.position[0] + lx * cos - lz * sin,
-      heroCar.position[2] + lx * sin + lz * cos
+      car.position[0] + lx * cos - lz * sin,
+      car.position[2] + lx * sin + lz * cos
     ]);
     const clear = candidates.find(([x, z]) => !isBlocked(x, z));
     if (!clear) return { ok: false, reason: "No clear space to step out of the car." };
 
-    if (heroCarCollider) {
-      heroCarCollider.minX = heroCar.position[0] - CAR_PARK_HALF_X;
-      heroCarCollider.maxX = heroCar.position[0] + CAR_PARK_HALF_X;
-      heroCarCollider.minZ = heroCar.position[2] - CAR_PARK_HALF_Z;
-      heroCarCollider.maxZ = heroCar.position[2] + CAR_PARK_HALF_Z;
+    if (car.collider) {
+      car.collider.minX = car.position[0] - car.parkHalfX;
+      car.collider.maxX = car.position[0] + car.parkHalfX;
+      car.collider.minZ = car.position[2] - car.parkHalfZ;
+      car.collider.maxZ = car.position[2] + car.parkHalfZ;
     }
-    if (heroCarBody) {
-      heroCarBody.type = CANNON.Body.STATIC;
-      heroCarBody.collisionResponse = true;
-      heroCarBody.velocity.set(0, 0, 0);
-      heroCarBody.position.set(heroCar.position[0], CAR_HALF_HEIGHT, heroCar.position[2]);
-      heroCarBody.quaternion.setFromEuler(0, -heroCar.yaw, 0);
+    if (car.body) {
+      car.body.type = CANNON.Body.STATIC;
+      car.body.collisionResponse = true;
+      car.body.velocity.set(0, 0, 0);
+      car.body.position.set(car.position[0], car.halfHeight, car.position[2]);
+      car.body.quaternion.setFromEuler(0, -car.yaw, 0);
     }
+    activeCar = null;
     driving = {
       active: false,
-      carState: createCarState({ x: heroCar.position[0], z: heroCar.position[2], yaw: heroCar.yaw }),
+      carState: createCarState({ x: car.position[0], z: car.position[2], yaw: car.yaw }),
       speed: 0,
       steerAngle: 0,
       blocked: false
@@ -836,26 +910,29 @@ export function createBrooklynPhysicsWorld({
     playerBody.velocity.set(0, 0, 0);
     return {
       ok: true,
+      vehicleId: car.id,
       position: [clear[0], PLAYER_EYE_HEIGHT + surfaceY * 0.25, clear[1]],
       yaw: playerYaw
     };
   }
 
   function stepDriving(delta, rawInput = {}) {
-    if (disposed || !heroCar || !driving.active) return null;
+    const car = activeCar || heroCar;
+    if (disposed || !car || !driving.active) return null;
     const dt = clamp(isFiniteNumber(delta) ? delta : 0, 0, 0.05);
     const ctrl = normalizeControlInput(rawInput, { event: rawInput?.event });
     if (rawInput?.event === "blur" || rawInput?.event === "pointercancel" || rawInput?.event === "visibilitychange") {
       releaseControls(rawInput.event);
       return {
-        x: heroCar.position[0],
-        y: heroCar.position[1],
-        z: heroCar.position[2],
-        yaw: heroCar.yaw,
+        vehicleId: car.id,
+        x: car.position[0],
+        y: car.position[1],
+        z: car.position[2],
+        yaw: car.yaw,
         speed: 0,
         steer: 0,
         steerAngle: 0,
-        driverSeat: getDriverSeat(),
+        driverSeat: getDriverSeat(car),
         blocked: driving.blocked
       };
     }
@@ -866,38 +943,39 @@ export function createBrooklynPhysicsWorld({
       { throttle: ctrl.throttle, steer: ctrl.steer },
       dt
     );
-    if (stepped.speed !== 0 && isCarBlocked(stepped.x, stepped.z, stepped.yaw)) {
+    if (stepped.speed !== 0 && isCarBlocked(stepped.x, stepped.z, stepped.yaw, car)) {
       driving.carState = { ...driving.carState, speed: 0 };
       driving.blocked = true;
     } else {
       driving.carState = stepped;
       driving.blocked = false;
     }
-    heroCar.position = [driving.carState.x, 0, driving.carState.z];
-    heroCar.yaw = driving.carState.yaw;
+    car.position = [driving.carState.x, 0, driving.carState.z];
+    car.yaw = driving.carState.yaw;
     driving.speed = driving.carState.speed;
     driving.steerAngle = driving.carState.steer * 1.1;
 
-    if (heroCarBody) {
-      heroCarBody.position.set(heroCar.position[0], CAR_HALF_HEIGHT, heroCar.position[2]);
-      heroCarBody.quaternion.setFromEuler(0, -heroCar.yaw, 0);
-      heroCarBody.velocity.set(
-        Math.sin(heroCar.yaw) * driving.speed,
+    if (car.body) {
+      car.body.position.set(car.position[0], car.halfHeight, car.position[2]);
+      car.body.quaternion.setFromEuler(0, -car.yaw, 0);
+      car.body.velocity.set(
+        Math.sin(car.yaw) * driving.speed,
         0,
-        -Math.cos(heroCar.yaw) * driving.speed
+        -Math.cos(car.yaw) * driving.speed
       );
     }
-    const driverSeat = getDriverSeat();
+    const driverSeat = getDriverSeat(car);
     playerBody.position.set(driverSeat[0], 0, driverSeat[2]);
     playerBody.velocity.set(0, 0, 0);
     if (dt > 0) world.step(1 / 60, dt, 4);
 
     return {
-      x: heroCar.position[0],
-      y: heroCar.position[1],
-      z: heroCar.position[2],
-      yaw: heroCar.yaw,
-      yawDelta: heroCar.yaw - previousYaw,
+      vehicleId: car.id,
+      x: car.position[0],
+      y: car.position[1],
+      z: car.position[2],
+      yaw: car.yaw,
+      yawDelta: car.yaw - previousYaw,
       speed: driving.speed,
       steer: driving.carState.steer,
       steerAngle: driving.steerAngle,
@@ -1089,9 +1167,11 @@ export function createBrooklynPhysicsWorld({
     }
     driving.speed = 0;
     driving.steerAngle = 0;
-    if (heroCarBody) {
-      heroCarBody.velocity.set(0, 0, 0);
-      heroCarBody.angularVelocity.set(0, 0, 0);
+    for (const car of drivableCars) {
+      if (car.body) {
+        car.body.velocity.set(0, 0, 0);
+        car.body.angularVelocity.set(0, 0, 0);
+      }
     }
   }
 
@@ -1134,7 +1214,8 @@ export function createBrooklynPhysicsWorld({
       lastReleaseEvent,
       playerPosition: [playerBody.position.x, PLAYER_EYE_HEIGHT, playerBody.position.z],
       playerVelocity: [playerBody.velocity.x, playerBody.velocity.y, playerBody.velocity.z],
-      carPosition: heroCar ? [...heroCar.position] : null
+      carPosition: activeCar ? [...activeCar.position] : (heroCar ? [...heroCar.position] : null),
+      activeVehicleId: activeCar?.id ?? null
     };
   }
 
@@ -1191,7 +1272,22 @@ export function createBrooklynPhysicsWorld({
     getActiveBounds: () => activeBounds,
     getActiveColliders: () => activeColliders,
     getHeroCar: () => (heroCar ? { ...heroCar, position: [...heroCar.position] } : null),
-    getDrivingState: () => ({ ...driving, carState: driving.carState ? { ...driving.carState } : null }),
+    getActiveCar: () => (activeCar ? { ...activeCar, position: [...activeCar.position] } : null),
+    getDrivableCars: () => drivableCars.map(c => ({
+      id: c.id,
+      label: c.label,
+      position: [...c.position],
+      yaw: c.yaw,
+      isHeroSedan: c.isHeroSedan,
+      halfWidth: c.halfWidth,
+      halfHeight: c.halfHeight,
+      halfLength: c.halfLength
+    })),
+    getDrivingState: () => ({
+      ...driving,
+      vehicleId: activeCar?.id ?? null,
+      carState: driving.carState ? { ...driving.carState } : null
+    }),
     getInspectState: () => ({ ...inspect }),
     getInspectableProps: () => inspectableProps,
     getPlayerPosition: () => [playerBody.position.x, PLAYER_EYE_HEIGHT, playerBody.position.z],

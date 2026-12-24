@@ -11,7 +11,7 @@
 // other accessor stay byte-identical.
 //
 // Usage:
-//   node tools/smooth-glb-normals.mjs --input public/assets/models/brooklyn/1984_man2.glb
+//   node tools/smooth-glb-normals.mjs --input public/assets/models/brooklyn/man_worker.glb
 //   node tools/smooth-glb-normals.mjs --input in.glb --output out.glb
 
 import fs from "node:fs";
