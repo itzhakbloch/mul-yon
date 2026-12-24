@@ -66,7 +66,7 @@ function formatClockDayLabel(clockHour) {
  * Keep the camera safely inside building facades, interior walls, and below
  * the interior ceiling. Writes into `out` when provided (zero allocation).
  */
-export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = null, activeHome = null, cameraMode = "third-person", parallelOffsetX = 0, out = null } = {}) {
+export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = null, activeHome = null, cameraMode = "third-person", parallelOffsetX = 0, smartRooms = null, anchor = null, out = null } = {}) {
   const target = out || { x: 0, y: 0, z: 0 };
   let x = Number.isFinite(pos?.x) ? pos.x : 0;
   let y = Number.isFinite(pos?.y) ? pos.y : 1.65;
@@ -82,7 +82,22 @@ export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = n
   } else {
     const minY = cameraMode === "overhead" ? 3.5 : 0.85;
     y = clamp(y, minY, 24);
-    if (bounds && cameraMode !== "overhead") {
+    let clampedToSmartRoom = false;
+    if (cameraMode !== "overhead" && Array.isArray(smartRooms) && smartRooms.length > 0) {
+      const ax = anchor && Number.isFinite(anchor.x) ? anchor.x : x;
+      const az = anchor && Number.isFinite(anchor.z) ? anchor.z : z;
+      for (const room of smartRooms) {
+        if (!room) continue;
+        if (ax >= room.innerMinX + 0.05 && ax <= room.innerMaxX - 0.05 && az >= room.innerMinZ + 0.05 && az <= room.innerMaxZ - 0.05) {
+          x = clamp(x, room.innerMinX + 0.3, room.innerMaxX - 0.3);
+          z = clamp(z, room.innerMinZ + 0.3, room.innerMaxZ - 0.3);
+          y = clamp(y, 0.6, Math.max(0.9, room.ceilingY - 0.32));
+          clampedToSmartRoom = true;
+          break;
+        }
+      }
+    }
+    if (!clampedToSmartRoom && bounds && cameraMode !== "overhead") {
       // Keep third-person cameras clear of building wall planes by 0.45m when
       // inside the main straight block envelope, while allowing traversal
       // through the mid-block parallel alley and onto the sibling block.
@@ -141,12 +156,14 @@ export function createBrooklynRuntime({
   isReducedMotion = () => false,
   streetSurfaceY = null,
   getGlbPedestrian = () => null,
-  getGlbPedestrians = null
+  getGlbPedestrians = null,
+  smartRooms = null
 }) {
   let currentZone = null;
   let currentStreetName = data.name;
   let interiorLoadedHomeId = null;
   let exteriorAlignedHomeId = null;
+  let insideSmartBuildingId = null;
   const hiddenBuildingMasses = [];
   const hiddenStreetGroups = [];
   const startPos = physics.getPlayerPosition();
@@ -489,6 +506,8 @@ export function createBrooklynRuntime({
         activeHome,
         cameraMode: runtime.cameraMode,
         parallelOffsetX,
+        smartRooms,
+        anchor: rigAnchorScratch,
         out: cameraClampScratch
       });
       camera.position.set(clamped.x, clamped.y, clamped.z);
@@ -731,6 +750,27 @@ export function createBrooklynRuntime({
     }
 
     architecture.refreshStorefrontStates(nowMs);
+    if (mode === "exterior" && Array.isArray(smartRooms) && smartRooms.length > 0) {
+      let nowInside = null;
+      for (const room of smartRooms) {
+        if (!room) continue;
+        if (eyePos[0] > room.innerMinX + 0.1 && eyePos[0] < room.innerMaxX - 0.1 && eyePos[2] > room.innerMinZ + 0.1 && eyePos[2] < room.innerMaxZ - 0.1) {
+          nowInside = room;
+          break;
+        }
+      }
+      if (nowInside && insideSmartBuildingId !== nowInside.buildingId) {
+        insideSmartBuildingId = nowInside.buildingId;
+        actions.recordJournalEntry?.("home", nowInside.zoneId || nowInside.buildingId, nowInside.label || nowInside.buildingId);
+        actions.showInteractionMessage?.(`Welcome inside ${nowInside.label || nowInside.buildingId}. Walk back out the doorway to return to the street.`);
+      } else if (!nowInside && insideSmartBuildingId) {
+        const prev = smartRooms.find(r => r && r.buildingId === insideSmartBuildingId);
+        if (!prev || eyePos[0] < prev.minX - 0.15 || eyePos[0] > prev.maxX + 0.15 || eyePos[2] < prev.minZ - 0.15 || eyePos[2] > prev.maxZ + 0.15) {
+          insideSmartBuildingId = null;
+          actions.showInteractionMessage?.("You are back on the street.");
+        }
+      }
+    }
     updateZoneState();
     syncSharedWorldState();
   }

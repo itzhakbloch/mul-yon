@@ -72,7 +72,7 @@ function createStaticBoxBody(CANNON, material, { minX, maxX, minZ, maxZ, minY = 
   return body;
 }
 
-function collectExteriorColliders(worldData, { offsetX = 0, openAlleySide = "right", includeHeroCar = true } = {}) {
+function collectExteriorColliders(worldData, { offsetX = 0, openAlleySide = "right", includeHeroCar = true, seamlessWalkInSet = null } = {}) {
   const colliders = [];
   const homes = Array.isArray(worldData?.homes) ? worldData.homes : [];
   const buildings = Array.isArray(worldData?.buildings) ? worldData.buildings : [];
@@ -87,6 +87,20 @@ function collectExteriorColliders(worldData, { offsetX = 0, openAlleySide = "rig
     const home = homes.find(candidate => candidate.buildingId === building.id);
     if (!home) {
       colliders.push({ minX, maxX, minZ, maxZ, height, kind: "building", id: building.id });
+    } else if (offsetX === 0 && seamlessWalkInSet && seamlessWalkInSet.has(building.id)) {
+      const wallT = 0.25;
+      const gapStart = home.doorCenterZ - home.doorwayWidth * 0.5;
+      const gapEnd = home.doorCenterZ + home.doorwayWidth * 0.5;
+      const isLeft = building.side === "left";
+      const fx0 = isLeft ? maxX - wallT : minX;
+      const fx1 = isLeft ? maxX : minX + wallT;
+      const bx0 = isLeft ? minX : maxX - wallT;
+      const bx1 = isLeft ? minX + wallT : maxX;
+      if (minZ < gapStart) colliders.push({ minX: fx0, maxX: fx1, minZ, maxZ: gapStart, height, kind: "wall", id: building.id, smartPlaceholder: building.id });
+      if (gapEnd < maxZ) colliders.push({ minX: fx0, maxX: fx1, minZ: gapEnd, maxZ, height, kind: "wall", id: building.id, smartPlaceholder: building.id });
+      colliders.push({ minX: bx0, maxX: bx1, minZ, maxZ, height, kind: "wall", id: building.id, smartPlaceholder: building.id });
+      colliders.push({ minX, maxX, minZ, maxZ: minZ + wallT, height, kind: "wall", id: building.id, smartPlaceholder: building.id });
+      colliders.push({ minX, maxX, minZ: maxZ - wallT, maxZ, height, kind: "wall", id: building.id, smartPlaceholder: building.id });
     } else {
       const gapStart = home.doorCenterZ - home.doorwayWidth * 0.5;
       const gapEnd = home.doorCenterZ + home.doorwayWidth * 0.5;
@@ -220,7 +234,8 @@ export function createBrooklynPhysicsWorld({
   avenuePathSpec = undefined,
   siblingData = null,
   parallelOffsetX = PARALLEL_STREET_OFFSET_X,
-  parallelEnabled = true
+  parallelEnabled = true,
+  seamlessWalkInIds = null
 } = {}) {
   if (!CANNON || typeof CANNON.World !== "function") {
     throw new Error("createBrooklynPhysicsWorld requires a valid cannon-es module instance.");
@@ -271,10 +286,30 @@ export function createBrooklynPhysicsWorld({
     : null;
   const homes = Array.isArray(worldData.homes) ? worldData.homes : [];
   const portals = Array.isArray(worldData.portals) ? worldData.portals : [];
+  const seamlessWalkInSet = new Set(
+    seamlessWalkInIds instanceof Set
+      ? seamlessWalkInIds
+      : (Array.isArray(seamlessWalkInIds) ? seamlessWalkInIds : [])
+  );
+  const seamlessRooms = new Map();
+  for (const bld of worldData?.buildings || []) {
+    if (!seamlessWalkInSet.has(bld.id)) continue;
+    const [bx, bz] = bld.position;
+    const [bw, , bd] = bld.size;
+    seamlessRooms.set(bld.id, {
+      buildingId: bld.id,
+      minX: bx - bw * 0.5,
+      maxX: bx + bw * 0.5,
+      minZ: bz - bd * 0.5,
+      maxZ: bz + bd * 0.5,
+      floorY: 0.19
+    });
+  }
   const primaryCol = collectExteriorColliders(worldData, {
     offsetX: 0,
     openAlleySide: parallelEnabled ? "right" : "",
-    includeHeroCar: true
+    includeHeroCar: true,
+    seamlessWalkInSet
   });
   const siblingCol = hasSibling
     ? collectExteriorColliders(siblingData, {
@@ -528,6 +563,11 @@ export function createBrooklynPhysicsWorld({
 
   function resolveSurfaceY(x, z) {
     if (mode !== "exterior") return 0;
+    for (const room of seamlessRooms.values()) {
+      if (x > room.minX && x < room.maxX && z > room.minZ && z < room.maxZ) {
+        return room.floorY;
+      }
+    }
     if (hasSibling && isInRearConnector(x, z, 0)) return REAR_CONNECTOR.surfaceY;
     if (hasSibling) {
       if (isInParallelAlley(x, z, 0)) return 0.18;
@@ -607,6 +647,7 @@ export function createBrooklynPhysicsWorld({
     const dx = toX - fromX;
     if (!dx) return null;
     for (const home of homes) {
+      if (seamlessWalkInSet.has(home.buildingId)) continue;
       const movingInside = home.entryDirection < 0 ? dx < 0 : dx > 0;
       if (!movingInside) continue;
       const progress = (home.entryPlaneX - fromX) / dx;
@@ -1111,8 +1152,40 @@ export function createBrooklynPhysicsWorld({
     return removed;
   }
 
+  function setBuildingSmartColliders(buildingId, colliderSpecs, roomMeta = null) {
+    if (disposed || typeof buildingId !== "string" || !buildingId) return false;
+    seamlessWalkInSet.add(buildingId);
+    for (let i = exteriorColliders.length - 1; i >= 0; i -= 1) {
+      const entry = exteriorColliders[i];
+      if (entry.smartPlaceholder === buildingId || entry.smartSource === buildingId) {
+        exteriorColliders.splice(i, 1);
+      }
+    }
+    if (Array.isArray(colliderSpecs)) {
+      for (const spec of colliderSpecs) {
+        if (!spec || spec.blocksPlayer === false || !spec.aabb) continue;
+        exteriorColliders.push({
+          minX: spec.aabb.minX,
+          maxX: spec.aabb.maxX,
+          minZ: spec.aabb.minZ,
+          maxZ: spec.aabb.maxZ,
+          height: spec.aabb.maxY,
+          kind: spec.tag || "wall",
+          id: spec.id || buildingId,
+          smartSource: buildingId
+        });
+      }
+    }
+    if (roomMeta && typeof roomMeta === "object") {
+      seamlessRooms.set(buildingId, { ...roomMeta, buildingId });
+    }
+    if (mode === "exterior") rebuildActiveStaticBodies();
+    return true;
+  }
+
   return {
     world,
+    setBuildingSmartColliders,
     getMode: () => mode,
     getActiveHome: () => activeHome,
     getActiveBounds: () => activeBounds,
