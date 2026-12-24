@@ -338,3 +338,140 @@ test("one-building override leaves zero separately floating facade instances", (
   assert.equal(root.visible, false);
   assert.equal(root.getObjectByName("storefront-sign-corner-pharmacy").parent, root);
 });
+
+const PLAYER_RADIUS = 0.34;
+const VALID_COLLIDER_TAGS = new Set(["wall", "counter", "shelf", "ceiling"]);
+const REQUIRED_ANCHORS = [
+  "anchor_door_entry",
+  "anchor_counter_browse",
+  "anchor_counter_clerk",
+  "anchor_shelf_01",
+  "anchor_light_ceiling_01"
+];
+
+function isIdentityRotation(rot) {
+  if (rot === undefined) return true;
+  return Array.isArray(rot) && rot.length === 4 &&
+    Math.abs(rot[0]) < 1e-5 && Math.abs(rot[1]) < 1e-5 &&
+    Math.abs(rot[2]) < 1e-5 && Math.abs(rot[3] - 1) < 1e-5;
+}
+
+function isUnitScale(scale) {
+  if (scale === undefined) return true;
+  return Array.isArray(scale) && scale.length === 3 &&
+    Math.abs(scale[0] - 1) < 1e-5 && Math.abs(scale[1] - 1) < 1e-5 &&
+    Math.abs(scale[2] - 1) < 1e-5;
+}
+
+test("corner-pharmacy GLB exports valid Smart Object schema v1 Empty nodes", () => {
+  const roots = findRoots(GLB.json);
+  const root = roots[0];
+  assert.equal(root.node.extras?.smartSchema, 1, "root declares smartSchema: 1");
+  assert.equal(root.node.extras?.seamlessWalkIn, true, "root declares seamlessWalkIn: true");
+  assert.equal(root.node.extras?.buildingId, "corner-pharmacy");
+
+  const descendants = collectDescendantNodeIds(GLB.json, root.index);
+  const colliders = [];
+  const anchors = [];
+
+  for (let i = 0; i < (GLB.json.nodes || []).length; i += 1) {
+    const node = GLB.json.nodes[i];
+    const isCol = typeof node.name === "string" && node.name.startsWith("col_");
+    const isAnchor = typeof node.name === "string" && node.name.startsWith("anchor_");
+    if (!isCol && !isAnchor) continue;
+
+    assert.ok(descendants.has(i), `${node.name} is a descendant of the root`);
+    assert.equal(node.mesh, undefined, `${node.name} is an Empty (no mesh)`);
+    assert.ok(isIdentityRotation(node.rotation), `${node.name} has identity rotation`);
+    assert.ok(isUnitScale(node.scale), `${node.name} has unit scale`);
+    assert.ok(
+      Array.isArray(node.translation) && node.translation.length === 3 && node.translation.every(Number.isFinite),
+      `${node.name} has finite translation`
+    );
+    const extras = node.extras || {};
+    assert.equal(extras.smartSchema, 1, `${node.name} smartSchema === 1`);
+
+    if (isCol) {
+      assert.equal(extras.role, "collider", `${node.name} role === collider`);
+      assert.equal(extras.shape, "box", `${node.name} shape === box`);
+      assert.ok(
+        Array.isArray(extras.size) && extras.size.length === 3 && extras.size.every(v => Number.isFinite(v) && v > 0),
+        `${node.name} size has 3 finite positive numbers`
+      );
+      assert.ok(VALID_COLLIDER_TAGS.has(extras.tag), `${node.name} valid tag ${extras.tag}`);
+      assert.equal(typeof extras.blocksCamera, "boolean", `${node.name} blocksCamera is boolean`);
+      assert.equal(typeof extras.blocksPlayer, "boolean", `${node.name} blocksPlayer is boolean`);
+      colliders.push(node);
+    } else {
+      assert.equal(extras.role, "anchor", `${node.name} role === anchor`);
+      assert.equal(typeof extras.interactable, "boolean", `${node.name} interactable is boolean`);
+      assert.ok(Number.isFinite(extras.radius) && extras.radius > 0, `${node.name} radius is finite positive`);
+      if (Array.isArray(extras.facing)) {
+        assert.equal(extras.facing.length, 3, `${node.name} facing is 3-tuple`);
+        assert.ok(Math.abs(extras.facing[1]) < 1e-5, `${node.name} facing y === 0`);
+        const len = Math.hypot(extras.facing[0], extras.facing[2]);
+        assert.ok(Math.abs(len - 1) < 1e-3, `${node.name} facing is normalized (got ${len})`);
+      }
+      anchors.push(node);
+    }
+  }
+
+  assert.ok(colliders.length >= 10, `expected >= 10 colliders, got ${colliders.length}`);
+  const anchorByName = new Map(anchors.map(n => [n.name, n]));
+  for (const name of REQUIRED_ANCHORS) {
+    assert.ok(anchorByName.has(name), `required anchor ${name} present`);
+  }
+  assert.equal(anchorByName.get("anchor_counter_browse").extras.interactable, true);
+  assert.equal(anchorByName.get("anchor_light_ceiling_01").extras.pooled, true);
+  assert.equal(anchorByName.get("anchor_counter_clerk").extras.clipHint, "standing_idle");
+});
+
+test("corner-pharmacy doorway corridor is unobstructed and front walls block both sides", () => {
+  const nodesByName = new Map((GLB.json.nodes || []).map(n => [n.name, n]));
+  const playerBoxes = (GLB.json.nodes || [])
+    .filter(n => n.name?.startsWith("col_") && n.extras?.blocksPlayer === true)
+    .map(n => {
+      const [cx, cy, cz] = n.translation;
+      const [sx, sy, sz] = n.extras.size;
+      return {
+        name: n.name,
+        tag: n.extras.tag,
+        minX: cx - sx * 0.5,
+        maxX: cx + sx * 0.5,
+        minY: cy - sy * 0.5,
+        maxY: cy + sy * 0.5,
+        minZ: cz - sz * 0.5,
+        maxZ: cz + sz * 0.5
+      };
+    });
+
+  // Sample z = 0 from sidewalk (-4.0) through doorway (-3.0..-2.75) to interior center (0.0).
+  for (let x = -4.0; x <= 0.0 + 1e-6; x += 0.02) {
+    for (const box of playerBoxes) {
+      const hit = x > box.minX - PLAYER_RADIUS && x < box.maxX + PLAYER_RADIUS &&
+        0 > box.minZ - PLAYER_RADIUS && 0 < box.maxZ + PLAYER_RADIUS;
+      assert.ok(!hit, `corridor point (${x.toFixed(2)}, 0) collides with ${box.name}`);
+    }
+  }
+
+  const frontWalls = playerBoxes.filter(b => b.name === "col_wall_front_a" || b.name === "col_wall_front_b");
+  assert.equal(frontWalls.length, 2, "both front wall colliders present");
+  for (const [px, pz] of [[-2.9, 1.3], [-2.9, -1.3]]) {
+    const inside = frontWalls.some(b => px > b.minX && px < b.maxX && pz > b.minZ && pz < b.maxZ);
+    assert.ok(inside, `front wall blocks (${px}, ${pz})`);
+  }
+
+  const wallA = nodesByName.get("col_wall_front_a");
+  const wallB = nodesByName.get("col_wall_front_b");
+  const minZA = wallA.translation[2] - wallA.extras.size[2] * 0.5;
+  const maxZB = wallB.translation[2] + wallB.extras.size[2] * 0.5;
+  const clearWidth = minZA - maxZB;
+  assert.ok(clearWidth >= 1.6 - 1e-3, `doorway clear width ${clearWidth.toFixed(3)} >= 1.6`);
+});
+
+test("corner-pharmacy interior floor threshold is flush with the 0.18 sidewalk", () => {
+  const entry = (GLB.json.nodes || []).find(n => n.name === "anchor_door_entry");
+  assert.ok(entry, "anchor_door_entry present");
+  const y = entry.translation[1];
+  assert.ok(y >= 0.18 && y <= 0.2, `anchor_door_entry y=${y} lies in [0.18, 0.2]`);
+});

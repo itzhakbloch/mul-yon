@@ -3,7 +3,38 @@
 
 Builds ONE building from its world-JSON contract as a connected wall shell with
 true recessed apertures, storefront framing, striped awning, signboard backing,
-cornice, and plinth, then exports a single-root GLB.
+cornice, plinth, seamless walk-in interior shell/furnishings, and Smart Object
+schema v1 Empty nodes (`col_*`, `anchor_*`) with glTF `extras`, then exports a
+single-root GLB.
+
+Smart Object schema v1 (exported on Empty nodes with `export_extras=True`):
+  Root node extras:
+    smartSchema: 1
+    buildingId: "<id>"
+    seamlessWalkIn: true
+  All extras vectors are in the node's local glTF frame (Y-up, metres).
+  Blender (bx, by, bz) converts to glTF:
+    size:   (bx, by, bz) -> [bx, bz, by]
+    facing: (fx, fy)     -> normalize([fx, 0, -fy])
+  Collider nodes (`col_*`, Empty, no rotation, scale 1, translation = box centre):
+    smartSchema: 1
+    role: "collider"
+    shape: "box"
+    size: [sx, sy, sz]
+    tag: "wall" | "counter" | "shelf" | "ceiling"
+    blocksCamera: bool
+    blocksPlayer: bool
+  Anchor nodes (`anchor_*`, Empty, no rotation, scale 1, floor anchors at z=0.19):
+    smartSchema: 1
+    role: "anchor"
+    kind: "door-entry" | "browse" | "npc-idle" | "inspect" | "light"
+    facing: [x, 0, z]   (omitted on omnidirectional lights)
+    interactable: bool
+    radius: float
+    (+ kind-specific fields: width/zoneId/cue, action/storefrontId/prompt,
+       clipHint/altClipHint, lightColor/lightIntensity/lightDistance/lightDecay/pooled)
+    Note: anchor_door_entry is a zone/greeting/light cue only, NOT a teleport.
+    Note: anchor_light_ceiling_01 must reuse the unified <=4 PointLight pool.
 
 Usage (from the repo root):
   blender -b --factory-startup -P tools/build-brooklyn-building.py -- \
@@ -280,12 +311,24 @@ def build_building(world, building, home, project_root, out_path):
     # Small clearance keeps nested vestibule/trim from sitting coplanar with the
     # brick shell (z-fighting shows as a flickering dotted outline on the facade).
     wall_clearance = 0.02
-    door_z = float(home.get("doorCenterZ", building["position"][1])) - float(building["position"][1])
+    # Blender +Y maps to glTF -Z; negate world-relative Z so non-zero door
+    # offsets land on the correct side of the facade after glTF Y-up export.
+    door_y = -(float(home.get("doorCenterZ", building["position"][1])) - float(building["position"][1]))
     door_w = float(home.get("doorwayWidth", 1.6))
     door_h = 2.35
     floors = max(2, int(building.get("floors", 3)))
     identity = world.get("streetIdentity", {})
     awning_rgb = identity.get("awningAccent", [151, 59, 43])
+
+    def ix(u):
+        """Blender X coordinate `u` metres inward from the facade plane."""
+        return facade_x - direction * u
+
+    def u_box(name, u0, u1, y0, y1, z0, z1, material=None):
+        cx = (ix(u0) + ix(u1)) * 0.5
+        cy = (y0 + y1) * 0.5
+        cz = (z0 + z1) * 0.5
+        return box_object(name, (cx, cy, cz), (abs(u1 - u0), abs(y1 - y0), abs(z1 - z0)), material)
 
     tex_dir = project_root / "public/assets/textures/brooklyn"
     brick_diff = load_image(tex_dir / "red_brick_diff_512.jpg", "sRGB")
@@ -293,6 +336,10 @@ def build_building(world, building, home, project_root, out_path):
     brick_nor = load_image(tex_dir / "red_brick_nor_gl_512.jpg", "Non-Color")
     stone_diff = load_image(tex_dir / "plastered_stone_wall_diff_512.jpg", "sRGB")
     stone_rough = load_image(tex_dir / "plastered_stone_wall_rough_512.jpg", "Non-Color")
+    pine_diff = load_image(tex_dir / "coated_pine_diff_512.jpg", "sRGB")
+    pine_rough = load_image(tex_dir / "coated_pine_rough_512.jpg", "Non-Color")
+    floor_diff = load_image(tex_dir / "concrete_layers_diff_512.jpg", "sRGB")
+    floor_rough = load_image(tex_dir / "concrete_layers_rough_512.jpg", "Non-Color")
 
     brick_mat = make_pbr_material(
         "pharmacy-brick", base_image=brick_diff, roughness_image=brick_rough,
@@ -308,17 +355,19 @@ def build_building(world, building, home, project_root, out_path):
     )
     sign_mat = metal_mat  # Signboard backing is painted metal; the legible text
     # overlay is a Three.js canvas texture parented under the same root.
-    interior_mat = make_pbr_material(
-        "pharmacy-interior-dark", base_color=(0.10, 0.08, 0.06, 1.0), roughness=0.95
+    interior_wood_mat = make_pbr_material(
+        "pharmacy-interior-wood", base_image=pine_diff, roughness_image=pine_rough,
+        roughness=0.80
     )
-    vestibule_mat = make_pbr_material(
-        "pharmacy-vestibule-warm", base_color=(0.34, 0.23, 0.13, 1.0), roughness=0.9
+    wood_bsdf = interior_wood_mat.node_tree.nodes.get("Principled BSDF")
+    if "Emission Color" in wood_bsdf.inputs:
+        wood_bsdf.inputs["Emission Color"].default_value = (1.0, 0.72, 0.38, 1.0)
+    if "Emission Strength" in wood_bsdf.inputs:
+        wood_bsdf.inputs["Emission Strength"].default_value = 0.12
+    interior_floor_mat = make_pbr_material(
+        "pharmacy-interior-floor", base_image=floor_diff, roughness_image=floor_rough,
+        roughness=0.88
     )
-    vest_bsdf = vestibule_mat.node_tree.nodes.get("Principled BSDF")
-    if "Emission Color" in vest_bsdf.inputs:
-        vest_bsdf.inputs["Emission Color"].default_value = (1.0, 0.72, 0.38, 1.0)
-    if "Emission Strength" in vest_bsdf.inputs:
-        vest_bsdf.inputs["Emission Strength"].default_value = 0.55
     glass_mat = make_pbr_material(
         "pharmacy-storefront-glass", base_color=(0.52, 0.66, 0.68, 1.0),
         roughness=0.06, metallic=0.1, alpha=0.32
@@ -362,38 +411,44 @@ def build_building(world, building, home, project_root, out_path):
                    (width, 0.12, parapet_h), brick_mat)
     ]
 
-    # Cutters: door + two storefront windows + upper window bays.
-    cutters = []
-
-    def cutter_box(name, y0, y1, z0, z1):
-        cy = (y0 + y1) * 0.5
-        cz = (z0 + z1) * 0.5
-        cutters.append(box_object(
-            name,
-            (facade_x, cy, cz),
-            (wall_t + 0.8, abs(y1 - y0), abs(z1 - z0))
-        ))
-
-    cutter_box("cut-door", door_z - door_w * 0.5, door_z + door_w * 0.5, 0.0, door_h)
+    # Cutters: door + two storefront windows + (optional) upper window bays.
     storefront = {
-        "near": (door_z - 0.95, door_z - 3.65),
-        "far": (door_z + 0.95, door_z + 3.65)
+        "near": (door_y - 0.95, door_y - 3.65),
+        "far": (door_y + 0.95, door_y + 3.65)
     }
-    for key, (y0, y1) in storefront.items():
-        cutter_box(f"cut-shop-{key}", y0, y1, 0.55, 2.5)
-
     window_w, window_h = 1.15, 1.52
     window_columns = [-depth * 0.3, 0.0, depth * 0.3]
-    window_rows = []
-    for floor in range(1, floors):
-        wy = 4.65 + (floor - 1) * ((height - 5.2) / max(1, floors - 1))
-        window_rows.append(wy)
-        for wz in window_columns:
-            cutter_box(f"cut-win-{floor}-{wz:.1f}", wz - window_w * 0.5, wz + window_w * 0.5,
-                       wy - window_h * 0.5, wy + window_h * 0.5)
+    window_rows = [
+        4.65 + (floor - 1) * ((height - 5.2) / max(1, floors - 1))
+        for floor in range(1, floors)
+    ]
 
-    cutter = join_objects(cutters, "aperture-cutters")
-    apply_boolean(front, cutter)
+    def make_aperture_cutters(name, include_upper=True):
+        cutters = []
+
+        def cutter_box(cname, y0, y1, z0, z1):
+            cy = (y0 + y1) * 0.5
+            cz = (z0 + z1) * 0.5
+            cutters.append(box_object(
+                cname,
+                (facade_x, cy, cz),
+                (wall_t + 0.8, abs(y1 - y0), abs(z1 - z0))
+            ))
+
+        cutter_box("cut-door", door_y - door_w * 0.5, door_y + door_w * 0.5, 0.0, door_h)
+        for key, (y0, y1) in storefront.items():
+            cutter_box(f"cut-shop-{key}", y0, y1, 0.55, 2.5)
+        if include_upper:
+            for floor_idx, wy in enumerate(window_rows, start=1):
+                for wz in window_columns:
+                    cutter_box(
+                        f"cut-win-{floor_idx}-{wz:.1f}",
+                        wz - window_w * 0.5, wz + window_w * 0.5,
+                        wy - window_h * 0.5, wy + window_h * 0.5
+                    )
+        return join_objects(cutters, name)
+
+    apply_boolean(front, make_aperture_cutters("aperture-cutters-shell", include_upper=True))
     shell = join_objects(shell_parts + [front], "pharmacy-shell")
     clean_mesh(shell)
     shade_flat(shell)
@@ -425,6 +480,51 @@ def build_building(world, building, home, project_root, out_path):
             add_trim("win-sill", (facade_x + direction * 0.09, wz, wy - window_h * 0.5 - 0.05), (0.22, window_w + 0.33, 0.1))
             add_trim("win-jamb-a", (facade_x + direction * 0.05, wz - window_w * 0.5 - 0.05, wy), (0.12, 0.1, window_h + 0.24))
             add_trim("win-jamb-b", (facade_x + direction * 0.05, wz + window_w * 0.5 + 0.05, wy), (0.12, 0.1, window_h + 0.24))
+
+    # --- seamless walk-in interior shell (stone plaster + ceiling) --------
+    # Brick inner faces sit at u = 0.25, u = width - 0.25, |y| = depth/2 - 0.25.
+    # Every liner sits 2cm off brick (wall_clearance) and buries edges >=1cm
+    # into neighbours so zero faces share a plane inside or outside.
+    floor_top = 0.19  # 1cm proud of the 0.18 sidewalk (flush, no z-fighting)
+    ceil_bot = 3.30
+    ceil_top = 3.42
+    inner_u = width - wall_t
+    inner_y = depth * 0.5 - wall_t
+    liner_t = 0.02
+    liner_u_front = wall_t + wall_clearance  # 0.27..0.29
+    liner_u_back = inner_u - wall_clearance - liner_t  # 5.71..5.73
+
+    trim_parts.append(u_box("int-ceiling", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), inner_y + 0.01, ceil_bot, ceil_top, stone_mat))
+    trim_parts.append(u_box("int-liner-back", liner_u_back, liner_u_back + liner_t, -(inner_y + 0.01), inner_y + 0.01, 0.15, ceil_bot + 0.04, stone_mat))
+    trim_parts.append(u_box("int-liner-side-a", liner_u_front + 0.01, liner_u_back + 0.01, -(inner_y - wall_clearance), -(inner_y - wall_clearance - liner_t), 0.15, ceil_bot + 0.04, stone_mat))
+    trim_parts.append(u_box("int-liner-side-b", liner_u_front + 0.01, liner_u_back + 0.01, inner_y - wall_clearance - liner_t, inner_y - wall_clearance, 0.15, ceil_bot + 0.04, stone_mat))
+
+    front_liner = u_box("int-liner-front", liner_u_front, liner_u_front + liner_t, -(inner_y + 0.01), inner_y + 0.01, 0.15, ceil_bot + 0.04, stone_mat)
+    apply_boolean(front_liner, make_aperture_cutters("aperture-cutters-liner", include_upper=False))
+    trim_parts.append(front_liner)
+
+    # Interior stone tops + ceiling diffuser + shelf product blocks.
+    # Back prescription counter top (overhangs 0.03 on every side).
+    trim_parts.append(u_box("counter-back-top", 4.27, 4.93, -3.03, 3.03, 1.05, 1.09, stone_mat))
+    # Checkout counter top (off the doorway corridor).
+    trim_parts.append(u_box("counter-checkout-top", 1.47, 2.13, 1.47, 3.33, 1.00, 1.04, stone_mat))
+    # Ceiling fixture diffuser (top 5mm buried in metal frame bottom at 3.23).
+    trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
+    # Side shelf product blocks (inset from uprights and front/back edges).
+    shelf_z_centers = (0.80, 1.25, 1.70, 2.15)
+    bay_u_pairs = ((1.38, 1.62), (1.72, 1.94), (2.28, 2.52), (2.64, 2.86), (3.18, 3.42), (3.52, 3.74))
+    for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
+        y_prod_0 = y_sign * 4.44
+        y_prod_1 = y_sign * 4.62
+        y_lo, y_hi = min(y_prod_0, y_prod_1), max(y_prod_0, y_prod_1)
+        for s_idx, sz in enumerate(shelf_z_centers):
+            for b_idx, (bu0, bu1) in enumerate(bay_u_pairs):
+                if (s_idx + b_idx) % 2 == 0:
+                    prod_h = 0.16 + 0.04 * ((s_idx * 3 + b_idx) % 3)
+                    trim_parts.append(u_box(
+                        f"shelf-prod-{side_label}-{s_idx}-{b_idx}",
+                        bu0, bu1, y_lo, y_hi, sz + 0.015, sz + 0.015 + prod_h, stone_mat
+                    ))
 
     trim = join_objects(trim_parts, "pharmacy-stone-trim")
     clean_mesh(trim, weld=0)
@@ -458,11 +558,16 @@ def build_building(world, building, home, project_root, out_path):
         add_metal("shop-kick", (facade_x + direction * (0.05 - frame_in), cy, 0.22), (0.1, span, 0.44))
         add_glass(glass_parts, "shop-glass", (facade_x - direction * 0.06, cy, 1.42), (0.03, span - 0.1, 1.86), glass_mat)
 
-    # Door surround + threshold (doorway stays open).
-    add_metal("door-jamb-a", (facade_x + direction * 0.07, door_z - door_w * 0.5 - 0.05, door_h * 0.5), (0.16, 0.1, door_h))
-    add_metal("door-jamb-b", (facade_x + direction * 0.07, door_z + door_w * 0.5 + 0.05, door_h * 0.5), (0.16, 0.1, door_h))
-    add_metal("door-head", (facade_x + direction * 0.07, door_z, door_h + 0.07), (0.16, door_w + 0.2, 0.14))
-    add_metal("door-threshold", (facade_x + direction * 0.02, door_z, 0.06), (0.2, door_w, 0.12))
+    # Door surround + threshold (doorway stays open, flush with sidewalk/floor).
+    add_metal("door-jamb-a", (facade_x + direction * 0.07, door_y - door_w * 0.5 - 0.05, door_h * 0.5), (0.16, 0.1, door_h))
+    add_metal("door-jamb-b", (facade_x + direction * 0.07, door_y + door_w * 0.5 + 0.05, door_h * 0.5), (0.16, 0.1, door_h))
+    add_metal("door-head", (facade_x + direction * 0.07, door_y, door_h + 0.07), (0.16, door_w + 0.2, 0.14))
+    # Threshold stops 8mm below floor_top (0.19) and 2mm proud of sidewalk (0.18).
+    metal_parts.append(u_box(
+        "door-threshold", -0.06, wall_t - 0.01,
+        door_y - (door_w * 0.5 - 0.02), door_y + (door_w * 0.5 - 0.02),
+        0.03, 0.182, metal_mat
+    ))
 
     # Signboard backing slab (the legible text overlay stays a Three.js canvas
     # texture parented under the same root, so it hides with the building).
@@ -474,42 +579,48 @@ def build_building(world, building, home, project_root, out_path):
         sign_mat
     ))
 
-    # Upper window glass + dark interior backing so no hole shows the void.
+    # Checkout cash register block + ceiling light frame (reusing metal slot).
+    metal_parts.append(u_box("checkout-register", 1.64, 1.96, 2.72, 3.08, 1.04, 1.28, metal_mat))
+    metal_parts.append(u_box("ceiling-light-frame", 2.20, 3.40, -0.45, 0.45, 3.23, 3.31, metal_mat))
+
+    # Upper window glass + dark backing (reuses metal slot to stay <= 8 mats).
     for wy in window_rows:
         for wz in window_columns:
             add_glass(upper_glass_parts, "win-glass", (facade_x - direction * 0.08, wz, wy), (0.025, window_w - 0.02, window_h - 0.02), upper_glass_mat)
-            interior_parts.append(box_object(
+            metal_parts.append(box_object(
                 "win-backing",
                 (facade_x - direction * (wall_t + 0.14), wz, wy),
                 (0.28, window_w + 0.06, window_h + 0.06),
-                interior_mat
+                metal_mat
             ))
             # Thin sash cross attached to the glass plane.
             add_metal("win-mullion-v", (facade_x - direction * 0.045, wz, wy), (0.06, 0.05, window_h - 0.04))
             add_metal("win-mullion-h", (facade_x - direction * 0.045, wz, wy), (0.06, window_w - 0.04, 0.05))
 
-    # Vestibule behind the storefront and open door. Recessed inside the wall
-    # shell (clearance from inner wall faces) so no vestibule face is coplanar
-    # with the brick facade or side walls (which caused a flickering outline).
-    vest_front_x = facade_x - direction * (wall_t + wall_clearance)
-    vest_x = facade_x - direction * 2.0
-    vest_cx = (vest_front_x + vest_x) * 0.5
-    vest_sx = abs(vest_x - vest_front_x)
-    vest_depth = depth - 2 * wall_t - 2 * wall_clearance
-    vest_side_y = depth * 0.5 - wall_t - wall_clearance - 0.03  # 0.03 = half side thickness
-    vest_floor_z = 0.03  # lift above street plane to avoid ground z-fighting
-    interior_parts += [
-        box_object("vest-floor", (vest_cx, 0, vest_floor_z), (vest_sx, vest_depth, 0.02), vestibule_mat),
-        box_object("vest-ceiling", (vest_cx, 0, 2.62), (vest_sx, vest_depth, 0.06), vestibule_mat),
-        box_object("vest-back", (vest_x, 0, 1.3), (0.08, vest_depth, 2.6), vestibule_mat),
-        box_object("vest-side-a", (vest_cx, -vest_side_y, 1.3), (vest_sx, 0.06, 2.6), vestibule_mat),
-        box_object("vest-side-b", (vest_cx, vest_side_y, 1.3), (vest_sx, 0.06, 2.6), vestibule_mat)
-    ]
-    # Warm shelf silhouettes so the shop window reads as a pharmacy, not a hole.
-    for index, sz in enumerate([-2.4, -1.2, 1.4, 2.6]):
-        interior_parts.append(box_object(
-            "vest-shelf", (vest_x + direction * 0.35, sz, 0.9), (0.35, 0.7, 1.5), interior_mat
-        ))
+    # --- seamless walk-in interior floor & pine furnishings ---------------
+    # Floor spans brick-to-brick (buried 1cm into inner brick faces) at z=0.19.
+    interior_parts.append(u_box(
+        "int-floor", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), inner_y + 0.01,
+        0.03, floor_top, interior_floor_mat
+    ))
+    # Back prescription counter body.
+    interior_parts.append(u_box("counter-back-body", 4.30, 4.90, -3.00, 3.00, floor_top, 1.05, interior_wood_mat))
+    # Back shelf unit (u 5.35..5.69, 2cm clear of back liner at 5.71).
+    for y_c in (-2.58, 0.0, 2.58):
+        interior_parts.append(u_box(f"back-shelf-upright-{y_c:.2f}", 5.35, 5.69, y_c - 0.02, y_c + 0.02, floor_top, 2.60, interior_wood_mat))
+    for b_idx, z_c in enumerate((0.60, 1.08, 1.56, 2.04, 2.52)):
+        interior_parts.append(u_box(f"back-shelf-board-{b_idx}", 5.36, 5.68, -2.59, 2.59, z_c - 0.015, z_c + 0.015, interior_wood_mat))
+    # Side shelving units (both sides, 2cm clear of side liners at +/-4.71).
+    for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
+        ya, yb = y_sign * 4.25, y_sign * 4.69
+        y_lo, y_hi = min(ya, yb), max(ya, yb)
+        interior_parts.append(u_box(f"side-shelf-{side_label}-plinth", 1.21, 3.89, y_lo + 0.01, y_hi - 0.01, floor_top, 0.35, interior_wood_mat))
+        for u_c in (1.22, 2.10, 3.00, 3.88):
+            interior_parts.append(u_box(f"side-shelf-{side_label}-upright-{u_c:.2f}", u_c - 0.02, u_c + 0.02, y_lo, y_hi, floor_top, 2.35, interior_wood_mat))
+        for s_idx, sz in enumerate(shelf_z_centers):
+            interior_parts.append(u_box(f"side-shelf-{side_label}-board-{s_idx}", 1.21, 3.89, y_lo + 0.01, y_hi - 0.01, sz - 0.015, sz + 0.015, interior_wood_mat))
+    # Checkout counter body (off doorway corridor).
+    interior_parts.append(u_box("counter-checkout-body", 1.50, 2.10, 1.50, 3.30, floor_top, 1.00, interior_wood_mat))
 
     metal = join_objects(metal_parts, "pharmacy-storefront-metal")
     clean_mesh(metal, weld=0)
@@ -526,6 +637,7 @@ def build_building(world, building, home, project_root, out_path):
     interior = join_objects(interior_parts, "pharmacy-interior")
     clean_mesh(interior, weld=0)
     shade_flat(interior)
+    cube_project(interior, 1.2)
 
     # --- striped awning ---------------------------------------------------
     # Recess inner edge slightly into the wall so its back face is not coplanar
@@ -563,13 +675,112 @@ def build_building(world, building, home, project_root, out_path):
                 u, v = co.y, co.z
             uv_layer.data[loop_index].uv = (u / 3.2, v)
 
-    # --- hierarchy + export ----------------------------------------------
-    root = bpy.data.objects.new("corner-pharmacy", None)
+    # --- hierarchy + Smart Object schema v1 + export ---------------------
+    root = bpy.data.objects.new(building["id"], None)
     root.empty_display_type = 'PLAIN_AXES'
+    root["smartSchema"] = 1
+    root["buildingId"] = building["id"]
+    root["seamlessWalkIn"] = True
     link_object(root)
     for child in [shell, trim, metal, storefront_glass, upper_glass, interior, awning]:
         if child is not None:
             parent_keep_local(child, root)
+
+    smart_nodes = []
+
+    def blender_facing_to_gltf(facing_b):
+        fx, fy = float(facing_b[0]), float(facing_b[1])
+        length = math.hypot(fx, fy)
+        if length < 1e-8:
+            return [0.0, 0.0, 1.0]
+        return [round(fx / length, 6), 0.0, round(-fy / length, 6)]
+
+    def add_smart_collider(name, center_b, size_b, tag, blocks_camera=True, blocks_player=True):
+        obj = bpy.data.objects.new(name, None)
+        obj.empty_display_type = 'CUBE'
+        obj.location = (float(center_b[0]), float(center_b[1]), float(center_b[2]))
+        obj.rotation_euler = (0.0, 0.0, 0.0)
+        obj.scale = (1.0, 1.0, 1.0)
+        obj["smartSchema"] = 1
+        obj["role"] = "collider"
+        obj["shape"] = "box"
+        # Blender (bx, by, bz) -> glTF local Y-up [bx, bz, by].
+        obj["size"] = [round(float(size_b[0]), 6), round(float(size_b[2]), 6), round(float(size_b[1]), 6)]
+        obj["tag"] = tag
+        obj["blocksCamera"] = bool(blocks_camera)
+        obj["blocksPlayer"] = bool(blocks_player)
+        link_object(obj)
+        parent_keep_local(obj, root)
+        smart_nodes.append(obj)
+        return obj
+
+    def add_u_collider(name, u0, u1, y0, y1, z0, z1, tag, blocks_camera=True, blocks_player=True):
+        return add_smart_collider(
+            name,
+            ((ix(u0) + ix(u1)) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5),
+            (abs(u1 - u0), abs(y1 - y0), abs(z1 - z0)),
+            tag,
+            blocks_camera=blocks_camera,
+            blocks_player=blocks_player
+        )
+
+    def add_smart_anchor(name, pos_b, facing_b, kind, **props):
+        obj = bpy.data.objects.new(name, None)
+        obj.empty_display_type = 'CUBE'
+        obj.location = (float(pos_b[0]), float(pos_b[1]), float(pos_b[2]))
+        obj.rotation_euler = (0.0, 0.0, 0.0)
+        obj.scale = (1.0, 1.0, 1.0)
+        obj["smartSchema"] = 1
+        obj["role"] = "anchor"
+        obj["kind"] = kind
+        if facing_b is not None:
+            obj["facing"] = blender_facing_to_gltf(facing_b)
+        for key, value in props.items():
+            obj[key] = value
+        link_object(obj)
+        parent_keep_local(obj, root)
+        smart_nodes.append(obj)
+        return obj
+
+    # Colliders: doorway corridor [door_y - door_w/2, door_y + door_w/2] stays open.
+    add_u_collider("col_wall_front_a", 0.0, wall_t, -depth * 0.5, door_y - door_w * 0.5, 0.0, height, "wall", True, True)
+    add_u_collider("col_wall_front_b", 0.0, wall_t, door_y + door_w * 0.5, depth * 0.5, 0.0, height, "wall", True, True)
+    add_u_collider("col_wall_back", inner_u, width, -depth * 0.5, depth * 0.5, 0.0, height, "wall", True, True)
+    add_u_collider("col_wall_side_a", 0.0, width, -depth * 0.5, -inner_y, 0.0, height, "wall", True, True)
+    add_u_collider("col_wall_side_b", 0.0, width, inner_y, depth * 0.5, 0.0, height, "wall", True, True)
+    add_u_collider("col_ceiling_ground", wall_t, inner_u, -inner_y, inner_y, ceil_bot, ceil_top, "ceiling", True, False)
+    add_u_collider("col_counter_back", 4.27, 4.93, -3.03, 3.03, floor_top, 1.09, "counter", False, True)
+    add_u_collider("col_counter_checkout", 1.47, 2.13, 1.47, 3.33, floor_top, 1.04, "counter", False, True)
+    add_u_collider("col_shelf_back", 5.35, 5.69, -2.60, 2.60, floor_top, 2.60, "shelf", False, True)
+    add_u_collider("col_shelf_side_a", 1.20, 3.90, -4.69, -4.25, floor_top, 2.35, "shelf", False, True)
+    add_u_collider("col_shelf_side_b", 1.20, 3.90, 4.25, 4.69, floor_top, 2.35, "shelf", False, True)
+
+    # Smart Object anchors.
+    # zone/greeting/light cue only, NOT a teleport.
+    add_smart_anchor(
+        "anchor_door_entry", (ix(0.12), door_y, floor_top), (-direction, 0.0), "door-entry",
+        interactable=False, radius=0.8, width=door_w, zoneId=home["id"], cue="greeting"
+    )
+    add_smart_anchor(
+        "anchor_counter_browse", (ix(3.75), 0.0, floor_top), (-direction, 0.0), "browse",
+        interactable=True, radius=1.4, action="storefront-card",
+        storefrontId=building["id"], prompt="BROWSE THE PHARMACY COUNTER"
+    )
+    add_smart_anchor(
+        "anchor_counter_clerk", (ix(5.12), 0.0, floor_top), (direction, 0.0), "npc-idle",
+        interactable=False, radius=0.6, clipHint="standing_idle", altClipHint="bored"
+    )
+    add_smart_anchor(
+        "anchor_shelf_01", (ix(2.55), -3.80, floor_top), (0.0, -1.0), "inspect",
+        interactable=True, radius=1.2, prompt="BROWSE THE SHELF"
+    )
+    # Must reuse the unified <= 4 PointLight pool, never create a new light.
+    add_smart_anchor(
+        "anchor_light_ceiling_01", (ix(2.80), 0.0, 3.20), None, "light",
+        interactable=False, radius=3.5,
+        lightColor=[1.0, 0.85, 0.63], lightIntensity=1.2,
+        lightDistance=7.0, lightDecay=1.6, pooled=True
+    )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(
@@ -593,6 +804,7 @@ def build_building(world, building, home, project_root, out_path):
     mesh_objects = [o for o in bpy.context.scene.objects if o.type == 'MESH']
     tris = sum(len(o.data.loop_triangles) if o.data.loop_triangles else 0 for o in mesh_objects)
     print(f"[build-brooklyn-building] exported {out_path} ({out_path.stat().st_size} bytes)")
+    print(f"[build-brooklyn-building] smart nodes: {len(smart_nodes)}")
     print(f"[build-brooklyn-building] root children: {[c.name for c in root.children]}")
 
 
