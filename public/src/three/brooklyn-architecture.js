@@ -6,6 +6,7 @@ import { resolveStorefrontAvailability } from "../storefront-hours.js";
 import { createAwningStripeTexture, createSignboardTexture } from "./brooklyn-pbr.js";
 import { resolveBrooklynFacade } from "./brooklyn-facades.js";
 import { resolveBuildingGlbOverride } from "./brooklyn-building-glb.js";
+import { extractSmartObjects } from "./brooklyn-smart-objects.js";
 import { BROOKLYN_LOCAL_PBR_NORMAL_SCALES, tagBrooklynLocalPbrMaterial } from "./brooklyn-local-pbr.js";
 import { QUALITY_PRESETS } from "./quality-profile.js";
 import { addInstancedMesh, bakeGeometryColor, hash01, rgbToHex } from "./brooklyn-common.js";
@@ -165,7 +166,8 @@ export function buildArchitecture({
   materialCache = null,
   qualityProfile = null,
   assetLoader = null,
-  buildingGlbOverrides = null
+  buildingGlbOverrides = null,
+  onBuildingGlbLoaded = null
 }) {
   const signboardOptions = qualityProfile?.signboard || QUALITY_PRESETS.desktop.signboard;
   const awningTex = createAwningStripeTexture(THREE, disposables, streetIdentity.awningAccent || [151, 59, 43]);
@@ -563,6 +565,16 @@ export function buildArchitecture({
         root.add(gltfRoot);
         root.remove(fallback);
         fallback.geometry.dispose();
+        if (typeof onBuildingGlbLoaded === "function") {
+          onBuildingGlbLoaded({
+            buildingId: building.id,
+            building,
+            override,
+            gltfRoot,
+            smartObjects: extractSmartObjects(gltfRoot),
+            placement: { position: [root.position.x, root.position.y, root.position.z], yaw: root.rotation.y || 0, scale: 1 }
+          });
+        }
       }).catch(() => {});
     }
   }

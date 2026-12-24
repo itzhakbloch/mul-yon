@@ -368,6 +368,11 @@ def build_building(world, building, home, project_root, out_path):
         "pharmacy-interior-floor", base_image=floor_diff, roughness_image=floor_rough,
         roughness=0.88
     )
+    floor_bsdf = interior_floor_mat.node_tree.nodes.get("Principled BSDF")
+    if "Emission Color" in floor_bsdf.inputs:
+        floor_bsdf.inputs["Emission Color"].default_value = (0.96, 0.91, 0.82, 1.0)
+    if "Emission Strength" in floor_bsdf.inputs:
+        floor_bsdf.inputs["Emission Strength"].default_value = 0.10
     glass_mat = make_pbr_material(
         "pharmacy-storefront-glass", base_color=(0.52, 0.66, 0.68, 1.0),
         roughness=0.06, metallic=0.1, alpha=0.32
@@ -435,7 +440,9 @@ def build_building(world, building, home, project_root, out_path):
                 (wall_t + 0.8, abs(y1 - y0), abs(z1 - z0))
             ))
 
-        cutter_box("cut-door", door_y - door_w * 0.5, door_y + door_w * 0.5, 0.0, door_h)
+        # Bury raw brick/liner cut edges 4cm inside the metal door sleeve (eliminates jamb/header z-fighting).
+        door_cut_pad = 0.04
+        cutter_box("cut-door", door_y - door_w * 0.5 - door_cut_pad, door_y + door_w * 0.5 + door_cut_pad, 0.0, door_h + door_cut_pad)
         for key, (y0, y1) in storefront.items():
             cutter_box(f"cut-shop-{key}", y0, y1, 0.55, 2.5)
         if include_upper:
@@ -463,7 +470,13 @@ def build_building(world, building, home, project_root, out_path):
     # Plinth ring (facade + both exposed sides). Nudge 1cm inward so the trim's
     # back face is buried in the brick shell instead of coplanar with it.
     trim_in = 0.01
-    add_trim("plinth-front", (facade_x + direction * (0.06 - trim_in), 0, 0.45), (0.12, depth + 0.06, 0.9))
+    # Keep plinth 2cm proud of brick (clear of sidewalk bench) and clear of door/windows.
+    _near_lo = min(storefront["near"])
+    _far_hi = max(storefront["far"])
+    add_trim("plinth-front-near", (facade_x + direction * (0.015 - trim_in), (-depth * 0.5 - 0.03 + _near_lo) * 0.5, 0.45), (0.03, abs(_near_lo - (-depth * 0.5 - 0.03)), 0.9))
+    add_trim("plinth-front-far", (facade_x + direction * (0.015 - trim_in), (_far_hi + depth * 0.5 + 0.03) * 0.5, 0.45), (0.03, abs((depth * 0.5 + 0.03) - _far_hi), 0.9))
+    for _pkey, (_py0, _py1) in storefront.items():
+        add_trim(f"plinth-under-{_pkey}", (facade_x + direction * (0.015 - trim_in), (_py0 + _py1) * 0.5, 0.25), (0.03, abs(_py1 - _py0), 0.50))
     add_trim("plinth-a", (facade_x - direction * width * 0.5, -depth * 0.5 - 0.03, 0.45), (width, 0.12, 0.9))
     add_trim("plinth-b", (facade_x - direction * width * 0.5, depth * 0.5 + 0.03, 0.45), (width, 0.12, 0.9))
     # Belt course across the facade, like the neighbouring procedural buildings.
@@ -494,14 +507,15 @@ def build_building(world, building, home, project_root, out_path):
     liner_u_front = wall_t + wall_clearance  # 0.27..0.29
     liner_u_back = inner_u - wall_clearance - liner_t  # 5.71..5.73
 
-    trim_parts.append(u_box("int-ceiling", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), inner_y + 0.01, ceil_bot, ceil_top, stone_mat))
-    trim_parts.append(u_box("int-liner-back", liner_u_back, liner_u_back + liner_t, -(inner_y + 0.01), inner_y + 0.01, 0.15, ceil_bot + 0.04, stone_mat))
-    trim_parts.append(u_box("int-liner-side-a", liner_u_front + 0.01, liner_u_back + 0.01, -(inner_y - wall_clearance), -(inner_y - wall_clearance - liner_t), 0.15, ceil_bot + 0.04, stone_mat))
-    trim_parts.append(u_box("int-liner-side-b", liner_u_front + 0.01, liner_u_back + 0.01, inner_y - wall_clearance - liner_t, inner_y - wall_clearance, 0.15, ceil_bot + 0.04, stone_mat))
+    interior_floor_parts = []
+    interior_floor_parts.append(u_box("int-ceiling", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), inner_y + 0.01, ceil_bot, ceil_top, interior_floor_mat))
+    interior_floor_parts.append(u_box("int-liner-back", liner_u_back, liner_u_back + liner_t, -(inner_y + 0.01), inner_y + 0.01, 0.15, ceil_bot + 0.04, interior_floor_mat))
+    interior_floor_parts.append(u_box("int-liner-side-a", liner_u_front + 0.01, liner_u_back + 0.01, -(inner_y - wall_clearance), -(inner_y - wall_clearance - liner_t), 0.15, ceil_bot + 0.04, interior_floor_mat))
+    interior_floor_parts.append(u_box("int-liner-side-b", liner_u_front + 0.01, liner_u_back + 0.01, inner_y - wall_clearance - liner_t, inner_y - wall_clearance, 0.15, ceil_bot + 0.04, interior_floor_mat))
 
-    front_liner = u_box("int-liner-front", liner_u_front, liner_u_front + liner_t, -(inner_y + 0.01), inner_y + 0.01, 0.15, ceil_bot + 0.04, stone_mat)
+    front_liner = u_box("int-liner-front", liner_u_front, liner_u_front + liner_t, -(inner_y + 0.01), inner_y + 0.01, 0.15, ceil_bot + 0.04, interior_floor_mat)
     apply_boolean(front_liner, make_aperture_cutters("aperture-cutters-liner", include_upper=False))
-    trim_parts.append(front_liner)
+    interior_floor_parts.append(front_liner)
 
     # Interior stone tops + ceiling diffuser + shelf product blocks.
     # Back prescription counter top (overhangs 0.03 on every side).
@@ -543,29 +557,30 @@ def build_building(world, building, home, project_root, out_path):
     def add_glass(bucket, name, center, size, material):
         bucket.append(box_object(name, center, size, material))
 
+    frame_in = 0.01
+    sleeve_u0, sleeve_u1 = -0.015, liner_u_front + liner_t + 0.005
     for key, (y0, y1) in storefront.items():
-        cy = (y0 + y1) * 0.5
-        span = abs(y1 - y0)
-        # perimeter frame + transom + centre mullion. The 1cm inward nudge buries
-        # each frame's back face inside the brick shell (no coplanar z-fighting).
-        frame_in = 0.01
-        add_metal("shop-head", (facade_x + direction * (0.09 - frame_in), cy, 2.5), (0.18, span + 0.16, 0.16))
-        add_metal("shop-sill", (facade_x + direction * (0.09 - frame_in), cy, 0.52), (0.18, span + 0.16, 0.18))
-        add_metal("shop-jamb-a", (facade_x + direction * (0.09 - frame_in), y0, 1.5), (0.18, 0.12, 2.1))
-        add_metal("shop-jamb-b", (facade_x + direction * (0.09 - frame_in), y1, 1.5), (0.18, 0.12, 2.1))
-        add_metal("shop-transom", (facade_x + direction * (0.07 - frame_in), cy, 2.12), (0.12, span, 0.07))
-        add_metal("shop-mullion", (facade_x + direction * (0.07 - frame_in), cy, 1.4), (0.12, 0.07, 1.7))
-        add_metal("shop-kick", (facade_x + direction * (0.05 - frame_in), cy, 0.22), (0.1, span, 0.44))
-        add_glass(glass_parts, "shop-glass", (facade_x - direction * 0.06, cy, 1.42), (0.03, span - 0.1, 1.86), glass_mat)
+        y_lo, y_hi = min(y0, y1), max(y0, y1)
+        cy = (y_lo + y_hi) * 0.5
+        # Full-depth sleeve bridges outer brick, 2cm gap, and inner liner; protrudes 1.5cm only.
+        metal_parts.append(u_box(f"shop-head-{key}", sleeve_u0, sleeve_u1, y_lo - 0.03, y_hi + 0.03, 2.43, 2.55, metal_mat))
+        metal_parts.append(u_box(f"shop-sill-{key}", sleeve_u0, sleeve_u1, y_lo - 0.03, y_hi + 0.03, 0.48, 0.59, metal_mat))
+        metal_parts.append(u_box(f"shop-jamb-a-{key}", sleeve_u0, sleeve_u1, y_lo - 0.03, y_lo + 0.06, 0.59, 2.43, metal_mat))
+        metal_parts.append(u_box(f"shop-jamb-b-{key}", sleeve_u0, sleeve_u1, y_hi - 0.06, y_hi + 0.03, 0.59, 2.43, metal_mat))
+        # Stagger transom/mullion depth so no faces share a plane at the intersection.
+        metal_parts.append(u_box(f"shop-transom-{key}", 0.01, 0.07, y_lo + 0.06, y_hi - 0.06, 2.08, 2.14, metal_mat))
+        metal_parts.append(u_box(f"shop-mullion-{key}", 0.015, 0.065, cy - 0.035, cy + 0.035, 0.59, 2.43, metal_mat))
+        # Single BLEND glass pane >= 6cm behind mullions and >= 11cm from inner liner.
+        glass_parts.append(u_box(f"shop-glass-{key}", 0.13, 0.145, y_lo + 0.06, y_hi - 0.06, 0.59, 2.43, glass_mat))
 
-    # Door surround + threshold (doorway stays open, flush with sidewalk/floor).
-    add_metal("door-jamb-a", (facade_x + direction * 0.07, door_y - door_w * 0.5 - 0.05, door_h * 0.5), (0.16, 0.1, door_h))
-    add_metal("door-jamb-b", (facade_x + direction * 0.07, door_y + door_w * 0.5 + 0.05, door_h * 0.5), (0.16, 0.1, door_h))
-    add_metal("door-head", (facade_x + direction * 0.07, door_y, door_h + 0.07), (0.16, door_w + 0.2, 0.14))
+    # Full-depth door sleeve closes the brick-to-liner gap while leaving 1.6m open.
+    metal_parts.append(u_box("door-jamb-a", sleeve_u0, sleeve_u1, door_y - door_w * 0.5 - 0.10, door_y - door_w * 0.5, 0.0, door_h, metal_mat))
+    metal_parts.append(u_box("door-jamb-b", sleeve_u0, sleeve_u1, door_y + door_w * 0.5, door_y + door_w * 0.5 + 0.10, 0.0, door_h, metal_mat))
+    metal_parts.append(u_box("door-head", sleeve_u0, sleeve_u1, door_y - door_w * 0.5 - 0.10, door_y + door_w * 0.5 + 0.10, door_h, door_h + 0.14, metal_mat))
     # Threshold stops 8mm below floor_top (0.19) and 2mm proud of sidewalk (0.18).
     metal_parts.append(u_box(
-        "door-threshold", -0.06, wall_t - 0.01,
-        door_y - (door_w * 0.5 - 0.02), door_y + (door_w * 0.5 - 0.02),
+        "door-threshold", -0.02, wall_t + 0.01,
+        door_y - (door_w * 0.5 - 0.005), door_y + (door_w * 0.5 - 0.005),
         0.03, 0.182, metal_mat
     ))
 
@@ -586,7 +601,7 @@ def build_building(world, building, home, project_root, out_path):
     # Upper window glass + dark backing (reuses metal slot to stay <= 8 mats).
     for wy in window_rows:
         for wz in window_columns:
-            add_glass(upper_glass_parts, "win-glass", (facade_x - direction * 0.08, wz, wy), (0.025, window_w - 0.02, window_h - 0.02), upper_glass_mat)
+            add_glass(upper_glass_parts, "win-glass", (facade_x - direction * 0.11, wz, wy), (0.02, window_w - 0.02, window_h - 0.02), upper_glass_mat)
             metal_parts.append(box_object(
                 "win-backing",
                 (facade_x - direction * (wall_t + 0.14), wz, wy),
@@ -594,12 +609,12 @@ def build_building(world, building, home, project_root, out_path):
                 metal_mat
             ))
             # Thin sash cross attached to the glass plane.
-            add_metal("win-mullion-v", (facade_x - direction * 0.045, wz, wy), (0.06, 0.05, window_h - 0.04))
-            add_metal("win-mullion-h", (facade_x - direction * 0.045, wz, wy), (0.06, window_w - 0.04, 0.05))
+            add_metal("win-mullion-v", (facade_x - direction * 0.045, wz, wy), (0.04, 0.05, window_h - 0.04))
+            add_metal("win-mullion-h", (facade_x - direction * 0.045, wz, wy), (0.05, window_w - 0.04, 0.05))
 
     # --- seamless walk-in interior floor & pine furnishings ---------------
     # Floor spans brick-to-brick (buried 1cm into inner brick faces) at z=0.19.
-    interior_parts.append(u_box(
+    interior_floor_parts.append(u_box(
         "int-floor", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), inner_y + 0.01,
         0.03, floor_top, interior_floor_mat
     ))
@@ -638,6 +653,11 @@ def build_building(world, building, home, project_root, out_path):
     clean_mesh(interior, weld=0)
     shade_flat(interior)
     cube_project(interior, 1.2)
+
+    interior_floor = join_objects(interior_floor_parts, "pharmacy-interior-floor")
+    clean_mesh(interior_floor, weld=0)
+    shade_flat(interior_floor)
+    cube_project(interior_floor, 1.5)
 
     # --- striped awning ---------------------------------------------------
     # Recess inner edge slightly into the wall so its back face is not coplanar
@@ -682,7 +702,7 @@ def build_building(world, building, home, project_root, out_path):
     root["buildingId"] = building["id"]
     root["seamlessWalkIn"] = True
     link_object(root)
-    for child in [shell, trim, metal, storefront_glass, upper_glass, interior, awning]:
+    for child in [shell, trim, metal, storefront_glass, upper_glass, interior, interior_floor, awning]:
         if child is not None:
             parent_keep_local(child, root)
 

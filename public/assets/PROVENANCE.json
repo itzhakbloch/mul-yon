@@ -256,9 +256,9 @@
             "source": "Mul-Yon original (headless Blender 5.3 generator tools/build-brooklyn-building.py)",
             "license": "CC0-1.0",
             "verifiedDate": "2026-12-24",
-            "sha256": "7bfdd95d6cb4368b73223bfc126f2df59f9679e0ef528521ade86b81667a12a8",
-            "bytes": 1087016,
-            "description": "Corner Pharmacy walk-in building: single corner-pharmacy root with brick shell, recessed door/window apertures, plaster liners, concrete floor (y=0.19), pine counters/shelving, awning, signboard backing, ceiling fixture, and Smart Object schema v1 col_*/anchor_* Empty nodes with glTF extras; embedded 512px local textures, zero external URIs; CC0-1.0"
+            "sha256": "49ab3f4a6bd30b5af1b0fb256eabd9cfeb0dd7f2e2272c1513772870a2979bbc",
+            "bytes": 1088276,
+            "description": "Corner Pharmacy walk-in building GLB: single root, cut brick shell, recessed full-depth sleeves (bench-clear), warm concrete/plaster interior shell, counters, shelving, Smart Object v1 col_*/anchor_* Empties, 512px embedded textures, zero external URIs; CC0-1.0"
         },
         {
             "id": "brooklyn-renault-5",

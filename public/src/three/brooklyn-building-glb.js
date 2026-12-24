@@ -13,9 +13,20 @@ export const BROOKLYN_BUILDING_GLB_OVERRIDES = Object.freeze({
   "corner-pharmacy": Object.freeze({
     assetId: "brooklyn-corner-pharmacy-building",
     path: "models/brooklyn/corner-pharmacy.glb",
-    label: "Corner Pharmacy"
+    label: "Corner Pharmacy",
+    seamlessWalkIn: true
   })
 });
+
+/** Return building ids marked for seamless walk-in (no teleport/cutaway). */
+export function listSeamlessWalkInBuildingIds(overrides = BROOKLYN_BUILDING_GLB_OVERRIDES) {
+  if (!overrides || typeof overrides !== "object") return [];
+  const ids = [];
+  for (const [id, entry] of Object.entries(overrides)) {
+    if (entry && entry.seamlessWalkIn === true) ids.push(id);
+  }
+  return ids;
+}
 
 /** Resolve one building's GLB override descriptor, or null when it is procedural. */
 export function resolveBuildingGlbOverride(buildingId) {
