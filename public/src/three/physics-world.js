@@ -17,6 +17,7 @@ import {
   isInRearConnector,
   isStreetToStreetBrooklynPortal
 } from "./brooklyn-parallel-block.js";
+import { getBrooklynPropColliders } from "./brooklyn-props-glb.js";
 import {
   DEFAULT_PORTAL_LATCH_CLEARANCE,
   armTransitionGuard,
@@ -319,7 +320,20 @@ export function createBrooklynPhysicsWorld({
         includeHeroCar: false
       })
     : { colliders: [], heroCarData: null };
-  const exteriorColliders = [...primaryCol.colliders, ...siblingCol.colliders];
+  const isGreenpointPrimary = String(worldData?.id || "").includes("greenpoint");
+  const propGlbColliders = getBrooklynPropColliders({
+    parallelOffsetX,
+    isGreenpointPrimary,
+    includeAlley: hasSibling
+  }).map(p => ({
+    minX: p.x - p.halfX,
+    maxX: p.x + p.halfX,
+    minZ: p.z - p.halfZ,
+    maxZ: p.z + p.halfZ,
+    height: p.height,
+    kind: p.kind
+  }));
+  const exteriorColliders = [...primaryCol.colliders, ...siblingCol.colliders, ...propGlbColliders];
   const heroCarData = primaryCol.heroCarData;
   const pathEvalScratch = {};
 

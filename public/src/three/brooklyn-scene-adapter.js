@@ -74,6 +74,7 @@ import {
 } from "./brooklyn-cast-glb.js";
 import { createBrooklynPlayerBody } from "./brooklyn-player-body.js";
 import { createBrooklynBirdsController } from "./brooklyn-birds.js";
+import { createBrooklynPropsGlbPlacer, getBrooklynPropColliders } from "./brooklyn-props-glb.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -520,6 +521,11 @@ export function createBrooklynSceneAdapter({
     ? [
         BROOKLYN_FAMILY_TRIO_OBSTACLE,
         BROOKLYN_VINYL_CRATE_OBSTACLE,
+        ...getBrooklynPropColliders({
+          parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
+          isGreenpointPrimary: String(data.id || "").includes("greenpoint"),
+          includeAlley: Boolean(parallelBlock)
+        }),
         ...glbPedestrianSpecs
           .filter(spec => spec.static && !spec.indoor && !spec.seated)
           .map(spec => ({
@@ -789,6 +795,20 @@ export function createBrooklynSceneAdapter({
     birdsController.load().catch(() => false);
   }
 
+  // Brooklyn M2 GLB props (pharmacy goods, payphones, newsboxes, alley crates/boxes, fire escapes).
+  const propsGlbPlacer = createBrooklynPropsGlbPlacer({
+    THREE,
+    parent: exteriorGroup,
+    assetLoader,
+    enabled: !proceduralRenderer,
+    parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
+    isGreenpointPrimary,
+    disposables
+  });
+  if (propsGlbPlacer.enabled) {
+    propsGlbPlacer.load().catch(() => false);
+  }
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -1017,6 +1037,7 @@ export function createBrooklynSceneAdapter({
       animationLibrary?.dispose?.();
       theaterScreenSurface.dispose();
       birdsController.dispose();
+      propsGlbPlacer.dispose();
       localModels.dispose();
       localPbrTextures.dispose();
       runtimeLoop.resetFade();

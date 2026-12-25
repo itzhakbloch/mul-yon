@@ -255,10 +255,10 @@
             "path": "models/brooklyn/corner-pharmacy.glb",
             "source": "Mul-Yon original (headless Blender 5.3 generator tools/build-brooklyn-building.py)",
             "license": "CC0-1.0",
-            "verifiedDate": "2026-12-24",
-            "sha256": "49ab3f4a6bd30b5af1b0fb256eabd9cfeb0dd7f2e2272c1513772870a2979bbc",
-            "bytes": 1088276,
-            "description": "Corner Pharmacy walk-in building GLB: single root, cut brick shell, recessed full-depth sleeves (bench-clear), warm concrete/plaster interior shell, counters, shelving, Smart Object v1 col_*/anchor_* Empties, 512px embedded textures, zero external URIs; CC0-1.0"
+            "verifiedDate": "2026-12-25",
+            "sha256": "5c8546628a4ca14e0f33794ad327d73ee3ee406f0a1a65db2f4b0e83a9ed8e23",
+            "bytes": 1067464,
+            "description": "Corner Pharmacy walk-in building GLB: single root, cut brick shell, recessed full-depth sleeves (bench-clear), warm concrete/plaster interior shell, counters, shelving (placeholder goods omitted for GLB props), Smart Object v1 col_*/anchor_* Empties, 512px embedded textures, zero external URIs; CC0-1.0"
         },
         {
             "id": "brooklyn-renault-5",
@@ -458,6 +458,94 @@
             "verifiedDate": "2026-12-25",
             "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
             "description": "Pied brown-white pigeon MASK feather card diffuse variant (256px RGBA); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-pharmacy-bottles",
+            "kind": "model",
+            "path": "models/brooklyn/props/pharmacy_bottle_pack.glb",
+            "license": "CC0-1.0",
+            "bytes": 18612,
+            "sha256": "6e1e007a16d810237ee4e0a927326aaa82eec1a8516968cbd7998e41330b733e",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "1984 pharmacy prescription bottle cluster GLB (320 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-pharmacy-boxes",
+            "kind": "model",
+            "path": "models/brooklyn/props/pharmacy_box_pack.glb",
+            "license": "CC0-1.0",
+            "bytes": 35168,
+            "sha256": "263b992ba226b211c6cbf56a4d38ae25abb59c1eaf5f98009e38e153361f7243",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "1984 pharmacy OTC cardboard carton cluster GLB (48 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-cash-register",
+            "kind": "model",
+            "path": "models/brooklyn/props/vintage_cash_register.glb",
+            "license": "CC0-1.0",
+            "bytes": 10032,
+            "sha256": "ca1a1c448596a7a4cde6bcd9779042c6d341322a5ef76d4e6acdc898d986de60",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "1980s beige/charcoal sloped-keypad cash register GLB (88 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-payphone-booth",
+            "kind": "model",
+            "path": "models/brooklyn/props/nyc_payphone_booth.glb",
+            "license": "CC0-1.0",
+            "bytes": 121840,
+            "sha256": "d2e36d2545dfc970fce400576cb67a71d5ce6220c8dc04f8944bd97c8b3a41be",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "1980s aluminum and navy sidewalk payphone kiosk GLB (144 tris, 1 mat, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-milk-crates",
+            "kind": "model",
+            "path": "models/brooklyn/props/alley_milk_crates.glb",
+            "license": "CC0-1.0",
+            "bytes": 71440,
+            "sha256": "e833560578645abaea3d6d1d7477871f68cda3f2049928867c3dc0d0e7f28ddb",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Stacked green and blue slatted dairy crates GLB (48 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-cardboard-boxes",
+            "kind": "model",
+            "path": "models/brooklyn/props/alley_cardboard_boxes.glb",
+            "license": "CC0-1.0",
+            "bytes": 65532,
+            "sha256": "36f4b4f933b37628aff16606284756f11e2fb3f18c99163e21fcf2ef8a7db82c",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Cluster of 3 taped corrugated shipping boxes GLB (36 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-newspaper-box",
+            "kind": "model",
+            "path": "models/brooklyn/props/newspaper_honor_box.glb",
+            "license": "CC0-1.0",
+            "bytes": 169176,
+            "sha256": "2e29b7eb2a0f4dda265c5b37645cbfce6f0ca18cbcb4608ec92f413bb30b8fa1",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Weathered teal/red street newspaper honor box GLB (60 tris, 1 mat, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-fire-escape",
+            "kind": "model",
+            "path": "models/brooklyn/props/fire_escape_balcony.glb",
+            "license": "CC0-1.0",
+            "bytes": 285200,
+            "sha256": "f280dabe3987b630ed6c3d18b135e705acde6526e6c61fe556c49583c2ef3d21",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Modular wrought-iron fire escape balcony with MASK grate deck GLB (422 tris, 2 mats, 512px); CC0-1.0"
         }
     ]
 }
