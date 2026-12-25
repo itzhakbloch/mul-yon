@@ -211,7 +211,9 @@ export function getBrooklynAtmosphere(nightAmount = 0, clockHour = null) {
     to = NIGHT;
     t = clamp01((amount - 0.55) / 0.45);
   }
-  const blend = t * t * (3 - 2 * t);
+  // `nightAmount` is already smoothstep-eased over twilight; keep the
+  // palette interpolation linear so dusk-to-night has no double-S kink.
+  const blend = t;
   const pick = key => mix(from[key], to[key], blend);
   const pickRgb = key => mixRgb(from[key], to[key], blend);
   const shift = getTimeOfDayShift(clockHour);

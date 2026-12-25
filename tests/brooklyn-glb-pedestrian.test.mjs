@@ -277,8 +277,8 @@ test("facial blinking, smoker inhale/exhale cycle, and clerk bored schedule resp
   assert.equal(reduced.blink, 0);
 
   assert.equal(computeClerkClipPhase(2, false), "standing_idle");
-  assert.equal(computeClerkClipPhase(11, false), "bored");
-  assert.equal(computeClerkClipPhase(11, true), "standing_idle");
+  assert.equal(computeClerkClipPhase(14, false), "bored");
+  assert.equal(computeClerkClipPhase(14, true), "standing_idle");
 });
 
 test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup, elder_guard newspaper-only, and clerk y=0.19 wire cleanly", async () => {

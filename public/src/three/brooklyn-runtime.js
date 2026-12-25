@@ -16,7 +16,7 @@ import { syncVehicleGlbRig } from "./brooklyn-vehicles-1984.js";
 import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
 import { computeGlbPedestrianMoved, stepGlbPedestrianSteerer } from "./brooklyn-glb-pedestrian.js";
-import { stepOldManCrossingState } from "./brooklyn-cast-glb.js";
+import { NPC_REACTION_CLIPS, NPC_REACTION_RADIUS, shouldTriggerNpcReaction, stepOldManCrossingState } from "./brooklyn-cast-glb.js";
 
 // Distance kept between an active building facade and the interior front wall
 // while inside: large enough that no facade layer (plinth 0.03, trim base 0.2,
@@ -144,6 +144,7 @@ export function createBrooklynRuntime({
   birdsController = null,
   animalsController = null,
   parallelAnimalsController = null,
+  atmosphereFx = null,
   vehicles,
   streetProps,
   entries,
@@ -692,6 +693,15 @@ export function createBrooklynRuntime({
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
+            // Subtle proximity greeting gesture when player walks close to an idle NPC.
+            if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
+              const distP = Math.hypot((eyePos[0] ?? 0) - x, (eyePos[2] ?? 0) - z);
+              const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
+              if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
+                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(x + z) * 3) % NPC_REACTION_CLIPS.length];
+                wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
+              }
+            }
           }
           continue;
         }
@@ -794,6 +804,15 @@ export function createBrooklynRuntime({
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
+            // Subtle proximity greeting gesture when player walks close to an idle NPC.
+            if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
+              const distP = Math.hypot((eyePos[0] ?? 0) - x, (eyePos[2] ?? 0) - z);
+              const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
+              if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
+                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(x + z) * 3) % NPC_REACTION_CLIPS.length];
+                wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
+              }
+            }
           } else {
             const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(entry.steerer.x) : 0.188;
             wrapper.position.set(entry.steerer.x, groundY, entry.steerer.z);
@@ -807,6 +826,15 @@ export function createBrooklynRuntime({
             }
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
+            }
+            // Subtle proximity greeting gesture when player walks close to an idle NPC.
+            if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
+              const distP = Math.hypot((eyePos[0] ?? 0) - x, (eyePos[2] ?? 0) - z);
+              const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
+              if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
+                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(x + z) * 3) % NPC_REACTION_CLIPS.length];
+                wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
+              }
             }
           }
           continue;
@@ -846,6 +874,7 @@ export function createBrooklynRuntime({
       }
     }
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
+    atmosphereFx?.update?.(dt, runtime.simTime, { reducedMotion });
     parallelBlock?.step?.({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     vehicles.updateAmbient?.(dt, {
       reducedMotion,

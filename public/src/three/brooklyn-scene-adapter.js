@@ -79,6 +79,7 @@ import { createBrooklynVehicles1984Controller } from "./brooklyn-vehicles-1984.j
 import { createBrooklynMirror } from "./brooklyn-mirror.js";
 import { createBrooklynTreesGlbController } from "./brooklyn-trees-glb.js";
 import { createBrooklynAnimalsController } from "./brooklyn-animals.js";
+import { createBrooklynAtmosphereFx } from "./brooklyn-atmosphere-fx.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -642,6 +643,17 @@ export function createBrooklynSceneAdapter({
         if (spec.role === "smoker" && life?.emberMesh) {
           actors.setExternalSmokerTip?.(life.emberMesh, wrapper.userData.getSmokePuffAmount);
         }
+        if (spec.hasHandCoffeeCup && life?.coffeeCupMesh && atmosphereFx) {
+          const cupWorld = new THREE.Vector3();
+          atmosphereFx.setCoffeeOrigin(out => {
+            if (!wrapper.visible || !life.coffeeCupMesh) return null;
+            life.coffeeCupMesh.getWorldPosition(cupWorld);
+            out[0] = cupWorld.x;
+            out[1] = cupWorld.y + 0.085;
+            out[2] = cupWorld.z;
+            return out;
+          });
+        }
         if (crossingState && spec.role === "crossing-elder") {
           const crossingPosScratch = [crossingState.x, spawnY, crossingState.z];
           const crossingSnapScratch = { position: crossingPosScratch, phase: crossingState.phase };
@@ -911,6 +923,17 @@ export function createBrooklynSceneAdapter({
     parallelAnimalsController.load().catch(() => false);
   }
 
+  // Brooklyn M9 lightweight atmospheric micro-FX (street steam, coffee steam, interior dust motes).
+  const atmosphereFx = createBrooklynAtmosphereFx({
+    THREE,
+    parent: exteriorGroup,
+    softParticleTex,
+    isGreenpointPrimary,
+    parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
+    reducedMotion: isReducedMotion,
+    disposables
+  });
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -925,6 +948,7 @@ export function createBrooklynSceneAdapter({
     birdsController,
     animalsController,
     parallelAnimalsController,
+    atmosphereFx,
     vehicles,
     streetProps,
     entries,
@@ -1201,6 +1225,7 @@ export function createBrooklynSceneAdapter({
       parallelTreesGlbController?.dispose?.();
       animalsController.dispose();
       parallelAnimalsController?.dispose?.();
+      atmosphereFx?.dispose?.();
       for (const m of activeMirrors) m.dispose();
       activeMirrors.length = 0;
       localModels.dispose();
