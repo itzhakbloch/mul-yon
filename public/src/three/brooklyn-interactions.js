@@ -205,6 +205,19 @@ export function createBrooklynInteractions({
                 return;
               }
             }
+            if (anchor.action === "arcade") {
+              actions.openArcadeCabinet?.("grid-viper");
+              return;
+            }
+            if (anchor.action === "music-toggle" || anchor.kind === "music") {
+              const msg = actions.toggleMusicProp?.(anchor, entry.buildingId);
+              actions.showInteractionMessage?.(msg || "A warm 1984 groove fills the room.");
+              return;
+            }
+            if (anchor.kind === "mirror") {
+              actions.showInteractionMessage?.("Looking sharp in October 1984 Brooklyn.");
+              return;
+            }
             actions.showInteractionMessage?.("1984 remedies, vitamins, and glass apothecary bottles line the shelves.");
           }
         };

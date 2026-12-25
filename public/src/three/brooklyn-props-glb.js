@@ -12,7 +12,13 @@ export const BROOKLYN_PROP_ASSET_IDS = Object.freeze({
   crates: "brooklyn-prop-milk-crates",
   cardboard: "brooklyn-prop-cardboard-boxes",
   newsbox: "brooklyn-prop-newspaper-box",
-  fireEscape: "brooklyn-prop-fire-escape"
+  fireEscape: "brooklyn-prop-fire-escape",
+  recordBin: "brooklyn-prop-record-bin-rack",
+  turntable: "brooklyn-prop-turntable-counter",
+  jukebox: "brooklyn-prop-vintage-jukebox",
+  dinerBooth: "brooklyn-prop-diner-booth-set",
+  dinerStool: "brooklyn-prop-diner-counter-stool",
+  pieDisplay: "brooklyn-prop-retro-pie-display"
 });
 
 // Exact corner-pharmacy.glb interior placements (side="right", pos=[9.5,-19]).
@@ -67,6 +73,29 @@ function buildPharmacyInteriorPlacements() {
 }
 
 export const BROOKLYN_PHARMACY_PROP_PLACEMENTS = buildPharmacyInteriorPlacements();
+
+// Exact Needle & Groove Records interior placements (side="right", pos=[9.5,-7], floorY=0.19).
+export const BROOKLYN_RECORDS_PROP_PLACEMENTS = Object.freeze([
+  Object.freeze({ id: "rec-turntable", prop: "turntable", x: 11.42, y: 0.19, z: -7.0, yaw: -Math.PI / 2, scale: 1.0 }),
+  Object.freeze({ id: "rec-bin-a", prop: "recordBin", x: 8.56, y: 0.19, z: -4.68, yaw: -Math.PI / 2, scale: 1.0 }),
+  Object.freeze({ id: "rec-bin-b", prop: "recordBin", x: 8.56, y: 0.19, z: -9.32, yaw: -Math.PI / 2, scale: 1.0 }),
+  Object.freeze({ id: "rec-bin-c", prop: "recordBin", x: 9.70, y: 0.19, z: -3.05, yaw: Math.PI, scale: 0.96 }),
+  Object.freeze({ id: "rec-bin-d", prop: "recordBin", x: 9.70, y: 0.19, z: -10.95, yaw: 0, scale: 0.96 })
+]);
+
+// Exact Marina Diner interior placements (side="right", pos=[9.5,5], floorY=0.19, counterTopY=1.06).
+export const BROOKLYN_DINER_PROP_PLACEMENTS = Object.freeze([
+  Object.freeze({ id: "diner-booth-a", prop: "dinerBooth", x: 8.35, y: 0.19, z: 7.08, yaw: 0, scale: 1.0 }),
+  Object.freeze({ id: "diner-booth-b", prop: "dinerBooth", x: 8.35, y: 0.19, z: 4.88, yaw: 0, scale: 1.0 }),
+  Object.freeze({ id: "diner-stool-0", prop: "dinerStool", x: 9.66, y: 0.19, z: 7.40, yaw: 0, scale: 1.0 }),
+  Object.freeze({ id: "diner-stool-1", prop: "dinerStool", x: 9.66, y: 0.19, z: 6.30, yaw: 0, scale: 1.0 }),
+  Object.freeze({ id: "diner-stool-2", prop: "dinerStool", x: 9.66, y: 0.19, z: 5.20, yaw: 0, scale: 1.0 }),
+  Object.freeze({ id: "diner-stool-3", prop: "dinerStool", x: 9.66, y: 0.19, z: 4.10, yaw: 0, scale: 1.0 }),
+  Object.freeze({ id: "diner-stool-4", prop: "dinerStool", x: 9.66, y: 0.19, z: 3.35, yaw: 0, scale: 1.0 }),
+  Object.freeze({ id: "diner-pie-0", prop: "pieDisplay", x: 10.42, y: 1.06, z: 6.60, yaw: 0.2, scale: 1.0 }),
+  Object.freeze({ id: "diner-pie-1", prop: "pieDisplay", x: 10.42, y: 1.06, z: 4.40, yaw: -0.4, scale: 1.0 }),
+  Object.freeze({ id: "diner-jukebox", prop: "jukebox", x: 11.40, y: 0.19, z: 0.96, yaw: -Math.PI / 2, scale: 1.0 })
+]);
 
 // Verified exterior placements (Atlantic Ave, mid-block alley, and Greenpoint Ave).
 // Sidewalk props stay clear of doorways, benches, hydrants, crosswalk, and 65s walker corridors.
@@ -147,8 +176,21 @@ export function createBrooklynPropsGlbPlacer({
   parent.add(rootGroup);
 
   const placed = [];
+  const instancedMeshes = [];
   let disposed = false;
   let ready = false;
+
+  function findSingleMesh(proto) {
+    let count = 0;
+    let mesh = null;
+    proto?.traverse?.(node => {
+      if (node?.isMesh) {
+        count += 1;
+        mesh = node;
+      }
+    });
+    return count === 1 && mesh && !Array.isArray(mesh.material) && mesh.geometry ? mesh : null;
+  }
 
   async function load() {
     if (disposed) return false;
@@ -171,22 +213,57 @@ export function createBrooklynPropsGlbPlacer({
       ? BROOKLYN_EXTERIOR_PROP_PLACEMENTS.filter(p => p.street === "greenpoint")
       : [
           ...BROOKLYN_PHARMACY_PROP_PLACEMENTS.map(p => ({ ...p, street: "atlantic" })),
+          ...BROOKLYN_RECORDS_PROP_PLACEMENTS.map(p => ({ ...p, street: "atlantic" })),
+          ...BROOKLYN_DINER_PROP_PLACEMENTS.map(p => ({ ...p, street: "atlantic" })),
           ...BROOKLYN_EXTERIOR_PROP_PLACEMENTS
         ];
 
+    const groupsByProp = new Map();
     for (const spec of allSpecs) {
-      const proto = protoByKey.get(spec.prop);
-      if (!proto) continue;
-      const clone = proto.clone(true);
-      clone.name = `prop-${spec.id}`;
-      const ox = spec.street === "greenpoint" && !isGreenpointPrimary ? parallelOffsetX : 0;
-      clone.position.set(spec.x + ox, spec.y, spec.z);
-      clone.rotation.y = spec.yaw || 0;
-      if (Number.isFinite(spec.scale) && spec.scale !== 1) {
-        clone.scale.setScalar(spec.scale);
+      if (!protoByKey.has(spec.prop)) continue;
+      if (!groupsByProp.has(spec.prop)) groupsByProp.set(spec.prop, []);
+      groupsByProp.get(spec.prop).push(spec);
+    }
+
+    const canInstance = typeof THREE.InstancedMesh === "function" && typeof THREE.Object3D === "function";
+    const dummy = canInstance ? new THREE.Object3D() : null;
+
+    for (const [propKey, specs] of groupsByProp) {
+      const proto = protoByKey.get(propKey);
+      const single = canInstance && specs.length >= 2 ? findSingleMesh(proto) : null;
+      if (single && dummy) {
+        const im = new THREE.InstancedMesh(single.geometry, single.material, specs.length);
+        im.name = `prop-instanced-${propKey}`;
+        im.castShadow = true;
+        im.receiveShadow = true;
+        for (let i = 0; i < specs.length; i += 1) {
+          const spec = specs[i];
+          const ox = spec.street === "greenpoint" && !isGreenpointPrimary ? parallelOffsetX : 0;
+          dummy.position.set(spec.x + ox, spec.y, spec.z);
+          dummy.rotation.set(0, spec.yaw || 0, 0);
+          const sc = Number.isFinite(spec.scale) ? spec.scale : 1;
+          dummy.scale.set(sc, sc, sc);
+          dummy.updateMatrix();
+          im.setMatrixAt(i, dummy.matrix);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        rootGroup.add(im);
+        placed.push(im);
+        instancedMeshes.push(im);
+        continue;
       }
-      rootGroup.add(clone);
-      placed.push(clone);
+      for (const spec of specs) {
+        const clone = proto.clone(true);
+        clone.name = `prop-${spec.id}`;
+        const ox = spec.street === "greenpoint" && !isGreenpointPrimary ? parallelOffsetX : 0;
+        clone.position.set(spec.x + ox, spec.y, spec.z);
+        clone.rotation.y = spec.yaw || 0;
+        if (Number.isFinite(spec.scale) && spec.scale !== 1) {
+          clone.scale.setScalar(spec.scale);
+        }
+        rootGroup.add(clone);
+        placed.push(clone);
+      }
     }
     ready = placed.length > 0;
     return ready;
@@ -196,6 +273,8 @@ export function createBrooklynPropsGlbPlacer({
     if (disposed) return 0;
     disposed = true;
     const count = placed.length;
+    for (const im of instancedMeshes) im?.dispose?.();
+    instancedMeshes.length = 0;
     for (const obj of placed) rootGroup.remove(obj);
     placed.length = 0;
     parent.remove?.(rootGroup);
@@ -211,6 +290,7 @@ export function createBrooklynPropsGlbPlacer({
     get ready() { return ready; },
     load,
     getPlacedCount: () => placed.length,
+    getInstancedGroupCount: () => instancedMeshes.length,
     dispose
   };
 }

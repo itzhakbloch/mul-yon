@@ -75,7 +75,7 @@ def parse_cli():
     parser.add_argument("--out", required=True, help="Output .glb path.")
     parser.add_argument("--project-root", default=None, help="Repo root (defaults to script parent).")
     parser.add_argument("--omit-placeholder-goods", action="store_true", help="Omit bare gray shelf boxes and slab register (replaced by GLB props).")
-    parser.add_argument("--preset", choices=("pharmacy", "barber"), default="pharmacy", help="Interior furnishing and storefront preset.")
+    parser.add_argument("--preset", choices=("pharmacy", "barber", "records", "diner"), default="pharmacy", help="Interior furnishing and storefront preset.")
     return parser.parse_args(argv)
 
 
@@ -305,7 +305,9 @@ def make_stripe_image(name, accent_rgb, width=64, height=32):
 
 def build_building(world, building, home, project_root, out_path, omit_placeholder_goods=False, preset="pharmacy"):
     is_barber = preset == "barber"
-    prefix = "barber" if is_barber else "pharmacy"
+    is_records = preset == "records"
+    is_diner = preset == "diner"
+    prefix = preset if preset in ("barber", "records", "diner") else "pharmacy"
     width, height, depth = (float(v) for v in building["size"][:3])
     side = building.get("side", "right")
     direction = 1.0 if side == "left" else -1.0  # facade normal, toward the street
@@ -322,7 +324,12 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     door_h = 2.35
     floors = max(2, int(building.get("floors", 3)))
     identity = world.get("streetIdentity", {})
-    awning_rgb = building.get("signColor", [40, 74, 101]) if is_barber else identity.get("awningAccent", [151, 59, 43])
+    awning_rgb = (
+        building.get("signColor", [40, 74, 101]) if is_barber
+        else building.get("signColor", [83, 55, 94]) if is_records
+        else building.get("signColor", [151, 59, 43]) if is_diner
+        else identity.get("awningAccent", [151, 59, 43])
+    )
 
     def ix(u):
         """Blender X coordinate `u` metres inward from the facade plane."""
@@ -421,10 +428,28 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     ]
 
     # Cutters: door + two storefront windows + (optional) upper window bays.
-    storefront = {
-        "near": (door_y - 0.95, door_y - 3.65),
-        "far": (door_y + 0.95, door_y + 3.65)
-    }
+    if abs(door_y) > 1.0:
+        # Offset doorway (e.g. marina-diner doorCenterZ=1.9 -> door_y=+3.1): fit
+        # two clean diner bays along the wide unobstructed wall span.
+        if door_y > 0:
+            near_hi = door_y - door_w * 0.5 - 0.35
+            mid_y = (-4.25 + near_hi) * 0.5
+            storefront = {
+                "near": (-4.25, mid_y - 0.18),
+                "far": (mid_y + 0.18, near_hi)
+            }
+        else:
+            far_lo = door_y + door_w * 0.5 + 0.35
+            mid_y = (far_lo + 4.25) * 0.5
+            storefront = {
+                "near": (far_lo, mid_y - 0.18),
+                "far": (mid_y + 0.18, 4.25)
+            }
+    else:
+        storefront = {
+            "near": (door_y - 0.95, door_y - 3.65),
+            "far": (door_y + 0.95, door_y + 3.65)
+        }
     window_w, window_h = 1.15, 1.52
     window_columns = [-depth * 0.3, 0.0, depth * 0.3]
     window_rows = [
@@ -475,10 +500,12 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     # back face is buried in the brick shell instead of coplanar with it.
     trim_in = 0.01
     # Keep plinth 2cm proud of brick (clear of sidewalk bench) and clear of door/windows.
-    _near_lo = min(storefront["near"])
-    _far_hi = max(storefront["far"])
-    add_trim("plinth-front-near", (facade_x + direction * (0.015 - trim_in), (-depth * 0.5 - 0.03 + _near_lo) * 0.5, 0.45), (0.03, abs(_near_lo - (-depth * 0.5 - 0.03)), 0.9))
-    add_trim("plinth-front-far", (facade_x + direction * (0.015 - trim_in), (_far_hi + depth * 0.5 + 0.03) * 0.5, 0.45), (0.03, abs((depth * 0.5 + 0.03) - _far_hi), 0.9))
+    _near_lo = min(min(storefront["near"]), min(storefront["far"]))
+    _far_hi = max(max(storefront["near"]), max(storefront["far"]))
+    if _near_lo > -depth * 0.5 + 0.05:
+        add_trim("plinth-front-near", (facade_x + direction * (0.015 - trim_in), (-depth * 0.5 - 0.03 + _near_lo) * 0.5, 0.45), (0.03, abs(_near_lo - (-depth * 0.5 - 0.03)), 0.9))
+    if _far_hi < depth * 0.5 - 0.05:
+        add_trim("plinth-front-far", (facade_x + direction * (0.015 - trim_in), (_far_hi + depth * 0.5 + 0.03) * 0.5, 0.45), (0.03, abs((depth * 0.5 + 0.03) - _far_hi), 0.9))
     for _pkey, (_py0, _py1) in storefront.items():
         add_trim(f"plinth-under-{_pkey}", (facade_x + direction * (0.015 - trim_in), (_py0 + _py1) * 0.5, 0.25), (0.03, abs(_py1 - _py0), 0.50))
     add_trim("plinth-a", (facade_x - direction * width * 0.5, -depth * 0.5 - 0.03, 0.45), (width, 0.12, 0.9))
@@ -527,6 +554,15 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         trim_parts.append(u_box("counter-a-top", 5.02, 5.68, -3.68, -1.37, 0.93, 0.97, stone_mat))
         trim_parts.append(u_box("counter-b-top", 5.02, 5.68, 1.37, 3.68, 0.93, 0.97, stone_mat))
         # Ceiling fixture diffuser
+        trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
+    elif is_records:
+        # Warm stone trim band behind wall poster bays + ceiling fixture diffuser
+        trim_parts.append(u_box("records-display-ledge", 5.50, 5.69, -3.40, 3.40, 1.32, 1.38, stone_mat))
+        trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
+    elif is_diner:
+        # Classic lunch counter stone/laminate overhanging top + ceiling light diffuser
+        trim_parts.append(u_box("diner-counter-top", 3.55, 4.30, -3.10, 1.95, 1.00, 1.06, stone_mat))
+        trim_parts.append(u_box("diner-menu-panel", 5.60, 5.69, -2.20, 2.20, 1.72, 2.60, stone_mat))
         trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
     else:
         # Back prescription counter top (overhangs 0.03 on every side).
@@ -617,6 +653,21 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         metal_parts.append(u_box("barber-pole-cap-top", -0.18, -0.02, door_y + 1.00, door_y + 1.16, 1.88, 1.98, metal_mat))
         metal_parts.append(u_box("barber-pole-cap-bot", -0.18, -0.02, door_y + 1.00, door_y + 1.16, 1.08, 1.18, metal_mat))
         interior_floor_parts.append(u_box("barber-pole-core", -0.16, -0.04, door_y + 1.02, door_y + 1.14, 1.18, 1.88, interior_floor_mat))
+    elif is_records:
+        # Framed fictional LP poster rails along back wall (no external textures)
+        for py in (-2.5, -0.85, 0.85, 2.5):
+            metal_parts.append(u_box(f"poster-frame-{py:.2f}", 5.62, 5.69, py - 0.42, py + 0.42, 1.56, 2.40, metal_mat))
+            interior_parts.append(u_box(f"poster-inner-{py:.2f}", 5.60, 5.63, py - 0.36, py + 0.36, 1.62, 2.34, interior_wood_mat))
+    elif is_diner:
+        # Chrome frame around rear menu board + Grid Viper retro arcade cabinet body
+        metal_parts.append(u_box("menu-frame-top", 5.56, 5.69, -2.26, 2.26, 2.60, 2.67, metal_mat))
+        metal_parts.append(u_box("menu-frame-bot", 5.56, 5.69, -2.26, 2.26, 1.65, 1.72, metal_mat))
+        metal_parts.append(u_box("menu-frame-a", 5.56, 5.69, -2.26, -2.19, 1.72, 2.60, metal_mat))
+        metal_parts.append(u_box("menu-frame-b", 5.56, 5.69, 2.19, 2.26, 1.72, 2.60, metal_mat))
+        # Retro upright arcade cabinet silhouette (Grid Viper) at back corner clear of counter/door
+        metal_parts.append(u_box("arcade-body", 4.72, 5.42, -4.38, -3.66, floor_top, 1.88, metal_mat))
+        interior_parts.append(u_box("arcade-marquee", 4.66, 4.78, -4.36, -3.68, 1.60, 1.84, interior_wood_mat))
+        metal_parts.append(u_box("arcade-ctrl", 4.50, 4.72, -4.34, -3.70, 0.96, 1.06, metal_mat))
     elif not omit_placeholder_goods:
         metal_parts.append(u_box("checkout-register", 1.64, 1.96, 2.72, 3.08, 1.04, 1.28, metal_mat))
     metal_parts.append(u_box("ceiling-light-frame", 2.20, 3.40, -0.45, 0.45, 3.23, 3.31, metal_mat))
@@ -656,6 +707,18 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         interior_parts.append(u_box("wait-bench-back", 1.55, 3.55, 4.53, 4.65, 0.56, 1.02, interior_wood_mat))
         metal_parts.append(u_box("wait-bench-leg-a", 1.68, 1.80, 4.14, 4.61, floor_top, 0.48, metal_mat))
         metal_parts.append(u_box("wait-bench-leg-b", 3.30, 3.42, 4.14, 4.61, floor_top, 0.48, metal_mat))
+    elif is_records:
+        # Side wooden LP wall racks (wide center aisle stays clear for GLB record bins & turntable)
+        for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
+            ya, yb = y_sign * 4.30, y_sign * 4.69
+            y_lo, y_hi = min(ya, yb), max(ya, yb)
+            interior_parts.append(u_box(f"lp-rack-{side_label}-base", 1.00, 4.40, y_lo, y_hi, floor_top, 1.05, interior_wood_mat))
+            interior_parts.append(u_box(f"lp-rack-{side_label}-back", 1.00, 4.40, (y_lo if y_sign < 0 else y_hi - 0.08), (y_lo + 0.08 if y_sign < 0 else y_hi), 1.05, 2.25, interior_wood_mat))
+    elif is_diner:
+        # Classic diner counter base with warm wood wainscot + pass-through kitchen shelf
+        interior_parts.append(u_box("diner-counter-base", 3.65, 4.26, -3.06, 1.91, floor_top, 1.00, interior_wood_mat))
+        interior_parts.append(u_box("diner-back-shelf", 5.20, 5.69, -2.50, 2.30, 0.90, 1.02, interior_wood_mat))
+        metal_parts.append(u_box("diner-footrail", 3.46, 3.54, -2.90, 1.80, 0.34, 0.39, metal_mat))
     else:
         # Back prescription counter body.
         interior_parts.append(u_box("counter-back-body", 4.30, 4.90, -3.00, 3.00, floor_top, 1.05, interior_wood_mat))
@@ -833,6 +896,67 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
             interactable=False, radius=3.5,
             lightColor=[1.0, 0.90, 0.72], lightIntensity=1.35,
             lightDistance=7.5, lightDecay=1.5, pooled=True
+        )
+    elif is_records:
+        # Records colliders: back listening counter + side LP racks (center bins added via GLB props)
+        add_u_collider("col_counter_records", 4.55, 5.30, -0.95, 0.95, floor_top, 1.12, "counter", False, True)
+        add_u_collider("col_rack_side_a", 1.00, 4.40, -4.69, -4.30, floor_top, 2.25, "shelf", False, True)
+        add_u_collider("col_rack_side_b", 1.00, 4.40, 4.30, 4.69, floor_top, 2.25, "shelf", False, True)
+        add_u_collider("col_bin_a", 1.75, 2.38, -2.95, -1.70, floor_top, 1.05, "shelf", False, True)
+        add_u_collider("col_bin_b", 1.75, 2.38, 1.70, 2.95, floor_top, 1.05, "shelf", False, True)
+
+        add_smart_anchor(
+            "anchor_door_entry", (ix(0.12), door_y, floor_top), (-direction, 0.0), "door-entry",
+            interactable=False, radius=0.8, width=door_w, zoneId=home["id"], cue="greeting"
+        )
+        add_smart_anchor(
+            "anchor_records_browse", (ix(3.25), -2.10, floor_top), (-direction, 0.0), "browse",
+            interactable=True, radius=1.5, action="storefront-card",
+            storefrontId=building["id"], prompt="BROWSE NEEDLE & GROOVE RECORDS"
+        )
+        add_smart_anchor(
+            "anchor_turntable_01", (ix(4.15), 0.0, floor_top), (-direction, 0.0), "music",
+            interactable=True, radius=2.1, action="music-toggle",
+            prompt="PLAY / PAUSE TURNTABLE GROOVE"
+        )
+        add_smart_anchor(
+            "anchor_light_ceiling_01", (ix(2.80), 0.0, 3.20), None, "light",
+            interactable=False, radius=3.5,
+            lightColor=[1.0, 0.80, 0.56], lightIntensity=1.30,
+            lightDistance=7.5, lightDecay=1.5, pooled=True
+        )
+    elif is_diner:
+        # Diner colliders: lunch counter + booth footprints + arcade cabinet + jukebox corner
+        add_u_collider("col_counter_diner", 3.55, 4.30, -3.10, 1.95, floor_top, 1.06, "counter", False, True)
+        add_u_collider("col_booth_a", 1.05, 2.65, -2.95, -1.20, floor_top, 1.02, "shelf", False, True)
+        add_u_collider("col_booth_b", 1.05, 2.65, -0.75, 1.00, floor_top, 1.02, "shelf", False, True)
+        add_u_collider("col_arcade_01", 4.50, 5.42, -4.38, -3.66, floor_top, 1.88, "shelf", False, True)
+        add_u_collider("col_jukebox_01", 4.55, 5.25, 3.60, 4.48, floor_top, 1.56, "shelf", False, True)
+
+        add_smart_anchor(
+            "anchor_door_entry", (ix(0.12), door_y, floor_top), (-direction, 0.0), "door-entry",
+            interactable=False, radius=0.8, width=door_w, zoneId=home["id"], cue="greeting"
+        )
+        add_smart_anchor(
+            "anchor_diner_browse", (ix(3.05), 0.2, floor_top), (-direction, 0.0), "browse",
+            interactable=True, radius=1.5, action="storefront-card",
+            storefrontId=building["id"], prompt="VIEW MARINA DINER MENU"
+        )
+        add_smart_anchor(
+            "anchor_jukebox_01", (ix(4.10), 3.90, floor_top), (-direction, 0.0), "music",
+            interactable=True, radius=2.2, action="music-toggle",
+            prompt="PLAY / PAUSE DINER JUKEBOX"
+        )
+        add_smart_anchor(
+            "anchor_arcade_01", (ix(4.05), -3.95, floor_top), (-direction, 0.0), "arcade",
+            interactable=True, radius=2.0, action="arcade",
+            prompt="PLAY GRID VIPER · 1 TOKEN"
+        )
+        add_smart_anchor(
+            "anchor_light_ceiling_01", (ix(2.80), 0.0, 3.20), None, "light",
+            interactable=False, radius=3.5,
+            lightColor=[1.0, 0.88, 0.68], lightIntensity=1.35,
+            lightDistance=7.8, lightDecay=1.5, pooled=True
         )
     else:
         add_u_collider("col_counter_back", 4.27, 4.93, -3.03, 3.03, floor_top, 1.09, "counter", False, True)

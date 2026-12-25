@@ -645,6 +645,94 @@
             "verifiedDate": "2026-12-25",
             "source": "Mul-Yon original (standalone procedural PBR generator generators/animals)",
             "description": "Tuxedo alley cat coat diffuse variant (256px PNG); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-needle-groove-building",
+            "kind": "model",
+            "path": "models/brooklyn/needle-groove.glb",
+            "license": "CC0-1.0",
+            "bytes": 1052168,
+            "sha256": "63bd0fc73e0e57b373035b2b29ff4608f87fc6499af00299fd51e6497ee5c573",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset records)",
+            "description": "Needle & Groove Records seamless walk-in GLB with LP wall racks, listening poster rails, Smart Object v1 colliders/anchors, and turntable music anchor (15 smart nodes, 8 prims/mats, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-marina-diner-building",
+            "kind": "model",
+            "path": "models/brooklyn/marina-diner.glb",
+            "license": "CC0-1.0",
+            "bytes": 1051512,
+            "sha256": "0adfdbf741796d35e6258519aa28ed46975eabcdf3b89ef14af6231428b0ae6d",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset diner)",
+            "description": "Marina Diner seamless walk-in GLB with wide picture windows, lunch counter, menu board, Grid Viper arcade cabinet, Smart Object v1 colliders/anchors, and jukebox music anchor (16 smart nodes, 8 prims/mats, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-record-bin-rack",
+            "kind": "model",
+            "path": "models/brooklyn/props/record_bin_rack.glb",
+            "license": "CC0-1.0",
+            "bytes": 41396,
+            "sha256": "2ae0a68e0029f26b83ef96ca3f16895354f895f1228bbba230b4c1e9db8af36b",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Wooden LP browsing bin rack with fictional 1984 album sleeves (240 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-turntable-counter",
+            "kind": "model",
+            "path": "models/brooklyn/props/turntable_counter.glb",
+            "license": "CC0-1.0",
+            "bytes": 52100,
+            "sha256": "cba110407703d3260bfa89c93ba530edbe62ed6e1179a46185c49da621ef8440",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Oak listening counter with dual turntables, mixer, and headphones (288 tris, 1 mat, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-vintage-jukebox",
+            "kind": "model",
+            "path": "models/brooklyn/props/vintage_jukebox.glb",
+            "license": "CC0-1.0",
+            "bytes": 18604,
+            "sha256": "08353613fbda19dc0ea6562bc041b18bde8c3a2ce054fb6b2460016c41fe2f34",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "1980s chrome and burgundy jukebox with warm emissive selector panel (96 tris, 1 mat, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-diner-booth-set",
+            "kind": "model",
+            "path": "models/brooklyn/props/diner_booth_set.glb",
+            "license": "CC0-1.0",
+            "bytes": 59720,
+            "sha256": "43810bfc4b947a0cc01ccf6b5aac08353d9c64cad77f0011fd46bc5603c275f5",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Classic red vinyl diner booth set with teal Formica table and condiments (224 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-diner-counter-stool",
+            "kind": "model",
+            "path": "models/brooklyn/props/diner_counter_stool.glb",
+            "license": "CC0-1.0",
+            "bytes": 50340,
+            "sha256": "7074ac437bb05078a75df0fce0d0cc0660351be7a42e27b0d6feb1cf17d70492",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Chrome swivel diner stool with red vinyl cushion (304 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-retro-pie-display",
+            "kind": "model",
+            "path": "models/brooklyn/props/retro_pie_display.glb",
+            "license": "CC0-1.0",
+            "bytes": 20596,
+            "sha256": "bb156d12171caed8b3281cf308983059dabb73ceb58000206880a18095a94434",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Countertop ceramic/chrome pie stand with opaque ribs and zero BLEND haze (344 tris, 1 mat, 256px); CC0-1.0"
         }
     ]
 }
