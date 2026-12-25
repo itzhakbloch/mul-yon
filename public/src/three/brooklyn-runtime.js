@@ -140,6 +140,7 @@ export function createBrooklynRuntime({
   runtime,
   actors,
   playerBody = null,
+  birdsController = null,
   vehicles,
   streetProps,
   entries,
@@ -834,6 +835,12 @@ export function createBrooklynRuntime({
       playerPosition: eyePos,
       crossingGuard: actors.getCrossingGuardPosition?.() || null
     });
+    if (birdsController && mode === "exterior") {
+      const vehPos = drivingState.active
+        ? eyePos
+        : (vehicles.ambientState?.active ? [vehicles.ambientState.direction < 0 ? -2.0 : 2.0, 0, vehicles.ambientState.z] : null);
+      birdsController.update(dt, { playerPos: eyePos, vehiclePos: vehPos, reducedMotion });
+    }
     entries?.update?.(dt, runtime.simTime, reducedMotion);
     if (mode === "exterior") streetProps.animatePortalRings(runtime.simTime, reducedMotion);
 

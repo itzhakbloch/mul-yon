@@ -91,6 +91,15 @@
       "maxFileBytes": 512000,
       "maxTextureDim": 512,
       "priorityWeight": 1
+    },
+    "wildlife_rigged": {
+      "maxFileBytes": 524288,
+      "maxTriangles": 1000,
+      "maxPrimitives": 2,
+      "maxMaterials": 2,
+      "maxTextureDim": 256,
+      "maxJoints": 16,
+      "priorityWeight": 1.2
     }
   },
   "deviceTiers": {
@@ -129,7 +138,10 @@
     "models/brooklyn/characters/man_suit.glb": "character_rigged",
     "models/brooklyn/characters/man_worker.glb": "character_rigged",
     "models/brooklyn/characters/old_man_walker.glb": "character_rigged",
-    "models/brooklyn/characters/woman_casual.glb": "character_rigged"
+    "models/brooklyn/characters/woman_casual.glb": "character_rigged",
+    "models/brooklyn/wildlife/nyc_pigeon.glb": "wildlife_rigged",
+    "models/brooklyn/wildlife/house_sparrow.glb": "wildlife_rigged",
+    "models/brooklyn/wildlife/herring_gull.glb": "wildlife_rigged"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -143,6 +155,9 @@
     "models/brooklyn/characters/man_suit.glb": "streamable",
     "models/brooklyn/characters/man_worker.glb": "streamable",
     "models/brooklyn/characters/old_man_walker.glb": "streamable",
-    "models/brooklyn/characters/woman_casual.glb": "streamable"
+    "models/brooklyn/characters/woman_casual.glb": "streamable",
+    "models/brooklyn/wildlife/nyc_pigeon.glb": "streamable",
+    "models/brooklyn/wildlife/house_sparrow.glb": "streamable",
+    "models/brooklyn/wildlife/herring_gull.glb": "streamable"
   }
 }

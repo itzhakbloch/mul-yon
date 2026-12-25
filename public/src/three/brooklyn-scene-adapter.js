@@ -73,6 +73,7 @@ import {
   createOldManCrossingState
 } from "./brooklyn-cast-glb.js";
 import { createBrooklynPlayerBody } from "./brooklyn-player-body.js";
+import { createBrooklynBirdsController } from "./brooklyn-birds.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -116,6 +117,7 @@ export function createBrooklynSceneAdapter({
   GLTFLoader = null,
   HDRLoader = null,
   Sky = null,
+  SkeletonUtils = null,
   renderer,
   data,
   siblingData = null,
@@ -769,6 +771,24 @@ export function createBrooklynSceneAdapter({
   if (actors.playerAvatar?.group) actors.playerAvatar.group.visible = false;
   scene.add(playerBody.group);
 
+  // Brooklyn birds (pigeons, sparrows on Atlantic Ave; herring gulls at Greenpoint pier).
+  // Bypassed cleanly under ?renderer=procedural.
+  const isGreenpointPrimary = String(data.id || "").includes("greenpoint");
+  const birdsController = createBrooklynBirdsController({
+    THREE,
+    SkeletonUtils,
+    parent: exteriorGroup,
+    assetLoader,
+    enabled: !proceduralRenderer,
+    streetSurfaceY: streetScene.streetSurfaceY,
+    parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
+    isGreenpointPrimary,
+    disposables
+  });
+  if (birdsController.enabled) {
+    birdsController.load().catch(() => false);
+  }
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -780,6 +800,7 @@ export function createBrooklynSceneAdapter({
     runtime,
     actors,
     playerBody,
+    birdsController,
     vehicles,
     streetProps,
     entries,
@@ -973,7 +994,8 @@ export function createBrooklynSceneAdapter({
           };
         }),
         cast: actors.getLiveCastState(),
-        playerBody: playerBody.getSnapshot()
+        playerBody: playerBody.getSnapshot(),
+        birds: birdsController.getState()
       };
     },
     dispose() {
@@ -994,6 +1016,7 @@ export function createBrooklynSceneAdapter({
       drivableCarRigs.clear();
       animationLibrary?.dispose?.();
       theaterScreenSurface.dispose();
+      birdsController.dispose();
       localModels.dispose();
       localPbrTextures.dispose();
       runtimeLoop.resetFade();

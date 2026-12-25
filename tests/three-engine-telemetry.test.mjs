@@ -32,6 +32,7 @@ const STUB_MODULES = new Map([
   ["three/addons/loaders/GLTFLoader.js", "export class GLTFLoader {}"],
   ["three/addons/loaders/HDRLoader.js", "export class HDRLoader {}"],
   ["three/addons/objects/Sky.js", "export class Sky {}"],
+  ["three/addons/utils/SkeletonUtils.js", "export const clone = o => o;"],
   ["./ocean-scene-adapter.js", `
     export function createOceanSceneAdapter({ data }) {
       const state = globalThis.__threeEngineTestAdapterState;
