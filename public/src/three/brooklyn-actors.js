@@ -1057,7 +1057,8 @@ export function buildActors({
 
   // Elderly crosser: waits on the west curb, yields to passing traffic, then
   // crosses the painted crosswalk with a rhythmically planted cane.
-  const elder = includeHeroVignettes
+  // Skipped in Three.js mode when old_man_walker.glb replaces him (no cane).
+  const elder = (includeHeroVignettes && !(skipSet && skipSet.has("crossing-elder")))
     ? createCrossingElder(THREE, personShared, {
       crosswalkZ: Number.isFinite(data.street?.crosswalkAt) ? data.street.crosswalkAt : 13,
       nearX: -6.05,
@@ -1066,6 +1067,7 @@ export function buildActors({
     })
     : null;
   if (elder) parent.add(elder.group);
+  let externalCrossingGuardFn = null;
 
   const patrolPeople = createPatrolStates(
     (data.people || []).filter(p => p.patrol && (includeHeroVignettes || !p.smoker)),
@@ -1177,7 +1179,10 @@ export function buildActors({
   return {
     patrolPeople,
     playerAvatar,
-    getCrossingGuardPosition: () => elder?.getPosition() ?? null,
+    getCrossingGuardPosition: () => elder?.getPosition() ?? (externalCrossingGuardFn ? externalCrossingGuardFn()?.position ?? null : null),
+    setExternalCrossingGuard(fn) {
+      externalCrossingGuardFn = typeof fn === "function" ? fn : null;
+    },
     setExternalSmokerTip(emberMesh, getPuffAmount = null) {
       externalSmokerTip = emberMesh || null;
       externalSmokerPuffFn = typeof getPuffAmount === "function" ? getPuffAmount : null;
@@ -1215,7 +1220,9 @@ export function buildActors({
         }
       });
       return {
-        crossingElder: elder ? { position: elder.getPosition(), phase: elder.getPhase() } : null,
+        crossingElder: elder
+          ? { position: elder.getPosition(), phase: elder.getPhase() }
+          : (externalCrossingGuardFn ? externalCrossingGuardFn() : null),
         readerWave: seatedReader ? Math.round(seatedReader.getWaveAmount() * 100) / 100 : 0,
         markers,
         walkers

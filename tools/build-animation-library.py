@@ -9,9 +9,9 @@ zero materials, and zero textures.
 Usage (headless Blender 5.3):
 
   blender --background --python tools/build-animation-library.py -- ^
-    --input-dir E:/mul-yon-project/animations ^
-    --target-rig public/assets/models/brooklyn/1984_man2.glb ^
-    --output public/assets/models/brooklyn/animations.glb ^
+    --input-dir E:/mul-yon-project/humans-and-animations/fbx ^
+    --target-rig public/assets/models/brooklyn/characters/man_worker.glb ^
+    --output public/assets/models/brooklyn/characters/animations.glb ^
     --fps 30
 """
 
@@ -213,9 +213,9 @@ def log(*args):
 
 def parse_args(argv):
     opts = {
-        "input-dir": r"E:\mul-yon-project\animations",
-        "target-rig": os.path.join("public", "assets", "models", "brooklyn", "man_worker.glb"),
-        "output": os.path.join("public", "assets", "models", "brooklyn", "animations.glb"),
+        "input-dir": r"E:\mul-yon-project\humans-and-animations\fbx",
+        "target-rig": os.path.join("public", "assets", "models", "brooklyn", "characters", "man_worker.glb"),
+        "output": os.path.join("public", "assets", "models", "brooklyn", "characters", "animations.glb"),
         "fps": 30,
     }
     i = 0

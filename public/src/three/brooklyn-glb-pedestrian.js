@@ -453,7 +453,10 @@ export function prepareGlbPrototype(THREE, root, {
     }
   }
 
-  const walkClip = clipsByName.get("walk_neutral") || selectWalkClip(animations);
+  const preferredWalkClipName = (defaultClip && WALK_CLIP_RE.test(defaultClip) && clipsByName.has(defaultClip))
+    ? defaultClip
+    : (clipsByName.has("walk_neutral") ? "walk_neutral" : null);
+  const walkClip = (preferredWalkClipName ? clipsByName.get(preferredWalkClipName) : null) || selectWalkClip(animations);
   const idleClip = clipsByName.get("standing_idle") || null;
   const sittingClip = clipsByName.get("sitting") || null;
   const walkMetrics = analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, walkClip, GROUNDING_PROFILE_SAMPLES);
@@ -474,6 +477,7 @@ export function prepareGlbPrototype(THREE, root, {
     animations,
     clipsByName,
     restPose,
+    walkClipName: preferredWalkClipName || walkClip?.name || null,
     defaultClip: defaultClip || (clipsByName.has("walk_neutral") ? "walk_neutral" : null),
     groundingProfile: walkMetrics.groundingProfile,
     idleGroundingProfile: idleMetrics ? idleMetrics.groundingProfile : null,
@@ -575,12 +579,17 @@ export function instantiateGlbPedestrian(THREE, prototype, {
     }
     activeAction = next;
     activeClipName = clipName;
-    if (clipName === "walk_neutral") userData.walkAction = next;
+    if (clipName === resolvedWalkClipName) userData.walkAction = next;
     return true;
   }
 
   const clips = Array.isArray(prototype.animations) ? prototype.animations : [];
-  const walkClip = clipsByName.get("walk_neutral") || selectWalkClip(clips);
+  const resolvedWalkClipName = (resolvedDefaultClip && WALK_CLIP_RE.test(resolvedDefaultClip) && clipsByName.has(resolvedDefaultClip))
+    ? resolvedDefaultClip
+    : ((prototype.walkClipName && clipsByName.has(prototype.walkClipName))
+      ? prototype.walkClipName
+      : (clipsByName.has("walk_neutral") ? "walk_neutral" : null));
+  const walkClip = (resolvedWalkClipName ? clipsByName.get(resolvedWalkClipName) : null) || selectWalkClip(clips);
   const clipDuration = walkClip && walkClip.duration > 1e-6 ? walkClip.duration : 0;
   const idleClip = clipsByName.get("standing_idle") || null;
   const idleDuration = idleClip && idleClip.duration > 1e-6 ? idleClip.duration : 0;
@@ -597,8 +606,8 @@ export function instantiateGlbPedestrian(THREE, prototype, {
       started.play();
       activeAction = started;
       activeClipName = resolvedDefaultClip;
-      if (resolvedDefaultClip === "walk_neutral") walkAction = started;
-      else if (clipsByName.has("walk_neutral")) walkAction = getOrCreateAction("walk_neutral");
+      if (resolvedDefaultClip === resolvedWalkClipName) walkAction = started;
+      else if (resolvedWalkClipName && clipsByName.has(resolvedWalkClipName)) walkAction = getOrCreateAction(resolvedWalkClipName);
       mixer.update(0);
     }
   } else if (walkClip) {
@@ -696,8 +705,8 @@ export function instantiateGlbPedestrian(THREE, prototype, {
 
       if (walkAction) {
         if (moving) {
-          if (clipsByName.has("walk_neutral") && activeClipName !== "walk_neutral") {
-            playClip("walk_neutral", { loop: true, fadeSeconds: 0.15, timeScale: 1 });
+          if (resolvedWalkClipName && clipsByName.has(resolvedWalkClipName) && activeClipName !== resolvedWalkClipName) {
+            playClip(resolvedWalkClipName, { loop: true, fadeSeconds: 0.15, timeScale: 1 });
           }
           const explicitSpeed = options?.groundSpeed;
           const actualGroundSpeed = Number.isFinite(explicitSpeed) && explicitSpeed > 0

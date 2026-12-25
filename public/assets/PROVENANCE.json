@@ -273,7 +273,7 @@
         {
             "id": "brooklyn-animations",
             "kind": "model",
-            "path": "models/brooklyn/animations.glb",
+            "path": "models/brooklyn/characters/animations.glb",
             "source": "Adobe Mixamo (25 canonical clips retargeted from Mixamo FBX onto canonical 137-bone MakeHuman rig man_worker.glb via tools/build-animation-library.py; raw FBX sources kept outside Git)",
             "author": "Adobe Mixamo",
             "license": "Mixamo-Royalty-Free",
@@ -286,7 +286,7 @@
         {
             "id": "brooklyn-baby-stroller",
             "kind": "model",
-            "path": "models/brooklyn/baby_stroller.glb",
+            "path": "models/brooklyn/characters/baby_stroller.glb",
             "license": "CC0-1.0",
             "bytes": 1109844,
             "sha256": "e8dbe0f8b50483555e29bfa6d766caf836c7fb6e6228586f4e74c35f68e65f37",
@@ -297,7 +297,7 @@
         {
             "id": "brooklyn-clerk-pharmacy",
             "kind": "model",
-            "path": "models/brooklyn/clerk_pharmacy.glb",
+            "path": "models/brooklyn/characters/clerk_pharmacy.glb",
             "license": "CC0-1.0",
             "bytes": 1181492,
             "sha256": "5433ddaa47772f4e719d893475a7591f42a2ce124c09dd7c2894631cbf66a1ec",
@@ -308,7 +308,7 @@
         {
             "id": "brooklyn-elder-guard",
             "kind": "model",
-            "path": "models/brooklyn/elder_guard.glb",
+            "path": "models/brooklyn/characters/elder_guard.glb",
             "license": "CC0-1.0",
             "bytes": 1243196,
             "sha256": "e4180a56417df35352e708468bd56f3d5f1ac155475e4a389ff6b7c6ffc1ef21",
@@ -319,7 +319,7 @@
         {
             "id": "brooklyn-girl-kid",
             "kind": "model",
-            "path": "models/brooklyn/girl_kid.glb",
+            "path": "models/brooklyn/characters/girl_kid.glb",
             "license": "CC0-1.0",
             "bytes": 1230532,
             "sha256": "bf12605f55858075d1afe71274b8712174fcbf8df68a9ca79425f1549c28d23b",
@@ -330,7 +330,7 @@
         {
             "id": "brooklyn-man-suit",
             "kind": "model",
-            "path": "models/brooklyn/man_suit.glb",
+            "path": "models/brooklyn/characters/man_suit.glb",
             "license": "CC0-1.0",
             "bytes": 1140164,
             "sha256": "ce31aa47c4a26df5458d2512d8463ad8f7ebfb4a7a44f5ff1b74986c27614515",
@@ -341,7 +341,7 @@
         {
             "id": "brooklyn-man-worker",
             "kind": "model",
-            "path": "models/brooklyn/man_worker.glb",
+            "path": "models/brooklyn/characters/man_worker.glb",
             "license": "CC0-1.0",
             "bytes": 1351616,
             "sha256": "de58db2bc43579548267d826b952cd18ff96298e3407b263b1b02c523765819d",
@@ -352,7 +352,7 @@
         {
             "id": "brooklyn-woman-casual",
             "kind": "model",
-            "path": "models/brooklyn/woman_casual.glb",
+            "path": "models/brooklyn/characters/woman_casual.glb",
             "license": "CC0-1.0",
             "bytes": 1166420,
             "sha256": "e5d9dd3c899edadb4761fe67a32d620a5978a9291efeb59585c72b4bab6d858a",
@@ -363,13 +363,24 @@
         {
             "id": "brooklyn-man-smoker",
             "kind": "model",
-            "path": "models/brooklyn/man_smoker.glb",
+            "path": "models/brooklyn/characters/man_smoker.glb",
             "license": "CC0-1.0",
             "bytes": 1228048,
-            "sha256": "f569b9467f4e2cfdea75f291f21ba7e9b65cbf1c8e9f2bbde78d5249927d3714",
+            "sha256": "420c6e3dabafc6966706e3ec54f37cb98f978a232bc4b1af91ea2868919a60c0",
             "verifiedDate": "2026-12-25",
             "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
-            "description": "1984 Brooklyn smoker man GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, procedural stubble, dark knit sweater, procedural PBR); CC0-1.0"
+            "description": "1984 Brooklyn smoker man GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, post-decimate brow hair clearance, dark knit sweater, procedural PBR); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-old-man-walker",
+            "kind": "model",
+            "path": "models/brooklyn/characters/old_man_walker.glb",
+            "license": "CC0-1.0",
+            "bytes": 1331720,
+            "sha256": "c7cfff3f8148a7d2fa562126737ff762107863e23779716884ec9017695f4423",
+            "verifiedDate": "2026-12-25",
+            "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+            "description": "1984 Brooklyn hunched elderly crosswalk walker GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, slate-navy wool sweater, gray hair, procedural PBR, no cane); CC0-1.0"
         }
     ]
 }

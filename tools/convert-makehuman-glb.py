@@ -4,8 +4,8 @@
 Run inside Blender 5.3 (headless):
 
   blender --background --python tools/convert-makehuman-glb.py -- ^
-    --input E:/mul-yon-project/persons/man1/man1.fbx ^
-    --output public/assets/models/brooklyn/man1.glb
+    --input E:/mul-yon-project/humans-and-animations/legacy/man1/man1.fbx ^
+    --output public/assets/models/brooklyn/characters/man1.glb
 
 Arguments after ``--``:
   --input PATH          (required) source FBX

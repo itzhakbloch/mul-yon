@@ -69,8 +69,10 @@ import {
   BROOKLYN_GLB_CAST_SPECS,
   BROOKLYN_GLB_SKIP_PROCEDURAL_IDS,
   BROOKLYN_VINYL_CRATE_OBSTACLE,
-  attachGlbCharacterLife
+  attachGlbCharacterLife,
+  createOldManCrossingState
 } from "./brooklyn-cast-glb.js";
+import { createBrooklynPlayerBody } from "./brooklyn-player-body.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -565,7 +567,10 @@ export function createBrooklynSceneAdapter({
       }
       const rawSpawnX = hasWorldAnchor ? spec.worldX : (patrol ? patrol.currentX : staticPerson.position[0]);
       const rawSpawnZ = hasWorldAnchor ? spec.worldZ : (patrol ? patrol.currentZ : staticPerson.position[2]);
-      const steerer = !spec.static
+      const crossingState = spec.crossingRoute
+        ? createOldManCrossingState(spec.crossingRoute)
+        : null;
+      const steerer = (!spec.static && !crossingState)
         ? createGlbPedestrianSteerer({
             id: spec.patrolId || spec.label,
             side: Number.isFinite(spec.side) ? spec.side : (rawSpawnX < 0 ? -1 : 1),
@@ -579,12 +584,14 @@ export function createBrooklynSceneAdapter({
             obstacles: sidewalkObstacles
           })
         : null;
-      const spawnX = steerer ? steerer.x : rawSpawnX;
-      const spawnZ = steerer ? steerer.z : rawSpawnZ;
+      const spawnX = crossingState ? crossingState.x : (steerer ? steerer.x : rawSpawnX);
+      const spawnZ = crossingState ? crossingState.z : (steerer ? steerer.z : rawSpawnZ);
       const spawnY = Number.isFinite(spec.worldY) ? spec.worldY : streetScene.streetSurfaceY(spawnX);
-      const spawnYaw = steerer
-        ? steerer.yaw
-        : (Number.isFinite(spec.yaw) ? spec.yaw : (((staticPerson?.rotationY ?? 0) * Math.PI) / 180));
+      const spawnYaw = crossingState
+        ? crossingState.yaw
+        : (steerer
+          ? steerer.yaw
+          : (Number.isFinite(spec.yaw) ? spec.yaw : (((staticPerson?.rotationY ?? 0) * Math.PI) / 180)));
 
       placer.createPedestrian({
         x: spawnX,
@@ -604,6 +611,17 @@ export function createBrooklynSceneAdapter({
         if (spec.role === "smoker" && life?.emberMesh) {
           actors.setExternalSmokerTip?.(life.emberMesh, wrapper.userData.getSmokePuffAmount);
         }
+        if (crossingState && spec.role === "crossing-elder") {
+          const crossingPosScratch = [crossingState.x, spawnY, crossingState.z];
+          const crossingSnapScratch = { position: crossingPosScratch, phase: crossingState.phase };
+          actors.setExternalCrossingGuard?.(() => {
+            crossingPosScratch[0] = crossingState.x;
+            crossingPosScratch[1] = streetScene.streetSurfaceY(crossingState.x);
+            crossingPosScratch[2] = crossingState.z;
+            crossingSnapScratch.phase = crossingState.phase;
+            return crossingSnapScratch;
+          });
+        }
         wrapper.rotation.y = spawnYaw;
         wrapper.visible = true;
         exteriorGroup.add(wrapper);
@@ -615,6 +633,7 @@ export function createBrooklynSceneAdapter({
           strideCadenceScale: spec.strideCadenceScale || 1,
           static: Boolean(spec.static),
           steerer,
+          crossingState,
           x: spawnX,
           y: Number.isFinite(spec.worldY) ? spawnY : null,
           z: spawnZ,
@@ -745,6 +764,11 @@ export function createBrooklynSceneAdapter({
     registerHook: actions.registerRendererHook
   });
 
+  // Default player body (visible look-down in first-person, full body in 3rd/overhead/mirror).
+  const playerBody = createBrooklynPlayerBody(THREE, { disposables });
+  if (actors.playerAvatar?.group) actors.playerAvatar.group.visible = false;
+  scene.add(playerBody.group);
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -755,6 +779,7 @@ export function createBrooklynSceneAdapter({
     parallelBlock,
     runtime,
     actors,
+    playerBody,
     vehicles,
     streetProps,
     entries,
@@ -879,6 +904,7 @@ export function createBrooklynSceneAdapter({
     triggerPortal: interactions.triggerPortal,
     getTelemetryText,
     setReducedMotion,
+    setPlayerMirrorMode: enabled => playerBody.setMirrorMode(enabled),
     getDiagnostics,
     getStreamStats: () => localModels.getStreamStats(),
     triggerBoardingCutscene,
@@ -946,7 +972,8 @@ export function createBrooklynSceneAdapter({
             instanceOffsetY: Math.round((ud.instance?.position?.y ?? 0) * 100000) / 100000
           };
         }),
-        cast: actors.getLiveCastState()
+        cast: actors.getLiveCastState(),
+        playerBody: playerBody.getSnapshot()
       };
     },
     dispose() {

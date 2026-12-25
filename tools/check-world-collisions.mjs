@@ -19,7 +19,9 @@ import {
   BROOKLYN_GLB_CAST_SPECS,
   BROOKLYN_GLB_SKIP_PROCEDURAL_IDS,
   BROOKLYN_VINYL_CRATE_OBSTACLE,
-  computeBenchSeatSurfaceY
+  computeBenchSeatSurfaceY,
+  createOldManCrossingState,
+  stepOldManCrossingState
 } from "../public/src/three/brooklyn-cast-glb.js";
 import {
   PEDESTRIAN_STEER_DEFAULTS,
@@ -260,8 +262,9 @@ export function evaluateWorldCollisions({
     }
   }
 
-  // Walk simulation (>=60s) for all 3 walkers.
-  const walkerSpecs = outdoorSpecs.filter(s => !s.static);
+  // Walk simulation (>=60s) for longitudinal sidewalk walkers (separate from crosswalk walker).
+  const walkerSpecs = outdoorSpecs.filter(s => !s.static && !s.crossingRoute);
+  const crossingSpecs = outdoorSpecs.filter(s => !s.static && s.crossingRoute);
   const fullObs = collectSidewalkObstacles(atlantic, {
     excludeIds: skipIds,
     extraObstacles: [
@@ -383,12 +386,65 @@ export function evaluateWorldCollisions({
     }
   }
 
+  // Simulate crosswalk walkers (e.g. old_man_walker back-and-forth without cane).
+  const crossingReports = [];
+  for (const cSpec of crossingSpecs) {
+    const cs = createOldManCrossingState(cSpec.crossingRoute);
+    let prevYaw = cs.yaw;
+    let prevDir = cs.direction;
+    let crossCount = 0;
+    let maxYawRate = 0;
+    let totalDist = 0;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    for (let stepIdx = 0; stepIdx < totalSteps; stepIdx += 1) {
+      const res = stepOldManCrossingState(cs, dt, { traffic: null, reducedMotion: false });
+      minX = Math.min(minX, res.x);
+      maxX = Math.max(maxX, res.x);
+      totalDist += res.moved;
+      const yawRate = Math.abs(angleDiff(res.yaw, prevYaw)) / dt;
+      if (yawRate > maxYawRate) maxYawRate = yawRate;
+      if (yawRate > cSpec.crossingRoute.maxYawRate + 1e-3) {
+        violations.push(`${cSpec.label} crosswalk yaw snapped: ${yawRate.toFixed(3)} rad/s`);
+      }
+      if (res.direction !== prevDir) {
+        crossCount += 1;
+        prevDir = res.direction;
+      }
+      prevYaw = res.yaw;
+    }
+    // Check curb endpoints clear street furniture.
+    for (const endX of [cSpec.crossingRoute.nearX, cSpec.crossingRoute.farX]) {
+      const fp = { x: endX, z: cSpec.crossingRoute.crosswalkZ, halfX: 0.22, halfZ: 0.22 };
+      for (const ob of baseObs.items) {
+        if (ob.kind === "tree-pit" || ob.kind === "hydrant" || ob.kind === "bench" || ob.kind === "newsstand") {
+          if (aabbOverlap2D(fp, ob, 0.02)) {
+            violations.push(`${cSpec.label} curb wait (${endX}, ${cSpec.crossingRoute.crosswalkZ}) overlaps ${ob.kind} at (${ob.x}, ${ob.z})`);
+          }
+        }
+      }
+    }
+    if (crossCount < 2) {
+      violations.push(`${cSpec.label} completed fewer than 2 crossings in ${simSeconds}s (${crossCount})`);
+    }
+    crossingReports.push({
+      label: cSpec.label,
+      minX: +minX.toFixed(3),
+      maxX: +maxX.toFixed(3),
+      z: cSpec.crossingRoute.crosswalkZ,
+      totalDist: +totalDist.toFixed(2),
+      maxYawRate: +maxYawRate.toFixed(3),
+      crossings: crossCount
+    });
+  }
+
   return {
     ok: violations.length === 0,
     simSeconds,
     seatSurfaceY,
     characterCount: specs.length,
-    walkerCount: walkers.length,
+    walkerCount: walkers.length + crossingReports.length,
+    crossingReports,
     walkerReports: walkers.map(w => ({
       label: w.spec.label,
       minAbsX: +w.minAbsX.toFixed(3),
@@ -413,6 +469,12 @@ function main() {
     console.log(
       `  walker ${wr.label}: |x|=[${wr.minAbsX}..${wr.maxAbsX}] z=[${wr.minZ}..${wr.maxZ}] ` +
       `dist=${wr.totalDist}m maxYawRate=${wr.maxYawRate}rad/s turns=(${wr.turnNeg},${wr.turnPos})`
+    );
+  }
+  for (const cr of report.crossingReports || []) {
+    console.log(
+      `  crosser ${cr.label}: x=[${cr.minX}..${cr.maxX}] z=${cr.z} ` +
+      `dist=${cr.totalDist}m maxYawRate=${cr.maxYawRate}rad/s crossings=${cr.crossings}`
     );
   }
   for (const w of report.warnings) console.log(`  WARN: ${w}`);

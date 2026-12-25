@@ -256,11 +256,11 @@ test("parseHdrMetrics parses Radiance RGBE resolution and rejects invalid header
   assert.deepEqual(parseHdrMetrics(Buffer.from("#?RADIANCE\n\nNO_RES_LINE\n")), { ok: false, reason: "hdr-resolution" });
 });
 
-test("real public/assets passes ratchet mode and strict mode across all 32 assets", () => {
+test("real public/assets passes ratchet mode and strict mode across all 33 assets", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
   const ratchet = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: false });
   assert.equal(ratchet.ok, true, formatBudgetReport(ratchet));
-  assert.equal(ratchet.totalFiles, 32); // 16 GLBs + 1 HDRI + 15 JPG textures
+  assert.equal(ratchet.totalFiles, 33); // 17 GLBs + 1 HDRI + 15 JPG textures
   assert.equal(ratchet.staleExceptions.length, 0);
 
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
@@ -271,14 +271,15 @@ test("real public/assets passes ratchet mode and strict mode across all 32 asset
     assert.equal(tex.status, "pass", `${tex.file} should pass strict texture budget`);
   }
   const expectedCharacters = [
-    "models/brooklyn/baby_stroller.glb",
-    "models/brooklyn/clerk_pharmacy.glb",
-    "models/brooklyn/elder_guard.glb",
-    "models/brooklyn/girl_kid.glb",
-    "models/brooklyn/man_smoker.glb",
-    "models/brooklyn/man_suit.glb",
-    "models/brooklyn/man_worker.glb",
-    "models/brooklyn/woman_casual.glb"
+    "models/brooklyn/characters/baby_stroller.glb",
+    "models/brooklyn/characters/clerk_pharmacy.glb",
+    "models/brooklyn/characters/elder_guard.glb",
+    "models/brooklyn/characters/girl_kid.glb",
+    "models/brooklyn/characters/man_smoker.glb",
+    "models/brooklyn/characters/man_suit.glb",
+    "models/brooklyn/characters/man_worker.glb",
+    "models/brooklyn/characters/old_man_walker.glb",
+    "models/brooklyn/characters/woman_casual.glb"
   ];
   for (const relPath of expectedCharacters) {
     const res = strict.results.find(r => r.file === relPath);
@@ -287,7 +288,7 @@ test("real public/assets passes ratchet mode and strict mode across all 32 asset
     assert.equal(res.status, "pass", `${relPath} strict status`);
   }
 
-  const animLibResult = strict.results.find(r => r.file === "models/brooklyn/animations.glb");
+  const animLibResult = strict.results.find(r => r.file === "models/brooklyn/characters/animations.glb");
   assert.ok(animLibResult, "animations.glb should be in results");
   assert.equal(animLibResult.assetClass, "animation_library");
   assert.equal(animLibResult.status, "pass");
@@ -363,8 +364,8 @@ test("evaluateAssetBudget and formatBudgetReport emit honest Total Assets EstVRA
   const config = loadBudgetConfig(CONFIG_PATH);
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
   assert.equal(strict.ok, true);
-  assert.equal(strict.totalFiles, 32);
-  const smokerResult = strict.results.find(r => r.file === "models/brooklyn/man_smoker.glb");
+  assert.equal(strict.totalFiles, 33);
+  const smokerResult = strict.results.find(r => r.file === "models/brooklyn/characters/man_smoker.glb");
   assert.ok(smokerResult, "man_smoker.glb should be in results");
   assert.equal(smokerResult.assetClass, "character_rigged");
   assert.equal(smokerResult.status, "pass");
