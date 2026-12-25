@@ -7,6 +7,7 @@ import * as CANNON from "cannon-es";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { Sky } from "three/addons/objects/Sky.js";
+import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { createOceanSceneAdapter } from "./ocean-scene-adapter.js";
 import { createSpaceSceneAdapter } from "./space-scene-adapter.js";
 import { createBrooklynSceneAdapter } from "./brooklyn-scene-adapter.js";
@@ -219,6 +220,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
         GLTFLoader,
         HDRLoader,
         Sky,
+        SkeletonUtils,
         renderer,
         data,
         siblingData: options.siblingData ?? null,

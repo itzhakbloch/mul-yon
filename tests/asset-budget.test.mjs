@@ -256,17 +256,20 @@ test("parseHdrMetrics parses Radiance RGBE resolution and rejects invalid header
   assert.deepEqual(parseHdrMetrics(Buffer.from("#?RADIANCE\n\nNO_RES_LINE\n")), { ok: false, reason: "hdr-resolution" });
 });
 
-test("real public/assets passes ratchet mode and strict mode across all 33 assets", () => {
+test("real public/assets passes ratchet mode and strict mode across all provenance assets", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
+  const provenance = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, "PROVENANCE.json"), "utf8"));
+  const expectedTotal = provenance.assets.length;
+  const expectedTextures = provenance.assets.filter(a => a.kind === "texture").length;
   const ratchet = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: false });
   assert.equal(ratchet.ok, true, formatBudgetReport(ratchet));
-  assert.equal(ratchet.totalFiles, 33); // 17 GLBs + 1 HDRI + 15 JPG textures
+  assert.equal(ratchet.totalFiles, expectedTotal);
   assert.equal(ratchet.staleExceptions.length, 0);
 
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
   assert.equal(strict.ok, true, formatBudgetReport(strict));
   const textureResults = strict.results.filter(r => r.assetClass === "texture");
-  assert.equal(textureResults.length, 15);
+  assert.equal(textureResults.length, expectedTextures);
   for (const tex of textureResults) {
     assert.equal(tex.status, "pass", `${tex.file} should pass strict texture budget`);
   }
@@ -364,7 +367,8 @@ test("evaluateAssetBudget and formatBudgetReport emit honest Total Assets EstVRA
   const config = loadBudgetConfig(CONFIG_PATH);
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
   assert.equal(strict.ok, true);
-  assert.equal(strict.totalFiles, 33);
+  const provenance = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, "PROVENANCE.json"), "utf8"));
+  assert.equal(strict.totalFiles, provenance.assets.length);
   const smokerResult = strict.results.find(r => r.file === "models/brooklyn/characters/man_smoker.glb");
   assert.ok(smokerResult, "man_smoker.glb should be in results");
   assert.equal(smokerResult.assetClass, "character_rigged");

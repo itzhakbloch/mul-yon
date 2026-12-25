@@ -102,6 +102,15 @@ export const ASSET_CLASS_TARGETS = deepFreeze({
     maxFileBytes: 512000,
     maxTextureDim: 512,
     priorityWeight: 1.0
+  },
+  wildlife_rigged: {
+    maxFileBytes: 524288,
+    maxTriangles: 1000,
+    maxPrimitives: 2,
+    maxMaterials: 2,
+    maxTextureDim: 256,
+    maxJoints: 16,
+    priorityWeight: 1.2
   }
 });
 

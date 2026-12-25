@@ -381,6 +381,83 @@
             "verifiedDate": "2026-12-25",
             "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
             "description": "1984 Brooklyn hunched elderly crosswalk walker GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, slate-navy wool sweater, gray hair, procedural PBR, no cane); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-bird-nyc-pigeon",
+            "kind": "model",
+            "path": "models/brooklyn/wildlife/nyc_pigeon.glb",
+            "license": "CC0-1.0",
+            "bytes": 367724,
+            "sha256": "0feedd666e24599cc2fd6bbf2585a8758593666bea06ed597c185e31a86c1562",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/birds)",
+            "description": "Rigged Rock Pigeon GLB (362 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-bird-house-sparrow",
+            "kind": "model",
+            "path": "models/brooklyn/wildlife/house_sparrow.glb",
+            "license": "CC0-1.0",
+            "bytes": 367936,
+            "sha256": "57909e0ca668fe361f550ade8a1ef2b0a74902b9e1a68b4e27110250e1daaca4",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/birds)",
+            "description": "Rigged House Sparrow GLB (362 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-bird-herring-gull",
+            "kind": "model",
+            "path": "models/brooklyn/wildlife/herring_gull.glb",
+            "license": "CC0-1.0",
+            "bytes": 352172,
+            "sha256": "7ff04780e763e6c62fd206eae35be9e01c253033f4d5a7977d09184abf73737d",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/birds)",
+            "description": "Rigged Herring Gull GLB (342 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-bird-pigeon-dark-albedo",
+            "kind": "texture",
+            "path": "textures/brooklyn/wildlife/nyc_pigeon_dark_albedo.png",
+            "license": "CC0-1.0",
+            "bytes": 42141,
+            "sha256": "68c384e55fcb05be3fb8c20029f6b96e1ca469331ad67c057ed39d7c7306395b",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
+            "description": "Dark checkered pigeon body plumage diffuse variant (256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-bird-pigeon-dark-feathers",
+            "kind": "texture",
+            "path": "textures/brooklyn/wildlife/nyc_pigeon_dark_feathers_albedo.png",
+            "license": "CC0-1.0",
+            "bytes": 38642,
+            "sha256": "ecad5899cd811241ebb3234a3c50a1df81c5419c7d49c809aa95cb392bca3619",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
+            "description": "Dark checkered pigeon MASK feather card diffuse variant (256px RGBA); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-bird-pigeon-pied-albedo",
+            "kind": "texture",
+            "path": "textures/brooklyn/wildlife/nyc_pigeon_pied_albedo.png",
+            "license": "CC0-1.0",
+            "bytes": 62750,
+            "sha256": "0723dfae55922ea8ebdd5b36a9fe26cd9f41e643a0ffd28b2c8d932f51d1e714",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
+            "description": "Pied brown-white pigeon body plumage diffuse variant (256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-bird-pigeon-pied-feathers",
+            "kind": "texture",
+            "path": "textures/brooklyn/wildlife/nyc_pigeon_pied_feathers_albedo.png",
+            "license": "CC0-1.0",
+            "bytes": 68534,
+            "sha256": "bedf27dfc5c96cdaad119aa5f814fa3b060a570b5db46c9a48be220106b9a1b4",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
+            "description": "Pied brown-white pigeon MASK feather card diffuse variant (256px RGBA); CC0-1.0"
         }
     ]
 }
