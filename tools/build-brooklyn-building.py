@@ -74,6 +74,7 @@ def parse_cli():
     parser.add_argument("--building", required=True, help="Building id inside the world.")
     parser.add_argument("--out", required=True, help="Output .glb path.")
     parser.add_argument("--project-root", default=None, help="Repo root (defaults to script parent).")
+    parser.add_argument("--omit-placeholder-goods", action="store_true", help="Omit bare gray shelf boxes and slab register (replaced by GLB props).")
     return parser.parse_args(argv)
 
 
@@ -301,7 +302,7 @@ def make_stripe_image(name, accent_rgb, width=64, height=32):
 # Building geometry
 # ---------------------------------------------------------------------------
 
-def build_building(world, building, home, project_root, out_path):
+def build_building(world, building, home, project_root, out_path, omit_placeholder_goods=False):
     width, height, depth = (float(v) for v in building["size"][:3])
     side = building.get("side", "right")
     direction = 1.0 if side == "left" else -1.0  # facade normal, toward the street
@@ -527,18 +528,19 @@ def build_building(world, building, home, project_root, out_path):
     # Side shelf product blocks (inset from uprights and front/back edges).
     shelf_z_centers = (0.80, 1.25, 1.70, 2.15)
     bay_u_pairs = ((1.38, 1.62), (1.72, 1.94), (2.28, 2.52), (2.64, 2.86), (3.18, 3.42), (3.52, 3.74))
-    for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
-        y_prod_0 = y_sign * 4.44
-        y_prod_1 = y_sign * 4.62
-        y_lo, y_hi = min(y_prod_0, y_prod_1), max(y_prod_0, y_prod_1)
-        for s_idx, sz in enumerate(shelf_z_centers):
-            for b_idx, (bu0, bu1) in enumerate(bay_u_pairs):
-                if (s_idx + b_idx) % 2 == 0:
-                    prod_h = 0.16 + 0.04 * ((s_idx * 3 + b_idx) % 3)
-                    trim_parts.append(u_box(
-                        f"shelf-prod-{side_label}-{s_idx}-{b_idx}",
-                        bu0, bu1, y_lo, y_hi, sz + 0.015, sz + 0.015 + prod_h, stone_mat
-                    ))
+    if not omit_placeholder_goods:
+        for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
+            y_prod_0 = y_sign * 4.44
+            y_prod_1 = y_sign * 4.62
+            y_lo, y_hi = min(y_prod_0, y_prod_1), max(y_prod_0, y_prod_1)
+            for s_idx, sz in enumerate(shelf_z_centers):
+                for b_idx, (bu0, bu1) in enumerate(bay_u_pairs):
+                    if (s_idx + b_idx) % 2 == 0:
+                        prod_h = 0.16 + 0.04 * ((s_idx * 3 + b_idx) % 3)
+                        trim_parts.append(u_box(
+                            f"shelf-prod-{side_label}-{s_idx}-{b_idx}",
+                            bu0, bu1, y_lo, y_hi, sz + 0.015, sz + 0.015 + prod_h, stone_mat
+                        ))
 
     trim = join_objects(trim_parts, "pharmacy-stone-trim")
     clean_mesh(trim, weld=0)
@@ -595,7 +597,8 @@ def build_building(world, building, home, project_root, out_path):
     ))
 
     # Checkout cash register block + ceiling light frame (reusing metal slot).
-    metal_parts.append(u_box("checkout-register", 1.64, 1.96, 2.72, 3.08, 1.04, 1.28, metal_mat))
+    if not omit_placeholder_goods:
+        metal_parts.append(u_box("checkout-register", 1.64, 1.96, 2.72, 3.08, 1.04, 1.28, metal_mat))
     metal_parts.append(u_box("ceiling-light-frame", 2.20, 3.40, -0.45, 0.45, 3.23, 3.31, metal_mat))
 
     # Upper window glass + dark backing (reuses metal slot to stay <= 8 mats).
@@ -837,7 +840,7 @@ def main():
     if home is None:
         raise SystemExit(f"building '{cli.building}' has no home/interior contract")
     reset_scene()
-    build_building(world, building, home, project_root, out_path)
+    build_building(world, building, home, project_root, out_path, omit_placeholder_goods=cli.omit_placeholder_goods)
 
 
 if __name__ == "__main__":

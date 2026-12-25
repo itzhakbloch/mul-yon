@@ -39,6 +39,7 @@ import {
   resolveAlleyWallSpanX
 } from "../public/src/three/brooklyn-parallel-block.js";
 import { BROOKLYN_FACADE_OFFSETS } from "../public/src/three/brooklyn-architecture.js";
+import { getBrooklynPropColliders } from "../public/src/three/brooklyn-props-glb.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ATLANTIC_PATH = path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");
@@ -193,7 +194,8 @@ export function evaluateWorldCollisions({
   // Check static & seated outdoor characters against sidewalk bounds, furniture, doors, props, and each other.
   const extraWorldProps = [
     BROOKLYN_FAMILY_TRIO_OBSTACLE,
-    BROOKLYN_VINYL_CRATE_OBSTACLE
+    BROOKLYN_VINYL_CRATE_OBSTACLE,
+    ...getBrooklynPropColliders({ parallelOffsetX: PARALLEL_STREET_OFFSET_X, includeAlley: true })
   ];
   for (const spec of staticOutdoorSpecs) {
     const r = 0.18;

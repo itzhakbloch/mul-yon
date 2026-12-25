@@ -141,7 +141,15 @@
     "models/brooklyn/characters/woman_casual.glb": "character_rigged",
     "models/brooklyn/wildlife/nyc_pigeon.glb": "wildlife_rigged",
     "models/brooklyn/wildlife/house_sparrow.glb": "wildlife_rigged",
-    "models/brooklyn/wildlife/herring_gull.glb": "wildlife_rigged"
+    "models/brooklyn/wildlife/herring_gull.glb": "wildlife_rigged",
+    "models/brooklyn/props/pharmacy_bottle_pack.glb": "prop",
+    "models/brooklyn/props/pharmacy_box_pack.glb": "prop",
+    "models/brooklyn/props/vintage_cash_register.glb": "prop",
+    "models/brooklyn/props/nyc_payphone_booth.glb": "prop",
+    "models/brooklyn/props/alley_milk_crates.glb": "prop",
+    "models/brooklyn/props/alley_cardboard_boxes.glb": "prop",
+    "models/brooklyn/props/newspaper_honor_box.glb": "prop",
+    "models/brooklyn/props/fire_escape_balcony.glb": "prop"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -158,6 +166,14 @@
     "models/brooklyn/characters/woman_casual.glb": "streamable",
     "models/brooklyn/wildlife/nyc_pigeon.glb": "streamable",
     "models/brooklyn/wildlife/house_sparrow.glb": "streamable",
-    "models/brooklyn/wildlife/herring_gull.glb": "streamable"
+    "models/brooklyn/wildlife/herring_gull.glb": "streamable",
+    "models/brooklyn/props/pharmacy_bottle_pack.glb": "shared-persistent",
+    "models/brooklyn/props/pharmacy_box_pack.glb": "shared-persistent",
+    "models/brooklyn/props/vintage_cash_register.glb": "shared-persistent",
+    "models/brooklyn/props/nyc_payphone_booth.glb": "shared-persistent",
+    "models/brooklyn/props/alley_milk_crates.glb": "shared-persistent",
+    "models/brooklyn/props/alley_cardboard_boxes.glb": "shared-persistent",
+    "models/brooklyn/props/newspaper_honor_box.glb": "shared-persistent",
+    "models/brooklyn/props/fire_escape_balcony.glb": "shared-persistent"
   }
 }
