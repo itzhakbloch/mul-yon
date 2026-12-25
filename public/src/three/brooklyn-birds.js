@@ -442,9 +442,13 @@ export function createBrooklynBirdsController({
       const initialAct = actions.get(bird.state);
       if (initialAct) initialAct.play();
 
+      const meshes = [];
+      instance.traverse?.(node => { if (node?.isMesh) meshes.push(node); });
       entries.push({
         bird,
         instance,
+        meshes,
+        shadowsEnabled: true,
         mixer,
         actions,
         activeClip: initialAct ? bird.state : null
@@ -465,6 +469,16 @@ export function createBrooklynBirdsController({
       const b = e.bird;
       e.instance.position.set(b.x, b.y, b.z);
       e.instance.rotation.y = b.yaw;
+      // Distance-based shadow culling on tiny birds beyond 18m from player.
+      if (Array.isArray(playerPos) && e.meshes && e.meshes.length > 0) {
+        const dx = b.x - (playerPos[0] ?? 0);
+        const dz = b.z - (playerPos[2] ?? 0);
+        const wantShadow = (dx * dx + dz * dz) <= 324;
+        if (wantShadow !== e.shadowsEnabled) {
+          e.shadowsEnabled = wantShadow;
+          for (let m = 0; m < e.meshes.length; m += 1) e.meshes[m].castShadow = wantShadow;
+        }
+      }
       if (e.mixer) {
         if (e.activeClip !== b.state) {
           if (b.state === "takeoff" && typeof onStartle === "function") {
