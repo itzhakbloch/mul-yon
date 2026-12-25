@@ -15,6 +15,7 @@ import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
 import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
 import { computeGlbPedestrianMoved, stepGlbPedestrianSteerer } from "./brooklyn-glb-pedestrian.js";
+import { stepOldManCrossingState } from "./brooklyn-cast-glb.js";
 
 // Distance kept between an active building facade and the interior front wall
 // while inside: large enough that no facade layer (plinth 0.03, trim base 0.2,
@@ -138,6 +139,7 @@ export function createBrooklynRuntime({
   parallelBlock = null,
   runtime,
   actors,
+  playerBody = null,
   vehicles,
   streetProps,
   entries,
@@ -391,6 +393,7 @@ export function createBrooklynRuntime({
       const cutFrame = stepBoardingCutscene(cutsceneState, dt, cutsceneFrameScratch);
       if (cutFrame.active) {
         actors.playerAvatar.group.visible = false;
+        if (playerBody?.group) playerBody.group.visible = false;
         entries?.applyCutscene?.(cutFrame, dt);
         if (cutFrame.kind === "submarine") {
           parallelBlock?.submarine?.applyCutscene?.(cutFrame, dt);
@@ -422,7 +425,7 @@ export function createBrooklynRuntime({
       }
     } else if (lookX || lookY) {
       runtime.yaw += lookX * 0.0025;
-      runtime.pitch = clamp(runtime.pitch - lookY * 0.0025, -1.35, 1.35);
+      runtime.pitch = clamp(runtime.pitch - lookY * 0.0025, -1.48, 1.35);
     }
 
     // Driving vs walking step
@@ -565,17 +568,33 @@ export function createBrooklynRuntime({
       camera.position.set(clamped.x, clamped.y, clamped.z);
       camera.lookAt(pose.target.x, pose.target.y, pose.target.z);
 
-      const showAvatar = !drivingState.active;
-      actors.playerAvatar.group.visible = showAvatar;
-      if (showAvatar) {
-        actors.playerAvatar.group.position.set(eyePos[0], surfaceY, eyePos[2]);
-        actors.playerAvatar.group.rotation.y = -runtime.yaw;
-        const walkAmt = reducedMotion ? 0 : clamp(walkSpeed / 4, 0, 1);
-        const swing = Math.sin(runtime.simTime * (walkSpeed > 5 ? 9.5 : 6.4)) * 0.42 * walkAmt;
-        if (actors.playerAvatar.leftLeg) actors.playerAvatar.leftLeg.rotation.x = swing;
-        if (actors.playerAvatar.rightLeg) actors.playerAvatar.rightLeg.rotation.x = -swing;
-        if (actors.playerAvatar.leftArm) actors.playerAvatar.leftArm.rotation.x = -swing * 0.72;
-        if (actors.playerAvatar.rightArm) actors.playerAvatar.rightArm.rotation.x = swing * 0.72;
+      if (playerBody) {
+        actors.playerAvatar.group.visible = false;
+        playerBody.update({
+          x: eyePos[0],
+          groundY: surfaceY,
+          z: eyePos[2],
+          yaw: runtime.yaw,
+          walkSpeed,
+          simTime: runtime.simTime,
+          cameraMode: runtime.cameraMode,
+          driving: drivingState.active,
+          cutscene: false,
+          reducedMotion
+        });
+      } else {
+        const showAvatar = !drivingState.active;
+        actors.playerAvatar.group.visible = showAvatar;
+        if (showAvatar) {
+          actors.playerAvatar.group.position.set(eyePos[0], surfaceY, eyePos[2]);
+          actors.playerAvatar.group.rotation.y = -runtime.yaw;
+          const walkAmt = reducedMotion ? 0 : clamp(walkSpeed / 4, 0, 1);
+          const swing = Math.sin(runtime.simTime * (walkSpeed > 5 ? 9.5 : 6.4)) * 0.42 * walkAmt;
+          if (actors.playerAvatar.leftLeg) actors.playerAvatar.leftLeg.rotation.x = swing;
+          if (actors.playerAvatar.rightLeg) actors.playerAvatar.rightLeg.rotation.x = -swing;
+          if (actors.playerAvatar.leftArm) actors.playerAvatar.leftArm.rotation.x = -swing * 0.72;
+          if (actors.playerAvatar.rightArm) actors.playerAvatar.rightArm.rotation.x = swing * 0.72;
+        }
       }
     } else {
       actors.playerAvatar.group.visible = false;
@@ -584,6 +603,20 @@ export function createBrooklynRuntime({
       const dirY = Math.sin(runtime.pitch);
       const dirZ = -Math.cos(runtime.yaw) * Math.cos(runtime.pitch);
       camera.lookAt(eyePos[0] + dirX * 10, eyePos[1] + bob + dirY * 10, eyePos[2] + dirZ * 10);
+      if (playerBody) {
+        playerBody.update({
+          x: eyePos[0],
+          groundY: surfaceY,
+          z: eyePos[2],
+          yaw: runtime.yaw,
+          walkSpeed,
+          simTime: runtime.simTime,
+          cameraMode: runtime.cameraMode,
+          driving: drivingState.active,
+          cutscene: false,
+          reducedMotion
+        });
+      }
     }
 
     // Update inspectable props (move in front of camera while inspecting)
@@ -647,6 +680,34 @@ export function createBrooklynRuntime({
         const p = entry.patrolId
           ? actors.patrolPeople?.find(pp => pp.id === entry.patrolId)
           : actors.patrolPeople?.[0];
+        if (entry.crossingState) {
+          wrapper.visible = true;
+          const hasWalk = Boolean(wrapper.userData?.hasWalkClip) || (Array.isArray(wrapper.userData?.fallback) && wrapper.userData.fallback.length > 0);
+          const step = mode === "exterior"
+            ? stepOldManCrossingState(entry.crossingState, dt, {
+                traffic: vehicles.ambientState || null,
+                reducedMotion
+              })
+            : entry.crossingState;
+          const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(step.x) : 0.188;
+          wrapper.position.set(step.x, groundY, step.z);
+          wrapper.rotation.y = step.yaw;
+          entry.x = step.x;
+          entry.z = step.z;
+          entry.yaw = step.yaw;
+          if (hasWalk && wrapper.userData && typeof wrapper.userData.updateWalk === "function") {
+            const strideSwing = step.walking && !reducedMotion ? Math.sin(runtime.simTime * 4.4) * 0.28 : 0;
+            wrapper.userData.updateWalk(strideSwing, step.moved, dt, {
+              groundSpeed: step.groundSpeed,
+              resting: !step.walking,
+              reducedMotion
+            });
+          }
+          if (typeof wrapper.userData?.applyLife === "function") {
+            wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
+          }
+          continue;
+        }
         if (entry.steerer) {
           // Continuous corridor steering: never hide/disappear mid-street.
           wrapper.visible = true;

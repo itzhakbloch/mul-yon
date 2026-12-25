@@ -537,9 +537,9 @@ export function buildVehicles({
     return true;
   }
 
-  function updateAmbient(dt, { reducedMotion = false, playerPosition = null } = {}) {
+  function updateAmbient(dt, { reducedMotion = false, playerPosition = null, crossingGuard = null } = {}) {
     if (!includeAmbient) return;
-    stepAmbientTraffic(ambientState, dt, { reducedMotion, playerPosition, bounds: ambientBounds });
+    stepAmbientTraffic(ambientState, dt, { reducedMotion, playerPosition, crossingGuard, bounds: ambientBounds });
     for (let i = 0; i < ambientPool.length; i += 1) {
       const rig = ambientPool[i];
       const active = ambientState.active && ambientState.variantIndex === i;

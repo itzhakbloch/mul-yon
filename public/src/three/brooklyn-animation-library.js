@@ -1,5 +1,5 @@
 // Shared Brooklyn character animation library loader and rest-pose retargeter.
-// Loads public/assets/models/brooklyn/animations.glb ONCE per scene via
+// Loads public/assets/models/brooklyn/characters/animations.glb ONCE per scene via
 // asset-loader and caches canonical AnimationClips for reuse across every
 // rigged Brooklyn character (and all future NPCs).
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.

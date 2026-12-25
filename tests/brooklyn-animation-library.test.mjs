@@ -20,13 +20,13 @@ import {
 } from "../public/src/three/brooklyn-glb-pedestrian.js";
 
 const ROOT = process.cwd();
-const ANIM_GLB = path.join(ROOT, "public/assets/models/brooklyn/animations.glb");
-const WOMAN_CASUAL_GLB = path.join(ROOT, "public/assets/models/brooklyn/woman_casual.glb");
-const CLERK_GLB = path.join(ROOT, "public/assets/models/brooklyn/clerk_pharmacy.glb");
-const WORKER_GLB = path.join(ROOT, "public/assets/models/brooklyn/man_worker.glb");
-const GIRL_GLB = path.join(ROOT, "public/assets/models/brooklyn/girl_kid.glb");
-const ELDER_GLB = path.join(ROOT, "public/assets/models/brooklyn/elder_guard.glb");
-const SUIT_GLB = path.join(ROOT, "public/assets/models/brooklyn/man_suit.glb");
+const ANIM_GLB = path.join(ROOT, "public/assets/models/brooklyn/characters/animations.glb");
+const WOMAN_CASUAL_GLB = path.join(ROOT, "public/assets/models/brooklyn/characters/woman_casual.glb");
+const CLERK_GLB = path.join(ROOT, "public/assets/models/brooklyn/characters/clerk_pharmacy.glb");
+const WORKER_GLB = path.join(ROOT, "public/assets/models/brooklyn/characters/man_worker.glb");
+const GIRL_GLB = path.join(ROOT, "public/assets/models/brooklyn/characters/girl_kid.glb");
+const ELDER_GLB = path.join(ROOT, "public/assets/models/brooklyn/characters/elder_guard.glb");
+const SUIT_GLB = path.join(ROOT, "public/assets/models/brooklyn/characters/man_suit.glb");
 
 let gltfLoaderPromise = null;
 async function getGltfLoader() {
@@ -269,9 +269,10 @@ test("retargeted standing_idle, walk_neutral, and sitting remain upright, forwar
   const cos25 = Math.cos((25 * Math.PI) / 180);
   const targets = [
     ["man_worker", WORKER_GLB, 1.78],
-    ["man_smoker", path.join(ROOT, "public/assets/models/brooklyn/man_smoker.glb"), 1.80],
+    ["man_smoker", path.join(ROOT, "public/assets/models/brooklyn/characters/man_smoker.glb"), 1.80],
     ["elder_guard", ELDER_GLB, 1.68],
-    ["baby_stroller", path.join(ROOT, "public/assets/models/brooklyn/baby_stroller.glb"), 0.72],
+    ["baby_stroller", path.join(ROOT, "public/assets/models/brooklyn/characters/baby_stroller.glb"), 0.72],
+    ["old_man_walker", path.join(ROOT, "public/assets/models/brooklyn/characters/old_man_walker.glb"), 1.68],
     ["clerk_pharmacy", CLERK_GLB, 1.69]
   ];
   for (const [label, file, h] of targets) {

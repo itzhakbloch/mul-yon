@@ -43,7 +43,8 @@ export const BROOKLYN_GLB_SKIP_PROCEDURAL_IDS = Object.freeze([
   "patrol-walker-2",
   "patrol-walker-3",
   "smoker",
-  "seated-reader"
+  "seated-reader",
+  "crossing-elder"
 ]);
 
 export const BROOKLYN_FAMILY_TRIO_OBSTACLE = Object.freeze({
@@ -204,8 +205,154 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     strideCadenceScale: 0.72,
     yawOffset: Math.PI,
     blinkSeed: 8
+  }),
+  Object.freeze({
+    label: "old_man_walker",
+    assetId: "brooklyn-old-man-walker",
+    role: "crossing-elder",
+    targetHeight: 1.68,
+    estimatedBytes: 1331720,
+    defaultClip: "walk_old_man",
+    static: false,
+    worldX: -5.95,
+    worldZ: 13.15,
+    yaw: Math.PI / 2,
+    yawOffset: 0,
+    replacesProceduralId: "crossing-elder",
+    crossingRoute: Object.freeze({
+      crosswalkZ: 13.15,
+      nearX: -5.95,
+      farX: 5.95,
+      speed: 0.56,
+      waitSeconds: 2.2,
+      maxYawRate: 1.4,
+      trafficWindowZ: 18
+    }),
+    blinkSeed: 9
   })
 ]);
+
+function normalizeAngleRad(angle) {
+  let a = angle;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
+/**
+ * Pure deterministic crosswalk state for old_man_walker (NO cane).
+ * GLB characters face local +Z: yaw = +PI/2 walks east (+X), -PI/2 west (-X).
+ */
+export function createOldManCrossingState({
+  crosswalkZ = 13.15,
+  nearX = -5.95,
+  farX = 5.95,
+  speed = 0.56,
+  waitSeconds = 2.2,
+  maxYawRate = 1.4,
+  trafficWindowZ = 18
+} = {}) {
+  const dir = nearX <= farX ? 1 : -1;
+  const startYaw = dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+  return {
+    crosswalkZ,
+    nearX,
+    farX,
+    speed,
+    waitSeconds,
+    maxYawRate,
+    trafficWindowZ,
+    x: nearX,
+    z: crosswalkZ,
+    yaw: startYaw,
+    targetYaw: startYaw,
+    direction: dir,
+    targetX: dir > 0 ? farX : nearX,
+    phase: "wait",
+    timer: 0,
+    moved: 0,
+    groundSpeed: 0,
+    walking: false
+  };
+}
+
+/**
+ * Step the crosswalk state machine in place (zero per-frame allocations).
+ * Yields on curbs when traffic approaches and turns smoothly on the far curb.
+ */
+export function stepOldManCrossingState(state, dt, { traffic = null, reducedMotion = false } = {}) {
+  if (!state) return state;
+  const delta = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
+  if (reducedMotion) {
+    state.x = state.nearX;
+    state.z = state.crosswalkZ;
+    state.direction = state.nearX <= state.farX ? 1 : -1;
+    state.targetX = state.direction > 0 ? state.farX : state.nearX;
+    state.yaw = state.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
+    state.targetYaw = state.yaw;
+    state.phase = "wait";
+    state.timer = 0;
+    state.moved = 0;
+    state.groundSpeed = 0;
+    state.walking = false;
+    return state;
+  }
+
+  const trafficActive = Boolean(traffic && traffic.active);
+  const trafficDistZ = trafficActive ? Math.abs((traffic.z ?? 0) - state.crosswalkZ) : Infinity;
+  const trafficBlocksCurb = trafficActive && trafficDistZ < state.trafficWindowZ;
+  const trafficEmergencyClose = trafficActive && trafficDistZ < 4.5 && Math.abs(state.x) < 4.5;
+
+  state.moved = 0;
+  state.groundSpeed = 0;
+  state.walking = false;
+
+  if (state.phase === "wait") {
+    state.timer += delta;
+    if (state.timer >= state.waitSeconds && !trafficBlocksCurb) {
+      state.phase = "cross";
+      state.timer = 0;
+    }
+    return state;
+  }
+
+  if (state.phase === "cross") {
+    const onCurbMargin = Math.abs(state.x) > 5.0;
+    if ((onCurbMargin && trafficBlocksCurb) || trafficEmergencyClose) {
+      return state;
+    }
+    const prevX = state.x;
+    state.x += state.direction * state.speed * delta;
+    const reached = state.direction > 0 ? state.x >= state.targetX : state.x <= state.targetX;
+    if (reached) {
+      state.x = state.targetX;
+      state.direction = -state.direction;
+      state.targetX = state.direction > 0 ? state.farX : state.nearX;
+      state.targetYaw = state.direction > 0 ? Math.PI / 2 : -Math.PI / 2;
+      state.phase = "turn";
+      state.timer = 0;
+    }
+    state.moved = Math.abs(state.x - prevX);
+    state.groundSpeed = delta > 1e-6 ? state.moved / delta : 0;
+    state.walking = state.moved > 1e-5;
+    return state;
+  }
+
+  if (state.phase === "turn") {
+    const diff = normalizeAngleRad(state.targetYaw - state.yaw);
+    const maxStep = state.maxYawRate * delta;
+    if (Math.abs(diff) <= maxStep + 1e-4) {
+      state.yaw = state.targetYaw;
+      state.phase = "wait";
+      state.timer = 0;
+    } else {
+      state.yaw = normalizeAngleRad(state.yaw + Math.sign(diff) * maxStep);
+    }
+    return state;
+  }
+
+  return state;
+}
 
 const CLERK_CYCLE_SECONDS = 15.0;
 const CLERK_BORED_START = 9.5;
@@ -363,26 +510,29 @@ function trackLocal(localList, sharedDisposables, resource) {
   return resource;
 }
 
-function buildCigaretteProp(THREE, instanceScale, localOwned, sharedDisposables) {
-  const invScale = instanceScale > 1e-4 ? 1 / instanceScale : 1;
+function buildCigaretteProp(THREE, wristWorldScale, localOwned, sharedDisposables) {
+  const invScale = wristWorldScale > 1e-4 ? 1 / wristWorldScale : 1;
   const group = new THREE.Group();
   group.name = "glb-smoker-cigarette";
   group.scale.setScalar(invScale);
-  // Placed slightly forward in the palm/finger grip of wrist.R.
-  group.position.set(0.015 * invScale, 0.08 * invScale, 0.03 * invScale);
-  group.rotation.set(Math.PI * 0.45, 0, -0.15);
+  // Placed in right finger grip of wrist.R using real-world meters.
+  // Align filter (-Y) toward mouth at inhale peak (~3.65s) and ember (+Y) outward.
+  group.position.set(-0.025 * invScale, 0.105 * invScale, 0.038 * invScale);
+  const dirToEmber = new THREE.Vector3(0.74, -0.67, -0.05).normalize();
+  group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirToEmber);
 
-  const paperGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0055, 0.0055, 0.082, 8));
+  const paperGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0052, 0.0052, 0.082, 8));
   const paperMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xf2eee5, roughness: 0.84, metalness: 0 }));
   const paper = new THREE.Mesh(paperGeo, paperMat);
   paper.name = "glb-smoker-paper";
 
-  const filterGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0058, 0.0058, 0.022, 8));
+  const filterGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0055, 0.0055, 0.022, 8));
   const filterMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xc9965c, roughness: 0.86, metalness: 0 }));
   const filter = new THREE.Mesh(filterGeo, filterMat);
+  filter.name = "glb-smoker-filter";
   filter.position.y = -0.03;
 
-  const emberGeo = trackLocal(localOwned, sharedDisposables, new THREE.SphereGeometry(0.0075, 6, 5));
+  const emberGeo = trackLocal(localOwned, sharedDisposables, new THREE.SphereGeometry(0.0072, 6, 5));
   const emberMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
     color: 0xff9254,
     emissive: 0xff5a1f,
@@ -468,29 +618,29 @@ function buildCoffeeCupProp(THREE, offset, localOwned, sharedDisposables) {
   return group;
 }
 
-function buildHandCoffeeCupProp(THREE, instanceScale, localOwned, sharedDisposables) {
-  const invScale = instanceScale > 1e-4 ? 1 / instanceScale : 1;
+function buildHandCoffeeCupProp(THREE, wristWorldScale, localOwned, sharedDisposables) {
+  const invScale = wristWorldScale > 1e-4 ? 1 / wristWorldScale : 1;
   const group = new THREE.Group();
   group.name = "woman-casual-coffee-cup";
   group.scale.setScalar(invScale);
-  // Seated in the left palm/finger grip of wrist.L (scaled back to real-world meters).
-  group.position.set(0.015 * invScale, 0.08 * invScale, 0.03 * invScale);
-  group.rotation.set(Math.PI * 0.42, 0, 0.12);
+  // Real-world ~9.6cm tall paper coffee cup seated in left palm/finger grip of wrist.L.
+  group.position.set(0.015 * invScale, 0.072 * invScale, 0.036 * invScale);
+  group.rotation.set(Math.PI * 0.40, 0, -0.08);
 
-  const cupGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.036, 0.028, 0.094, 12));
+  const cupGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.035, 0.027, 0.090, 12));
   const cupMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.78, metalness: 0 }));
   const cup = new THREE.Mesh(cupGeo, cupMat);
-  cup.position.y = 0.047;
+  cup.position.y = 0.045;
 
-  const sleeveGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0345, 0.0315, 0.042, 12));
+  const sleeveGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0335, 0.0305, 0.040, 12));
   const sleeveMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x8f5d3a, roughness: 0.9, metalness: 0 }));
   const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
-  sleeve.position.y = 0.046;
+  sleeve.position.y = 0.044;
 
-  const lidGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.039, 0.037, 0.014, 12));
+  const lidGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0375, 0.036, 0.010, 12));
   const lidMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.68, metalness: 0 }));
   const lid = new THREE.Mesh(lidGeo, lidMat);
-  lid.position.y = 0.098;
+  lid.position.y = 0.091;
 
   group.add(cup, sleeve, lid);
   return group;
@@ -567,11 +717,18 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     }
   }
 
+  // Compute true wrist world scale so mounted props render in exact real-world meters.
+  wrapper.updateMatrixWorld?.(true);
+  const scaleScratch = new THREE.Vector3(1, 1, 1);
+
   // Smoker cigarette + glowing ember mounted directly to right wrist bone.
   let cigarette = null;
   let emberMesh = null;
   if (spec.role === "smoker" && wristR) {
-    const built = buildCigaretteProp(THREE, instance.scale?.y || 1, localOwned, disposables);
+    const wristScaleR = typeof wristR.getWorldScale === "function"
+      ? (wristR.getWorldScale(scaleScratch).y || instance.scale?.y || 1)
+      : (instance.scale?.y || 1);
+    const built = buildCigaretteProp(THREE, wristScaleR, localOwned, disposables);
     wristR.add(built.group);
     cigarette = built.group;
     emberMesh = built.ember;
@@ -589,7 +746,10 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   }
   // Handheld coffee cup mounted directly to left wrist bone (e.g. woman_casual drinking).
   if (spec.hasHandCoffeeCup && wristL) {
-    coffeeCupMesh = buildHandCoffeeCupProp(THREE, instance.scale?.y || 1, localOwned, disposables);
+    const wristScaleL = typeof wristL.getWorldScale === "function"
+      ? (wristL.getWorldScale(scaleScratch).y || instance.scale?.y || 1)
+      : (instance.scale?.y || 1);
+    coffeeCupMesh = buildHandCoffeeCupProp(THREE, wristScaleL, localOwned, disposables);
     wristL.add(coffeeCupMesh);
     ud.coffeeCupMesh = coffeeCupMesh;
   } else if (spec.hasCoffeeCup) {

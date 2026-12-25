@@ -33,7 +33,9 @@ import {
   computeBlinkAmount,
   computeClerkClipPhase,
   computeSmokerClipState,
-  computeSmokerFacialOffsets
+  computeSmokerFacialOffsets,
+  createOldManCrossingState,
+  stepOldManCrossingState
 } from "../public/src/three/brooklyn-cast-glb.js";
 import { buildActors } from "../public/src/three/brooklyn-actors.js";
 import { buildStreetProps, computeTreePitLayout } from "../public/src/three/brooklyn-street-props.js";
@@ -42,7 +44,7 @@ import { createBrooklynRuntime } from "../public/src/three/brooklyn-runtime.js";
 import { createBrooklynAnimationLibrary } from "../public/src/three/brooklyn-animation-library.js";
 
 const ROOT = process.cwd();
-const MODELS_DIR = path.join(ROOT, "public/assets/models/brooklyn");
+const MODELS_DIR = path.join(ROOT, "public/assets/models/brooklyn/characters");
 const ANIM_GLB = path.join(MODELS_DIR, "animations.glb");
 const ATLANTIC_AVE = path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");
 const GREENPOINT = path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/greenpoint.json");
@@ -55,6 +57,7 @@ const V11_CHARACTER_FILES = [
   "man_smoker.glb",
   "man_suit.glb",
   "man_worker.glb",
+  "old_man_walker.glb",
   "woman_casual.glb"
 ];
 
@@ -162,8 +165,8 @@ function makeCanvasMock() {
   return { width: 128, height: 128, getContext: () => ctx };
 }
 
-test("all 8 v11 Blender/MPFB character GLBs are valid glTF 2.0, 137-bone rigs, MASK+doubleSided cutouts, <=512px embedded textures, and zero deleted refs exist", () => {
-  assert.equal(BROOKLYN_GLB_CAST_SPECS.length, 8);
+test("all 9 v11 Blender/MPFB character GLBs are valid glTF 2.0, 137-bone rigs, MASK+doubleSided cutouts, <=512px embedded textures, and zero deleted refs exist", () => {
+  assert.equal(BROOKLYN_GLB_CAST_SPECS.length, 9);
   for (const fileName of V11_CHARACTER_FILES) {
     const filePath = path.join(MODELS_DIR, fileName);
     assert.ok(fs.existsSync(filePath), `${fileName} must exist`);
@@ -329,6 +332,30 @@ test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup
   smokerLife.applyLife(72.0, 0.016, { reducedMotion: false });
   assert.equal(smoker.userData.getActiveClipName(), "smoking_loop");
   assert.equal(smokerLife.emberMesh.visible, true);
+  // man_smoker cigarette alignment: real-world scale, filter closer to mouth than ember
+  const cigFilter = smokerLife.cigarette.getObjectByName("glb-smoker-filter");
+  assert.ok(cigFilter, "man_smoker cigarette must have named filter mesh");
+  const cigScale = new THREE.Vector3();
+  smokerLife.cigarette.getWorldScale(cigScale);
+  assert.ok(Math.abs(cigScale.y - 1.0) < 0.01, `cigarette world scale must be ~1.0, got ${cigScale.y}`);
+  smoker.userData.actionsByName.get("smoking_intro")?.stop();
+  const loopAct = smoker.userData.actionsByName.get("smoking_loop");
+  loopAct.enabled = true;
+  loopAct.setEffectiveWeight(1);
+  loopAct.time = 3.65;
+  smoker.userData.mixer.update(0);
+  smoker.updateMatrixWorld(true);
+  const mouthA = new THREE.Vector3();
+  const mouthB = new THREE.Vector3();
+  smoker.userData.instance.getObjectByName("oris02").getWorldPosition(mouthA);
+  smoker.userData.instance.getObjectByName("oris06").getWorldPosition(mouthB);
+  const mouthSmoker = mouthA.add(mouthB).multiplyScalar(0.5);
+  const filterPos = new THREE.Vector3();
+  const emberPos = new THREE.Vector3();
+  cigFilter.getWorldPosition(filterPos);
+  smokerLife.emberMesh.getWorldPosition(emberPos);
+  assert.ok(filterPos.distanceTo(mouthSmoker) < emberPos.distanceTo(mouthSmoker), "cigarette filter must face mouth, ember outward");
+  assert.ok(filterPos.distanceTo(mouthSmoker) < 0.11, `filter too far from mouth at inhale peak: ${filterPos.distanceTo(mouthSmoker)}`);
   disposeGlbPedestrian(THREE, smoker);
 
   // woman_casual drinking coffee with cup on wrist.L
@@ -350,6 +377,9 @@ test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup
   assert.equal(woman.userData.getActiveClipName(), "drinking");
   assert.ok(womanLife.coffeeCupMesh, "woman_casual must hold coffee cup on wrist.L");
   assert.equal(womanLife.coffeeCupMesh.parent?.name, "wristL", "coffee cup must be mounted to wrist.L");
+  const cupScale = new THREE.Vector3();
+  womanLife.coffeeCupMesh.getWorldScale(cupScale);
+  assert.ok(Math.abs(cupScale.y - 1.0) < 0.01, `coffee cup world scale must be ~1.0, got ${cupScale.y}`);
   disposeGlbPedestrian(THREE, woman);
 
   // elder_guard on bench-west-north + newspaper only (NO coffee cup)
@@ -430,6 +460,71 @@ test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup
   });
   rt.update(0.016, 16, {});
   assert.equal(clerkWrapper.position.y, 0.19, "clerk_pharmacy must keep entry.y = 0.19 every frame");
+
+  // old_man_walker: walk_old_man active, NO cane, upright, crosswalk yield, procedural fallback preserved
+  const oldSpec = BROOKLYN_GLB_CAST_SPECS.find(s => s.label === "old_man_walker");
+  assert.ok(oldSpec, "old_man_walker must exist in BROOKLYN_GLB_CAST_SPECS");
+  assert.equal(oldSpec.defaultClip, "walk_old_man");
+  assert.equal(oldSpec.replacesProceduralId, "crossing-elder");
+  assert.ok(BROOKLYN_GLB_SKIP_PROCEDURAL_IDS.includes("crossing-elder"), "crossing-elder must be skipped in Three.js mode");
+
+  const oldProto = prepareGlbPrototype(THREE, await parseGlbWithThree(path.join(MODELS_DIR, "old_man_walker.glb")), {
+    targetHeight: oldSpec.targetHeight,
+    animationLibrary: library,
+    defaultClip: "walk_old_man"
+  });
+  const oldWalker = instantiateGlbPedestrian(THREE, oldProto, {
+    x: oldSpec.worldX,
+    y: 0.18,
+    z: oldSpec.worldZ,
+    yawOffset: oldSpec.yawOffset,
+    defaultClip: "walk_old_man"
+  });
+  oldWalker.rotation.y = oldSpec.yaw;
+  attachGlbCharacterLife(THREE, oldWalker, oldSpec);
+  oldWalker.userData.updateWalk(0.2, 0.05, 0.1, { groundSpeed: 0.56, resting: false, reducedMotion: false });
+  assert.equal(oldWalker.userData.getActiveClipName(), "walk_old_man", "updateWalk must preserve walk_old_man");
+  let foundCane = false;
+  oldWalker.traverse(node => { if (/cane/i.test(node.name)) foundCane = true; });
+  assert.equal(foundCane, false, "old_man_walker must NOT have a cane prop");
+  oldWalker.updateMatrixWorld(true);
+  const headP = new THREE.Vector3();
+  const pelvisP = new THREE.Vector3();
+  const footP = new THREE.Vector3();
+  oldWalker.userData.instance.getObjectByName("head").getWorldPosition(headP);
+  oldWalker.userData.instance.getObjectByName("spine05").getWorldPosition(pelvisP);
+  oldWalker.userData.instance.getObjectByName("footL").getWorldPosition(footP);
+  assert.ok(headP.y > pelvisP.y && pelvisP.y > footP.y, "old_man_walker must stand upright");
+  disposeGlbPedestrian(THREE, oldWalker);
+
+  // Pure crosswalk state: waits for traffic, crosses smoothly, reverses back
+  const cs = createOldManCrossingState(oldSpec.crossingRoute);
+  for (let i = 0; i < 100; i += 1) {
+    stepOldManCrossingState(cs, 0.05, { traffic: { active: true, z: oldSpec.crossingRoute.crosswalkZ } });
+  }
+  assert.equal(cs.phase, "wait", "old_man_walker must yield on curb to approaching traffic");
+  let sawCross = false;
+  let sawTurn = false;
+  for (let i = 0; i < 1200; i += 1) {
+    stepOldManCrossingState(cs, 0.05, { traffic: null });
+    if (cs.phase === "cross") sawCross = true;
+    if (cs.phase === "turn") sawTurn = true;
+  }
+  assert.ok(sawCross && sawTurn, "old_man_walker must cross and smoothly turn back");
+
+  // Procedural fallback (?renderer=procedural passes skipProceduralIds=null) retains crossing-elder with cane
+  const procParent = new THREE.Group();
+  const procActors = buildActors({
+    THREE,
+    parent: procParent,
+    scene: new THREE.Scene(),
+    data: world,
+    streetSurfaceY: () => 0.18,
+    skipProceduralIds: null
+  });
+  assert.ok(procParent.getObjectByName("crossing-elder"), "procedural fallback must retain crossing-elder");
+  assert.ok(procParent.getObjectByName("elder-cane"), "procedural crossing-elder must retain cane");
+  assert.ok(procActors.getCrossingGuardPosition(), "procedural crossing-elder reports guard position");
 
   library.dispose();
 });
