@@ -75,7 +75,7 @@ export function buildStreetProps({
   let instancedPropCount = 0;
   // Handles for optional local GLB models: when a model set loads, only its
   // matching procedural stand-ins are hidden (contact shadows always stay).
-  const proceduralMeshes = { lamp: [], bench: [], trash: [] };
+  const proceduralMeshes = { lamp: [], bench: [], trash: [], tree: [] };
   const trackProp = (type, mesh) => {
     if (mesh) proceduralMeshes[type].push(mesh);
     return mesh;
@@ -397,10 +397,10 @@ export function buildStreetProps({
       }
     });
 
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.11, 0.17, 1, 8), trunkMat, trunks, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.14, 0.24, 0.34, 8), trunkMat, flares, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.03, 0.055, 1, 6), trunkMat, boughs, { castShadow: true });
-    addInstancedMesh(THREE, parent, new THREE.IcosahedronGeometry(1, 1), canopyMat, clusters, { castShadow: true, receiveShadow: true });
+    trackProp("tree", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.11, 0.17, 1, 8), trunkMat, trunks, { castShadow: true }));
+    trackProp("tree", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.14, 0.24, 0.34, 8), trunkMat, flares, { castShadow: true }));
+    trackProp("tree", addInstancedMesh(THREE, parent, new THREE.CylinderGeometry(0.03, 0.055, 1, 6), trunkMat, boughs, { castShadow: true }));
+    trackProp("tree", addInstancedMesh(THREE, parent, new THREE.IcosahedronGeometry(1, 1), canopyMat, clusters, { castShadow: true, receiveShadow: true }));
     const treePitsMesh = addInstancedMesh(THREE, parent, unitPlaneGeo, mulchMat, pits);
     if (treePitsMesh) treePitsMesh.name = "tree-pits";
     const treePitBordersMesh = addInstancedMesh(THREE, parent, unitBoxGeo, pitBorderMat, pitBorders);
@@ -593,7 +593,7 @@ export function buildStreetProps({
   return {
     lamps,
     instancedPropCount,
-    furniture: { lamp: lamps, bench: benches, trash: trashes },
+    furniture: { lamp: lamps, bench: benches, trash: trashes, tree: trees },
     proceduralMeshes,
     animatePortalRings(simTime, reducedMotion) {
       for (let i = 0; i < portalRings.length; i += 1) {

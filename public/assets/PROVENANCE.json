@@ -590,6 +590,61 @@
             "verifiedDate": "2026-12-25",
             "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset barber)",
             "description": "Empire Barber Shop seamless walk-in GLB with unobstructed center aisle, barber chairs, waiting bench, barber pole, Smart Object v1 colliders/anchors, and anchor_mirror_01 planar mirror bay (15 smart nodes, 8 prims/mats, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-tree-plane",
+            "kind": "model",
+            "path": "models/brooklyn/nature/brooklyn_plane_tree.glb",
+            "license": "CC0-1.0",
+            "bytes": 152784,
+            "sha256": "15642b6d20e23465dea14dfb1e3e4399ee8d842190ad8dd90b9ed788a06ee922",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/trees)",
+            "description": "London Plane street tree GLB with mottled bark and RGB-dilated alphaMode=MASK doubleSided foliage cutout cards (846 tris, 2 prims/mats, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-tree-locust",
+            "kind": "model",
+            "path": "models/brooklyn/nature/brooklyn_locust_tree.glb",
+            "license": "CC0-1.0",
+            "bytes": 165272,
+            "sha256": "17654691c52e2d6f001ae7932d61481e6972e63379715ba65e8735e5127379fa",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/trees)",
+            "description": "Honey Locust street tree GLB with furrowed bark and RGB-dilated alphaMode=MASK doubleSided pinnate foliage cards (926 tris, 2 prims/mats, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-animal-alley-cat",
+            "kind": "model",
+            "path": "models/brooklyn/wildlife/alley_cat.glb",
+            "license": "CC0-1.0",
+            "bytes": 143112,
+            "sha256": "e9ae160575710a66379a689a5a30a8cd8f3f2b50f821d4f0200ad62fe418d3f5",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/animals)",
+            "description": "Rigged Brooklyn alley tabby cat GLB (648 tris, 8 bones, sitting_idle/tail_flick clips, 256px atlas); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-animal-sidewalk-dog",
+            "kind": "model",
+            "path": "models/brooklyn/wildlife/sidewalk_dog.glb",
+            "license": "CC0-1.0",
+            "bytes": 119812,
+            "sha256": "accbe22d073672cb9fd8d6649306ef0de8d2f7a318e77521febed7376ff0f67d",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/animals)",
+            "description": "Rigged Brooklyn sidewalk dog GLB with red collar (460 tris, 7 bones, idle_sniff/tail_wag clips, 256px atlas); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-animal-alley-cat-tuxedo-albedo",
+            "kind": "texture",
+            "path": "textures/brooklyn/wildlife/alley_cat_tuxedo_albedo.png",
+            "license": "CC0-1.0",
+            "bytes": 60210,
+            "sha256": "a5a026982897fd71f5c264ccba32416c46c74f72226cfdd31d61333f0e8ff84d",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone procedural PBR generator generators/animals)",
+            "description": "Tuxedo alley cat coat diffuse variant (256px PNG); CC0-1.0"
         }
     ]
 }

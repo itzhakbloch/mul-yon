@@ -77,6 +77,8 @@ import { createBrooklynBirdsController } from "./brooklyn-birds.js";
 import { createBrooklynPropsGlbPlacer, getBrooklynPropColliders } from "./brooklyn-props-glb.js";
 import { createBrooklynVehicles1984Controller } from "./brooklyn-vehicles-1984.js";
 import { createBrooklynMirror } from "./brooklyn-mirror.js";
+import { createBrooklynTreesGlbController } from "./brooklyn-trees-glb.js";
+import { createBrooklynAnimalsController } from "./brooklyn-animals.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -850,6 +852,65 @@ export function createBrooklynSceneAdapter({
     vehicles1984Controller.load().catch(() => false);
   }
 
+  // Brooklyn M5 alphaMode="MASK" street trees (London Plane + Honey Locust) & rigged animals (cats + dogs).
+  const treesGlbController = createBrooklynTreesGlbController({
+    THREE,
+    parent: exteriorGroup,
+    assetLoader,
+    enabled: !proceduralRenderer,
+    streetProps,
+    street: data.street
+  });
+  if (treesGlbController.enabled) {
+    treesGlbController.load().catch(() => false);
+  }
+  const parallelTreesGlbController = parallelBlock?.streetProps
+    ? createBrooklynTreesGlbController({
+        THREE,
+        parent: parallelBlock.siblingGroup,
+        assetLoader,
+        enabled: !proceduralRenderer,
+        streetProps: parallelBlock.streetProps,
+        street: siblingData?.street
+      })
+    : null;
+  if (parallelTreesGlbController?.enabled) {
+    parallelTreesGlbController.load().catch(() => false);
+  }
+
+  const animalsController = createBrooklynAnimalsController({
+    THREE,
+    SkeletonUtils,
+    parent: exteriorGroup,
+    assetLoader,
+    enabled: !proceduralRenderer,
+    dogSpecs: data.animals || [],
+    streetSurfaceY: streetScene.streetSurfaceY,
+    isGreenpointPrimary,
+    includeCats: !isGreenpointPrimary,
+    disposables
+  });
+  if (animalsController.enabled) {
+    animalsController.load().catch(() => false);
+  }
+  const parallelAnimalsController = (parallelBlock?.siblingGroup && Array.isArray(siblingData?.animals))
+    ? createBrooklynAnimalsController({
+        THREE,
+        SkeletonUtils,
+        parent: parallelBlock.siblingGroup,
+        assetLoader,
+        enabled: !proceduralRenderer,
+        dogSpecs: siblingData.animals,
+        streetSurfaceY: parallelBlock.streetSurfaceY,
+        isGreenpointPrimary: true,
+        includeCats: false,
+        disposables
+      })
+    : null;
+  if (parallelAnimalsController?.enabled) {
+    parallelAnimalsController.load().catch(() => false);
+  }
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -862,6 +923,8 @@ export function createBrooklynSceneAdapter({
     actors,
     playerBody,
     birdsController,
+    animalsController,
+    parallelAnimalsController,
     vehicles,
     streetProps,
     entries,
@@ -1090,6 +1153,10 @@ export function createBrooklynSceneAdapter({
       birdsController.dispose();
       propsGlbPlacer.dispose();
       vehicles1984Controller.dispose();
+      treesGlbController.dispose();
+      parallelTreesGlbController?.dispose?.();
+      animalsController.dispose();
+      parallelAnimalsController?.dispose?.();
       for (const m of activeMirrors) m.dispose();
       activeMirrors.length = 0;
       localModels.dispose();
