@@ -21,6 +21,18 @@ export const BROOKLYN_BUILDING_GLB_OVERRIDES = Object.freeze({
     path: "models/brooklyn/empire-barber.glb",
     label: "Empire Barber Shop",
     seamlessWalkIn: true
+  }),
+  "needle-groove": Object.freeze({
+    assetId: "brooklyn-needle-groove-building",
+    path: "models/brooklyn/needle-groove.glb",
+    label: "Needle & Groove Records",
+    seamlessWalkIn: true
+  }),
+  "marina-diner": Object.freeze({
+    assetId: "brooklyn-marina-diner-building",
+    path: "models/brooklyn/marina-diner.glb",
+    label: "Marina Diner",
+    seamlessWalkIn: true
   })
 });
 

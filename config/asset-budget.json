@@ -157,7 +157,15 @@
     "models/brooklyn/nature/brooklyn_plane_tree.glb": "tree",
     "models/brooklyn/nature/brooklyn_locust_tree.glb": "tree",
     "models/brooklyn/wildlife/alley_cat.glb": "wildlife_rigged",
-    "models/brooklyn/wildlife/sidewalk_dog.glb": "wildlife_rigged"
+    "models/brooklyn/wildlife/sidewalk_dog.glb": "wildlife_rigged",
+    "models/brooklyn/needle-groove.glb": "building",
+    "models/brooklyn/marina-diner.glb": "building",
+    "models/brooklyn/props/record_bin_rack.glb": "prop",
+    "models/brooklyn/props/turntable_counter.glb": "prop",
+    "models/brooklyn/props/vintage_jukebox.glb": "prop",
+    "models/brooklyn/props/diner_booth_set.glb": "prop",
+    "models/brooklyn/props/diner_counter_stool.glb": "prop",
+    "models/brooklyn/props/retro_pie_display.glb": "prop"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -190,6 +198,14 @@
     "models/brooklyn/nature/brooklyn_plane_tree.glb": "shared-persistent",
     "models/brooklyn/nature/brooklyn_locust_tree.glb": "shared-persistent",
     "models/brooklyn/wildlife/alley_cat.glb": "streamable",
-    "models/brooklyn/wildlife/sidewalk_dog.glb": "streamable"
+    "models/brooklyn/wildlife/sidewalk_dog.glb": "streamable",
+    "models/brooklyn/needle-groove.glb": "shared-persistent",
+    "models/brooklyn/marina-diner.glb": "shared-persistent",
+    "models/brooklyn/props/record_bin_rack.glb": "shared-persistent",
+    "models/brooklyn/props/turntable_counter.glb": "shared-persistent",
+    "models/brooklyn/props/vintage_jukebox.glb": "shared-persistent",
+    "models/brooklyn/props/diner_booth_set.glb": "shared-persistent",
+    "models/brooklyn/props/diner_counter_stool.glb": "shared-persistent",
+    "models/brooklyn/props/retro_pie_display.glb": "shared-persistent"
   }
 }
