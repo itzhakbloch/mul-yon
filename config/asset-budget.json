@@ -165,7 +165,14 @@
     "models/brooklyn/props/vintage_jukebox.glb": "prop",
     "models/brooklyn/props/diner_booth_set.glb": "prop",
     "models/brooklyn/props/diner_counter_stool.glb": "prop",
-    "models/brooklyn/props/retro_pie_display.glb": "prop"
+    "models/brooklyn/props/retro_pie_display.glb": "prop",
+    "models/brooklyn/props/alley_dumpster.glb": "prop",
+    "models/brooklyn/props/nyc_traffic_signal.glb": "prop",
+    "models/brooklyn/props/nyc_mailbox.glb": "prop",
+    "models/brooklyn/props/pier_bollard_rope.glb": "prop",
+    "models/brooklyn/props/pier_life_ring.glb": "prop",
+    "models/brooklyn/props/rooftop_water_tower.glb": "prop",
+    "models/brooklyn/props/nyc_steam_stack.glb": "prop"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -206,6 +213,13 @@
     "models/brooklyn/props/vintage_jukebox.glb": "shared-persistent",
     "models/brooklyn/props/diner_booth_set.glb": "shared-persistent",
     "models/brooklyn/props/diner_counter_stool.glb": "shared-persistent",
-    "models/brooklyn/props/retro_pie_display.glb": "shared-persistent"
+    "models/brooklyn/props/retro_pie_display.glb": "shared-persistent",
+    "models/brooklyn/props/alley_dumpster.glb": "shared-persistent",
+    "models/brooklyn/props/nyc_traffic_signal.glb": "shared-persistent",
+    "models/brooklyn/props/nyc_mailbox.glb": "shared-persistent",
+    "models/brooklyn/props/pier_bollard_rope.glb": "shared-persistent",
+    "models/brooklyn/props/pier_life_ring.glb": "shared-persistent",
+    "models/brooklyn/props/rooftop_water_tower.glb": "shared-persistent",
+    "models/brooklyn/props/nyc_steam_stack.glb": "shared-persistent"
   }
 }

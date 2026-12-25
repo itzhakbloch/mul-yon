@@ -733,6 +733,83 @@
             "verifiedDate": "2026-12-25",
             "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
             "description": "Countertop ceramic/chrome pie stand with opaque ribs and zero BLEND haze (344 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-alley-dumpster",
+            "kind": "model",
+            "path": "models/brooklyn/props/alley_dumpster.glb",
+            "license": "CC0-1.0",
+            "bytes": 62372,
+            "sha256": "0815facd808378bc8517b61ce68023d04a56852f8d1de0418e8fe4b53d91985f",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Weathered green steel alley dumpster with dual lids and fictional BIN 84 stencil (208 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-nyc-traffic-signal",
+            "kind": "model",
+            "path": "models/brooklyn/props/nyc_traffic_signal.glb",
+            "license": "CC0-1.0",
+            "bytes": 38540,
+            "sha256": "f8e2b8083281cde150ef01d6c55c26507f802ac19a43c2a54d74012f186c4ad6",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "1980s NYC steel curb traffic signal pole with yellow 3-lens visored head (304 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-nyc-mailbox",
+            "kind": "model",
+            "path": "models/brooklyn/props/nyc_mailbox.glb",
+            "license": "CC0-1.0",
+            "bytes": 12224,
+            "sha256": "f143dbd26b69d4e7d9972224fa4adeba0992435f41935847925c4a5e5409c6b2",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Weathered blue curved-top street mailbox with fictional MAIL stencil (136 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-pier-bollard-rope",
+            "kind": "model",
+            "path": "models/brooklyn/props/pier_bollard_rope.glb",
+            "license": "CC0-1.0",
+            "bytes": 79844,
+            "sha256": "fca114631ed3cae12bd1270b5b3f1b0c302769141ec5267fb9f7bef65daa5368",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Cast-iron harbor bollard with cross cleat and coiled hemp rope (576 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-pier-life-ring",
+            "kind": "model",
+            "path": "models/brooklyn/props/pier_life_ring.glb",
+            "license": "CC0-1.0",
+            "bytes": 25748,
+            "sha256": "796342feafe771660235865b58cfdc3cb99b02178a37c72f541e64457fce593d",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Pier post mounting a circular white/orange torus safety ring with HARBOR panel (304 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-rooftop-water-tower",
+            "kind": "model",
+            "path": "models/brooklyn/props/rooftop_water_tower.glb",
+            "license": "CC0-1.0",
+            "bytes": 57872,
+            "sha256": "0fe348091a15bc1607cf64f3d0c8a05810f59c2ce68ab140000e8d716d481515",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "Cedar stave Brooklyn rooftop water tank on four angled iron trestle legs (572 tris, 1 mat, 256px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-prop-nyc-steam-stack",
+            "kind": "model",
+            "path": "models/brooklyn/props/nyc_steam_stack.glb",
+            "license": "CC0-1.0",
+            "bytes": 12980,
+            "sha256": "e669e810bc91bc619e3e9c26432ca04b28bf44e745d714216e2b2ea9eba22d9e",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+            "description": "NYC orange/white striped street utility steam vent stack (204 tris, 1 mat, 256px); CC0-1.0"
         }
     ]
 }

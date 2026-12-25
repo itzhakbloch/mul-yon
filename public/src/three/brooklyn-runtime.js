@@ -17,6 +17,7 @@ import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from ".
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
 import { computeGlbPedestrianMoved, stepGlbPedestrianSteerer } from "./brooklyn-glb-pedestrian.js";
 import { NPC_REACTION_CLIPS, NPC_REACTION_RADIUS, shouldTriggerNpcReaction, stepOldManCrossingState } from "./brooklyn-cast-glb.js";
+import { stepTrafficSignalState } from "./brooklyn-traffic-signals.js";
 
 // Distance kept between an active building facade and the interior front wall
 // while inside: large enough that no facade layer (plinth 0.03, trim base 0.2,
@@ -145,6 +146,8 @@ export function createBrooklynRuntime({
   animalsController = null,
   parallelAnimalsController = null,
   atmosphereFx = null,
+  trafficSignalState = null,
+  trafficSignalVisuals = null,
   vehicles,
   streetProps,
   entries,
@@ -714,6 +717,7 @@ export function createBrooklynRuntime({
           const step = mode === "exterior"
             ? stepOldManCrossingState(entry.crossingState, dt, {
                 traffic: vehicles.ambientState || null,
+                signalState: trafficSignalState || null,
                 reducedMotion
               })
             : entry.crossingState;
@@ -875,11 +879,16 @@ export function createBrooklynRuntime({
     }
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
     atmosphereFx?.update?.(dt, runtime.simTime, { reducedMotion });
+    if (trafficSignalState) {
+      stepTrafficSignalState(trafficSignalState, dt, { reducedMotion });
+      trafficSignalVisuals?.setPhase?.(trafficSignalState.phase, runtime.nightAmount);
+    }
     parallelBlock?.step?.({ eyePos, dt, clockHour: runtime.clockHour, simTime: runtime.simTime, reducedMotion, mode });
     vehicles.updateAmbient?.(dt, {
       reducedMotion,
       playerPosition: eyePos,
-      crossingGuard: actors.getCrossingGuardPosition?.() || null
+      crossingGuard: actors.getCrossingGuardPosition?.() || null,
+      signalState: trafficSignalState || null
     });
     if (birdsController && mode === "exterior") {
       const vehPos = drivingState.active

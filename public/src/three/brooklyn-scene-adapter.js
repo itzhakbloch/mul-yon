@@ -74,7 +74,13 @@ import {
 } from "./brooklyn-cast-glb.js";
 import { createBrooklynPlayerBody } from "./brooklyn-player-body.js";
 import { createBrooklynBirdsController } from "./brooklyn-birds.js";
-import { createBrooklynPropsGlbPlacer, getBrooklynPropColliders } from "./brooklyn-props-glb.js";
+import {
+  BROOKLYN_STEAM_STACK_ANCHORS,
+  createBrooklynPropsGlbPlacer,
+  getBrooklynPropColliders,
+  getBrooklynTrafficSignalAnchors
+} from "./brooklyn-props-glb.js";
+import { createBrooklynTrafficSignalVisuals, createTrafficSignalState } from "./brooklyn-traffic-signals.js";
 import { createBrooklynVehicles1984Controller } from "./brooklyn-vehicles-1984.js";
 import { createBrooklynMirror } from "./brooklyn-mirror.js";
 import { createBrooklynTreesGlbController } from "./brooklyn-trees-glb.js";
@@ -372,7 +378,8 @@ export function createBrooklynSceneAdapter({
     contactShadowGeometry,
     unitBoxGeo,
     unitPlaneGeo,
-    qualityProfile
+    qualityProfile,
+    skipProceduralMailboxes: !proceduralRenderer
   });
   const skyline = buildSkyline({
     THREE,
@@ -461,7 +468,8 @@ export function createBrooklynSceneAdapter({
         materialCache: architectureMaterialCache,
         qualityProfile,
         assetLoader,
-        buildingGlbOverrides: proceduralRenderer ? null : BROOKLYN_BUILDING_GLB_OVERRIDES
+        buildingGlbOverrides: proceduralRenderer ? null : BROOKLYN_BUILDING_GLB_OVERRIDES,
+        skipProceduralMailboxes: !proceduralRenderer
       })
     : null;
   skyLighting.setLampPositions([
@@ -933,6 +941,27 @@ export function createBrooklynSceneAdapter({
     reducedMotion: isReducedMotion,
     disposables
   });
+  if (!proceduralRenderer && !isGreenpointPrimary) {
+    for (const s of BROOKLYN_STEAM_STACK_ANCHORS) {
+      atmosphereFx.addSteamAnchor(s.x, s.y, s.z, { id: s.id });
+    }
+  }
+
+  // Brooklyn M10 live crosswalk traffic signals synced with vehicles & old_man_walker.
+  const trafficSignalState = createTrafficSignalState({
+    initialTime: 0,
+    crosswalkZ: Number.isFinite(data.street?.crosswalkAt) ? data.street.crosswalkAt : 13.0
+  });
+  const trafficSignalVisuals = createBrooklynTrafficSignalVisuals({
+    THREE,
+    parent: exteriorGroup,
+    anchors: getBrooklynTrafficSignalAnchors({
+      parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
+      isGreenpointPrimary
+    }),
+    enabled: !proceduralRenderer,
+    disposables
+  });
 
   const runtimeLoop = createBrooklynRuntime({
     THREE,
@@ -949,6 +978,8 @@ export function createBrooklynSceneAdapter({
     animalsController,
     parallelAnimalsController,
     atmosphereFx,
+    trafficSignalState,
+    trafficSignalVisuals,
     vehicles,
     streetProps,
     entries,
@@ -1226,6 +1257,7 @@ export function createBrooklynSceneAdapter({
       animalsController.dispose();
       parallelAnimalsController?.dispose?.();
       atmosphereFx?.dispose?.();
+      trafficSignalVisuals?.dispose?.();
       for (const m of activeMirrors) m.dispose();
       activeMirrors.length = 0;
       localModels.dispose();

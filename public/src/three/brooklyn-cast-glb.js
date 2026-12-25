@@ -280,7 +280,7 @@ export function createOldManCrossingState({
  * Step the crosswalk state machine in place (zero per-frame allocations).
  * Yields on curbs when traffic approaches and turns smoothly on the far curb.
  */
-export function stepOldManCrossingState(state, dt, { traffic = null, reducedMotion = false } = {}) {
+export function stepOldManCrossingState(state, dt, { traffic = null, signalState = null, reducedMotion = false } = {}) {
   if (!state) return state;
   const delta = Number.isFinite(dt) ? Math.min(Math.max(dt, 0), 0.1) : 0;
   if (reducedMotion) {
@@ -309,7 +309,9 @@ export function stepOldManCrossingState(state, dt, { traffic = null, reducedMoti
 
   if (state.phase === "wait") {
     state.timer += delta;
-    if (state.timer >= state.waitSeconds && !trafficBlocksCurb) {
+    const signalWalk = signalState ? signalState.phase === "red" : false;
+    const canStart = signalWalk ? !trafficEmergencyClose : !trafficBlocksCurb;
+    if (state.timer >= state.waitSeconds && canStart) {
       state.phase = "cross";
       state.timer = 0;
     }

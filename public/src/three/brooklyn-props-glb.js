@@ -18,7 +18,14 @@ export const BROOKLYN_PROP_ASSET_IDS = Object.freeze({
   jukebox: "brooklyn-prop-vintage-jukebox",
   dinerBooth: "brooklyn-prop-diner-booth-set",
   dinerStool: "brooklyn-prop-diner-counter-stool",
-  pieDisplay: "brooklyn-prop-retro-pie-display"
+  pieDisplay: "brooklyn-prop-retro-pie-display",
+  dumpster: "brooklyn-prop-alley-dumpster",
+  trafficSignal: "brooklyn-prop-nyc-traffic-signal",
+  mailbox: "brooklyn-prop-nyc-mailbox",
+  pierBollard: "brooklyn-prop-pier-bollard-rope",
+  pierLifeRing: "brooklyn-prop-pier-life-ring",
+  waterTower: "brooklyn-prop-rooftop-water-tower",
+  steamStack: "brooklyn-prop-nyc-steam-stack"
 });
 
 // Exact corner-pharmacy.glb interior placements (side="right", pos=[9.5,-19]).
@@ -114,8 +121,42 @@ export const BROOKLYN_EXTERIOR_PROP_PLACEMENTS = Object.freeze([
   // High-mounted wrought-iron fire escapes along brick alley walls (well above 4m).
   Object.freeze({ id: "fire-escape-n1", street: "alley", prop: "fireEscape", x: 10.2, y: 4.35, z: -1.46, yaw: 0, solid: false }),
   Object.freeze({ id: "fire-escape-n2", street: "alley", prop: "fireEscape", x: 10.2, y: 7.45, z: -1.46, yaw: 0, solid: false }),
-  Object.freeze({ id: "fire-escape-s1", street: "alley", prop: "fireEscape", x: 15.8, y: 4.35, z: -0.54, yaw: Math.PI, solid: false })
+  Object.freeze({ id: "fire-escape-s1", street: "alley", prop: "fireEscape", x: 15.8, y: 4.35, z: -0.54, yaw: Math.PI, solid: false }),
+  // M10 outdoor street, alley, rooftop, and Greenpoint waterfront pier props.
+  Object.freeze({ id: "mailbox-atlantic-e", street: "atlantic", prop: "mailbox", x: 5.8, y: 0.18, z: -14.0, yaw: -Math.PI / 2, solid: true, halfX: 0.25, halfZ: 0.26, height: 1.22 }),
+  Object.freeze({ id: "mailbox-greenpoint-e", street: "greenpoint", prop: "mailbox", x: 5.8, y: 0.18, z: -14.0, yaw: -Math.PI / 2, solid: true, halfX: 0.25, halfZ: 0.26, height: 1.22 }),
+  Object.freeze({ id: "alley-dumpster-north", street: "alley", prop: "dumpster", x: 18.2, y: 0.18, z: -1.69, yaw: 0, solid: true, halfX: 0.69, halfZ: 0.29, height: 1.12 }),
+  Object.freeze({ id: "steam-stack-atlantic", street: "atlantic", prop: "steamStack", x: -5.28, y: 0.0, z: -12.6, yaw: 0, solid: true, halfX: 0.24, halfZ: 0.24, height: 1.56 }),
+  // Crosswalk traffic signals positioned clear of old_man_walker curb endpoints (+/-5.95, 13.15).
+  Object.freeze({ id: "signal-atlantic-w", street: "atlantic", prop: "trafficSignal", x: -5.85, y: 0.18, z: 12.15, yaw: 0, solid: true, halfX: 0.20, halfZ: 0.20, height: 4.40 }),
+  Object.freeze({ id: "signal-atlantic-e", street: "atlantic", prop: "trafficSignal", x: 5.85, y: 0.18, z: 13.95, yaw: Math.PI, solid: true, halfX: 0.20, halfZ: 0.20, height: 4.40 }),
+  Object.freeze({ id: "signal-greenpoint-w", street: "greenpoint", prop: "trafficSignal", x: -5.85, y: 0.18, z: 12.15, yaw: 0, solid: true, halfX: 0.20, halfZ: 0.20, height: 4.40 }),
+  // Rooftop cedar water towers (non-colliding high skyline silhouettes).
+  Object.freeze({ id: "water-tower-atlantic-laundry", street: "atlantic", prop: "waterTower", x: -9.5, y: 12.0, z: -19.0, yaw: 0.4, solid: false }),
+  Object.freeze({ id: "water-tower-atlantic-east", street: "atlantic", prop: "waterTower", x: 9.5, y: 14.0, z: -31.0, yaw: -0.6, solid: false }),
+  Object.freeze({ id: "water-tower-greenpoint-hw", street: "greenpoint", prop: "waterTower", x: -9.5, y: 12.0, z: -7.0, yaw: 0.8, solid: false }),
+  // Greenpoint waterfront pier bollards & life ring (plank top Y=0.10, clear of submarine gangway [1.6,-47.9]).
+  Object.freeze({ id: "pier-bollard-nw", street: "greenpoint", prop: "pierBollard", x: -4.9, y: 0.10, z: -45.2, yaw: 0.2, solid: true, halfX: 0.20, halfZ: 0.20, height: 0.58 }),
+  Object.freeze({ id: "pier-bollard-ne", street: "greenpoint", prop: "pierBollard", x: 4.9, y: 0.10, z: -45.2, yaw: -0.3, solid: true, halfX: 0.20, halfZ: 0.20, height: 0.58 }),
+  Object.freeze({ id: "pier-bollard-sw", street: "greenpoint", prop: "pierBollard", x: -4.9, y: 0.10, z: -48.2, yaw: 0.9, solid: true, halfX: 0.20, halfZ: 0.20, height: 0.58 }),
+  Object.freeze({ id: "pier-bollard-se", street: "greenpoint", prop: "pierBollard", x: 4.9, y: 0.10, z: -48.2, yaw: -0.7, solid: true, halfX: 0.20, halfZ: 0.20, height: 0.58 }),
+  Object.freeze({ id: "pier-life-ring-w", street: "greenpoint", prop: "pierLifeRing", x: -5.18, y: 0.10, z: -46.8, yaw: Math.PI / 2, solid: true, halfX: 0.18, halfZ: 0.28, height: 1.48 })
 ]);
+
+export const BROOKLYN_STEAM_STACK_ANCHORS = Object.freeze([
+  Object.freeze({ id: "steam-stack-atlantic", x: -5.28, y: 1.56, z: -12.6 })
+]);
+
+export function getBrooklynTrafficSignalAnchors({ parallelOffsetX = 0, isGreenpointPrimary = false } = {}) {
+  const out = [];
+  for (const p of BROOKLYN_EXTERIOR_PROP_PLACEMENTS) {
+    if (p.prop !== "trafficSignal") continue;
+    if (isGreenpointPrimary && p.street !== "greenpoint") continue;
+    const ox = p.street === "greenpoint" && !isGreenpointPrimary ? parallelOffsetX : 0;
+    out.push({ id: p.id, street: p.street, x: p.x + ox, y: p.y, z: p.z, yaw: p.yaw || 0 });
+  }
+  return out;
+}
 
 /**
  * Pure collider specs for solid exterior ground props (single source of truth
