@@ -963,6 +963,9 @@ export function createBrooklynSceneAdapter({
     disposables
   });
 
+  // Brooklyn M11 shared seated bench state (unoccupied sidewalk benches).
+  const seatedState = { active: false, benchId: null, eyeY: 1.18 };
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -999,7 +1002,9 @@ export function createBrooklynSceneAdapter({
     streetSurfaceY: streetScene.streetSurfaceY,
     getGlbPedestrians,
     drivableCarRigs,
-    smartRooms
+    smartRooms,
+    seatedState,
+    isGreenpointPrimary
   });
 
   const interactions = createBrooklynInteractions({
@@ -1010,6 +1015,10 @@ export function createBrooklynSceneAdapter({
     storefrontStates: architecture.storefrontStates,
     patrolPeople: actors.patrolPeople,
     smartBuildings,
+    getGlbPedestrians,
+    seatedState,
+    parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
+    isGreenpointPrimary,
     normalizedPortals,
     boardings: combinedBoardings,
     cutsceneState,
