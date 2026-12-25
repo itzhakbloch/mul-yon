@@ -142,6 +142,8 @@ export function createBrooklynRuntime({
   actors,
   playerBody = null,
   birdsController = null,
+  animalsController = null,
+  parallelAnimalsController = null,
   vehicles,
   streetProps,
   entries,
@@ -663,6 +665,8 @@ export function createBrooklynRuntime({
       mode,
       ambientTraffic: vehicles.ambientState || null
     });
+    if (animalsController) animalsController.update(dt, { reducedMotion });
+    if (parallelAnimalsController) parallelAnimalsController.update(dt, { reducedMotion });
     // Update GLB cast characters (smokers, window watchers, clerk, seated benches, and walkers).
     const glbPedestrians = typeof getGlbPedestrians === "function"
       ? getGlbPedestrians()
