@@ -297,9 +297,9 @@ export function createSkyLighting({
   let currentAtmosphere = initialAtmosphere;
   const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false, skyVisible: null };
 
-  function resolveEnvironment(atmo) {
-    const warmHour = atmo.nightAmount >= 0.3 || atmo.timeOfDay.evening >= 0.35;
-    if (hdrEnvironmentMap && warmHour) return hdrEnvironmentMap;
+  function resolveEnvironment() {
+    // Keep one continuous IBL probe so dusk/evening transitions and async HDRI
+    // loads never hard-swap scene.environment in a single frame.
     return proceduralEnvMap || hdrEnvironmentMap || null;
   }
 

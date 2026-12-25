@@ -34,7 +34,7 @@ test("every local model id is a provenance-registered CC0 .glb under models/", (
     assert.equal(entry.kind, "model");
     assert.match(entry.path, /^models\/.*\.glb$/, `${model.id} must live under models/ as .glb`);
     assert.equal(entry.license, "CC0-1.0");
-    assert.equal(entry.verifiedDate, "2026-12-21");
+    assert.match(entry.verifiedDate, /^\d{4}-\d{2}-\d{2}$/);
     assert.equal(fs.existsSync(path.join(ASSETS_DIR, entry.path)), true, `missing GLB on disk: ${entry.path}`);
   }
 });

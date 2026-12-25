@@ -1,4 +1,4 @@
-﻿// GLB pedestrian/character integration for Brooklyn.
+// GLB pedestrian/character integration for Brooklyn.
 // Loads optimized MakeHuman GLBs via asset-loader and drives skeletons with
 // embedded walk clips through THREE.AnimationMixer when available.
 // Static characters (no joints / no clip) are grounded and posed without
@@ -678,6 +678,8 @@ export function instantiateGlbPedestrian(THREE, prototype, {
         instance.position.y = this.seatAlignedY;
       } else if (targetClipName === "standing_idle" && idleGroundingProfile && idleDuration > 0) {
         instance.position.y = this.baseInstanceY + sampleGroundingOffset(idleGroundingProfile, action.time / idleDuration);
+      } else {
+        instance.position.y = this.baseInstanceY;
       }
     },
     updateWalk(strideSwing, moved, delta, options = {}) {
@@ -946,14 +948,14 @@ export function createGlbPedestrianPlacer({
 export const PEDESTRIAN_STEER_DEFAULTS = Object.freeze({
   pedRadius: 0.19,
   clearancePad: 0.04,
-  maxYawRate: 2.4,
+  maxYawRate: 1.6,
   endTurnYawRate: 1.55,
-  yawDamping: 7.0,
-  lateralSmoothRate: 7.5,
+  yawDamping: 5.5,
+  lateralSmoothRate: 2.8,
   lookaheadDistance: 3.1,
   shortLookaheadDistance: 1.25,
   carrotDistance: 0.9,
-  clearLaneOffset: 0.18,
+  clearLaneOffset: 0.20,
   turnSpeedFactor: 0.48,
   wallMargin: 0.08
 });
@@ -1314,7 +1316,7 @@ export function createGlbPedestrianSteerer({
   const defaultLaneX = resolvedSide * obs.defaultLaneAbsX;
   const outerAbsX = obs.facadeAbsX - cfg.pedRadius - cfg.wallMargin;
   // Keep walkers strictly inside the sidewalk (no stepping off the curb into the road).
-  const innerDetourAbsX = Math.min(outerAbsX, obs.roadHalf + 0.12);
+  const innerDetourAbsX = Math.min(outerAbsX, obs.roadHalf + 0.14);
   const resolvedMinZ = Number.isFinite(corridorMinZ) ? corridorMinZ : obs.corridorMinZ;
   const resolvedMaxZ = Number.isFinite(corridorMaxZ) ? corridorMaxZ : obs.corridorMaxZ;
   const clampedZ = Math.max(
@@ -1417,7 +1419,7 @@ export function stepGlbPedestrianSteerer(state, delta, { dynamicObstacles = null
       const fwdZ = -Math.cos(state.yaw);
       const nextX = state.x + fwdX * moveSpeed * dt;
       const nextZ = state.z + fwdZ * moveSpeed * dt;
-      const turnInnerAbsX = Math.max(state.innerDetourAbsX, state.roadHalf + 0.12);
+      const turnInnerAbsX = Math.max(state.innerDetourAbsX, state.roadHalf + 0.14);
       const pushed = resolveSteerPushOut(nextX, nextZ, items, cfg.pedRadius, state.side, Math.min(turnInnerAbsX, state.outerAbsX), state.outerAbsX);
       state.x = pushed.x;
       state.z = Math.max(state.corridorMinZ - 0.2, Math.min(state.corridorMaxZ + 0.2, pushed.z));
@@ -1448,7 +1450,8 @@ export function stepGlbPedestrianSteerer(state, delta, { dynamicObstacles = null
     const latAlpha = 1 - Math.exp(-cfg.lateralSmoothRate * dt);
     state.smoothedTargetX += (desiredX - state.smoothedTargetX) * latAlpha;
 
-    const steerDx = state.smoothedTargetX - state.x;
+    const rawSteerDx = state.smoothedTargetX - state.x;
+    const steerDx = Math.abs(rawSteerDx) < 0.035 ? 0 : rawSteerDx;
     const steerDz = state.direction * cfg.carrotDistance;
     const desiredYaw = steerYawForVector(steerDx, steerDz);
     const yawDiff = normalizeSteerAngle(desiredYaw - state.yaw);

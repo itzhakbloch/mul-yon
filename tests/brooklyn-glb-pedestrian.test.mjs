@@ -32,6 +32,7 @@ import {
   computeBenchSeatSurfaceY,
   computeBlinkAmount,
   computeClerkClipPhase,
+  computeSmokerClipState,
   computeSmokerFacialOffsets
 } from "../public/src/three/brooklyn-cast-glb.js";
 import { buildActors } from "../public/src/three/brooklyn-actors.js";
@@ -277,7 +278,7 @@ test("facial blinking, smoker inhale/exhale cycle, and clerk bored schedule resp
   assert.equal(computeClerkClipPhase(11, true), "standing_idle");
 });
 
-test("man_smoker cigarette/ember, elder_guard newspaper+cup, distinct seated benches, and clerk y=0.19 wire cleanly", async () => {
+test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup, elder_guard newspaper-only, and clerk y=0.19 wire cleanly", async () => {
   const animRoot = await parseGlbWithThree(ANIM_GLB);
   const library = createBrooklynAnimationLibrary({
     THREE,
@@ -285,8 +286,24 @@ test("man_smoker cigarette/ember, elder_guard newspaper+cup, distinct seated ben
   });
   await library.load();
 
+  // Pure smoker clip schedule assertions (60s intro cycle, pre-ignition ember suppression)
+  const loopState = computeSmokerClipState(2.0);
+  assert.equal(loopState.clip, "smoking_loop");
+  assert.equal(loopState.emberLit, true);
+  const preLight = computeSmokerClipState(62.0);
+  assert.equal(preLight.clip, "smoking_intro");
+  assert.equal(preLight.emberLit, false);
+  assert.equal(preLight.puff, 0);
+  const postLight = computeSmokerClipState(67.5);
+  assert.equal(postLight.clip, "smoking_intro");
+  assert.equal(postLight.emberLit, true);
+  const backToLoop = computeSmokerClipState(72.0);
+  assert.equal(backToLoop.clip, "smoking_loop");
+  assert.equal(backToLoop.emberLit, true);
+
   // man_smoker
   const smokerSpec = BROOKLYN_GLB_CAST_SPECS.find(s => s.label === "man_smoker");
+  assert.equal(smokerSpec.defaultClip, "smoking_loop");
   const smokerProto = prepareGlbPrototype(THREE, await parseGlbWithThree(path.join(MODELS_DIR, "man_smoker.glb")), {
     targetHeight: smokerSpec.targetHeight,
     animationLibrary: library,
@@ -299,18 +316,48 @@ test("man_smoker cigarette/ember, elder_guard newspaper+cup, distinct seated ben
     defaultClip: smokerSpec.defaultClip
   });
   const smokerLife = attachGlbCharacterLife(THREE, smoker, smokerSpec);
+  assert.equal(smoker.userData.getActiveClipName(), "smoking_loop");
   assert.ok(smokerLife.cigarette, "man_smoker must have cigarette attached to wrist.R");
   assert.ok(smokerLife.emberMesh, "man_smoker must expose glowing ember mesh");
   assert.equal(smoker.userData.hasFacialBlink, true);
-  smokerLife.applyLife(3.2, 0.016, { reducedMotion: false });
-  assert.ok(smoker.userData.getSmokePuffAmount() > 0.2, "smoker must emit puff during exhale phase");
+  smokerLife.applyLife(62.0, 0.016, { reducedMotion: false });
+  assert.equal(smoker.userData.getActiveClipName(), "smoking_intro");
+  assert.equal(smokerLife.emberMesh.visible, false, "ember must stay hidden before ignition at ~6.30s");
+  assert.equal(smoker.userData.getSmokePuffAmount(), 0);
+  smokerLife.applyLife(67.5, 0.016, { reducedMotion: false });
+  assert.equal(smokerLife.emberMesh.visible, true, "ember must ignite after ~6.30s");
+  smokerLife.applyLife(72.0, 0.016, { reducedMotion: false });
+  assert.equal(smoker.userData.getActiveClipName(), "smoking_loop");
+  assert.equal(smokerLife.emberMesh.visible, true);
   disposeGlbPedestrian(THREE, smoker);
 
-  // elder_guard on bench-west-north + newspaper + coffee cup
+  // woman_casual drinking coffee with cup on wrist.L
+  const womanSpec = BROOKLYN_GLB_CAST_SPECS.find(s => s.label === "woman_casual");
+  assert.equal(womanSpec.defaultClip, "drinking");
+  assert.equal(womanSpec.hasHandCoffeeCup, true);
+  const womanProto = prepareGlbPrototype(THREE, await parseGlbWithThree(path.join(MODELS_DIR, "woman_casual.glb")), {
+    targetHeight: womanSpec.targetHeight,
+    animationLibrary: library,
+    defaultClip: womanSpec.defaultClip
+  });
+  const woman = instantiateGlbPedestrian(THREE, womanProto, {
+    x: womanSpec.worldX,
+    y: 0.18,
+    z: womanSpec.worldZ,
+    defaultClip: womanSpec.defaultClip
+  });
+  const womanLife = attachGlbCharacterLife(THREE, woman, womanSpec);
+  assert.equal(woman.userData.getActiveClipName(), "drinking");
+  assert.ok(womanLife.coffeeCupMesh, "woman_casual must hold coffee cup on wrist.L");
+  assert.equal(womanLife.coffeeCupMesh.parent?.name, "wristL", "coffee cup must be mounted to wrist.L");
+  disposeGlbPedestrian(THREE, woman);
+
+  // elder_guard on bench-west-north + newspaper only (NO coffee cup)
   const elderSpec = BROOKLYN_GLB_CAST_SPECS.find(s => s.label === "elder_guard");
   const suitSpec = BROOKLYN_GLB_CAST_SPECS.find(s => s.label === "man_suit");
   assert.notEqual(elderSpec.benchId, suitSpec.benchId, "seated NPCs must sit on distinct benches");
   assert.equal(elderSpec.benchId, "bench-west-north");
+  assert.equal(Boolean(elderSpec.hasCoffeeCup), false, "elder_guard must not carry a coffee cup");
 
   const elderProto = prepareGlbPrototype(THREE, await parseGlbWithThree(path.join(MODELS_DIR, "elder_guard.glb")), {
     targetHeight: elderSpec.targetHeight,
@@ -326,11 +373,8 @@ test("man_smoker cigarette/ember, elder_guard newspaper+cup, distinct seated ben
   elder.rotation.y = elderSpec.yaw;
   const elderLife = attachGlbCharacterLife(THREE, elder, elderSpec);
   assert.ok(elderLife.newspaperMesh, "elder_guard must hold newspaper");
-  assert.ok(elderLife.coffeeCupMesh, "elder_guard must have coffee cup resting on bench");
-  elder.updateMatrixWorld(true);
-  const cupWorld = elderLife.coffeeCupMesh.getWorldPosition(new THREE.Vector3());
+  assert.equal(elderLife.coffeeCupMesh, null, "elder_guard must have no coffee cup mesh");
   const expectedSeatY = computeBenchSeatSurfaceY(0.18);
-  assert.ok(Math.abs(cupWorld.y - expectedSeatY) < 0.005, `cup world y=${cupWorld.y.toFixed(4)} != slat ${expectedSeatY.toFixed(4)}`);
   assert.ok(Math.abs(expectedSeatY - (0.18 + BENCH_MODEL_RAW_SEAT_TOP_Y * BENCH_MODEL_SCALE)) < 1e-6);
   disposeGlbPedestrian(THREE, elder);
 

@@ -12,7 +12,8 @@ export function buildSkyline({
   street,
   skylineTex,
   unitBoxGeo,
-  disposables
+  disposables,
+  excludeBoxes = []
 }) {
   const distanceGlowMaterials = [];
   const backdropMasonryMat = new THREE.MeshStandardMaterial({
@@ -48,6 +49,21 @@ export function buildSkyline({
       const glowCool = [];
       for (const el of backdrop.elements) {
         if (!Array.isArray(el.size) || !Array.isArray(el.position)) continue;
+        if (Array.isArray(excludeBoxes) && excludeBoxes.length > 0) {
+          const ex = el.position[0];
+          const ez = el.position[2];
+          const hx = el.size[0] * 0.5;
+          const hz = el.size[2] * 0.5;
+          let overlaps = false;
+          for (let bi = 0; bi < excludeBoxes.length; bi += 1) {
+            const box = excludeBoxes[bi];
+            if (ex + hx > box.minX && ex - hx < box.maxX && ez + hz > box.minZ && ez - hz < box.maxZ) {
+              overlaps = true;
+              break;
+            }
+          }
+          if (overlaps) continue;
+        }
         const transform = {
           p: [el.position[0], el.position[1] + el.size[1] * 0.5, el.position[2]],
           s: [el.size[0], el.size[1], el.size[2]],

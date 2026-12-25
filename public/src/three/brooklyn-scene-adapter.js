@@ -53,7 +53,7 @@ import { buildVehicles } from "./brooklyn-vehicles.js";
 import { buildSkyline } from "./brooklyn-skyline.js";
 import { buildWorldEntries, buildPierAndSubmarine } from "./brooklyn-entries.js";
 import { buildAvenueBend, createAvenuePathSpec } from "./brooklyn-avenue-bend.js";
-import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
+import { buildParallelBlock, isStreetToStreetBrooklynPortal, PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, ALLEY_WALL_CLEARANCE, resolveAlleyAirconMounts, rearConnectorCut } from "./brooklyn-parallel-block.js";
 import { BROOKLYN_RENAULT5_DIMENSIONS, createBrooklynLocalModelPlacer } from "./brooklyn-local-models.js";
 import { BROOKLYN_BUILDING_GLB_OVERRIDES, listSeamlessWalkInBuildingIds } from "./brooklyn-building-glb.js";
 import { buildSmartColliderSpecs, buildSmartRoomBounds, disposeSmartObjects } from "./brooklyn-smart-objects.js";
@@ -352,7 +352,15 @@ export function createBrooklynSceneAdapter({
     street: streetScene.street,
     skylineTex,
     unitBoxGeo,
-    disposables
+    disposables,
+    excludeBoxes: siblingData
+      ? [{
+          minX: PARALLEL_STREET_OFFSET_X * 0.5,
+          maxX: PARALLEL_STREET_OFFSET_X + (siblingData.movementBounds?.maxX ?? 12.8) + 1.0,
+          minZ: (siblingData.movementBounds?.minZ ?? -44) - 2.0,
+          maxZ: (siblingData.movementBounds?.maxZ ?? 26) + 2.0
+        }]
+      : []
   });
   const entries = buildWorldEntries({
     THREE,
@@ -470,7 +478,17 @@ export function createBrooklynSceneAdapter({
     hideProceduralSlot: vehicles.hideParkedCarSlot,
     onPlacedInstance(placed) {
       if (disposed || !placed?.carId || !placed?.wrapper) return;
-      drivableCarRigs.set(placed.carId, { group: placed.wrapper, isGlb: true });
+      const steeringWheel = typeof placed.wrapper.getObjectByName === "function"
+        ? placed.wrapper.getObjectByName("R5_Steering_Wheel")
+        : null;
+      drivableCarRigs.set(placed.carId, {
+        group: placed.wrapper,
+        isGlb: true,
+        steeringWheel: steeringWheel || null,
+        steeringWheelRestQuat: steeringWheel?.quaternion?.clone ? steeringWheel.quaternion.clone() : null,
+        steeringWheelSpinQuat: steeringWheel ? new THREE.Quaternion() : null,
+        steeringWheelAxis: steeringWheel ? new THREE.Vector3(0, 1, 0) : null
+      });
     }
   }).catch(() => {});
   if (parallelBlock?.streetProps) {
