@@ -22,6 +22,7 @@ export const SMART_OBJECT_SCHEMA_VERSION = 1;
 const ANCHOR_EXTRA_KEYS = [
   "zoneId",
   "width",
+  "height",
   "cue",
   "action",
   "storefrontId",

@@ -76,6 +76,7 @@ import { createBrooklynPlayerBody } from "./brooklyn-player-body.js";
 import { createBrooklynBirdsController } from "./brooklyn-birds.js";
 import { createBrooklynPropsGlbPlacer, getBrooklynPropColliders } from "./brooklyn-props-glb.js";
 import { createBrooklynVehicles1984Controller } from "./brooklyn-vehicles-1984.js";
+import { createBrooklynMirror } from "./brooklyn-mirror.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -284,6 +285,7 @@ export function createBrooklynSceneAdapter({
 
   const windowMaterials = createWindowMaterials(THREE, windowTexVariants);
   const architectureMaterialCache = new Map();
+  const activeMirrors = [];
   const architecture = buildArchitecture({
     THREE,
     parent: exteriorGroup,
@@ -316,6 +318,24 @@ export function createBrooklynSceneAdapter({
       }
       smartBuildings.set(buildingId, { buildingId, smartObjects, placement, room });
       physics.setBuildingSmartColliders?.(buildingId, colliderSpecs, room);
+      const mirrorAnchor = smartObjects.anchors.find(a => a.kind === "mirror");
+      if (mirrorAnchor && Array.isArray(mirrorAnchor.position) && Array.isArray(placement?.position)) {
+        const mx = placement.position[0] + mirrorAnchor.position[0];
+        const my = placement.position[1] + mirrorAnchor.position[1];
+        const mz = placement.position[2] + mirrorAnchor.position[2];
+        const mirror = createBrooklynMirror({
+          THREE,
+          parent: exteriorGroup,
+          mirrorCenter: [mx, my, mz],
+          mirrorNormal: Array.isArray(mirrorAnchor.facing) ? mirrorAnchor.facing : [1, 0, 0],
+          width: Number.isFinite(mirrorAnchor.width) ? mirrorAnchor.width : 1.9,
+          height: Number.isFinite(mirrorAnchor.height) ? mirrorAnchor.height : 1.98,
+          roomBounds: room,
+          coarsePointer: isCoarsePointer,
+          name: `mirror-${buildingId}`
+        });
+        activeMirrors.push(mirror);
+      }
     }
   });
   const streetScene = buildStreet({
@@ -960,6 +980,16 @@ export function createBrooklynSceneAdapter({
     camera,
     physics,
     update,
+    beforeRender(activeRenderer) {
+      if (disposed || proceduralRenderer || activeMirrors.length === 0 || !activeRenderer) return;
+      const pPos = physics.getPlayerPosition();
+      for (let i = 0; i < activeMirrors.length; i += 1) {
+        activeMirrors[i].renderReflection(activeRenderer, scene, camera, {
+          playerPos: pPos,
+          playerBody
+        });
+      }
+    },
     handleKeyAction: interactions.handleKeyAction,
     handleEscape: interactions.handleEscape,
     getNearbyPrompt: interactions.getNearbyPrompt,
@@ -1060,6 +1090,8 @@ export function createBrooklynSceneAdapter({
       birdsController.dispose();
       propsGlbPlacer.dispose();
       vehicles1984Controller.dispose();
+      for (const m of activeMirrors) m.dispose();
+      activeMirrors.length = 0;
       localModels.dispose();
       localPbrTextures.dispose();
       runtimeLoop.resetFade();
