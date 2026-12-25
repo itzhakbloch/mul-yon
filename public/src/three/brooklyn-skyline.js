@@ -33,6 +33,17 @@ export function buildSkyline({
   const backdropGlowCoolMat = new THREE.MeshStandardMaterial({ color: 0xbcd4e8, emissive: 0x9cc4e8, emissiveIntensity: 0.6, roughness: 0.4, transparent: true, opacity: 0, depthWrite: false });
   distanceGlowMaterials.push(backdropGlowWarmMat, backdropGlowCoolMat);
 
+  const isExcluded = (ex, ez, hx, hz) => {
+    if (!Array.isArray(excludeBoxes) || excludeBoxes.length === 0) return false;
+    for (let bi = 0; bi < excludeBoxes.length; bi += 1) {
+      const box = excludeBoxes[bi];
+      if (ex + hx > box.minX && ex - hx < box.maxX && ez + hz > box.minZ && ez - hz < box.maxZ) {
+        return true;
+      }
+    }
+    return false;
+  };
+
   if (data.backdrop) {
     const backdrop = getStreetBackdropElements(data.backdrop, {
       movementBounds: data.movementBounds,
@@ -49,21 +60,7 @@ export function buildSkyline({
       const glowCool = [];
       for (const el of backdrop.elements) {
         if (!Array.isArray(el.size) || !Array.isArray(el.position)) continue;
-        if (Array.isArray(excludeBoxes) && excludeBoxes.length > 0) {
-          const ex = el.position[0];
-          const ez = el.position[2];
-          const hx = el.size[0] * 0.5;
-          const hz = el.size[2] * 0.5;
-          let overlaps = false;
-          for (let bi = 0; bi < excludeBoxes.length; bi += 1) {
-            const box = excludeBoxes[bi];
-            if (ex + hx > box.minX && ex - hx < box.maxX && ez + hz > box.minZ && ez - hz < box.maxZ) {
-              overlaps = true;
-              break;
-            }
-          }
-          if (overlaps) continue;
-        }
+        if (isExcluded(el.position[0], el.position[2], el.size[0] * 0.5, el.size[2] * 0.5)) continue;
         const transform = {
           p: [el.position[0], el.position[1] + el.size[1] * 0.5, el.position[2]],
           s: [el.size[0], el.size[1], el.size[2]],
@@ -133,18 +130,25 @@ export function buildSkyline({
       const width = 7 + n1 * 11;
       const height = 9 + n2 * 20;
       const x = -58 + i * 10 + (hash01(829, i, end === -1 ? 2 : 9) - 0.5) * 4;
+      const depthSize = 7 + n2 * 6;
       const depthZ = streetEndZ + end * (8 + n1 * 10);
+      if (isExcluded(x, depthZ, width * 0.5, depthSize * 0.5)) continue;
       skylineNear.push({
         p: [x, height * 0.5, depthZ],
-        s: [width, height, 7 + n2 * 6],
+        s: [width, height, depthSize],
         color: new THREE.Color().setHSL(0.58, 0.08, 0.12 + n2 * 0.06)
       });
       if (i % 3 === 0) {
-        skylineFar.push({
-          p: [x + 5, 14 + n2 * 6, streetEndZ + end * 26],
-          s: [width * 1.25, 28 + n1 * 14, 10],
-          color: new THREE.Color().setHSL(0.58, 0.05, 0.26 + n1 * 0.04)
-        });
+        const farX = x + 5;
+        const farZ = streetEndZ + end * 26;
+        const farH = 28 + n1 * 14;
+        if (!isExcluded(farX, farZ, width * 0.625, 5)) {
+          skylineFar.push({
+            p: [farX, farH * 0.5, farZ],
+            s: [width * 1.25, farH, 10],
+            color: new THREE.Color().setHSL(0.58, 0.05, 0.26 + n1 * 0.04)
+          });
+        }
       }
       if (i % 4 === 1) {
         towerBodies.push({ p: [x + width * 0.25, height + 2.2, depthZ], s: [2.6, 3.2, 2.6] });

@@ -142,8 +142,9 @@ export function computeMirrorFrustumCamera({
   const sx = ex * crx + ey * cry + ez * crz;
   const sy = ex * ux + ey * uy + ez * uz;
 
-  // Place near plane just behind the virtual camera (<= d so plane projects exact).
-  const near = Math.max(0.05, Math.min(nearMin, d * 0.5));
+  // Place near plane just in front of the mirror plane (d - 0.01) so the back
+  // brick wall and liner behind the mirror are mathematically clipped out.
+  const near = Math.max(0.05, d - 0.01);
   const k = near / d;
   const hw = width * 0.5;
   const hh = height * 0.5;
