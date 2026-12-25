@@ -354,10 +354,12 @@ export function stepOldManCrossingState(state, dt, { traffic = null, reducedMoti
   return state;
 }
 
-const CLERK_CYCLE_SECONDS = 15.0;
-const CLERK_BORED_START = 9.5;
-const CLERK_BORED_END = 13.0;
+const CLERK_CYCLE_SECONDS = 24.0;
 const BLINK_PULSE_SECONDS = 0.24;
+const WOMAN_CYCLE_SECONDS = 22.0;
+export const NPC_REACTION_COOLDOWN_SECONDS = 12.0;
+export const NPC_REACTION_RADIUS = 2.6;
+export const NPC_REACTION_CLIPS = Object.freeze(["head_nod_yes", "acknowledging", "happy_hand_gesture"]);
 
 function normalizeKey(name) {
   return String(name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -488,13 +490,45 @@ export function computeSmokerClipState(simTime, {
 }
 
 /**
- * Pharmacy clerk ambient clip schedule: standing_idle with occasional bored transition.
+ * Pharmacy clerk ambient clip schedule: cycles standing_idle, bored, weight_shift,
+ * and relieved_sigh naturally while keeping standing_idle under reducedMotion.
  */
 export function computeClerkClipPhase(simTime, reducedMotion = false) {
   if (reducedMotion) return "standing_idle";
   const raw = Number.isFinite(simTime) ? simTime : 0;
   const t = ((raw % CLERK_CYCLE_SECONDS) + CLERK_CYCLE_SECONDS) % CLERK_CYCLE_SECONDS;
-  return (t >= CLERK_BORED_START && t <= CLERK_BORED_END) ? "bored" : "standing_idle";
+  if (t >= 7.0 && t < 10.5) return "weight_shift";
+  if (t >= 13.5 && t < 17.0) return "bored";
+  if (t >= 19.5 && t < 22.5) return "relieved_sigh";
+  return "standing_idle";
+}
+
+/**
+ * Window-watcher (woman_casual) idle clip rotation weaving weight_shift and
+ * look_away_gesture smoothly between drinking cycles.
+ */
+export function computeWomanCasualClipPhase(simTime, reducedMotion = false) {
+  if (reducedMotion) return "drinking";
+  const raw = Number.isFinite(simTime) ? simTime : 0;
+  const t = ((raw % WOMAN_CYCLE_SECONDS) + WOMAN_CYCLE_SECONDS) % WOMAN_CYCLE_SECONDS;
+  if (t >= 12.5 && t < 16.0) return "weight_shift";
+  if (t >= 17.5 && t < 20.5) return "look_away_gesture";
+  return "drinking";
+}
+
+/** Deterministic one-shot reaction picker respecting cooldown and reducedMotion. */
+export function shouldTriggerNpcReaction({
+  distance = Infinity,
+  lastReactionTime = -Infinity,
+  simTime = 0,
+  reducedMotion = false,
+  radius = NPC_REACTION_RADIUS,
+  cooldown = NPC_REACTION_COOLDOWN_SECONDS
+} = {}) {
+  if (reducedMotion) return false;
+  if (!Number.isFinite(distance) || distance > radius) return false;
+  const t = Number.isFinite(simTime) ? simTime : 0;
+  return (t - (Number.isFinite(lastReactionTime) ? lastReactionTime : -Infinity)) >= cooldown;
 }
 
 function captureBone(boneMap, key) {
@@ -793,11 +827,52 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   const smokingLoopDuration = ud.clipsByName?.get("smoking_loop")?.duration || 4.43;
   let lastSmokerClip = hasSmokingClips ? (ud.getActiveClipName?.() || spec.defaultClip || "smoking_loop") : null;
   let lastClerkClip = spec.defaultClip || "standing_idle";
+  let lastWomanClip = spec.defaultClip || "drinking";
+  let reactionUntil = -Infinity;
+  let lastReactionTime = -Infinity;
+  let reactionClip = null;
+  let reactionCount = 0;
   let lastBlink = 0;
+
+  function triggerReaction(clipName = null, simTime = 0, { force = false, reducedMotion = false } = {}) {
+    if (reducedMotion || spec.role === "smoker" || spec.seated) return false;
+    const t = Number.isFinite(simTime) ? simTime : 0;
+    if (!force && (t - lastReactionTime) < NPC_REACTION_COOLDOWN_SECONDS) return false;
+    const chosen = (typeof clipName === "string" && ud.clipsByName?.has?.(clipName))
+      ? clipName
+      : NPC_REACTION_CLIPS.find(name => ud.clipsByName?.has?.(name)) || null;
+    if (!chosen || typeof ud.playClip !== "function") return false;
+    const dur = Math.min(3.0, Math.max(1.2, ud.clipsByName?.get?.(chosen)?.duration || 2.0));
+    if (ud.playClip(chosen, { loop: false, fadeSeconds: 0.35, timeScale: 1 })) {
+      reactionClip = chosen;
+      reactionUntil = t + dur;
+      lastReactionTime = t;
+      reactionCount += 1;
+      return true;
+    }
+    return false;
+  }
 
   function applyLife(simTime, _delta = 0.016, { reducedMotion = false } = {}) {
     const t = Number.isFinite(simTime) ? simTime : 0;
     const isReduced = Boolean(reducedMotion);
+
+    // One-shot social gesture reaction in progress (blends back once complete).
+    if (reactionClip && !isReduced && t < reactionUntil) {
+      const blink = computeBlinkAmount(t, blinkSeed, false);
+      lastBlink = blink;
+      applyEyelidClosure(blink);
+      return;
+    }
+    if (reactionClip && (isReduced || t >= reactionUntil)) {
+      reactionClip = null;
+      const base = spec.defaultClip || "standing_idle";
+      if (typeof ud.playClip === "function") {
+        ud.playClip(base, { loop: true, fadeSeconds: 0.4, timeScale: 1 });
+        if (spec.role === "pharmacy-clerk") lastClerkClip = base;
+        if (spec.role === "window-watcher") lastWomanClip = base;
+      }
+    }
 
     if (spec.role === "smoker") {
       if (hasSmokingClips) {
@@ -861,9 +936,18 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
 
     if (spec.role === "pharmacy-clerk") {
       const desired = computeClerkClipPhase(t, isReduced);
-      if (desired !== lastClerkClip && typeof ud.playClip === "function") {
-        if (ud.playClip(desired, { loop: true, fadeSeconds: 0.45, timeScale: 1 })) {
-          lastClerkClip = desired;
+      const fallback = (desired !== "standing_idle" && !ud.clipsByName?.has?.(desired)) ? "bored" : desired;
+      if (fallback !== lastClerkClip && typeof ud.playClip === "function") {
+        if (ud.playClip(fallback, { loop: true, fadeSeconds: 0.45, timeScale: 1 })) {
+          lastClerkClip = fallback;
+        }
+      }
+    } else if (spec.role === "window-watcher" && !isReduced) {
+      const desired = computeWomanCasualClipPhase(t, isReduced);
+      const fallback = (desired !== "drinking" && !ud.clipsByName?.has?.(desired)) ? "drinking" : desired;
+      if (fallback !== lastWomanClip && typeof ud.playClip === "function") {
+        if (ud.playClip(fallback, { loop: true, fadeSeconds: 0.45, timeScale: 1 })) {
+          lastWomanClip = fallback;
         }
       }
     }
@@ -897,6 +981,9 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   }
 
   ud.applyLife = applyLife;
+  ud.triggerReaction = triggerReaction;
+  ud.getLastReactionTime = () => lastReactionTime;
+  ud.getReactionCount = () => reactionCount;
   ud.getSmokePuffAmount = () => smokePuffAmount;
   ud.getBlinkAmount = () => lastBlink;
   ud.hasFacialBlink = lidUpper.length > 0 || orbUpper.length > 0;
@@ -908,6 +995,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     cigarette,
     newspaperMesh,
     coffeeCupMesh,
-    applyLife
+    applyLife,
+    triggerReaction
   };
 }

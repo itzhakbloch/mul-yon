@@ -50,6 +50,16 @@ CANONICAL_CLIP_MAP = {
     "Drinking.fbx": "drinking",
     "Old Man Walk.fbx": "walk_old_man",
     "Walk W_ Briefcase.fbx": "walk_briefcase",
+    "weight shift.fbx": "weight_shift",
+    "relieved sigh.fbx": "relieved_sigh",
+    "head nod yes.fbx": "head_nod_yes",
+    "shaking head no.fbx": "shaking_head_no",
+    "look away gesture.fbx": "look_away_gesture",
+    "acknowledging.fbx": "acknowledging",
+    "thoughtful head shake.fbx": "thoughtful_head_shake",
+    "happy hand gesture.fbx": "happy_hand_gesture",
+    "dismissing gesture.fbx": "dismissing_gesture",
+    "annoyed head shake.fbx": "annoyed_head_shake",
 }
 
 # Non-animation rig files and multi-clip slicing specs (1-based Mixamo frame numbers).
@@ -92,6 +102,16 @@ PLANTED_CLIPS = frozenset({
     "smoking_intro",
     "smoking_loop",
     "drinking",
+    "weight_shift",
+    "relieved_sigh",
+    "head_nod_yes",
+    "shaking_head_no",
+    "look_away_gesture",
+    "acknowledging",
+    "thoughtful_head_shake",
+    "happy_hand_gesture",
+    "dismissing_gesture",
+    "annoyed_head_shake",
 })
 
 # Seated clips centered horizontally on frame 0 while keeping vertical seating.
@@ -132,6 +152,16 @@ GROUNDING_POLICY = {
     "drinking": "per_frame_shoe",
     "walk_old_man": "per_frame_shoe",
     "walk_briefcase": "per_frame_shoe",
+    "weight_shift": "per_frame_shoe",
+    "relieved_sigh": "per_frame_shoe",
+    "head_nod_yes": "per_frame_shoe",
+    "shaking_head_no": "per_frame_shoe",
+    "look_away_gesture": "per_frame_shoe",
+    "acknowledging": "per_frame_shoe",
+    "thoughtful_head_shake": "per_frame_shoe",
+    "happy_hand_gesture": "per_frame_shoe",
+    "dismissing_gesture": "per_frame_shoe",
+    "annoyed_head_shake": "per_frame_shoe",
 }
 
 # Direct 1:1 bone mapping: MakeHuman target bone -> Mixamo source bone

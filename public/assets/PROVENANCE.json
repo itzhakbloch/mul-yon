@@ -274,14 +274,14 @@
             "id": "brooklyn-animations",
             "kind": "model",
             "path": "models/brooklyn/characters/animations.glb",
-            "source": "Adobe Mixamo (25 canonical clips retargeted from Mixamo FBX onto canonical 137-bone MakeHuman rig man_worker.glb via tools/build-animation-library.py; raw FBX sources kept outside Git)",
+            "source": "Adobe Mixamo (35 canonical clips retargeted from Mixamo FBX onto canonical 137-bone MakeHuman rig man_worker.glb via tools/build-animation-library.py; raw FBX sources kept outside Git)",
             "author": "Adobe Mixamo",
             "license": "Mixamo-Royalty-Free",
             "url": "https://www.mixamo.com/",
             "verifiedDate": "2026-12-25",
-            "sha256": "0d10713a1cd59f688c37c6bca2c1fdd1e2c52a9f2ecac69978780f28d88cecb2",
-            "bytes": 4757856,
-            "description": "Shared 137-bone animation-only GLB library (25 clips incl. smoking_intro, smoking_loop, drinking, walk_old_man, walk_briefcase); Mixamo-Royalty-Free"
+            "sha256": "e527866a491f02fc179d3a9077b6ff0c9b1fbff085b8a571d662879e752a0156",
+            "bytes": 6521064,
+            "description": "Shared 137-bone animation-only GLB library (35 clips incl. smoking_intro, smoking_loop, drinking, walk_old_man, walk_briefcase, and 10 idle/social gestures); Mixamo-Royalty-Free"
         },
         {
             "id": "brooklyn-baby-stroller",
