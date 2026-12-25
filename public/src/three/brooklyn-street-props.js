@@ -68,7 +68,8 @@ export function buildStreetProps({
   contactShadowGeometry,
   unitBoxGeo,
   unitPlaneGeo,
-  qualityProfile = null
+  qualityProfile = null,
+  skipProceduralMailboxes = false
 }) {
   const SIDEWALK_Y = 0.18;
   const signboardOptions = qualityProfile?.signboard || QUALITY_PRESETS.desktop.signboard;
@@ -481,7 +482,7 @@ export function buildStreetProps({
     instancedPropCount += hydrants.length;
   }
 
-  if (mailboxes.length > 0) {
+  if (!skipProceduralMailboxes && mailboxes.length > 0) {
     const mailMat = new THREE.MeshStandardMaterial({ color: 0x27476f, roughness: 0.42, metalness: 0.55, envMapIntensity: 0.5 });
     const mailDark = new THREE.MeshStandardMaterial({ color: 0x172b42, roughness: 0.55, metalness: 0.45 });
     const mailTransforms = [];

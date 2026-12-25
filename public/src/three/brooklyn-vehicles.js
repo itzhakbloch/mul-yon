@@ -58,6 +58,7 @@ export function stepAmbientTraffic(state, dt, {
   reducedMotion = false,
   playerPosition = null,
   crossingGuard = null,
+  signalState = null,
   bounds = null
 } = {}) {
   if (!state || typeof state !== "object" || !Number.isFinite(state.elapsed)) return createAmbientTrafficState();
@@ -101,6 +102,14 @@ export function stepAmbientTraffic(state, dt, {
     const ahead = (crossingGuard[2] - state.z) * state.direction;
     if (Math.abs(crossingGuard[0] - laneX) <= 3.4 && ahead > 2 && ahead < AMBIENT_TRAFFIC.slowAheadZ + 6) {
       targetSpeed = Math.min(targetSpeed, ahead < 8 ? AMBIENT_TRAFFIC.stopSpeed : AMBIENT_TRAFFIC.slowSpeed);
+    }
+  }
+  // Obey crosswalk traffic signal (red/amber) at the stop line ahead.
+  if (signalState && (signalState.phase === "red" || signalState.phase === "amber")) {
+    const stopZ = Number.isFinite(signalState.crosswalkZ) ? signalState.crosswalkZ : 13.0;
+    const ahead = (stopZ - state.z) * state.direction;
+    if (ahead > 2.2 && ahead < AMBIENT_TRAFFIC.slowAheadZ + 3) {
+      targetSpeed = Math.min(targetSpeed, ahead < 6.2 ? AMBIENT_TRAFFIC.stopSpeed : AMBIENT_TRAFFIC.slowSpeed);
     }
   }
   const blend = Math.min(1, delta * 2.5);
@@ -537,9 +546,9 @@ export function buildVehicles({
     return true;
   }
 
-  function updateAmbient(dt, { reducedMotion = false, playerPosition = null, crossingGuard = null } = {}) {
+  function updateAmbient(dt, { reducedMotion = false, playerPosition = null, crossingGuard = null, signalState = null } = {}) {
     if (!includeAmbient) return;
-    stepAmbientTraffic(ambientState, dt, { reducedMotion, playerPosition, crossingGuard, bounds: ambientBounds });
+    stepAmbientTraffic(ambientState, dt, { reducedMotion, playerPosition, crossingGuard, signalState, bounds: ambientBounds });
     for (let i = 0; i < ambientPool.length; i += 1) {
       const rig = ambientPool[i];
       const active = ambientState.active && ambientState.variantIndex === i;

@@ -421,6 +421,7 @@ export function buildParallelBlock({
   qualityProfile = null,
   assetLoader = null,
   buildingGlbOverrides = null,
+  skipProceduralMailboxes = false,
   offsetX = PARALLEL_STREET_OFFSET_X
 }) {
   if (!siblingData || !siblingData.street || !Array.isArray(siblingData.buildings)) {
@@ -502,7 +503,8 @@ export function buildParallelBlock({
     contactShadowGeometry,
     unitBoxGeo,
     unitPlaneGeo,
-    qualityProfile
+    qualityProfile,
+    skipProceduralMailboxes
   });
   const parkedVehicles = buildVehicles({
     THREE,
