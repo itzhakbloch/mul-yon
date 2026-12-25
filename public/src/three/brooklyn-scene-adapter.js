@@ -75,6 +75,7 @@ import {
 import { createBrooklynPlayerBody } from "./brooklyn-player-body.js";
 import { createBrooklynBirdsController } from "./brooklyn-birds.js";
 import { createBrooklynPropsGlbPlacer, getBrooklynPropColliders } from "./brooklyn-props-glb.js";
+import { createBrooklynVehicles1984Controller } from "./brooklyn-vehicles-1984.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -809,6 +810,26 @@ export function createBrooklynSceneAdapter({
     propsGlbPlacer.load().catch(() => false);
   }
 
+  // Brooklyn M3 1984 GLB vehicles (sedan_1984 hero, taxi_1984 slot 1, wagon_1984 slot 3).
+  const heroCarData = (data.cars || []).find(c => c.drivable === true) || null;
+  const parkedCarEntries = (data.cars || []).filter(c => c !== heroCarData);
+  const vehicles1984Controller = createBrooklynVehicles1984Controller({
+    THREE,
+    parent: exteriorGroup,
+    assetLoader,
+    enabled: !proceduralRenderer,
+    heroCarData,
+    heroRig: vehicles.heroRig,
+    parkedCars: parkedCarEntries,
+    hideParkedCarSlot: vehicles.hideParkedCarSlot,
+    drivableCarRigs,
+    streetSurfaceY: streetScene.streetSurfaceY,
+    isGreenpointPrimary
+  });
+  if (vehicles1984Controller.enabled) {
+    vehicles1984Controller.load().catch(() => false);
+  }
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -1038,6 +1059,7 @@ export function createBrooklynSceneAdapter({
       theaterScreenSurface.dispose();
       birdsController.dispose();
       propsGlbPlacer.dispose();
+      vehicles1984Controller.dispose();
       localModels.dispose();
       localPbrTextures.dispose();
       runtimeLoop.resetFade();

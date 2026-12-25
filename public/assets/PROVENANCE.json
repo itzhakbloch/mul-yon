@@ -546,6 +546,39 @@
             "verifiedDate": "2026-12-25",
             "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
             "description": "Modular wrought-iron fire escape balcony with MASK grate deck GLB (422 tris, 2 mats, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-vehicle-sedan-1984",
+            "kind": "model",
+            "path": "models/brooklyn/vehicles/sedan_1984.glb",
+            "license": "CC0-1.0",
+            "bytes": 309672,
+            "sha256": "5c09f4a9de196f195ee64fd11498de1fb910e56190845c88f724197b29bba411",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/vehicles)",
+            "description": "1984 Brooklyn oxide-red boxy sedan GLB with cockpit interior, analog gauges, Wheel_* and Steering_Wheel pivots (1400 tris, 5 prims, 4 mats, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-vehicle-taxi-1984",
+            "kind": "model",
+            "path": "models/brooklyn/vehicles/taxi_1984.glb",
+            "license": "CC0-1.0",
+            "bytes": 315608,
+            "sha256": "0af9804b5f48e99ccb4a87b1481e05e37caa25d335eb82d91064623ce57074cb",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/vehicles)",
+            "description": "1984 NYC yellow checker-band cab GLB with roof CAB sign, cockpit interior, Wheel_* and Steering_Wheel pivots (1412 tris, 5 prims, 4 mats, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-vehicle-wagon-1984",
+            "kind": "model",
+            "path": "models/brooklyn/vehicles/wagon_1984.glb",
+            "license": "CC0-1.0",
+            "bytes": 379500,
+            "sha256": "8fe8a45acb5d4cc9d8165cf2a77edc01d95a30ce21c41e2d979cbec3bf309d51",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (standalone Blender 5.3 generator generators/vehicles)",
+            "description": "1984 Brooklyn sage-green station wagon GLB with wood-grain side panel, roof rack, Wheel_* and Steering_Wheel pivots (1460 tris, 5 prims, 4 mats, 512px); CC0-1.0"
         }
     ]
 }

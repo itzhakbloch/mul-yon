@@ -12,6 +12,7 @@ import { getNightAmountForHour } from "./brooklyn-look.js";
 import { clamp } from "./brooklyn-common.js";
 import { buildInteriorGroup } from "./brooklyn-architecture.js";
 import { syncHeroDriving, syncHeroWalking } from "./brooklyn-vehicles.js";
+import { syncVehicleGlbRig } from "./brooklyn-vehicles-1984.js";
 import { PARALLEL_ALLEY, isInRearConnector, resolveParallelStreetLabel } from "./brooklyn-parallel-block.js";
 import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cutscenes.js";
 import { computeGlbPedestrianMoved, stepGlbPedestrianSteerer } from "./brooklyn-glb-pedestrian.js";
@@ -448,20 +449,32 @@ export function createBrooklynRuntime({
         if (customCarRig?.group) {
           syncHeroWalking(vehicles.heroRig, { headlightsOn: runtime.headlightsOn, nightAmount: runtime.nightAmount });
           const roadY = typeof streetSurfaceY === "function" ? streetSurfaceY(carRes.x) : 0.02;
-          customCarRig.group.position.set(carRes.x, roadY, carRes.z);
-          customCarRig.group.rotation.y = -carRes.yaw;
-          if (
-            customCarRig.steeringWheel &&
-            customCarRig.steeringWheelRestQuat &&
-            customCarRig.steeringWheelSpinQuat &&
-            customCarRig.steeringWheelAxis
-          ) {
-            customCarRig.steeringWheel.quaternion
-              .copy(customCarRig.steeringWheelRestQuat)
-              .multiply(customCarRig.steeringWheelSpinQuat.setFromAxisAngle(
-                customCarRig.steeringWheelAxis,
-                -(carRes.steerAngle || 0)
-              ));
+          if (Array.isArray(customCarRig.wheels) && customCarRig.wheels.length > 0) {
+            syncVehicleGlbRig(customCarRig, {
+              x: carRes.x,
+              y: roadY,
+              z: carRes.z,
+              yaw: carRes.yaw,
+              speed: carRes.speed || 0,
+              steerAngle: carRes.steerAngle || 0,
+              dt
+            });
+          } else {
+            customCarRig.group.position.set(carRes.x, roadY, carRes.z);
+            customCarRig.group.rotation.y = -carRes.yaw;
+            if (
+              customCarRig.steeringWheel &&
+              customCarRig.steeringWheelRestQuat &&
+              customCarRig.steeringWheelSpinQuat &&
+              customCarRig.steeringWheelAxis
+            ) {
+              customCarRig.steeringWheel.quaternion
+                .copy(customCarRig.steeringWheelRestQuat)
+                .multiply(customCarRig.steeringWheelSpinQuat.setFromAxisAngle(
+                  customCarRig.steeringWheelAxis,
+                  -(carRes.steerAngle || 0)
+                ));
+            }
           }
         } else {
           syncHeroDriving(vehicles.heroRig, carRes, {
