@@ -54,6 +54,7 @@ export function createBrooklynTreesGlbController({
 } = {}) {
   const active = Boolean(enabled) && Boolean(THREE) && Boolean(parent) && Boolean(assetLoader);
   const instances = [];
+  const instancedMeshes = [];
   let disposed = false;
   let loadedCount = 0;
 
@@ -94,24 +95,66 @@ export function createBrooklynTreesGlbController({
       }
     }
 
+    const canInstance = typeof THREE.InstancedMesh === "function" && typeof THREE.Object3D === "function";
+    const dummy = canInstance ? new THREE.Object3D() : null;
+    const grouped = BROOKLYN_TREES_GLB.map(() => []);
     trees.forEach((rawTree, i) => {
       const tr = resolveTreePlacementTransform(rawTree, i, street);
-      const clone = prototypes[tr.speciesIndex].clone(true);
-      clone.name = `${BROOKLYN_TREES_GLB[tr.speciesIndex].id}-${i}`;
-      clone.position.set(tr.x, tr.y, tr.z);
-      clone.rotation.y = tr.yaw;
-      clone.scale.setScalar(tr.scale);
-      parent.add(clone);
-      instances.push(clone);
+      grouped[tr.speciesIndex].push({ tr, index: i });
     });
 
-    loadedCount = instances.length;
+    for (let sIdx = 0; sIdx < grouped.length; sIdx += 1) {
+      const list = grouped[sIdx];
+      if (list.length === 0) continue;
+      const proto = prototypes[sIdx];
+      const primMeshes = [];
+      proto.traverse?.(node => {
+        if (node?.isMesh && !Array.isArray(node.material) && node.geometry) {
+          primMeshes.push(node);
+        }
+      });
+      if (canInstance && dummy && list.length >= 2 && primMeshes.length >= 1) {
+        for (let pIdx = 0; pIdx < primMeshes.length; pIdx += 1) {
+          const pm = primMeshes[pIdx];
+          const im = new THREE.InstancedMesh(pm.geometry, pm.material, list.length);
+          im.name = `${BROOKLYN_TREES_GLB[sIdx].id}-instanced-${pIdx}`;
+          im.castShadow = true;
+          im.receiveShadow = true;
+          for (let j = 0; j < list.length; j += 1) {
+            const { tr } = list[j];
+            dummy.position.set(tr.x, tr.y, tr.z);
+            dummy.rotation.set(0, tr.yaw, 0);
+            dummy.scale.set(tr.scale, tr.scale, tr.scale);
+            dummy.updateMatrix();
+            im.setMatrixAt(j, dummy.matrix);
+          }
+          im.instanceMatrix.needsUpdate = true;
+          parent.add(im);
+          instances.push(im);
+          instancedMeshes.push(im);
+        }
+      } else {
+        for (const { tr, index } of list) {
+          const clone = proto.clone(true);
+          clone.name = `${BROOKLYN_TREES_GLB[sIdx].id}-${index}`;
+          clone.position.set(tr.x, tr.y, tr.z);
+          clone.rotation.y = tr.yaw;
+          clone.scale.setScalar(tr.scale);
+          parent.add(clone);
+          instances.push(clone);
+        }
+      }
+      loadedCount += list.length;
+    }
+
     return loadedCount > 0;
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
+    for (const im of instancedMeshes) im?.dispose?.();
+    instancedMeshes.length = 0;
     for (const obj of instances) {
       if (obj.parent) obj.parent.remove(obj);
     }
@@ -123,6 +166,7 @@ export function createBrooklynTreesGlbController({
     load,
     dispose,
     getLoadedCount: () => loadedCount,
-    getState: () => ({ enabled: active, loadedCount })
+    getInstancedGroupCount: () => instancedMeshes.length,
+    getState: () => ({ enabled: active, loadedCount, instancedGroups: instancedMeshes.length })
   };
 }

@@ -221,16 +221,16 @@ export function createBrooklynPropsGlbPlacer({
   let disposed = false;
   let ready = false;
 
-  function findSingleMesh(proto) {
-    let count = 0;
-    let mesh = null;
+  const NO_SHADOW_PROPS = new Set(["bottles", "boxes", "pieDisplay", "waterTower"]);
+
+  function collectSingleMaterialMeshes(proto) {
+    const meshes = [];
     proto?.traverse?.(node => {
-      if (node?.isMesh) {
-        count += 1;
-        mesh = node;
+      if (node?.isMesh && !Array.isArray(node.material) && node.geometry) {
+        meshes.push(node);
       }
     });
-    return count === 1 && mesh && !Array.isArray(mesh.material) && mesh.geometry ? mesh : null;
+    return meshes;
   }
 
   async function load() {
@@ -271,31 +271,41 @@ export function createBrooklynPropsGlbPlacer({
 
     for (const [propKey, specs] of groupsByProp) {
       const proto = protoByKey.get(propKey);
-      const single = canInstance && specs.length >= 2 ? findSingleMesh(proto) : null;
-      if (single && dummy) {
-        const im = new THREE.InstancedMesh(single.geometry, single.material, specs.length);
-        im.name = `prop-instanced-${propKey}`;
-        im.castShadow = true;
-        im.receiveShadow = true;
-        for (let i = 0; i < specs.length; i += 1) {
-          const spec = specs[i];
-          const ox = spec.street === "greenpoint" && !isGreenpointPrimary ? parallelOffsetX : 0;
-          dummy.position.set(spec.x + ox, spec.y, spec.z);
-          dummy.rotation.set(0, spec.yaw || 0, 0);
-          const sc = Number.isFinite(spec.scale) ? spec.scale : 1;
-          dummy.scale.set(sc, sc, sc);
-          dummy.updateMatrix();
-          im.setMatrixAt(i, dummy.matrix);
+      const shouldCastShadow = !NO_SHADOW_PROPS.has(propKey);
+      const primMeshes = canInstance && specs.length >= 2 ? collectSingleMaterialMeshes(proto) : [];
+      if (primMeshes.length >= 1 && dummy) {
+        for (let mIdx = 0; mIdx < primMeshes.length; mIdx += 1) {
+          const pm = primMeshes[mIdx];
+          const im = new THREE.InstancedMesh(pm.geometry, pm.material, specs.length);
+          im.name = primMeshes.length === 1 ? `prop-instanced-${propKey}` : `prop-instanced-${propKey}-${mIdx}`;
+          im.castShadow = shouldCastShadow;
+          im.receiveShadow = true;
+          for (let i = 0; i < specs.length; i += 1) {
+            const spec = specs[i];
+            const ox = spec.street === "greenpoint" && !isGreenpointPrimary ? parallelOffsetX : 0;
+            dummy.position.set(spec.x + ox, spec.y, spec.z);
+            dummy.rotation.set(0, spec.yaw || 0, 0);
+            const sc = Number.isFinite(spec.scale) ? spec.scale : 1;
+            dummy.scale.set(sc, sc, sc);
+            dummy.updateMatrix();
+            im.setMatrixAt(i, dummy.matrix);
+          }
+          im.instanceMatrix.needsUpdate = true;
+          rootGroup.add(im);
+          placed.push(im);
+          instancedMeshes.push(im);
         }
-        im.instanceMatrix.needsUpdate = true;
-        rootGroup.add(im);
-        placed.push(im);
-        instancedMeshes.push(im);
         continue;
       }
       for (const spec of specs) {
         const clone = proto.clone(true);
         clone.name = `prop-${spec.id}`;
+        clone.traverse?.(node => {
+          if (node?.isMesh) {
+            node.castShadow = shouldCastShadow;
+            node.receiveShadow = true;
+          }
+        });
         const ox = spec.street === "greenpoint" && !isGreenpointPrimary ? parallelOffsetX : 0;
         clone.position.set(spec.x + ox, spec.y, spec.z);
         clone.rotation.y = spec.yaw || 0;
