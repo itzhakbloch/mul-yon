@@ -197,11 +197,15 @@ export function buildParallelAlleyway({
   const alleyWidth = 2.0;
   const floorY = 0.18;
 
-  const floorMat = new THREE.MeshStandardMaterial({
-    color: 0x6f685f,
-    roughness: 0.94,
+  const floorMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
+    color: 0x9e9588,
+    map: stoneTex?.map || null,
+    bumpMap: stoneTex?.bumpMap || null,
+    bumpScale: stoneTex?.bumpMap ? 0.012 : 0,
+    roughnessMap: stoneTex?.roughnessMap || null,
+    roughness: 1.0,
     metalness: 0
-  });
+  }), "stone");
   const wallMat = tagBrooklynLocalPbrMaterial(new THREE.MeshStandardMaterial({
     color: 0x7e4d3f,
     map: brickTex?.map || null,
@@ -233,7 +237,8 @@ export function buildParallelAlleyway({
   // Paved floor connecting both sidewalks seamlessly at y = 0.18m. Its X
   // footprint stops at the sidewalk edges so the two top faces never overlap.
   const floorSpan = resolveAlleyFloorSpanX(offsetX);
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(floorSpan.width, 0.2, alleyWidth + 0.16), floorMat);
+  const floorGeo = scaleBoxGeometryUvToWorld(new THREE.BoxGeometry(floorSpan.width, 0.2, alleyWidth + 0.16), floorSpan.width, 0.2, alleyWidth + 0.16);
+  const floor = new THREE.Mesh(floorGeo, floorMat);
   floor.position.set(floorSpan.centerX, floorY - 0.1, centerZ);
   floor.receiveShadow = true;
   floor.name = "parallel-alley-floor";

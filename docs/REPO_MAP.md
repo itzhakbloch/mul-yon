@@ -32,7 +32,7 @@ Summary: 252 source/tool scripts, 153 test files, 48 web/data assets, 36 markdow
   - exports: ACCOUNT_STORE_VERSION, DEFAULT_ACCOUNT_SESSION_TTL_MS, MAX_ACCOUNT_PROFILES, MAX_ACCOUNT_SESSION_TTL_MS, MIN_ACCOUNT_SESSION_TTL_MS, createAccountStore, describeAccountStore, endAccountSession, findAccountProfile, getAccountSessionStatus, parseAccountStore, serializeAccountStore, startAccountSession, upsertAccountProfile, validateAccountStore | imports: ./avatar-builder.js, ./iris-verifier.js | usedBy: 1
 - `public/src/alley-dressing.js` (241 lines) — Pure, deterministic alley dressing for Mul-Yon's 2m building gaps
   - exports: ALLEY_GAP_WIDTH, ALLEY_MOUTH_X, ALLEY_PROP_X, ALLEY_SIDEWALK_EDGE, MAX_ALLEY_GAP, MIN_ALLEY_GAP, getAlleyDressingElements, getAlleyGaps | usedBy: 5
-- `public/src/app.js` (388 lines)
+- `public/src/app.js` (389 lines)
   - imports: ./app/arcade-panel.js, ./app/audio-bridge.js, ./app/avatar-panel.js, ./app/education-panel.js, ./app/home-editor-panel.js, ./app/input-controller.js, ./app/interaction-controller.js, ./app/moderation-panel.js, ./app/renderer-seam.js, ./app/splash-screen.js, ./app/theater-panel.js, ./app/ui-panels.js, ./app/world-travel.js, ./companion-context.js, ./companion-ui.js, ./door-transitions.js, ./expansion-registry.js, ./mobile-controls.js, ./module-registry.js, ./patrol.js, ./sparring-ring.js
 - `public/src/arcade-bastion-session.js` (191 lines) — Signal Bastion session bridge (arcade-bastion.js)
   - exports: BASTION_SESSION_MODES, BASTION_SESSION_VERSION, BASTION_TICK_MS, LEADERBOARD_MAX, MAX_DT_MS, addLeaderboardEntry, createBastionSession, createLeaderboardEntry, normalizeLeaderboardTag, parseLeaderboard, serializeLeaderboard, sortLeaderboard | imports: ./arcade-bastion.js | usedBy: 3
@@ -399,7 +399,7 @@ Summary: 252 source/tool scripts, 153 test files, 48 web/data assets, 36 markdow
 
 - `public/src/three/asset-budget.js` (335 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
   - exports: ASSET_BUDGET_VERSION, ASSET_CLASS_TARGETS, DEFAULT_DEVICE_TIERS, detectDeviceTier, estimateGeometryVramBytes, estimateObjectVramBytes, estimateTextureVramBytes, getDeviceTierBudget, measureObjectVram | imports: ./disposal.js | usedBy: 7
-- `public/src/three/asset-loader.js` (407 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
+- `public/src/three/asset-loader.js` (453 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
 - `public/src/three/asset-stream-adapter.js` (231 lines) — Thin Three.js bridge for createAssetStreamScheduler
   - exports: createAssetStreamAdapter | imports: ./asset-budget.js, ./asset-stream-scheduler.js, ./disposal.js | usedBy: 1
@@ -453,9 +453,9 @@ Summary: 252 source/tool scripts, 153 test files, 48 web/data assets, 36 markdow
   - exports: BROOKLYN_LOCAL_PBR_NORMAL_SCALES, BROOKLYN_LOCAL_PBR_TEXTURES, applyBrooklynLocalPbrBatch, downscaleTextureImage, isBrooklynProceduralRenderer, loadBrooklynLocalPbrTextures, tagBrooklynLocalPbrMaterial | imports: ./disposal.js, ./quality-profile.js | usedBy: 10
 - `public/src/three/brooklyn-look.js` (285 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
   - exports: BROOKLYN_LOOK_VERSION, getBrooklynAtmosphere, getDuskAmount, getLampGlow, getNightAmountForHour, getStarOpacity, getTimeOfDayShift, getWindowGlow, resolveMaxAnisotropy | usedBy: 4
-- `public/src/three/brooklyn-mirror.js` (299 lines) — Compact local planar mirror helper (off-axis Kooima projection via Three.js
+- `public/src/three/brooklyn-mirror.js` (300 lines) — Compact local planar mirror helper (off-axis Kooima projection via Three.js
   - exports: MIRROR_DEFAULT_MAX_DISTANCE, computeMirrorFrustumCamera, createBrooklynMirror, shouldRenderMirror | usedBy: 2
-- `public/src/three/brooklyn-parallel-block.js` (590 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
+- `public/src/three/brooklyn-parallel-block.js` (595 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
   - exports: ALLEY_WALL_CLEARANCE, ALLEY_WALL_DEPTH, ALLEY_WALL_END_INSET, PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, REAR_CONNECTOR, buildParallelAlleyway, buildParallelBlock, buildRearConnector, isInParallelAlley, isInRearConnector, isStreetToStreetBrooklynPortal, rearConnectorCut, resolveAlleyAirconMounts, resolveAlleyFloorSpanX, resolveAlleyWallCenters (+3) | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 11
 - `public/src/three/brooklyn-pbr-common.js` (72 lines) — Shared helpers for the Brooklyn procedural PBR texture generators
   - exports: clamp, emptyTriplet, grain, hasCanvasSupport, hash2D, lerp, makeCanvas, registerTexture | usedBy: 5
@@ -473,11 +473,11 @@ Summary: 252 source/tool scripts, 153 test files, 48 web/data assets, 36 markdow
   - exports: BROOKLYN_EXTERIOR_PROP_PLACEMENTS, BROOKLYN_PHARMACY_PROP_PLACEMENTS, BROOKLYN_PROP_ASSET_IDS, createBrooklynPropsGlbPlacer, getBrooklynPropColliders | usedBy: 4
 - `public/src/three/brooklyn-runtime.js` (930 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
   - exports: INTERIOR_EXTERIOR_FACADE_GAP, clampBrooklynCameraPosition, collectIntersectingMassIds, createBrooklynRuntime, getInteriorExteriorRoomBounds | imports: ../camera/camera-rig.js, ../patrol.js, ../zone-rules.js, ./brooklyn-architecture.js, ./brooklyn-cast-glb.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-vehicles-1984.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js | usedBy: 5
-- `public/src/three/brooklyn-scene-adapter.js` (1176 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
+- `public/src/three/brooklyn-scene-adapter.js` (1220 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../patrol.js, ./asset-loader.js, ./brooklyn-actors.js, ./brooklyn-animals.js, ./brooklyn-animation-library.js, ./brooklyn-architecture.js, ./brooklyn-avenue-bend.js, ./brooklyn-birds.js, ./brooklyn-building-glb.js, ./brooklyn-cast-glb.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-entries.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-interactions.js, ./brooklyn-local-models.js, ./brooklyn-local-pbr.js, ./brooklyn-look.js, ./brooklyn-mirror.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js, ./brooklyn-player-body.js, ./brooklyn-props-glb.js, ./brooklyn-runtime.js, ./brooklyn-sky-lighting.js, ./brooklyn-skyline.js, ./brooklyn-smart-objects.js, ./brooklyn-street-props.js, ./brooklyn-street.js, ./brooklyn-trees-glb.js, ./brooklyn-vehicles-1984.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js, ./quality-profile.js, ./theater-screen-surface.js | usedBy: 6
-- `public/src/three/brooklyn-sky-lighting.js` (406 lines) — Brooklyn sky dome, PMREM environment, sun/hemisphere lights, night starfield,
+- `public/src/three/brooklyn-sky-lighting.js` (407 lines) — Brooklyn sky dome, PMREM environment, sun/hemisphere lights, night starfield,
   - exports: createSkyLighting | imports: ./brooklyn-common.js, ./brooklyn-look.js | usedBy: 5
-- `public/src/three/brooklyn-skyline.js` (175 lines) — Brooklyn distance: the street-end backdrop and the layered skyline band that
+- `public/src/three/brooklyn-skyline.js` (179 lines) — Brooklyn distance: the street-end backdrop and the layered skyline band that
   - exports: buildSkyline | imports: ../street-backdrop.js, ./brooklyn-common.js | usedBy: 1
 - `public/src/three/brooklyn-smart-objects.js` (381 lines) — Reusable Smart Object schema v1 loader, world-transform helpers, and anchor
   - exports: SMART_OBJECT_SCHEMA_VERSION, buildSmartColliderSpecs, buildSmartRoomBounds, disposeSmartObjects, extractSmartObjects, findNearestSmartAnchor, transformSmartAnchor | usedBy: 5
@@ -541,7 +541,7 @@ Summary: 252 source/tool scripts, 153 test files, 48 web/data assets, 36 markdow
   - exports: createSpaceTextures | imports: ../biomes/rng.js, ./procedural-pbr.js, ./space-config.js | usedBy: 1
 - `public/src/three/theater-screen-surface.js` (299 lines) — Three.js in-world screening surface controller for the Bijou theater room
   - exports: THEATER_PROGRESS_QUANT_STEPS, THEATER_SCREEN_ASPECT, THEATER_SCREEN_DEFAULT_WORLD_SIZE, THEATER_SURFACE_ID, computeTheaterSurfaceDrawKey, createTheaterScreenSurface, normalizeSurfaceRenderState, resolveTheaterCanvasSize | imports: ../theater-screen.js, ./quality-profile.js | usedBy: 2
-- `public/src/three/three-engine.js` (519 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
+- `public/src/three/three-engine.js` (530 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
   - exports: createThreeEngine | imports: ../diag/perf-telemetry.js, ./brooklyn-scene-adapter.js, ./disposal.js, ./ocean-scene-adapter.js, ./space-scene-adapter.js
 
 ### `public/src/vehicles`

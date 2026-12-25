@@ -324,8 +324,13 @@ export function createSkyLighting({
     sunDirection.set(Math.sin(azimuth) * cosEl, Math.sin(elevation), -Math.cos(azimuth) * cosEl).normalize();
     const skyOn = skyVisible === null ? mode === "exterior" : Boolean(skyVisible);
 
+    // Directional light stays shadow-stable above the horizon; at night it
+    // becomes a cool moon fill from the opposite azimuth.
+    const nightAmount = atmo.nightAmount;
     if (skyMesh) {
-      skyMesh.visible = skyOn;
+      // Hide Preetham sky dome at deep night so the rich navy twilight
+      // scene.background shows behind the stars instead of pure black.
+      skyMesh.visible = skyOn && nightAmount < 0.78;
       const u = skyMesh.material.uniforms;
       u.sunPosition.value.copy(sunDirection).multiplyScalar(400);
       u.turbidity.value = atmo.skyUniforms.turbidity;
@@ -336,10 +341,6 @@ export function createSkyLighting({
       if (u.showSunDisc) u.showSunDisc.value = atmo.skyUniforms.sunDisc;
       if (u.time) u.time.value = reducedMotion ? 0 : simTime;
     }
-
-    // Directional light stays shadow-stable above the horizon; at night it
-    // becomes a cool moon fill from the opposite azimuth.
-    const nightAmount = atmo.nightAmount;
     const lightElevation = Math.max(0.16, Math.abs(elevation));
     const lightAzimuth = nightAmount > 0.78 ? azimuth + Math.PI : azimuth;
     const cosL = Math.cos(lightElevation);

@@ -103,6 +103,7 @@ export function createAssetLoader({
   renderer = null,
   GLTFLoader = null,
   HDRLoader = null,
+  SkeletonUtils = null,
   baseURI = "",
   fetchImpl = null
 } = {}) {
@@ -196,6 +197,51 @@ export function createAssetLoader({
     }
   }
 
+  function hasSkinnedMesh(root) {
+    let found = false;
+    root?.traverse?.(node => {
+      if (node?.isSkinnedMesh) found = true;
+    });
+    return found;
+  }
+
+  function cloneCachedRoot(root) {
+    if (!root) return null;
+    let cloned;
+    if (hasSkinnedMesh(root) && SkeletonUtils && typeof SkeletonUtils.clone === "function") {
+      cloned = SkeletonUtils.clone(root);
+    } else if (hasSkinnedMesh(root) && THREE && typeof THREE.Skeleton === "function") {
+      cloned = root.clone(true);
+      const srcBones = [];
+      root.traverse?.(node => { if (node?.isBone) srcBones.push(node); });
+      const dstBones = [];
+      cloned.traverse?.(node => { if (node?.isBone) dstBones.push(node); });
+      const boneMap = new Map();
+      for (let i = 0; i < srcBones.length; i += 1) {
+        boneMap.set(srcBones[i], dstBones[i] || srcBones[i]);
+      }
+      const srcSkinned = [];
+      const dstSkinned = [];
+      root.traverse?.(node => { if (node?.isSkinnedMesh) srcSkinned.push(node); });
+      cloned.traverse?.(node => { if (node?.isSkinnedMesh) dstSkinned.push(node); });
+      for (let i = 0; i < srcSkinned.length; i += 1) {
+        const sm = srcSkinned[i];
+        const dm = dstSkinned[i];
+        if (!dm || !sm?.skeleton) continue;
+        const bones = sm.skeleton.bones.map(b => boneMap.get(b) || b);
+        dm.skeleton = new THREE.Skeleton(bones, sm.skeleton.boneInverses);
+        if (dm.bindMatrix && sm.bindMatrix) dm.bindMatrix.copy(sm.bindMatrix);
+        if (dm.bindMatrixInverse && sm.bindMatrixInverse) dm.bindMatrixInverse.copy(sm.bindMatrixInverse);
+      }
+    } else {
+      cloned = root.clone(true);
+    }
+    if (Array.isArray(root.animations) && root.animations.length > 0 && (!Array.isArray(cloned.animations) || cloned.animations.length === 0)) {
+      cloned.animations = root.animations.slice();
+    }
+    return cloned;
+  }
+
   async function loadOptionalGltf(idOrPath) {
     if (disposed || !GLTFLoader) return null;
     await loadProvenance();
@@ -206,7 +252,7 @@ export function createAssetLoader({
     if (!/\.(?:glb|gltf)$/i.test(entry.path)) return null;
 
     const cached = gltfCache.get(entry.id);
-    if (cached) return cached.clone(true);
+    if (cached) return cloneCachedRoot(cached);
 
     try {
       const loader = new GLTFLoader();
@@ -229,7 +275,7 @@ export function createAssetLoader({
         }
       });
       gltfCache.set(entry.id, root);
-      return root.clone(true);
+      return cloneCachedRoot(root);
     } catch {
       return null;
     }

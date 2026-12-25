@@ -450,6 +450,16 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     return activeAdapter?.getLiveState?.() ?? null;
   }
 
+  function setQaState(opts) {
+    if (!activeAdapter || typeof activeAdapter.setQaState !== "function") return null;
+    const diag = activeAdapter.setQaState(opts);
+    if (renderer && activeAdapter.scene && activeAdapter.camera) {
+      activeAdapter.beforeRender?.(renderer);
+      renderer.render(activeAdapter.scene, activeAdapter.camera);
+    }
+    return diag;
+  }
+
   function getDiagnostics() {
     const base = activeAdapter ? activeAdapter.getDiagnostics() : null;
     return {
@@ -514,6 +524,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     getGlError,
     getDiagnostics,
     getLiveState,
+    setQaState,
     dispose
   };
 }

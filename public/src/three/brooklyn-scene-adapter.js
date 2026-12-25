@@ -191,7 +191,7 @@ export function createBrooklynSceneAdapter({
     parallelEnabled: true,
     extraDrivableCars
   });
-  const assetLoader = createAssetLoader({ THREE, renderer, GLTFLoader, HDRLoader });
+  const assetLoader = createAssetLoader({ THREE, renderer, GLTFLoader, HDRLoader, SkeletonUtils });
 
   const anisotropy = resolveMaxAnisotropy(renderer?.capabilities);
   const previousToneMappingExposure = typeof renderer?.toneMappingExposure === "number"
@@ -384,8 +384,8 @@ export function createBrooklynSceneAdapter({
     excludeBoxes: siblingData
       ? [{
           minX: PARALLEL_STREET_OFFSET_X * 0.5,
-          maxX: PARALLEL_STREET_OFFSET_X + (siblingData.movementBounds?.maxX ?? 12.8) + 1.0,
-          minZ: (siblingData.movementBounds?.minZ ?? -44) - 2.0,
+          maxX: PARALLEL_STREET_OFFSET_X + 24,
+          minZ: -120,
           maxZ: (siblingData.movementBounds?.maxZ ?? 26) + 2.0
         }]
       : []
@@ -1060,6 +1060,50 @@ export function createBrooklynSceneAdapter({
     getTelemetryText,
     setReducedMotion,
     setPlayerMirrorMode: enabled => playerBody.setMirrorMode(enabled),
+    setQaState(opts = {}) {
+      if (disposed || !opts || typeof opts !== "object") return null;
+      if (opts.exitCar) {
+        physics.exitCar();
+      } else if (typeof opts.enterCarId === "string" && opts.enterCarId) {
+        const entered = physics.enterCar(opts.enterCarId);
+        if (entered && Number.isFinite(entered.yaw)) runtime.yaw = entered.yaw;
+      } else if (opts.enterHeroCar) {
+        const hero = physics.getHeroCar?.();
+        if (hero?.id) {
+          const entered = physics.enterCar(hero.id);
+          if (entered && Number.isFinite(entered.yaw)) runtime.yaw = entered.yaw;
+        }
+      }
+      if (Number.isFinite(opts.x) || Number.isFinite(opts.z)) {
+        const cur = physics.getPlayerPosition();
+        const nextX = Number.isFinite(opts.x) ? opts.x : cur[0];
+        const nextY = Number.isFinite(opts.y) ? opts.y : cur[1];
+        const nextZ = Number.isFinite(opts.z) ? opts.z : cur[2];
+        const nextYaw = Number.isFinite(opts.yaw) ? opts.yaw : runtime.yaw;
+        physics.setPlayerPose([nextX, nextY, nextZ], nextYaw);
+      }
+      if (Number.isFinite(opts.yaw)) runtime.yaw = opts.yaw;
+      if (Number.isFinite(opts.pitch)) runtime.pitch = opts.pitch;
+      if (typeof opts.cameraMode === "string" && ["third-person", "overhead", "first-person"].includes(opts.cameraMode)) {
+        runtime.cameraMode = opts.cameraMode;
+        actions.syncCameraButton?.();
+      }
+      if (Number.isFinite(opts.clockHour)) {
+        const hour = ((opts.clockHour % 24) + 24) % 24;
+        // clockHourFromPhase(phase) maps phase 0 -> 12:00, so invert by -12h.
+        runtime.clockPhase = (((hour - 12) / 24) % 1 + 1) % 1;
+        runtime.clockHour = hour;
+        runtime.nightAmount = getNightAmountForHour(hour);
+      }
+      if (Number.isFinite(opts.simTime)) {
+        runtime.simTime = Math.max(0, opts.simTime);
+      }
+      if (typeof opts.headlightsOn === "boolean") {
+        runtime.headlightsOn = opts.headlightsOn;
+      }
+      runtimeLoop.update(0.016, runtime.simTime * 1000, {});
+      return getDiagnostics();
+    },
     getDiagnostics,
     getStreamStats: () => localModels.getStreamStats(),
     triggerBoardingCutscene,
