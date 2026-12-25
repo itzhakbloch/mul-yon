@@ -252,7 +252,7 @@ export function buildStreetProps({
       new THREE.BoxGeometry(1.5, 0.3, 0.06),
       new THREE.MeshStandardMaterial({ map: bladeTex, roughness: 0.45 })
     );
-    blade.position.set(-street.width * 0.5 - 0.1, 3.6, street.crosswalkAt ?? 13);
+    blade.position.set(-street.width * 0.5 - 0.1, 3.08, street.crosswalkAt ?? 13);
     parent.add(blade);
   }
 
