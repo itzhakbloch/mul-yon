@@ -637,7 +637,8 @@ export function createBrooklynPhysicsWorld({
     return getStreetSurfaceY(worldData, x, z);
   }
 
-  function isBlocked(x, z, radius = PLAYER_RADIUS, patrolPeople = null) {
+  let frameSolidPeople = null;
+  function isBlocked(x, z, radius = PLAYER_RADIUS, patrolPeople = null, solidPeople = null) {
     if (mode === "exterior") {
       if (!isInWalkableExteriorEnvelope(x, z, radius, false)) return true;
     } else if (x < activeBounds.minX || x > activeBounds.maxX || z < activeBounds.minZ || z > activeBounds.maxZ) {
@@ -653,6 +654,16 @@ export function createBrooklynPhysicsWorld({
         const nextDist = Math.hypot(x - p.currentX, z - p.currentZ);
         const currDist = Math.hypot(playerBody.position.x - p.currentX, playerBody.position.z - p.currentZ);
         if (nextDist < 0.46 && nextDist < currDist) return true;
+      }
+    }
+    const solids = solidPeople || frameSolidPeople;
+    if (mode === "exterior" && Array.isArray(solids)) {
+      for (const s of solids) {
+        if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
+        const minDist = Number.isFinite(s.radius) ? s.radius : 0.5;
+        const nextDist = Math.hypot(x - s.x, z - s.z);
+        const currDist = Math.hypot(playerBody.position.x - s.x, playerBody.position.z - s.z);
+        if (nextDist < minDist && nextDist < currDist) return true;
       }
     }
     return false;
@@ -1038,7 +1049,17 @@ export function createBrooklynPhysicsWorld({
     return prop;
   }
 
-  function stepPlayer(delta, { forward = 0, strafe = 0, sprint = false, yaw = playerYaw, patrolPeople = null, nowMs = 0, event = null } = {}) {
+  function stepPlayer(delta, options = {}) {
+    const prevSolids = frameSolidPeople;
+    frameSolidPeople = options && Array.isArray(options.solidPeople) ? options.solidPeople : null;
+    try {
+      return stepPlayerInner(delta, options);
+    } finally {
+      frameSolidPeople = prevSolids;
+    }
+  }
+
+  function stepPlayerInner(delta, { forward = 0, strafe = 0, sprint = false, yaw = playerYaw, patrolPeople = null, nowMs = 0, event = null } = {}) {
     if (disposed) return null;
     if (event === "blur" || event === "pointercancel" || event === "visibilitychange") {
       releaseControls(event);

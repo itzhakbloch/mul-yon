@@ -74,7 +74,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     role: "smoker",
     targetHeight: 1.80,
     estimatedBytes: 1315444,
-    defaultClip: "standing_idle",
+    defaultClip: "smoking_loop",
     static: true,
     worldX: 6.16,
     worldZ: 0.65,
@@ -88,7 +88,8 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     role: "window-watcher",
     targetHeight: 1.67,
     estimatedBytes: 1166420,
-    defaultClip: "standing_idle",
+    defaultClip: "drinking",
+    hasHandCoffeeCup: true,
     static: true,
     worldX: 6.18,
     worldZ: 5.75,
@@ -127,8 +128,6 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     yaw: Math.PI / 2,
     lateralOffsetZ: -0.18,
     hasNewspaper: true,
-    hasCoffeeCup: true,
-    coffeeCupOffset: Object.freeze([-0.42, BENCH_MODEL_RAW_SEAT_TOP_Y * BENCH_MODEL_SCALE, -0.02]),
     replacesProceduralId: "seated-reader",
     blinkSeed: 4
   }),
@@ -158,7 +157,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     static: false,
     patrolId: "patrol-walker-1",
     side: -1,
-    worldX: -5.74,
+    worldX: -5.95,
     worldZ: -3.0,
     corridorMinZ: -9.1,
     corridorMaxZ: -1.4,
@@ -177,7 +176,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     static: false,
     patrolId: "patrol-walker-2",
     side: 1,
-    worldX: 5.72,
+    worldX: 5.95,
     worldZ: -18.0,
     corridorMinZ: -20.8,
     corridorMaxZ: -14.7,
@@ -211,7 +210,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
 const CLERK_CYCLE_SECONDS = 15.0;
 const CLERK_BORED_START = 9.5;
 const CLERK_BORED_END = 13.0;
-const BLINK_PULSE_SECONDS = 0.16;
+const BLINK_PULSE_SECONDS = 0.24;
 
 function normalizeKey(name) {
   return String(name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -276,6 +275,69 @@ export function computeSmokerFacialOffsets(simTime, seed = 1, reducedMotion = fa
   target.cheekRelax = exhale * 0.14;
   target.armLift = armLift;
   return target;
+}
+
+/**
+ * Real-clip smoker schedule: loops `smoking_loop` normally and triggers the
+ * one-shot `smoking_intro` (pull out + light) once every `cycleSeconds` (60s).
+ * Keeps ember suppressed until `ignitionSeconds` (~6.30s) inside `smoking_intro`.
+ */
+export function computeSmokerClipState(simTime, {
+  reducedMotion = false,
+  introDuration = 9.37,
+  loopDuration = 4.43,
+  cycleSeconds = 60,
+  ignitionSeconds = 6.3,
+  clipTime = null
+} = {}) {
+  if (reducedMotion) {
+    return {
+      clip: "smoking_loop",
+      isIntro: false,
+      introTime: 0,
+      emberLit: true,
+      emberIntensity: 1.8,
+      puff: 0
+    };
+  }
+  const t = Number.isFinite(simTime) ? Math.max(0, simTime) : 0;
+  const cycle = Math.max(1, Number.isFinite(cycleSeconds) ? cycleSeconds : 60);
+  const introDur = Math.max(0.5, Number.isFinite(introDuration) ? introDuration : 9.37);
+  const loopDur = Math.max(0.5, Number.isFinite(loopDuration) ? loopDuration : 4.43);
+  const igniteAt = Math.max(0, Math.min(introDur, Number.isFinite(ignitionSeconds) ? ignitionSeconds : 6.3));
+  const phaseInCycle = t % cycle;
+  const isIntro = t >= cycle && phaseInCycle < introDur;
+
+  if (isIntro) {
+    const introTime = phaseInCycle;
+    const emberLit = introTime >= igniteAt;
+    const emberIntensity = emberLit ? 1.8 : 0;
+    const puff = emberLit
+      ? Math.sin(Math.min(1, (introTime - igniteAt) / 1.5) * Math.PI) * 0.35
+      : 0;
+    return {
+      clip: "smoking_intro",
+      isIntro: true,
+      introTime,
+      emberLit,
+      emberIntensity,
+      puff
+    };
+  }
+
+  const refTime = Number.isFinite(clipTime) && clipTime >= 0 ? clipTime : t;
+  const u = ((refTime % loopDur) + loopDur) % loopDur / loopDur;
+  // smoking_loop raises to mouth around 0.65..0.84, lowers & exhales around 0.84..0.99.
+  const inhale = (u >= 0.72 && u <= 0.85) ? Math.sin(((u - 0.72) / 0.13) * Math.PI) : 0;
+  const puff = (u >= 0.84 && u <= 0.99) ? Math.sin(((u - 0.84) / 0.15) * Math.PI) * 0.85 : 0;
+  return {
+    clip: "smoking_loop",
+    isIntro: false,
+    introTime: 0,
+    emberLit: true,
+    emberIntensity: 1.8 + inhale * 0.7,
+    puff
+  };
 }
 
 /**
@@ -406,6 +468,34 @@ function buildCoffeeCupProp(THREE, offset, localOwned, sharedDisposables) {
   return group;
 }
 
+function buildHandCoffeeCupProp(THREE, instanceScale, localOwned, sharedDisposables) {
+  const invScale = instanceScale > 1e-4 ? 1 / instanceScale : 1;
+  const group = new THREE.Group();
+  group.name = "woman-casual-coffee-cup";
+  group.scale.setScalar(invScale);
+  // Seated in the left palm/finger grip of wrist.L (scaled back to real-world meters).
+  group.position.set(0.015 * invScale, 0.08 * invScale, 0.03 * invScale);
+  group.rotation.set(Math.PI * 0.42, 0, 0.12);
+
+  const cupGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.036, 0.028, 0.094, 12));
+  const cupMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.78, metalness: 0 }));
+  const cup = new THREE.Mesh(cupGeo, cupMat);
+  cup.position.y = 0.047;
+
+  const sleeveGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0345, 0.0315, 0.042, 12));
+  const sleeveMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x8f5d3a, roughness: 0.9, metalness: 0 }));
+  const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
+  sleeve.position.y = 0.046;
+
+  const lidGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.039, 0.037, 0.014, 12));
+  const lidMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.68, metalness: 0 }));
+  const lid = new THREE.Mesh(lidGeo, lidMat);
+  lid.position.y = 0.098;
+
+  group.add(cup, sleeve, lid);
+  return group;
+}
+
 /**
  * Attach facial blinking, role-specific expressions/clips, seated bench grounding
  * and props (cigarette + ember, newspaper + coffee cup) to an instantiated GLB
@@ -440,6 +530,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   const upperArmR = captureBone(boneMap, "upperarm01r");
   const lowerArmR = captureBone(boneMap, "lowerarm01r");
   const wristR = boneMap.get("wristr") || null;
+  const wristL = boneMap.get("wristl") || null;
 
   const axisX = new THREE.Vector3(1, 0, 0);
   const axisY = new THREE.Vector3(0, 1, 0);
@@ -464,7 +555,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     const rawSeatContactY = Number.isFinite(ud.seatContactY) ? ud.seatContactY : null;
     if (rawSeatContactY !== null) {
       const seatShift = targetSeatAboveSidewalk - rawSeatContactY;
-      const seatedBaseY = Math.max(0, (ud.baseInstanceY || 0) + seatShift);
+      const seatedBaseY = Math.max(-0.6, Math.min(0.6, (ud.baseInstanceY || 0) + seatShift));
       ud.baseInstanceY = seatedBaseY;
       ud.seatAlignedY = seatedBaseY;
       instance.position.y = seatedBaseY;
@@ -496,7 +587,12 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     wrapper.add(newspaperMesh);
     ud.newspaperMesh = newspaperMesh;
   }
-  if (spec.hasCoffeeCup) {
+  // Handheld coffee cup mounted directly to left wrist bone (e.g. woman_casual drinking).
+  if (spec.hasHandCoffeeCup && wristL) {
+    coffeeCupMesh = buildHandCoffeeCupProp(THREE, instance.scale?.y || 1, localOwned, disposables);
+    wristL.add(coffeeCupMesh);
+    ud.coffeeCupMesh = coffeeCupMesh;
+  } else if (spec.hasCoffeeCup) {
     const offset = Array.isArray(spec.coffeeCupOffset)
       ? spec.coffeeCupOffset
       : [-0.42, BENCH_MODEL_RAW_SEAT_TOP_Y * BENCH_MODEL_SCALE, -0.02];
@@ -509,32 +605,33 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
 
   function applyEyelidClosure(closure) {
     if (closure <= 0 && lidUpper.length === 0 && orbUpper.length === 0) return;
-    if (lidUpper.length > 0) {
+    // Verified from MPFB 137-bone rest axes: orbicularis03/04 sit at the eyeball
+    // center with local +X horizontal [-1,0,0] and +Y forward; negative X closes
+    // the upper lid downward, positive X raises the lower lid upward.
+    // oculi01 local +X is nearly vertical and would twist eyelids sideways.
+    if (orbUpper.length > 0) {
+      qScratch.setFromAxisAngle(axisX, -closure * 0.52);
+      for (let i = 0; i < orbUpper.length; i += 1) {
+        orbUpper[i].bone.quaternion.copy(orbUpper[i].rest).multiply(qScratch);
+      }
+    } else if (lidUpper.length > 0) {
       qScratch.setFromAxisAngle(axisX, closure * 0.42);
       for (let i = 0; i < lidUpper.length; i += 1) {
         lidUpper[i].bone.quaternion.copy(lidUpper[i].rest).multiply(qScratch);
       }
     }
-    if (lidLower.length > 0) {
-      qScratch.setFromAxisAngle(axisX, -closure * 0.14);
-      for (let i = 0; i < lidLower.length; i += 1) {
-        lidLower[i].bone.quaternion.copy(lidLower[i].rest).multiply(qScratch);
-      }
-    }
-    if (orbUpper.length > 0) {
-      qScratch.setFromAxisAngle(axisX, closure * 0.24);
-      for (let i = 0; i < orbUpper.length; i += 1) {
-        orbUpper[i].bone.quaternion.copy(orbUpper[i].rest).multiply(qScratch);
-      }
-    }
     if (orbLower.length > 0) {
-      qScratch.setFromAxisAngle(axisX, -closure * 0.1);
+      qScratch.setFromAxisAngle(axisX, closure * 0.2);
       for (let i = 0; i < orbLower.length; i += 1) {
         orbLower[i].bone.quaternion.copy(orbLower[i].rest).multiply(qScratch);
       }
     }
   }
 
+  const hasSmokingClips = Boolean(ud.clipsByName?.has("smoking_loop"));
+  const smokingIntroDuration = ud.clipsByName?.get("smoking_intro")?.duration || 9.37;
+  const smokingLoopDuration = ud.clipsByName?.get("smoking_loop")?.duration || 4.43;
+  let lastSmokerClip = hasSmokingClips ? (ud.getActiveClipName?.() || spec.defaultClip || "smoking_loop") : null;
   let lastClerkClip = spec.defaultClip || "standing_idle";
   let lastBlink = 0;
 
@@ -543,29 +640,60 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     const isReduced = Boolean(reducedMotion);
 
     if (spec.role === "smoker") {
+      if (hasSmokingClips) {
+        const activeAction = ud.actionsByName?.get?.("smoking_loop") || null;
+        const clipTime = (lastSmokerClip === "smoking_loop" && activeAction && Number.isFinite(activeAction.time))
+          ? activeAction.time
+          : null;
+        const state = computeSmokerClipState(t, {
+          reducedMotion: isReduced,
+          introDuration: smokingIntroDuration,
+          loopDuration: smokingLoopDuration,
+          clipTime
+        });
+        if (state.clip !== lastSmokerClip && typeof ud.playClip === "function") {
+          if (ud.playClip(state.clip, { loop: !state.isIntro, fadeSeconds: 0.35, timeScale: 1 })) {
+            lastSmokerClip = state.clip;
+          }
+        }
+        if (emberMesh) {
+          emberMesh.visible = state.emberLit;
+          if (emberMesh.material && "emissiveIntensity" in emberMesh.material) {
+            emberMesh.material.emissiveIntensity = state.emberIntensity;
+          }
+        }
+        smokePuffAmount = state.puff;
+        const blink = computeBlinkAmount(t, blinkSeed, isReduced);
+        lastBlink = blink;
+        applyEyelidClosure(blink);
+        // Do not apply manual upperArmR/lowerArmR overrides when real smoking_* clips drive the arm.
+        return;
+      }
+
       const f = computeSmokerFacialOffsets(t, blinkSeed, isReduced, smokerScratch);
       smokePuffAmount = f.puff;
       lastBlink = f.blink;
       applyEyelidClosure(Math.min(1, f.blink + f.squint));
 
       if (jawEntry) {
-        qScratch.setFromAxisAngle(axisX, f.jawRelax);
+        qScratch.setFromAxisAngle(axisX, f.jawRelax * 0.22);
         jawEntry.bone.quaternion.copy(jawEntry.rest).multiply(qScratch);
       }
       if (cheekEntries.length > 0) {
-        qScratch.setFromAxisAngle(axisZ, f.cheekRelax * 0.35);
+        qScratch.setFromAxisAngle(axisZ, f.cheekRelax * 0.14);
         for (let i = 0; i < cheekEntries.length; i += 1) {
           cheekEntries[i].bone.quaternion.copy(cheekEntries[i].rest).multiply(qScratch);
         }
       }
-      // Layer smoking right-arm lift smoothly on top of the active standing_idle clip.
+      // Verified from MPFB right-arm rest axes: +X lifts forward/up toward the
+      // face on both upperarm01.R and lowerarm01.R, and +Z brings the arm inward.
       if (upperArmR && !isReduced && f.armLift > 0.001) {
-        qScratch.setFromAxisAngle(axisX, -f.armLift * 0.92);
-        qScratch2.setFromAxisAngle(axisY, -f.armLift * 0.22);
+        qScratch.setFromAxisAngle(axisX, f.armLift * 0.96);
+        qScratch2.setFromAxisAngle(axisZ, f.armLift * 0.28);
         upperArmR.bone.quaternion.multiply(qScratch).multiply(qScratch2);
       }
       if (lowerArmR && !isReduced && f.armLift > 0.001) {
-        qScratch.setFromAxisAngle(axisX, -f.armLift * 1.15);
+        qScratch.setFromAxisAngle(axisX, f.armLift * 1.05);
         lowerArmR.bone.quaternion.multiply(qScratch);
       }
       return;

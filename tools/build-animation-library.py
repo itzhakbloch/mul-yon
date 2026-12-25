@@ -47,6 +47,28 @@ CANONICAL_CLIP_MAP = {
     "Left Turn.fbx": "turn_left",
     "soft_Right Turn.fbx": "turn_right_soft",
     "soft_Left Turn.fbx": "turn_left_soft",
+    "Drinking.fbx": "drinking",
+    "Old Man Walk.fbx": "walk_old_man",
+    "Walk W_ Briefcase.fbx": "walk_briefcase",
+}
+
+# Non-animation rig files and multi-clip slicing specs (1-based Mixamo frame numbers).
+SKIP_FBX_FILES = frozenset({"X Bot.fbx"})
+
+def _build_smoking_loop_indices():
+    # Exact frame 282 = index 281 (lit cigarette lowered at chest, left hand down).
+    # Seamless loop starting and ending on index 281 to match smoking_intro end.
+    chest_hold = list(range(281, 300)) + list(range(298, 280, -1))
+    raise_to_mouth = list(range(281, 256, -1))
+    inhale_hold = list(range(257, 262)) + list(range(260, 256, -1)) + list(range(257, 262))
+    lower_from_mouth = list(range(261, 282))
+    return chest_hold + chest_hold + raise_to_mouth + inhale_hold + lower_from_mouth
+
+MULTI_CLIP_FBX = {
+    "Smoking.fbx": [
+        ("smoking_intro", list(range(0, 282))),
+        ("smoking_loop", _build_smoking_loop_indices()),
+    ],
 }
 
 # Looping locomotion clips whose horizontal root drift (X/Y in Blender) is
@@ -57,6 +79,25 @@ DRIFT_STRIP_CLIPS = frozenset({
     "walk_strut",
     "walk_sad",
     "walk_fear",
+    "walk_old_man",
+    "walk_briefcase",
+})
+
+# Stationary standing/gesture clips whose horizontal pelvis drift is clamped
+# tightly so standing characters stay planted with subtle natural weight shift.
+PLANTED_CLIPS = frozenset({
+    "standing_idle",
+    "bored",
+    "laughing",
+    "smoking_intro",
+    "smoking_loop",
+    "drinking",
+})
+
+# Seated clips centered horizontally on frame 0 while keeping vertical seating.
+CENTERED_SEAT_CLIPS = frozenset({
+    "sitting",
+    "sitting_2",
 })
 
 # Grounding policy per clip:
@@ -86,6 +127,11 @@ GROUNDING_POLICY = {
     "turn_left": "per_frame_shoe",
     "turn_right_soft": "per_frame_shoe",
     "turn_left_soft": "per_frame_shoe",
+    "smoking_intro": "per_frame_shoe",
+    "smoking_loop": "per_frame_shoe",
+    "drinking": "per_frame_shoe",
+    "walk_old_man": "per_frame_shoe",
+    "walk_briefcase": "per_frame_shoe",
 }
 
 # Direct 1:1 bone mapping: MakeHuman target bone -> Mixamo source bone
@@ -135,8 +181,30 @@ BLEND_BONE_MAP = {
 
 ALL_MAPPED_TARGETS = set(DIRECT_BONE_MAP.keys()) | set(BLEND_BONE_MAP.keys())
 
-# Mixamo FBX faces -Y in Blender Z-up; imported MakeHuman GLB faces +Y.
-R_FACE = Matrix.Rotation(math.pi, 3, "Z")
+# Mixamo FBX faces -Y in Blender Z-up (+Z in glTF Y-up).
+# Detect target rig facing dynamically so both legacy +Y rigs and v11 MPFB -Y
+# rigs align cleanly without twisting arms, legs, or torso deltas.
+def detect_target_facing(target_arm):
+    bone_l = target_arm.data.bones.get("upperarm01.L")
+    bone_r = target_arm.data.bones.get("upperarm01.R")
+    if bone_l is not None and bone_r is not None:
+        lx = (target_arm.matrix_world @ bone_l.head_local).x
+        rx = (target_arm.matrix_world @ bone_r.head_local).x
+        if lx > rx:
+            return {
+                "label": "-Y (glTF +Z, matches Mixamo)",
+                "r_face": Matrix.Identity(3),
+                "left_arm_dir": (1.0, 0.0, 0.0),
+                "right_arm_dir": (-1.0, 0.0, 0.0),
+                "toe_dir": (0.0, -1.0, 0.0),
+            }
+    return {
+        "label": "+Y (glTF -Z, legacy 180deg rotated)",
+        "r_face": Matrix.Rotation(math.pi, 3, "Z"),
+        "left_arm_dir": (-1.0, 0.0, 0.0),
+        "right_arm_dir": (1.0, 0.0, 0.0),
+        "toe_dir": (0.0, 1.0, 0.0),
+    }
 
 
 def log(*args):
@@ -146,7 +214,7 @@ def log(*args):
 def parse_args(argv):
     opts = {
         "input-dir": r"E:\mul-yon-project\animations",
-        "target-rig": os.path.join("public", "assets", "models", "brooklyn", "1984_man2.glb"),
+        "target-rig": os.path.join("public", "assets", "models", "brooklyn", "man_worker.glb"),
         "output": os.path.join("public", "assets", "models", "brooklyn", "animations.glb"),
         "fps": 30,
     }
@@ -214,9 +282,13 @@ def bone_world_dir(armature, bone_name, face_rot=None):
     return d.normalized()
 
 
-def compute_tpose_alignments(target_arm, src_arm):
+def compute_tpose_alignments(target_arm, src_arm, facing):
     """Build chained world-space alignment matrices taking MakeHuman A-pose to Mixamo T-pose."""
     align = {bone.name: Matrix.Identity(3) for bone in target_arm.data.bones}
+    r_face = facing["r_face"]
+    left_arm_dir = facing["left_arm_dir"]
+    right_arm_dir = facing["right_arm_dir"]
+    toe_dir = facing["toe_dir"]
 
     def align_chain(chain_pairs):
         prev = Matrix.Identity(3)
@@ -228,7 +300,7 @@ def compute_tpose_alignments(target_arm, src_arm):
             if fixed_dir is not None:
                 dst_dir = Vector(fixed_dir).normalized()
             else:
-                dst_dir = bone_world_dir(src_arm, mx_name, face_rot=R_FACE)
+                dst_dir = bone_world_dir(src_arm, mx_name, face_rot=r_face)
                 if dst_dir is None:
                     align[mh_name] = prev.copy()
                     continue
@@ -237,17 +309,17 @@ def compute_tpose_alignments(target_arm, src_arm):
             prev = cur
         return prev
 
-    # Left arm (-X in +Y-facing world space)
+    # Left arm
     w_l = align_chain([
-        ("upperarm01.L", "mixamorig:LeftArm", (-1.0, 0.0, 0.0)),
-        ("lowerarm01.L", "mixamorig:LeftForeArm", (-1.0, 0.0, 0.0)),
-        ("wrist.L", "mixamorig:LeftHand", (-1.0, 0.0, 0.0)),
+        ("upperarm01.L", "mixamorig:LeftArm", left_arm_dir),
+        ("lowerarm01.L", "mixamorig:LeftForeArm", left_arm_dir),
+        ("wrist.L", "mixamorig:LeftHand", left_arm_dir),
     ])
-    # Right arm (+X in +Y-facing world space)
+    # Right arm
     w_r = align_chain([
-        ("upperarm01.R", "mixamorig:RightArm", (1.0, 0.0, 0.0)),
-        ("lowerarm01.R", "mixamorig:RightForeArm", (1.0, 0.0, 0.0)),
-        ("wrist.R", "mixamorig:RightHand", (1.0, 0.0, 0.0)),
+        ("upperarm01.R", "mixamorig:RightArm", right_arm_dir),
+        ("lowerarm01.R", "mixamorig:RightForeArm", right_arm_dir),
+        ("wrist.R", "mixamorig:RightHand", right_arm_dir),
     ])
 
     # Fingers inherit wrist T-pose alignment so natural palm curls & thumb spread stay intact.
@@ -262,13 +334,13 @@ def compute_tpose_alignments(target_arm, src_arm):
         ("upperleg01.L", "mixamorig:LeftUpLeg", None),
         ("lowerleg01.L", "mixamorig:LeftLeg", None),
         ("foot.L", "mixamorig:LeftFoot", None),
-        ("toe1-1.L", "mixamorig:LeftToeBase", (0.0, 1.0, 0.0)),
+        ("toe1-1.L", "mixamorig:LeftToeBase", toe_dir),
     ])
     align_chain([
         ("upperleg01.R", "mixamorig:RightUpLeg", None),
         ("lowerleg01.R", "mixamorig:RightLeg", None),
         ("foot.R", "mixamorig:RightFoot", None),
-        ("toe1-1.R", "mixamorig:RightToeBase", (0.0, 1.0, 0.0)),
+        ("toe1-1.R", "mixamorig:RightToeBase", toe_dir),
     ])
 
     return align
@@ -316,10 +388,13 @@ def retarget_single_clip(
     target_root_rest_world,
     target_pelvis_rest_world,
     fps,
+    facing,
+    frame_indices=None,
 ):
     scene = bpy.context.scene
     before_objs = set(bpy.data.objects)
     before_acts = set(bpy.data.actions)
+    r_face = facing["r_face"]
 
     bpy.ops.import_scene.fbx(filepath=fbx_path)
     new_objs = [o for o in bpy.data.objects if o not in before_objs]
@@ -333,22 +408,22 @@ def retarget_single_clip(
     f0, f1 = find_source_clip_range(src_arm, src_action)
     num_frames = f1 - f0 + 1
 
-    # Capture Mixamo rest world matrices (facing rotated +Y to match MakeHuman).
+    # Capture Mixamo rest world matrices (rotated only if target rig faces +Y).
     src_m3 = src_arm.matrix_world.to_3x3().normalized()
     src_rest_world = {}
     for sb in src_arm.data.bones:
-        src_rest_world[sb.name] = R_FACE @ src_m3 @ sb.matrix_local.to_3x3().normalized()
+        src_rest_world[sb.name] = r_face @ src_m3 @ sb.matrix_local.to_3x3().normalized()
 
     src_hips_bone = src_arm.data.bones.get("mixamorig:Hips")
     src_hips_pb = src_arm.pose.bones.get("mixamorig:Hips")
     if src_hips_bone is None or src_hips_pb is None:
         raise SystemExit(f"missing mixamorig:Hips in {fbx_path}")
 
-    src_hips_rest_world = R_FACE @ (src_arm.matrix_world @ src_hips_bone.head_local)
+    src_hips_rest_world = r_face @ (src_arm.matrix_world @ src_hips_bone.head_local)
     hips_scale = (target_pelvis_rest_world.z / src_hips_rest_world.z) if src_hips_rest_world.z > 1e-4 else 1.0
 
     # Precompute T-pose alignment matrices for this clip's source armature.
-    align_mats = compute_tpose_alignments(target_arm, src_arm)
+    align_mats = compute_tpose_alignments(target_arm, src_arm, facing)
 
     # First pass: sample all Mixamo bone world deltas & hips translations at each frame.
     src_deltas = []
@@ -360,12 +435,20 @@ def retarget_single_clip(
             s_name = spb.name
             if s_name not in src_rest_world:
                 continue
-            cur_w = R_FACE @ src_m3 @ spb.matrix.to_3x3().normalized()
+            cur_w = r_face @ src_m3 @ spb.matrix.to_3x3().normalized()
             frame_d[s_name] = cur_w @ src_rest_world[s_name].inverted()
         src_deltas.append(frame_d)
 
-        hips_w = R_FACE @ (src_arm.matrix_world @ src_hips_pb.head)
+        hips_w = r_face @ (src_arm.matrix_world @ src_hips_pb.head)
         raw_hips_deltas.append(hips_w - src_hips_rest_world)
+
+    # Optional frame slicing / seamless loop stitching using cached poses.
+    if frame_indices is not None:
+        max_i = max(0, len(src_deltas) - 1)
+        safe_idx = [max(0, min(max_i, int(k))) for k in frame_indices]
+        src_deltas = [src_deltas[k] for k in safe_idx]
+        raw_hips_deltas = [raw_hips_deltas[k] for k in safe_idx]
+        num_frames = len(src_deltas)
 
     # Remove source Mixamo objects & actions immediately (pure math cached above).
     for obj in new_objs:
@@ -380,19 +463,42 @@ def retarget_single_clip(
     raw_dy = (raw_hips_deltas[-1].y - raw_hips_deltas[0].y) * hips_scale
     raw_dz = (raw_hips_deltas[-1].z - raw_hips_deltas[0].z) * hips_scale
     strip_drift = clip_name in DRIFT_STRIP_CLIPS
+    is_planted = clip_name in PLANTED_CLIPS
+    is_centered_seat = clip_name in CENTERED_SEAT_CLIPS
 
     # Build scaled desired pelvis (spine05) world positions before grounding.
-    desired_pelvis_worlds = []
+    start_x = raw_hips_deltas[0].x * hips_scale
+    start_y = raw_hips_deltas[0].y * hips_scale
+    raw_xy = []
     for idx, d_raw in enumerate(raw_hips_deltas):
         dx = d_raw.x * hips_scale
         dy = d_raw.y * hips_scale
-        dz = d_raw.z * hips_scale
         if strip_drift and num_frames > 1:
             u = idx / (num_frames - 1)
-            start_x = raw_hips_deltas[0].x * hips_scale
-            start_y = raw_hips_deltas[0].y * hips_scale
             dx -= start_x + raw_dx * u
             dy -= start_y + raw_dy * u
+        elif is_planted or is_centered_seat:
+            dx -= start_x
+            dy -= start_y
+        raw_xy.append((dx, dy))
+
+    if strip_drift and raw_xy:
+        mean_x = sum(p[0] for p in raw_xy) / len(raw_xy)
+        mean_y = sum(p[1] for p in raw_xy) / len(raw_xy)
+        raw_xy = [
+            (max(-0.018, min(0.018, p[0] - mean_x)), max(-0.025, min(0.025, p[1] - mean_y)))
+            for p in raw_xy
+        ]
+    elif is_planted and raw_xy:
+        raw_xy = [
+            (max(-0.008, min(0.008, p[0])), max(-0.008, min(0.008, p[1])))
+            for p in raw_xy
+        ]
+
+    desired_pelvis_worlds = []
+    for idx, d_raw in enumerate(raw_hips_deltas):
+        dx, dy = raw_xy[idx]
+        dz = d_raw.z * hips_scale
         desired_pelvis_worlds.append(Vector((
             target_pelvis_rest_world.x + dx,
             target_pelvis_rest_world.y + dy,
@@ -669,27 +775,43 @@ def main():
     pelvis_bone = target_arm.data.bones.get("spine05") or target_arm.data.bones.get("pelvis.L") or target_arm.data.bones["root"]
     target_pelvis_rest_world = target_arm.matrix_world @ pelvis_bone.head_local
 
-    log(f"Canonical target rig: {target_arm.name} ({len(target_bones_ordered)} bones, scale={tuple(round(v, 5) for v in target_arm.scale)}, pelvis_z={round(target_pelvis_rest_world.z, 4)})")
+    facing = detect_target_facing(target_arm)
+    log(f"Canonical target rig: {target_arm.name} ({len(target_bones_ordered)} bones, scale={tuple(round(v, 5) for v in target_arm.scale)}, pelvis_z={round(target_pelvis_rest_world.z, 4)}, facing={facing['label']})")
 
     reports = []
+    skipped = []
     for fbx_name in fbx_files:
-        clip_name = clip_name_for_file(fbx_name)
+        if fbx_name in SKIP_FBX_FILES:
+            skipped.append(f"{fbx_name} (rig-only)")
+            continue
         fbx_path = os.path.join(input_dir, fbx_name)
-        log(f"Retargeting {fbx_name} -> {clip_name} ...")
-        rep = retarget_single_clip(
-            clip_name=clip_name,
-            fbx_path=fbx_path,
-            target_arm=target_arm,
-            target_bones_ordered=target_bones_ordered,
-            target_shoe_objs=target_shoe_objs,
-            target_body_objs=target_body_objs,
-            target_rest_world_mats=target_rest_world_mats,
-            target_root_rest_world=target_root_rest_world,
-            target_pelvis_rest_world=target_pelvis_rest_world,
-            fps=fps,
-        )
-        reports.append(rep)
-        log(f"  done: {rep['frames']}f ({rep['duration_s']}s) drift_stripped={rep['drift_stripped']} raw_xy={rep['raw_drift_xy_m']} hips_z=[{rep['hips_z_min']},{rep['hips_z_max']}]")
+        if fbx_name in MULTI_CLIP_FBX:
+            jobs = MULTI_CLIP_FBX[fbx_name]
+        elif fbx_name in CANONICAL_CLIP_MAP:
+            jobs = [(CANONICAL_CLIP_MAP[fbx_name], None)]
+        else:
+            skipped.append(f"{fbx_name} (unmapped)")
+            continue
+        for clip_name, frame_indices in jobs:
+            log(f"Retargeting {fbx_name} -> {clip_name} ...")
+            rep = retarget_single_clip(
+                clip_name=clip_name,
+                fbx_path=fbx_path,
+                target_arm=target_arm,
+                target_bones_ordered=target_bones_ordered,
+                target_shoe_objs=target_shoe_objs,
+                target_body_objs=target_body_objs,
+                target_rest_world_mats=target_rest_world_mats,
+                target_root_rest_world=target_root_rest_world,
+                target_pelvis_rest_world=target_pelvis_rest_world,
+                fps=fps,
+                facing=facing,
+                frame_indices=frame_indices,
+            )
+            reports.append(rep)
+            log(f"  done: {rep['frames']}f ({rep['duration_s']}s) drift_stripped={rep['drift_stripped']} raw_xy={rep['raw_drift_xy_m']} hips_z=[{rep['hips_z_min']},{rep['hips_z_max']}]")
+    if skipped:
+        log(f"Skipped {len(skipped)} non-canonical files: {', '.join(skipped)}")
 
     # Delete all temporary meshes, materials, images, and textures so animations.glb is animation-only.
     for obj in list(bpy.data.objects):

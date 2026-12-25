@@ -174,6 +174,7 @@ export function createBrooklynRuntime({
   const rigContextScratch = { anchor: rigAnchorScratch, obstacles: [] };
   const cutsceneFrameScratch = createCutsceneFrameScratch();
   const dynamicPedObstacles = [];
+  const solidPeopleScratch = [];
   const parallelOffsetX = parallelBlock ? parallelBlock.offsetX : 0;
   let lastFadeWritten = 0;
 
@@ -445,6 +446,19 @@ export function createBrooklynRuntime({
           const roadY = typeof streetSurfaceY === "function" ? streetSurfaceY(carRes.x) : 0.02;
           customCarRig.group.position.set(carRes.x, roadY, carRes.z);
           customCarRig.group.rotation.y = -carRes.yaw;
+          if (
+            customCarRig.steeringWheel &&
+            customCarRig.steeringWheelRestQuat &&
+            customCarRig.steeringWheelSpinQuat &&
+            customCarRig.steeringWheelAxis
+          ) {
+            customCarRig.steeringWheel.quaternion
+              .copy(customCarRig.steeringWheelRestQuat)
+              .multiply(customCarRig.steeringWheelSpinQuat.setFromAxisAngle(
+                customCarRig.steeringWheelAxis,
+                -(carRes.steerAngle || 0)
+              ));
+          }
         } else {
           syncHeroDriving(vehicles.heroRig, carRes, {
             dt,
@@ -456,12 +470,29 @@ export function createBrooklynRuntime({
       }
     } else {
       syncHeroWalking(vehicles.heroRig, { headlightsOn: runtime.headlightsOn, nightAmount: runtime.nightAmount });
+      const stepMode = physics.getMode();
+      solidPeopleScratch.length = 0;
+      if (stepMode === "exterior") {
+        const solidList = typeof getGlbPedestrians === "function" ? getGlbPedestrians() : null;
+        if (Array.isArray(solidList)) {
+          for (let i = 0; i < solidList.length; i += 1) {
+            const entry = solidList[i];
+            const wrapper = entry?.wrapper;
+            if (!wrapper || !wrapper.visible) continue;
+            const sx = entry.steerer ? entry.steerer.x : (Number.isFinite(entry.x) ? entry.x : wrapper.position.x);
+            const sz = entry.steerer ? entry.steerer.z : (Number.isFinite(entry.z) ? entry.z : wrapper.position.z);
+            const rad = entry.label === "baby_stroller" ? 0.36 : (entry.label === "girl_kid" ? 0.40 : 0.50);
+            solidPeopleScratch.push({ x: sx, z: sz, radius: rad });
+          }
+        }
+      }
       const stepRes = physics.stepPlayer(dt, {
         forward: rawInput?.throttle ?? 0,
         strafe: rawInput?.steer ?? 0,
         sprint: Boolean(rawInput?.sprint),
         yaw: runtime.yaw,
-        patrolPeople: physics.getMode() === "exterior" ? actors.patrolPeople : null,
+        patrolPeople: stepMode === "exterior" ? actors.patrolPeople : null,
+        solidPeople: stepMode === "exterior" ? solidPeopleScratch : null,
         nowMs,
         event: rawInput?.event
       });
@@ -605,7 +636,7 @@ export function createBrooklynRuntime({
             wrapper.position.set(x, groundY, z);
             if (Number.isFinite(entry.yaw)) wrapper.rotation.y = entry.yaw;
             if (typeof wrapper.userData?.updateIdle === "function") {
-              wrapper.userData.updateIdle(dt, { reducedMotion, clipName: entry.defaultClip || null });
+              wrapper.userData.updateIdle(dt, { reducedMotion });
             }
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });

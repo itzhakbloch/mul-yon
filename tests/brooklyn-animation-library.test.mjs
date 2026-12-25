@@ -70,7 +70,7 @@ function readGlbJson(file) {
   return JSON.parse(buf.toString("utf8", 20, 20 + jsonLen).replace(/\0+$/, ""));
 }
 
-test("animations.glb is an animation-only GLB with all 20 canonical clips, 0 meshes, 0 textures, and 0 external URIs", () => {
+test("animations.glb is an animation-only GLB with all 25 canonical clips, 0 meshes, 0 textures, and 0 external URIs", () => {
   assert.ok(fs.existsSync(ANIM_GLB), "animations.glb must exist");
   const buf = fs.readFileSync(ANIM_GLB);
   const metrics = parseGlbMetrics(buf);
@@ -81,7 +81,7 @@ test("animations.glb is an animation-only GLB with all 20 canonical clips, 0 mes
   assert.equal(metrics.materials, 0, "must embed zero materials");
   assert.equal(metrics.textures, 0, "must embed zero textures");
   assert.equal(metrics.images, 0, "must embed zero images");
-  assert.equal(metrics.animations, BROOKLYN_ANIMATION_CLIPS.length, "must contain all 20 canonical clips");
+  assert.equal(metrics.animations, BROOKLYN_ANIMATION_CLIPS.length, "must contain all 25 canonical clips");
   assert.ok(buf.length <= 8388608, `bytes ${buf.length} exceeds 8MB animation_library ceiling`);
 
   const gltf = readGlbJson(ANIM_GLB);
@@ -138,7 +138,7 @@ test("animations.glb clips have positive durations, finite keyframes, stripped l
     return { p0, p1, horizDrift: Math.hypot(p1.x - p0.x, p1.z - p0.z), dy: p1.y - p0.y };
   }
 
-  for (const walkName of ["walk_neutral", "walk_female", "walk_strut", "walk_sad", "walk_fear"]) {
+  for (const walkName of ["walk_neutral", "walk_female", "walk_strut", "walk_sad", "walk_fear", "walk_old_man", "walk_briefcase"]) {
     const { horizDrift } = measurePelvisStartEnd(byName.get(walkName));
     assert.ok(
       horizDrift < 0.08,
@@ -257,4 +257,72 @@ test("shared animation library loads once and drives standing_idle, bored, sitti
   }
 
   library.dispose();
+});
+
+test("retargeted standing_idle, walk_neutral, and sitting remain upright, forward-facing, and low-sway across characters", async () => {
+  const animRoot = await parseGlbWithThree(ANIM_GLB);
+  const library = createBrooklynAnimationLibrary({
+    THREE,
+    assetLoader: { loadOptionalGltf: async () => animRoot }
+  });
+  await library.load();
+  const cos25 = Math.cos((25 * Math.PI) / 180);
+  const targets = [
+    ["man_worker", WORKER_GLB, 1.78],
+    ["man_smoker", path.join(ROOT, "public/assets/models/brooklyn/man_smoker.glb"), 1.80],
+    ["elder_guard", ELDER_GLB, 1.68],
+    ["baby_stroller", path.join(ROOT, "public/assets/models/brooklyn/baby_stroller.glb"), 0.72],
+    ["clerk_pharmacy", CLERK_GLB, 1.69]
+  ];
+  for (const [label, file, h] of targets) {
+    const proto = prepareGlbPrototype(THREE, await parseGlbWithThree(file), {
+      targetHeight: h,
+      animationLibrary: library,
+      defaultClip: "standing_idle"
+    });
+    const npc = instantiateGlbPedestrian(THREE, proto, { x: 0, y: 0, z: 0, defaultClip: "standing_idle" });
+    const inst = npc.userData.instance;
+    const head = inst.getObjectByName("head");
+    const pelvis = inst.getObjectByName("spine05");
+    const shL = inst.getObjectByName("upperarm01L");
+    const shR = inst.getObjectByName("upperarm01R");
+    const footL = inst.getObjectByName("footL");
+    const footR = inst.getObjectByName("footR");
+    const inv = new THREE.Matrix4();
+    for (const [clipName, maxSwayX] of [["standing_idle", 0.025], ["walk_neutral", 0.06], ["sitting", 0.025]]) {
+      const clip = npc.userData.clipsByName.get(clipName);
+      assert.ok(clip, `${label} missing ${clipName}`);
+      const action = npc.userData.mixer.clipAction(clip);
+      action.reset().play();
+      let minX = Infinity;
+      let maxX = -Infinity;
+      for (const frac of [0, 0.25, 0.5, 0.75]) {
+        action.time = frac * clip.duration;
+        npc.userData.mixer.update(0);
+        npc.updateMatrixWorld(true);
+        inv.copy(npc.matrixWorld).invert();
+        const hp = head.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+        const pp = pelvis.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+        const fl = footL.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+        const fr = footR.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv);
+        assert.ok(hp.y > pp.y && pp.y > Math.min(fl.y, fr.y), `${label}:${clipName}@${frac} must stay upright`);
+        const left = shL.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)
+          .sub(shR.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv)).normalize();
+        const up = hp.clone().sub(pp).normalize();
+        const fwd = new THREE.Vector3().crossVectors(left, up).normalize();
+        assert.ok(fwd.z >= cos25, `${label}:${clipName}@${frac} fwd.z=${fwd.z.toFixed(3)} < ${cos25.toFixed(3)}`);
+      }
+      for (let k = 0; k < 24; k += 1) {
+        action.time = (k / 24) * clip.duration;
+        npc.userData.mixer.update(0);
+        npc.updateMatrixWorld(true);
+        const px = pelvis.getWorldPosition(new THREE.Vector3()).x;
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+      }
+      assert.ok(maxX - minX <= maxSwayX, `${label}:${clipName} spanX=${(maxX - minX).toFixed(4)}m > ${maxSwayX}m`);
+      action.stop();
+    }
+    disposeGlbPedestrian(THREE, npc);
+  }
 });
