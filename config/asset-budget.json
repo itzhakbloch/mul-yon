@@ -128,6 +128,7 @@
     "models/brooklyn/street_lamp_01.glb": "prop",
     "models/brooklyn/street_lamp_02.glb": "prop",
     "models/brooklyn/corner-pharmacy.glb": "building",
+    "models/brooklyn/empire-barber.glb": "building",
     "hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr": "hdri",
     "models/brooklyn/characters/animations.glb": "animation_library",
     "models/brooklyn/characters/baby_stroller.glb": "character_rigged",
@@ -157,6 +158,7 @@
   "legacyExceptions": {},
   "assetResidency": {
     "models/brooklyn/corner-pharmacy.glb": "shared-persistent",
+    "models/brooklyn/empire-barber.glb": "shared-persistent",
     "models/brooklyn/characters/animations.glb": "shared-persistent",
     "models/brooklyn/characters/baby_stroller.glb": "streamable",
     "models/brooklyn/characters/clerk_pharmacy.glb": "streamable",

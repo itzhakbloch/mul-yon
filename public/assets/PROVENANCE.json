@@ -579,6 +579,17 @@
             "verifiedDate": "2026-12-25",
             "source": "Mul-Yon original (standalone Blender 5.3 generator generators/vehicles)",
             "description": "1984 Brooklyn sage-green station wagon GLB with wood-grain side panel, roof rack, Wheel_* and Steering_Wheel pivots (1460 tris, 5 prims, 4 mats, 512px); CC0-1.0"
+        },
+        {
+            "id": "brooklyn-empire-barber-building",
+            "kind": "model",
+            "path": "models/brooklyn/empire-barber.glb",
+            "license": "CC0-1.0",
+            "bytes": 1059776,
+            "sha256": "ccc208728354dab0bd9c00cb5faaed9674a11e458f29a82e69376c94915c5a19",
+            "verifiedDate": "2026-12-25",
+            "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset barber)",
+            "description": "Empire Barber Shop seamless walk-in GLB with unobstructed center aisle, barber chairs, waiting bench, barber pole, Smart Object v1 colliders/anchors, and anchor_mirror_01 planar mirror bay (15 smart nodes, 8 prims/mats, 512px); CC0-1.0"
         }
     ]
 }

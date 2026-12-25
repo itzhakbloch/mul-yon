@@ -15,6 +15,12 @@ export const BROOKLYN_BUILDING_GLB_OVERRIDES = Object.freeze({
     path: "models/brooklyn/corner-pharmacy.glb",
     label: "Corner Pharmacy",
     seamlessWalkIn: true
+  }),
+  "empire-barber": Object.freeze({
+    assetId: "brooklyn-empire-barber-building",
+    path: "models/brooklyn/empire-barber.glb",
+    label: "Empire Barber Shop",
+    seamlessWalkIn: true
   })
 });
 

@@ -75,6 +75,7 @@ def parse_cli():
     parser.add_argument("--out", required=True, help="Output .glb path.")
     parser.add_argument("--project-root", default=None, help="Repo root (defaults to script parent).")
     parser.add_argument("--omit-placeholder-goods", action="store_true", help="Omit bare gray shelf boxes and slab register (replaced by GLB props).")
+    parser.add_argument("--preset", choices=("pharmacy", "barber"), default="pharmacy", help="Interior furnishing and storefront preset.")
     return parser.parse_args(argv)
 
 
@@ -302,7 +303,9 @@ def make_stripe_image(name, accent_rgb, width=64, height=32):
 # Building geometry
 # ---------------------------------------------------------------------------
 
-def build_building(world, building, home, project_root, out_path, omit_placeholder_goods=False):
+def build_building(world, building, home, project_root, out_path, omit_placeholder_goods=False, preset="pharmacy"):
+    is_barber = preset == "barber"
+    prefix = "barber" if is_barber else "pharmacy"
     width, height, depth = (float(v) for v in building["size"][:3])
     side = building.get("side", "right")
     direction = 1.0 if side == "left" else -1.0  # facade normal, toward the street
@@ -319,7 +322,7 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     door_h = 2.35
     floors = max(2, int(building.get("floors", 3)))
     identity = world.get("streetIdentity", {})
-    awning_rgb = identity.get("awningAccent", [151, 59, 43])
+    awning_rgb = building.get("signColor", [40, 74, 101]) if is_barber else identity.get("awningAccent", [151, 59, 43])
 
     def ix(u):
         """Blender X coordinate `u` metres inward from the facade plane."""
@@ -519,30 +522,37 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     interior_floor_parts.append(front_liner)
 
     # Interior stone tops + ceiling diffuser + shelf product blocks.
-    # Back prescription counter top (overhangs 0.03 on every side).
-    trim_parts.append(u_box("counter-back-top", 4.27, 4.93, -3.03, 3.03, 1.05, 1.09, stone_mat))
-    # Checkout counter top (off the doorway corridor).
-    trim_parts.append(u_box("counter-checkout-top", 1.47, 2.13, 1.47, 3.33, 1.00, 1.04, stone_mat))
-    # Ceiling fixture diffuser (top 5mm buried in metal frame bottom at 3.23).
-    trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
-    # Side shelf product blocks (inset from uprights and front/back edges).
-    shelf_z_centers = (0.80, 1.25, 1.70, 2.15)
-    bay_u_pairs = ((1.38, 1.62), (1.72, 1.94), (2.28, 2.52), (2.64, 2.86), (3.18, 3.42), (3.52, 3.74))
-    if not omit_placeholder_goods:
-        for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
-            y_prod_0 = y_sign * 4.44
-            y_prod_1 = y_sign * 4.62
-            y_lo, y_hi = min(y_prod_0, y_prod_1), max(y_prod_0, y_prod_1)
-            for s_idx, sz in enumerate(shelf_z_centers):
-                for b_idx, (bu0, bu1) in enumerate(bay_u_pairs):
-                    if (s_idx + b_idx) % 2 == 0:
-                        prod_h = 0.16 + 0.04 * ((s_idx * 3 + b_idx) % 3)
-                        trim_parts.append(u_box(
-                            f"shelf-prod-{side_label}-{s_idx}-{b_idx}",
-                            bu0, bu1, y_lo, y_hi, sz + 0.015, sz + 0.015 + prod_h, stone_mat
-                        ))
+    if is_barber:
+        # Flanking grooming counter tops (leave wide center aisle y=-1.35..1.35 clear for mirror!)
+        trim_parts.append(u_box("counter-a-top", 5.02, 5.68, -3.68, -1.37, 0.93, 0.97, stone_mat))
+        trim_parts.append(u_box("counter-b-top", 5.02, 5.68, 1.37, 3.68, 0.93, 0.97, stone_mat))
+        # Ceiling fixture diffuser
+        trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
+    else:
+        # Back prescription counter top (overhangs 0.03 on every side).
+        trim_parts.append(u_box("counter-back-top", 4.27, 4.93, -3.03, 3.03, 1.05, 1.09, stone_mat))
+        # Checkout counter top (off the doorway corridor).
+        trim_parts.append(u_box("counter-checkout-top", 1.47, 2.13, 1.47, 3.33, 1.00, 1.04, stone_mat))
+        # Ceiling fixture diffuser (top 5mm buried in metal frame bottom at 3.23).
+        trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
+        # Side shelf product blocks (inset from uprights and front/back edges).
+        shelf_z_centers = (0.80, 1.25, 1.70, 2.15)
+        bay_u_pairs = ((1.38, 1.62), (1.72, 1.94), (2.28, 2.52), (2.64, 2.86), (3.18, 3.42), (3.52, 3.74))
+        if not omit_placeholder_goods:
+            for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
+                y_prod_0 = y_sign * 4.44
+                y_prod_1 = y_sign * 4.62
+                y_lo, y_hi = min(y_prod_0, y_prod_1), max(y_prod_0, y_prod_1)
+                for s_idx, sz in enumerate(shelf_z_centers):
+                    for b_idx, (bu0, bu1) in enumerate(bay_u_pairs):
+                        if (s_idx + b_idx) % 2 == 0:
+                            prod_h = 0.16 + 0.04 * ((s_idx * 3 + b_idx) % 3)
+                            trim_parts.append(u_box(
+                                f"shelf-prod-{side_label}-{s_idx}-{b_idx}",
+                                bu0, bu1, y_lo, y_hi, sz + 0.015, sz + 0.015 + prod_h, stone_mat
+                            ))
 
-    trim = join_objects(trim_parts, "pharmacy-stone-trim")
+    trim = join_objects(trim_parts, f"{prefix}-stone-trim")
     clean_mesh(trim, weld=0)
     shade_flat(trim)
     cube_project(trim, 1.5)
@@ -596,8 +606,18 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         sign_mat
     ))
 
-    # Checkout cash register block + ceiling light frame (reusing metal slot).
-    if not omit_placeholder_goods:
+    # Checkout cash register block (pharmacy) OR mirror frame + barber pole (barber).
+    if is_barber:
+        # Full-length mirror frame on back wall (u=5.61..5.69), clear unobstructed aisle!
+        metal_parts.append(u_box("mirror-frame-top", 5.60, 5.70, -1.03, 1.03, 2.28, 2.36, metal_mat))
+        metal_parts.append(u_box("mirror-frame-bot", 5.60, 5.70, -1.03, 1.03, 0.22, 0.30, metal_mat))
+        metal_parts.append(u_box("mirror-frame-a", 5.60, 5.70, -1.03, -0.95, 0.30, 2.28, metal_mat))
+        metal_parts.append(u_box("mirror-frame-b", 5.60, 5.70, 0.95, 1.03, 0.30, 2.28, metal_mat))
+        # Barber pole bracket flanking exterior doorway
+        metal_parts.append(u_box("barber-pole-cap-top", -0.18, -0.02, door_y + 1.00, door_y + 1.16, 1.88, 1.98, metal_mat))
+        metal_parts.append(u_box("barber-pole-cap-bot", -0.18, -0.02, door_y + 1.00, door_y + 1.16, 1.08, 1.18, metal_mat))
+        interior_floor_parts.append(u_box("barber-pole-core", -0.16, -0.04, door_y + 1.02, door_y + 1.14, 1.18, 1.88, interior_floor_mat))
+    elif not omit_placeholder_goods:
         metal_parts.append(u_box("checkout-register", 1.64, 1.96, 2.72, 3.08, 1.04, 1.28, metal_mat))
     metal_parts.append(u_box("ceiling-light-frame", 2.20, 3.40, -0.45, 0.45, 3.23, 3.31, metal_mat))
 
@@ -621,24 +641,40 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         "int-floor", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), inner_y + 0.01,
         0.03, floor_top, interior_floor_mat
     ))
-    # Back prescription counter body.
-    interior_parts.append(u_box("counter-back-body", 4.30, 4.90, -3.00, 3.00, floor_top, 1.05, interior_wood_mat))
-    # Back shelf unit (u 5.35..5.69, 2cm clear of back liner at 5.71).
-    for y_c in (-2.58, 0.0, 2.58):
-        interior_parts.append(u_box(f"back-shelf-upright-{y_c:.2f}", 5.35, 5.69, y_c - 0.02, y_c + 0.02, floor_top, 2.60, interior_wood_mat))
-    for b_idx, z_c in enumerate((0.60, 1.08, 1.56, 2.04, 2.52)):
-        interior_parts.append(u_box(f"back-shelf-board-{b_idx}", 5.36, 5.68, -2.59, 2.59, z_c - 0.015, z_c + 0.015, interior_wood_mat))
-    # Side shelving units (both sides, 2cm clear of side liners at +/-4.71).
-    for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
-        ya, yb = y_sign * 4.25, y_sign * 4.69
-        y_lo, y_hi = min(ya, yb), max(ya, yb)
-        interior_parts.append(u_box(f"side-shelf-{side_label}-plinth", 1.21, 3.89, y_lo + 0.01, y_hi - 0.01, floor_top, 0.35, interior_wood_mat))
-        for u_c in (1.22, 2.10, 3.00, 3.88):
-            interior_parts.append(u_box(f"side-shelf-{side_label}-upright-{u_c:.2f}", u_c - 0.02, u_c + 0.02, y_lo, y_hi, floor_top, 2.35, interior_wood_mat))
-        for s_idx, sz in enumerate(shelf_z_centers):
-            interior_parts.append(u_box(f"side-shelf-{side_label}-board-{s_idx}", 1.21, 3.89, y_lo + 0.01, y_hi - 0.01, sz - 0.015, sz + 0.015, interior_wood_mat))
-    # Checkout counter body (off doorway corridor).
-    interior_parts.append(u_box("counter-checkout-body", 1.50, 2.10, 1.50, 3.30, floor_top, 1.00, interior_wood_mat))
+    if is_barber:
+        # Grooming counters flanking center mirror aisle
+        interior_parts.append(u_box("counter-a-body", 5.05, 5.66, -3.65, -1.40, floor_top, 0.93, interior_wood_mat))
+        interior_parts.append(u_box("counter-b-body", 5.05, 5.66, 1.40, 3.65, floor_top, 0.93, interior_wood_mat))
+        # Two flanking barber chairs (pedestal base, cushion seat, backrest)
+        for label, yc in (("a", -2.55), ("b", 2.55)):
+            metal_parts.append(u_box(f"chair-{label}-base", 3.92, 4.44, yc - 0.26, yc + 0.26, floor_top, 0.46, metal_mat))
+            interior_parts.append(u_box(f"chair-{label}-seat", 3.86, 4.46, yc - 0.30, yc + 0.30, 0.46, 0.62, interior_wood_mat))
+            interior_parts.append(u_box(f"chair-{label}-back", 3.86, 4.02, yc - 0.28, yc + 0.28, 0.62, 1.18, interior_wood_mat))
+            metal_parts.append(u_box(f"chair-{label}-footrest", 4.46, 4.66, yc - 0.22, yc + 0.22, 0.28, 0.34, metal_mat))
+        # Waiting bench along far side wall
+        interior_parts.append(u_box("wait-bench-seat", 1.55, 3.55, 4.10, 4.65, 0.48, 0.56, interior_wood_mat))
+        interior_parts.append(u_box("wait-bench-back", 1.55, 3.55, 4.53, 4.65, 0.56, 1.02, interior_wood_mat))
+        metal_parts.append(u_box("wait-bench-leg-a", 1.68, 1.80, 4.14, 4.61, floor_top, 0.48, metal_mat))
+        metal_parts.append(u_box("wait-bench-leg-b", 3.30, 3.42, 4.14, 4.61, floor_top, 0.48, metal_mat))
+    else:
+        # Back prescription counter body.
+        interior_parts.append(u_box("counter-back-body", 4.30, 4.90, -3.00, 3.00, floor_top, 1.05, interior_wood_mat))
+        # Back shelf unit (u 5.35..5.69, 2cm clear of back liner at 5.71).
+        for y_c in (-2.58, 0.0, 2.58):
+            interior_parts.append(u_box(f"back-shelf-upright-{y_c:.2f}", 5.35, 5.69, y_c - 0.02, y_c + 0.02, floor_top, 2.60, interior_wood_mat))
+        for b_idx, z_c in enumerate((0.60, 1.08, 1.56, 2.04, 2.52)):
+            interior_parts.append(u_box(f"back-shelf-board-{b_idx}", 5.36, 5.68, -2.59, 2.59, z_c - 0.015, z_c + 0.015, interior_wood_mat))
+        # Side shelving units (both sides, 2cm clear of side liners at +/-4.71).
+        for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
+            ya, yb = y_sign * 4.25, y_sign * 4.69
+            y_lo, y_hi = min(ya, yb), max(ya, yb)
+            interior_parts.append(u_box(f"side-shelf-{side_label}-plinth", 1.21, 3.89, y_lo + 0.01, y_hi - 0.01, floor_top, 0.35, interior_wood_mat))
+            for u_c in (1.22, 2.10, 3.00, 3.88):
+                interior_parts.append(u_box(f"side-shelf-{side_label}-upright-{u_c:.2f}", u_c - 0.02, u_c + 0.02, y_lo, y_hi, floor_top, 2.35, interior_wood_mat))
+            for s_idx, sz in enumerate(shelf_z_centers):
+                interior_parts.append(u_box(f"side-shelf-{side_label}-board-{s_idx}", 1.21, 3.89, y_lo + 0.01, y_hi - 0.01, sz - 0.015, sz + 0.015, interior_wood_mat))
+        # Checkout counter body (off doorway corridor).
+        interior_parts.append(u_box("counter-checkout-body", 1.50, 2.10, 1.50, 3.30, floor_top, 1.00, interior_wood_mat))
 
     metal = join_objects(metal_parts, "pharmacy-storefront-metal")
     clean_mesh(metal, weld=0)
@@ -772,38 +808,65 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     add_u_collider("col_wall_side_a", 0.0, width, -depth * 0.5, -inner_y, 0.0, height, "wall", True, True)
     add_u_collider("col_wall_side_b", 0.0, width, inner_y, depth * 0.5, 0.0, height, "wall", True, True)
     add_u_collider("col_ceiling_ground", wall_t, inner_u, -inner_y, inner_y, ceil_bot, ceil_top, "ceiling", True, False)
-    add_u_collider("col_counter_back", 4.27, 4.93, -3.03, 3.03, floor_top, 1.09, "counter", False, True)
-    add_u_collider("col_counter_checkout", 1.47, 2.13, 1.47, 3.33, floor_top, 1.04, "counter", False, True)
-    add_u_collider("col_shelf_back", 5.35, 5.69, -2.60, 2.60, floor_top, 2.60, "shelf", False, True)
-    add_u_collider("col_shelf_side_a", 1.20, 3.90, -4.69, -4.25, floor_top, 2.35, "shelf", False, True)
-    add_u_collider("col_shelf_side_b", 1.20, 3.90, 4.25, 4.69, floor_top, 2.35, "shelf", False, True)
+    if is_barber:
+        add_u_collider("col_counter_a", 5.02, 5.68, -3.68, -1.37, floor_top, 0.97, "counter", False, True)
+        add_u_collider("col_counter_b", 5.02, 5.68, 1.37, 3.68, floor_top, 0.97, "counter", False, True)
+        add_u_collider("col_chair_a", 3.86, 4.66, -2.85, -2.25, floor_top, 1.18, "shelf", False, True)
+        add_u_collider("col_chair_b", 3.86, 4.66, 2.25, 2.85, floor_top, 1.18, "shelf", False, True)
+        add_u_collider("col_bench_wait", 1.55, 3.55, 4.10, 4.65, floor_top, 1.02, "shelf", False, True)
 
-    # Smart Object anchors.
-    # zone/greeting/light cue only, NOT a teleport.
-    add_smart_anchor(
-        "anchor_door_entry", (ix(0.12), door_y, floor_top), (-direction, 0.0), "door-entry",
-        interactable=False, radius=0.8, width=door_w, zoneId=home["id"], cue="greeting"
-    )
-    add_smart_anchor(
-        "anchor_counter_browse", (ix(3.75), 0.0, floor_top), (-direction, 0.0), "browse",
-        interactable=True, radius=1.4, action="storefront-card",
-        storefrontId=building["id"], prompt="BROWSE THE PHARMACY COUNTER"
-    )
-    add_smart_anchor(
-        "anchor_counter_clerk", (ix(5.12), 0.0, floor_top), (direction, 0.0), "npc-idle",
-        interactable=False, radius=0.6, clipHint="standing_idle", altClipHint="bored"
-    )
-    add_smart_anchor(
-        "anchor_shelf_01", (ix(2.55), -3.80, floor_top), (0.0, -1.0), "inspect",
-        interactable=True, radius=1.2, prompt="BROWSE THE SHELF"
-    )
-    # Must reuse the unified <= 4 PointLight pool, never create a new light.
-    add_smart_anchor(
-        "anchor_light_ceiling_01", (ix(2.80), 0.0, 3.20), None, "light",
-        interactable=False, radius=3.5,
-        lightColor=[1.0, 0.85, 0.63], lightIntensity=1.2,
-        lightDistance=7.0, lightDecay=1.6, pooled=True
-    )
+        add_smart_anchor(
+            "anchor_door_entry", (ix(0.12), door_y, floor_top), (-direction, 0.0), "door-entry",
+            interactable=False, radius=0.8, width=door_w, zoneId=home["id"], cue="greeting"
+        )
+        add_smart_anchor(
+            "anchor_mirror_01", (ix(5.58), 0.0, 1.29), (direction, 0.0), "mirror",
+            interactable=False, radius=4.5, width=1.90, height=1.98
+        )
+        add_smart_anchor(
+            "anchor_barber_browse", (ix(3.05), 0.0, floor_top), (-direction, 0.0), "browse",
+            interactable=True, radius=1.4, action="storefront-card",
+            storefrontId=building["id"], prompt="BROWSE THE BARBER SHOP"
+        )
+        add_smart_anchor(
+            "anchor_light_ceiling_01", (ix(2.80), 0.0, 3.20), None, "light",
+            interactable=False, radius=3.5,
+            lightColor=[1.0, 0.90, 0.72], lightIntensity=1.35,
+            lightDistance=7.5, lightDecay=1.5, pooled=True
+        )
+    else:
+        add_u_collider("col_counter_back", 4.27, 4.93, -3.03, 3.03, floor_top, 1.09, "counter", False, True)
+        add_u_collider("col_counter_checkout", 1.47, 2.13, 1.47, 3.33, floor_top, 1.04, "counter", False, True)
+        add_u_collider("col_shelf_back", 5.35, 5.69, -2.60, 2.60, floor_top, 2.60, "shelf", False, True)
+        add_u_collider("col_shelf_side_a", 1.20, 3.90, -4.69, -4.25, floor_top, 2.35, "shelf", False, True)
+        add_u_collider("col_shelf_side_b", 1.20, 3.90, 4.25, 4.69, floor_top, 2.35, "shelf", False, True)
+
+        # Smart Object anchors.
+        # zone/greeting/light cue only, NOT a teleport.
+        add_smart_anchor(
+            "anchor_door_entry", (ix(0.12), door_y, floor_top), (-direction, 0.0), "door-entry",
+            interactable=False, radius=0.8, width=door_w, zoneId=home["id"], cue="greeting"
+        )
+        add_smart_anchor(
+            "anchor_counter_browse", (ix(3.75), 0.0, floor_top), (-direction, 0.0), "browse",
+            interactable=True, radius=1.4, action="storefront-card",
+            storefrontId=building["id"], prompt="BROWSE THE PHARMACY COUNTER"
+        )
+        add_smart_anchor(
+            "anchor_counter_clerk", (ix(5.12), 0.0, floor_top), (direction, 0.0), "npc-idle",
+            interactable=False, radius=0.6, clipHint="standing_idle", altClipHint="bored"
+        )
+        add_smart_anchor(
+            "anchor_shelf_01", (ix(2.55), -3.80, floor_top), (0.0, -1.0), "inspect",
+            interactable=True, radius=1.2, prompt="BROWSE THE SHELF"
+        )
+        # Must reuse the unified <= 4 PointLight pool, never create a new light.
+        add_smart_anchor(
+            "anchor_light_ceiling_01", (ix(2.80), 0.0, 3.20), None, "light",
+            interactable=False, radius=3.5,
+            lightColor=[1.0, 0.85, 0.63], lightIntensity=1.2,
+            lightDistance=7.0, lightDecay=1.6, pooled=True
+        )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(
@@ -840,7 +903,7 @@ def main():
     if home is None:
         raise SystemExit(f"building '{cli.building}' has no home/interior contract")
     reset_scene()
-    build_building(world, building, home, project_root, out_path, omit_placeholder_goods=cli.omit_placeholder_goods)
+    build_building(world, building, home, project_root, out_path, omit_placeholder_goods=cli.omit_placeholder_goods, preset=cli.preset)
 
 
 if __name__ == "__main__":

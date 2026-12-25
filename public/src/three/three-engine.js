@@ -330,6 +330,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
       resize();
     }
     activeAdapter.update(delta, time, controlInput);
+    activeAdapter.beforeRender?.(renderer);
     renderer.render(activeAdapter.scene, activeAdapter.camera);
     if (perfTelemetry.enabled) {
       const nowMs = readNowMs();
