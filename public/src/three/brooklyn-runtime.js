@@ -168,8 +168,11 @@ export function createBrooklynRuntime({
   getGlbPedestrian = () => null,
   getGlbPedestrians = null,
   drivableCarRigs = null,
-  smartRooms = null
+  smartRooms = null,
+  seatedState = null,
+  isGreenpointPrimary = false
 }) {
+  let lastAudioShopId = null;
   let currentZone = null;
   let currentStreetName = data.name;
   let interiorLoadedHomeId = null;
@@ -510,9 +513,9 @@ export function createBrooklynRuntime({
         }
       }
       const stepRes = physics.stepPlayer(dt, {
-        forward: rawInput?.throttle ?? 0,
-        strafe: rawInput?.steer ?? 0,
-        sprint: Boolean(rawInput?.sprint),
+        forward: seatedState?.active ? 0 : (rawInput?.throttle ?? 0),
+        strafe: seatedState?.active ? 0 : (rawInput?.steer ?? 0),
+        sprint: seatedState?.active ? false : Boolean(rawInput?.sprint),
         yaw: runtime.yaw,
         patrolPeople: stepMode === "exterior" ? actors.patrolPeople : null,
         solidPeople: stepMode === "exterior" ? solidPeopleScratch : null,
@@ -522,10 +525,14 @@ export function createBrooklynRuntime({
       if (stepRes) {
         eyePos = stepRes.position;
         surfaceY = stepRes.surfaceY;
+        if (seatedState?.active && Number.isFinite(seatedState.eyeY)) {
+          eyePos = [eyePos[0], seatedState.eyeY, eyePos[2]];
+        }
         if (stepRes.transition?.kind === "home-enter") {
           runtime.yaw = stepRes.transition.pose.yaw;
           runtime.pitch = stepRes.transition.pose.pitch;
           showInteriorForHome(stepRes.transition.target);
+          actions.getBrooklynAudio?.()?.playShopBell?.();
         } else if (stepRes.transition?.kind === "home-exit") {
           runtime.yaw = stepRes.transition.pose.yaw;
           runtime.pitch = stepRes.transition.pose.pitch;
@@ -894,10 +901,40 @@ export function createBrooklynRuntime({
       const vehPos = drivingState.active
         ? eyePos
         : (vehicles.ambientState?.active ? [vehicles.ambientState.direction < 0 ? -2.0 : 2.0, 0, vehicles.ambientState.z] : null);
-      birdsController.update(dt, { playerPos: eyePos, vehiclePos: vehPos, reducedMotion });
+      birdsController.update(dt, {
+        playerPos: eyePos,
+        vehiclePos: vehPos,
+        reducedMotion,
+        onStartle: species => actions.getBrooklynAudio?.()?.playBirdStartle?.(species)
+      });
     }
     entries?.update?.(dt, runtime.simTime, reducedMotion);
     if (mode === "exterior") streetProps.animatePortalRings(runtime.simTime, reducedMotion);
+
+    // M11 procedural Web Audio update & shop door bell chime on walk-in entry.
+    const audioEngine = actions.getBrooklynAudio?.();
+    if (audioEngine) {
+      if (insideSmartBuildingId && insideSmartBuildingId !== lastAudioShopId) {
+        audioEngine.playShopBell?.();
+      }
+      lastAudioShopId = insideSmartBuildingId;
+      const trafficActive = Boolean(vehicles.ambientState?.active);
+      const trafficDist = trafficActive ? Math.hypot((eyePos[0] ?? 0) - (vehicles.ambientState.direction < 0 ? -2.0 : 2.0), (eyePos[2] ?? 0) - vehicles.ambientState.z) : 99;
+      audioEngine.update?.(dt, {
+        mode,
+        x: eyePos[0] ?? 0,
+        z: eyePos[2] ?? 0,
+        walkSpeed: seatedState?.active ? 0 : walkSpeed,
+        driving: Boolean(drivingState.active),
+        carSpeed: Math.abs(drivingState.speed || 0),
+        parallelOffsetX,
+        isGreenpointPrimary,
+        activeSmartBuildingId: insideSmartBuildingId,
+        trafficActive,
+        trafficDist,
+        reducedMotion
+      });
+    }
 
     // Seamless parallel-street HUD switch when walking across the alley midline.
     if (parallelBlock && siblingData && mode === "exterior") {

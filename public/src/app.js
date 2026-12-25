@@ -14,6 +14,7 @@ import { createInputController } from "./app/input-controller.js";
 import { createRendererSeam } from "./app/renderer-seam.js";
 import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
 import { createAudioBridge } from "./app/audio-bridge.js";
+import { createBrooklynAudioEngine } from "./audio/brooklyn-audio.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
 import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
@@ -43,6 +44,8 @@ const dom = {
   menuButton: document.querySelector("#menu-button"),
   cameraButton: document.querySelector("#camera-toggle-button"),
   cameraToggleLabel: document.querySelector("#camera-toggle-label"),
+  audioToggleButton: document.querySelector("#audio-toggle-button"),
+  audioToggleLabel: document.querySelector("#audio-toggle-label"),
   resumeLookButton: document.querySelector("#resume-look-button"),
   menuPanel: document.querySelector("#menu-panel"),
   menuClose: document.querySelector("#menu-close"),
@@ -114,6 +117,31 @@ moduleRegistry.registerVehicleController({ id: "builtin-car", mode: "car", label
 moduleRegistry.setActiveVehicleController("builtin-walk", {});
 registerExpansionModules(moduleRegistry);
 const audioBridge = createAudioBridge({ state });
+const brooklynAudio = createBrooklynAudioEngine();
+
+function syncBrooklynAudioButton() {
+  if (!dom.audioToggleButton) return;
+  const muted = brooklynAudio.isMuted();
+  const avail = brooklynAudio.isAvailable();
+  const label = !avail ? "N/A" : muted ? "Off" : "On";
+  if (dom.audioToggleLabel) dom.audioToggleLabel.textContent = label;
+  dom.audioToggleButton.setAttribute("aria-pressed", String(avail && !muted));
+  dom.audioToggleButton.setAttribute("aria-label", !avail ? "Audio unavailable" : muted ? "Audio: Off" : "Audio: On");
+}
+
+function unlockBrooklynAudioOnce() {
+  brooklynAudio.unlock();
+  syncBrooklynAudioButton();
+}
+window.addEventListener("pointerdown", unlockBrooklynAudioOnce, { once: true, passive: true });
+window.addEventListener("keydown", unlockBrooklynAudioOnce, { once: true, passive: true });
+dom.audioToggleButton?.addEventListener("click", () => {
+  brooklynAudio.unlock();
+  const muted = brooklynAudio.toggleMute();
+  syncBrooklynAudioButton();
+  uiPanels.showInteractionMessage(muted ? "Brooklyn soundscape muted (U to unmute)." : "Brooklyn soundscape active (U to mute).");
+});
+syncBrooklynAudioButton();
 
 function getModuleContext() {
   return {
@@ -227,10 +255,35 @@ Object.assign(actions, {
     theater.close({ restoreFocus: false });
     theater.pauseInWorld();
     audioBridge.dispose();
+    brooklynAudio.setMusicPlaying(false);
     worldTravel.leaveWorld();
   },
   toggleSpatialAudio: audioBridge.toggle,
   getSpatialAudioMenuState: audioBridge.getMenuState,
+  getBrooklynAudio: () => brooklynAudio,
+  toggleBrooklynAudio: () => {
+    brooklynAudio.unlock();
+    const muted = brooklynAudio.toggleMute();
+    syncBrooklynAudioButton();
+    uiPanels.showInteractionMessage(muted ? "Brooklyn soundscape muted (U to unmute)." : "Brooklyn soundscape active (U to mute).");
+    return muted;
+  },
+  playCarHorn: () => {
+    brooklynAudio.unlock();
+    const ok = brooklynAudio.playCarHorn();
+    if (ok) uiPanels.showInteractionMessage("Honk! Honk!");
+    return ok;
+  },
+  toggleMusicProp: (anchor, buildingId) => {
+    brooklynAudio.unlock();
+    const next = !brooklynAudio.isMusicPlaying();
+    const origin = buildingId === "marina-diner" ? [11.4, 1.0, 0.96] : [11.42, 1.0, -7.0];
+    brooklynAudio.setMusicPlaying(next, origin);
+    if (!next) return "You switch the music off. The room settles into quiet hum.";
+    return buildingId === "marina-diner"
+      ? "The jukebox clicks on — warm 1984 electric piano fills Marina Diner."
+      : "Needle drops onto vinyl — a warm 1984 groove floats out of Needle & Groove.";
+  },
   applyInspectRotation: interactions.applyInspectRotation,
   endPropInspect: interactions.endPropInspect,
   updateDriving: interactions.updateDriving,
@@ -376,6 +429,7 @@ window.addEventListener("pagehide", () => {
   splash.dispose();
   renderer.dispose();
   audioBridge.dispose();
+  brooklynAudio.dispose();
   moduleRegistry.disposeAll(getModuleContext());
 });
 

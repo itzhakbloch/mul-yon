@@ -454,7 +454,7 @@ export function createBrooklynBirdsController({
     return ready;
   }
 
-  function update(dt, { playerPos = null, vehiclePos = null, reducedMotion = false } = {}) {
+  function update(dt, { playerPos = null, vehiclePos = null, reducedMotion = false, onStartle = null } = {}) {
     if (disposed) return;
     stepBirdFlockState(flock, dt, { playerPos, vehiclePos, reducedMotion });
     if (!ready) return;
@@ -467,6 +467,9 @@ export function createBrooklynBirdsController({
       e.instance.rotation.y = b.yaw;
       if (e.mixer) {
         if (e.activeClip !== b.state) {
+          if (b.state === "takeoff" && typeof onStartle === "function") {
+            onStartle(b.species);
+          }
           const next = e.actions.get(b.state);
           const prev = e.activeClip ? e.actions.get(e.activeClip) : null;
           if (next) {

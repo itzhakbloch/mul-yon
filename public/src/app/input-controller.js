@@ -423,6 +423,20 @@ export function createInputController({ dom, state, renderer, actions }) {
       }
       if (isTypingTarget(event.target)) return;
       if (!newspaperPanel.hidden || !storefrontPanel.hidden) return;
+      if (event.code === "KeyM" && event.shiftKey) {
+        if (!event.repeat) {
+          event.preventDefault();
+          actions.toggleBrooklynAudio?.();
+        }
+        return;
+      }
+      if (event.code === "KeyU") {
+        if (!event.repeat) {
+          event.preventDefault();
+          actions.toggleBrooklynAudio?.();
+        }
+        return;
+      }
       if (event.code === "KeyM") {
         if (!event.repeat) {
           event.preventDefault();
@@ -441,7 +455,11 @@ export function createInputController({ dom, state, renderer, actions }) {
       if (event.code === "KeyH") {
         if (!event.repeat) {
           event.preventDefault();
-          actions.toggleHudVisibility();
+          if (state.world?.driving?.active) {
+            actions.playCarHorn?.();
+          } else {
+            actions.toggleHudVisibility();
+          }
         }
         return;
       }
