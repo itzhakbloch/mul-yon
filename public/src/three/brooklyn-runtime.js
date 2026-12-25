@@ -703,7 +703,7 @@ export function createBrooklynRuntime({
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
-            // Subtle proximity greeting gesture when player walks close to an idle NPC.
+            // Subtle proximity greeting gesture when player walks close to a static NPC.
             if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
               const distP = Math.hypot((eyePos[0] ?? 0) - x, (eyePos[2] ?? 0) - z);
               const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
@@ -815,12 +815,12 @@ export function createBrooklynRuntime({
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
-            // Subtle proximity greeting gesture when player walks close to an idle NPC.
+            // Subtle proximity greeting gesture when player walks close to a walker NPC.
             if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
-              const distP = Math.hypot((eyePos[0] ?? 0) - x, (eyePos[2] ?? 0) - z);
+              const distP = Math.hypot((eyePos[0] ?? 0) - step.x, (eyePos[2] ?? 0) - step.z);
               const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
               if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
-                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(x + z) * 3) % NPC_REACTION_CLIPS.length];
+                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(step.x + step.z) * 3) % NPC_REACTION_CLIPS.length];
                 wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
               }
             }
@@ -838,12 +838,14 @@ export function createBrooklynRuntime({
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
-            // Subtle proximity greeting gesture when player walks close to an idle NPC.
+            // Subtle proximity greeting gesture when player walks close to a paused walker NPC.
             if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
-              const distP = Math.hypot((eyePos[0] ?? 0) - x, (eyePos[2] ?? 0) - z);
+              const sx = entry.steerer.x;
+              const sz = entry.steerer.z;
+              const distP = Math.hypot((eyePos[0] ?? 0) - sx, (eyePos[2] ?? 0) - sz);
               const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
               if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
-                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(x + z) * 3) % NPC_REACTION_CLIPS.length];
+                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(sx + sz) * 3) % NPC_REACTION_CLIPS.length];
                 wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
               }
             }
