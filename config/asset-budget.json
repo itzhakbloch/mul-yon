@@ -149,7 +149,10 @@
     "models/brooklyn/props/alley_milk_crates.glb": "prop",
     "models/brooklyn/props/alley_cardboard_boxes.glb": "prop",
     "models/brooklyn/props/newspaper_honor_box.glb": "prop",
-    "models/brooklyn/props/fire_escape_balcony.glb": "prop"
+    "models/brooklyn/props/fire_escape_balcony.glb": "prop",
+    "models/brooklyn/vehicles/sedan_1984.glb": "vehicle",
+    "models/brooklyn/vehicles/taxi_1984.glb": "vehicle",
+    "models/brooklyn/vehicles/wagon_1984.glb": "vehicle"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -174,6 +177,9 @@
     "models/brooklyn/props/alley_milk_crates.glb": "shared-persistent",
     "models/brooklyn/props/alley_cardboard_boxes.glb": "shared-persistent",
     "models/brooklyn/props/newspaper_honor_box.glb": "shared-persistent",
-    "models/brooklyn/props/fire_escape_balcony.glb": "shared-persistent"
+    "models/brooklyn/props/fire_escape_balcony.glb": "shared-persistent",
+    "models/brooklyn/vehicles/sedan_1984.glb": "shared-persistent",
+    "models/brooklyn/vehicles/taxi_1984.glb": "shared-persistent",
+    "models/brooklyn/vehicles/wagon_1984.glb": "shared-persistent"
   }
 }
