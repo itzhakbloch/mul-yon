@@ -9,7 +9,7 @@ import {
   getPersonOrigin,
   getStaticGroundY,
   getStreetSurfaceHeight
-} from "../street-geometry.js";
+} from "../../worlds/packages/brooklyn-1984/src/data/street-geometry.js";
 import {
   buildEntityBuffer,
   buildEntityVertices,

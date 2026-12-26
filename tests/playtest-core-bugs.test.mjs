@@ -5,16 +5,16 @@ import path from "node:path";
 
 import * as CANNON from "../public/vendor/cannon-es/cannon-es.js";
 import * as THREE from "../public/vendor/three/build/three.module.js";
-import { createBrooklynPhysicsWorld } from "../public/src/three/physics-world.js";
-import { createBrooklynSceneAdapter } from "../public/src/three/brooklyn-scene-adapter.js";
-import { createOceanSceneAdapter } from "../public/src/three/ocean-scene-adapter.js";
+import { createBrooklynPhysicsWorld } from "../public/worlds/packages/brooklyn-1984/src/scene/physics-world.js";
+import { createBrooklynSceneAdapter } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js";
+import { createOceanSceneAdapter } from "../public/worlds/packages/ocean-reef/src/ocean-scene-adapter.js";
 import {
   buildPatrolObstacles,
   clockHourFromPhase,
   createPatrolStates,
   stepPatrolStates
-} from "../public/src/patrol.js";
-import { createInteractionController } from "../public/src/app/interaction-controller.js";
+} from "../public/worlds/packages/brooklyn-1984/src/data/patrol.js";
+import { createInteractionController } from "../public/src/core/app/interaction-controller.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
 import { createSparringRingState } from "../public/src/sparring-ring.js";
 

@@ -1,25 +1,25 @@
-import { stepPatrolStates } from "./patrol.js";
+import { stepPatrolStates } from "../worlds/packages/brooklyn-1984/src/data/patrol.js";
 import { adaptCompanionContext } from "./companion-context.js";
 import { createCompanionUI } from "./companion-ui.js";
 import { createModuleRegistry } from "./module-registry.js";
 import { registerExpansionModules } from "./expansion-registry.js";
 import { createSparringRingState } from "./sparring-ring.js";
-import { resetTouchControls } from "./mobile-controls.js";
-import { createTransitionGuardState } from "./door-transitions.js";
-import { createArcadePanelController } from "./app/arcade-panel.js";
-import { createUIPanels } from "./app/ui-panels.js";
-import { createWorldTravelController } from "./app/world-travel.js";
-import { createInteractionController } from "./app/interaction-controller.js";
-import { createInputController } from "./app/input-controller.js";
-import { createRendererSeam } from "./app/renderer-seam.js";
-import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
-import { createAudioBridge } from "./app/audio-bridge.js";
-import { createWorldExtensionRegistry } from "./app/world-extensions.js";
-import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
-import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
-import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
-import { createModerationPanel, getModerationDomElements } from "./app/moderation-panel.js";
-import { mountSplashScreen } from "./app/splash-screen.js";
+import { resetTouchControls } from "./core/input/mobile-controls.js";
+import { createTransitionGuardState } from "./core/worlds/door-transitions.js";
+import { createArcadePanelController } from "./core/app/arcade-panel.js";
+import { createUIPanels } from "./core/app/ui-panels.js";
+import { createWorldTravelController } from "./core/app/world-travel.js";
+import { createInteractionController } from "./core/app/interaction-controller.js";
+import { createInputController } from "./core/app/input-controller.js";
+import { createRendererSeam } from "./core/app/renderer-seam.js";
+import { createTheaterPanel, getTheaterDomElements } from "./core/app/theater-panel.js";
+import { createAudioBridge } from "./core/app/audio-bridge.js";
+import { createWorldExtensionRegistry } from "./core/app/world-extensions.js";
+import { createAvatarPanel, getAvatarDomElements } from "./core/app/avatar-panel.js";
+import { createHomeEditorPanel, getHomeEditorDomElements } from "./core/app/home-editor-panel.js";
+import { createEducationPanel, getEducationDomElements } from "./core/app/education-panel.js";
+import { createModerationPanel, getModerationDomElements } from "./core/app/moderation-panel.js";
+import { mountSplashScreen } from "./core/app/splash-screen.js";
 
 const dom = {
   canvas: document.querySelector("#world"),

@@ -12,7 +12,7 @@ import {
   resolveWorldZone,
   serializeZoneDocument,
   validateZoneDocument
-} from "../public/src/zone-rules.js";
+} from "../public/src/core/worlds/zone-rules.js";
 import { assertIncludesAll } from "./helpers/prose-assertions.mjs";
 
 const clone = value => structuredClone(value);

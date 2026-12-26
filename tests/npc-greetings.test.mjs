@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { clockHourFromPhase } from "../public/src/patrol.js";
+import { clockHourFromPhase } from "../public/worlds/packages/brooklyn-1984/src/data/patrol.js";
 import {
   MAX_GREETING_LENGTH,
   MAX_TALK_CANDIDATES,
@@ -12,7 +12,7 @@ import {
   getGreetingPeriod,
   getGreetingPeriodFromPhase,
   getNpcGreeting
-} from "../public/src/npc-greetings.js";
+} from "../public/worlds/packages/brooklyn-1984/src/data/npc-greetings.js";
 
 const worlds = [
   "../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json",

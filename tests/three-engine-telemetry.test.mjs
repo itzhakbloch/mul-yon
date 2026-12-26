@@ -33,7 +33,7 @@ const STUB_MODULES = new Map([
   ["three/addons/loaders/HDRLoader.js", "export class HDRLoader {}"],
   ["three/addons/objects/Sky.js", "export class Sky {}"],
   ["three/addons/utils/SkeletonUtils.js", "export const clone = o => o;"],
-  ["../world-package-loader.js", `
+  ["../worlds/world-package-loader.js", `
     export function buildWorldPackageIndex() {
       return { packages: [], byId: new Map(), byLegacyId: new Map(), byDataFile: new Map(), byEnvironment: new Map() };
     }
@@ -161,7 +161,7 @@ async function loadThreeEngine() {
     hooksRegistered = true;
   }
   if (!loadedCreateThreeEngine) {
-    const mod = await import("../public/src/three/three-engine.js");
+    const mod = await import("../public/src/core/engine/three-engine.js");
     loadedCreateThreeEngine = mod.createThreeEngine;
   }
   return loadedCreateThreeEngine;

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createInitialMenuRegistry, getArcadeHubHref, getLauncherHubHref } from "../public/src/app/ui-panels.js";
+import { createInitialMenuRegistry, getArcadeHubHref, getLauncherHubHref } from "../public/src/core/app/ui-panels.js";
 
 test("the menu registers a single Launcher Hub entry that navigates relatively", () => {
   const registry = createInitialMenuRegistry();

@@ -22,7 +22,7 @@ import {
   saveDraft,
   summarizeHomeEditorSpace,
   undoDraft
-} from "../public/src/app/home-editor-panel.js";
+} from "../public/src/core/app/home-editor-panel.js";
 import { makeElement, makeStorage } from "./helpers/fake-dom.mjs";
 
 test("a fresh draft creates one editable pillar space with the default interior", () => {
@@ -159,7 +159,7 @@ test("index.html ships one accessible English-chrome home editor dialog", () => 
   assert.match(markup, /Export JSON/);
   assert.doesNotMatch(html, /\/media\//);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//);
-  const source = readFileSync(new URL("../public/src/app/home-editor-panel.js", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../public/src/core/app/home-editor-panel.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /innerHTML/);
 });
 

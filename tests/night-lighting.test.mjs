@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { ASPHALT_TOP, SIDEWALK_TOP } from "../public/src/street-geometry.js";
+import { ASPHALT_TOP, SIDEWALK_TOP } from "../public/worlds/packages/brooklyn-1984/src/data/street-geometry.js";
 import {
   LAMP_HEAD_HEIGHT,
   LAMP_POOL_Y,
@@ -13,7 +13,7 @@ import {
   getNightLampElements,
   getNightLighting,
   transformCarLocalPoint
-} from "../public/src/night-lighting.js";
+} from "../public/worlds/packages/brooklyn-1984/src/data/night-lighting.js";
 
 const worlds = [
   "../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json",

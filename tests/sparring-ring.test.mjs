@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { resolveWorldZone } from "../public/src/zone-rules.js";
+import { resolveWorldZone } from "../public/src/core/worlds/zone-rules.js";
 import {
   SPARRING_MAX_DELTA_SECONDS,
   SPARRING_MAX_ROUNDS,

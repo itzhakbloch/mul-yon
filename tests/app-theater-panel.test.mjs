@@ -11,7 +11,7 @@ import {
   getTheaterFixture,
   resolveTheaterAssetUrl,
   rightsManifestPathForId
-} from "../public/src/app/theater-panel.js";
+} from "../public/src/core/app/theater-panel.js";
 import { formatMediaAdaptationDisclosure } from "../public/src/media-preferences.js";
 import { makeElement as makeFakeElement } from "./helpers/fake-dom.mjs";
 
@@ -134,7 +134,7 @@ test("index.html ships one accessible English-chrome screening dialog", () => {
   assert.match(markup, /dir="ltr"/);
   assert.doesNotMatch(html, /\/media\//);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//);
-  const source = readFileSync(new URL("../public/src/app/theater-panel.js", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../public/src/core/app/theater-panel.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /innerHTML/);
 });
 

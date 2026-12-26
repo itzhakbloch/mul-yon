@@ -7,7 +7,7 @@ import {
   getPortalThresholdElements,
   getZoneBoundaryElements,
   getZoneSignLabels
-} from "../public/src/zone-visuals.js";
+} from "../public/src/core/worlds/zone-visuals.js";
 
 const worlds = [
   ["atlantic-ave", "../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json"],

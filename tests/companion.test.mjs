@@ -41,7 +41,7 @@ import {
   getLightPhase,
   normalizeClockHour
 } from "../public/src/companion-context.js";
-import { clockHourFromPhase } from "../public/src/patrol.js";
+import { clockHourFromPhase } from "../public/worlds/packages/brooklyn-1984/src/data/patrol.js";
 import {
   COMPANION_ACCESSIBILITY_STORAGE_KEY,
   COMPANION_ACCESSIBILITY_VERSION,

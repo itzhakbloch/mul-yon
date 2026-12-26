@@ -26,16 +26,21 @@ export const SCAN_TARGETS = Object.freeze([
   "public/launcher.html",
   "public/texture-preview.html",
   "public/src/app.js",
-  "public/src/app",
+  "public/src/core/app",
   "public/src/hub-ui"
 ]);
 
 /** Path classes that carry authentic in-world text instead of UI chrome. */
 export const DIEGETIC_EXCLUDES = Object.freeze([
   Object.freeze({
+    pattern: "public/src/core/engine",
+    kind: "diegetic-3d",
+    reason: "shared 3D WebGL engine, loader, and disposal infrastructure"
+  }),
+  Object.freeze({
     pattern: "public/src/three",
     kind: "diegetic-3d",
-    reason: "3D scene/geometry adapters, including brooklyn-* storefront signs, street names, plaques, and license plates"
+    reason: "legacy 3D adapter exclusion"
   }),
   Object.freeze({
     pattern: "public/src/procedural-textures.js",
@@ -43,14 +48,9 @@ export const DIEGETIC_EXCLUDES = Object.freeze([
     reason: "baked sign, plate, and street textures"
   }),
   Object.freeze({
-    pattern: "public/src/street-backdrop.js",
-    kind: "diegetic-dressing",
-    reason: "street signage and backdrop geometry"
-  }),
-  Object.freeze({
     pattern: "public/worlds",
     kind: "diegetic-world-data",
-    reason: "world JSON: street names, storefront copy, and place labels"
+    reason: "world packages and world JSON: street names, storefront copy, 3D adapters, and place labels"
   }),
   Object.freeze({
     pattern: "public/assets",

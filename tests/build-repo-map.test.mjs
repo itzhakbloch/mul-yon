@@ -94,7 +94,7 @@ test("build-repo-map --check fails on stale fixture and passes once regenerated"
 test("docs/REPO_MAP.md covers key source, expansion, game, and pillar directories", () => {
   const map = fs.readFileSync(path.join(ROOT, "docs/REPO_MAP.md"), "utf8");
   for (const needle of [
-    "public/src/camera/",
+    "public/src/core/camera/",
     "public/src/vehicles/",
     "public/src/biomes/",
     "public/src/expansion-meshes/",

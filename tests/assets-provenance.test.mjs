@@ -309,11 +309,20 @@ test("live PROVENANCE.json lists every approved license and every forbidden lice
   }
 });
 
-test("asset directories models/, textures/, and hdri/ exist under public/assets/", () => {
+test("asset directories models/, textures/, and hdri/ exist under brooklyn-1984 package assets/", () => {
+  const pkgAssetsDir = path.join(ROOT, "public", "worlds", "packages", "brooklyn-1984", "assets");
   for (const kind of Object.keys(ASSET_KINDS)) {
-    const directory = path.join(ASSETS_DIR, ASSET_KINDS[kind].directory.replace(/\/$/, ""));
+    const directory = path.join(pkgAssetsDir, ASSET_KINDS[kind].directory.replace(/\/$/, ""));
     assert.equal(fs.existsSync(directory), true, `missing asset directory for ${kind}: ${directory}`);
     assert.equal(fs.statSync(directory).isDirectory(), true, `${directory} must be a directory`);
+  }
+  const pkgManifest = JSON.parse(fs.readFileSync(path.join(pkgAssetsDir, "PROVENANCE.json"), "utf8"));
+  assert.deepEqual(validateProvenance(pkgManifest), []);
+  const disk = walkAssetFiles(pkgAssetsDir);
+  const listed = new Set(pkgManifest.assets.map(a => a.path));
+  for (const file of disk) assert.ok(listed.has(file), `orphan file in brooklyn-1984/assets: ${file}`);
+  for (const entry of pkgManifest.assets) {
+    assert.ok(fs.existsSync(path.join(pkgAssetsDir, entry.path)), `missing listed file: ${entry.path}`);
   }
 });
 

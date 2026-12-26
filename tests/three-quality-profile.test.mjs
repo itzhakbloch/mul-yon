@@ -8,24 +8,24 @@ import {
   getQualityPreset,
   resolveQualityProfile,
   resolveQualityTier
-} from "../public/src/three/quality-profile.js";
+} from "../public/src/core/engine/quality-profile.js";
 import {
   applyBrooklynLocalPbrBatch,
   downscaleTextureImage,
   loadBrooklynLocalPbrTextures
-} from "../public/src/three/brooklyn-local-pbr.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-pbr.js";
 import {
   computeSignboardCanvasSize,
   createPersonFaceTexture,
   createSignboardTexture,
   createSkylineFacadeTextures,
   createStorefrontWindowTextures
-} from "../public/src/three/brooklyn-pbr.js";
-import { buildStreetProps } from "../public/src/three/brooklyn-street-props.js";
-import { buildArchitecture, createWindowMaterials } from "../public/src/three/brooklyn-architecture.js";
-import { createSkyLighting } from "../public/src/three/brooklyn-sky-lighting.js";
-import { createBrooklynSceneAdapter } from "../public/src/three/brooklyn-scene-adapter.js";
-import { disposeSceneResources } from "../public/src/three/disposal.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-pbr.js";
+import { buildStreetProps } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-street-props.js";
+import { buildArchitecture, createWindowMaterials } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-architecture.js";
+import { createSkyLighting } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-sky-lighting.js";
+import { createBrooklynSceneAdapter } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js";
+import { disposeSceneResources } from "../public/src/core/engine/disposal.js";
 import * as CANNON from "../public/vendor/cannon-es/cannon-es.js";
 import fs from "node:fs";
 import path from "node:path";

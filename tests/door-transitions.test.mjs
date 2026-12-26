@@ -10,7 +10,7 @@ import {
   getHomeInteriorSpawnPose,
   isTransitionAllowed,
   stepTransitionGuard
-} from "../public/src/door-transitions.js";
+} from "../public/src/core/worlds/door-transitions.js";
 
 test("getHomeExteriorExitPose places player outside doorway facing away from west and east buildings", () => {
   const westHome = { id: "rosa", entryPlaneX: -6.5, entryDirection: -1, doorCenterZ: 1.9, doorwayWidth: 1.6 };

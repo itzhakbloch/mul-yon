@@ -1,9 +1,9 @@
-import { clockHourFromPhase } from "../patrol.js";
+import { clockHourFromPhase } from "../../worlds/packages/brooklyn-1984/src/data/patrol.js";
 import {
   getHeroCarLightElements,
   getNightLampElements,
   getNightLighting
-} from "../night-lighting.js";
+} from "../../worlds/packages/brooklyn-1984/src/data/night-lighting.js";
 import { normalizeVector } from "./gl-utils.js";
 
 export function updateLighting(ctx, world, time) {

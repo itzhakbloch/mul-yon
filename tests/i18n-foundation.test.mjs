@@ -147,8 +147,8 @@ test("scan-ui-strings: output is deterministic and self-describing", () => {
 
 test("scan-ui-strings: diegetic Brooklyn and dev-only sources are excluded", () => {
   const excluded = [
-    "public/src/three/brooklyn-cast-looks.js",
-    "public/src/three/brooklyn-pbr-materials.js",
+    "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-looks.js",
+    "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-pbr-materials.js",
     "public/src/procedural-textures.js",
     "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json",
     "tests/i18n-foundation.test.mjs",
@@ -159,7 +159,7 @@ test("scan-ui-strings: diegetic Brooklyn and dev-only sources are excluded", () 
     assert.ok(rule, `${rel} should be excluded`);
     assert.ok(rule.kind.length > 0);
   }
-  assert.equal(isExcludedSource("public/src/app/ui-panels.js"), null);
+  assert.equal(isExcludedSource("public/src/core/app/ui-panels.js"), null);
   assert.equal(isExcludedSource("public/src/i18n/i18n.js"), null);
 });
 
@@ -172,8 +172,8 @@ test("scan-ui-strings: UI chrome is inventoried while Brooklyn sign text is igno
     fs.writeFileSync(abs, content, "utf8");
   };
   writeFixture("public/index.html", "<main><button aria-label=\"Save changes\">Save</button><p>Hello world</p></main>");
-  writeFixture("public/src/app/menu.js", "export function label(el) { el.textContent = \"Open menu\"; return el; }\n");
-  writeFixture("public/src/three/brooklyn-cast-looks.js", "export const sign = \"Flatbush Avenue\";\n");
+  writeFixture("public/src/core/app/menu.js", "export function label(el) { el.textContent = \"Open menu\"; return el; }\n");
+  writeFixture("public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-looks.js", "export const sign = \"Flatbush Avenue\";\n");
   writeFixture("public/src/procedural-textures.js", "export const plate = \"NYC 1984\";\n");
   writeFixture("public/worlds/fiction/demo/zone.json", "{\"street\": \"Flatbush Avenue\"}\n");
   writeFixture("tests/fixture.test.mjs", "const label = \"Test only string\";\n");
@@ -189,8 +189,8 @@ test("scan-ui-strings: UI chrome is inventoried while Brooklyn sign text is igno
 
   const all = collectUiFiles(dir, ["public"]);
   assert.ok(all.includes("public/index.html"));
-  assert.ok(all.includes("public/src/app/menu.js"));
-  assert.ok(all.every((rel) => !rel.startsWith("public/src/three/")));
+  assert.ok(all.includes("public/src/core/app/menu.js"));
+  assert.ok(all.every((rel) => !rel.startsWith("public/src/core/engine/")));
   assert.ok(!all.includes("public/src/procedural-textures.js"));
 
   assert.equal(checkI18nMap(dir).ok, false);

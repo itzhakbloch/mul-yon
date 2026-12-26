@@ -12,7 +12,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { estimateTextureVramBytes } from "../public/src/three/asset-budget.js";
+import { estimateTextureVramBytes } from "../public/src/core/engine/asset-budget.js";
 
 const GLB_MAGIC = 0x46546c67;
 const GLB_CHUNK_JSON = 0x4e4f534a;
@@ -491,25 +491,44 @@ function summarizeVram(results, effectiveConfig) {
  */
 export function evaluateAssetBudget({
   assetsDir = path.resolve(process.cwd(), DEFAULT_ASSETS_REL),
+  includeWorldPackages = assetsDir === path.resolve(process.cwd(), DEFAULT_ASSETS_REL),
   config = null,
   strict = false
 } = {}) {
   const effectiveConfig = config || loadBudgetConfig();
-  const files = collectAssetFiles(assetsDir);
-  const seenFiles = new Set(files);
+  const publicDir = path.resolve(process.cwd(), "public");
+  const entryList = collectAssetFiles(assetsDir).map(relPath => ({
+    relPath,
+    absPath: path.join(assetsDir, relPath)
+  }));
+  if (includeWorldPackages) {
+    const pkgRoot = path.join(publicDir, "worlds", "packages");
+    if (fs.existsSync(pkgRoot)) {
+      for (const pkg of fs.readdirSync(pkgRoot, { withFileTypes: true }).sort((a, b) => lexCompare(a.name, b.name))) {
+        if (!pkg.isDirectory()) continue;
+        const pkgAssets = path.join(pkgRoot, pkg.name, "assets");
+        if (!fs.existsSync(pkgAssets)) continue;
+        for (const sub of collectAssetFiles(pkgAssets)) {
+          const absPath = path.join(pkgAssets, sub);
+          const relPath = toPosix(path.relative(publicDir, absPath));
+          entryList.push({ relPath, absPath });
+        }
+      }
+    }
+  }
+  const seenFiles = new Set(entryList.map(e => e.relPath));
   const legacyExceptions = effectiveConfig.legacyExceptions || {};
   const results = [];
   let hasFailure = false;
 
-  for (const relPath of files) {
-    const absPath = path.join(assetsDir, relPath);
+  for (const { relPath, absPath } of entryList) {
     const bytes = fs.readFileSync(absPath);
     const ext = path.extname(relPath).toLowerCase();
     const metrics = ext === ".glb"
       ? parseGlbMetrics(bytes)
       : ext === ".hdr"
         ? parseHdrMetrics(bytes)
-        : (ext === ".mp3" || (ext === ".json" && relPath.startsWith("audio/")))
+        : (ext === ".mp3" || (ext === ".json" && /(?:^|\/)audio\//.test(relPath)))
           ? { ok: true, kind: "audio", fileBytes: bytes.length, maxTextureDim: null, estimatedVramBytes: 0 }
           : parseStandaloneTextureMetrics(bytes);
 

@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 import * as THREE from "../public/vendor/three/build/three.module.js";
-import { buildInteriorGroup, resolveTheaterScreenDepthStack } from "../public/src/three/brooklyn-architecture.js";
-import { QUALITY_PRESETS, resolveQualityProfile } from "../public/src/three/quality-profile.js";
+import { buildInteriorGroup, resolveTheaterScreenDepthStack } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-architecture.js";
+import { QUALITY_PRESETS, resolveQualityProfile } from "../public/src/core/engine/quality-profile.js";
 import {
   THEATER_PROGRESS_QUANT_STEPS,
   THEATER_SCREEN_ASPECT,
@@ -13,7 +13,7 @@ import {
   computeTheaterSurfaceDrawKey,
   createTheaterScreenSurface,
   resolveTheaterCanvasSize
-} from "../public/src/three/theater-screen-surface.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/theater-screen-surface.js";
 import {
   buildTheaterScreenRenderState,
   drawTheaterScreen
@@ -23,9 +23,9 @@ import {
   createTheaterPanel,
   normalizeTheaterDirectionMode,
   resolveTheaterDirection
-} from "../public/src/app/theater-panel.js";
-import { createInputController } from "../public/src/app/input-controller.js";
-import { createRendererSeam } from "../public/src/app/renderer-seam.js";
+} from "../public/src/core/app/theater-panel.js";
+import { createInputController } from "../public/src/core/app/input-controller.js";
+import { createRendererSeam } from "../public/src/core/app/renderer-seam.js";
 import { makeElement as makeFakeElement } from "./helpers/fake-dom.mjs";
 
 const readJson = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -426,7 +426,7 @@ test("panel RTL/LTR controls, XSS safety, and keyboard shortcuts work without bl
   panel.dispose();
 
   // Verify zero innerHTML usage in theater-screen-surface.js and theater-panel.js.
-  for (const rel of ["../public/src/three/theater-screen-surface.js", "../public/src/app/theater-panel.js"]) {
+  for (const rel of ["../public/worlds/packages/brooklyn-1984/src/scene/theater-screen-surface.js", "../public/src/core/app/theater-panel.js"]) {
     const src = readFileSync(new URL(rel, import.meta.url), "utf8");
     assert.doesNotMatch(src, /innerHTML|outerHTML|document\.write/);
   }

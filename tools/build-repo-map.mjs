@@ -81,6 +81,7 @@ function collectFiles(rootDir) {
   walkDir(rootDir, "public", CODE_EXTS, codeFiles);
   walkDir(rootDir, "public", ASSET_EXTS, assetFiles);
   walkDir(rootDir, "public/src/pillars", new Set([".md"]), docFiles);
+  walkDir(rootDir, "public/worlds/packages", new Set([".md"]), docFiles);
   walkDir(rootDir, "tools", new Set([".js", ".mjs"]), codeFiles);
   walkDir(rootDir, "tools", new Set([".html"]), assetFiles);
   walkDir(rootDir, "tests", CODE_EXTS, codeFiles);

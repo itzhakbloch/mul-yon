@@ -7,7 +7,7 @@ import {
   createAudioPillar,
   describeAudioStatus,
   findListenerZone
-} from "../public/src/app/audio-bridge.js";
+} from "../public/src/core/app/audio-bridge.js";
 
 function makeParam() {
   return {

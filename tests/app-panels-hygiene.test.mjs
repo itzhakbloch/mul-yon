@@ -6,8 +6,8 @@ import {
   buildInteractionAnchorDocument,
   canonicalizeInteractionIdentity,
   resolveControllerAnchors
-} from "../public/src/app/interaction-anchors.js";
-import { resolveWorldInteractions } from "../public/src/world-interactions.js";
+} from "../public/src/core/app/interaction-anchors.js";
+import { resolveWorldInteractions } from "../public/src/core/worlds/world-interactions.js";
 import {
   assertNoExternalCssAssets,
   assertNoExternalHtmlResources,
@@ -81,16 +81,16 @@ test("anchor matching is scoped to the canonical worldId and rejects invalid ide
 // ---- Panel hygiene audit ----
 
 const PANELS = [
-  { id: "theater-panel", titleId: "theater-title", className: "theater-panel", module: "public/src/app/theater-panel.js", escapeAction: "closeTheaterPanel" },
-  { id: "avatar-panel", titleId: "avatar-title", className: "avatar-panel", module: "public/src/app/avatar-panel.js", escapeAction: "closeAvatarPanel" },
-  { id: "home-editor-panel", titleId: "home-editor-title", className: "home-editor-panel", module: "public/src/app/home-editor-panel.js", escapeAction: "closeHomeEditorPanel" },
-  { id: "education-panel", titleId: "education-title", className: "education-panel", module: "public/src/app/education-panel.js", escapeAction: "closeEducationPanel" },
-  { id: "moderation-panel", titleId: "moderation-title", className: "moderation-panel", module: "public/src/app/moderation-panel.js", escapeAction: "closeModerationPanel" }
+  { id: "theater-panel", titleId: "theater-title", className: "theater-panel", module: "public/src/core/app/theater-panel.js", escapeAction: "closeTheaterPanel" },
+  { id: "avatar-panel", titleId: "avatar-title", className: "avatar-panel", module: "public/src/core/app/avatar-panel.js", escapeAction: "closeAvatarPanel" },
+  { id: "home-editor-panel", titleId: "home-editor-title", className: "home-editor-panel", module: "public/src/core/app/home-editor-panel.js", escapeAction: "closeHomeEditorPanel" },
+  { id: "education-panel", titleId: "education-title", className: "education-panel", module: "public/src/core/app/education-panel.js", escapeAction: "closeEducationPanel" },
+  { id: "moderation-panel", titleId: "moderation-title", className: "moderation-panel", module: "public/src/core/app/moderation-panel.js", escapeAction: "closeModerationPanel" }
 ];
 
 const html = repoFile("public/index.html");
 const styles = repoFile("public/styles.css");
-const controllerSource = repoFile("public/src/app/interaction-controller.js");
+const controllerSource = repoFile("public/src/core/app/interaction-controller.js");
 
 test("index.html has unique DOM ids and keeps the menu drawer contract", () => {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
@@ -160,7 +160,7 @@ test("panels are mobile-safe and honor reduced motion in styles.css", () => {
 });
 
 test("new browser modules stay relative, deterministic, and free of innerHTML or external URLs", () => {
-  const modules = [...PANELS.map(panel => panel.module), "public/src/app/interaction-anchors.js"];
+  const modules = [...PANELS.map(panel => panel.module), "public/src/core/app/interaction-anchors.js"];
   for (const modulePath of modules) {
     const source = repoFile(modulePath);
     assertSourceHygiene(source, modulePath, { externalUrls: "imports" });
@@ -177,7 +177,7 @@ test("new browser modules stay relative, deterministic, and free of innerHTML or
 });
 
 test("menu-launched dialogs pass menuButton focus handoff and fall back cleanly from body/hidden openers", () => {
-  const uiPanelsSource = repoFile("public/src/app/ui-panels.js");
+  const uiPanelsSource = repoFile("public/src/core/app/ui-panels.js");
   assert.match(uiPanelsSource, /function openDialogFromMenu\(openAction\)/);
   assert.match(uiPanelsSource, /openAction\?\.\(\{\s*returnFocus:\s*menuButton\s*\}\)/);
   for (const action of [

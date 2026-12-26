@@ -12,11 +12,11 @@ import {
   legacyBrooklynWorldIdForCanonical,
   normalizeBrooklynWorldId,
   resolveBrooklynWorldId
-} from "../public/src/brooklyn-world-id.js";
+} from "../public/worlds/packages/brooklyn-1984/src/data/brooklyn-world-id.js";
 import {
   normalizePortalEntry,
   normalizePortalList
-} from "../public/src/three/portal-normalizer.js";
+} from "../public/src/core/engine/portal-normalizer.js";
 
 const ROOT = process.cwd();
 

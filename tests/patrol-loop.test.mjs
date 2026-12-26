@@ -1,7 +1,7 @@
 ﻿import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createPatrolStates, stepPatrolStates, buildPatrolObstacles } from "../public/src/patrol.js";
+import { createPatrolStates, stepPatrolStates, buildPatrolObstacles } from "../public/worlds/packages/brooklyn-1984/src/data/patrol.js";
 
 function makeWorld() {
   return {

@@ -89,22 +89,27 @@ function scanPackageFiles(pkgDir, pkgId, manifest, errors, warnings) {
 
     if (!CODE_EXTS.has(ext) || isTestFile) continue;
 
-    if (/\.\s*innerHTML\s*(?:=|\+=)/.test(text) || /\binnerHTML\b/.test(text)) {
+    // Strip comments so policy notes like "zero innerHTML" do not trigger false positives.
+    const codeOnly = text
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/(^|[^:\\])\/\/.*$/gm, "$1");
+
+    if (/\.\s*innerHTML\s*(?:=|\+=)/.test(codeOnly) || /\binnerHTML\b/.test(codeOnly)) {
       errors.push(`${rel}: forbidden innerHTML reference`);
     }
-    if (/\.\s*outerHTML\s*(?:=|\+=)/.test(text)) {
+    if (/\.\s*outerHTML\s*(?:=|\+=)/.test(codeOnly)) {
       errors.push(`${rel}: forbidden outerHTML assignment`);
     }
-    if (/\.\s*insertAdjacentHTML\s*\(/.test(text)) {
+    if (/\.\s*insertAdjacentHTML\s*\(/.test(codeOnly)) {
       errors.push(`${rel}: forbidden insertAdjacentHTML()`);
     }
-    if (/\beval\s*\(/.test(text)) {
+    if (/\beval\s*\(/.test(codeOnly)) {
       errors.push(`${rel}: forbidden eval()`);
     }
-    if (/\bnew\s+Function\s*\(/.test(text)) {
+    if (/\bnew\s+Function\s*\(/.test(codeOnly)) {
       errors.push(`${rel}: forbidden new Function()`);
     }
-    if (/\bdocument\.write(?:ln)?\s*\(/.test(text)) {
+    if (/\bdocument\.write(?:ln)?\s*\(/.test(codeOnly)) {
       errors.push(`${rel}: forbidden document.write()`);
     }
 

@@ -13,16 +13,16 @@ import {
   normalizePortalList,
   normalizeWorldPath,
   resolveTravelTarget
-} from "../public/src/three/portal-normalizer.js";
+} from "../public/src/core/engine/portal-normalizer.js";
 import {
   computeCappedDpr,
   disposeMaterial,
   disposeObject3D,
   disposeSceneResources,
   getMemorySnapshot
-} from "../public/src/three/disposal.js";
-import { resolveWorldRegistry } from "../public/src/world-registry.js";
-import { createWorldTravelController } from "../public/src/app/world-travel.js";
+} from "../public/src/core/engine/disposal.js";
+import { resolveWorldRegistry } from "../public/src/core/worlds/world-registry.js";
+import { createWorldTravelController } from "../public/src/core/app/world-travel.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
 import { assertRelativeImportMap, assertSourceHygiene } from "./helpers/static-contracts.mjs";
 
@@ -256,7 +256,7 @@ test("index.html importmap uses strictly relative vendor paths and preserves uni
 });
 
 test("public/src/three modules have zero Hebrew, zero external URLs, zero root-absolute paths, and zero innerHTML", () => {
-  const dir = path.join(ROOT, "public/src/three");
+  const dir = path.join(ROOT, "public/src/core/engine");
   const files = fs.readdirSync(dir).filter(f => f.endsWith(".js"));
   assert.ok(files.length >= 5, `expected >= 5 files under public/src/three, found ${files.length}`);
   for (const file of files) {
@@ -269,7 +269,7 @@ test("acyclic import DFS across public/src/three, app shell, and renderer has ze
     path.join(ROOT, "public/src/app.js"),
     path.join(ROOT, "public/src/world-renderer.js")
   ];
-  for (const sub of ["public/src/three", "public/src/app", "public/src/renderer"]) {
+  for (const sub of ["public/src/core/engine", "public/src/core/app", "public/src/renderer"]) {
     const dir = path.join(ROOT, sub);
     for (const file of fs.readdirSync(dir).filter(f => f.endsWith(".js"))) {
       targets.push(path.join(dir, file));

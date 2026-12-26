@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { readVehicleKeyIntent } from "../public/src/app/input-controller.js";
+import { readVehicleKeyIntent } from "../public/src/core/app/input-controller.js";
 import {
   createSubmarineState,
   stepSubmarine

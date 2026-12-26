@@ -5,7 +5,7 @@
   "realm": "era",
   "environment": "street",
   "entry": "./index.js",
-  "assetsRoot": "",
+  "assetsRoot": "./assets",
   "legacyWorldIds": [
     "era:1980s:nyc:brooklyn:atlantic-ave",
     "era:1980s:nyc:brooklyn:greenpoint",

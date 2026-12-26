@@ -20,7 +20,7 @@ import {
   getPersonAnatomy,
   getPersonCigarettePose,
   getPersonCigaretteTip
-} from '../public/src/street-geometry.js';
+} from '../public/worlds/packages/brooklyn-1984/src/data/street-geometry.js';
 import { updateLighting, renderNightLights } from '../public/src/renderer/lighting-pass.js';
 import * as geometryBuilders from '../public/src/renderer/geometry-builders.js';
 import {
@@ -34,10 +34,10 @@ import {
   DRAIN_GRATE_TOP,
   getStorefrontDoorZ,
   getStorefrontDisplayPanels
-} from '../public/src/street-geometry.js';
-import { ROAD_GLOW_Y, getNightLighting } from '../public/src/night-lighting.js';
-import * as streetGeometry from '../public/src/street-geometry.js';
-import { patrolYawForMovement } from '../public/src/patrol.js';
+} from '../public/worlds/packages/brooklyn-1984/src/data/street-geometry.js';
+import { ROAD_GLOW_Y, getNightLighting } from '../public/worlds/packages/brooklyn-1984/src/data/night-lighting.js';
+import * as streetGeometry from '../public/worlds/packages/brooklyn-1984/src/data/street-geometry.js';
+import { patrolYawForMovement } from '../public/worlds/packages/brooklyn-1984/src/data/patrol.js';
 
 function isBalanced(source, open, close) {
   let depth = 0;

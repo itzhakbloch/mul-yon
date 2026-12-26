@@ -18,7 +18,7 @@ import {
   recordCompletedLesson,
   saveStudyProgress,
   startStudySession
-} from "../public/src/app/education-panel.js";
+} from "../public/src/core/app/education-panel.js";
 import { makeElement, makeStorage } from "./helpers/fake-dom.mjs";
 
 test("the study desk seeds the real education pillar with realm-labeled lessons", () => {
@@ -115,7 +115,7 @@ test("index.html ships one accessible English-chrome study dialog", () => {
   assert.match(markup, /Mark lesson complete/);
   assert.doesNotMatch(html, /\/media\//);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//);
-  const source = readFileSync(new URL("../public/src/app/education-panel.js", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../public/src/core/app/education-panel.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /innerHTML/);
 });
 

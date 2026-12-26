@@ -1,5 +1,32 @@
 # World Authoring Guide
 
+## 0. Add a Drop-In World Package (`my-world-999`) in 5 Minutes (Zero Edits to `core/`)
+
+Self-contained 3D worlds live under `public/worlds/packages/<id>/`:
+
+```text
+public/worlds/packages/my-world-999/
+  world.json            # declarative manifest (version, id, title, realm, entry, assetsRoot, legacyWorldIds, dataFiles, portals, budgetMb, supportsProceduralFallback)
+  index.js              # exports createWorldPackage(ctx) -> { mount, update, handleInteract, onKeyDown, getHudState, getAudioControls, isOverlayOpen, closeOverlays, unmount, dispose, scene, camera }
+  src/                  # world-specific scene, audio, UI, and data modules
+  assets/               # optional local GLB/texture/HDRI/audio + assets/PROVENANCE.json (0 orphans)
+  tests/                # *.test.mjs (auto-discovered by node tools/run-tests.mjs)
+```
+
+Steps:
+1. Create `public/worlds/packages/my-world-999/` with `world.json`, `index.js`, `src/`, and `tests/`. See `public/worlds/packages/fantasy-454/` as a clean zero-GLB reference.
+2. Validate your package (zero external URLs, zero `innerHTML`, zero Hebrew, zero sibling world cross-imports, exact provenance):
+   ```sh
+   node tools/validate-world.mjs public/worlds/packages/my-world-999
+   ```
+3. Register it automatically in `public/worlds/registry.json`:
+   ```sh
+   node tools/sync-worlds-registry.mjs
+   ```
+4. Run `node tools/run-tests.mjs` (auto-discovers `public/worlds/packages/*/tests/*.test.mjs`). No edits to `public/src/core/`, `public/src/app.js`, or `three-engine.js` are required!
+
+---
+
 Mul-Yon worlds are declarative JSON documents organized under `public/worlds/<realmType>/...` so static GitHub Pages deployments work with relative paths only and zero external dependencies.
 
 ## 1. Fractal Realm Layout

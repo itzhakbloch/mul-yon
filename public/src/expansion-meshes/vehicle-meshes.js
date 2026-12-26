@@ -1,7 +1,7 @@
 // Low-poly vehicle, avatar, and cockpit mesh builders. Pure TypedArray output
 // for WebGL upload; no DOM, WebGL context, storage, or network access.
 
-import { DEFAULT_AVATAR_SPEC, computeAvatarJointTransforms } from "../camera/player-avatar-spec.js";
+import { DEFAULT_AVATAR_SPEC, computeAvatarJointTransforms } from "../core/camera/player-avatar-spec.js";
 import {
   colorFromBytes,
   createBoxMesh,

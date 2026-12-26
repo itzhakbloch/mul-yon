@@ -15,7 +15,7 @@ import {
   validateRootRegistry,
   validateWorldPortals,
   validateWorldRegistry
-} from "../public/src/world-registry.js";
+} from "../public/src/core/worlds/world-registry.js";
 
 const clone = value => structuredClone(value);
 const readJson = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));

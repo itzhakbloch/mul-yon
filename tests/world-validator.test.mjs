@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { describeWorldValidation, validateWorldDocument, validateWorldPaths } from "../public/src/world-validator.js";
+import { describeWorldValidation, validateWorldDocument, validateWorldPaths } from "../public/src/core/worlds/world-validator.js";
 
 const atlantic = JSON.parse(fs.readFileSync("public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json", "utf8"));
 const greenpoint = JSON.parse(fs.readFileSync("public/worlds/era/1980s/nyc/brooklyn/greenpoint.json", "utf8"));

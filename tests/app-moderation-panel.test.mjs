@@ -13,7 +13,7 @@ import {
   expirePreviewEnforcement,
   filePreviewAppeal,
   summarizeModerationPreview
-} from "../public/src/app/moderation-panel.js";
+} from "../public/src/core/app/moderation-panel.js";
 import { makeElement } from "./helpers/fake-dom.mjs";
 
 test("the moderation preview seeds one sample enforcement with expiry and evidence", () => {
@@ -82,7 +82,7 @@ test("index.html ships one accessible labelled transparency dialog", () => {
   }
   assert.doesNotMatch(html, /\/media\//);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//);
-  const source = readFileSync(new URL("../public/src/app/moderation-panel.js", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../public/src/core/app/moderation-panel.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /innerHTML/);
   assert.doesNotMatch(source, /localStorage|fetch\(/);
 });

@@ -4,9 +4,9 @@
 // read-only, opt-in behind the "expansions" feature flag, and disposes as a
 // no-op so existing Brooklyn gameplay is untouched.
 
-import * as cameraRig from "./camera/camera-rig.js";
-import * as cameraModesExtra from "./camera/camera-modes-extra.js";
-import * as avatarSpec from "./camera/player-avatar-spec.js";
+import * as cameraRig from "./core/camera/camera-rig.js";
+import * as cameraModesExtra from "./core/camera/camera-modes-extra.js";
+import * as avatarSpec from "./core/camera/player-avatar-spec.js";
 import * as vehicleContract from "./vehicles/vehicle-contract.js";
 import * as submarineController from "./vehicles/submarine-controller.js";
 import * as spaceshipController from "./vehicles/spaceship-controller.js";

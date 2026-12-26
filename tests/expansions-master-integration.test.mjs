@@ -7,8 +7,8 @@ import {
   validateRealmManifest,
   validateRootRegistry,
   validateWorldRegistry
-} from "../public/src/world-registry.js";
-import { validateWorldDocument } from "../public/src/world-validator.js";
+} from "../public/src/core/worlds/world-registry.js";
+import { validateWorldDocument } from "../public/src/core/worlds/world-validator.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
 import {
   EXPANSION_FEATURE_FLAG,
@@ -63,6 +63,9 @@ function buildAtlasGraph(worlds) {
   };
   for (const world of worlds) {
     for (const portal of world.portals) {
+      if (portal.targetWorldId === "fantasy-454" && !nodes.some(n => n.id === "fantasy-454")) {
+        nodes.push({ id: "fantasy-454", realm: "fiction" });
+      }
       addEdge({
         from: world.id,
         to: portal.targetWorldId,

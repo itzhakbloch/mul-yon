@@ -7,7 +7,7 @@
 // returns a respawn point taken from the zone document. No DOM, renderer,
 // storage, or network access lives here.
 
-import { evaluateCombatPermission, getZone, resolveWorldZone } from "./zone-rules.js";
+import { evaluateCombatPermission, getZone, resolveWorldZone } from "./core/worlds/zone-rules.js";
 
 export const SPARRING_RING_VERSION = 1;
 export const SPARRING_DEFAULT_ROUND_SECONDS = 45;

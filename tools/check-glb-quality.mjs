@@ -30,18 +30,21 @@ const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 // Wall-mounted bracket assets whose origin sits on the mounting bracket.
 export const GROUNDING_EXEMPT_PATHS = new Set([
-  "models/brooklyn/street_lamp_02.glb"
+  "models/brooklyn/street_lamp_02.glb",
+  "worlds/packages/brooklyn-1984/assets/models/street_lamp_02.glb"
 ]);
 
-function walkGlbs(dir) {
-  const out = [];
-  if (!fs.existsSync(dir)) return out;
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkGlbs(full));
-    else if (entry.isFile() && entry.name.toLowerCase().endsWith(".glb")) out.push(full);
+function discoverGlbRoots(repoRoot) {
+  const roots = [path.join(repoRoot, "public", "assets")];
+  const pkgRoot = path.join(repoRoot, "public", "worlds", "packages");
+  if (fs.existsSync(pkgRoot)) {
+    for (const entry of fs.readdirSync(pkgRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const assetsDir = path.join(pkgRoot, entry.name, "assets");
+      if (fs.existsSync(assetsDir)) roots.push(assetsDir);
+    }
   }
-  return out.sort();
+  return roots;
 }
 
 function readPngDims(buf) {
@@ -257,16 +260,27 @@ export function auditGlbBuffer(buf, relPath, budgetConfig = null) {
   };
 }
 
-/** Run the unified GLB quality gate across all Brooklyn GLBs. */
+function walkGlbs(dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkGlbs(full));
+    else if (entry.isFile() && entry.name.toLowerCase().endsWith(".glb")) out.push(full);
+  }
+  return out.sort();
+}
+
+/** Run the unified GLB quality gate across all assets and world packages. */
 export function runGlbQualityAudit({ rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..") } = {}) {
-  const assetsDir = path.join(rootDir, "public/assets");
-  const modelsDir = path.join(assetsDir, "models/brooklyn");
+  const publicDir = path.join(rootDir, "public");
   const budgetPath = path.join(rootDir, "config/asset-budget.json");
   const budgetConfig = fs.existsSync(budgetPath) ? JSON.parse(fs.readFileSync(budgetPath, "utf8")) : null;
 
-  const files = walkGlbs(modelsDir);
+  const files = discoverGlbRoots(rootDir).flatMap(r => walkGlbs(r)).sort();
   const results = files.map(absPath => {
-    const relPath = path.relative(assetsDir, absPath).replace(/\\/g, "/");
+    const relFromPublic = path.relative(publicDir, absPath).replace(/\\/g, "/");
+    const relPath = relFromPublic.startsWith("assets/") ? relFromPublic.slice("assets/".length) : relFromPublic;
     return auditGlbBuffer(fs.readFileSync(absPath), relPath, budgetConfig);
   });
   const failed = results.filter(r => !r.ok);

@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { createArcadePanelController } from '../public/src/app/arcade-panel.js';
-import { createInteractionController } from '../public/src/app/interaction-controller.js';
-import { createUIPanels, MODE_CONTROLS } from '../public/src/app/ui-panels.js';
-import { createWorldTravelController } from '../public/src/app/world-travel.js';
-import { createInputController } from '../public/src/app/input-controller.js';
+import { createArcadePanelController } from '../public/src/core/app/arcade-panel.js';
+import { createInteractionController } from '../public/src/core/app/interaction-controller.js';
+import { createUIPanels, MODE_CONTROLS } from '../public/src/core/app/ui-panels.js';
+import { createWorldTravelController } from '../public/src/core/app/world-travel.js';
+import { createInputController } from '../public/src/core/app/input-controller.js';
 import { createModuleRegistry } from '../public/src/module-registry.js';
 import { createSparringRingState } from '../public/src/sparring-ring.js';
-import { resetTouchControls } from '../public/src/mobile-controls.js';
-import { createTransitionGuardState } from '../public/src/door-transitions.js';
-import { resolveWorldRegistry } from '../public/src/world-registry.js';
+import { resetTouchControls } from '../public/src/core/input/mobile-controls.js';
+import { createTransitionGuardState } from '../public/src/core/worlds/door-transitions.js';
+import { resolveWorldRegistry } from '../public/src/core/worlds/world-registry.js';
 import {
   FIELD_JOURNAL_KEY,
   createEmptyFieldJournal,
@@ -701,11 +701,11 @@ test('ui-panels.js field journal copy pluralizes single discoveries', () => {
 test('app.js entry module is statically structured cleanly without executing DOM globals', () => {
   const src = fs.readFileSync(path.join(ROOT, 'public/src/app.js'), 'utf8');
   for (const mod of [
-    './app/arcade-panel.js',
-    './app/ui-panels.js',
-    './app/world-travel.js',
-    './app/interaction-controller.js',
-    './app/input-controller.js'
+    './core/app/arcade-panel.js',
+    './core/app/ui-panels.js',
+    './core/app/world-travel.js',
+    './core/app/interaction-controller.js',
+    './core/app/input-controller.js'
   ]) {
     assert.ok(src.includes(mod), `app.js must import ${mod}`);
   }
@@ -716,7 +716,7 @@ test('scripted acyclic import check: zero circular imports in renderer/ and app/
     path.join(ROOT, 'public/src/world-renderer.js'),
     path.join(ROOT, 'public/src/app.js')
   ];
-  for (const sub of ['public/src/renderer', 'public/src/app']) {
+  for (const sub of ['public/src/renderer', "public/src/core/app"]) {
     const dir = path.join(ROOT, sub);
     for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.js'))) {
       targets.push(path.join(dir, file));
@@ -733,7 +733,7 @@ test('scripted acyclic import check: zero circular imports in renderer/ and app/
       const resolved = path.resolve(path.dirname(norm), match[1]);
       deps.push(resolved);
       if (norm.includes(`${path.sep}public${path.sep}src${path.sep}app${path.sep}`)) {
-        const relFromApp = path.relative(path.join(ROOT, 'public/src/app'), resolved);
+        const relFromApp = path.relative(path.join(ROOT, "public/src/core/app"), resolved);
         const isSiblingInApp = !relFromApp.startsWith('..') && relFromApp.endsWith('.js');
         assert.equal(isSiblingInApp, false, `app module ${path.basename(norm)} must not import sibling ${match[1]}`);
         assert.notEqual(resolved, path.resolve(ROOT, 'public/src/app.js'), `app module ${path.basename(norm)} must not import parent app.js`);

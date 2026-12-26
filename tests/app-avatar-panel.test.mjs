@@ -14,7 +14,7 @@ import {
   setAvatarBodyField,
   setAvatarFaceField,
   toggleAvatarAccessory
-} from "../public/src/app/avatar-panel.js";
+} from "../public/src/core/app/avatar-panel.js";
 import { makeElement, makeStorage } from "./helpers/fake-dom.mjs";
 
 const ALLOWED_TAGS = new Set(["rect", "ellipse", "circle", "path", "line", "polygon"]);
@@ -143,7 +143,7 @@ test("index.html ships one accessible English-chrome avatar dialog", () => {
   assert.match(markup, /Accessories/);
   assert.doesNotMatch(html, /\/media\//);
   assert.doesNotMatch(html, /(?:src|href)="https?:\/\//);
-  const source = readFileSync(new URL("../public/src/app/avatar-panel.js", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../public/src/core/app/avatar-panel.js", import.meta.url), "utf8");
   assert.doesNotMatch(source, /innerHTML/);
   assert.doesNotMatch(source, /Math\.random|Date\.now|performance\.now/);
 });

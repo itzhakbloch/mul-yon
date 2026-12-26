@@ -7,7 +7,7 @@ import {
   MAX_BACKDROP_ELEMENTS,
   getStreetBackdropElements,
   validateBackdropPreset
-} from "../public/src/street-backdrop.js";
+} from "../public/worlds/packages/brooklyn-1984/src/data/street-backdrop.js";
 
 const worlds = [
   ["atlantic-ave", "../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json"],

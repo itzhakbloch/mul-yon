@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates, stepPatrolStates } from "../public/src/patrol.js";
+import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates, stepPatrolStates } from "../public/worlds/packages/brooklyn-1984/src/data/patrol.js";
 import {
   ASPHALT_TOP,
   DRAIN_GRATE_TOP,
@@ -15,15 +15,15 @@ import {
   getStreetSurfaceHeight,
   getStorefrontDisplayPanels,
   getStorefrontDoorZ
-} from "../public/src/street-geometry.js";
+} from "../public/worlds/packages/brooklyn-1984/src/data/street-geometry.js";
 import { stepInspectRotation } from "../public/src/inspect-rotation.js";
 import {
   ALLEY_MOUTH_X,
   ALLEY_PROP_X,
   ALLEY_SIDEWALK_EDGE,
   getAlleyDressingElements
-} from "../public/src/alley-dressing.js";
-import { getZoneBoundaryElements } from "../public/src/zone-visuals.js";
+} from "../public/worlds/packages/brooklyn-1984/src/data/alley-dressing.js";
+import { getZoneBoundaryElements } from "../public/src/core/worlds/zone-visuals.js";
 
 const PROP_REST_Y = 0.181;
 const PLAYER_RADIUS = 0.34;

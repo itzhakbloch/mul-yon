@@ -7,7 +7,7 @@ import {
   ALLEY_SIDEWALK_EDGE,
   getAlleyDressingElements,
   getAlleyGaps
-} from "../public/src/alley-dressing.js";
+} from "../public/worlds/packages/brooklyn-1984/src/data/alley-dressing.js";
 
 const worlds = [
   ["atlantic-ave", "../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json"],

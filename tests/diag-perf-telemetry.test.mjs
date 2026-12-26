@@ -7,7 +7,7 @@ import {
   createPerfTelemetry,
   normalizeRendererInfo,
   shouldEnableTelemetry
-} from "../public/src/diag/index.js";
+} from "../public/src/core/diag/index.js";
 
 test("frame-stats: steady 60fps reports stable averages and percentiles", () => {
   const stats = createFrameStats({ capacity: 300 });

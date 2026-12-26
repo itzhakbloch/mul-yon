@@ -2,16 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import * as THREE from "../public/vendor/three/build/three.module.js";
-import { createAssetStreamAdapter } from "../public/src/three/asset-stream-adapter.js";
+import { createAssetStreamAdapter } from "../public/src/core/engine/asset-stream-adapter.js";
 import {
   createAssetStreamScheduler,
   RESIDENCY_POLICIES,
   STREAM_STAGES
-} from "../public/src/three/asset-stream-scheduler.js";
+} from "../public/src/core/engine/asset-stream-scheduler.js";
 import {
   BROOKLYN_LOCAL_MODELS,
   createBrooklynLocalModelPlacer
-} from "../public/src/three/brooklyn-local-models.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-models.js";
 
 function createDeferred() {
   let resolve;

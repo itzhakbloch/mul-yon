@@ -3,11 +3,11 @@
 // strictly through the active world package lifecycle instead of static imports in app.js.
 // Zero external URLs, zero Hebrew.
 
-import { createBrooklynSceneAdapter } from "../../src/three/brooklyn-scene-adapter.js";
-import { createBrooklynAudioEngine } from "../../src/audio/brooklyn-audio.js";
-import { createBrooklynLedgerModal } from "../../src/app/brooklyn-ledger-modal.js";
-import { createBrooklynVinylBrowser } from "../../src/app/brooklyn-vinyl-browser.js";
-import { createBrooklynRadioToast } from "../../src/app/brooklyn-radio-toast.js";
+import { createBrooklynSceneAdapter } from "./src/scene/brooklyn-scene-adapter.js";
+import { createBrooklynAudioEngine } from "./src/audio/brooklyn-audio.js";
+import { createBrooklynLedgerModal } from "./src/ui/brooklyn-ledger-modal.js";
+import { createBrooklynVinylBrowser } from "./src/ui/brooklyn-vinyl-browser.js";
+import { createBrooklynRadioToast } from "./src/ui/brooklyn-radio-toast.js";
 
 export function createWorldPackage(ctx = {}) {
   let adapter = null;

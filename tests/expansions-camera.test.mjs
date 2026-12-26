@@ -15,7 +15,7 @@ import {
   setCameraMode,
   snapshotCameraState,
   stepCameraRig
-} from "../public/src/camera/camera-rig.js";
+} from "../public/src/core/camera/camera-rig.js";
 import {
   AVATAR_MOTION_STATES,
   AVATAR_SPEC_VERSION,
@@ -26,7 +26,7 @@ import {
   getAvatarVisibility,
   stepAvatarMotion,
   validateAvatarSpec
-} from "../public/src/camera/player-avatar-spec.js";
+} from "../public/src/core/camera/player-avatar-spec.js";
 
 const anchor = { x: 0, y: 1.65, z: 0 };
 const distance3 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);

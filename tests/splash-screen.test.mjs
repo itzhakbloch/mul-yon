@@ -6,7 +6,7 @@ import {
   SPLASH_STAGES,
   createSplashProgress,
   mountSplashScreen
-} from "../public/src/app/splash-screen.js";
+} from "../public/src/core/app/splash-screen.js";
 
 const repoFile = relative => readFileSync(new URL(`../${relative}`, import.meta.url), "utf8");
 
@@ -235,7 +235,7 @@ test("splash.css stays local, compositor-friendly, and reduced-motion aware", ()
 });
 
 test("splash-screen.js is deterministic, star-rich, and free of innerHTML", () => {
-  const source = repoFile("public/src/app/splash-screen.js");
+  const source = repoFile("public/src/core/app/splash-screen.js");
   assert.doesNotMatch(source, /innerHTML|outerHTML|document\.write/);
   assert.doesNotMatch(source, /Math\.random/);
   assert.doesNotMatch(source, /fetch\s*\(/);

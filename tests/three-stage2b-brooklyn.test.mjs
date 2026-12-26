@@ -5,12 +5,12 @@ import path from "node:path";
 
 import * as CANNON from "../public/vendor/cannon-es/cannon-es.js";
 import * as THREE from "../public/vendor/three/build/three.module.js";
-import { createBrooklynSceneAdapter, BROOKLYN_FACADE_OFFSETS } from "../public/src/three/brooklyn-scene-adapter.js";
+import { createBrooklynSceneAdapter, BROOKLYN_FACADE_OFFSETS } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js";
 import {
   BROOKLYN_PHYSICS_VERSION,
   PLAYER_EYE_HEIGHT,
   createBrooklynPhysicsWorld
-} from "../public/src/three/physics-world.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/physics-world.js";
 import {
   ALLOWED_ASSET_LICENSES,
   FORBIDDEN_ASSET_LICENSES,
@@ -18,12 +18,12 @@ import {
   resolveRelativeAssetUrl,
   validateProvenanceAssetPath,
   validateProvenanceEntryForLoader
-} from "../public/src/three/asset-loader.js";
+} from "../public/src/core/engine/asset-loader.js";
 import {
   computeCappedDpr,
   disposeObject3D,
   disposeSceneResources
-} from "../public/src/three/disposal.js";
+} from "../public/src/core/engine/disposal.js";
 import {
   getBrooklynAtmosphere,
   getDuskAmount,
@@ -33,7 +33,7 @@ import {
   getTimeOfDayShift,
   getWindowGlow,
   resolveMaxAnisotropy
-} from "../public/src/three/brooklyn-look.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-look.js";
 import {
   createAwningStripeTexture,
   createBrooklynAsphaltTextures,
@@ -53,8 +53,8 @@ import {
   createStorefrontWindowTextures,
   createTreeBarkTextures,
   createWoodPlankTextures
-} from "../public/src/three/brooklyn-pbr.js";
-import { createWorldTravelController, resolveInitialBrooklynEnginePreference } from "../public/src/app/world-travel.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-pbr.js";
+import { createWorldTravelController, resolveInitialBrooklynEnginePreference } from "../public/src/core/app/world-travel.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
 import { assertSourceHygiene } from "./helpers/static-contracts.mjs";
 
@@ -288,7 +288,7 @@ test("asset-loader: cached HDR environment survives single-scene disposal and di
     schemaVersion: 1,
     allowedLicenses: ["CC0-1.0"],
     forbiddenLicenses: [],
-    assets: [{ id: "brooklyn-golden-hour", path: "hdri/brooklyn/test.hdr", license: "CC0-1.0" }]
+    assets: [{ id: "brooklyn-golden-hour", path: "worlds/packages/brooklyn-1984/assets/hdri/test.hdr", license: "CC0-1.0" }]
   };
   let hdrLoadCalls = 0;
   let targetDisposeCalls = 0;
@@ -455,10 +455,10 @@ test("world-travel: default Brooklyn engine is Three.js and ?renderer=webgl1 sel
   assert.equal(resolveInitialBrooklynEnginePreference("", "webgl1"), "webgl1");
 });
 
-test("Stage 2B guardrails: zero Hebrew, zero external URLs, zero innerHTML, and zero vendor-internal imports under public/src/three", () => {
-  const threeDir = path.join(ROOT, "public/src/three");
+test("Stage 2B guardrails: zero Hebrew, zero external URLs, zero innerHTML, and zero vendor-internal imports under public/src/core/engine", () => {
+  const threeDir = path.join(ROOT, "public/src/core/engine");
   const files = fs.readdirSync(threeDir).filter(f => f.endsWith(".js"));
-  for (const expected of ["asset-loader.js", "physics-world.js", "brooklyn-pbr.js", "brooklyn-scene-adapter.js", "disposal.js", "three-engine.js"]) {
+  for (const expected of ["asset-loader.js", "disposal.js", "three-engine.js"]) {
     assert.ok(files.includes(expected), `missing ${expected}`);
   }
   for (const file of files) {
@@ -689,7 +689,7 @@ test("brooklyn-pbr: every texture factory is Node-safe and registers nothing wit
 });
 
 test("brooklyn-scene-adapter: creates one sidewalk texture set and reuses it for stone (no duplicate maps)", () => {
-  const src = fs.readFileSync(path.join(ROOT, "public/src/three/brooklyn-scene-adapter.js"), "utf8");
+  const src = fs.readFileSync(path.join(ROOT, "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js"), "utf8");
   const calls = src.match(/createBrooklynSidewalkTextures\s*\(/g) || [];
   assert.equal(calls.length, 1, "createBrooklynSidewalkTextures must be invoked exactly once");
   assert.match(
@@ -782,7 +782,7 @@ test("render-loop gating: heavy overlays pause the 3D step, lamps avoid per-fram
   assert.match(appSrc, /if \(!document\.hidden && !isHeavyOverlayOpen\(\)\) \{/);
   assert.match(appSrc, /arcade\.updateArcade\(delta\);/);
 
-  const lightingSrc = fs.readFileSync(path.join(ROOT, "public/src/three/brooklyn-sky-lighting.js"), "utf8");
+  const lightingSrc = fs.readFileSync(path.join(ROOT, "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-sky-lighting.js"), "utf8");
   assert.doesNotMatch(lightingSrc, /\[\.\.\.lamps\]\.sort\(/);
   assert.match(lightingSrc, /LAMP_MOVE_EPSILON_SQ/);
 

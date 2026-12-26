@@ -1,7 +1,7 @@
 // Platform-neutral world context adapter for companion awareness.
 // Accepts plain world snapshots (no DOM, storage, or network) and returns
 // normalized nearby-place, landmark, and shared-clock context for adapters.
-import { clockHourFromPhase } from "./patrol.js";
+import { clockHourFromPhase } from "../worlds/packages/brooklyn-1984/src/data/patrol.js";
 
 export const COMPANION_CONTEXT_VERSION = 1;
 export const NEARBY_DOOR_RADIUS = 5;

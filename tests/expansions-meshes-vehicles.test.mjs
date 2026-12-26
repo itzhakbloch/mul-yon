@@ -29,7 +29,7 @@ import {
   buildSpaceshipMeshes,
   buildSubmarineMeshes
 } from "../public/src/expansion-meshes/vehicle-meshes.js";
-import { DEFAULT_AVATAR_SPEC } from "../public/src/camera/player-avatar-spec.js";
+import { DEFAULT_AVATAR_SPEC } from "../public/src/core/camera/player-avatar-spec.js";
 
 const assertValid = (mesh, label, maxTriangles) => {
   const result = validateMeshBuffer(mesh, maxTriangles ? { maxTriangles } : {});

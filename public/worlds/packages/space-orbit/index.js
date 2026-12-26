@@ -1,5 +1,5 @@
 // Thin WorldPackage entry for Earth-Moon Solar Orbit (M30a wrapper; full files move here in M30b).
-import { createSpaceSceneAdapter } from "../../src/three/space-scene-adapter.js";
+import { createSpaceSceneAdapter } from "./src/space-scene-adapter.js";
 
 export function createWorldPackage(ctx = {}) {
   let adapter = null;

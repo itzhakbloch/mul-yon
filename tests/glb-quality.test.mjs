@@ -44,7 +44,7 @@ test("auditGlbBuffer rejects forbidden BLEND, single-sided MASK, external URIs, 
     classes: {
       tree: { maxFileBytes: 409600, maxTriangles: 2500, maxPrimitives: 2, maxMaterials: 2, maxTextureDim: 512 }
     },
-    assetClasses: { "models/brooklyn/nature/bad_tree.glb": "tree" }
+    assetClasses: { "worlds/packages/brooklyn-1984/assets/models/nature/bad_tree.glb": "tree" }
   };
 
   // 1) Forbidden BLEND on tree foliage
@@ -55,7 +55,7 @@ test("auditGlbBuffer rejects forbidden BLEND, single-sided MASK, external URIs, 
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
     nodes: [{ mesh: 0 }]
   });
-  const r1 = auditGlbBuffer(badBlend, "models/brooklyn/nature/bad_tree.glb", budgetConfig);
+  const r1 = auditGlbBuffer(badBlend, "worlds/packages/brooklyn-1984/assets/models/nature/bad_tree.glb", budgetConfig);
   assert.equal(r1.ok, false);
   assert.ok(r1.errors.some(e => e.includes("BLEND")));
 
@@ -67,7 +67,7 @@ test("auditGlbBuffer rejects forbidden BLEND, single-sided MASK, external URIs, 
     meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
     nodes: [{ mesh: 0 }]
   });
-  const r2 = auditGlbBuffer(badMask, "models/brooklyn/nature/bad_tree.glb", budgetConfig);
+  const r2 = auditGlbBuffer(badMask, "worlds/packages/brooklyn-1984/assets/models/nature/bad_tree.glb", budgetConfig);
   assert.equal(r2.ok, false);
   assert.ok(r2.errors.some(e => e.includes("doubleSided")));
 
@@ -79,7 +79,7 @@ test("auditGlbBuffer rejects forbidden BLEND, single-sided MASK, external URIs, 
     meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
     nodes: [{ mesh: 0 }]
   });
-  const r3 = auditGlbBuffer(badUri, "models/brooklyn/nature/bad_tree.glb", budgetConfig);
+  const r3 = auditGlbBuffer(badUri, "worlds/packages/brooklyn-1984/assets/models/nature/bad_tree.glb", budgetConfig);
   assert.equal(r3.ok, false);
   assert.ok(r3.errors.some(e => e.includes("external image URI")));
 
@@ -90,7 +90,7 @@ test("auditGlbBuffer rejects forbidden BLEND, single-sided MASK, external URIs, 
     meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
     nodes: [{ mesh: 0 }]
   });
-  const r4 = auditGlbBuffer(badGround, "models/brooklyn/nature/bad_tree.glb", budgetConfig);
+  const r4 = auditGlbBuffer(badGround, "worlds/packages/brooklyn-1984/assets/models/nature/bad_tree.glb", budgetConfig);
   assert.equal(r4.ok, false);
   assert.ok(r4.errors.some(e => e.includes("grounding")));
 });

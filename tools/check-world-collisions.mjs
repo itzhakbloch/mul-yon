@@ -22,13 +22,13 @@ import {
   computeBenchSeatSurfaceY,
   createOldManCrossingState,
   stepOldManCrossingState
-} from "../public/src/three/brooklyn-cast-glb.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-glb.js";
 import {
   PEDESTRIAN_STEER_DEFAULTS,
   collectSidewalkObstacles,
   createGlbPedestrianSteerer,
   stepGlbPedestrianSteerer
-} from "../public/src/three/brooklyn-glb-pedestrian.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-glb-pedestrian.js";
 import {
   ALLEY_WALL_CLEARANCE,
   ALLEY_WALL_DEPTH,
@@ -37,9 +37,9 @@ import {
   resolveAlleyFloorSpanX,
   resolveAlleyWallCenters,
   resolveAlleyWallSpanX
-} from "../public/src/three/brooklyn-parallel-block.js";
-import { BROOKLYN_FACADE_OFFSETS } from "../public/src/three/brooklyn-architecture.js";
-import { getBrooklynPropColliders } from "../public/src/three/brooklyn-props-glb.js";
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-parallel-block.js";
+import { BROOKLYN_FACADE_OFFSETS } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-architecture.js";
+import { getBrooklynPropColliders } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-props-glb.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ATLANTIC_PATH = path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");

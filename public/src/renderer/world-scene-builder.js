@@ -1,12 +1,12 @@
-import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates } from "../patrol.js";
+import { buildPatrolObstacles, clockHourFromPhase, createPatrolStates } from "../../worlds/packages/brooklyn-1984/src/data/patrol.js";
 import { validatePropDocument } from "../prop-inspector.js";
-import { getStreetBackdropElements } from "../street-backdrop.js";
-import { ALLEY_MOUTH_X, getAlleyDressingElements } from "../alley-dressing.js";
+import { getStreetBackdropElements } from "../../worlds/packages/brooklyn-1984/src/data/street-backdrop.js";
+import { ALLEY_MOUTH_X, getAlleyDressingElements } from "../../worlds/packages/brooklyn-1984/src/data/alley-dressing.js";
 import {
   getPortalThresholdElements,
   getZoneBoundaryElements,
   getZoneSignLabels
-} from "../zone-visuals.js";
+} from "../core/worlds/zone-visuals.js";
 import {
   buildEntityBuffer,
   createBrickTexture,

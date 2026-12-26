@@ -11,17 +11,17 @@ import {
   normalizeEngineName,
   parseRendererPreferenceFromSearch,
   resolveInitialBrooklynEnginePreference
-} from "../public/src/renderer-preference.js";
+} from "../public/src/core/worlds/renderer-preference.js";
 import {
   RENDERER_HOOK_NAMES,
   createRendererSeam
-} from "../public/src/app/renderer-seam.js";
+} from "../public/src/core/app/renderer-seam.js";
 import {
   createWorldTravelController,
   worldUrl
-} from "../public/src/app/world-travel.js";
+} from "../public/src/core/app/world-travel.js";
 import { createModuleRegistry } from "../public/src/module-registry.js";
-import * as streetGeometry from "../public/src/street-geometry.js";
+import * as streetGeometry from "../public/worlds/packages/brooklyn-1984/src/data/street-geometry.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const atlanticData = JSON.parse(
@@ -503,9 +503,9 @@ test("app controllers and decoupled tests contain zero static imports of world-r
   const staticImportRe = /^\s*import\s+[\s\S]*?from\s+["'][^"']*world-renderer\.js["']/m;
   for (const rel of [
     "public/src/app.js",
-    "public/src/app/world-travel.js",
-    "public/src/app/input-controller.js",
-    "public/src/app/renderer-seam.js",
+    "public/src/core/app/world-travel.js",
+    "public/src/core/app/input-controller.js",
+    "public/src/core/app/renderer-seam.js",
     "tests/night-lighting.test.mjs",
     "tests/split-renderer.test.mjs",
     "tests/world-placement.test.mjs"

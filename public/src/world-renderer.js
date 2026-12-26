@@ -12,7 +12,7 @@ import {
   getStorefrontDisplayPanels,
   getStorefrontDoorZ,
   getStreetSurfaceHeight
-} from "./street-geometry.js";
+} from "../worlds/packages/brooklyn-1984/src/data/street-geometry.js";
 import {
   createWorldPrograms,
   lookAt,
@@ -44,7 +44,7 @@ import {
   rebuildWorldLabels
 } from "./renderer/world-scene-builder.js";
 
-/** @deprecated Legacy re-exports — import pure street geometry helpers from "./street-geometry.js" instead. */
+/** @deprecated Legacy re-exports — import pure street geometry helpers from "../worlds/packages/brooklyn-1984/src/data/street-geometry.js" instead. */
 export {
   SIDEWALK_TOP,
   ASPHALT_TOP,

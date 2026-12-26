@@ -15,7 +15,7 @@ import {
   resolveWorldInteractions,
   serializeInteractionAnchors,
   validateInteractionAnchors
-} from "../public/src/world-interactions.js";
+} from "../public/src/core/worlds/world-interactions.js";
 import { assertIncludesAll } from "./helpers/prose-assertions.mjs";
 
 const clone = value => structuredClone(value);

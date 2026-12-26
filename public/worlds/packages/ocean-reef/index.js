@@ -1,5 +1,5 @@
 // Thin WorldPackage entry for Harbor Reef Dive (M30a wrapper; full files move here in M30b).
-import { createOceanSceneAdapter } from "../../src/three/ocean-scene-adapter.js";
+import { createOceanSceneAdapter } from "./src/ocean-scene-adapter.js";
 
 export function createWorldPackage(ctx = {}) {
   let adapter = null;

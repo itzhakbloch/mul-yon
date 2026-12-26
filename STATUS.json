@@ -1,10 +1,10 @@
 {
   "project": "Mul-Yon",
   "updatedAt": "2026-12-27",
-  "phase": 41,
-  "state": "m30a-world-package-contract-and-fantasy-454",
+  "phase": 42,
+  "state": "m30b-self-contained-core-and-world-packages",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Milestone M30a complete: added dynamic WorldPackage manifest/loader contract (world-package-loader.js), validate-world.mjs, sync-worlds-registry.mjs, removed hardcoded static world imports across three-engine.js, portal-normalizer.js, hub-router.js, and app.js, and shipped zero-GLB procedural fantasy-454 twilight sanctuary reachable via a glowing portal gate in solar-orbit.",
+  "summary": "Milestone M30b complete: 249 git-mv renames organized shared engine/app modules under public/src/core/{engine,worlds,camera,input,diag,app}/ and packed all 4 3D worlds into self-contained public/worlds/packages/{brooklyn-1984,ocean-reef,space-orbit,fantasy-454}/ with package-local assets/PROVENANCE.json (0 orphans), unified tools/run-tests.mjs, and CI verify job.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",

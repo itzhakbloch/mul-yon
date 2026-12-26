@@ -19,7 +19,7 @@ import {
   moveTouchPointer,
   resetTouchControls,
   stepLookAngles
-} from "../public/src/mobile-controls.js";
+} from "../public/src/core/input/mobile-controls.js";
 
 const clone = value => structuredClone(value);
 

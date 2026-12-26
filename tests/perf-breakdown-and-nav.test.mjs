@@ -4,10 +4,10 @@ import test from "node:test";
 
 import * as THREE from "../public/vendor/three/build/three.module.js";
 import { buildWorldLaunchHref, preserveRuntimeQueryParams } from "../public/src/hub/hub-router.js";
-import { getArcadeHubHref, getLauncherHubHref } from "../public/src/app/ui-panels.js";
-import { inspectSceneBreakdown } from "../public/src/diag/perf-telemetry.js";
-import { createBrooklynLocalModelPlacer } from "../public/src/three/brooklyn-local-models.js";
-import { applyBrooklynLocalPbrBatch, tagBrooklynLocalPbrMaterial } from "../public/src/three/brooklyn-local-pbr.js";
+import { getArcadeHubHref, getLauncherHubHref } from "../public/src/core/app/ui-panels.js";
+import { inspectSceneBreakdown } from "../public/src/core/diag/perf-telemetry.js";
+import { createBrooklynLocalModelPlacer } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-models.js";
+import { applyBrooklynLocalPbrBatch, tagBrooklynLocalPbrMaterial } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-pbr.js";
 
 const STUB_MODULES = new Map([
   ["three", `
@@ -40,6 +40,29 @@ const STUB_MODULES = new Map([
   ["three/addons/loaders/HDRLoader.js", "export class HDRLoader {}"],
   ["three/addons/objects/Sky.js", "export class Sky {}"],
   ["three/addons/utils/SkeletonUtils.js", "export const clone = o => o;"],
+  ["../worlds/world-package-loader.js", `
+    export function buildWorldPackageIndex() { return { packages: [], byId: new Map(), byLegacyId: new Map(), byDataFile: new Map(), byEnvironment: new Map() }; }
+    export function resolvePackageForWorld(_idx, data) {
+      if (data?.environment === "ocean") return { id: "ocean-reef", entryRelPath: "packages/ocean-reef/index.js" };
+      if (data?.street && Array.isArray(data?.buildings)) return { id: "brooklyn-1984", entryRelPath: "packages/brooklyn-1984/index.js" };
+      return null;
+    }
+    export async function loadWorldPackageModule(pkg) {
+      const state = globalThis.__perfNavTestState;
+      return { createWorldPackage: ({ data }) => ({
+        scene: state?.scene || {},
+        camera: { aspect: 1, updateProjectionMatrix() {} },
+        update(delta) { state?.deltas?.push(delta); },
+        handleKeyAction: () => false,
+        getNearbyPrompt: () => null,
+        getTelemetryText: () => "",
+        triggerPortal: () => false,
+        getDiagnostics: () => ({ id: data?.id || pkg.id }),
+        getStreamStats: () => state?.schedulerStats || null,
+        dispose() {}
+      })};
+    }
+  `],
   ["./ocean-scene-adapter.js", `
     export function createOceanSceneAdapter({ data }) {
       const state = globalThis.__perfNavTestState;
@@ -111,7 +134,7 @@ async function loadThreeEngine() {
     hooksRegistered = true;
   }
   if (!loadedCreateThreeEngine) {
-    const mod = await import("../public/src/three/three-engine.js");
+    const mod = await import("../public/src/core/engine/three-engine.js");
     loadedCreateThreeEngine = mod.createThreeEngine;
   }
   return loadedCreateThreeEngine;
@@ -212,7 +235,7 @@ test("three-engine records un-clamped wall-clock frame delta > 50ms while keepin
   let clockMs = 1000;
   try {
     const engine = createThreeEngine({ shell: env.shell, now: () => clockMs });
-    engine.loadWorld({ id: "atlantic-ave", street: { width: 11 }, buildings: [] });
+    await engine.loadWorld({ id: "atlantic-ave", street: { width: 11 }, buildings: [] });
 
     // Initial live frame after load (page uptime > 50ms) is skipped for frame stats.
     engine.update(0.05, 1000, {});
@@ -443,7 +466,7 @@ test("three-engine exposes getSceneBreakdown only when ?perf=1 is enabled", asyn
     const onEngine = createThreeEngine({ shell: onEnv.shell });
     const handle = globalThis.window.__mulYonPerfTelemetry;
     assert.equal(typeof handle.getSceneBreakdown, "function");
-    onEngine.loadWorld({ id: "atlantic-ave", street: { width: 11 }, buildings: [] });
+    await onEngine.loadWorld({ id: "atlantic-ave", street: { width: 11 }, buildings: [] });
     const json = handle.getSceneBreakdown();
     assert.equal(json.world, "atlantic-ave");
     assert.equal(json.meshes.visible, 1);

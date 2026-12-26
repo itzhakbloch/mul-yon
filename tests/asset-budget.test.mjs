@@ -13,7 +13,7 @@ import {
   estimateTextureVramBytes,
   getDeviceTierBudget,
   measureObjectVram
-} from "../public/src/three/asset-budget.js";
+} from "../public/src/core/engine/asset-budget.js";
 import {
   classifyAssetResidency,
   evaluateAssetBudget,
@@ -111,7 +111,7 @@ function buildGlb(gltf, binChunks = []) {
   return Buffer.concat([header, jsonHead, jsonBuf, binHead, binBuf]);
 }
 
-test("config/asset-budget.json matches public/src/three/asset-budget.js exactly", () => {
+test("config/asset-budget.json matches public/src/core/engine/asset-budget.js exactly", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
   assert.deepEqual(config.classes, ASSET_CLASS_TARGETS);
   assert.deepEqual(config.deviceTiers, DEFAULT_DEVICE_TIERS);
@@ -122,7 +122,7 @@ test("config/asset-budget.json matches public/src/three/asset-budget.js exactly"
   const largeProps = Object.entries(config.assetClasses)
     .filter(([, cls]) => cls === "prop_large")
     .map(([asset]) => asset);
-  assert.deepEqual(largeProps, ["models/brooklyn/modular_street_seating.glb"]);
+  assert.deepEqual(largeProps, ["worlds/packages/brooklyn-1984/assets/models/modular_street_seating.glb"]);
 });
 
 test("detectDeviceTier and VRAM estimators handle desktop, mobile, and shared resource dedup", () => {
@@ -258,7 +258,7 @@ test("parseHdrMetrics parses Radiance RGBE resolution and rejects invalid header
 
 test("real public/assets passes ratchet mode and strict mode across all provenance assets", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
-  const provenance = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, "PROVENANCE.json"), "utf8"));
+  const provenance = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "worlds", "packages", "brooklyn-1984", "assets", "PROVENANCE.json"), "utf8"));
   const expectedTotal = provenance.assets.length;
   const expectedTextures = provenance.assets.filter(a => a.kind === "texture").length;
   const ratchet = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: false });
@@ -274,15 +274,15 @@ test("real public/assets passes ratchet mode and strict mode across all provenan
     assert.equal(tex.status, "pass", `${tex.file} should pass strict texture budget`);
   }
   const expectedCharacters = [
-    "models/brooklyn/characters/baby_stroller.glb",
-    "models/brooklyn/characters/clerk_pharmacy.glb",
-    "models/brooklyn/characters/elder_guard.glb",
-    "models/brooklyn/characters/girl_kid.glb",
-    "models/brooklyn/characters/man_smoker.glb",
-    "models/brooklyn/characters/man_suit.glb",
-    "models/brooklyn/characters/man_worker.glb",
-    "models/brooklyn/characters/old_man_walker.glb",
-    "models/brooklyn/characters/woman_casual.glb"
+    "worlds/packages/brooklyn-1984/assets/models/characters/baby_stroller.glb",
+    "worlds/packages/brooklyn-1984/assets/models/characters/clerk_pharmacy.glb",
+    "worlds/packages/brooklyn-1984/assets/models/characters/elder_guard.glb",
+    "worlds/packages/brooklyn-1984/assets/models/characters/girl_kid.glb",
+    "worlds/packages/brooklyn-1984/assets/models/characters/man_smoker.glb",
+    "worlds/packages/brooklyn-1984/assets/models/characters/man_suit.glb",
+    "worlds/packages/brooklyn-1984/assets/models/characters/man_worker.glb",
+    "worlds/packages/brooklyn-1984/assets/models/characters/old_man_walker.glb",
+    "worlds/packages/brooklyn-1984/assets/models/characters/woman_casual.glb"
   ];
   for (const relPath of expectedCharacters) {
     const res = strict.results.find(r => r.file === relPath);
@@ -291,7 +291,7 @@ test("real public/assets passes ratchet mode and strict mode across all provenan
     assert.equal(res.status, "pass", `${relPath} strict status`);
   }
 
-  const animLibResult = strict.results.find(r => r.file === "models/brooklyn/characters/animations.glb");
+  const animLibResult = strict.results.find(r => r.file === "worlds/packages/brooklyn-1984/assets/models/characters/animations.glb");
   assert.ok(animLibResult, "animations.glb should be in results");
   assert.equal(animLibResult.assetClass, "animation_library");
   assert.equal(animLibResult.status, "pass");
@@ -367,9 +367,9 @@ test("evaluateAssetBudget and formatBudgetReport emit honest Total Assets EstVRA
   const config = loadBudgetConfig(CONFIG_PATH);
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
   assert.equal(strict.ok, true);
-  const provenance = JSON.parse(fs.readFileSync(path.join(ASSETS_DIR, "PROVENANCE.json"), "utf8"));
+  const provenance = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "worlds", "packages", "brooklyn-1984", "assets", "PROVENANCE.json"), "utf8"));
   assert.equal(strict.totalFiles, provenance.assets.length);
-  const smokerResult = strict.results.find(r => r.file === "models/brooklyn/characters/man_smoker.glb");
+  const smokerResult = strict.results.find(r => r.file === "worlds/packages/brooklyn-1984/assets/models/characters/man_smoker.glb");
   assert.ok(smokerResult, "man_smoker.glb should be in results");
   assert.equal(smokerResult.assetClass, "character_rigged");
   assert.equal(smokerResult.status, "pass");

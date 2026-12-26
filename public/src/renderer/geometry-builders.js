@@ -1,4 +1,4 @@
-import { getLampHeadPosition } from "../night-lighting.js";
+import { getLampHeadPosition } from "../../worlds/packages/brooklyn-1984/src/data/night-lighting.js";
 import {
   ASPHALT_TOP,
   DRAIN_GRATE_TOP,
@@ -6,7 +6,7 @@ import {
   SIDEWALK_TOP,
   getStorefrontDisplayPanels,
   getStorefrontDoorZ
-} from "../street-geometry.js";
+} from "../../worlds/packages/brooklyn-1984/src/data/street-geometry.js";
 import { normalizeVector } from "./gl-utils.js";
 
 export {

@@ -8,7 +8,7 @@ import {
   normalizeEngineName,
   parseRendererPreferenceFromSearch,
   resolveInitialBrooklynEnginePreference
-} from "../public/src/renderer-preference.js";
+} from "../public/src/core/worlds/renderer-preference.js";
 
 test("normalizeEngineName accepts legacy/three aliases and falls back", () => {
   assert.equal(normalizeEngineName("webgl1"), RENDERER_ENGINE_LEGACY);

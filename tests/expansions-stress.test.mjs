@@ -14,7 +14,7 @@ import {
   restoreCameraState,
   snapshotCameraState,
   stepCameraRig
-} from "../public/src/camera/camera-rig.js";
+} from "../public/src/core/camera/camera-rig.js";
 import {
   createDroneCameraState,
   createMotionFeelState,
@@ -31,7 +31,7 @@ import {
   stepDroneCamera,
   stepMotionFeel,
   stepPhotoOrbitCamera
-} from "../public/src/camera/camera-modes-extra.js";
+} from "../public/src/core/camera/camera-modes-extra.js";
 import {
   DEFAULT_SUBMARINE_PHYSICS,
   createSonarState,

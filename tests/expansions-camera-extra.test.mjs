@@ -24,7 +24,7 @@ import {
   stepDroneCamera,
   stepMotionFeel,
   stepPhotoOrbitCamera
-} from "../public/src/camera/camera-modes-extra.js";
+} from "../public/src/core/camera/camera-modes-extra.js";
 
 const frozen = value => JSON.stringify(value);
 const allFinite = values => values.every(Number.isFinite);

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   WORLD_EXTENSIONS_VERSION,
   createWorldExtensionRegistry
-} from "../public/src/app/world-extensions.js";
+} from "../public/src/core/app/world-extensions.js";
 
 test("world extension registry validates ids, manages lifecycle hooks, and disposes cleanly", () => {
   assert.equal(WORLD_EXTENSIONS_VERSION, 1);

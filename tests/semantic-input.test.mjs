@@ -17,7 +17,7 @@ import {
   serializeInputMap,
   validateInputMap,
   validateInputSnapshot
-} from "../public/src/semantic-input.js";
+} from "../public/src/core/input/semantic-input.js";
 
 const clone = value => structuredClone(value);
 
