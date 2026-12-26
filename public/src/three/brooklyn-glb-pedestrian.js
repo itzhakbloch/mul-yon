@@ -800,7 +800,7 @@ export function createGlbPedestrianPlacer({
   targetHeight = DEFAULT_GLB_TARGET_HEIGHT,
   name = "glb-pedestrian",
   estimatedBytes = 1200000,
-  prototypeTimeoutMs = 30000,
+  prototypeTimeoutMs = 120000,
   contactShadowMaterial = null,
   contactShadowGeometry = null
 } = {}) {

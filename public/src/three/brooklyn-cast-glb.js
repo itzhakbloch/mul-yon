@@ -546,15 +546,140 @@ function trackLocal(localList, sharedDisposables, resource) {
   return resource;
 }
 
+/**
+ * Pure grounding solver for old_man_walker's 1984 brushed-aluminum walker.
+ * Tracks wrist midpoint horizontally in wrapper space (glTF +Z forward) while
+ * locking rubber feet strictly to ground y = 0.0 across the whole stride cycle.
+ * Zero allocations when `out` is supplied.
+ */
+export function computeWalkerGroundTransform({
+  leftWristX = -0.22,
+  leftWristY = 0.88,
+  leftWristZ = 0.24,
+  rightWristX = 0.22,
+  rightWristY = 0.88,
+  rightWristZ = 0.24,
+  minForwardZ = 0.26,
+  maxForwardZ = 0.48,
+  minGripY = 0.80,
+  maxGripY = 0.96,
+  out = null
+} = {}) {
+  const target = out || { x: 0, y: 0, z: 0.34, gripY: 0.88, width: 0.46 };
+  const lwX = Number.isFinite(leftWristX) ? leftWristX : -0.22;
+  const rwX = Number.isFinite(rightWristX) ? rightWristX : 0.22;
+  const lwY = Number.isFinite(leftWristY) ? leftWristY : 0.88;
+  const rwY = Number.isFinite(rightWristY) ? rightWristY : 0.88;
+  const lwZ = Number.isFinite(leftWristZ) ? leftWristZ : 0.24;
+  const rwZ = Number.isFinite(rightWristZ) ? rightWristZ : 0.24;
+
+  const midX = (lwX + rwX) * 0.5;
+  const midZ = (lwZ + rwZ) * 0.5 + 0.06;
+  const clampedZ = Math.max(minForwardZ, Math.min(maxForwardZ, midZ));
+  const clampedX = Math.max(-0.08, Math.min(0.08, midX));
+  const rawGripY = (lwY + rwY) * 0.5;
+  const gripY = Math.max(minGripY, Math.min(maxGripY, rawGripY));
+  const spanX = Math.abs(lwX - rwX);
+  const width = Math.max(0.42, Math.min(0.56, spanX > 0.1 ? spanX : 0.46));
+
+  target.x = clampedX;
+  target.y = 0.0; // Rubber tips strictly grounded on asphalt/sidewalk y = 0.000.
+  target.z = clampedZ;
+  target.gripY = gripY;
+  target.width = width;
+  return target;
+}
+
+function buildMedicalWalkerProp(THREE, localOwned, sharedDisposables) {
+  const group = new THREE.Group();
+  group.name = "old-man-medical-walker";
+
+  const alumMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
+    color: 0xcfd4d8,
+    metalness: 0.72,
+    roughness: 0.34
+  }));
+  const gripMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
+    color: 0x262628,
+    metalness: 0.04,
+    roughness: 0.88
+  }));
+  const tipMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
+    color: 0x1c1c1e,
+    metalness: 0.02,
+    roughness: 0.94
+  }));
+
+  const tubeR = 0.0125;
+  const halfW = 0.24;
+  const frontZ = 0.14;
+  const rearZ = -0.14;
+  const gripY = 0.86;
+  const tipH = 0.036;
+  const legH = gripY - tipH;
+
+  const legGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(tubeR, tubeR, legH, 8));
+  const tipGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(tubeR * 1.38, tubeR * 1.52, tipH, 8));
+  const wheelGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.036, 0.036, 0.022, 10));
+  wheelGeo.rotateZ(Math.PI * 0.5);
+  const railGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(tubeR, tubeR, frontZ - rearZ, 8));
+  railGeo.rotateX(Math.PI * 0.5);
+  const gripGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(tubeR * 1.52, tubeR * 1.52, 0.135, 8));
+  gripGeo.rotateX(Math.PI * 0.5);
+  const crossGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(tubeR * 0.95, tubeR * 0.95, halfW * 2, 8));
+  crossGeo.rotateZ(Math.PI * 0.5);
+  const braceGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(tubeR * 0.78, tubeR * 0.78, frontZ - rearZ, 6));
+  braceGeo.rotateX(Math.PI * 0.5);
+
+  for (const sx of [-halfW, halfW]) {
+    // Front legs with small 1984 rubber-tired front casters (grounded at y = 0.000).
+    const fLeg = new THREE.Mesh(legGeo, alumMat);
+    fLeg.position.set(sx, tipH + legH * 0.5, frontZ);
+    fLeg.castShadow = true;
+    const fWheel = new THREE.Mesh(wheelGeo, tipMat);
+    fWheel.position.set(sx, 0.036, frontZ);
+    fWheel.castShadow = true;
+
+    // Rear legs with thick rubber anti-slip tips (grounded at y = 0.000).
+    const rLeg = new THREE.Mesh(legGeo, alumMat);
+    rLeg.position.set(sx, tipH + legH * 0.5, rearZ);
+    rLeg.castShadow = true;
+    const rTip = new THREE.Mesh(tipGeo, tipMat);
+    rTip.position.set(sx, tipH * 0.5, rearZ);
+
+    // Top side handle rail + dark foam handgrip.
+    const rail = new THREE.Mesh(railGeo, alumMat);
+    rail.position.set(sx, gripY, 0);
+    const grip = new THREE.Mesh(gripGeo, gripMat);
+    grip.position.set(sx, gripY + 0.002, -0.02);
+
+    // Mid-height side stabilizer brace.
+    const brace = new THREE.Mesh(braceGeo, alumMat);
+    brace.position.set(sx, 0.44, 0);
+
+    group.add(fLeg, fWheel, rLeg, rTip, rail, grip, brace);
+  }
+
+  // Dual front horizontal crossbars (upper & lower).
+  const crossTop = new THREE.Mesh(crossGeo, alumMat);
+  crossTop.position.set(0, 0.74, frontZ);
+  crossTop.castShadow = true;
+  const crossMid = new THREE.Mesh(crossGeo, alumMat);
+  crossMid.position.set(0, 0.40, frontZ);
+
+  group.add(crossTop, crossMid);
+  group.position.set(0, 0, 0.34);
+  return group;
+}
+
 function buildCigaretteProp(THREE, wristWorldScale, localOwned, sharedDisposables) {
   const invScale = wristWorldScale > 1e-4 ? 1 / wristWorldScale : 1;
   const group = new THREE.Group();
   group.name = "glb-smoker-cigarette";
   group.scale.setScalar(invScale);
-  // Placed in right finger grip of wrist.R using real-world meters.
-  // Align filter (-Y) toward mouth at inhale peak (~3.65s) and ember (+Y) outward.
-  group.position.set(-0.025 * invScale, 0.105 * invScale, 0.038 * invScale);
-  const dirToEmber = new THREE.Vector3(0.74, -0.67, -0.05).normalize();
+  // Tucked cleanly between index & middle fingers of wrist.R (filter toward mouth, ember outward).
+  group.position.set(-0.014 * invScale, 0.120 * invScale, 0.014 * invScale);
+  const dirToEmber = new THREE.Vector3(0.76, -0.46, 0.46).normalize();
   group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirToEmber);
 
   const paperGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0052, 0.0052, 0.082, 8));
@@ -772,6 +897,17 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     ud.emberMesh = emberMesh;
   }
 
+  // 1984 folding brushed-aluminum medical walker for old_man_walker (NO cane).
+  let walkerMesh = null;
+  const walkerWorldL = new THREE.Vector3();
+  const walkerWorldR = new THREE.Vector3();
+  const walkerScratch = { x: 0, y: 0, z: 0.34, gripY: 0.86, width: 0.48 };
+  if (spec.role === "crossing-elder") {
+    walkerMesh = buildMedicalWalkerProp(THREE, localOwned, disposables);
+    wrapper.add(walkerMesh);
+    ud.walkerMesh = walkerMesh;
+  }
+
   // Seated reader props: newspaper in hands/lap + coffee cup grounded on bench slat.
   let newspaperMesh = null;
   let coffeeCupMesh = null;
@@ -960,6 +1096,25 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
 
     if (isReduced) return;
 
+    if (walkerMesh && wristL && wristR && typeof wrapper.worldToLocal === "function") {
+      // Zero per-frame allocations: track wrist.L / wrist.R horizontally while locking feet at y = 0.0.
+      wrapper.updateMatrixWorld?.(true);
+      wristL.getWorldPosition(walkerWorldL);
+      wristR.getWorldPosition(walkerWorldR);
+      wrapper.worldToLocal(walkerWorldL);
+      wrapper.worldToLocal(walkerWorldR);
+      const tf = computeWalkerGroundTransform({
+        leftWristX: walkerWorldL.x,
+        leftWristY: walkerWorldL.y,
+        leftWristZ: walkerWorldL.z,
+        rightWristX: walkerWorldR.x,
+        rightWristY: walkerWorldR.y,
+        rightWristZ: walkerWorldR.z,
+        out: walkerScratch
+      });
+      walkerMesh.position.set(tf.x, 0.0, tf.z);
+    }
+
     if (spec.role === "window-watcher" && headEntry) {
       const glance = Math.sin(t * 0.55) * 0.16;
       const tilt = Math.sin(t * 0.35 + 1.1) * 0.05;
@@ -995,6 +1150,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   return {
     emberMesh,
     cigarette,
+    walkerMesh,
     newspaperMesh,
     coffeeCupMesh,
     applyLife,
