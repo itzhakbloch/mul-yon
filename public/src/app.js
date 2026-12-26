@@ -15,8 +15,6 @@ import { createRendererSeam } from "./app/renderer-seam.js";
 import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
 import { createAudioBridge } from "./app/audio-bridge.js";
 import { createBrooklynAudioEngine } from "./audio/brooklyn-audio.js";
-import { createGridViperOverlay } from "./app/grid-viper-arcade.js";
-import { createErrandOverlay } from "./app/brooklyn-errands.js";
 import { createWorldExtensionRegistry } from "./app/world-extensions.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
@@ -186,73 +184,12 @@ const companionUI = createCompanionUI({
   }
 });
 
+// Optional gamey overlays (errands checklist, playable arcade modal) are
+// intentionally detached in the pure 1984 Brooklyn presence edition.
+// Downstream editions mount them cleanly onto `worldExtensions` via
+// `public/src/app/world-extensions.js` (see docs/EDITION_SYNC.md).
 const worldExtensions = createWorldExtensionRegistry({
   onError: ({ extensionId, hook, error }) => console.warn(`Extension ${extensionId} (${hook}) failed:`, error)
-});
-
-const gridViper = createGridViperOverlay({
-  shell: dom.shell,
-  getAudio: () => brooklynAudio,
-  getStorage: getBrowserStorage,
-  onOpen() {
-    state.keys.clear();
-    state.dragging = false;
-    if (document.pointerLockElement) {
-      try { document.exitPointerLock?.(); } catch {}
-    }
-    input.updateResumeLook();
-  },
-  onClose() {
-    input.updateResumeLook();
-  }
-});
-
-const errands = createErrandOverlay({
-  shell: dom.shell,
-  getAudio: () => brooklynAudio,
-  onMessage: msg => uiPanels.showInteractionMessage(msg)
-});
-
-worldExtensions.registerWorldExtension({
-  id: "grid-viper",
-  onInteract(event) {
-    if (event?.kind === "arcade-cabinet") {
-      gridViper.open();
-      return true;
-    }
-    return false;
-  },
-  onKeyDown(event) {
-    if (gridViper.isOpen()) {
-      gridViper.handleKey(event);
-      return true;
-    }
-    return false;
-  },
-  isOverlayOpen: () => gridViper.isOpen(),
-  dispose: () => gridViper.dispose()
-});
-
-worldExtensions.registerWorldExtension({
-  id: "brooklyn-errands",
-  onInteract(event) {
-    if (event?.errandId) {
-      errands.complete(event.errandId);
-      return true;
-    }
-    return false;
-  },
-  onKeyDown(event) {
-    if (event?.code === "KeyJ" && !event.repeat) {
-      event.preventDefault?.();
-      const shown = errands.toggle();
-      uiPanels.showInteractionMessage(shown ? "Neighborhood errands shown (J to hide)." : "Neighborhood errands hidden.");
-      return true;
-    }
-    return false;
-  },
-  setPhotoMode: flag => errands.setPhotoMode(flag),
-  dispose: () => errands.dispose()
 });
 worldExtensions.initAll({ state, actions });
 
@@ -313,7 +250,7 @@ Object.assign(actions, {
   closeArcadePanel: arcade.closeArcadePanel,
   handleArcadeKey: arcade.handleArcadeKey,
   openGridViper: () => worldExtensions.onInteract({ kind: "arcade-cabinet" }),
-  closeGridViper: () => gridViper.close(),
+  closeGridViper: () => false,
   isGridViperOpen: () => worldExtensions.isAnyOverlayOpen(),
   handleGridViperKey: event => worldExtensions.onKeyDown(event),
   isExtensionOverlayOpen: () => worldExtensions.isAnyOverlayOpen(),
@@ -321,11 +258,7 @@ Object.assign(actions, {
   handleExtensionKeyDown: event => worldExtensions.onKeyDown(event),
   tickExtensions: (dt, ctx) => worldExtensions.onTick(dt, ctx),
   getExtraExtensionPrompts: ctx => worldExtensions.getExtraPrompts(ctx),
-  toggleErrands: () => {
-    const shown = errands.toggle();
-    uiPanels.showInteractionMessage(shown ? "Neighborhood errands shown (J to hide)." : "Neighborhood errands hidden.");
-    return shown;
-  },
+  toggleErrands: () => false,
   completeErrand: id => worldExtensions.onInteract({ errandId: id }),
   setErrandsPhotoMode: flag => worldExtensions.setPhotoMode(flag),
   cycleCarRadio: () => {
@@ -507,8 +440,8 @@ window.__MULYON_STAGE2B__ = Object.freeze({
   getWorldVisible: () => window.__MULYON_STAGE2A__.getWorldVisible(),
   getLiveState: () => state.threeEngine?.getLiveState?.() ?? null,
   setQaState: opts => state.threeEngine?.setQaState?.(opts) ?? null,
-  openGridViper: () => gridViper.open(),
-  closeGridViper: () => gridViper.close(),
+  openGridViper: () => worldExtensions.onInteract({ kind: "arcade-cabinet" }),
+  closeGridViper: () => false,
   setPhotoMode: flag => actions.setPhotoMode(flag),
   isPhotoMode: () => Boolean(state.photoMode)
 });

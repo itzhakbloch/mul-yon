@@ -22,6 +22,16 @@ import {
   getErrandSummary
 } from "../public/src/app/brooklyn-errands.js";
 import { getWindowGlow, getLampGlow } from "../public/src/three/brooklyn-look.js";
+import { readFileSync } from "node:fs";
+
+test("main edition app.js keeps errands checklist and Grid Viper modal detached behind worldExtensions", () => {
+  const appSrc = readFileSync(new URL("../public/src/app.js", import.meta.url), "utf8");
+  assert.doesNotMatch(appSrc, /createErrandOverlay/);
+  assert.doesNotMatch(appSrc, /createGridViperOverlay/);
+  assert.match(appSrc, /createWorldExtensionRegistry/);
+  const livingSrc = readFileSync(new URL("../public/src/three/brooklyn-living-world.js", import.meta.url), "utf8");
+  assert.match(livingSrc, /marina-diner-grid-viper-attract/);
+});
 
 test("Grid Viper moves, eats food, grows, prevents 180 reversal, and detects wall collision", () => {
   const s = createGridViperState({ cols: 10, rows: 10, seed: 42, highScore: 0 });

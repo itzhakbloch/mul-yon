@@ -217,6 +217,76 @@ export function createBrooklynLivingWorld({
     }
   }
 
+  // --- 5. Marina Diner Grid Viper CRT attract screen (purely visual prop) ---
+  let attractCanvas = null;
+  let attractCtx = null;
+  let attractTex = null;
+  let lastAttractDrawStep = -1;
+  if (!isGreenpointPrimary) {
+    if (typeof document !== "undefined" && typeof document.createElement === "function") {
+      attractCanvas = document.createElement("canvas");
+      attractCanvas.width = 128;
+      attractCanvas.height = 96;
+      attractCtx = attractCanvas.getContext?.("2d") || null;
+      if (attractCtx) {
+        attractTex = track(new THREE.CanvasTexture(attractCanvas));
+        if ("colorSpace" in attractTex && THREE.SRGBColorSpace) {
+          attractTex.colorSpace = THREE.SRGBColorSpace;
+        }
+      }
+    }
+    const crtGeo = track(new THREE.PlaneGeometry(0.58, 0.46));
+    const crtMat = track(new THREE.MeshBasicMaterial({
+      color: attractTex ? 0xffffff : 0x24b878,
+      map: attractTex || null
+    }));
+    const crtMesh = new THREE.Mesh(crtGeo, crtMat);
+    crtMesh.name = "marina-diner-grid-viper-attract";
+    crtMesh.position.set(11.202, 1.33, 9.02);
+    crtMesh.rotation.y = -Math.PI * 0.5;
+    group.add(crtMesh);
+
+    const drawAttractFrame = step => {
+      if (!attractCtx || !attractTex) return;
+      const c = attractCtx;
+      c.fillStyle = "#06110d";
+      c.fillRect(0, 0, 128, 96);
+      c.strokeStyle = "rgba(40, 210, 140, 0.14)";
+      c.lineWidth = 1;
+      for (let gx = 8; gx < 128; gx += 12) {
+        c.beginPath(); c.moveTo(gx, 0); c.lineTo(gx, 96); c.stroke();
+      }
+      for (let gy = 8; gy < 96; gy += 12) {
+        c.beginPath(); c.moveTo(0, gy); c.lineTo(128, gy); c.stroke();
+      }
+      c.fillStyle = "#62f5a6";
+      c.font = "bold 10px monospace";
+      c.textAlign = "center";
+      c.fillText("GRID VIPER", 64, 15);
+      // Animated retro demo trail
+      const len = 7;
+      for (let i = 0; i < len; i += 1) {
+        const idx = step - i;
+        const sx = 16 + ((idx * 12) % 96);
+        const row = Math.floor(((idx * 12) % 384) / 96);
+        const sy = 30 + (row % 4) * 14;
+        c.fillStyle = i === 0 ? "#d2ff8a" : "#32d482";
+        c.fillRect(sx, sy, 9, 9);
+      }
+      c.fillStyle = "#ff8c52";
+      c.fillRect(88, 58, 8, 8);
+      if ((step & 2) === 0) {
+        c.fillStyle = "#ffd57a";
+        c.font = "8px monospace";
+        c.fillText("1984 ATTRACT", 64, 88);
+      }
+      attractTex.needsUpdate = true;
+    };
+    drawAttractFrame(0);
+    lastAttractDrawStep = 0;
+    group.userData.drawAttractFrame = drawAttractFrame;
+  }
+
   function update(simTime, reducedMotion = false, { onTrainPass = null } = {}) {
     if (disposed) return;
     // Alley clothesline gentle breeze sway
@@ -247,6 +317,15 @@ export function createBrooklynLivingWorld({
     tugGroup.position.x = riverCenterX + tugPose.x;
     tugGroup.position.y = -0.18 + tugPose.bobY;
     mastLight.visible = nightAmount > 0.25;
+
+    // Gentle 1984 CRT attract pattern (~3 Hz, frozen under reducedMotion)
+    if (!reducedMotion && typeof group.userData.drawAttractFrame === "function") {
+      const step = Math.floor(simTime * 3);
+      if (step !== lastAttractDrawStep) {
+        lastAttractDrawStep = step;
+        group.userData.drawAttractFrame(step);
+      }
+    }
   }
 
   function setAtmosphere(atmo) {

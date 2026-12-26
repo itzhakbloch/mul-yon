@@ -32,8 +32,8 @@ Summary: 259 source/tool scripts, 162 test files, 48 web/data assets, 37 markdow
   - exports: ACCOUNT_STORE_VERSION, DEFAULT_ACCOUNT_SESSION_TTL_MS, MAX_ACCOUNT_PROFILES, MAX_ACCOUNT_SESSION_TTL_MS, MIN_ACCOUNT_SESSION_TTL_MS, createAccountStore, describeAccountStore, endAccountSession, findAccountProfile, getAccountSessionStatus, parseAccountStore, serializeAccountStore, startAccountSession, upsertAccountProfile, validateAccountStore | imports: ./avatar-builder.js, ./iris-verifier.js | usedBy: 1
 - `public/src/alley-dressing.js` (241 lines) — Pure, deterministic alley dressing for Mul-Yon's 2m building gaps
   - exports: ALLEY_GAP_WIDTH, ALLEY_MOUTH_X, ALLEY_PROP_X, ALLEY_SIDEWALK_EDGE, MAX_ALLEY_GAP, MIN_ALLEY_GAP, getAlleyDressingElements, getAlleyGaps | usedBy: 5
-- `public/src/app.js` (543 lines)
-  - imports: ./app/arcade-panel.js, ./app/audio-bridge.js, ./app/avatar-panel.js, ./app/brooklyn-errands.js, ./app/education-panel.js, ./app/grid-viper-arcade.js, ./app/home-editor-panel.js, ./app/input-controller.js, ./app/interaction-controller.js, ./app/moderation-panel.js, ./app/renderer-seam.js, ./app/splash-screen.js, ./app/theater-panel.js, ./app/ui-panels.js, ./app/world-extensions.js, ./app/world-travel.js, ./audio/brooklyn-audio.js, ./companion-context.js, ./companion-ui.js, ./door-transitions.js, ./expansion-registry.js, ./mobile-controls.js, ./module-registry.js, ./patrol.js, ./sparring-ring.js
+- `public/src/app.js` (476 lines)
+  - imports: ./app/arcade-panel.js, ./app/audio-bridge.js, ./app/avatar-panel.js, ./app/education-panel.js, ./app/home-editor-panel.js, ./app/input-controller.js, ./app/interaction-controller.js, ./app/moderation-panel.js, ./app/renderer-seam.js, ./app/splash-screen.js, ./app/theater-panel.js, ./app/ui-panels.js, ./app/world-extensions.js, ./app/world-travel.js, ./audio/brooklyn-audio.js, ./companion-context.js, ./companion-ui.js, ./door-transitions.js, ./expansion-registry.js, ./mobile-controls.js, ./module-registry.js, ./patrol.js, ./sparring-ring.js
 - `public/src/arcade-bastion-session.js` (191 lines) — Signal Bastion session bridge (arcade-bastion.js)
   - exports: BASTION_SESSION_MODES, BASTION_SESSION_VERSION, BASTION_TICK_MS, LEADERBOARD_MAX, MAX_DT_MS, addLeaderboardEntry, createBastionSession, createLeaderboardEntry, normalizeLeaderboardTag, parseLeaderboard, serializeLeaderboard, sortLeaderboard | imports: ./arcade-bastion.js | usedBy: 3
 - `public/src/arcade-bastion.js` (457 lines) — Signal Bastion — original deterministic fixed-screen abstract space defense
@@ -178,11 +178,11 @@ Summary: 259 source/tool scripts, 162 test files, 48 web/data assets, 37 markdow
 - `public/src/app/avatar-panel.js` (484 lines) — Browser-shell avatar studio: real avatar-builder presets/validation, a
   - exports: AVATAR_PANEL_VERSION, AVATAR_STORAGE_KEY, AVATAR_SVG_VIEWBOX, buildAvatarLayers, createAvatarPanel, createPresetAvatar, cycleAvatarTrait, describeAvatarStudio, getAvatarDomElements, listAvatarStudioPresets, loadStoredAvatar, removeAvatarTrait, saveStoredAvatar, setAvatarBodyField, setAvatarFaceField, toggleAvatarAccessory | imports: ../avatar-builder.js, ../spatial-descriptions.js | usedBy: 2
 - `public/src/app/brooklyn-errands.js` (199 lines) — Optional diegetic 1984 Brooklyn neighborhood errands tracker (J key toggle)
-  - exports: BROOKLYN_ERRANDS, createErrandOverlay, createErrandTracker, getErrandSummary, markErrandDone | usedBy: 2
+  - exports: BROOKLYN_ERRANDS, createErrandOverlay, createErrandTracker, getErrandSummary, markErrandDone | usedBy: 1
 - `public/src/app/education-panel.js` (440 lines) — Browser-shell study desk for the merged `education` pillar (consumed
   - exports: EDUCATION_PANEL_VERSION, EDUCATION_PROGRESS_KEY, STUDY_CURRICULUM, STUDY_HINT_PROMPT, STUDY_REALMS, advanceStudyPrompt, askStudyQuestion, completeStudyLesson, createEducationPanel, createEducationStudy, createStudyProgress, describeStudyLocale, describeStudyRealm, getEducationDomElements, listStudyLessons, loadStudyProgress (+4) | imports: ../pillars/education/index.js | usedBy: 2
 - `public/src/app/grid-viper-arcade.js` (466 lines) — Playable 1984 Canvas-2D vector arcade: Grid Viper (Marina Diner cabinet)
-  - exports: GRID_VIPER_CONFIG, GRID_VIPER_STORAGE_KEY, createGridViperOverlay, createGridViperState, loadGridViperHighScore, saveGridViperHighScore, setGridViperDirection, stepGridViper | usedBy: 2
+  - exports: GRID_VIPER_CONFIG, GRID_VIPER_STORAGE_KEY, createGridViperOverlay, createGridViperState, loadGridViperHighScore, saveGridViperHighScore, setGridViperDirection, stepGridViper | usedBy: 1
 - `public/src/app/home-editor-panel.js` (515 lines) — Browser-shell adapter for the merged `home-editor` pillar (consumed read-only
   - exports: FURNITURE_CATALOG, HOME_EDITOR_DEFAULT_INTERIOR, HOME_EDITOR_DRAFT_KEY, HOME_EDITOR_PANEL_VERSION, HOME_EDITOR_VIEWBOX, HOME_EDITOR_WORLD_ID, createHomeEditorDraft, createHomeEditorPanel, describeDraftLocale, describeEditorMode, exportDraftJson, findFreeSpot, getEditorSpace, getFurnitureItem, getHomeEditorDomElements, getPlacementFootprint (+10) | imports: ../pillars/home-editor/index.js | usedBy: 2
 - `public/src/app/input-controller.js` (587 lines)
@@ -460,7 +460,7 @@ Summary: 259 source/tool scripts, 162 test files, 48 web/data assets, 37 markdow
   - exports: BROOKLYN_GLB_PEDESTRIAN_IDS, DEFAULT_GLB_TARGET_HEIGHT, DEFAULT_NATURAL_STRIDE_SPEED, GROUNDING_PROFILE_SAMPLES, PEDESTRIAN_STEER_DEFAULTS, WALK_REFERENCE_SPEED, cloneSkinned, collectSidewalkObstacles, computeGlbPedestrianMoved, configureGlbMaterialAlpha, createGlbPedestrianPlacer, createGlbPedestrianSteerer, disposeGlbPedestrian, instantiateGlbPedestrian, normalizeBoneName, normalizeGlbMaterialPbr (+4) | imports: ./asset-budget.js, ./asset-stream-scheduler.js, ./brooklyn-animation-library.js, ./brooklyn-cast-glb.js, ./brooklyn-street-props.js | usedBy: 6
 - `public/src/three/brooklyn-interactions.js` (457 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
   - exports: BROOKLYN_BENCH_SEAT_EYE_Y, BROOKLYN_CAMERA_MODES, BROOKLYN_NEWSBOX_HEADLINES, BROOKLYN_OCCUPIED_BENCH_IDS, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../npc-greetings.js, ./brooklyn-cast-glb.js, ./brooklyn-cutscenes.js, ./brooklyn-props-glb.js, ./brooklyn-smart-objects.js | usedBy: 6
-- `public/src/three/brooklyn-living-world.js` (281 lines) — M18 Living World Storytelling (zero-VRAM procedural/instanced details)
+- `public/src/three/brooklyn-living-world.js` (360 lines) — M18 Living World Storytelling (zero-VRAM procedural/instanced details)
   - exports: EL_TRAIN_CYCLE_SECONDS, EL_TRAIN_PASS_SECONDS, computeBuoyBob, computeElTrainPose, computeTugboatPose, createBrooklynLivingWorld | usedBy: 2
 - `public/src/three/brooklyn-local-models.js` (747 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
   - exports: BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_DIMENSIONS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, clampSidewalkPropX, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype, resolveAirconMountTransform, resolveStreetSidewalkBounds, tintLampGlow | imports: ./asset-budget.js, ./asset-stream-scheduler.js | usedBy: 7
@@ -703,7 +703,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/brooklyn-local-models.test.mjs` (349 lines)
 - `tests/brooklyn-local-pbr.test.mjs` (112 lines)
 - `tests/brooklyn-m14-fixes.test.mjs` (224 lines)
-- `tests/brooklyn-m17-activities.test.mjs` (142 lines)
+- `tests/brooklyn-m17-activities.test.mjs` (152 lines)
 - `tests/brooklyn-m18-worldbuilding.test.mjs` (89 lines)
 - `tests/brooklyn-mirror-and-storefront.test.mjs` (189 lines)
 - `tests/brooklyn-parallel-curve-cars.test.mjs` (209 lines)
@@ -857,7 +857,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1759 lines)
+- `docs/HISTORY.md` (1769 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)
