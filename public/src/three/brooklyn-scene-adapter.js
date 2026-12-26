@@ -152,6 +152,9 @@ export function createBrooklynSceneAdapter({
   const qualityProfile = resolveQualityProfile({ tier: qualityTier, coarsePointer: isCoarsePointer });
   const disposables = [];
   const scene = new THREE.Scene();
+  let qualityMirrorEnabled = true;
+  let qualityMirrorFrameSkip = 1;
+  let mirrorFrameTick = 0;
   let disposed = false;
   const proceduralRenderer = isBrooklynProceduralRenderer(
     typeof globalThis.location?.search === "string" ? globalThis.location.search : ""
@@ -1198,7 +1201,9 @@ export function createBrooklynSceneAdapter({
     physics,
     update,
     beforeRender(activeRenderer) {
-      if (disposed || proceduralRenderer || activeMirrors.length === 0 || !activeRenderer) return;
+      if (disposed || proceduralRenderer || activeMirrors.length === 0 || !activeRenderer || !qualityMirrorEnabled) return;
+      mirrorFrameTick += 1;
+      if (qualityMirrorFrameSkip > 1 && (mirrorFrameTick % qualityMirrorFrameSkip) !== 0) return;
       const pPos = physics.getPlayerPosition();
       for (let i = 0; i < activeMirrors.length; i += 1) {
         activeMirrors[i].renderReflection(activeRenderer, scene, camera, {
@@ -1212,6 +1217,15 @@ export function createBrooklynSceneAdapter({
     getNearbyPrompt: interactions.getNearbyPrompt,
     triggerPortal: interactions.triggerPortal,
     getTelemetryText,
+    setQualityKnobs(knobs = {}) {
+      if (!knobs || typeof knobs !== "object") return;
+      if (typeof knobs.mirrorEnabled === "boolean") qualityMirrorEnabled = knobs.mirrorEnabled;
+      if (Number.isFinite(knobs.mirrorFrameSkip)) qualityMirrorFrameSkip = Math.max(1, Math.round(knobs.mirrorFrameSkip));
+      atmosphereFx?.setQualityScale?.({
+        particleScale: knobs.particleScale ?? 1.0,
+        leafScale: knobs.leafScale ?? 1.0
+      });
+    },
     setReducedMotion,
     setPlayerMirrorMode: enabled => playerBody.setMirrorMode(enabled),
     setQaState(opts = {}) {

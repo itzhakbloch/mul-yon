@@ -361,6 +361,13 @@ Object.assign(actions, {
   cycleCameraMode: () => Boolean(state.threeEngine?.handleKeyAction?.("KeyV")),
   getCameraMode: () => state.threeEngine?.getDiagnostics?.().cameraMode || "third-person",
   syncCameraButton: () => uiPanels.syncCameraToggle?.(),
+  cycleQualityMode: () => {
+    const res = state.threeEngine?.cycleQualityMode?.();
+    uiPanels.syncQualityMenu?.();
+    if (res) uiPanels.showInteractionMessage?.(`Quality: ${res.mode.toUpperCase()} (${res.effectiveTier})`);
+    return res;
+  },
+  getQualityState: () => state.threeEngine?.getQualityState?.() || { mode: "auto", effectiveTier: "medium" },
   registerRendererHook: (hookName, handler, options) => renderer.registerHook(hookName, handler, options),
   notifyRendererSurface: (surfaceId, surfaceState, extra) => renderer.notifySurface(surfaceId, surfaceState, extra)
 });

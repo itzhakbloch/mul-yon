@@ -221,3 +221,59 @@ test("M19 4-car drivable registration, headlight/brake/suspension sync, and exte
     globalThis.document = prevDocument;
   }
 });
+
+test("M26 doors, stairwell, 2nd-floor piano apartment, quality knobs & procedural fallback dispose cleanly", () => {
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    baseURI: "",
+    createElement: tag => (tag === "canvas" ? makeCanvasMock() : null)
+  };
+  try {
+    const adapter = createBrooklynSceneAdapter({
+      THREE,
+      CANNON,
+      Sky: null,
+      renderer: null,
+      data: atlanticData,
+      siblingData: greenpointData,
+      actions: {},
+      isReducedMotion: () => false
+    });
+    // Cycle quality knobs (low -> medium -> high)
+    adapter.setQualityKnobs({ mirrorEnabled: false, mirrorFrameSkip: 4, particleScale: 0, leafScale: 0.25 });
+    adapter.setQualityKnobs({ mirrorEnabled: true, mirrorFrameSkip: 2, particleScale: 0.4, leafScale: 0.65 });
+    adapter.setQualityKnobs({ mirrorEnabled: true, mirrorFrameSkip: 1, particleScale: 1.0, leafScale: 1.0 });
+
+    // Open stairwell door, step into 2nd-floor apartment, toggle apartment door
+    adapter.setQaState({ toggleDoorId: "stairwell-street-door", doorOpen: true });
+    adapter.setQaState({ x: -8.5, y: 3.1, z: -10.85, yaw: -Math.PI / 2 });
+    adapter.setQaState({ toggleDoorId: "apartment-entry-door", doorOpen: true });
+    adapter.setQaState({ x: -9.5, y: 5.2, z: -5.85, yaw: -Math.PI / 2 });
+    const live = adapter.getLiveState();
+    assert.equal(live.doors.stairwell, 1);
+    assert.equal(live.doors.apartment, 1);
+    assert.doesNotThrow(() => {
+      adapter.dispose();
+      adapter.dispose();
+    });
+
+    // Procedural fallback stays GLB-free and disposes cleanly
+    const procAdapter = createBrooklynSceneAdapter({
+      THREE,
+      CANNON,
+      Sky: null,
+      renderer: null,
+      data: atlanticData,
+      siblingData: greenpointData,
+      actions: {},
+      proceduralRenderer: true,
+      isReducedMotion: () => false
+    });
+    assert.doesNotThrow(() => {
+      procAdapter.dispose();
+      procAdapter.dispose();
+    });
+  } finally {
+    globalThis.document = prevDocument;
+  }
+});

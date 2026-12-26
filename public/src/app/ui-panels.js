@@ -146,12 +146,20 @@ export function createInitialMenuRegistry() {
       order: 75
     },
     {
+      id: "brooklyn-quality-toggle",
+      group: "world",
+      label: "Quality · Auto",
+      description: "Cycle Auto, Low, Medium, or High rendering quality.",
+      actionId: "cycle-quality-tier",
+      order: 76
+    },
+    {
       id: "spatial-audio-toggle",
       group: "world",
       label: "Spatial audio · Off",
       description: "Enable the opt-in procedural soundscape.",
       actionId: "toggle-spatial-audio",
-      order: 76
+      order: 77
     },
     {
       id: "brooklyn-engine-toggle",
@@ -230,6 +238,7 @@ const MAIN_MENU_ITEM_IDS = Object.freeze([
   "pointer-lock",
   "brooklyn-audio-toggle",
   "brooklyn-camera-toggle",
+  "brooklyn-quality-toggle",
   "companion-toggle",
   "avatar-studio",
   "spatial-audio-toggle",
@@ -373,6 +382,7 @@ export function createUIPanels({
   let spatialAudioMenuLabel = "";
   let brooklynAudioMenuLabel = "";
   let brooklynCameraMenuLabel = "";
+  let brooklynQualityMenuLabel = "";
   let brooklynEngineMenuLabel = "";
   let menuRegistry = createInitialMenuRegistry();
   let menuView = "menu";
@@ -474,6 +484,21 @@ export function createUIPanels({
         ...menuRegistry.getItem("brooklyn-audio-toggle"),
         label,
         description: !avail ? "Web Audio unavailable in this browser." : muted ? "Soundscape muted. Press U to unmute." : "Soundscape active. Press U to mute."
+      });
+    } catch {}
+  }
+
+  function syncQualityMenu() {
+    const q = actions.getQualityState?.() || { mode: "auto", effectiveTier: "medium" };
+    const titleMode = q.mode.charAt(0).toUpperCase() + q.mode.slice(1);
+    const label = q.mode === "auto" ? `Quality · Auto (${q.effectiveTier})` : `Quality · ${titleMode}`;
+    if (label === brooklynQualityMenuLabel) return;
+    brooklynQualityMenuLabel = label;
+    try {
+      menuRegistry = menuRegistry.replace({
+        ...menuRegistry.getItem("brooklyn-quality-toggle"),
+        label,
+        description: `Active tier: ${q.effectiveTier}. Click to cycle Auto / Low / Medium / High.`
       });
     } catch {}
   }
@@ -731,6 +756,13 @@ export function createUIPanels({
         renderMenu();
         focusMenuElement(`[data-menu-item-id="${item.id}"]`);
       }
+    } else if (item.actionId === "cycle-quality-tier") {
+      actions.cycleQualityMode?.();
+      syncQualityMenu();
+      if (isMenuOpen()) {
+        renderMenu();
+        focusMenuElement(`[data-menu-item-id="${item.id}"]`);
+      }
     } else if (item.actionId === "toggle-spatial-audio") {
       const message = actions.toggleSpatialAudio?.();
       if (typeof message === "string") showInteractionMessage(message);
@@ -951,6 +983,7 @@ export function createUIPanels({
     syncFieldJournalMenu();
     syncBrooklynAudioMenu();
     syncCameraToggle();
+    syncQualityMenu();
     syncSpatialAudioMenu();
     syncBrooklynEngineMenu();
     const visible = getVisibleMenuItems();
@@ -1171,6 +1204,7 @@ export function createUIPanels({
     isAnyOverlayOpen,
     toggleHudVisibility,
     syncCameraToggle,
+    syncQualityMenu,
     updateCoordinates,
     registerTravelMenu,
     recordJournalEntry,
