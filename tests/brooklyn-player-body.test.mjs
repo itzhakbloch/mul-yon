@@ -28,11 +28,11 @@ function collectVisibleVerticesInWorld(root) {
   return out;
 }
 
-test("player body stays lightweight (<1500 tris), grounds shoes at streetSurfaceY, and supports mirrorMode", () => {
+test("player body stays within budget (<=2800 tris), grounds shoes at streetSurfaceY, and supports mirrorMode", () => {
   const disposables = [];
   const body = createBrooklynPlayerBody(THREE, { disposables });
   const tris = body.getTriangleCount();
-  assert.ok(tris > 150 && tris < 1500, `expected lightweight body (150..1499 tris), got ${tris}`);
+  assert.ok(tris > 500 && tris <= 2800, `expected detailed lightweight body (501..2800 tris), got ${tris}`);
 
   // Third-person exterior: full body + head visible, grounded on sidewalk y=0.18
   body.update({ x: 5.5, groundY: 0.18, z: 12.0, yaw: 0, walkSpeed: 0, simTime: 0, cameraMode: "third-person" });

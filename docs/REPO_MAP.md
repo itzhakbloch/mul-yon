@@ -474,7 +474,7 @@ Summary: 255 source/tool scripts, 159 test files, 48 web/data assets, 36 markdow
   - exports: BROOKLYN_BRICK_TONES, createBrooklynAsphaltTextures, createBrooklynBrickTextures, createBrooklynSidewalkTextures, createCrosswalkTexture, createDrainGrateTextures, createLaneStripeTexture, createManholeTextures, createWoodPlankTextures | imports: ./brooklyn-pbr-common.js | usedBy: 2
 - `public/src/three/brooklyn-pbr.js` (8 lines) — Brooklyn procedural PBR texture generators - barrel module
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 6
-- `public/src/three/brooklyn-player-body.js` (396 lines) — Lightweight articulated 1984 Brooklyn player body for first-person look-down,
+- `public/src/three/brooklyn-player-body.js` (565 lines) — Detailed articulated 1984 Brooklyn player body for first-person look-down,
   - exports: PLAYER_BODY_EYE_HEIGHT, PLAYER_BODY_FIRST_PERSON_BACK_OFFSET, computePlayerBodyPose, createBrooklynPlayerBody | usedBy: 2
 - `public/src/three/brooklyn-props-glb.js` (347 lines) — Brooklyn 1980s GLB props: pharmacy interior shelf/counter goods, sidewalk
   - exports: BROOKLYN_DINER_PROP_PLACEMENTS, BROOKLYN_EXTERIOR_PROP_PLACEMENTS, BROOKLYN_PHARMACY_PROP_PLACEMENTS, BROOKLYN_PROP_ASSET_IDS, BROOKLYN_RECORDS_PROP_PLACEMENTS, BROOKLYN_STEAM_STACK_ANCHORS, createBrooklynPropsGlbPlacer, getBrooklynPropColliders, getBrooklynTrafficSignalAnchors | usedBy: 8
@@ -845,7 +845,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1702 lines)
+- `docs/HISTORY.md` (1711 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)
