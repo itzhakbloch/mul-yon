@@ -518,7 +518,20 @@ export function createBrooklynSceneAdapter({
     : null;
   skyLighting.setLampPositions([
     ...(streetProps.lamps || []),
-    ...(parallelBlock?.lightFixtures || [])
+    ...(parallelBlock?.lightFixtures || []),
+    {
+      x: -8.65,
+      y: 5.15,
+      z: -3.75,
+      color: 0xffb85e,
+      distance: 7.5,
+      decay: 1.6,
+      dayEnabled: true,
+      baseIntensity: 3.2,
+      nightIntensity: 6.0,
+      fadeStartSq: 9 * 9,
+      fadeEndSq: 16 * 16
+    }
   ]);
   const instancedPropCount = streetScene.instancedPropCount + streetProps.instancedPropCount + vehicles.instancedPropCount;
 

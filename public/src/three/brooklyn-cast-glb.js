@@ -574,13 +574,13 @@ export function computeWalkerGroundTransform({
   const rwZ = Number.isFinite(rightWristZ) ? rightWristZ : 0.24;
 
   const midX = (lwX + rwX) * 0.5;
-  const midZ = (lwZ + rwZ) * 0.5 + 0.06;
+  const midZ = (lwZ + rwZ) * 0.5 + 0.01;
   const clampedZ = Math.max(minForwardZ, Math.min(maxForwardZ, midZ));
   const clampedX = Math.max(-0.08, Math.min(0.08, midX));
   const rawGripY = (lwY + rwY) * 0.5;
   const gripY = Math.max(minGripY, Math.min(maxGripY, rawGripY));
   const spanX = Math.abs(lwX - rwX);
-  const width = Math.max(0.42, Math.min(0.56, spanX > 0.1 ? spanX : 0.46));
+  const width = Math.max(0.42, Math.min(0.56, spanX > 0.1 ? spanX : 0.44));
 
   target.x = clampedX;
   target.y = 0.0; // Rubber tips strictly grounded on asphalt/sidewalk y = 0.000.
@@ -595,26 +595,27 @@ function buildMedicalWalkerProp(THREE, localOwned, sharedDisposables) {
   group.name = "old-man-medical-walker";
 
   const alumMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
-    color: 0xcfd4d8,
-    metalness: 0.72,
-    roughness: 0.34
+    color: 0x9aa2a8,
+    metalness: 0.78,
+    roughness: 0.42,
+    envMapIntensity: 0.65
   }));
   const gripMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
-    color: 0x262628,
-    metalness: 0.04,
-    roughness: 0.88
+    color: 0x1e1f22,
+    metalness: 0.02,
+    roughness: 0.92
   }));
   const tipMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
-    color: 0x1c1c1e,
-    metalness: 0.02,
-    roughness: 0.94
+    color: 0x18191b,
+    metalness: 0.01,
+    roughness: 0.95
   }));
 
   const tubeR = 0.0125;
-  const halfW = 0.24;
+  const halfW = 0.22;
   const frontZ = 0.14;
   const rearZ = -0.14;
-  const gripY = 0.86;
+  const gripY = 0.85;
   const tipH = 0.036;
   const legH = gripY - tipH;
 
@@ -677,9 +678,9 @@ function buildCigaretteProp(THREE, wristWorldScale, localOwned, sharedDisposable
   const group = new THREE.Group();
   group.name = "glb-smoker-cigarette";
   group.scale.setScalar(invScale);
-  // Tucked cleanly between index & middle fingers of wrist.R (filter toward mouth, ember outward).
-  group.position.set(-0.014 * invScale, 0.120 * invScale, 0.014 * invScale);
-  const dirToEmber = new THREE.Vector3(0.76, -0.46, 0.46).normalize();
+  // Filter seated snugly between curled index/middle base knuckles of wrist.R, lit tip outward.
+  group.position.set(-0.010 * invScale, 0.112 * invScale, 0.008 * invScale);
+  const dirToEmber = new THREE.Vector3(0.72, -0.32, 0.62).normalize();
   group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirToEmber);
 
   const paperGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0052, 0.0052, 0.082, 8));
@@ -779,29 +780,25 @@ function buildCoffeeCupProp(THREE, offset, localOwned, sharedDisposables) {
   return group;
 }
 
-function buildHandCoffeeCupProp(THREE, wristWorldScale, localOwned, sharedDisposables) {
-  const invScale = wristWorldScale > 1e-4 ? 1 / wristWorldScale : 1;
+function buildHandCoffeeCupProp(THREE, localOwned, sharedDisposables) {
   const group = new THREE.Group();
   group.name = "woman-casual-coffee-cup";
-  group.scale.setScalar(invScale);
-  // Real-world ~9.6cm tall paper coffee cup seated in left palm/finger grip of wrist.L.
-  group.position.set(0.015 * invScale, 0.072 * invScale, 0.036 * invScale);
-  group.rotation.set(Math.PI * 0.40, 0, -0.08);
-
-  const cupGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.035, 0.027, 0.090, 12));
+  // Real-world ~9.6cm tall paper coffee cup, origin centered vertically at sleeve grip center
+  // so the cup sits upright firmly inside the curled left palm in every clip.
+  const cupGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.035, 0.027, 0.092, 14));
   const cupMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.78, metalness: 0 }));
   const cup = new THREE.Mesh(cupGeo, cupMat);
-  cup.position.y = 0.045;
+  cup.position.y = 0.0;
 
-  const sleeveGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0335, 0.0305, 0.040, 12));
+  const sleeveGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0342, 0.031, 0.042, 14));
   const sleeveMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x8f5d3a, roughness: 0.9, metalness: 0 }));
   const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
-  sleeve.position.y = 0.044;
+  sleeve.position.y = -0.002;
 
-  const lidGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0375, 0.036, 0.010, 12));
+  const lidGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0378, 0.0365, 0.011, 14));
   const lidMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.68, metalness: 0 }));
   const lid = new THREE.Mesh(lidGeo, lidMat);
-  lid.position.y = 0.091;
+  lid.position.y = 0.048;
 
   group.add(cup, sleeve, lid);
   return group;
@@ -842,6 +839,17 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   const lowerArmR = captureBone(boneMap, "lowerarm01r");
   const wristR = boneMap.get("wristr") || null;
   const wristL = boneMap.get("wristl") || null;
+  const midKnuckleL = boneMap.get("finger31l") || null;
+  const cupGripFingersL = [
+    "finger21l", "finger22l", "finger31l", "finger32l",
+    "finger41l", "finger42l", "finger51l", "finger52l"
+  ].map(k => captureBone(boneMap, k)).filter(Boolean);
+  const cupWristScratch = new THREE.Vector3();
+  const cupKnuckleScratch = new THREE.Vector3();
+  const cupHeadScratch = new THREE.Vector3();
+  const cupWristQScratch = new THREE.Quaternion();
+  const cupWrapQScratch = new THREE.Quaternion();
+  let wristScaleLInv = 1;
 
   const axisX = new THREE.Vector3(1, 0, 0);
   const axisY = new THREE.Vector3(0, 1, 0);
@@ -916,12 +924,15 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     wrapper.add(newspaperMesh);
     ud.newspaperMesh = newspaperMesh;
   }
-  // Handheld coffee cup mounted directly to left wrist bone (e.g. woman_casual drinking).
+  // Handheld coffee cup mounted directly to wrist.L (world scale ~1.0, stabilized upright in applyLife).
   if (spec.hasHandCoffeeCup && wristL) {
     const wristScaleL = typeof wristL.getWorldScale === "function"
       ? (wristL.getWorldScale(scaleScratch).y || instance.scale?.y || 1)
       : (instance.scale?.y || 1);
-    coffeeCupMesh = buildHandCoffeeCupProp(THREE, wristScaleL, localOwned, disposables);
+    wristScaleLInv = wristScaleL > 1e-4 ? 1 / wristScaleL : 1;
+    coffeeCupMesh = buildHandCoffeeCupProp(THREE, localOwned, disposables);
+    coffeeCupMesh.scale.setScalar(wristScaleLInv);
+    coffeeCupMesh.position.set(0.0, 0.085 * wristScaleLInv, 0.02 * wristScaleLInv);
     wristL.add(coffeeCupMesh);
     ud.coffeeCupMesh = coffeeCupMesh;
   } else if (spec.hasCoffeeCup) {
@@ -1113,6 +1124,41 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
         out: walkerScratch
       });
       walkerMesh.position.set(tf.x, 0.0, tf.z);
+    }
+
+    if (spec.hasHandCoffeeCup && coffeeCupMesh && wristL && typeof wristL.getWorldQuaternion === "function") {
+      // Keep coffee cup parented to wrist.L while canceling wrist roll so the cup stays
+      // upright & firmly seated inside the curled left palm in both standing & drinking clips.
+      wrapper.updateMatrixWorld?.(true);
+      if (midKnuckleL) {
+        midKnuckleL.getWorldPosition(cupKnuckleScratch);
+        wristL.getWorldPosition(cupWristScratch);
+        cupWristScratch.lerp(cupKnuckleScratch, 0.72);
+        wristL.worldToLocal(cupWristScratch);
+        coffeeCupMesh.position.copy(cupWristScratch);
+      }
+      wristL.getWorldQuaternion(cupWristQScratch);
+      if (typeof wrapper.getWorldQuaternion === "function") {
+        wrapper.getWorldQuaternion(cupWrapQScratch);
+      } else {
+        cupWrapQScratch.identity();
+      }
+      let sipTilt = 0;
+      if (lastWomanClip === "drinking" && headEntry?.bone) {
+        headEntry.bone.getWorldPosition(cupHeadScratch);
+        wristL.getWorldPosition(cupWristScratch);
+        const nearMouth = Math.max(0, Math.min(1, (cupWristScratch.y - (cupHeadScratch.y - 0.16)) / 0.16));
+        sipTilt = -nearMouth * 0.28;
+      }
+      qScratch.setFromAxisAngle(axisX, sipTilt);
+      cupWrapQScratch.multiply(qScratch);
+      coffeeCupMesh.quaternion.copy(cupWristQScratch).invert().multiply(cupWrapQScratch);
+      if (lastWomanClip !== "drinking" && cupGripFingersL.length > 0) {
+        qScratch.setFromAxisAngle(axisX, -0.52);
+        for (let i = 0; i < cupGripFingersL.length; i += 1) {
+          cupGripFingersL[i].bone.quaternion.multiply(qScratch);
+        }
+      }
     }
 
     if (spec.role === "window-watcher" && headEntry) {

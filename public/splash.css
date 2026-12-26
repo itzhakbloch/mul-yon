@@ -1,6 +1,6 @@
-/* Mul-Yon boot splash: layered Brooklyn-dusk atmosphere, logo reveal, and
-   real load progress. Every animation is transform/opacity only so Three.js
-   can initialize on the main thread without stutter. */
+/* Mul-Yon boot splash: deep midnight-navy starfield, crisp 2-stage animated
+   M vector mark (left-to-right outline draw, then warm 1984 amber/ivory fill),
+   and real load progress. Compositor-friendly (transform/opacity/stroke-dashoffset). */
 
 .splash-screen {
   position: fixed;
@@ -9,10 +9,10 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 86%, #8a3d24 0%, #4a201c 24%, #1d1016 52%, #07060c 100%);
-  color: #fff3e8;
+  background: radial-gradient(ellipse at 50% 42%, #0c172b 0%, #060c19 52%, #02040a 100%);
+  color: #f6efe2;
   opacity: 1;
-  transition: opacity 900ms ease;
+  transition: opacity 700ms ease;
   will-change: opacity;
 }
 
@@ -27,32 +27,14 @@
 }
 
 .splash-glow { position: absolute; display: block; border-radius: 50%; }
-.splash-glow--horizon {
-  left: 50%;
-  bottom: -32vh;
-  width: 140vw;
-  height: 70vh;
-  transform: translateX(-50%);
-  background: radial-gradient(ellipse at 50% 50%, #f2b24a55 0%, #d96a2b26 42%, transparent 70%);
-  animation: splash-glow-pulse 7s ease-in-out infinite;
-}
-.splash-glow--portal {
-  top: 32%;
-  left: 50%;
-  width: 62vmin;
-  height: 62vmin;
-  transform: translate(-50%, -50%);
-  background: radial-gradient(circle, #f2b24a2e 0%, #d96a2b14 45%, transparent 70%);
-  animation: splash-glow-pulse 5.5s 600ms ease-in-out infinite reverse;
-}
 .splash-glow--vignette {
   inset: 0;
   width: auto;
   height: auto;
   border-radius: 0;
   background:
-    radial-gradient(ellipse at 50% 42%, transparent 38%, #05040acc 100%),
-    linear-gradient(180deg, #07060c66 0%, transparent 26%, transparent 70%, #05040ab3 100%);
+    radial-gradient(ellipse at 50% 45%, transparent 40%, #010308b8 100%),
+    linear-gradient(180deg, #02050c66 0%, transparent 24%, transparent 74%, #010308b8 100%);
 }
 
 .splash-star {
@@ -62,26 +44,28 @@
   width: var(--star-size);
   height: var(--star-size);
   border-radius: 50%;
-  opacity: 0;
-  background: #fff3bf;
-  box-shadow: 0 0 6px #fff3bf99;
-  animation: splash-star var(--star-duration) ease-in-out var(--star-delay) infinite;
-  will-change: transform, opacity;
+  opacity: var(--star-peak, 0.7);
+  background: #edf3ff;
+  animation: splash-star-twinkle var(--star-duration) ease-in-out var(--star-delay) infinite;
+  will-change: opacity, transform;
 }
-.splash-star--gold { background: #ffe6a0; box-shadow: 0 0 7px #f2c166cc; }
-.splash-star--rose { background: #ffd3c4; box-shadow: 0 0 7px #e0715acc; }
-.splash-star--ice { background: #e8fbff; box-shadow: 0 0 7px #b9ecf2cc; }
-.splash-star--glint { background: none; box-shadow: none; overflow: visible; }
+.splash-star--ivory { background: #fff6e6; }
+.splash-star--blue { background: #c9dfff; }
+.splash-star--gold { background: #ffe4a8; }
+.splash-star--glint {
+  background: none;
+  overflow: visible;
+}
 .splash-star--glint path { fill: currentColor; }
-.splash-star--glint.splash-star--gold { color: #ffe6a0; }
-.splash-star--glint.splash-star--rose { color: #ffd3c4; }
-.splash-star--glint.splash-star--ice { color: #e8fbff; }
+.splash-star--glint.splash-star--ivory { color: #fff6e6; }
+.splash-star--glint.splash-star--blue { color: #cfe2ff; }
+.splash-star--glint.splash-star--gold { color: #ffe29e; }
 
 .splash-content {
   position: relative;
   display: grid;
   justify-items: center;
-  gap: 10px;
+  gap: 8px;
   padding: 24px;
   text-align: center;
 }
@@ -90,16 +74,17 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: min(340px, 68vw);
-  margin-bottom: 8px;
+  width: min(220px, 52vw);
+  margin-bottom: 2px;
 }
 
 .splash-logo-halo {
   position: absolute;
-  inset: -18% -14%;
+  inset: -24% -24%;
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 46%, #f2b24a2e 0%, #d96a2b12 46%, transparent 72%);
-  animation: splash-glow-pulse 6s ease-in-out infinite;
+  opacity: 0;
+  background: radial-gradient(circle at 50% 52%, #e8a44c2e 0%, #c96a3610 42%, transparent 70%);
+  animation: splash-halo-settle 0.5s 0.58s ease-out both;
 }
 
 .splash-mark {
@@ -108,79 +93,73 @@
   width: 100%;
   height: auto;
   overflow: visible;
-  filter: drop-shadow(0 10px 24px #000000a6);
-  animation: splash-mark-in 1.2s cubic-bezier(.16, .84, .3, 1) both;
-}
-.splash-mark-portal,
-.splash-mark-wordmark {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-.splash-mark-wordmark { animation: splash-word-in 1s 400ms cubic-bezier(.16, .84, .3, 1) both; }
-.splash-portal-core {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: splash-portal-pulse 3.4s ease-in-out infinite;
-}
-.splash-planet {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: splash-planet 4.2s ease-in-out infinite;
+  filter: drop-shadow(0 8px 22px #000000a6);
 }
 
-.splash-logo-sheen {
-  position: absolute;
-  top: -12%;
-  bottom: -12%;
-  left: 0;
-  width: 38%;
-  background: linear-gradient(105deg, transparent 0%, #fff6d62e 48%, #fff6d600 100%);
-  mix-blend-mode: screen;
-  transform: translateX(-180%) skewX(-16deg);
-  animation: splash-sheen 5.8s 1.4s ease-in-out infinite;
-  pointer-events: none;
+.splash-m-stroke {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 1000;
+  animation: splash-m-draw 0.58s 0.05s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.splash-m-fill {
+  opacity: 0;
+  animation: splash-m-fill-in 0.34s 0.56s ease-out forwards;
+}
+
+.splash-wordmark {
+  margin: 2px 0 4px;
+  color: #f6efe2;
+  font-family: "Avenir Next", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  font-size: clamp(26px, 4.4vw, 34px);
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  text-indent: 0.24em;
+  text-shadow: 0 2px 14px #000000cc;
+  animation: splash-fade-up 0.45s 0.42s ease-out both;
 }
 
 .splash-eyebrow {
   margin: 0;
-  color: #d49d86;
-  font: 9px "DM Mono", Consolas, monospace;
-  letter-spacing: .32em;
-  animation: splash-fade-up .9s .55s ease both;
+  color: #9bb0cf;
+  font: 9.5px "DM Mono", Consolas, monospace;
+  letter-spacing: 0.34em;
+  text-indent: 0.34em;
+  animation: splash-fade-up 0.5s 0.52s ease-out both;
 }
 
 .splash-tagline {
-  margin: 0 0 22px;
-  color: #f4d8bc;
-  font-size: 13px;
-  letter-spacing: .14em;
+  margin: 0 0 20px;
+  color: #e4d4be;
+  font-size: 12.5px;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  animation: splash-fade-up .9s .7s ease both;
+  animation: splash-fade-up 0.5s 0.62s ease-out both;
 }
-.splash-tagline span { color: #ec8a52; }
+.splash-tagline span { color: #e8a44c; }
 
 .splash-progress {
   display: grid;
-  gap: 10px;
-  width: min(320px, 72vw);
-  animation: splash-fade-up .9s .85s ease both;
+  gap: 9px;
+  width: min(310px, 72vw);
+  animation: splash-fade-up 0.5s 0.68s ease-out both;
 }
 
 .splash-progress-track {
   position: relative;
-  height: 3px;
+  height: 2.5px;
   overflow: hidden;
   border-radius: 999px;
-  background: #ffffff14;
-  box-shadow: inset 0 0 0 1px #ffffff0f;
+  background: #ffffff18;
+  box-shadow: inset 0 0 0 1px #ffffff0d;
 }
 .splash-progress-track::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, transparent, #ffffff33, transparent);
+  background: linear-gradient(90deg, transparent, #ffffff2e, transparent);
   transform: translateX(-100%);
-  animation: splash-track-shimmer 2.6s ease-in-out infinite;
+  animation: splash-track-shimmer 2.8s ease-in-out infinite;
 }
 
 .splash-progress-fill {
@@ -188,9 +167,9 @@
   inset: 0;
   transform: scaleX(0);
   transform-origin: left center;
-  background: linear-gradient(90deg, #d96a2b, #f2b24a 55%, #ffe2b0);
-  box-shadow: 0 0 12px #f2b24a88;
-  transition: transform 620ms cubic-bezier(.22, .8, .3, 1);
+  background: linear-gradient(90deg, #b95d2d, #e8a44c 58%, #fff0cf);
+  box-shadow: 0 0 10px #e8a44c77;
+  transition: transform 520ms cubic-bezier(.22, .8, .3, 1);
   will-change: transform;
 }
 
@@ -199,51 +178,33 @@
   justify-content: space-between;
   gap: 16px;
   font: 10px "DM Mono", Consolas, monospace;
-  letter-spacing: .08em;
+  letter-spacing: 0.08em;
 }
-.splash-status { color: #f4d8bc; }
-.splash-percent { color: #d49d86; font-variant-numeric: tabular-nums; }
+.splash-status { color: #d8e2f2; }
+.splash-percent { color: #9bb0cf; font-variant-numeric: tabular-nums; }
 
-@keyframes splash-glow-pulse {
-  0%, 100% { opacity: .55; }
-  50% { opacity: 1; }
-}
-
-@keyframes splash-star {
-  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(.55); }
-  22% { opacity: var(--star-peak); }
-  55% { opacity: calc(var(--star-peak) * .45); transform: translate3d(0, calc(var(--star-rise) * .55), 0) scale(1); }
-  100% { opacity: 0; transform: translate3d(0, var(--star-rise), 0) scale(.55); }
+@keyframes splash-m-draw {
+  from { stroke-dashoffset: 1000; }
+  to { stroke-dashoffset: 0; }
 }
 
-@keyframes splash-mark-in {
-  from { opacity: 0; transform: translateY(18px) scale(.92); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+@keyframes splash-m-fill-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-@keyframes splash-word-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+@keyframes splash-halo-settle {
+  from { opacity: 0; transform: scale(0.9); }
+  to { opacity: 1; transform: scale(1); }
 }
 
-@keyframes splash-portal-pulse {
-  0%, 100% { opacity: .85; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.08); }
-}
-
-@keyframes splash-planet {
-  0%, 100% { opacity: .8; transform: translateY(0); }
-  50% { opacity: 1; transform: translateY(-2px); }
-}
-
-@keyframes splash-sheen {
-  0%, 62% { opacity: 0; transform: translateX(-180%) skewX(-16deg); }
-  70% { opacity: 1; }
-  100% { opacity: 0; transform: translateX(420%) skewX(-16deg); }
+@keyframes splash-star-twinkle {
+  0%, 100% { opacity: calc(var(--star-peak, 0.7) * 0.42); transform: scale(0.92); }
+  50% { opacity: var(--star-peak, 0.7); transform: scale(1.06); }
 }
 
 @keyframes splash-fade-up {
-  from { opacity: 0; transform: translateY(8px); }
+  from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
@@ -253,8 +214,8 @@
 }
 
 @media (max-width: 620px) {
-  .splash-logo-wrap { width: min(280px, 78vw); }
-  .splash-tagline { font-size: 11px; letter-spacing: .1em; }
+  .splash-logo-wrap { width: min(176px, 48vw); }
+  .splash-tagline { font-size: 11px; letter-spacing: 0.12em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -262,6 +223,9 @@
   .splash-screen *,
   .splash-screen *::before,
   .splash-screen *::after { animation: none !important; }
-  .splash-star { opacity: .45; }
+  .splash-m-stroke { stroke-dashoffset: 0; }
+  .splash-m-fill { opacity: 1; }
+  .splash-logo-halo { opacity: 0.85; }
+  .splash-star { opacity: var(--star-peak, 0.65); }
   .splash-progress-fill { transition: none; }
 }

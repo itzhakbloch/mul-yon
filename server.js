@@ -539,9 +539,52 @@ function serveStatic(req, res, options = {}) {
           return sendText(res, 500, "Internal server error");
         }
 
-        res.writeHead(200, {
-          "Content-Type": getContentType(realPath),
+        const total = contents.length;
+        const contentType = getContentType(realPath);
+        const baseHeaders = {
+          "Content-Type": contentType,
+          "Accept-Ranges": "bytes",
           "Cache-Control": "no-cache",
+        };
+        const rangeHeader = typeof req.headers.range === "string" ? req.headers.range.trim() : "";
+        if (rangeHeader) {
+          const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader);
+          if (!match || (match[1] === "" && match[2] === "")) {
+            res.writeHead(416, { ...baseHeaders, "Content-Range": `bytes */${total}` });
+            return res.end();
+          }
+          let start;
+          let end;
+          if (match[1] === "") {
+            const suffix = Number(match[2]);
+            if (!Number.isInteger(suffix) || suffix <= 0 || total === 0) {
+              res.writeHead(416, { ...baseHeaders, "Content-Range": `bytes */${total}` });
+              return res.end();
+            }
+            start = Math.max(0, total - suffix);
+            end = total - 1;
+          } else {
+            start = Number(match[1]);
+            end = match[2] === "" ? total - 1 : Number(match[2]);
+            if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= total || start > end) {
+              res.writeHead(416, { ...baseHeaders, "Content-Range": `bytes */${total}` });
+              return res.end();
+            }
+            end = Math.min(end, total - 1);
+          }
+          const slice = contents.subarray(start, end + 1);
+          res.writeHead(206, {
+            ...baseHeaders,
+            "Content-Range": `bytes ${start}-${end}/${total}`,
+            "Content-Length": String(slice.length),
+          });
+          if (req.method === "HEAD") return res.end();
+          return res.end(slice);
+        }
+
+        res.writeHead(200, {
+          ...baseHeaders,
+          "Content-Length": String(total),
         });
         if (req.method === "HEAD") return res.end();
         res.end(contents);

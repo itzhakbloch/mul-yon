@@ -23,9 +23,9 @@ export const PIANO_APARTMENT_BOUNDS = Object.freeze({
   ceilingY: 6.30,
   doorCenter: Object.freeze([-11.40, 4.65, -9.90]),
   pianoWorldPos: Object.freeze([-10.55, 3.55, -5.85]),
-  pianoKeyboardWorldPos: Object.freeze([-10.22, 4.28, -5.85]),
-  benchWorldPos: Object.freeze([-9.80, 3.55, -5.85]),
-  pianistWorldPos: Object.freeze([-9.86, 3.68, -5.85]),
+  pianoKeyboardWorldPos: Object.freeze([-10.25, 4.28, -5.85]),
+  benchWorldPos: Object.freeze([-9.82, 3.55, -5.85]),
+  pianistWorldPos: Object.freeze([-9.88, 3.69, -5.85]),
   label: "2nd-Floor Piano Apartment",
   zoneId: "piano_apartment"
 });
@@ -239,6 +239,42 @@ function makeFramedArtTexture(THREE, variant = 0) {
   }
 }
 
+function makeWarmPlasterTexture(THREE) {
+  if (typeof document === "undefined") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext?.("2d");
+    if (!ctx || typeof ctx.fillRect !== "function") return null;
+    if (typeof ctx.createLinearGradient === "function") {
+      const grad = ctx.createLinearGradient(0, 0, 0, 128);
+      grad.addColorStop(0.0, "#9b8569");
+      grad.addColorStop(0.14, "#bfa989");
+      grad.addColorStop(0.55, "#c9b392");
+      grad.addColorStop(0.88, "#b09878");
+      grad.addColorStop(1.0, "#8f785c");
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = "#bfa989";
+    }
+    ctx.fillRect(0, 0, 128, 128);
+    // Subtle warm organic plaster mottling (no harsh stripes)
+    for (let i = 0; i < 180; i += 1) {
+      const px = ((i * 73) % 128);
+      const py = ((i * 41) % 128);
+      const r = 4 + (i % 7);
+      ctx.fillStyle = i % 2 === 0 ? "rgba(255, 232, 195, 0.035)" : "rgba(68, 48, 28, 0.04)";
+      ctx.fillRect(px, py, r, r);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
 export function createBrooklynPianoApartment({
   THREE = null,
   SkeletonUtils = null,
@@ -320,20 +356,53 @@ export function createBrooklynPianoApartment({
     smartRooms.push({ ...b });
   }
 
-  // Materials
+  // Materials (low envMapIntensity keeps the 1984 apartment warm instead of sky-blue!)
   const hardwoodTex = track(makeHardwoodTexture(THREE));
   const hardwoodMat = track(new THREE.MeshStandardMaterial({
-    color: hardwoodTex ? 0xffffff : 0x8a5b34,
+    color: hardwoodTex ? 0xf2dfc8 : 0x8a5b34,
     map: hardwoodTex || null,
-    roughness: 0.48,
-    metalness: 0.04
+    roughness: 0.56,
+    metalness: 0.02,
+    envMapIntensity: 0.10
   }));
-  const stairWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x6f4728, roughness: 0.58 }));
-  const plasterMat = track(new THREE.MeshStandardMaterial({ color: 0xc2a986, roughness: 0.92 }));
-  const ceilingMat = track(new THREE.MeshStandardMaterial({ color: 0xdccbb2, roughness: 0.94 }));
-  const trimMat = track(new THREE.MeshStandardMaterial({ color: 0x4a2e1a, roughness: 0.52 }));
-  const brassMat = track(new THREE.MeshStandardMaterial({ color: 0xd4aa4d, metalness: 0.8, roughness: 0.28 }));
-  const radiatorMat = track(new THREE.MeshStandardMaterial({ color: 0x5c5b58, metalness: 0.45, roughness: 0.55 }));
+  const stairWoodMat = track(new THREE.MeshStandardMaterial({
+    color: 0x6f4728,
+    roughness: 0.68,
+    metalness: 0.02,
+    envMapIntensity: 0.10
+  }));
+  const plasterTex = track(makeWarmPlasterTexture(THREE));
+  const plasterMat = track(new THREE.MeshStandardMaterial({
+    color: plasterTex ? 0xffffff : 0xc0a682,
+    map: plasterTex || null,
+    roughness: 0.95,
+    metalness: 0.0,
+    envMapIntensity: 0.09
+  }));
+  const ceilingMat = track(new THREE.MeshStandardMaterial({
+    color: 0xbfa98c,
+    roughness: 0.96,
+    metalness: 0.0,
+    envMapIntensity: 0.08
+  }));
+  const trimMat = track(new THREE.MeshStandardMaterial({
+    color: 0x4a2e1a,
+    roughness: 0.54,
+    metalness: 0.02,
+    envMapIntensity: 0.12
+  }));
+  const brassMat = track(new THREE.MeshStandardMaterial({
+    color: 0xc99c42,
+    metalness: 0.78,
+    roughness: 0.30,
+    envMapIntensity: 0.35
+  }));
+  const radiatorMat = track(new THREE.MeshStandardMaterial({
+    color: 0x5c5b58,
+    metalness: 0.45,
+    roughness: 0.58,
+    envMapIntensity: 0.22
+  }));
 
   // 1. Solid wooden staircase (19 steps ascending from X=-7.20,Y=0.19 west to X=-11.20,Y=3.55)
   const stepCount = 19;
@@ -361,18 +430,27 @@ export function createBrooklynPianoApartment({
   rail.rotation.z = -Math.atan2(railRise, railRun);
   group.add(rail);
 
-  // Upper landing floor slab + vestibule riser backing
-  const landingGeo = track(new THREE.BoxGeometry(1.18, 0.14, 1.98));
+  // Upper landing floor slab: ends cleanly at Z=-9.91 (1cm clear of threshold, 2mm lower than hardwood)
+  const landingGeo = track(new THREE.BoxGeometry(1.18, 0.14, 1.88));
   const landing = new THREE.Mesh(landingGeo, stairWoodMat);
-  landing.position.set(-11.73, b.floorY - 0.07, -10.80);
+  landing.name = "piano-apt-landing";
+  landing.position.set(-11.73, b.floorY - 0.072, -10.85);
   group.add(landing);
 
   // 2. Cozy 2nd-floor apartment shell (east face left OPEN to empire-barber's clear 2nd-floor windows!)
-  const floorGeo = track(new THREE.BoxGeometry(roomW, 0.14, roomD));
+  // Hardwood starts cleanly at Z=-9.89 (zero coplanar overlap with landing floor!).
+  const floorGeo = track(new THREE.BoxGeometry(roomW, 0.14, roomD - 0.01));
   const floor = new THREE.Mesh(floorGeo, hardwoodMat);
   floor.name = "piano-apt-floor";
-  floor.position.set(roomCX, b.floorY - 0.07, roomCZ);
+  floor.position.set(roomCX, b.floorY - 0.07, roomCZ + 0.005);
   group.add(floor);
+
+  // Raised walnut threshold saddle bridging landing <-> apartment hardwood with zero Z-fighting
+  const thresholdGeo = track(new THREE.BoxGeometry(1.12, 0.018, 0.14));
+  const threshold = new THREE.Mesh(thresholdGeo, trimMat);
+  threshold.name = "piano-apt-threshold-saddle";
+  threshold.position.set(-11.40, b.floorY + 0.009, -9.90);
+  group.add(threshold);
 
   const ceilGeo = track(new THREE.BoxGeometry(roomW + 1.15, 0.16, roomD + 1.95));
   const ceil = new THREE.Mesh(ceilGeo, ceilingMat);
@@ -391,33 +469,55 @@ export function createBrooklynPianoApartment({
   group.add(southWall);
 
   // North partition wall separating upper landing from piano room (doorway X=-11.95..-10.85 open!)
+  // Exact non-overlapping abutting spans eliminate vertical seam artifacts above the doorway.
   const partEastGeo = track(new THREE.BoxGeometry(4.10, roomH, 0.12));
   const partEast = new THREE.Mesh(partEastGeo, plasterMat);
   partEast.position.set(-8.80, b.floorY + roomH * 0.5, -9.90);
   group.add(partEast);
 
-  const partWestGeo = track(new THREE.BoxGeometry(0.35, roomH, 0.12));
+  const partWestGeo = track(new THREE.BoxGeometry(0.30, roomH, 0.12));
   const partWest = new THREE.Mesh(partWestGeo, plasterMat);
-  partWest.position.set(-12.12, b.floorY + roomH * 0.5, -9.90);
+  partWest.position.set(-12.10, b.floorY + roomH * 0.5, -9.90);
   group.add(partWest);
 
-  const headerGeo = track(new THREE.BoxGeometry(1.16, roomH - 2.16, 0.12));
+  const headerGeo = track(new THREE.BoxGeometry(1.10, roomH - 2.16, 0.12));
   const header = new THREE.Mesh(headerGeo, plasterMat);
   header.position.set(-11.40, b.floorY + 2.16 + (roomH - 2.16) * 0.5, -9.90);
   group.add(header);
 
-  // Warm baseboard & crown trim
-  const baseGeo = track(new THREE.BoxGeometry(roomW, 0.14, 0.04));
-  const baseS = new THREE.Mesh(baseGeo, trimMat);
-  baseS.position.set(roomCX, b.floorY + 0.07, b.maxZ - 0.11);
-  group.add(baseS);
+  // Clean walnut door casing/frame around opening (covers seam proud of wall on both faces)
+  const jambGeo = track(new THREE.BoxGeometry(0.06, 2.20, 0.155));
+  const jambW = new THREE.Mesh(jambGeo, trimMat);
+  jambW.position.set(-11.95, b.floorY + 1.10, -9.90);
+  const jambE = new THREE.Mesh(jambGeo, trimMat);
+  jambE.position.set(-10.85, b.floorY + 1.10, -9.90);
+  const lintelGeo = track(new THREE.BoxGeometry(1.22, 0.07, 0.16));
+  const lintel = new THREE.Mesh(lintelGeo, trimMat);
+  lintel.position.set(-11.40, b.floorY + 2.185, -9.90);
+  group.add(jambW, jambE, lintel);
+
+  // Matching walnut baseboards along south, west, north partition, and landing brick junction
+  const baseSouth = new THREE.Mesh(track(new THREE.BoxGeometry(roomW, 0.14, 0.04)), trimMat);
+  baseSouth.position.set(roomCX, b.floorY + 0.07, b.maxZ - 0.11);
+  const baseWest = new THREE.Mesh(track(new THREE.BoxGeometry(0.04, 0.14, roomD)), trimMat);
+  baseWest.position.set(b.minX + 0.11, b.floorY + 0.07, roomCZ);
+  const basePartE = new THREE.Mesh(track(new THREE.BoxGeometry(4.08, 0.14, 0.04)), trimMat);
+  basePartE.position.set(-8.80, b.floorY + 0.07, -9.82);
+  const basePartW = new THREE.Mesh(track(new THREE.BoxGeometry(0.30, 0.14, 0.04)), trimMat);
+  basePartW.position.set(-12.10, b.floorY + 0.07, -9.82);
+  const baseLandingBrick = new THREE.Mesh(track(new THREE.BoxGeometry(0.04, 0.14, 1.88)), trimMat);
+  baseLandingBrick.position.set(-12.16, b.floorY + 0.07, -10.85);
+  const baseLandingPartE = new THREE.Mesh(track(new THREE.BoxGeometry(0.30, 0.14, 0.04)), trimMat);
+  baseLandingPartE.position.set(-12.10, b.floorY + 0.07, -9.98);
+  group.add(baseSouth, baseWest, basePartE, basePartW, baseLandingBrick, baseLandingPartE);
 
   // 3. Persian woven rug under piano area
   const rugTex = track(makePersianRugTexture(THREE));
   const rugMat = track(new THREE.MeshStandardMaterial({
     color: rugTex ? 0xffffff : 0x6a1f1e,
     map: rugTex || null,
-    roughness: 0.96
+    roughness: 0.96,
+    envMapIntensity: 0.08
   }));
   const rugGeo = track(new THREE.PlaneGeometry(3.2, 2.5));
   const rug = new THREE.Mesh(rugGeo, rugMat);
@@ -431,25 +531,28 @@ export function createBrooklynPianoApartment({
   const lampPole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.026, 1.62, 10)), brassMat);
   lampPole.position.set(-8.65, b.floorY + 0.83, -3.75);
   const shadeMat = track(new THREE.MeshStandardMaterial({
-    color: 0xf4dfb4,
-    emissive: 0xffb34e,
-    emissiveIntensity: 0.95,
-    roughness: 0.85,
+    color: 0xe6cca0,
+    emissive: 0xffa842,
+    emissiveIntensity: 0.45,
+    roughness: 0.88,
+    envMapIntensity: 0.08,
     side: THREE.DoubleSide
   }));
-  const lampShade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.28, 0.32, 14, 1, true)), shadeMat);
+  const lampShade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.28, 0.32, 16, 1, true)), shadeMat);
   lampShade.position.set(-8.65, b.floorY + 1.68, -3.75);
   group.add(lampBase, lampPole, lampShade);
 
-  const lampGlowMat = track(new THREE.MeshBasicMaterial({
-    color: 0xffc670,
-    transparent: true,
-    opacity: 0.12,
-    depthWrite: false
+  // Small warm bulb tucked cleanly inside the shade (no hard circular halo sphere!)
+  const bulbMat = track(new THREE.MeshStandardMaterial({
+    color: 0xfff0d0,
+    emissive: 0xffba5c,
+    emissiveIntensity: 1.0,
+    roughness: 0.35
   }));
-  const lampHalo = new THREE.Mesh(track(new THREE.SphereGeometry(0.28, 10, 8)), lampGlowMat);
-  lampHalo.position.set(-8.65, b.floorY + 1.66, -3.75);
-  group.add(lampHalo);
+  const lampBulb = new THREE.Mesh(track(new THREE.SphereGeometry(0.055, 8, 6)), bulbMat);
+  lampBulb.name = "piano-apt-lamp-bulb";
+  lampBulb.position.set(-8.65, b.floorY + 1.66, -3.75);
+  group.add(lampBulb);
 
   // Subtle cozy emissive sconce fixture along stairwell (keeps exterior scene strictly <= 4 PointLights!)
   const stairSconceMat = track(new THREE.MeshStandardMaterial({
@@ -533,13 +636,31 @@ export function createBrooklynPianoApartment({
       assetLoader.loadOptionalGltf("brooklyn-prop-piano-bench").catch(() => null)
     ]).then(([pianoRoot, benchRoot]) => {
       if (disposed) return;
+      const tuneIndoorPbr = (rootObj) => {
+        rootObj.traverse?.(node => {
+          if (!node?.isMesh || !node.material) return;
+          const mats = Array.isArray(node.material) ? node.material : [node.material];
+          for (const m of mats) {
+            const isKeys = /key/i.test(m.name || "");
+            if ("envMapIntensity" in m) m.envMapIntensity = isKeys ? 0.04 : 0.03;
+            if (!isKeys && "roughness" in m) m.roughness = 0.44;
+            if (!isKeys && "metalness" in m) m.metalness = 0.02;
+            if (!isKeys && m.color && typeof m.color.setRGB === "function") {
+              m.color.setRGB(1.0, 0.84, 0.68);
+            }
+            m.needsUpdate = true;
+          }
+        });
+      };
       if (pianoRoot) {
         // Blender +Y exports to glTF -Z; rotating -PI/2 aims the keyboard straight toward +X (the pianist!).
+        tuneIndoorPbr(pianoRoot);
         pianoRoot.position.set(...b.pianoWorldPos);
         pianoRoot.rotation.y = -Math.PI * 0.5;
         group.add(pianoRoot);
       }
       if (benchRoot) {
+        tuneIndoorPbr(benchRoot);
         benchRoot.position.set(...b.benchWorldPos);
         benchRoot.rotation.y = Math.PI * 0.5;
         group.add(benchRoot);
@@ -623,10 +744,10 @@ export function createBrooklynPianoApartment({
 
   function setAtmosphere(atmo) {
     nightAmount = Math.max(0, Math.min(1, Number(atmo?.nightAmount) || 0));
-    lampGlowMat.opacity = 0.06 + nightAmount * 0.14;
-    stairSconceMat.emissiveIntensity = 0.55 + nightAmount * 1.1;
-    shadeMat.emissiveIntensity = 0.65 + nightAmount * 0.95;
-    nightWindowGlowMat.opacity = 0.04 + nightAmount * 0.42;
+    bulbMat.emissiveIntensity = 0.75 + nightAmount * 0.95;
+    stairSconceMat.emissiveIntensity = 0.50 + nightAmount * 0.95;
+    shadeMat.emissiveIntensity = 0.42 + nightAmount * 0.68;
+    nightWindowGlowMat.opacity = 0.02 + nightAmount * 0.36;
   }
 
   function dispose() {

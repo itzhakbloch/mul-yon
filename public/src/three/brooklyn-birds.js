@@ -29,21 +29,21 @@ export const BIRD_BEHAVIOR = Object.freeze({
   flightDuration: 4.8,
   landDuration: 1.3,
   cruiseAltitude: 15.2, // Clears 12-14m Brooklyn rooftops cleanly.
-  maxStrutRadius: 0.30,
-  sidewalkMinAbsX: 5.66,
-  sidewalkMaxAbsX: 6.32
+  maxStrutRadius: 0.24,
+  sidewalkMinAbsX: 5.80,
+  sidewalkMaxAbsX: 6.26
 });
 
 // Pure verified anchor specs (Atlantic Ave street coords; Greenpoint pier coords).
 export const BROOKLYN_BIRD_ANCHORS = Object.freeze([
-  // Atlantic Ave pigeons (7: mixed classic / dark / pied variants)
-  Object.freeze({ id: "pigeon-01", street: "atlantic", species: "pigeon", variant: "classic", x: -5.78, z: 12.6, yaw: 0.9, mode: "ground" }),
-  Object.freeze({ id: "pigeon-02", street: "atlantic", species: "pigeon", variant: "dark", x: -5.85, z: 13.8, yaw: -1.2, mode: "ground" }),
-  Object.freeze({ id: "pigeon-03", street: "atlantic", species: "pigeon", variant: "pied", x: 5.78, z: 13.4, yaw: -2.1, mode: "ground" }),
-  Object.freeze({ id: "pigeon-04", street: "atlantic", species: "pigeon", variant: "classic", x: 5.82, z: -13.1, yaw: 2.4, mode: "ground" }),
-  Object.freeze({ id: "pigeon-05", street: "atlantic", species: "pigeon", variant: "dark", x: -5.82, z: -24.5, yaw: 0.5, mode: "ground" }),
-  Object.freeze({ id: "pigeon-06", street: "atlantic", species: "pigeon", variant: "pied", x: 5.80, z: -25.4, yaw: -0.7, mode: "ground" }),
-  Object.freeze({ id: "pigeon-07", street: "atlantic", species: "pigeon", variant: "classic", x: -5.78, z: 18.8, yaw: 1.6, mode: "ground" }),
+  // Atlantic Ave pigeons (7: mixed classic / dark / pied variants, kept cleanly inside flat sidewalk away from curb)
+  Object.freeze({ id: "pigeon-01", street: "atlantic", species: "pigeon", variant: "classic", x: -5.94, z: 12.2, yaw: 0.9, mode: "ground" }),
+  Object.freeze({ id: "pigeon-02", street: "atlantic", species: "pigeon", variant: "dark", x: -5.96, z: 14.1, yaw: -1.2, mode: "ground" }),
+  Object.freeze({ id: "pigeon-03", street: "atlantic", species: "pigeon", variant: "pied", x: 5.92, z: 13.4, yaw: -2.1, mode: "ground" }),
+  Object.freeze({ id: "pigeon-04", street: "atlantic", species: "pigeon", variant: "classic", x: 5.92, z: -13.1, yaw: 2.4, mode: "ground" }),
+  Object.freeze({ id: "pigeon-05", street: "atlantic", species: "pigeon", variant: "dark", x: -5.92, z: -24.5, yaw: 0.5, mode: "ground" }),
+  Object.freeze({ id: "pigeon-06", street: "atlantic", species: "pigeon", variant: "pied", x: 5.92, z: -25.4, yaw: -0.7, mode: "ground" }),
+  Object.freeze({ id: "pigeon-07", street: "atlantic", species: "pigeon", variant: "classic", x: -5.92, z: 18.8, yaw: 1.6, mode: "ground" }),
   // Atlantic Ave sparrows (4 near trees & stoops)
   Object.freeze({ id: "sparrow-01", street: "atlantic", species: "sparrow", variant: "classic", x: 5.85, z: 10.9, yaw: -1.4, mode: "ground" }),
   Object.freeze({ id: "sparrow-02", street: "atlantic", species: "sparrow", variant: "classic", x: -5.85, z: -1.4, yaw: 1.1, mode: "ground" }),

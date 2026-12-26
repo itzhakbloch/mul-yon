@@ -564,7 +564,7 @@ export function createBrooklynPhysicsWorld({
         ...propColliders.values(),
         ...dynamicColliders.values()
       ];
-      addPerimeterWalls(activeBounds, 6, {
+      addPerimeterWalls(activeBounds, 8, {
         openPlusZ: Boolean(resolvedPathSpec),
         openEastAlley: hasSibling
       });
@@ -574,7 +574,8 @@ export function createBrooklynPhysicsWorld({
           maxX: c.maxX,
           minZ: c.minZ,
           maxZ: c.maxZ,
-          maxY: c.height || 4
+          minY: Number.isFinite(c.minY) ? c.minY : 0,
+          maxY: Number.isFinite(c.maxY) ? c.maxY : (c.height || 4)
         });
         world.addBody(b);
         activeStaticBodies.push(b);
@@ -1200,14 +1201,21 @@ export function createBrooklynPhysicsWorld({
     let applyVz = nextVz;
     if (isBlocked(predX, fromZ, PLAYER_RADIUS, patrolPeople)) applyVx = 0;
     if (isBlocked(fromX, predZ, PLAYER_RADIUS, patrolPeople)) applyVz = 0;
+    if (applyVx !== 0 && applyVz !== 0 && isBlocked(predX, predZ, PLAYER_RADIUS, patrolPeople)) {
+      if (Math.abs(applyVx) >= Math.abs(applyVz)) applyVz = 0;
+      else applyVx = 0;
+    }
 
+    // Keep cannon-es capsule vertically aligned with the active floor/stair
+    // surface so ground-floor partitions (e.g. col_stair_partition maxY=3.42)
+    // never block the player on the 2nd-floor landing or apartment doorway.
+    playerBody.position.y = currentFeetY;
+    playerBody.velocity.y = 0;
     playerBody.velocity.x = applyVx;
     playerBody.velocity.z = applyVz;
     if (dt > 0) world.step(1 / 60, dt, 4);
 
     // Keep player grounded and inside active bounds (including curve & parallel alley).
-    playerBody.position.y = Math.max(0, Math.min(0.05, playerBody.position.y));
-    playerBody.velocity.y = 0;
     let finalX = playerBody.position.x;
     let finalZ = playerBody.position.z;
     if (mode !== "exterior") {
@@ -1234,6 +1242,8 @@ export function createBrooklynPhysicsWorld({
 
     const surfaceY = resolveSurfaceY(finalX, finalZ, currentFeetY);
     currentFeetY = surfaceY > 0.35 ? surfaceY : 0;
+    playerBody.position.y = currentFeetY;
+    playerBody.velocity.y = 0;
     const eyeY = playerEyeYForSurface(surfaceY);
     return {
       position: [finalX, eyeY, finalZ],
@@ -1262,10 +1272,10 @@ export function createBrooklynPhysicsWorld({
 
   function setPlayerPose(position, yaw = playerYaw) {
     if (!Array.isArray(position)) return;
-    playerBody.position.set(position[0] ?? 0, 0, position[2] ?? 0);
-    playerBody.velocity.set(0, 0, 0);
     const reqY = Number.isFinite(position[1]) ? position[1] : PLAYER_EYE_HEIGHT;
     currentFeetY = reqY > PLAYER_EYE_HEIGHT + 0.35 ? Math.max(0, reqY - PLAYER_EYE_HEIGHT) : 0;
+    playerBody.position.set(position[0] ?? 0, currentFeetY, position[2] ?? 0);
+    playerBody.velocity.set(0, 0, 0);
     playerYaw = isFiniteNumber(yaw) ? yaw : playerYaw;
     const nearbyReturnPortal = portals.find(candidate => {
       const pos2 = Array.isArray(candidate.position) ? candidate.position : [0, 0];

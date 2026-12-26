@@ -73,14 +73,8 @@ export function createBrooklynLivingWorld({
   let lastTrainVisible = false;
   let disposed = false;
 
-  // --- 1. Mid-block alley clothesline (y ~ 5.8m) + rear diner doorway lamp halo ---
+  // --- 1. Mid-block alley clothesline (y ~ 5.8m) ---
   const laundryItems = [];
-  const rearHaloMat = track(new THREE.MeshBasicMaterial({
-    color: 0xffbe66,
-    transparent: true,
-    opacity: 0.22,
-    depthWrite: false
-  }));
 
   if (!isGreenpointPrimary) {
     const wireGeo = track(new THREE.BoxGeometry(11.0, 0.025, 0.025));
@@ -104,13 +98,6 @@ export function createBrooklynLivingWorld({
       group.add(mesh);
       laundryItems.push(mesh);
     }
-
-    // Warm flickering doorway lamp halo over rear Marina Diner wall inside alley
-    const haloGeo = track(new THREE.SphereGeometry(0.28, 8, 8));
-    const halo = new THREE.Mesh(haloGeo, rearHaloMat);
-    halo.name = "alley-rear-diner-lamp-halo";
-    halo.position.set(12.2, 2.85, -1.86);
-    group.add(halo);
   }
 
   // --- 2. Periodic distant 3-car elevated 1984 subway train + steel viaduct ---
@@ -294,13 +281,10 @@ export function createBrooklynLivingWorld({
       for (let i = 0; i < laundryItems.length; i += 1) {
         laundryItems[i].rotation.x = Math.sin(simTime * 1.45 + i * 0.9) * 0.14;
       }
-      const flicker = 0.85 + Math.sin(simTime * 7.3) * 0.09 + Math.sin(simTime * 13.1) * 0.06;
-      rearHaloMat.opacity = (0.14 + nightAmount * 0.34) * flicker;
     } else {
       for (let i = 0; i < laundryItems.length; i += 1) {
         laundryItems[i].rotation.x = 0;
       }
-      rearHaloMat.opacity = 0.14 + nightAmount * 0.28;
     }
 
     // Periodic elevated 3-car subway train

@@ -85,51 +85,57 @@ export const BROOKLYN_SIGNAGE_SPECS = Object.freeze([
     id: "flyer-alley-gig",
     kind: "flyer",
     location: "alley",
-    pos: Object.freeze([10.1, 1.62, -1.93]),
+    pos: Object.freeze([10.08, 1.65, -1.93]),
     ry: 0,
+    rz: -0.024,
     w: 0.34,
-    h: 0.44,
+    h: 0.45,
     lines: Object.freeze(["SAT NIGHT", "THE LOUD", "RADIATORS", "214 ATLANTIC", "8 PM · $3"])
   }),
   Object.freeze({
     id: "flyer-alley-cat",
     kind: "flyer",
     location: "alley",
-    pos: Object.freeze([10.75, 1.48, -1.93]),
+    pos: Object.freeze([10.74, 1.46, -1.93]),
     ry: 0,
-    w: 0.30,
-    h: 0.40,
+    rz: 0.022,
+    w: 0.31,
+    h: 0.41,
     lines: Object.freeze(["LOST CAT", "PICKLES", "GRAY TABBY", "WHITE BIB", "555-0148"])
   }),
   Object.freeze({
     id: "flyer-alley-sublet",
     kind: "flyer",
     location: "alley",
-    pos: Object.freeze([12.2, 1.56, -1.93]),
+    pos: Object.freeze([12.18, 1.59, -1.93]),
     ry: 0,
-    w: 0.32,
-    h: 0.42,
+    rz: -0.018,
+    w: 0.33,
+    h: 0.43,
     lines: Object.freeze(["1-BR SUBLET", "3RD FLOOR", "STEAM HEAT", "NOV - JAN", "555-0192"])
   }),
   Object.freeze({
     id: "flyer-alley-meeting",
     kind: "flyer",
     location: "alley",
-    pos: Object.freeze([12.95, 1.66, -1.93]),
+    pos: Object.freeze([12.96, 1.69, -1.93]),
     ry: 0,
+    rz: 0.026,
     w: 0.34,
-    h: 0.44,
+    h: 0.45,
     lines: Object.freeze(["BLOCK MTG", "THU 7 PM", "DINER BOOTH", "TREE PITS &", "ALLEY LIGHTS"])
   }),
   Object.freeze({
     id: "piano-sheet-music-detail",
     kind: "sheet-music",
     location: "piano-apartment",
-    pos: Object.freeze([-10.42, 4.66, -5.85]),
+    // Flush against the upright piano wood music desk rail (piano at [-10.55, 3.55, -5.85], rotY=-PI/2)
+    pos: Object.freeze([-10.495, 4.585, -5.85]),
     ry: Math.PI * 0.5,
-    w: 0.42,
+    rz: 0.08,
+    w: 0.44,
     h: 0.30,
-    lines: Object.freeze(["NOCTURNE IN F", "AUTUMN 1984"])
+    lines: Object.freeze(["NOCTURNE IN F", "OP. 14 · AUTUMN 1984"])
   })
 ]);
 
@@ -137,8 +143,8 @@ function makeSignTexture(THREE, spec) {
   if (typeof document === "undefined") return null;
   try {
     const canvas = document.createElement("canvas");
-    canvas.width = spec.kind === "aisle-sign" ? 256 : 256;
-    canvas.height = spec.kind === "aisle-sign" ? 96 : 192;
+    canvas.width = spec.kind === "sheet-music" ? 320 : 256;
+    canvas.height = spec.kind === "aisle-sign" ? 96 : spec.kind === "flyer" ? 340 : spec.kind === "sheet-music" ? 220 : 192;
     const ctx = canvas.getContext?.("2d");
     if (!ctx || typeof ctx.fillRect !== "function") return null;
 
@@ -181,44 +187,99 @@ function makeSignTexture(THREE, spec) {
         ctx.fillText(spec.lines[i], 20, 56 + i * 32);
       }
     } else if (spec.kind === "sheet-music") {
-      ctx.fillStyle = "#f4ecd6";
+      // Warm aged ivory paper (prevents washed-out bloom under warm interior lamp!)
+      ctx.fillStyle = "#e3d6b8";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#2b241d";
-      ctx.font = "bold 15px Georgia, serif";
-      ctx.fillText(spec.lines[0], 54, 24);
-      ctx.strokeStyle = "rgba(38, 30, 22, 0.72)";
-      ctx.lineWidth = 1.5;
-      for (let s = 0; s < 5; s += 1) {
-        const y0 = 42 + s * 28;
-        for (let l = 0; l < 5; l += 1) {
-          ctx.fillRect(18, y0 + l * 4, canvas.width - 36, 1);
-        }
-        ctx.fillStyle = "#231c15";
-        for (let n = 0; n < 7; n += 1) {
-          ctx.fillRect(28 + n * 29, y0 + ((s + n * 3) % 4) * 4 - 2, 6, 4);
+      // Subtle weathered border & center two-page fold crease
+      ctx.strokeStyle = "rgba(74, 56, 36, 0.35)";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, canvas.width - 4, canvas.height - 4);
+      ctx.fillStyle = "rgba(58, 42, 26, 0.22)";
+      ctx.fillRect(canvas.width * 0.5 - 3, 0, 6, canvas.height);
+      ctx.fillStyle = "rgba(255, 248, 228, 0.25)";
+      ctx.fillRect(canvas.width * 0.5 - 1, 0, 2, canvas.height);
+      // Crisp dark charcoal typography
+      ctx.fillStyle = "#18130e";
+      ctx.textAlign = "center";
+      ctx.font = "bold 17px Georgia, serif";
+      ctx.fillText(spec.lines[0], canvas.width * 0.5, 26);
+      if (spec.lines[1]) {
+        ctx.font = "italic 10px Georgia, serif";
+        ctx.fillStyle = "#3a2e22";
+        ctx.fillText(spec.lines[1], canvas.width * 0.5, 40);
+      }
+      ctx.textAlign = "left";
+      // Crisp musical staves & notes across both open pages
+      for (const pageX0 of [16, canvas.width * 0.5 + 14]) {
+        const pageW = canvas.width * 0.5 - 30;
+        for (let s = 0; s < 4; s += 1) {
+          const y0 = 60 + s * 39;
+          ctx.fillStyle = "#2f261d";
+          for (let l = 0; l < 5; l += 1) {
+            ctx.fillRect(pageX0, y0 + l * 4, pageW, 1.2);
+          }
+          // Barline ticks
+          ctx.fillRect(pageX0, y0, 1.4, 17);
+          ctx.fillRect(pageX0 + pageW * 0.5, y0, 1.1, 17);
+          ctx.fillRect(pageX0 + pageW - 1.4, y0, 1.4, 17);
+          // Crisp dark noteheads & stems
+          ctx.fillStyle = "#14100c";
+          for (let n = 0; n < 7; n += 1) {
+            const nx = pageX0 + 10 + n * 17;
+            const ny = y0 + ((s * 3 + n * 5) % 4) * 4;
+            ctx.fillRect(nx, ny - 1, 5, 4);
+            ctx.fillRect(nx + 4, ny - 12, 1.2, 12);
+          }
         }
       }
     } else {
-      // Worn paper alley flyer
-      const tone = spec.id.includes("gig") ? "#f0c869"
-        : spec.id.includes("cat") ? "#efe7d6"
-        : spec.id.includes("sublet") ? "#cfe0e6"
-        : "#e6d8c3";
+      // Aged portrait alley flyer with weathered paper grain, bold dark ink & corner tape/staples
+      const isGig = spec.id.includes("gig");
+      const isCat = spec.id.includes("cat");
+      const isSub = spec.id.includes("sublet");
+      const tone = isGig ? "#e6be68"
+        : isCat ? "#e6ddc8"
+        : isSub ? "#c2d4da"
+        : "#dcccb2";
       ctx.fillStyle = tone;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = "#2f2419";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
-      ctx.fillStyle = "#211810";
-      ctx.font = "bold 20px Arial, sans-serif";
-      ctx.fillText(spec.lines[0], 20, 44);
-      ctx.font = "15px Arial, sans-serif";
-      for (let i = 1; i < spec.lines.length; i += 1) {
-        ctx.fillText(spec.lines[i], 20, 56 + i * 28);
+      // Subtle weathered paper margin vignette & speckles
+      ctx.fillStyle = "rgba(62, 42, 22, 0.14)";
+      ctx.fillRect(0, 0, canvas.width, 10);
+      ctx.fillRect(0, canvas.height - 10, canvas.width, 10);
+      ctx.fillRect(0, 0, 10, canvas.height);
+      ctx.fillRect(canvas.width - 10, 0, 10, canvas.height);
+      for (let i = 0; i < 60; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? "rgba(48, 34, 20, 0.08)" : "rgba(255, 250, 236, 0.10)";
+        ctx.fillRect((i * 53) % canvas.width, (i * 97) % canvas.height, 3, 2);
       }
-      // Tiny tape strip at top
-      ctx.fillStyle = "rgba(255, 250, 230, 0.65)";
-      ctx.fillRect(canvas.width * 0.36, 0, canvas.width * 0.28, 12);
+      ctx.strokeStyle = "#1c150e";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(14, 14, canvas.width - 28, canvas.height - 28);
+      // Bold high-contrast dark charcoal ink headline
+      ctx.fillStyle = "#120e0a";
+      ctx.font = "bold 30px Arial, sans-serif";
+      ctx.fillText(spec.lines[0], 28, 66);
+      // Crisp divider rule
+      ctx.fillRect(28, 82, canvas.width - 56, 3.5);
+      // High-contrast body copy
+      ctx.fillStyle = "#19130d";
+      ctx.font = "bold 21px Arial, sans-serif";
+      for (let i = 1; i < spec.lines.length; i += 1) {
+        ctx.fillText(spec.lines[i], 28, 92 + i * 44);
+      }
+      // Corner masking-tape strips (top-left & top-right) + tiny staple marks
+      ctx.fillStyle = "rgba(232, 214, 168, 0.88)";
+      ctx.fillRect(10, 0, 48, 18);
+      ctx.fillRect(canvas.width - 58, 0, 48, 18);
+      ctx.strokeStyle = "rgba(90, 72, 46, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(10, 0, 48, 18);
+      ctx.strokeRect(canvas.width - 58, 0, 48, 18);
+      // Corner staples on bottom corners
+      ctx.fillStyle = "#484440";
+      ctx.fillRect(22, canvas.height - 24, 12, 3);
+      ctx.fillRect(canvas.width - 34, canvas.height - 24, 12, 3);
     }
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -258,8 +319,9 @@ export function createBrooklynInteriorSignage({
     const mat = new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: tex || null,
-      roughness: spec.kind === "aisle-sign" ? 0.45 : 0.86,
-      metalness: spec.kind === "transit" ? 0.12 : 0.02,
+      roughness: spec.kind === "aisle-sign" ? 0.45 : spec.kind === "sheet-music" ? 0.94 : 0.92,
+      metalness: spec.kind === "transit" ? 0.12 : 0.01,
+      envMapIntensity: (spec.kind === "flyer" || spec.kind === "sheet-music") ? 0.14 : 0.45,
       side: THREE.DoubleSide
     });
     owned.push(mat);
@@ -267,26 +329,10 @@ export function createBrooklynInteriorSignage({
     mesh.name = spec.id;
     mesh.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
     mesh.rotation.y = spec.ry;
+    if (spec.rz) mesh.rotation.z = spec.rz;
     group.add(mesh);
     count += 1;
   }
-
-  // Subtle warm translucent sun/lamp shaft slanting into the 2nd-floor piano apartment.
-  const shaftGeo = new THREE.PlaneGeometry(1.75, 2.55);
-  owned.push(shaftGeo);
-  const shaftMat = new THREE.MeshBasicMaterial({
-    color: 0xffd592,
-    transparent: true,
-    opacity: 0.075,
-    depthWrite: false,
-    side: THREE.DoubleSide
-  });
-  owned.push(shaftMat);
-  const shaft = new THREE.Mesh(shaftGeo, shaftMat);
-  shaft.name = "piano-apartment-window-light-shaft";
-  shaft.position.set(-8.15, 4.45, -5.55);
-  shaft.rotation.set(0, Math.PI * 0.5, 0.42);
-  group.add(shaft);
 
   function dispose() {
     if (disposed) return 0;

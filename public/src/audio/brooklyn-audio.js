@@ -195,8 +195,12 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   let pianoAudioBuf = null;
   let pianoSourceNode = null;
   let pianoLoadStarted = false;
+  let pianoLoadInFlight = false;
+  let pianoLoadRetryAfter = 0;
+  let pianoDecodeUsed = false;
   let pianoStartOffset = 0;
   let pianoLastGain = 0;
+  let pianoSilentSeconds = 0;
 
   // Distinct 1984 procedural loops per station (Hz)
   const STATION_CHORDS = {
@@ -669,21 +673,45 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     return true;
   }
 
+  function stopPianoSource() {
+    if (!pianoSourceNode) return;
+    try { pianoSourceNode.stop?.(); } catch {}
+    try { pianoSourceNode.disconnect?.(); } catch {}
+    pianoSourceNode = null;
+  }
+
   function loadPianoTrackIfNeeded() {
-    if (pianoLoadStarted || disposed || !ctx || typeof fetch !== "function" || typeof ctx.decodeAudioData !== "function") return;
+    if (pianoAudioBuf || pianoLoadInFlight || disposed || !ctx || typeof fetch !== "function" || typeof ctx.decodeAudioData !== "function") return;
+    const nowMs = Date.now();
+    if (pianoLoadStarted && nowMs < pianoLoadRetryAfter) return;
     pianoLoadStarted = true;
+    pianoLoadInFlight = true;
     const url = typeof document !== "undefined" && document.baseURI
       ? new URL("assets/audio/Audio_006.mp3", document.baseURI).href
       : "assets/audio/Audio_006.mp3";
-    fetch(url)
+    fetch(url, {
+      cache: "no-store",
+      headers: { Accept: "audio/mpeg, */*;q=0.1" }
+    })
       .then(res => (res.ok ? res.arrayBuffer() : null))
-      .then(buf => (buf && !disposed && ctx ? ctx.decodeAudioData(buf) : null))
+      .then(buf => {
+        if (!buf || disposed || !ctx) return null;
+        pianoDecodeUsed = true;
+        return ctx.decodeAudioData(buf);
+      })
       .then(decoded => {
-        if (!decoded || disposed || !ctx) return;
+        pianoLoadInFlight = false;
+        if (!decoded || disposed || !ctx) {
+          pianoLoadRetryAfter = Date.now() + 4000;
+          return;
+        }
         pianoAudioBuf = decoded;
         if (pianoLastGain > 0.005) startPianoSource();
       })
-      .catch(() => {});
+      .catch(() => {
+        pianoLoadInFlight = false;
+        pianoLoadRetryAfter = Date.now() + 4000;
+      });
   }
 
   function startPianoSource() {
@@ -917,9 +945,15 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       });
       pianoLastGain = pianoAc.gain;
       if (pianoAc.gain > 0.005) {
+        pianoSilentSeconds = 0;
         loadPianoTrackIfNeeded();
         if (!pianoSourceNode && pianoAudioBuf) startPianoSource();
         pianoStartOffset += delta;
+      } else {
+        pianoSilentSeconds += delta;
+        if (pianoSilentSeconds > 1.5 && pianoSourceNode) {
+          stopPianoSource();
+        }
       }
       if (pianoAc.gain === 0) {
         pianoGainNode.gain.setTargetAtTime(0, now, 0.08);
@@ -982,17 +1016,17 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     shopRadioActive = false;
     shopRadioStationId = "off";
     lastSoundscapeProfile = null;
-    if (pianoSourceNode) {
-      try { pianoSourceNode.stop?.(); } catch {}
-      try { pianoSourceNode.disconnect?.(); } catch {}
-      pianoSourceNode = null;
-    }
+    stopPianoSource();
     pianoAudioBuf = null;
     pianoGainNode = null;
     pianoFilterNode = null;
     pianoPannerNode = null;
     pianoLoadStarted = false;
+    pianoLoadInFlight = false;
+    pianoLoadRetryAfter = 0;
+    pianoDecodeUsed = false;
     pianoLastGain = 0;
+    pianoSilentSeconds = 0;
     unlocked = false;
     radioStationId = "off";
     return true;
@@ -1028,6 +1062,13 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     getLastSoundscapeProfile: () => lastSoundscapeProfile,
     getPianoTrackTime: () => pianoStartOffset,
     getPianoGainTarget: () => pianoLastGain,
+    getPianoLoadState: () => ({
+      loadStarted: pianoLoadStarted,
+      inFlight: pianoLoadInFlight,
+      decoded: Boolean(pianoAudioBuf),
+      decodeUsed: pianoDecodeUsed,
+      sourceActive: Boolean(pianoSourceNode)
+    }),
     update,
     dispose
   };

@@ -11,7 +11,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
 
 - `server-content-types.js` (23 lines) — Static file content types served by server.js
   - usedBy: 1
-- `server.js` (785 lines)
+- `server.js` (828 lines)
 
 ### `public/games`
 
@@ -204,7 +204,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
 - `public/src/app/renderer-seam.js` (445 lines) — Neutral renderer seam isolating app orchestration from concrete Three.js and
   - exports: RENDERER_ENGINE_LEGACY, RENDERER_ENGINE_THREE, RENDERER_HOOK_NAMES, createRendererSeam, isBrooklynStreetData, normalizeEngineName, parseRendererPreferenceFromSearch, resolveInitialBrooklynEnginePreference | imports: ../renderer-preference.js | usedBy: 3
 - `public/src/app/splash-screen.js` (277 lines) — Boot splash progress: a DOM-free stage machine plus a thin DOM adapter
-  - exports: SPLASH_FADE_MS, SPLASH_FAILSAFE_MS, SPLASH_PREVIEW_HOLD_MS, SPLASH_STAGES, createSplashProgress, mountSplashScreen | usedBy: 2
+  - exports: SPLASH_FADE_MS, SPLASH_FAILSAFE_MS, SPLASH_PREVIEW_HOLD_MS, SPLASH_STAGES, SPLASH_STAR_COUNT, createSplashProgress, mountSplashScreen | usedBy: 2
 - `public/src/app/theater-panel.js` (763 lines) — Browser-shell adapter for the in-world Bijou screening room
   - exports: THEATER_DEFAULT_LOCALE, THEATER_DIRECTION_MODES, THEATER_MAX_STEP_MS, THEATER_PANEL_VERSION, THEATER_SURFACE_ID, buildTheaterTrackRequests, createTheaterPanel, createTheaterSession, describeTheaterSession, formatTheaterTime, getTheaterDomElements, getTheaterFixture, normalizeTheaterDirectionMode, resolveTheaterAssetUrl, resolveTheaterDirection, rightsManifestPathForId | imports: ../media-preferences.js, ../media-session.js, ../theater-screen.js | usedBy: 3
 - `public/src/app/ui-panels.js` (1223 lines)
@@ -216,7 +216,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
 
 ### `public/src/audio`
 
-- `public/src/audio/brooklyn-audio.js` (1034 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
+- `public/src/audio/brooklyn-audio.js` (1075 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
   - exports: BROOKLYN_AUDIO_VERSION, BROOKLYN_RADIO_STATIONS, SHOP_AMBIENCE_SOURCES, computeAudioAttenuation, computePianoRoomAcoustics, createBrooklynAudioEngine, getNextRadioStationId, resolveAmbientBedMix, resolveRadioStationById, resolveSoundscapeProfile, resolveSurfaceFootstepKind, shouldTriggerHarborFoghorn | imports: ./brooklyn-soundscape.js | usedBy: 6
 - `public/src/audio/brooklyn-soundscape.js` (217 lines) — Pure Node-runnable 1984 Brooklyn soundscape profile & acoustic isolation math
   - exports: BROOKLYN_SOUNDSCAPE_VERSION, SHOP_AMBIENCE_SOURCES, resolveSoundscapeProfile, shouldTriggerHarborFoghorn | usedBy: 2
@@ -450,7 +450,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
   - exports: BROOKLYN_BUILDING_GLB_OVERRIDES, listSeamlessWalkInBuildingIds, resolveBuildingGlbOverride | usedBy: 5
 - `public/src/three/brooklyn-car-geometry.js` (230 lines) — Reusable contoured beveled 1980s vehicle geometry builders (sedan, wagon, coupe)
   - exports: CAR_VARIANTS, buildSpokedWheel, createContouredBodyGeometry, createContouredGreenhouseGeometry, createContouredRoofGeometry, createSharedWheelGeometries, getCarVariant | imports: ./brooklyn-common.js | usedBy: 2
-- `public/src/three/brooklyn-cast-glb.js` (1159 lines) — Single source of truth for the 8 Blender 5.3 + MPFB 2.0.18 Brooklyn GLB
+- `public/src/three/brooklyn-cast-glb.js` (1205 lines) — Single source of truth for the 8 Blender 5.3 + MPFB 2.0.18 Brooklyn GLB
   - exports: BENCH_MODEL_RAW_HEIGHT, BENCH_MODEL_RAW_SEAT_TOP_Y, BENCH_MODEL_SCALE, BENCH_MODEL_TARGET_HEIGHT, BROOKLYN_FAMILY_TRIO_OBSTACLE, BROOKLYN_GLB_CAST_SPECS, BROOKLYN_GLB_SKIP_PROCEDURAL_IDS, BROOKLYN_VINYL_CRATE_OBSTACLE, NPC_REACTION_CLIPS, NPC_REACTION_COOLDOWN_SECONDS, NPC_REACTION_RADIUS, attachGlbCharacterLife, computeBenchSeatSurfaceY, computeBlinkAmount, computeClerkClipPhase, computeSeatedBenchPlacement (+7) | imports: ./brooklyn-actors.js, ./brooklyn-common.js | usedBy: 9
 - `public/src/three/brooklyn-cast-looks.js` (298 lines) — Shared Brooklyn cast look primitives: hair silhouettes (short, long loose,
   - exports: HAIR_STYLES, HEAD_ARCHETYPES, SHOE_COLORS, SHOE_VARIANTS, addHairStyle, addPacerDetails, addSoftNose, createCurlClusterGeometry, createHandGeometry, createHeadArchetypeGeometry, createPersonHeadMaterial, createShoeGeometry, createShoulderCapGeometry, getShoeMaterial, mergeCastGeometry, normalizeHairStyle (+1) | imports: ./brooklyn-common.js | usedBy: 4
@@ -472,9 +472,9 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
   - exports: BROOKLYN_GLB_PEDESTRIAN_IDS, DEFAULT_GLB_TARGET_HEIGHT, DEFAULT_NATURAL_STRIDE_SPEED, GROUNDING_PROFILE_SAMPLES, PEDESTRIAN_STEER_DEFAULTS, WALK_REFERENCE_SPEED, cloneSkinned, collectSidewalkObstacles, computeGlbPedestrianMoved, configureGlbMaterialAlpha, createGlbPedestrianPlacer, createGlbPedestrianSteerer, disposeGlbPedestrian, instantiateGlbPedestrian, normalizeBoneName, normalizeGlbMaterialPbr (+4) | imports: ./asset-budget.js, ./asset-stream-scheduler.js, ./brooklyn-animation-library.js, ./brooklyn-cast-glb.js, ./brooklyn-street-props.js | usedBy: 6
 - `public/src/three/brooklyn-interactions.js` (524 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
   - exports: BROOKLYN_BENCH_SEAT_EYE_Y, BROOKLYN_CAMERA_MODES, BROOKLYN_NEWSBOX_HEADLINES, BROOKLYN_OCCUPIED_BENCH_IDS, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../brooklyn-flavor-copy.js, ../npc-greetings.js, ../patrol.js, ./brooklyn-cast-glb.js, ./brooklyn-cutscenes.js, ./brooklyn-props-glb.js, ./brooklyn-smart-objects.js | usedBy: 6
-- `public/src/three/brooklyn-interior-signage.js` (310 lines) — Procedural Canvas 2D interior & street 1984 signage plaques (0 MB extra external assets!)
+- `public/src/three/brooklyn-interior-signage.js` (356 lines) — Procedural Canvas 2D interior & street 1984 signage plaques (0 MB extra external assets!)
   - exports: BROOKLYN_SIGNAGE_SPECS, BROOKLYN_SIGNAGE_VERSION, WALL_CLEARANCE_M, createBrooklynInteriorSignage | usedBy: 2
-- `public/src/three/brooklyn-living-world.js` (360 lines) — M18 Living World Storytelling (zero-VRAM procedural/instanced details)
+- `public/src/three/brooklyn-living-world.js` (344 lines) — M18 Living World Storytelling (zero-VRAM procedural/instanced details)
   - exports: EL_TRAIN_CYCLE_SECONDS, EL_TRAIN_PASS_SECONDS, computeBuoyBob, computeElTrainPose, computeTugboatPose, createBrooklynLivingWorld | usedBy: 2
 - `public/src/three/brooklyn-local-models.js` (747 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
   - exports: BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_DIMENSIONS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, clampSidewalkPropX, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype, resolveAirconMountTransform, resolveStreetSidewalkBounds, tintLampGlow | imports: ./asset-budget.js, ./asset-stream-scheduler.js | usedBy: 7
@@ -484,7 +484,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
   - exports: BROOKLYN_LOOK_VERSION, getBrooklynAtmosphere, getDuskAmount, getLampGlow, getNightAmountForHour, getStarOpacity, getTimeOfDayShift, getWindowGlow, resolveMaxAnisotropy | usedBy: 6
 - `public/src/three/brooklyn-mirror.js` (300 lines) — Compact local planar mirror helper (off-axis Kooima projection via Three.js
   - exports: MIRROR_DEFAULT_MAX_DISTANCE, computeMirrorFrustumCamera, createBrooklynMirror, shouldRenderMirror | usedBy: 3
-- `public/src/three/brooklyn-parallel-block.js` (597 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
+- `public/src/three/brooklyn-parallel-block.js` (598 lines) — Parallel Brooklyn neighborhood block connected directly by a walkable, warmly
   - exports: ALLEY_WALL_CLEARANCE, ALLEY_WALL_DEPTH, ALLEY_WALL_END_INSET, PARALLEL_ALLEY, PARALLEL_STREET_OFFSET_X, REAR_CONNECTOR, buildParallelAlleyway, buildParallelBlock, buildRearConnector, isInParallelAlley, isInRearConnector, isStreetToStreetBrooklynPortal, rearConnectorCut, resolveAlleyAirconMounts, resolveAlleyFloorSpanX, resolveAlleyWallCenters (+3) | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 11
 - `public/src/three/brooklyn-pbr-common.js` (72 lines) — Shared helpers for the Brooklyn procedural PBR texture generators
   - exports: clamp, emptyTriplet, grain, hasCanvasSupport, hash2D, lerp, makeCanvas, registerTexture | usedBy: 5
@@ -496,7 +496,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
   - exports: BROOKLYN_BRICK_TONES, createBrooklynAsphaltTextures, createBrooklynBrickTextures, createBrooklynSidewalkTextures, createCrosswalkTexture, createDrainGrateTextures, createLaneStripeTexture, createManholeTextures, createWoodPlankTextures | imports: ./brooklyn-pbr-common.js | usedBy: 2
 - `public/src/three/brooklyn-pbr.js` (8 lines) — Brooklyn procedural PBR texture generators - barrel module
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 6
-- `public/src/three/brooklyn-piano-apartment.js` (668 lines) — Cozy 1984 2nd-floor Brooklyn Piano Apartment (`piano_apartment`) above Empire Barber
+- `public/src/three/brooklyn-piano-apartment.js` (789 lines) — Cozy 1984 2nd-floor Brooklyn Piano Apartment (`piano_apartment`) above Empire Barber
   - exports: PIANO_APARTMENT_BOUNDS, PIANO_LANDING_SLAB, PIANO_ROOM_SLAB, PIANO_STAIR_SPEC, PIANO_VESTIBULE_SLAB, createBrooklynPianoApartment, isPointInPianoApartment, samplePianoEnvelope | usedBy: 2
 - `public/src/three/brooklyn-player-body.js` (565 lines) — Detailed articulated 1984 Brooklyn player body for first-person look-down,
   - exports: PLAYER_BODY_EYE_HEIGHT, PLAYER_BODY_FIRST_PERSON_BACK_OFFSET, computePlayerBodyPose, createBrooklynPlayerBody | usedBy: 2
@@ -504,7 +504,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
   - exports: BROOKLYN_DINER_PROP_PLACEMENTS, BROOKLYN_EXTERIOR_PROP_PLACEMENTS, BROOKLYN_PHARMACY_PROP_PLACEMENTS, BROOKLYN_PROP_ASSET_IDS, BROOKLYN_RECORDS_PROP_PLACEMENTS, BROOKLYN_STEAM_STACK_ANCHORS, createBrooklynPropsGlbPlacer, getBrooklynPropColliders, getBrooklynTrafficSignalAnchors | usedBy: 9
 - `public/src/three/brooklyn-runtime.js` (1084 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
   - exports: INTERIOR_EXTERIOR_FACADE_GAP, clampBrooklynCameraPosition, collectIntersectingMassIds, createBrooklynRuntime, getInteriorExteriorRoomBounds | imports: ../brooklyn-flavor-copy.js, ../camera/camera-rig.js, ../patrol.js, ../zone-rules.js, ./brooklyn-architecture.js, ./brooklyn-cast-glb.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-traffic-signals.js, ./brooklyn-vehicles-1984.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js | usedBy: 5
-- `public/src/three/brooklyn-scene-adapter.js` (1405 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
+- `public/src/three/brooklyn-scene-adapter.js` (1418 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../patrol.js, ./asset-loader.js, ./brooklyn-actors.js, ./brooklyn-animals.js, ./brooklyn-animation-library.js, ./brooklyn-architecture.js, ./brooklyn-atmosphere-fx.js, ./brooklyn-avenue-bend.js, ./brooklyn-birds.js, ./brooklyn-building-glb.js, ./brooklyn-cast-glb.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-doors.js, ./brooklyn-entries.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-interactions.js, ./brooklyn-interior-signage.js, ./brooklyn-living-world.js, ./brooklyn-local-models.js, ./brooklyn-local-pbr.js, ./brooklyn-look.js, ./brooklyn-mirror.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js, ./brooklyn-piano-apartment.js, ./brooklyn-player-body.js, ./brooklyn-props-glb.js, ./brooklyn-runtime.js, ./brooklyn-sky-lighting.js, ./brooklyn-skyline.js, ./brooklyn-smart-objects.js, ./brooklyn-street-props.js, ./brooklyn-street.js, ./brooklyn-traffic-signals.js, ./brooklyn-trees-glb.js, ./brooklyn-vehicles-1984.js, ./brooklyn-vehicles.js, ./disposal.js, ./physics-world.js, ./portal-normalizer.js, ./procedural-pbr.js, ./quality-profile.js, ./theater-screen-surface.js | usedBy: 7
 - `public/src/three/brooklyn-sky-lighting.js` (407 lines) — Brooklyn sky dome, PMREM environment, sun/hemisphere lights, night starfield,
   - exports: createSkyLighting | imports: ./brooklyn-common.js, ./brooklyn-look.js | usedBy: 5
@@ -544,7 +544,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
   - exports: buildSubmarineGroup | usedBy: 1
 - `public/src/three/ocean-surface.js` (130 lines) — Water surface underside (Snell window + sunlit above-water sheen) and the
   - exports: buildOceanSurfaceAndShafts | imports: ../biomes/rng.js | usedBy: 1
-- `public/src/three/physics-world.js` (1440 lines) — Thin cannon-es physics adapter for Brooklyn (atlantic-ave & greenpoint)
+- `public/src/three/physics-world.js` (1450 lines) — Thin cannon-es physics adapter for Brooklyn (atlantic-ave & greenpoint)
   - exports: BROOKLYN_PHYSICS_VERSION, PLAYER_EYE_HEIGHT, PLAYER_RADIUS, createBrooklynPhysicsWorld | imports: ../alley-dressing.js, ../car-controller.js, ../door-transitions.js, ../inspect-rotation.js, ../prop-inspector.js, ../vehicles/vehicle-contract.js, ./brooklyn-avenue-bend.js, ./brooklyn-parallel-block.js, ./brooklyn-props-glb.js | usedBy: 8
 - `public/src/three/portal-normalizer.js` (355 lines) — Pure portal schema normalizer, Stage 2A expansion allowlist, and travel target resolver
   - exports: PORTAL_NORMALIZER_VERSION, RENDERABLE_EXPANSION_WORLD_IDS, RENDERABLE_EXPANSION_WORLD_PATHS, UNSUPPORTED_WORLD_TOAST, clampPortalRadius, formatRealmGateNotice, isExpansionWorld, isRenderableExpansionWorld, normalizePortalEntry, normalizePortalList, normalizeWorldPath, resolveTravelTarget | usedBy: 8
@@ -637,7 +637,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/play.html` (37 lines)
 - `public/games/signal-bastion.css` (88 lines)
 - `public/games/signal-bastion.html` (98 lines)
-- `public/index.html` (712 lines)
+- `public/index.html` (673 lines)
 - `public/launcher.css` (1412 lines)
 - `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
@@ -647,7 +647,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/media/tracks/corner-lights-regional-he-il.json` (71 lines)
 - `public/media/tracks/theater-original-en-us.json` (50 lines)
 - `public/media/tracks/theater-regional-he-il.json` (50 lines)
-- `public/splash.css` (267 lines)
+- `public/splash.css` (231 lines)
 - `public/src/pillars/education/pillar.json` (45 lines)
 - `public/src/pillars/home-editor/pillar.json` (43 lines)
 - `public/src/pillars/moderation/pillar.json` (41 lines)
@@ -722,7 +722,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/brooklyn-m14-fixes.test.mjs` (224 lines)
 - `tests/brooklyn-m17-activities.test.mjs` (152 lines)
 - `tests/brooklyn-m18-worldbuilding.test.mjs` (89 lines)
-- `tests/brooklyn-m22-piano-doors.test.mjs` (198 lines)
+- `tests/brooklyn-m22-piano-doors.test.mjs` (352 lines)
 - `tests/brooklyn-m23-soundscape.test.mjs` (162 lines)
 - `tests/brooklyn-m24-slice-of-life.test.mjs` (112 lines)
 - `tests/brooklyn-m25-signage-leaves.test.mjs` (87 lines)
@@ -815,7 +815,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/space-upgrade.test.mjs` (385 lines)
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (417 lines)
-- `tests/splash-screen.test.mjs` (239 lines)
+- `tests/splash-screen.test.mjs` (245 lines)
 - `tests/split-app.test.mjs` (844 lines)
 - `tests/split-renderer.test.mjs` (331 lines)
 - `tests/stage2b-seams.test.mjs` (218 lines)
@@ -879,7 +879,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1799 lines)
+- `docs/HISTORY.md` (1817 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)

@@ -226,10 +226,11 @@ export function buildParallelAlleyway({
   }), "stone");
   const sconceMetalMat = new THREE.MeshStandardMaterial({ color: 0x242628, metalness: 0.65, roughness: 0.45 });
   const sconceGlowMat = new THREE.MeshStandardMaterial({
-    color: 0xffe4b2,
-    emissive: 0xffb35a,
-    emissiveIntensity: 1.4,
-    roughness: 0.3
+    color: 0xd9b37a,
+    emissive: 0xe89b42,
+    emissiveIntensity: 0.32,
+    roughness: 0.62,
+    envMapIntensity: 0.18
   });
   const crateMat = new THREE.MeshStandardMaterial({ color: 0x6f4f36, roughness: 0.88 });
   disposables.push(floorMat, wallMat, copingMat, sconceMetalMat, sconceGlowMat, crateMat);
@@ -298,7 +299,7 @@ export function buildParallelAlleyway({
     sconceLights: [],
     lightFixtures,
     setAtmosphere(atmo) {
-      sconceGlowMat.emissiveIntensity = 0.8 + (atmo?.nightAmount || 0) * 1.1;
+      sconceGlowMat.emissiveIntensity = 0.32 + (atmo?.nightAmount || 0) * 0.72;
     }
   };
 }

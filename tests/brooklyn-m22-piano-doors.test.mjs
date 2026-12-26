@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import http from "node:http";
 import { readFileSync } from "node:fs";
 import * as CANNON from "../public/vendor/cannon-es/cannon-es.js";
 
@@ -195,4 +197,156 @@ test("door creak and piano audio bus dispose cleanly", () => {
   engine.update(0.05, { x: -9.5, y: 5.20, z: -6.0, mode: "exterior", pianoDoorOpenAmount: 1 });
   assert.ok(engine.getPianoGainTarget() > 0.7);
   assert.equal(engine.dispose(), true);
+});
+
+test("M28: server.js serves Audio_006.mp3 as audio/mpeg with Accept-Ranges and 206 Range support", async (t) => {
+  const port = 43180 + Math.floor(Math.random() * 400);
+  const child = spawn(process.execPath, ["server.js"], {
+    env: { ...process.env, PORT: String(port) },
+    stdio: "ignore"
+  });
+  t.after(() => { try { child.kill(); } catch {} });
+
+  const req = (headers = {}) => new Promise((resolve, reject) => {
+    const r = http.get({ hostname: "127.0.0.1", port, path: "/assets/audio/Audio_006.mp3", headers }, res => {
+      const chunks = [];
+      res.on("data", c => chunks.push(c));
+      res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    r.on("error", reject);
+  });
+
+  let okRes = null;
+  for (let i = 0; i < 30; i += 1) {
+    try { okRes = await req(); break; } catch { await new Promise(r => setTimeout(r, 100)); }
+  }
+  assert.ok(okRes, "server responded");
+  assert.equal(okRes.status, 200);
+  assert.equal(okRes.headers["content-type"], "audio/mpeg");
+  assert.equal(okRes.headers["accept-ranges"], "bytes");
+  assert.equal(okRes.headers["content-disposition"], undefined);
+  assert.ok(Number(okRes.headers["content-length"]) > 100000);
+
+  const partial = await req({ Range: "bytes=0-1023" });
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers["content-type"], "audio/mpeg");
+  assert.equal(partial.headers["content-length"], "1024");
+  assert.match(String(partial.headers["content-range"] || ""), /^bytes 0-1023\/\d+$/);
+  assert.equal(partial.body.length, 1024);
+});
+
+test("M28: empire-barber stair partition isolates ground floor while open 2nd-floor door allows full entry/exit", () => {
+  const phys = createBrooklynPhysicsWorld({
+    CANNON,
+    worldData: atlantic,
+    parallelEnabled: true,
+    seamlessWalkInIds: ["empire-barber"]
+  });
+  phys.addWalkableSurface(PIANO_VESTIBULE_SLAB);
+  phys.addWalkableSurface(PIANO_STAIR_SPEC);
+  phys.addWalkableSurface(PIANO_LANDING_SLAB);
+  phys.addWalkableSurface(PIANO_ROOM_SLAB);
+  // Real empire-barber.glb col_stair_partition, col_wall_back, col_wall_side_b, and col_wall_side_a bounds.
+  phys.setBuildingSmartColliders("empire-barber", [
+    { id: "col_stair_partition", tag: "wall", blocksPlayer: true, aabb: { minX: -12.25, maxX: -6.75, minZ: -9.98, maxZ: -9.86, minY: 0.19, maxY: 3.42 } },
+    { id: "col_wall_back", tag: "wall", blocksPlayer: true, aabb: { minX: -12.50, maxX: -12.25, minZ: -12.0, maxZ: -2.0, minY: 0.0, maxY: 12.0 } },
+    { id: "col_wall_side_b", tag: "wall", blocksPlayer: true, aabb: { minX: -12.50, maxX: -6.50, minZ: -12.0, maxZ: -11.75, minY: 0.0, maxY: 12.0 } },
+    { id: "col_wall_side_a", tag: "wall", blocksPlayer: true, aabb: { minX: -12.50, maxX: -6.50, minZ: -2.25, maxZ: -2.0, minY: 0.0, maxY: 12.0 } }
+  ]);
+  phys.setDynamicCollider("piano-apt-part-east", {
+    minX: -10.85, maxX: -6.75, minZ: -10.02, maxZ: -9.80, minY: 3.55, maxY: 6.30, kind: "wall"
+  });
+  phys.setDynamicCollider("piano-apt-part-west", {
+    minX: -12.30, maxX: -11.95, minZ: -10.02, maxZ: -9.80, minY: 3.55, maxY: 6.30, kind: "wall"
+  });
+
+  const doorSys = createDoorSystemState();
+  const aptDoor = doorSys.doors.get("apartment-entry-door");
+  const syncDoor = () => phys.setDynamicCollider("door-apartment-entry-door", getDoorColliderSpec(aptDoor));
+  syncDoor();
+
+  // Climb from stairwell vestibule onto 2nd-floor landing
+  phys.setPlayerPose([-7.1, 1.84, -10.8], -Math.PI * 0.5);
+  for (let i = 0; i < 90; i += 1) {
+    phys.stepPlayer(0.03, { forward: 1, strafe: 0, yaw: -Math.PI * 0.5 });
+  }
+  const onLanding = phys.getPlayerPosition();
+  assert.ok(onLanding[1] >= 5.0 && onLanding[0] <= -11.0, `reached landing: ${JSON.stringify(onLanding)}`);
+
+  // Closed door blocks crossing into room (Z stays < -9.90)
+  phys.setPlayerPose([-11.4, 3.55 + 1.65, -10.6], Math.PI);
+  for (let i = 0; i < 30; i += 1) {
+    phys.stepPlayer(0.03, { forward: 1, strafe: 0, yaw: Math.PI });
+  }
+  assert.ok(phys.getPlayerPosition()[2] < -9.90, "closed apartment door blocks entry");
+
+  // Open door allows effortless walk deep into piano room and back out
+  toggleDoorState(doorSys, "apartment-entry-door", true);
+  for (let i = 0; i < 40; i += 1) stepDoorSystem(doorSys, 0.05);
+  syncDoor();
+  for (let i = 0; i < 40; i += 1) {
+    phys.stepPlayer(0.03, { forward: 1, strafe: 0, yaw: Math.PI });
+  }
+  const insideRoom = phys.getPlayerPosition();
+  assert.ok(insideRoom[2] >= -7.5 && insideRoom[1] >= 5.0, `walked deep into piano room: ${JSON.stringify(insideRoom)}`);
+
+  for (let i = 0; i < 55; i += 1) {
+    phys.stepPlayer(0.03, { forward: 1, strafe: 0, yaw: 0 });
+  }
+  const backOut = phys.getPlayerPosition();
+  assert.ok(backOut[2] <= -10.2 && backOut[1] >= 5.0, `walked cleanly back onto landing: ${JSON.stringify(backOut)}`);
+  phys.dispose();
+});
+
+test("M28: brooklyn-audio decodes Audio_006.mp3 via fetch + decodeAudioData and stops on exit", async () => {
+  const mkParam = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  let stops = 0;
+  let decodes = 0;
+  let fetches = 0;
+  const mkNode = () => ({
+    connect(next) { return next || this; },
+    disconnect() {},
+    start() {},
+    stop() { stops += 1; },
+    gain: mkParam(),
+    frequency: mkParam(),
+    Q: mkParam(),
+    positionX: mkParam(),
+    positionY: mkParam(),
+    positionZ: mkParam(),
+    setPosition() {}
+  });
+  class MockCtx {
+    constructor() { this.currentTime = 0; this.sampleRate = 44100; this.state = "running"; this.destination = mkNode(); this.listener = { positionX: mkParam(), positionY: mkParam(), positionZ: mkParam(), forwardX: mkParam(), forwardY: mkParam(), forwardZ: mkParam(), upX: mkParam(), upY: mkParam(), upZ: mkParam() }; }
+    createGain() { return mkNode(); }
+    createOscillator() { return mkNode(); }
+    createBiquadFilter() { return mkNode(); }
+    createPanner() { return mkNode(); }
+    createBufferSource() { return mkNode(); }
+    createBuffer(_ch, len) { return { getChannelData: () => new Float32Array(len) }; }
+    decodeAudioData() { decodes += 1; return Promise.resolve({ duration: 120 }); }
+    close() { return Promise.resolve(); }
+    resume() { return Promise.resolve(); }
+  }
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async () => {
+    fetches += 1;
+    return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(64) };
+  };
+  try {
+    const engine = createBrooklynAudioEngine({ AudioContextCtor: MockCtx });
+    assert.equal(engine.unlock(), true);
+    engine.update(0.1, { x: -9.5, y: 5.20, z: -6.0, mode: "exterior", pianoDoorOpenAmount: 1 });
+    await new Promise(r => setTimeout(r, 25));
+    assert.equal(fetches, 1);
+    assert.equal(decodes, 1);
+    // Advance outdoors > 1.5s to verify source stops cleanly.
+    for (let i = 0; i < 20; i += 1) {
+      engine.update(0.1, { x: 0, y: 1.65, z: 19, mode: "exterior", pianoDoorOpenAmount: 0 });
+    }
+    assert.ok(stops >= 1, "piano source stops when silent outdoors");
+    engine.dispose();
+  } finally {
+    globalThis.fetch = prevFetch;
+  }
 });

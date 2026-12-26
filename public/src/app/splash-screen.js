@@ -16,8 +16,8 @@ export const SPLASH_STAGES = Object.freeze([
 ]);
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-const SPLASH_STAR_COUNT = 30;
-const SPLASH_TONES = Object.freeze(["gold", "rose", "ice"]);
+export const SPLASH_STAR_COUNT = 210;
+const SPLASH_TONES = Object.freeze(["ivory", "blue", "gold", "ivory", "blue"]);
 
 function clampProgress(value) {
   const numeric = Number(value);
@@ -138,7 +138,7 @@ function buildSplashStars(documentRef, host, count = SPLASH_STAR_COUNT) {
   const random = createSeedRandom(19841013);
   for (let index = 0; index < count; index += 1) {
     const tone = SPLASH_TONES[index % SPLASH_TONES.length];
-    const isGlint = index % 3 === 0;
+    const isGlint = index % 9 === 0;
     let element;
     if (isGlint) {
       element = documentRef.createElementNS(SVG_NS, "svg");
@@ -151,13 +151,13 @@ function buildSplashStars(documentRef, host, count = SPLASH_STAR_COUNT) {
     }
     element.setAttribute("class", `splash-star splash-star--${tone}${isGlint ? " splash-star--glint" : ""}`);
     element.setAttribute("aria-hidden", "true");
+    const size = isGlint ? 5.5 + random() * 5.0 : 1.0 + random() * 1.9;
     element.style.setProperty("--star-x", `${(random() * 100).toFixed(2)}%`);
-    element.style.setProperty("--star-y", `${(6 + random() * 78).toFixed(2)}%`);
-    element.style.setProperty("--star-size", `${(isGlint ? 7 + random() * 7 : 1.5 + random() * 2.5).toFixed(2)}px`);
-    element.style.setProperty("--star-delay", `${(random() * -9).toFixed(2)}s`);
-    element.style.setProperty("--star-duration", `${(4 + random() * 5).toFixed(2)}s`);
-    element.style.setProperty("--star-rise", `${(-8 - random() * 16).toFixed(2)}px`);
-    element.style.setProperty("--star-peak", `${(0.45 + random() * 0.5).toFixed(2)}`);
+    element.style.setProperty("--star-y", `${(random() * 98).toFixed(2)}%`);
+    element.style.setProperty("--star-size", `${size.toFixed(2)}px`);
+    element.style.setProperty("--star-delay", `${(random() * -8).toFixed(2)}s`);
+    element.style.setProperty("--star-duration", `${(3.2 + random() * 5.4).toFixed(2)}s`);
+    element.style.setProperty("--star-peak", `${(isGlint ? 0.65 + random() * 0.30 : 0.28 + random() * 0.66).toFixed(2)}`);
     host.appendChild(element);
   }
 }
