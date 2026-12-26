@@ -1,10 +1,10 @@
 {
   "project": "Mul-Yon",
   "updatedAt": "2026-12-26",
-  "phase": 35,
-  "state": "m15-animals-and-mirror-avatar-complete",
+  "phase": 36,
+  "state": "m16-vram-optimization-complete",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Milestones M1-M15 complete and live-WebGL2 verified: 4 seamless walk-in Atlantic Ave storefronts (diner threshold & menu fixed), 9 animated GLB characters (smoker face/grip & elder walker/hands/hair fixed), organic alley_cat & sidewalk_dog, detailed Empire Barber mirror player avatar, sleek gull wing fold, 21 procedural props + live crosswalk traffic signals + steam wisps + rooftop water towers + Greenpoint pier props, pure Web Audio soundscape & room-gated E interactions, 72 managed assets (201.78 MB EstVRAM / 256.00 MB desktop cap, 0 orphans), 51/51 GLBs pass, 1,036/1,036 tests pass.",
+  "summary": "Milestones M1-M16 complete and live-WebGL2 verified: 4 seamless walk-in Atlantic Ave storefronts (diner threshold & menu fixed), 9 animated GLB characters (smoker face/grip & elder walker/hands/hair fixed), organic alley_cat & sidewalk_dog, detailed Empire Barber mirror player avatar, sleek gull wing fold, 21 procedural props + live crosswalk traffic signals + steam wisps + rooftop water towers + Greenpoint pier props, pure Web Audio soundscape & room-gated E interactions, smart VRAM pass (-51.25 MB: 201.78 MB -> 150.53 MB EstVRAM / 256.00 MB desktop cap, 105.47 MB headroom, 0 orphans), 51/51 GLBs pass, 1,036/1,036 tests pass.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
