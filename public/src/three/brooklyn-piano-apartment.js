@@ -444,10 +444,10 @@ export function createBrooklynPianoApartment({
   const lampGlowMat = track(new THREE.MeshBasicMaterial({
     color: 0xffc670,
     transparent: true,
-    opacity: 0.22,
+    opacity: 0.12,
     depthWrite: false
   }));
-  const lampHalo = new THREE.Mesh(track(new THREE.SphereGeometry(0.42, 10, 8)), lampGlowMat);
+  const lampHalo = new THREE.Mesh(track(new THREE.SphereGeometry(0.28, 10, 8)), lampGlowMat);
   lampHalo.position.set(-8.65, b.floorY + 1.66, -3.75);
   group.add(lampHalo);
 
@@ -464,7 +464,7 @@ export function createBrooklynPianoApartment({
 
   // Subtle ambient warm glow panel on the exterior window sill at night (invites player upstairs!)
   const nightWindowGlowMat = track(new THREE.MeshBasicMaterial({
-    color: 0xffc670,
+    color: 0xffc26b,
     transparent: true,
     opacity: 0.0,
     depthWrite: false
@@ -623,7 +623,7 @@ export function createBrooklynPianoApartment({
 
   function setAtmosphere(atmo) {
     nightAmount = Math.max(0, Math.min(1, Number(atmo?.nightAmount) || 0));
-    lampGlowMat.opacity = 0.14 + nightAmount * 0.26;
+    lampGlowMat.opacity = 0.06 + nightAmount * 0.14;
     stairSconceMat.emissiveIntensity = 0.55 + nightAmount * 1.1;
     shadeMat.emissiveIntensity = 0.65 + nightAmount * 0.95;
     nightWindowGlowMat.opacity = 0.04 + nightAmount * 0.42;

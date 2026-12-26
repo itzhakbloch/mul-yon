@@ -534,6 +534,7 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .world-shell.photo-mode #resume-look-button,
 .world-shell.photo-mode #menu-button,
 .world-shell.photo-mode #brooklyn-errands-card,
+.world-shell.photo-mode #welcome-card,
 .world-shell.photo-mode .crosshair {
   opacity: 0 !important;
   pointer-events: none !important;

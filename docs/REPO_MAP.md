@@ -470,7 +470,7 @@ Summary: 267 source/tool scripts, 167 test files, 49 web/data assets, 37 markdow
   - exports: BROOKLYN_FACADE_STYLES, BROOKLYN_FACADE_SURFACES, DEFAULT_BROOKLYN_FACADE_STYLE, resolveBrooklynFacade, summarizeBrooklynFacades | usedBy: 2
 - `public/src/three/brooklyn-glb-pedestrian.js` (1504 lines) — GLB pedestrian/character integration for Brooklyn
   - exports: BROOKLYN_GLB_PEDESTRIAN_IDS, DEFAULT_GLB_TARGET_HEIGHT, DEFAULT_NATURAL_STRIDE_SPEED, GROUNDING_PROFILE_SAMPLES, PEDESTRIAN_STEER_DEFAULTS, WALK_REFERENCE_SPEED, cloneSkinned, collectSidewalkObstacles, computeGlbPedestrianMoved, configureGlbMaterialAlpha, createGlbPedestrianPlacer, createGlbPedestrianSteerer, disposeGlbPedestrian, instantiateGlbPedestrian, normalizeBoneName, normalizeGlbMaterialPbr (+4) | imports: ./asset-budget.js, ./asset-stream-scheduler.js, ./brooklyn-animation-library.js, ./brooklyn-cast-glb.js, ./brooklyn-street-props.js | usedBy: 6
-- `public/src/three/brooklyn-interactions.js` (518 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
+- `public/src/three/brooklyn-interactions.js` (524 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
   - exports: BROOKLYN_BENCH_SEAT_EYE_Y, BROOKLYN_CAMERA_MODES, BROOKLYN_NEWSBOX_HEADLINES, BROOKLYN_OCCUPIED_BENCH_IDS, createBrooklynInteractions, cycleBrooklynCameraMode | imports: ../brooklyn-flavor-copy.js, ../npc-greetings.js, ../patrol.js, ./brooklyn-cast-glb.js, ./brooklyn-cutscenes.js, ./brooklyn-props-glb.js, ./brooklyn-smart-objects.js | usedBy: 6
 - `public/src/three/brooklyn-interior-signage.js` (310 lines) — Procedural Canvas 2D interior & street 1984 signage plaques (0 MB extra external assets!)
   - exports: BROOKLYN_SIGNAGE_SPECS, BROOKLYN_SIGNAGE_VERSION, WALL_CLEARANCE_M, createBrooklynInteriorSignage | usedBy: 2
@@ -652,7 +652,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/src/pillars/home-editor/pillar.json` (43 lines)
 - `public/src/pillars/moderation/pillar.json` (41 lines)
 - `public/src/pillars/spatial-audio/pillar.json` (27 lines)
-- `public/styles.css` (648 lines)
+- `public/styles.css` (649 lines)
 - `public/texture-preview.html` (212 lines)
 - `public/worlds/era/1980s/manifest.json` (26 lines)
 - `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` (3626 lines)
