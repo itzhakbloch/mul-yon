@@ -87,6 +87,8 @@ import { createBrooklynTreesGlbController } from "./brooklyn-trees-glb.js";
 import { createBrooklynAnimalsController } from "./brooklyn-animals.js";
 import { createBrooklynAtmosphereFx } from "./brooklyn-atmosphere-fx.js";
 import { createBrooklynLivingWorld } from "./brooklyn-living-world.js";
+import { createBrooklynDoorsController } from "./brooklyn-doors.js";
+import { createBrooklynPianoApartment } from "./brooklyn-piano-apartment.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -1014,6 +1016,33 @@ export function createBrooklynSceneAdapter({
     disposables
   });
 
+  const doorsController = createBrooklynDoorsController({
+    THREE,
+    parent: exteriorGroup,
+    physics,
+    enabled: !proceduralRenderer,
+    isGreenpointPrimary,
+    onDoorSwing: (_id, isOpen) => actions.getBrooklynAudio?.()?.playDoorCreak?.(isOpen),
+    disposables
+  });
+
+  const pianoApartment = createBrooklynPianoApartment({
+    THREE,
+    SkeletonUtils,
+    parent: exteriorGroup,
+    physics,
+    assetLoader,
+    animationLibrary,
+    getSourceCharacter: label => {
+      const hit = glbPedestrians.find(g => g.label === label);
+      return hit?.wrapper?.userData?.instance || hit?.wrapper?.children?.[0] || null;
+    },
+    smartRooms,
+    enabled: !proceduralRenderer,
+    isGreenpointPrimary,
+    disposables
+  });
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -1030,6 +1059,8 @@ export function createBrooklynSceneAdapter({
     parallelAnimalsController,
     atmosphereFx,
     livingWorld,
+    doorsController,
+    pianoApartment,
     trafficSignalState,
     trafficSignalVisuals,
     vehicles,
@@ -1064,6 +1095,7 @@ export function createBrooklynSceneAdapter({
     storefrontStates: architecture.storefrontStates,
     patrolPeople: actors.patrolPeople,
     smartBuildings,
+    doorsController,
     getGlbPedestrians,
     seatedState,
     parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
@@ -1216,6 +1248,10 @@ export function createBrooklynSceneAdapter({
       if (typeof opts.headlightsOn === "boolean") {
         runtime.headlightsOn = opts.headlightsOn;
       }
+      if (typeof opts.toggleDoorId === "string" && opts.toggleDoorId) {
+        doorsController?.toggleDoor?.(opts.toggleDoorId, opts.doorOpen);
+        doorsController?.update?.(1.0, { playerPos: physics.getPlayerPosition(), reducedMotion: true });
+      }
       runtimeLoop.update(0.016, runtime.simTime * 1000, {});
       return getDiagnostics();
     },
@@ -1288,7 +1324,12 @@ export function createBrooklynSceneAdapter({
         }),
         cast: actors.getLiveCastState(),
         playerBody: playerBody.getSnapshot(),
-        birds: birdsController.getState()
+        birds: birdsController.getState(),
+        doors: {
+          stairwell: doorsController?.getOpenAmount?.("stairwell-street-door") ?? 0,
+          apartment: doorsController?.getOpenAmount?.("apartment-entry-door") ?? 0
+        },
+        pianoApartment: pianoApartment?.getPianistState?.() ?? { loaded: false }
       };
     },
     dispose() {
@@ -1318,6 +1359,8 @@ export function createBrooklynSceneAdapter({
       parallelAnimalsController?.dispose?.();
       atmosphereFx?.dispose?.();
       livingWorld?.dispose?.();
+      doorsController?.dispose?.();
+      pianoApartment?.dispose?.();
       trafficSignalVisuals?.dispose?.();
       for (const m of activeMirrors) m.dispose();
       activeMirrors.length = 0;

@@ -280,9 +280,9 @@
       "license": "Mixamo-Royalty-Free",
       "url": "https://www.mixamo.com/",
       "verifiedDate": "2026-12-25",
-      "sha256": "e527866a491f02fc179d3a9077b6ff0c9b1fbff085b8a571d662879e752a0156",
-      "bytes": 6521064,
-      "description": "Shared 137-bone animation-only GLB library (35 clips incl. smoking_intro, smoking_loop, drinking, walk_old_man, walk_briefcase, and 10 idle/social gestures); Mixamo-Royalty-Free"
+      "sha256": "b4970985cdffb980370cf20b68e136d445426217859378cf313920fc35cc2805",
+      "bytes": 6737888,
+      "description": "Shared 137-bone animation-only GLB library (36 clips incl. piano_playing, smoking_intro, smoking_loop, drinking, walk_old_man, walk_briefcase, and 10 idle/social gestures); Mixamo-Royalty-Free"
     },
     {
       "id": "brooklyn-baby-stroller",
@@ -586,11 +586,11 @@
       "kind": "model",
       "path": "models/brooklyn/empire-barber.glb",
       "license": "CC0-1.0",
-      "bytes": 418772,
-      "sha256": "1fde28d1100ab9a5d8ca3ba18de65d48ce89da20a4105dcca92e4009dd8907e1",
+      "bytes": 421976,
+      "sha256": "9d797ba149610abee2b4a4760f63c6874b1eddc4e38cd47965aa651dad345d97",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset barber)",
-      "description": "Empire Barber Shop seamless walk-in GLB with unobstructed center aisle, barber chairs, waiting bench, barber pole, Smart Object v1 colliders/anchors, and anchor_mirror_01 planar mirror bay (15 smart nodes, 8 prims/mats, 512px); CC0-1.0"
+      "description": "Empire Barber Shop seamless walk-in GLB with center mirror aisle, north stairwell vestibule door & open shaft, clear 2nd-floor windows looking onto Atlantic Ave, and Smart Object v1 colliders/anchors (17 smart nodes, 8 prims/mats, 512px); CC0-1.0"
     },
     {
       "id": "brooklyn-tree-plane",
@@ -867,6 +867,40 @@
       "sha256": "0e3c24d38d0ac1d24303834a3eb83720c77238cddcd804a8a25787ee8920c2f9",
       "verifiedDate": "2026-12-26",
       "description": "Original piano recording played by the 2nd-floor apartment pianist inside piano_apartment (strictly 0.0 gain outdoors); User-Owned-Original"
+    },
+    {
+      "id": "brooklyn-piano-envelope",
+      "kind": "audio",
+      "path": "audio/piano-envelope.json",
+      "license": "User-Owned-Original",
+      "author": "Itzhak Bloch (Project Owner)",
+      "source": "Derived locally from audio/Audio_006.mp3 via Blender aud/numpy",
+      "bytes": 37480,
+      "sha256": "27dbb1fa1307cc12b8d4c8afeb24651ff8fe874816875ab5b047dc27d21cad55",
+      "verifiedDate": "2026-12-26",
+      "description": "10 Hz normalized RMS/phrase-energy/rest envelope derived from Audio_006.mp3 (73.77s, 738 frames) for pianist animation sync; User-Owned-Original"
+    },
+    {
+      "id": "brooklyn-prop-upright-piano",
+      "kind": "model",
+      "path": "models/brooklyn/props/upright_piano.glb",
+      "license": "CC0-1.0",
+      "bytes": 88928,
+      "sha256": "b71eefda8ac01f417b1df9fb1395c7e85a0cfcb8881d558230ac88611405b2cb",
+      "verifiedDate": "2026-12-26",
+      "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props/build_piano_set.py)",
+      "description": "1984 walnut upright piano GLB with 88-key keyboard atlas, ivory sheet music rack, and 3 brass pedals (1 mat, 512px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-prop-piano-bench",
+      "kind": "model",
+      "path": "models/brooklyn/props/piano_bench.glb",
+      "license": "CC0-1.0",
+      "bytes": 71688,
+      "sha256": "6d7d712f79c6788ff987edebab43ee2756cee5a27412029b71c4f74a55f24825",
+      "verifiedDate": "2026-12-26",
+      "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props/build_piano_set.py)",
+      "description": "Matching walnut upright piano bench GLB with burgundy tufted cushion at 0.50m seat height (1 mat, 512px); CC0-1.0"
     }
   ]
 }

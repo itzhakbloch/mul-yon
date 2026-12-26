@@ -361,7 +361,7 @@ export function classifyAsset(relPath, config = null, metrics = null) {
   }
   const lower = normalized.toLowerCase();
   if (lower.endsWith(".hdr")) return "hdri";
-  if (lower.endsWith(".mp3")) return "audio";
+  if (lower.endsWith(".mp3") || (lower.startsWith("audio/") && lower.endsWith(".json"))) return "audio";
   if (/\.(?:jpe?g|png|webp)$/.test(lower)) return "texture";
   if (/tree|foliage|bush|shrub/.test(lower)) return "tree";
   if (/vehicle|car|sedan|truck|van|bus|renault|peugeot|anadol/.test(lower)) return "vehicle";
@@ -384,7 +384,7 @@ function collectAssetFiles(rootDir, relDir = "", out = []) {
     } else if (entry.isFile()) {
       if (entry.name === ".gitkeep" || entry.name === "PROVENANCE.json") continue;
       const ext = path.extname(entry.name).toLowerCase();
-      if (SUPPORTED_EXTS.has(ext)) out.push(toPosix(childRel));
+      if (SUPPORTED_EXTS.has(ext) || (ext === ".json" && toPosix(childRel).startsWith("audio/"))) out.push(toPosix(childRel));
     }
   }
   return out;
@@ -509,7 +509,7 @@ export function evaluateAssetBudget({
       ? parseGlbMetrics(bytes)
       : ext === ".hdr"
         ? parseHdrMetrics(bytes)
-        : ext === ".mp3"
+        : (ext === ".mp3" || (ext === ".json" && relPath.startsWith("audio/")))
           ? { ok: true, kind: "audio", fileBytes: bytes.length, maxTextureDim: null, estimatedVramBytes: 0 }
           : parseStandaloneTextureMetrics(bytes);
 

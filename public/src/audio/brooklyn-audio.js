@@ -84,6 +84,54 @@ export function resolveAmbientBedMix({
   return { city, harbor, interior, music };
 }
 
+export function computePianoRoomAcoustics({
+  playerPos = [0, 1.65, 0],
+  roomBounds = null,
+  doorOpenAmount = 0,
+  doorPos = [-11.40, 4.65, -9.90]
+} = {}) {
+  const px = Number(playerPos?.[0]) || 0;
+  const py = Number(playerPos?.[1]) || 0;
+  const pz = Number(playerPos?.[2]) || 0;
+  const feetY = py - 1.65;
+  const b = roomBounds || {
+    minX: -12.25, maxX: -6.75, minZ: -9.90, maxZ: -2.25, floorY: 3.55, ceilingY: 6.30
+  };
+  const doorOpen = Math.max(0, Math.min(1, Number(doorOpenAmount) || 0));
+
+  // Ground floor, street, alley, Greenpoint pier, and all 4 ground shops:
+  // STRICTLY 0.0 gain (zero outdoor or ground-floor bleed!).
+  if (feetY < b.floorY - 0.85) {
+    return { gain: 0, filterHz: 180, insideRoom: false, isolatedOutside: true };
+  }
+
+  const insideRoom = (
+    feetY >= b.floorY - 0.55 &&
+    feetY <= b.ceilingY &&
+    px >= b.minX && px <= b.maxX &&
+    pz >= b.minZ && pz <= b.maxZ
+  );
+  if (insideRoom) {
+    return { gain: 0.78, filterHz: 16000, insideRoom: true, isolatedOutside: false };
+  }
+
+  // On the 2nd-floor upper landing right outside the apartment door:
+  const doorDist = Math.hypot(px - doorPos[0], pz - doorPos[2]);
+  if (doorOpen < 0.05) {
+    // Closed door: strictly 0.0 beyond 1.1m, ultra-faint heavily muffled right at the jamb.
+    if (doorDist <= 1.1) {
+      return { gain: 0.018, filterHz: 230, insideRoom: false, isolatedOutside: true };
+    }
+    return { gain: 0, filterHz: 180, insideRoom: false, isolatedOutside: true };
+  }
+
+  // Door swung open from upper landing: smooth distance-weighted bleed onto landing.
+  const landAtten = computeAudioAttenuation(doorDist, 3.8, 1.3);
+  const gain = landAtten * doorOpen * 0.52;
+  const filterHz = 360 + doorOpen * 10500;
+  return { gain, filterHz, insideRoom: false, isolatedOutside: gain < 0.01 };
+}
+
 function createNoiseBuffer(ctx, seconds = 2.0) {
   const sr = ctx.sampleRate || 44100;
   const len = Math.max(1, Math.floor(sr * seconds));
@@ -123,6 +171,14 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   let activeNodes = [];
   let footstepCooldown = 0;
   let trafficCooldown = 6;
+  let pianoGainNode = null;
+  let pianoFilterNode = null;
+  let pianoPannerNode = null;
+  let pianoAudioBuf = null;
+  let pianoSourceNode = null;
+  let pianoLoadStarted = false;
+  let pianoStartOffset = 0;
+  let pianoLastGain = 0;
 
   // Distinct 1984 procedural loops per station (Hz)
   const STATION_CHORDS = {
@@ -215,6 +271,31 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       musicLp.type = "lowpass";
       musicLp.frequency.value = 1450;
       musicGain.connect(musicLp).connect(masterGain);
+
+      // 2nd-floor upright piano bus (strictly 0.0 outdoors; HRTF PannerNode at keyboard)
+      pianoFilterNode = ctx.createBiquadFilter();
+      pianoFilterNode.type = "lowpass";
+      pianoFilterNode.frequency.value = 180;
+      pianoGainNode = ctx.createGain();
+      pianoGainNode.gain.value = 0.0;
+      if (typeof ctx.createPanner === "function") {
+        pianoPannerNode = ctx.createPanner();
+        pianoPannerNode.panningModel = "HRTF";
+        pianoPannerNode.distanceModel = "inverse";
+        pianoPannerNode.refDistance = 1.4;
+        pianoPannerNode.maxDistance = 11;
+        pianoPannerNode.rolloffFactor = 1.2;
+        if (pianoPannerNode.positionX) {
+          pianoPannerNode.positionX.value = -10.22;
+          pianoPannerNode.positionY.value = 4.28;
+          pianoPannerNode.positionZ.value = -5.85;
+        } else if (typeof pianoPannerNode.setPosition === "function") {
+          pianoPannerNode.setPosition(-10.22, 4.28, -5.85);
+        }
+        pianoGainNode.connect(pianoFilterNode).connect(pianoPannerNode).connect(masterGain);
+      } else {
+        pianoGainNode.connect(pianoFilterNode).connect(masterGain);
+      }
 
       activeNodes = [citySrc, harborSrc, intOsc, engineOsc];
       unlocked = true;
@@ -462,6 +543,71 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     return true;
   }
 
+  function loadPianoTrackIfNeeded() {
+    if (pianoLoadStarted || disposed || !ctx || typeof fetch !== "function" || typeof ctx.decodeAudioData !== "function") return;
+    pianoLoadStarted = true;
+    const url = typeof document !== "undefined" && document.baseURI
+      ? new URL("assets/audio/Audio_006.mp3", document.baseURI).href
+      : "assets/audio/Audio_006.mp3";
+    fetch(url)
+      .then(res => (res.ok ? res.arrayBuffer() : null))
+      .then(buf => (buf && !disposed && ctx ? ctx.decodeAudioData(buf) : null))
+      .then(decoded => {
+        if (!decoded || disposed || !ctx) return;
+        pianoAudioBuf = decoded;
+        if (pianoLastGain > 0.005) startPianoSource();
+      })
+      .catch(() => {});
+  }
+
+  function startPianoSource() {
+    if (pianoSourceNode || !pianoAudioBuf || !ctx || !pianoGainNode || disposed) return;
+    try {
+      const src = ctx.createBufferSource();
+      src.buffer = pianoAudioBuf;
+      src.loop = true;
+      src.connect(pianoGainNode);
+      const offset = pianoAudioBuf.duration > 0 ? (pianoStartOffset % pianoAudioBuf.duration) : 0;
+      src.start(0, offset);
+      pianoSourceNode = src;
+    } catch {}
+  }
+
+  function playDoorCreak(opening = true) {
+    if (!unlocked || muted || !ctx || !masterGain || disposed) return false;
+    const now = ctx.currentTime;
+    // Soft latch click
+    const click = ctx.createOscillator();
+    const clickG = ctx.createGain();
+    click.type = "triangle";
+    click.frequency.setValueAtTime(opening ? 410 : 320, now);
+    click.frequency.exponentialRampToValueAtTime(opening ? 190 : 120, now + 0.055);
+    clickG.gain.setValueAtTime(0.001, now);
+    clickG.gain.exponentialRampToValueAtTime(0.06, now + 0.008);
+    clickG.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    click.connect(clickG).connect(masterGain);
+    click.start(now);
+    click.stop(now + 0.07);
+
+    // Subtle wooden hinge creak
+    const creak = ctx.createOscillator();
+    const creakG = ctx.createGain();
+    const creakBp = ctx.createBiquadFilter();
+    creakBp.type = "bandpass";
+    creakBp.frequency.value = 540;
+    creakBp.Q.value = 3.2;
+    creak.type = "sawtooth";
+    creak.frequency.setValueAtTime(opening ? 225 : 275, now + 0.05);
+    creak.frequency.linearRampToValueAtTime(opening ? 290 : 195, now + 0.34);
+    creakG.gain.setValueAtTime(0.001, now + 0.05);
+    creakG.gain.exponentialRampToValueAtTime(0.018, now + 0.14);
+    creakG.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    creak.connect(creakBp).connect(creakG).connect(masterGain);
+    creak.start(now + 0.05);
+    creak.stop(now + 0.40);
+    return true;
+  }
+
   function playErrandChime() {
     if (!unlocked || muted || !ctx || !masterGain || disposed) return false;
     const now = ctx.currentTime;
@@ -585,6 +731,50 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
         trafficCooldown = 14;
       }
     }
+
+    // 2nd-floor piano apartment acoustics (strictly 0.0 gain outdoors/ground floor)
+    if (pianoGainNode && pianoFilterNode) {
+      const pianoAc = computePianoRoomAcoustics({
+        playerPos: [snapshot.x || 0, snapshot.y ?? 1.65, snapshot.z || 0],
+        roomBounds: snapshot.pianoRoomBounds || null,
+        doorOpenAmount: snapshot.pianoDoorOpenAmount || 0,
+        doorPos: snapshot.pianoDoorPos || [-11.40, 4.65, -9.90]
+      });
+      pianoLastGain = pianoAc.gain;
+      if (pianoAc.gain > 0.005) {
+        loadPianoTrackIfNeeded();
+        if (!pianoSourceNode && pianoAudioBuf) startPianoSource();
+        pianoStartOffset += delta;
+      }
+      if (pianoAc.gain === 0) {
+        pianoGainNode.gain.setTargetAtTime(0, now, 0.08);
+      } else {
+        pianoGainNode.gain.setTargetAtTime(pianoAc.gain, now, 0.16);
+      }
+      pianoFilterNode.frequency.setTargetAtTime(pianoAc.filterHz, now, 0.16);
+
+      // Update Web Audio 3D listener pose for natural stereo panning inside piano room
+      const listener = ctx.listener;
+      if (listener) {
+        const yaw = Number(snapshot.yaw) || 0;
+        const fx = Math.sin(yaw);
+        const fz = -Math.cos(yaw);
+        if (listener.positionX) {
+          listener.positionX.value = snapshot.x || 0;
+          listener.positionY.value = snapshot.y ?? 1.65;
+          listener.positionZ.value = snapshot.z || 0;
+          listener.forwardX.value = fx;
+          listener.forwardY.value = 0;
+          listener.forwardZ.value = fz;
+          listener.upX.value = 0;
+          listener.upY.value = 1;
+          listener.upZ.value = 0;
+        } else if (typeof listener.setPosition === "function") {
+          listener.setPosition(snapshot.x || 0, snapshot.y ?? 1.65, snapshot.z || 0);
+          listener.setOrientation?.(fx, 0, fz, 0, 1, 0);
+        }
+      }
+    }
   }
 
   function dispose() {
@@ -609,6 +799,17 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     musicGain = null;
     musicLp = null;
     noiseBuf = null;
+    if (pianoSourceNode) {
+      try { pianoSourceNode.stop?.(); } catch {}
+      try { pianoSourceNode.disconnect?.(); } catch {}
+      pianoSourceNode = null;
+    }
+    pianoAudioBuf = null;
+    pianoGainNode = null;
+    pianoFilterNode = null;
+    pianoPannerNode = null;
+    pianoLoadStarted = false;
+    pianoLastGain = 0;
     unlocked = false;
     radioStationId = "off";
     return true;
@@ -636,7 +837,10 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     playTrafficWhoosh,
     playArcadeBeep,
     playErrandChime,
+    playDoorCreak,
     playElTrainRumble,
+    getPianoTrackTime: () => pianoStartOffset,
+    getPianoGainTarget: () => pianoLastGain,
     update,
     dispose
   };

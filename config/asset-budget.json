@@ -177,7 +177,14 @@
     "models/brooklyn/props/pier_life_ring.glb": "prop",
     "models/brooklyn/props/rooftop_water_tower.glb": "prop",
     "models/brooklyn/props/nyc_steam_stack.glb": "prop",
-    "audio/Audio_006.mp3": "audio"
+    "models/brooklyn/props/nyc_subway_entrance.glb": "prop",
+    "models/brooklyn/props/nyc_bus_stop.glb": "prop",
+    "models/brooklyn/props/harbor_buoy.glb": "prop",
+    "models/brooklyn/props/brownstone_planter.glb": "prop",
+    "models/brooklyn/props/upright_piano.glb": "prop",
+    "models/brooklyn/props/piano_bench.glb": "prop",
+    "audio/Audio_006.mp3": "audio",
+    "audio/piano-envelope.json": "audio"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -226,6 +233,13 @@
     "models/brooklyn/props/pier_life_ring.glb": "shared-persistent",
     "models/brooklyn/props/rooftop_water_tower.glb": "shared-persistent",
     "models/brooklyn/props/nyc_steam_stack.glb": "shared-persistent",
-    "audio/Audio_006.mp3": "shared-persistent"
+    "models/brooklyn/props/nyc_subway_entrance.glb": "shared-persistent",
+    "models/brooklyn/props/nyc_bus_stop.glb": "shared-persistent",
+    "models/brooklyn/props/harbor_buoy.glb": "shared-persistent",
+    "models/brooklyn/props/brownstone_planter.glb": "shared-persistent",
+    "models/brooklyn/props/upright_piano.glb": "shared-persistent",
+    "models/brooklyn/props/piano_bench.glb": "shared-persistent",
+    "audio/Audio_006.mp3": "shared-persistent",
+    "audio/piano-envelope.json": "shared-persistent"
   }
 }

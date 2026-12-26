@@ -72,7 +72,7 @@ test("empire-barber GLB is registered as seamless walk-in and contains valid Sma
   const room = buildSmartRoomBounds(smart, { position: [-9.5, 0, -7], yaw: 0, scale: 1 });
   assert.ok(room);
   assert.ok(room.innerMaxX > room.innerMinX + 4.5);
-  assert.ok(room.innerMaxZ > room.innerMinZ + 8.5);
+  assert.ok(room.innerMaxZ > room.innerMinZ + 6.5);
 });
 
 test("shouldRenderMirror enforces room bounds, max distance, and front-side culling", () => {
