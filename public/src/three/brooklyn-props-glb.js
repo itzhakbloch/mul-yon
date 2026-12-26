@@ -25,7 +25,11 @@ export const BROOKLYN_PROP_ASSET_IDS = Object.freeze({
   pierBollard: "brooklyn-prop-pier-bollard-rope",
   pierLifeRing: "brooklyn-prop-pier-life-ring",
   waterTower: "brooklyn-prop-rooftop-water-tower",
-  steamStack: "brooklyn-prop-nyc-steam-stack"
+  steamStack: "brooklyn-prop-nyc-steam-stack",
+  subwayEntrance: "brooklyn-prop-nyc-subway-entrance",
+  busStop: "brooklyn-prop-nyc-bus-stop",
+  harborBuoy: "brooklyn-prop-harbor-buoy",
+  planter: "brooklyn-prop-brownstone-planter"
 });
 
 // Exact corner-pharmacy.glb interior placements (side="right", pos=[9.5,-19]).
@@ -140,7 +144,13 @@ export const BROOKLYN_EXTERIOR_PROP_PLACEMENTS = Object.freeze([
   Object.freeze({ id: "pier-bollard-ne", street: "greenpoint", prop: "pierBollard", x: 4.9, y: 0.10, z: -45.2, yaw: -0.3, solid: true, halfX: 0.20, halfZ: 0.20, height: 0.58 }),
   Object.freeze({ id: "pier-bollard-sw", street: "greenpoint", prop: "pierBollard", x: -4.9, y: 0.10, z: -48.2, yaw: 0.9, solid: true, halfX: 0.20, halfZ: 0.20, height: 0.58 }),
   Object.freeze({ id: "pier-bollard-se", street: "greenpoint", prop: "pierBollard", x: 4.9, y: 0.10, z: -48.2, yaw: -0.7, solid: true, halfX: 0.20, halfZ: 0.20, height: 0.58 }),
-  Object.freeze({ id: "pier-life-ring-w", street: "greenpoint", prop: "pierLifeRing", x: -5.18, y: 0.10, z: -46.8, yaw: Math.PI / 2, solid: true, halfX: 0.18, halfZ: 0.28, height: 1.48 })
+  Object.freeze({ id: "pier-life-ring-w", street: "greenpoint", prop: "pierLifeRing", x: -5.18, y: 0.10, z: -46.8, yaw: Math.PI / 2, solid: true, halfX: 0.18, halfZ: 0.28, height: 1.48 }),
+  // M18 outdoor worldbuilding props (clear of pedestrian lanes, doorways & crosswalk).
+  Object.freeze({ id: "subway-atlantic-n", street: "atlantic", prop: "subwayEntrance", x: -7.6, y: 0.18, z: -39.2, yaw: Math.PI * 0.5, solid: true, halfX: 1.4, halfZ: 1.1, height: 2.6 }),
+  Object.freeze({ id: "bus-stop-atlantic-w", street: "atlantic", prop: "busStop", x: -6.18, y: 0.18, z: -24.9, yaw: Math.PI * 0.5, solid: true, halfX: 0.55, halfZ: 1.2, height: 2.35 }),
+  Object.freeze({ id: "harbor-buoy-greenpoint", street: "greenpoint", prop: "harborBuoy", x: -9.5, y: -0.45, z: -53.5, yaw: 0.25, solid: false }),
+  Object.freeze({ id: "planter-atlantic-w1", street: "atlantic", prop: "planter", x: -6.28, y: 0.18, z: -15.8, yaw: Math.PI * 0.5, solid: true, halfX: 0.28, halfZ: 0.46, height: 0.96 }),
+  Object.freeze({ id: "planter-atlantic-e1", street: "atlantic", prop: "planter", x: 6.28, y: 0.18, z: -11.9, yaw: -Math.PI * 0.5, solid: true, halfX: 0.28, halfZ: 0.46, height: 0.96 })
 ]);
 
 export const BROOKLYN_STEAM_STACK_ANCHORS = Object.freeze([
