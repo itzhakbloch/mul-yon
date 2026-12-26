@@ -60,6 +60,7 @@ CANONICAL_CLIP_MAP = {
     "happy hand gesture.fbx": "happy_hand_gesture",
     "dismissing gesture.fbx": "dismissing_gesture",
     "annoyed head shake.fbx": "annoyed_head_shake",
+    "Piano Playing.fbx": "piano_playing",
 }
 
 # Non-animation rig files and multi-clip slicing specs (1-based Mixamo frame numbers).
@@ -118,6 +119,7 @@ PLANTED_CLIPS = frozenset({
 CENTERED_SEAT_CLIPS = frozenset({
     "sitting",
     "sitting_2",
+    "piano_playing",
 })
 
 # Grounding policy per clip:
@@ -142,6 +144,7 @@ GROUNDING_POLICY = {
     "sleep_to_stand_up": "clip_min_body",
     "sitting": "seated_clamp",
     "sitting_2": "seated_clamp",
+    "piano_playing": "seated_clamp",
     # Turning clips: keep full body yaw and allow natural step/pivot drift.
     "turn_right": "per_frame_shoe",
     "turn_left": "per_frame_shoe",
@@ -818,7 +821,12 @@ def main():
         if fbx_name in MULTI_CLIP_FBX:
             jobs = MULTI_CLIP_FBX[fbx_name]
         elif fbx_name in CANONICAL_CLIP_MAP:
-            jobs = [(CANONICAL_CLIP_MAP[fbx_name], None)]
+            # Smart keyframe stride on long piano_playing clip keeps animations.glb compact
+            # while preserving smooth wrist/finger motion via glTF SLERP interpolation.
+            if fbx_name == "Piano Playing.fbx":
+                jobs = [(CANONICAL_CLIP_MAP[fbx_name], list(range(0, 285, 2)))]
+            else:
+                jobs = [(CANONICAL_CLIP_MAP[fbx_name], None)]
         else:
             skipped.append(f"{fbx_name} (unmapped)")
             continue

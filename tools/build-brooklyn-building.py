@@ -612,15 +612,23 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
                 "near": (far_lo, mid_y - 0.18),
                 "far": (mid_y + 0.18, 4.25)
             }
+    elif is_barber:
+        # Leave north end (py 2.95..4.75) open for the street-level stairwell door
+        # leading up to the cozy 2nd-floor piano apartment.
+        storefront = {
+            "near": (door_y - 0.95, door_y - 3.65),
+            "far": (door_y + 0.95, door_y + 2.55)
+        }
     else:
         storefront = {
             "near": (door_y - 0.95, door_y - 3.65),
             "far": (door_y + 0.95, door_y + 3.65)
         }
+    stair_door = (3.25, 4.45, 2.38) if is_barber else None
     window_w, window_h = 1.15, 1.52
     window_columns = [-depth * 0.3, 0.0, depth * 0.3]
     window_rows = [
-        4.65 + (floor - 1) * ((height - 5.2) / max(1, floors - 1))
+        (4.95 if is_barber else 4.65) + (floor - 1) * ((height - 5.2) / max(1, floors - 1))
         for floor in range(1, floors)
     ]
 
@@ -639,6 +647,9 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         # Bury raw brick/liner cut edges 4cm inside the metal door sleeve (eliminates jamb/header z-fighting).
         door_cut_pad = 0.04
         cutter_box("cut-door", door_y - door_w * 0.5 - door_cut_pad, door_y + door_w * 0.5 + door_cut_pad, 0.0, door_h + door_cut_pad)
+        if stair_door is not None:
+            sd0, sd1, sdh = stair_door
+            cutter_box("cut-stair-door", sd0 - door_cut_pad, sd1 + door_cut_pad, 0.0, sdh + door_cut_pad)
         for key, (y0, y1) in storefront.items():
             cutter_box(f"cut-shop-{key}", y0, y1, 0.55, 2.5)
         if include_upper:
@@ -672,6 +683,8 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     cut_intervals = [
         (door_y - door_w * 0.5 - 0.05, door_y + door_w * 0.5 + 0.05)
     ]
+    if stair_door is not None:
+        cut_intervals.append((stair_door[0] - 0.05, stair_door[1] + 0.05))
     for _py0, _py1 in storefront.values():
         cut_intervals.append((min(_py0, _py1), max(_py0, _py1)))
     cut_intervals.sort()
@@ -723,7 +736,13 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     liner_u_back = inner_u - wall_clearance - liner_t  # 5.71..5.73
 
     interior_floor_parts = []
-    interior_floor_parts.append(u_box("int-ceiling", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), inner_y + 0.01, ceil_bot, ceil_top, interior_floor_mat))
+    if is_barber:
+        # Leave the north stairwell shaft (py 2.90..4.75, worldZ -11.75..-9.90) open vertically
+        # so climbing from Y=0.19m to Y=3.55m never clips the ground-floor ceiling.
+        interior_floor_parts.append(u_box("int-ceiling", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), 2.90, ceil_bot, ceil_top, interior_floor_mat))
+        interior_floor_parts.append(u_box("int-stair-partition", wall_t - 0.01, inner_u + 0.01, 2.86, 2.98, floor_top, ceil_top, interior_floor_mat))
+    else:
+        interior_floor_parts.append(u_box("int-ceiling", wall_t - 0.01, inner_u + 0.01, -(inner_y + 0.01), inner_y + 0.01, ceil_bot, ceil_top, interior_floor_mat))
     interior_floor_parts.append(u_box("int-liner-back", liner_u_back, liner_u_back + liner_t, -(inner_y + 0.01), inner_y + 0.01, 0.15, ceil_bot + 0.04, interior_floor_mat))
     interior_floor_parts.append(u_box("int-liner-side-a", liner_u_front + 0.01, liner_u_back + 0.01, -(inner_y - wall_clearance), -(inner_y - wall_clearance - liner_t), 0.15, ceil_bot + 0.04, interior_floor_mat))
     interior_floor_parts.append(u_box("int-liner-side-b", liner_u_front + 0.01, liner_u_back + 0.01, inner_y - wall_clearance - liner_t, inner_y - wall_clearance, 0.15, ceil_bot + 0.04, interior_floor_mat))
@@ -815,6 +834,12 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         door_y - (door_w * 0.5 - 0.005), door_y + (door_w * 0.5 - 0.005),
         0.03, 0.182, metal_mat
     ))
+    if stair_door is not None:
+        sd0, sd1, sdh = stair_door
+        metal_parts.append(u_box("stair-door-jamb-a", sleeve_u0, sleeve_u1, sd0 - 0.08, sd0, 0.0, sdh, metal_mat))
+        metal_parts.append(u_box("stair-door-jamb-b", sleeve_u0, sleeve_u1, sd1, sd1 + 0.08, 0.0, sdh, metal_mat))
+        metal_parts.append(u_box("stair-door-head", sleeve_u0, sleeve_u1, sd0 - 0.08, sd1 + 0.08, sdh, sdh + 0.12, metal_mat))
+        metal_parts.append(u_box("stair-door-threshold", -0.02, wall_t + 0.01, sd0 + 0.005, sd1 - 0.005, 0.03, 0.182, metal_mat))
 
     # Signboard backing slab (the legible text overlay stays a Three.js canvas
     # texture parented under the same root, so it hides with the building).
@@ -858,15 +883,21 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     metal_parts.append(u_box("ceiling-light-frame", 2.20, 3.40, -0.45, 0.45, 3.23, 3.31, metal_mat))
 
     # Upper window glass + dark backing (reuses metal slot to stay <= 8 mats).
-    for wy in window_rows:
+    # For Empire Barber's 2nd floor (floor_idx == 1), skip opaque backing and
+    # use clear storefront glass so the piano apartment looks straight down onto Atlantic Ave.
+    for floor_idx, wy in enumerate(window_rows, start=1):
+        open_apt_window = is_barber and floor_idx == 1
         for wz in window_columns:
-            add_glass(upper_glass_parts, "win-glass", (facade_x - direction * 0.11, wz, wy), (0.02, window_w - 0.02, window_h - 0.02), upper_glass_mat)
-            metal_parts.append(box_object(
-                "win-backing",
-                (facade_x - direction * (wall_t + 0.14), wz, wy),
-                (0.28, window_w + 0.06, window_h + 0.06),
-                metal_mat
-            ))
+            if open_apt_window:
+                add_glass(glass_parts, "apt-win-glass", (facade_x - direction * 0.11, wz, wy), (0.016, window_w - 0.02, window_h - 0.02), glass_mat)
+            else:
+                add_glass(upper_glass_parts, "win-glass", (facade_x - direction * 0.11, wz, wy), (0.02, window_w - 0.02, window_h - 0.02), upper_glass_mat)
+                metal_parts.append(box_object(
+                    "win-backing",
+                    (facade_x - direction * (wall_t + 0.14), wz, wy),
+                    (0.28, window_w + 0.06, window_h + 0.06),
+                    metal_mat
+                ))
             # Thin sash cross attached to the glass plane.
             add_metal("win-mullion-v", (facade_x - direction * 0.045, wz, wy), (0.04, 0.05, window_h - 0.04))
             add_metal("win-mullion-h", (facade_x - direction * 0.045, wz, wy), (0.05, window_w - 0.04, 0.05))
@@ -887,11 +918,11 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
             interior_parts.append(u_box(f"chair-{label}-seat", 3.86, 4.46, yc - 0.30, yc + 0.30, 0.46, 0.62, interior_wood_mat))
             interior_parts.append(u_box(f"chair-{label}-back", 3.86, 4.02, yc - 0.28, yc + 0.28, 0.62, 1.18, interior_wood_mat))
             metal_parts.append(u_box(f"chair-{label}-footrest", 4.46, 4.66, yc - 0.22, yc + 0.22, 0.28, 0.34, metal_mat))
-        # Waiting bench along far side wall
-        interior_parts.append(u_box("wait-bench-seat", 1.55, 3.55, 4.10, 4.65, 0.48, 0.56, interior_wood_mat))
-        interior_parts.append(u_box("wait-bench-back", 1.55, 3.55, 4.53, 4.65, 0.56, 1.02, interior_wood_mat))
-        metal_parts.append(u_box("wait-bench-leg-a", 1.68, 1.80, 4.14, 4.61, floor_top, 0.48, metal_mat))
-        metal_parts.append(u_box("wait-bench-leg-b", 3.30, 3.42, 4.14, 4.61, floor_top, 0.48, metal_mat))
+        # Waiting bench moved to south side wall so north vestibule stays open for the 2nd-floor stairs
+        interior_parts.append(u_box("wait-bench-seat", 1.55, 3.55, -4.65, -4.10, 0.48, 0.56, interior_wood_mat))
+        interior_parts.append(u_box("wait-bench-back", 1.55, 3.55, -4.65, -4.53, 0.56, 1.02, interior_wood_mat))
+        metal_parts.append(u_box("wait-bench-leg-a", 1.68, 1.80, -4.61, -4.14, floor_top, 0.48, metal_mat))
+        metal_parts.append(u_box("wait-bench-leg-b", 3.30, 3.42, -4.61, -4.14, floor_top, 0.48, metal_mat))
     elif is_records:
         # Side wooden LP wall racks (wide center aisle stays clear for GLB record bins & turntable)
         for side_label, y_sign in (("a", -1.0), ("b", 1.0)):
@@ -1074,7 +1105,12 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
 
     # Colliders: doorway corridor [door_y - door_w/2, door_y + door_w/2] stays open.
     add_u_collider("col_wall_front_a", 0.0, wall_t, -depth * 0.5, door_y - door_w * 0.5, 0.0, height, "wall", True, True)
-    add_u_collider("col_wall_front_b", 0.0, wall_t, door_y + door_w * 0.5, depth * 0.5, 0.0, height, "wall", True, True)
+    if stair_door is not None:
+        sd0, sd1, _ = stair_door
+        add_u_collider("col_wall_front_b", 0.0, wall_t, door_y + door_w * 0.5, sd0, 0.0, height, "wall", True, True)
+        add_u_collider("col_wall_front_c", 0.0, wall_t, sd1, depth * 0.5, 0.0, height, "wall", True, True)
+    else:
+        add_u_collider("col_wall_front_b", 0.0, wall_t, door_y + door_w * 0.5, depth * 0.5, 0.0, height, "wall", True, True)
     add_u_collider("col_wall_back", inner_u, width, -depth * 0.5, depth * 0.5, 0.0, height, "wall", True, True)
     add_u_collider("col_wall_side_a", 0.0, width, -depth * 0.5, -inner_y, 0.0, height, "wall", True, True)
     add_u_collider("col_wall_side_b", 0.0, width, inner_y, depth * 0.5, 0.0, height, "wall", True, True)
@@ -1084,7 +1120,9 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         add_u_collider("col_counter_b", 5.02, 5.68, 1.37, 3.68, floor_top, 0.97, "counter", False, True)
         add_u_collider("col_chair_a", 3.86, 4.66, -2.85, -2.25, floor_top, 1.18, "shelf", False, True)
         add_u_collider("col_chair_b", 3.86, 4.66, 2.25, 2.85, floor_top, 1.18, "shelf", False, True)
-        add_u_collider("col_bench_wait", 1.55, 3.55, 4.10, 4.65, floor_top, 1.02, "shelf", False, True)
+        add_u_collider("col_bench_wait", 1.55, 3.55, -4.65, -4.10, floor_top, 1.02, "shelf", False, True)
+        # Ground-floor partition wall separating Empire Barber from the north stairwell vestibule.
+        add_u_collider("col_stair_partition", wall_t, inner_u, 2.86, 2.98, floor_top, ceil_top, "wall", True, True)
 
         add_smart_anchor(
             "anchor_door_entry", (ix(0.12), door_y, floor_top), (-direction, 0.0), "door-entry",

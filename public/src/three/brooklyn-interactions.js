@@ -49,6 +49,7 @@ export function createBrooklynInteractions({
   getClockPhase,
   syncSharedWorldState = () => {},
   smartBuildings = null,
+  doorsController = null,
   getGlbPedestrians = null,
   seatedState = null,
   parallelOffsetX = 0,
@@ -121,6 +122,10 @@ export function createBrooklynInteractions({
     }
 
     const pos = physics.getPlayerPosition();
+
+    // Working hinged doors (street stairwell door, 2nd-floor apartment door, swinging shop doors)
+    const doorPrompt = doorsController?.getPrompt?.(pos);
+    if (doorPrompt) return doorPrompt;
 
     // Diegetic vehicle entries: a moored submarine at the waterfront pier and
     // a launch shuttle at the far end of the avenue. Suppressed while a
@@ -232,7 +237,7 @@ export function createBrooklynInteractions({
       }
     }
 
-    if (smartBuildings instanceof Map && smartBuildings.size > 0) {
+    if (smartBuildings instanceof Map && smartBuildings.size > 0 && (pos[1] ?? 1.65) < 2.8) {
       for (const entry of smartBuildings.values()) {
         if (!entry?.smartObjects) continue;
         const anchor = findNearestSmartAnchor(
@@ -342,7 +347,7 @@ export function createBrooklynInteractions({
         }
       }
     }
-    if (!insideAnySmartRoom) {
+    if (!insideAnySmartRoom && (pos[1] ?? 1.65) < 2.8) {
       for (const sign of storefrontSigns) {
         if (Math.hypot(pos[0] - sign.position[0], pos[2] - sign.position[2]) <= 2.4) {
           const status = storefrontStates[sign.storefrontId];
@@ -377,27 +382,29 @@ export function createBrooklynInteractions({
         });
       }
     }
-    const talk = findNearbyTalkTarget(candidates, { x: pos[0], z: pos[2] });
-    if (talk.ok && talk.target) {
-      return {
-        id: `talk-${talk.target.npcId}`,
-        label: "GREET NEIGHBOR",
-        keyHint: "E",
-        onTrigger: () => {
-          const matched = candidates.find(c => c.npcId === talk.target.npcId && c.wrapper);
-          if (matched?.wrapper?.userData?.triggerReaction) {
-            const clip = NPC_REACTION_CLIPS[Math.floor(Math.abs(pos[0] + pos[2]) * 3) % NPC_REACTION_CLIPS.length];
-            matched.wrapper.userData.triggerReaction(clip, runtime.simTime || 0, { force: true });
+    if ((pos[1] ?? 1.65) < 2.8) {
+      const talk = findNearbyTalkTarget(candidates, { x: pos[0], z: pos[2] });
+      if (talk.ok && talk.target) {
+        return {
+          id: `talk-${talk.target.npcId}`,
+          label: "GREET NEIGHBOR",
+          keyHint: "E",
+          onTrigger: () => {
+            const matched = candidates.find(c => c.npcId === talk.target.npcId && c.wrapper);
+            if (matched?.wrapper?.userData?.triggerReaction) {
+              const clip = NPC_REACTION_CLIPS[Math.floor(Math.abs(pos[0] + pos[2]) * 3) % NPC_REACTION_CLIPS.length];
+              matched.wrapper.userData.triggerReaction(clip, runtime.simTime || 0, { force: true });
+            }
+            const g = getNpcGreeting({
+              npcId: talk.target.npcId,
+              kind: talk.target.kind,
+              resting: talk.target.resting,
+              clockPhase: getClockPhase()
+            });
+            if (g.ok) actions.showInteractionMessage?.(g.greeting.text);
           }
-          const g = getNpcGreeting({
-            npcId: talk.target.npcId,
-            kind: talk.target.kind,
-            resting: talk.target.resting,
-            clockPhase: getClockPhase()
-          });
-          if (g.ok) actions.showInteractionMessage?.(g.greeting.text);
-        }
-      };
+        };
+      }
     }
 
     return null;

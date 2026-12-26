@@ -294,6 +294,9 @@ export function createBrooklynPhysicsWorld({
       : (Array.isArray(seamlessWalkInIds) ? seamlessWalkInIds : [])
   );
   const seamlessRooms = new Map();
+  const walkableSurfaces = [];
+  const dynamicColliders = new Map();
+  let currentFeetY = 0;
   for (const bld of worldData?.buildings || []) {
     if (!seamlessWalkInSet.has(bld.id)) continue;
     const [bx, bz] = bld.position;
@@ -558,7 +561,8 @@ export function createBrooklynPhysicsWorld({
         ...drivableCars
           .filter(car => !(driving.active && activeCar === car))
           .map(car => car.collider),
-        ...propColliders.values()
+        ...propColliders.values(),
+        ...dynamicColliders.values()
       ];
       addPerimeterWalls(activeBounds, 6, {
         openPlusZ: Boolean(resolvedPathSpec),
@@ -633,10 +637,40 @@ export function createBrooklynPhysicsWorld({
     return false;
   }
 
-  function resolveSurfaceY(x, z) {
+  function resolveWalkableSurfaceY(x, z, refFeetY = currentFeetY) {
+    let bestY = null;
+    let bestDiff = Infinity;
+    for (let i = 0; i < walkableSurfaces.length; i += 1) {
+      const s = walkableSurfaces[i];
+      if (!s) continue;
+      if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue;
+      let sy = s.y;
+      if (s.kind === "ramp") {
+        const coord = s.axis === "z" ? z : x;
+        const span = s.endCoord - s.startCoord;
+        const t = Math.abs(span) > 1e-6 ? clamp((coord - s.startCoord) / span, 0, 1) : 0;
+        sy = s.startY + (s.endY - s.startY) * t;
+      }
+      if (!Number.isFinite(sy)) continue;
+      const minAllow = Number.isFinite(s.entryMinY) ? s.entryMinY : sy - 0.85;
+      const maxAllow = Number.isFinite(s.entryMaxY) ? s.entryMaxY : sy + 0.85;
+      if (refFeetY < minAllow || refFeetY > maxAllow) continue;
+      const diff = Math.abs(sy - refFeetY);
+      if (diff <= 0.95 && diff < bestDiff) {
+        bestDiff = diff;
+        bestY = sy;
+      }
+    }
+    return bestY;
+  }
+
+  function resolveSurfaceY(x, z, refFeetY = currentFeetY) {
     if (mode !== "exterior") return 0;
+    const elevated = resolveWalkableSurfaceY(x, z, refFeetY);
+    if (elevated !== null) return elevated;
     for (const room of seamlessRooms.values()) {
       if (x > room.minX && x < room.maxX && z > room.minZ && z < room.maxZ) {
+        if (room.floorY > 0.5 && Math.abs(refFeetY - room.floorY) > 1.2) continue;
         return room.floorY;
       }
     }
@@ -654,19 +688,28 @@ export function createBrooklynPhysicsWorld({
     return getStreetSurfaceY(worldData, x, z);
   }
 
+  function playerEyeYForSurface(surfaceY) {
+    return surfaceY > 0.35 ? surfaceY + PLAYER_EYE_HEIGHT : PLAYER_EYE_HEIGHT;
+  }
+
   let frameSolidPeople = null;
-  function isBlocked(x, z, radius = PLAYER_RADIUS, patrolPeople = null, solidPeople = null) {
+  function isBlocked(x, z, radius = PLAYER_RADIUS, patrolPeople = null, solidPeople = null, refFeetY = currentFeetY) {
     if (mode === "exterior") {
       if (!isInWalkableExteriorEnvelope(x, z, radius, false)) return true;
     } else if (x < activeBounds.minX || x > activeBounds.maxX || z < activeBounds.minZ || z > activeBounds.maxZ) {
       return true;
     }
+    const bodyMinY = refFeetY + 0.22;
+    const bodyMaxY = refFeetY + 1.72;
     for (const c of activeColliders) {
+      const cMinY = Number.isFinite(c.minY) ? c.minY : 0;
+      const cMaxY = Number.isFinite(c.maxY) ? c.maxY : (Number.isFinite(c.height) ? c.height : 4);
+      if (cMaxY <= bodyMinY || cMinY >= bodyMaxY) continue;
       if (x > c.minX - radius && x < c.maxX + radius && z > c.minZ - radius && z < c.maxZ + radius) {
         return true;
       }
     }
-    if (mode === "exterior" && Array.isArray(patrolPeople)) {
+    if (mode === "exterior" && refFeetY < 1.2 && Array.isArray(patrolPeople)) {
       for (const p of patrolPeople) {
         const nextDist = Math.hypot(x - p.currentX, z - p.currentZ);
         const currDist = Math.hypot(playerBody.position.x - p.currentX, playerBody.position.z - p.currentZ);
@@ -674,7 +717,7 @@ export function createBrooklynPhysicsWorld({
       }
     }
     const solids = solidPeople || frameSolidPeople;
-    if (mode === "exterior" && Array.isArray(solids)) {
+    if (mode === "exterior" && refFeetY < 1.2 && Array.isArray(solids)) {
       for (const s of solids) {
         if (!s || !Number.isFinite(s.x) || !Number.isFinite(s.z)) continue;
         const minDist = Number.isFinite(s.radius) ? s.radius : 0.5;
@@ -1189,9 +1232,11 @@ export function createBrooklynPhysicsWorld({
       playerBody.velocity.z = 0;
     }
 
-    const surfaceY = resolveSurfaceY(finalX, finalZ);
+    const surfaceY = resolveSurfaceY(finalX, finalZ, currentFeetY);
+    currentFeetY = surfaceY > 0.35 ? surfaceY : 0;
+    const eyeY = playerEyeYForSurface(surfaceY);
     return {
-      position: [finalX, PLAYER_EYE_HEIGHT, finalZ],
+      position: [finalX, eyeY, finalZ],
       velocity: [playerBody.velocity.x, 0, playerBody.velocity.z],
       surfaceY,
       transition: null
@@ -1219,6 +1264,8 @@ export function createBrooklynPhysicsWorld({
     if (!Array.isArray(position)) return;
     playerBody.position.set(position[0] ?? 0, 0, position[2] ?? 0);
     playerBody.velocity.set(0, 0, 0);
+    const reqY = Number.isFinite(position[1]) ? position[1] : PLAYER_EYE_HEIGHT;
+    currentFeetY = reqY > PLAYER_EYE_HEIGHT + 0.35 ? Math.max(0, reqY - PLAYER_EYE_HEIGHT) : 0;
     playerYaw = isFiniteNumber(yaw) ? yaw : playerYaw;
     const nearbyReturnPortal = portals.find(candidate => {
       const pos2 = Array.isArray(candidate.position) ? candidate.position : [0, 0];
@@ -1252,7 +1299,7 @@ export function createBrooklynPhysicsWorld({
       inspecting: Boolean(inspect.active),
       inspectPropId: inspect.propId,
       lastReleaseEvent,
-      playerPosition: [playerBody.position.x, PLAYER_EYE_HEIGHT, playerBody.position.z],
+      playerPosition: [playerBody.position.x, playerEyeYForSurface(currentFeetY), playerBody.position.z],
       playerVelocity: [playerBody.velocity.x, playerBody.velocity.y, playerBody.velocity.z],
       carPosition: activeCar ? [...activeCar.position] : (heroCar ? [...heroCar.position] : null),
       activeVehicleId: activeCar?.id ?? null
@@ -1270,6 +1317,9 @@ export function createBrooklynPhysicsWorld({
     activeColliders = [];
     propBodies.clear();
     propColliders.clear();
+    walkableSurfaces.length = 0;
+    dynamicColliders.clear();
+    currentFeetY = 0;
     return removed;
   }
 
@@ -1290,6 +1340,8 @@ export function createBrooklynPhysicsWorld({
           maxX: spec.aabb.maxX,
           minZ: spec.aabb.minZ,
           maxZ: spec.aabb.maxZ,
+          minY: Number.isFinite(spec.aabb.minY) ? spec.aabb.minY : 0,
+          maxY: Number.isFinite(spec.aabb.maxY) ? spec.aabb.maxY : 4,
           height: spec.aabb.maxY,
           kind: spec.tag || "wall",
           id: spec.id || buildingId,
@@ -1304,9 +1356,46 @@ export function createBrooklynPhysicsWorld({
     return true;
   }
 
+  function addWalkableSurface(spec) {
+    if (!spec || typeof spec !== "object") return false;
+    const idx = spec.id ? walkableSurfaces.findIndex(s => s.id === spec.id) : -1;
+    if (idx >= 0) walkableSurfaces[idx] = { ...spec };
+    else walkableSurfaces.push({ ...spec });
+    return true;
+  }
+
+  function clearWalkableSurfaces() {
+    walkableSurfaces.length = 0;
+  }
+
+  function setDynamicCollider(id, aabbOrNull) {
+    if (typeof id !== "string" || !id) return false;
+    if (!aabbOrNull) {
+      if (!dynamicColliders.has(id)) return false;
+      dynamicColliders.delete(id);
+    } else {
+      dynamicColliders.set(id, { ...aabbOrNull, id });
+    }
+    if (mode === "exterior") {
+      activeColliders = [
+        ...exteriorColliders,
+        ...drivableCars
+          .filter(car => !(driving.active && activeCar === car))
+          .map(car => car.collider),
+        ...propColliders.values(),
+        ...dynamicColliders.values()
+      ];
+    }
+    return true;
+  }
+
   return {
     world,
     setBuildingSmartColliders,
+    addWalkableSurface,
+    clearWalkableSurfaces,
+    setDynamicCollider,
+    getCurrentFeetY: () => currentFeetY,
     getMode: () => mode,
     getActiveHome: () => activeHome,
     getActiveBounds: () => activeBounds,
@@ -1330,7 +1419,7 @@ export function createBrooklynPhysicsWorld({
     }),
     getInspectState: () => ({ ...inspect }),
     getInspectableProps: () => inspectableProps,
-    getPlayerPosition: () => [playerBody.position.x, PLAYER_EYE_HEIGHT, playerBody.position.z],
+    getPlayerPosition: () => [playerBody.position.x, playerEyeYForSurface(currentFeetY), playerBody.position.z],
     getPlayerVelocity: () => [playerBody.velocity.x, playerBody.velocity.y, playerBody.velocity.z],
     isBlocked,
     isCarBlocked,

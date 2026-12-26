@@ -1,0 +1,668 @@
+// Cozy 1984 2nd-floor Brooklyn Piano Apartment (`piano_apartment`) above Empire Barber.
+// Features:
+//   - Walkable solid wooden staircase from street vestibule (Y=0.19) up to landing (Y=3.55)
+//   - Upper landing with partition wall & doorway opening for CLOSED hinged apartment door
+//   - Warm honey hardwood floor, cream plaster walls, ceiling (headroom 2.75m >= 2.35m)
+//   - Persian woven rug, brass floor lamp (PointLight), cast-iron radiator, swaying curtains
+//   - Clear 2nd-floor windows looking straight DOWN onto Atlantic Ave
+//   - upright_piano.glb + piano_bench.glb + cloned man_suit pianist (0 MB extra VRAM!)
+//   - Pianist animation playback & gentle emotional sway synced to piano-envelope.json
+// Pure math helpers stay Node-runnable. Zero external URLs, zero innerHTML, zero Hebrew.
+
+export const PIANO_APARTMENT_BOUNDS = Object.freeze({
+  buildingId: "empire-barber",
+  minX: -12.25,
+  maxX: -6.75,
+  minZ: -9.90,
+  maxZ: -2.25,
+  innerMinX: -12.20,
+  innerMaxX: -6.75,
+  innerMinZ: -9.85,
+  innerMaxZ: -2.28,
+  floorY: 3.55,
+  ceilingY: 6.30,
+  doorCenter: Object.freeze([-11.40, 4.65, -9.90]),
+  pianoWorldPos: Object.freeze([-10.55, 3.55, -5.85]),
+  pianoKeyboardWorldPos: Object.freeze([-10.22, 4.28, -5.85]),
+  benchWorldPos: Object.freeze([-9.80, 3.55, -5.85]),
+  pianistWorldPos: Object.freeze([-9.86, 3.68, -5.85]),
+  label: "2nd-Floor Piano Apartment",
+  zoneId: "piano_apartment"
+});
+
+export const PIANO_STAIR_SPEC = Object.freeze({
+  id: "piano-apartment-stairs",
+  kind: "ramp",
+  axis: "x",
+  minX: -11.20,
+  maxX: -7.20,
+  minZ: -11.75,
+  maxZ: -10.00,
+  startCoord: -7.20,
+  endCoord: -11.20,
+  startY: 0.19,
+  endY: 3.55,
+  entryMinY: -0.25,
+  entryMaxY: 4.30
+});
+
+export const PIANO_LANDING_SLAB = Object.freeze({
+  id: "piano-apartment-landing",
+  kind: "slab",
+  minX: -12.30,
+  maxX: -11.15,
+  minZ: -11.78,
+  maxZ: -9.75,
+  y: 3.55,
+  entryMinY: 2.80,
+  entryMaxY: 4.40
+});
+
+export const PIANO_ROOM_SLAB = Object.freeze({
+  id: "piano-apartment-floor",
+  kind: "slab",
+  minX: -12.30,
+  maxX: -6.70,
+  minZ: -9.95,
+  maxZ: -2.20,
+  y: 3.55,
+  entryMinY: 2.80,
+  entryMaxY: 4.40
+});
+
+export const PIANO_VESTIBULE_SLAB = Object.freeze({
+  id: "piano-vestibule-floor",
+  kind: "slab",
+  minX: -7.30,
+  maxX: -6.50,
+  minZ: -11.75,
+  maxZ: -10.00,
+  y: 0.19,
+  entryMinY: -0.3,
+  entryMaxY: 0.9
+});
+
+export function isPointInPianoApartment(x, y, z) {
+  const b = PIANO_APARTMENT_BOUNDS;
+  const feetY = y - 1.65;
+  return (
+    feetY >= b.floorY - 0.55 &&
+    feetY <= b.ceilingY &&
+    x >= b.minX &&
+    x <= b.maxX &&
+    z >= b.minZ &&
+    z <= b.maxZ
+  );
+}
+
+/**
+ * Sample piano-envelope.json deterministically at `trackTimeSeconds` (loops).
+ */
+export function samplePianoEnvelope(envelope, trackTimeSeconds = 0) {
+  const frames = envelope?.frames;
+  if (!Array.isArray(frames) || frames.length === 0) {
+    return { rms: 0.45, energy: 0.45, rest: false, timeScale: 0.50, swayRad: 0.03 };
+  }
+  const dur = Math.max(0.1, Number(envelope.durationSeconds) || frames.length * 0.1);
+  const hz = Math.max(1, Number(envelope.envelopeHz) || 10);
+  const t = ((trackTimeSeconds % dur) + dur) % dur;
+  const idx = Math.min(frames.length - 1, Math.round(t * hz));
+  const f = frames[idx] || { rms: 0.4, energy: 0.4, rest: false };
+  const energy = Math.max(0, Math.min(1, Number(f.energy) || 0));
+  const rest = Boolean(f.rest);
+  // Base 0.50 compensates for build-animation-library.py stride=2 export speed.
+  const timeScale = rest ? 0.14 : (0.44 + energy * 0.14);
+  const swayRad = rest ? 0.008 : (0.018 + energy * 0.048);
+  return {
+    rms: Math.max(0, Math.min(1, Number(f.rms) || 0)),
+    energy,
+    rest,
+    timeScale,
+    swayRad
+  };
+}
+
+function makeHardwoodTexture(THREE) {
+  if (typeof document === "undefined") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext?.("2d");
+    if (!ctx || typeof ctx.fillRect !== "function") return null;
+    const rows = 8;
+    const rowH = 256 / rows;
+    for (let r = 0; r < rows; r += 1) {
+      const shade = (r % 3 === 0 ? 112 : r % 3 === 1 ? 128 : 102);
+      ctx.fillStyle = `rgb(${shade + 26}, ${shade - 14}, ${shade - 44})`;
+      ctx.fillRect(0, r * rowH, 256, rowH);
+      ctx.fillStyle = "rgba(42, 22, 10, 0.35)";
+      ctx.fillRect(0, r * rowH, 256, 2);
+      const seam = ((r * 83) % 200) + 28;
+      ctx.fillRect(seam, r * rowH, 2, rowH);
+      ctx.fillStyle = "rgba(255, 220, 170, 0.08)";
+      for (let g = 0; g < 4; g += 1) {
+        ctx.fillRect(0, r * rowH + 6 + g * 7, 256, 1.5);
+      }
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 4);
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
+function makePersianRugTexture(THREE) {
+  if (typeof document === "undefined") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 192;
+    const ctx = canvas.getContext?.("2d");
+    if (!ctx || typeof ctx.fillRect !== "function" || typeof ctx.beginPath !== "function") return null;
+    ctx.fillStyle = "#6a1f1e";
+    ctx.fillRect(0, 0, 256, 192);
+    ctx.strokeStyle = "#c9a15a";
+    ctx.lineWidth = 8;
+    ctx.strokeRect(10, 10, 236, 172);
+    ctx.strokeStyle = "#1f3246";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(22, 22, 212, 148);
+    ctx.fillStyle = "#22384e";
+    ctx.beginPath();
+    ctx.moveTo(128, 42);
+    ctx.lineTo(192, 96);
+    ctx.lineTo(128, 150);
+    ctx.lineTo(64, 96);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#d9b775";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = "#8a2d24";
+    ctx.beginPath();
+    ctx.moveTo(128, 66);
+    ctx.lineTo(160, 96);
+    ctx.lineTo(128, 126);
+    ctx.lineTo(96, 96);
+    ctx.closePath();
+    ctx.fill();
+    const tex = new THREE.CanvasTexture(canvas);
+    if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
+function makeFramedArtTexture(THREE, variant = 0) {
+  if (typeof document === "undefined") return null;
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 128;
+    canvas.height = 96;
+    const ctx = canvas.getContext?.("2d");
+    if (!ctx || typeof ctx.fillRect !== "function" || typeof ctx.beginPath !== "function") return null;
+    ctx.fillStyle = variant === 0 ? "#e8d5b2" : "#d8dde2";
+    ctx.fillRect(0, 0, 128, 96);
+    if (variant === 0) {
+      ctx.fillStyle = "#d87d4b";
+      ctx.fillRect(8, 8, 112, 80);
+      ctx.fillStyle = "#3b2330";
+      ctx.fillRect(8, 62, 112, 26);
+      ctx.fillStyle = "#281c22";
+      ctx.fillRect(42, 24, 12, 54);
+      ctx.fillRect(74, 24, 12, 54);
+      if (typeof ctx.quadraticCurveTo === "function") {
+        ctx.strokeStyle = "#f2c97a";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(8, 64); ctx.quadraticCurveTo(48, 22, 80, 62); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = "#1f2e3b";
+      ctx.fillRect(8, 8, 112, 80);
+      ctx.fillStyle = "#e6b355";
+      ctx.beginPath(); ctx.arc(48, 48, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#c45b42";
+      ctx.fillRect(62, 28, 42, 42);
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
+export function createBrooklynPianoApartment({
+  THREE = null,
+  SkeletonUtils = null,
+  parent = null,
+  physics = null,
+  assetLoader = null,
+  animationLibrary = null,
+  getSourceCharacter = () => null,
+  smartRooms = null,
+  enabled = true,
+  isGreenpointPrimary = false,
+  disposables = null
+} = {}) {
+  if (!enabled || isGreenpointPrimary || !THREE || !parent) {
+    return {
+      enabled: false,
+      bounds: PIANO_APARTMENT_BOUNDS,
+      update: () => {},
+      setAtmosphere: () => {},
+      getPianistState: () => ({ loaded: false }),
+      getEnvelope: () => null,
+      dispose: () => 0
+    };
+  }
+
+  const group = new THREE.Group();
+  group.name = "brooklyn-piano-apartment";
+  parent.add(group);
+  const owned = [];
+  const track = res => {
+    if (res) {
+      owned.push(res);
+      disposables?.push?.(res);
+    }
+    return res;
+  };
+
+  let disposed = false;
+  let nightAmount = 0;
+  let envelope = null;
+  let pianistWrapper = null;
+  let pianistMixer = null;
+  let pianistAction = null;
+  let pianistSpine = null;
+  let pianistSpineRestX = 0;
+  let pianistHead = null;
+  let pianistHeadRestY = 0;
+  let pianistLoadStarted = false;
+  let propsLoaded = false;
+
+  const b = PIANO_APARTMENT_BOUNDS;
+  const roomW = b.maxX - b.minX;
+  const roomD = b.maxZ - b.minZ;
+  const roomH = b.ceilingY - b.floorY;
+  const roomCX = (b.minX + b.maxX) * 0.5;
+  const roomCZ = (b.minZ + b.maxZ) * 0.5;
+
+  // Register walkable floor/landing/ramp physics surfaces
+  if (physics?.addWalkableSurface) {
+    physics.addWalkableSurface(PIANO_VESTIBULE_SLAB);
+    physics.addWalkableSurface(PIANO_STAIR_SPEC);
+    physics.addWalkableSurface(PIANO_LANDING_SLAB);
+    physics.addWalkableSurface(PIANO_ROOM_SLAB);
+  }
+  // Register 2nd-floor partition wall collider (leaving doorway X=-11.95..-10.85 open!)
+  if (physics?.setDynamicCollider) {
+    physics.setDynamicCollider("piano-apt-part-east", {
+      minX: -10.85, maxX: -6.75, minZ: -10.02, maxZ: -9.80, minY: 3.55, maxY: 6.30, kind: "wall"
+    });
+    physics.setDynamicCollider("piano-apt-part-west", {
+      minX: -12.30, maxX: -11.95, minZ: -10.02, maxZ: -9.80, minY: 3.55, maxY: 6.30, kind: "wall"
+    });
+    physics.setDynamicCollider("piano-apt-piano-col", {
+      minX: -10.90, maxX: -10.20, minZ: -6.60, maxZ: -5.10, minY: 3.55, maxY: 4.82, kind: "piano"
+    });
+  }
+  // Register elevated room bounds for camera clamping
+  if (Array.isArray(smartRooms)) {
+    smartRooms.push({ ...b });
+  }
+
+  // Materials
+  const hardwoodTex = track(makeHardwoodTexture(THREE));
+  const hardwoodMat = track(new THREE.MeshStandardMaterial({
+    color: hardwoodTex ? 0xffffff : 0x8a5b34,
+    map: hardwoodTex || null,
+    roughness: 0.48,
+    metalness: 0.04
+  }));
+  const stairWoodMat = track(new THREE.MeshStandardMaterial({ color: 0x6f4728, roughness: 0.58 }));
+  const plasterMat = track(new THREE.MeshStandardMaterial({ color: 0xc2a986, roughness: 0.92 }));
+  const ceilingMat = track(new THREE.MeshStandardMaterial({ color: 0xdccbb2, roughness: 0.94 }));
+  const trimMat = track(new THREE.MeshStandardMaterial({ color: 0x4a2e1a, roughness: 0.52 }));
+  const brassMat = track(new THREE.MeshStandardMaterial({ color: 0xd4aa4d, metalness: 0.8, roughness: 0.28 }));
+  const radiatorMat = track(new THREE.MeshStandardMaterial({ color: 0x5c5b58, metalness: 0.45, roughness: 0.55 }));
+
+  // 1. Solid wooden staircase (19 steps ascending from X=-7.20,Y=0.19 west to X=-11.20,Y=3.55)
+  const stepCount = 19;
+  const runTotal = PIANO_STAIR_SPEC.startCoord - PIANO_STAIR_SPEC.endCoord;
+  const riseTotal = PIANO_STAIR_SPEC.endY - PIANO_STAIR_SPEC.startY;
+  const treadD = runTotal / stepCount;
+  const riserH = riseTotal / stepCount;
+  const stairW = PIANO_STAIR_SPEC.maxZ - PIANO_STAIR_SPEC.minZ - 0.04;
+  const stairCZ = (PIANO_STAIR_SPEC.minZ + PIANO_STAIR_SPEC.maxZ) * 0.5;
+  const stepGeo = track(new THREE.BoxGeometry(treadD + 0.025, riserH + 0.02, stairW));
+  for (let i = 0; i < stepCount; i += 1) {
+    const sy = PIANO_STAIR_SPEC.startY + (i + 0.5) * riserH;
+    const sx = PIANO_STAIR_SPEC.startCoord - (i + 0.5) * treadD;
+    const step = new THREE.Mesh(stepGeo, stairWoodMat);
+    step.position.set(sx, sy, stairCZ);
+    group.add(step);
+  }
+  // Wooden handrail along south stair wall (stops cleanly before upper partition wall)
+  const railRun = runTotal - 0.55;
+  const railRise = (riseTotal * railRun) / runTotal;
+  const railLen = Math.hypot(railRun, railRise);
+  const railGeo = track(new THREE.BoxGeometry(railLen, 0.055, 0.065));
+  const rail = new THREE.Mesh(railGeo, trimMat);
+  rail.position.set(PIANO_STAIR_SPEC.startCoord - railRun * 0.5, PIANO_STAIR_SPEC.startY + railRise * 0.5 + 0.92, -10.08);
+  rail.rotation.z = -Math.atan2(railRise, railRun);
+  group.add(rail);
+
+  // Upper landing floor slab + vestibule riser backing
+  const landingGeo = track(new THREE.BoxGeometry(1.18, 0.14, 1.98));
+  const landing = new THREE.Mesh(landingGeo, stairWoodMat);
+  landing.position.set(-11.73, b.floorY - 0.07, -10.80);
+  group.add(landing);
+
+  // 2. Cozy 2nd-floor apartment shell (east face left OPEN to empire-barber's clear 2nd-floor windows!)
+  const floorGeo = track(new THREE.BoxGeometry(roomW, 0.14, roomD));
+  const floor = new THREE.Mesh(floorGeo, hardwoodMat);
+  floor.name = "piano-apt-floor";
+  floor.position.set(roomCX, b.floorY - 0.07, roomCZ);
+  group.add(floor);
+
+  const ceilGeo = track(new THREE.BoxGeometry(roomW + 1.15, 0.16, roomD + 1.95));
+  const ceil = new THREE.Mesh(ceilGeo, ceilingMat);
+  ceil.position.set(roomCX, b.ceilingY + 0.08, -7.02);
+  group.add(ceil);
+
+  // West & south warm plaster interior walls
+  const westWallGeo = track(new THREE.BoxGeometry(0.10, roomH, roomD + 1.9));
+  const westWall = new THREE.Mesh(westWallGeo, plasterMat);
+  westWall.position.set(b.minX + 0.04, b.floorY + roomH * 0.5, -7.02);
+  group.add(westWall);
+
+  const southWallGeo = track(new THREE.BoxGeometry(roomW, roomH, 0.10));
+  const southWall = new THREE.Mesh(southWallGeo, plasterMat);
+  southWall.position.set(roomCX, b.floorY + roomH * 0.5, b.maxZ - 0.04);
+  group.add(southWall);
+
+  // North partition wall separating upper landing from piano room (doorway X=-11.95..-10.85 open!)
+  const partEastGeo = track(new THREE.BoxGeometry(4.10, roomH, 0.12));
+  const partEast = new THREE.Mesh(partEastGeo, plasterMat);
+  partEast.position.set(-8.80, b.floorY + roomH * 0.5, -9.90);
+  group.add(partEast);
+
+  const partWestGeo = track(new THREE.BoxGeometry(0.35, roomH, 0.12));
+  const partWest = new THREE.Mesh(partWestGeo, plasterMat);
+  partWest.position.set(-12.12, b.floorY + roomH * 0.5, -9.90);
+  group.add(partWest);
+
+  const headerGeo = track(new THREE.BoxGeometry(1.16, roomH - 2.16, 0.12));
+  const header = new THREE.Mesh(headerGeo, plasterMat);
+  header.position.set(-11.40, b.floorY + 2.16 + (roomH - 2.16) * 0.5, -9.90);
+  group.add(header);
+
+  // Warm baseboard & crown trim
+  const baseGeo = track(new THREE.BoxGeometry(roomW, 0.14, 0.04));
+  const baseS = new THREE.Mesh(baseGeo, trimMat);
+  baseS.position.set(roomCX, b.floorY + 0.07, b.maxZ - 0.11);
+  group.add(baseS);
+
+  // 3. Persian woven rug under piano area
+  const rugTex = track(makePersianRugTexture(THREE));
+  const rugMat = track(new THREE.MeshStandardMaterial({
+    color: rugTex ? 0xffffff : 0x6a1f1e,
+    map: rugTex || null,
+    roughness: 0.96
+  }));
+  const rugGeo = track(new THREE.PlaneGeometry(3.2, 2.5));
+  const rug = new THREE.Mesh(rugGeo, rugMat);
+  rug.rotation.x = -Math.PI * 0.5;
+  rug.position.set(-9.75, b.floorY + 0.012, -5.85);
+  group.add(rug);
+
+  // 4. Brass floor lamp + warm amber PointLight + subtle street-visible night window glow
+  const lampBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.22, 0.05, 14)), brassMat);
+  lampBase.position.set(-8.65, b.floorY + 0.025, -3.75);
+  const lampPole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.026, 1.62, 10)), brassMat);
+  lampPole.position.set(-8.65, b.floorY + 0.83, -3.75);
+  const shadeMat = track(new THREE.MeshStandardMaterial({
+    color: 0xf4dfb4,
+    emissive: 0xffb34e,
+    emissiveIntensity: 0.95,
+    roughness: 0.85,
+    side: THREE.DoubleSide
+  }));
+  const lampShade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.28, 0.32, 14, 1, true)), shadeMat);
+  lampShade.position.set(-8.65, b.floorY + 1.68, -3.75);
+  group.add(lampBase, lampPole, lampShade);
+
+  const lampGlowMat = track(new THREE.MeshBasicMaterial({
+    color: 0xffc670,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false
+  }));
+  const lampHalo = new THREE.Mesh(track(new THREE.SphereGeometry(0.42, 10, 8)), lampGlowMat);
+  lampHalo.position.set(-8.65, b.floorY + 1.66, -3.75);
+  group.add(lampHalo);
+
+  // Subtle cozy emissive sconce fixture along stairwell (keeps exterior scene strictly <= 4 PointLights!)
+  const stairSconceMat = track(new THREE.MeshStandardMaterial({
+    color: 0xf4dfb4,
+    emissive: 0xffb34e,
+    emissiveIntensity: 0.9,
+    roughness: 0.7
+  }));
+  const stairSconce = new THREE.Mesh(track(new THREE.SphereGeometry(0.11, 8, 6)), stairSconceMat);
+  stairSconce.position.set(-9.1, 3.05, -10.02);
+  group.add(stairSconce);
+
+  // Subtle ambient warm glow panel on the exterior window sill at night (invites player upstairs!)
+  const nightWindowGlowMat = track(new THREE.MeshBasicMaterial({
+    color: 0xffc670,
+    transparent: true,
+    opacity: 0.0,
+    depthWrite: false
+  }));
+  const nightWindowGlowGeo = track(new THREE.PlaneGeometry(1.06, 1.42));
+  for (const wz of [-4.0, -7.0]) {
+    const glow = new THREE.Mesh(nightWindowGlowGeo, nightWindowGlowMat);
+    glow.position.set(-6.51, 4.95, wz);
+    glow.rotation.y = Math.PI * 0.5;
+    glow.name = `piano-apt-window-glow-${wz}`;
+    group.add(glow);
+  }
+
+  // 5. Cast-iron radiator under east window + framed Brooklyn prints + swaying sheer curtains
+  const radGeo = track(new THREE.BoxGeometry(0.18, 0.58, 0.92));
+  const rad = new THREE.Mesh(radGeo, radiatorMat);
+  rad.position.set(-6.90, b.floorY + 0.29, -4.0);
+  group.add(rad);
+
+  const frameGeo = track(new THREE.BoxGeometry(0.04, 0.62, 0.82));
+  const artTex0 = track(makeFramedArtTexture(THREE, 0));
+  const art0 = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(0.74, 0.54)),
+    track(new THREE.MeshStandardMaterial({ color: artTex0 ? 0xffffff : 0xd8b288, map: artTex0 || null, roughness: 0.6 }))
+  );
+  const f0 = new THREE.Mesh(frameGeo, trimMat);
+  f0.position.set(b.minX + 0.11, b.floorY + 1.65, -5.85);
+  art0.position.set(b.minX + 0.135, b.floorY + 1.65, -5.85);
+  art0.rotation.y = Math.PI * 0.5;
+  group.add(f0, art0);
+
+  const artTex1 = track(makeFramedArtTexture(THREE, 1));
+  const art1 = new THREE.Mesh(
+    track(new THREE.PlaneGeometry(0.74, 0.54)),
+    track(new THREE.MeshStandardMaterial({ color: artTex1 ? 0xffffff : 0x8ea0b2, map: artTex1 || null, roughness: 0.6 }))
+  );
+  const f1 = new THREE.Mesh(track(new THREE.BoxGeometry(0.82, 0.62, 0.04)), trimMat);
+  f1.position.set(-9.5, b.floorY + 1.65, b.maxZ - 0.11);
+  art1.position.set(-9.5, b.floorY + 1.65, b.maxZ - 0.135);
+  art1.rotation.y = Math.PI;
+  group.add(f1, art1);
+
+  const curtains = [];
+  const curtainMat = track(new THREE.MeshStandardMaterial({
+    color: 0xf4ead8,
+    transparent: true,
+    opacity: 0.52,
+    roughness: 0.92,
+    side: THREE.DoubleSide
+  }));
+  const curtainGeo = track(new THREE.PlaneGeometry(0.32, 1.56));
+  for (const wz of [-4.0, -7.0]) {
+    for (const side of [-1, 1]) {
+      const c = new THREE.Mesh(curtainGeo, curtainMat);
+      c.position.set(-6.86, 4.95, wz + side * 0.66);
+      c.rotation.y = Math.PI * 0.5;
+      group.add(c);
+      curtains.push(c);
+    }
+  }
+
+  // Load upright_piano.glb, piano_bench.glb, and piano-envelope.json lazily
+  if (assetLoader && typeof assetLoader.loadOptionalGltf === "function") {
+    Promise.all([
+      assetLoader.loadOptionalGltf("brooklyn-prop-upright-piano").catch(() => null),
+      assetLoader.loadOptionalGltf("brooklyn-prop-piano-bench").catch(() => null)
+    ]).then(([pianoRoot, benchRoot]) => {
+      if (disposed) return;
+      if (pianoRoot) {
+        // Blender +Y exports to glTF -Z; rotating -PI/2 aims the keyboard straight toward +X (the pianist!).
+        pianoRoot.position.set(...b.pianoWorldPos);
+        pianoRoot.rotation.y = -Math.PI * 0.5;
+        group.add(pianoRoot);
+      }
+      if (benchRoot) {
+        benchRoot.position.set(...b.benchWorldPos);
+        benchRoot.rotation.y = Math.PI * 0.5;
+        group.add(benchRoot);
+      }
+      propsLoaded = Boolean(pianoRoot || benchRoot);
+    }).catch(() => {});
+  }
+
+  if (typeof fetch === "function") {
+    const envUrl = typeof document !== "undefined" && document.baseURI
+      ? new URL("assets/audio/piano-envelope.json", document.baseURI).href
+      : "assets/audio/piano-envelope.json";
+    fetch(envUrl).then(r => (r.ok ? r.json() : null)).then(json => {
+      if (!disposed && json && Array.isArray(json.frames)) envelope = json;
+    }).catch(() => {});
+  }
+
+  function tryMountPianist() {
+    if (disposed || pianistLoadStarted || !SkeletonUtils || typeof SkeletonUtils.clone !== "function") return;
+    if (!animationLibrary?.isLoaded?.()) return;
+    const src = getSourceCharacter("man_suit");
+    if (!src) return;
+    const clip = animationLibrary.getClip?.("piano_playing");
+    if (!clip) return;
+    pianistLoadStarted = true;
+    try {
+      const cloned = SkeletonUtils.clone(src);
+      const wrap = new THREE.Group();
+      wrap.name = "piano-apartment-pianist";
+      // Pianist faces -X (straight at the upright piano keyboard!).
+      wrap.position.set(...b.pianistWorldPos);
+      wrap.rotation.y = -Math.PI * 0.5;
+      wrap.add(cloned);
+      group.add(wrap);
+
+      const mixer = new THREE.AnimationMixer(cloned);
+      const action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.timeScale = 0.5;
+      action.play();
+
+      cloned.traverse(node => {
+        if (!pianistSpine && /spine03/i.test(node.name || "")) {
+          pianistSpine = node;
+          pianistSpineRestX = node.rotation?.x || 0;
+        }
+        if (!pianistHead && /^head$/i.test(node.name || "")) {
+          pianistHead = node;
+          pianistHeadRestY = node.rotation?.y || 0;
+        }
+      });
+
+      pianistWrapper = wrap;
+      pianistMixer = mixer;
+      pianistAction = action;
+    } catch {
+      pianistLoadStarted = false;
+    }
+  }
+
+  function update(dt, simTime, { reducedMotion = false, trackTime = null } = {}) {
+    if (disposed) return;
+    tryMountPianist();
+    const env = samplePianoEnvelope(envelope, trackTime ?? simTime);
+    if (pianistMixer && pianistAction) {
+      pianistAction.timeScale = reducedMotion ? 0.0 : env.timeScale;
+      pianistMixer.update(Math.min(0.05, Math.max(0, dt || 0)));
+      if (!reducedMotion && pianistSpine) {
+        pianistSpine.rotation.x = pianistSpineRestX + Math.sin(simTime * 1.45) * env.swayRad;
+      }
+      if (!reducedMotion && pianistHead) {
+        pianistHead.rotation.y = pianistHeadRestY + Math.sin(simTime * 0.85) * env.swayRad * 1.3;
+      }
+    }
+    if (!reducedMotion) {
+      for (let i = 0; i < curtains.length; i += 1) {
+        curtains[i].rotation.x = Math.sin(simTime * 0.9 + i * 1.1) * 0.035;
+      }
+    }
+  }
+
+  function setAtmosphere(atmo) {
+    nightAmount = Math.max(0, Math.min(1, Number(atmo?.nightAmount) || 0));
+    lampGlowMat.opacity = 0.14 + nightAmount * 0.26;
+    stairSconceMat.emissiveIntensity = 0.55 + nightAmount * 1.1;
+    shadeMat.emissiveIntensity = 0.65 + nightAmount * 0.95;
+    nightWindowGlowMat.opacity = nightAmount * 0.16;
+  }
+
+  function dispose() {
+    if (disposed) return 0;
+    disposed = true;
+    if (pianistMixer) {
+      try { pianistMixer.stopAllAction(); } catch {}
+      pianistMixer = null;
+    }
+    pianistAction = null;
+    pianistWrapper = null;
+    if (physics?.setDynamicCollider) {
+      physics.setDynamicCollider("piano-apt-part-east", null);
+      physics.setDynamicCollider("piano-apt-part-west", null);
+      physics.setDynamicCollider("piano-apt-piano-col", null);
+    }
+    parent.remove(group);
+    let count = 0;
+    for (const res of owned) {
+      try { res.dispose?.(); count += 1; } catch {}
+    }
+    owned.length = 0;
+    return count;
+  }
+
+  return {
+    enabled: true,
+    bounds: PIANO_APARTMENT_BOUNDS,
+    update,
+    setAtmosphere,
+    getPianistState: () => ({
+      loaded: Boolean(pianistWrapper),
+      propsLoaded,
+      hasEnvelope: Boolean(envelope)
+    }),
+    getEnvelope: () => envelope,
+    dispose
+  };
+}

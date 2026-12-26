@@ -91,10 +91,14 @@ export function clampBrooklynCameraPosition(pos, { mode = "exterior", bounds = n
       const az = anchor && Number.isFinite(anchor.z) ? anchor.z : z;
       for (const room of smartRooms) {
         if (!room) continue;
+        const ay = anchor && Number.isFinite(anchor.y) ? anchor.y : y;
+        const rFloor = Number.isFinite(room.floorY) ? room.floorY : 0;
+        const rCeil = Number.isFinite(room.ceilingY) ? room.ceilingY : 4;
+        if (rFloor > 0.5 && (ay < rFloor + 0.1 || ay > rCeil + 0.5)) continue;
         if (ax >= room.innerMinX + 0.05 && ax <= room.innerMaxX - 0.05 && az >= room.innerMinZ + 0.05 && az <= room.innerMaxZ - 0.05) {
           x = clamp(x, room.innerMinX + 0.3, room.innerMaxX - 0.3);
           z = clamp(z, room.innerMinZ + 0.3, room.innerMaxZ - 0.3);
-          y = clamp(y, 0.6, Math.max(0.9, room.ceilingY - 0.32));
+          y = clamp(y, rFloor + 0.45, Math.max(rFloor + 0.9, rCeil - 0.32));
           clampedToSmartRoom = true;
           break;
         }
@@ -147,6 +151,8 @@ export function createBrooklynRuntime({
   parallelAnimalsController = null,
   atmosphereFx = null,
   livingWorld = null,
+  doorsController = null,
+  pianoApartment = null,
   trafficSignalState = null,
   trafficSignalVisuals = null,
   vehicles,
@@ -575,7 +581,7 @@ export function createBrooklynRuntime({
         }
       } else {
         rigAnchorScratch.x = eyePos[0];
-        rigAnchorScratch.y = PLAYER_EYE_HEIGHT;
+        rigAnchorScratch.y = eyePos[1];
         rigAnchorScratch.z = eyePos[2];
       }
       const isOverhead = runtime.cameraMode === "overhead";
@@ -904,6 +910,11 @@ export function createBrooklynRuntime({
     livingWorld?.update?.(runtime.simTime, reducedMotion, {
       onTrainPass: distNorm => actions.getBrooklynAudio?.()?.playElTrainRumble?.(distNorm)
     });
+    doorsController?.update?.(dt, { playerPos: eyePos, reducedMotion });
+    pianoApartment?.update?.(dt, runtime.simTime, {
+      reducedMotion,
+      trackTime: actions.getBrooklynAudio?.()?.getPianoTrackTime?.() ?? null
+    });
     if (trafficSignalState) {
       stepTrafficSignalState(trafficSignalState, dt, { reducedMotion });
       trafficSignalVisuals?.setPhase?.(trafficSignalState.phase, runtime.nightAmount);
@@ -946,13 +957,18 @@ export function createBrooklynRuntime({
       audioEngine.update?.(dt, {
         mode,
         x: eyePos[0] ?? 0,
+        y: eyePos[1] ?? PLAYER_EYE_HEIGHT,
         z: eyePos[2] ?? 0,
+        yaw: runtime.yaw,
         walkSpeed: seatedState?.active ? 0 : walkSpeed,
         driving: Boolean(drivingState.active),
         carSpeed: Math.abs(drivingState.speed || 0),
         parallelOffsetX,
         isGreenpointPrimary,
         activeSmartBuildingId: insideSmartBuildingId,
+        pianoRoomBounds: pianoApartment?.bounds || null,
+        pianoDoorOpenAmount: doorsController?.getOpenAmount?.("apartment-entry-door") ?? 0,
+        pianoDoorPos: pianoApartment?.bounds?.doorCenter || [-11.40, 4.65, -9.90],
         trafficActive,
         trafficDist,
         reducedMotion
@@ -991,6 +1007,7 @@ export function createBrooklynRuntime({
       actors.setAtmosphere(atmo);
       skyline.setAtmosphere(atmo);
       livingWorld?.setAtmosphere?.(atmo);
+      pianoApartment?.setAtmosphere?.(atmo);
       entries?.setAtmosphere?.(atmo);
       parallelBlock?.setAtmosphere?.(atmo);
     }
@@ -1000,6 +1017,9 @@ export function createBrooklynRuntime({
       let nowInside = null;
       for (const room of smartRooms) {
         if (!room) continue;
+        const rFloor = Number.isFinite(room.floorY) ? room.floorY : 0;
+        const rCeil = Number.isFinite(room.ceilingY) ? room.ceilingY : 4;
+        if (rFloor > 0.5 && ((eyePos[1] ?? 1.65) - 1.65 < rFloor - 0.55 || (eyePos[1] ?? 1.65) - 1.65 > rCeil)) continue;
         if (eyePos[0] > room.innerMinX + 0.1 && eyePos[0] < room.innerMaxX - 0.1 && eyePos[2] > room.innerMinZ + 0.1 && eyePos[2] < room.innerMaxZ - 0.1) {
           nowInside = room;
           break;

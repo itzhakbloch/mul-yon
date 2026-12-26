@@ -41,7 +41,8 @@ export const BROOKLYN_ANIMATION_CLIPS = Object.freeze([
   "thoughtful_head_shake",
   "happy_hand_gesture",
   "dismissing_gesture",
-  "annoyed_head_shake"
+  "annoyed_head_shake",
+  "piano_playing"
 ]);
 
 function normalizeBoneName(name) {
