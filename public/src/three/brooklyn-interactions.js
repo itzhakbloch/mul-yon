@@ -254,9 +254,12 @@ export function createBrooklynInteractions({
           { interactableOnly: true, placement: entry.placement, roomBounds: entry.room || null }
         );
         if (!anchor) continue;
+        const promptLabel = anchor.action === "arcade"
+          ? "ADMIRE GRID VIPER (1984)"
+          : (anchor.prompt || "INTERACT");
         return {
           id: `smart-${entry.buildingId}-${anchor.id}`,
-          label: anchor.prompt || "INTERACT",
+          label: promptLabel,
           keyHint: "E",
           onTrigger: () => {
             if (anchor.action === "storefront-card" && anchor.storefrontId) {
@@ -291,11 +294,14 @@ export function createBrooklynInteractions({
 
       // M24 Needle & Groove vinyl crate browser (record_bin_rack).
       const ngRoom = smartBuildings.get("needle-groove")?.room;
-      if (ngRoom && isPointInsideSmartRoom(ngRoom, pos[0], pos[2])) {
-        const binHit = (Math.hypot(pos[0] - 8.56, pos[2] + 4.68) <= 2.1 ||
-                        Math.hypot(pos[0] - 8.56, pos[2] + 9.32) <= 2.1 ||
-                        Math.hypot(pos[0] - 9.70, pos[2] + 3.05) <= 2.1 ||
-                        Math.hypot(pos[0] - 9.70, pos[2] + 10.95) <= 2.1);
+      const inNgRoom = ngRoom
+        ? isPointInsideSmartRoom({ x: pos[0], y: pos[1], z: pos[2] }, ngRoom)
+        : (pos[0] >= 6.9 && pos[0] <= 12.1 && pos[2] >= -11.5 && pos[2] <= -2.5);
+      if (inNgRoom) {
+        const binHit = (Math.hypot(pos[0] - 8.56, pos[2] + 4.68) <= 2.5 ||
+                        Math.hypot(pos[0] - 8.56, pos[2] + 9.32) <= 2.5 ||
+                        Math.hypot(pos[0] - 9.70, pos[2] + 3.05) <= 2.5 ||
+                        Math.hypot(pos[0] - 9.70, pos[2] + 10.95) <= 2.5);
         if (binHit) {
           return {
             id: "needle-groove-vinyl-browser",
@@ -308,7 +314,7 @@ export function createBrooklynInteractions({
 
       // M24 Marina Diner coffee & specials moment (pure slice-of-life, zero currency).
       const dinerRoom = smartBuildings.get("marina-diner")?.room;
-      if (dinerRoom && isPointInsideSmartRoom(dinerRoom, pos[0], pos[2])) {
+      if (dinerRoom && isPointInsideSmartRoom({ x: pos[0], y: pos[1], z: pos[2] }, dinerRoom)) {
         if (pos[0] >= 9.0 && pos[0] <= 11.1 && pos[2] >= 2.8 && pos[2] <= 7.9) {
           return {
             id: "marina-diner-coffee-moment",
@@ -390,7 +396,7 @@ export function createBrooklynInteractions({
     let insideAnySmartRoom = false;
     if (smartBuildings instanceof Map) {
       for (const entry of smartBuildings.values()) {
-        if (entry?.room && isPointInsideSmartRoom(entry.room, pos[0], pos[2])) {
+        if (entry?.room && isPointInsideSmartRoom({ x: pos[0], y: pos[1], z: pos[2] }, entry.room)) {
           insideAnySmartRoom = true;
           break;
         }
