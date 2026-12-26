@@ -90,6 +90,7 @@ import { createBrooklynInteriorSignage } from "./brooklyn-interior-signage.js";
 import { createBrooklynLivingWorld } from "./brooklyn-living-world.js";
 import { createBrooklynDoorsController } from "./brooklyn-doors.js";
 import { createBrooklynPianoApartment } from "./brooklyn-piano-apartment.js";
+import { createBrooklynBedroomApartment } from "./brooklyn-bedroom-apartment.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -1068,6 +1069,17 @@ export function createBrooklynSceneAdapter({
     disposables
   });
 
+  const bedroomApartment = createBrooklynBedroomApartment({
+    THREE,
+    parent: exteriorGroup,
+    physics,
+    assetLoader,
+    animationLibrary,
+    enabled: !proceduralRenderer,
+    isGreenpointPrimary,
+    disposables
+  });
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -1086,6 +1098,7 @@ export function createBrooklynSceneAdapter({
     livingWorld,
     doorsController,
     pianoApartment,
+    bedroomApartment,
     trafficSignalState,
     trafficSignalVisuals,
     vehicles,
@@ -1406,9 +1419,12 @@ export function createBrooklynSceneAdapter({
         birds: birdsController.getState(),
         doors: {
           stairwell: doorsController?.getOpenAmount?.("stairwell-street-door") ?? 0,
-          apartment: doorsController?.getOpenAmount?.("apartment-entry-door") ?? 0
+          apartment: doorsController?.getOpenAmount?.("apartment-entry-door") ?? 0,
+          bedroomStairwell: doorsController?.getOpenAmount?.("bedroom-stairwell-door") ?? 0,
+          bedroom: doorsController?.getOpenAmount?.("bedroom-entry-door") ?? 0
         },
-        pianoApartment: pianoApartment?.getPianistState?.() ?? { loaded: false }
+        pianoApartment: pianoApartment?.getPianistState?.() ?? { loaded: false },
+        bedroomApartment: bedroomApartment?.getSleepersState?.() ?? { man: { loaded: false }, woman: { loaded: false } }
       };
     },
     dispose() {
@@ -1450,6 +1466,7 @@ export function createBrooklynSceneAdapter({
       livingWorld?.dispose?.();
       doorsController?.dispose?.();
       pianoApartment?.dispose?.();
+      bedroomApartment?.dispose?.();
       trafficSignalVisuals?.dispose?.();
       for (const m of activeMirrors) m.dispose();
       activeMirrors.length = 0;

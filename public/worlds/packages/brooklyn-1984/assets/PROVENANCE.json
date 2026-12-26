@@ -1,4 +1,4 @@
-{
+﻿{
   "schemaVersion": 1,
   "allowedLicenses": [
     "CC0-1.0",
@@ -279,9 +279,9 @@
       "author": "Adobe Mixamo",
       "license": "Mixamo-Royalty-Free",
       "url": "https://www.mixamo.com/",
-      "verifiedDate": "2026-12-25",
-      "sha256": "f94ea5fdb9c610538ea4b625b3226c8a03ae6b6a4a7c67b27c9d43849e160afb",
-      "bytes": 6744960,
+      "verifiedDate": "2026-12-26",
+      "sha256": "fe65d3c975831961fe32aae61bfdbf7780ecbb3fcf6b509ba1e8aff3009dda39",
+      "bytes": 6980848,
       "description": "Shared 137-bone animation-only GLB library (36 clips incl. piano_playing, smoking_intro, smoking_loop, drinking, walk_old_man, walk_briefcase, and 10 idle/social gestures); Mixamo-Royalty-Free"
     },
     {
@@ -652,8 +652,8 @@
       "kind": "model",
       "path": "models/needle-groove.glb",
       "license": "CC0-1.0",
-      "bytes": 411172,
-      "sha256": "42b843e73cc80f4826c8a93bd0fc17c74f8f0476cec69a500e33715023ff7e0d",
+      "bytes": 416088,
+      "sha256": "68cb264b67defc5537ad189a0e38c4f5a48cb0c5d2a8fe91f7abfcf38e23950b",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset records)",
       "description": "Needle & Groove Records seamless walk-in GLB with LP wall racks, listening poster rails, Smart Object v1 colliders/anchors, and turntable music anchor (15 smart nodes, 8 prims/mats, 512px); CC0-1.0"
@@ -901,6 +901,54 @@
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props/build_piano_set.py)",
       "description": "Matching walnut upright piano bench GLB with burgundy tufted cushion at 0.50m seat height (1 mat, 512px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-sleeper-man",
+      "kind": "model",
+      "path": "models/characters/sleeper_man.glb",
+      "source": "Mul-Yon / MakeHuman MPFB2 (procedural CC0)",
+      "author": "Mul-Yon",
+      "license": "CC0-1.0",
+      "verifiedDate": "2026-12-26",
+      "bytes": 1246348,
+      "sha256": "c946e18000f81e464c507260587663d662a9099424f06922567f910951899a41",
+      "description": "1984 Brooklyn sleeping man in matte cotton sleep tee and lounge pants."
+    },
+    {
+      "id": "brooklyn-sleeper-woman",
+      "kind": "model",
+      "path": "models/characters/sleeper_woman.glb",
+      "source": "Mul-Yon / MakeHuman MPFB2 (procedural CC0)",
+      "author": "Mul-Yon",
+      "license": "CC0-1.0",
+      "verifiedDate": "2026-12-26",
+      "bytes": 1170208,
+      "sha256": "4faf735a87eba35445ef633358be7375804579e0a0608ce9041cb6061d05f41c",
+      "description": "1984 Brooklyn sleeping woman in modest matte cotton/flannel pajamas."
+    },
+    {
+      "id": "brooklyn-double-bed-1984",
+      "kind": "model",
+      "path": "models/props/double_bed_1984.glb",
+      "source": "Mul-Yon / Blender 5.3 (procedural CC0)",
+      "author": "Mul-Yon",
+      "license": "CC0-1.0",
+      "verifiedDate": "2026-12-26",
+      "bytes": 59572,
+      "sha256": "16de7c0fd6988b661addfaf9baac169486bfba4bba1df53ed63184d7e49802b8",
+      "description": "Warm walnut 1984 double bed with mattress, two pillows, and sage quilt."
+    },
+    {
+      "id": "brooklyn-nightstand-1984",
+      "kind": "model",
+      "path": "models/props/nightstand_1984.glb",
+      "source": "Mul-Yon / Blender 5.3 (procedural CC0)",
+      "author": "Mul-Yon",
+      "license": "CC0-1.0",
+      "verifiedDate": "2026-12-26",
+      "bytes": 29264,
+      "sha256": "8c07761205b477f83fa32fadcd87fef7a98e0afbd4c4be9c2ddc45263e13691f",
+      "description": "Walnut bedside table with warm shaded lamp and amber LED 1984 clock."
     }
   ]
 }

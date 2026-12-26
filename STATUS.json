@@ -1,10 +1,10 @@
 {
   "project": "Mul-Yon",
   "updatedAt": "2026-12-27",
-  "phase": 42,
-  "state": "m30b-self-contained-core-and-world-packages",
+  "phase": 43,
+  "state": "m31-sleeping-couple-bedroom",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Milestone M30b complete: 249 git-mv renames organized shared engine/app modules under public/src/core/{engine,worlds,camera,input,diag,app}/ and packed all 4 3D worlds into self-contained public/worlds/packages/{brooklyn-1984,ocean-reef,space-orbit,fantasy-454}/ with package-local assets/PROVENANCE.json (0 orphans), unified tools/run-tests.mjs, and CI verify job.",
+  "summary": "Milestone M31 complete: added laying_sleeping & sleeping_idle clips to animations.glb (38 clips, 6.98 MB / 8.00 MB cap), built sleeper_man.glb & sleeper_woman.glb in cozy 1984 sleepwear, rebuilt needle-groove.glb with north stairwell cutout, added double_bed_1984.glb & nightstand_1984.glb, and wired the 2nd-floor bedroom_apartment with hinged doors, split floor slabs, gentle breathing, and isolated quiet acoustics (61/61 GLBs, 169.47 MB EstVRAM, 0 orphans).",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",

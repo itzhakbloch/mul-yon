@@ -47,6 +47,42 @@ export const BROOKLYN_DOOR_SPECS = Object.freeze([
     promptRadius: 2.25
   }),
   Object.freeze({
+    id: "bedroom-stairwell-door",
+    label: "BEDROOM STAIRWELL DOOR",
+    kind: "manual",
+    autoOpen: false,
+    defaultOpen: false,
+    // Needle & Groove north stairwell opening: X=+6.54, Z=-11.45..-10.25, Y=0.19..2.38
+    hinge: Object.freeze([6.54, 0.19, -11.45]),
+    width: 1.20,
+    height: 2.18,
+    thickness: 0.055,
+    closedYaw: -Math.PI * 0.5,
+    swingDir: 1, // swings inward (+X) into vestibule
+    color: 0x523424,
+    glass: true,
+    collider: Object.freeze({ minX: 6.38, maxX: 6.72, minZ: -11.45, maxZ: -10.25, minY: 0.18, maxY: 2.40, kind: "door" }),
+    promptRadius: 2.2
+  }),
+  Object.freeze({
+    id: "bedroom-entry-door",
+    label: "BEDROOM DOOR",
+    kind: "manual",
+    autoOpen: false,
+    defaultOpen: false,
+    // 2nd-floor upper landing partition wall at Z=-9.90, opening X=10.85..11.95, Y=3.55..5.72
+    hinge: Object.freeze([11.95, 3.55, -9.90]),
+    width: 1.10,
+    height: 2.16,
+    thickness: 0.055,
+    closedYaw: Math.PI, // leaf extends along -X from 11.95 to 10.85
+    swingDir: 1, // swings inward (+Z) into bedroom
+    color: 0x5d3b27,
+    glass: false,
+    collider: Object.freeze({ minX: 10.85, maxX: 11.95, minZ: -10.08, maxZ: -9.72, minY: 3.50, maxY: 5.75, kind: "door" }),
+    promptRadius: 2.25
+  }),
+  Object.freeze({
     id: "door-empire-barber",
     label: "EMPIRE BARBER DOOR",
     kind: "storefront",

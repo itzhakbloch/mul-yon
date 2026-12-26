@@ -154,6 +154,7 @@ export function createBrooklynRuntime({
   livingWorld = null,
   doorsController = null,
   pianoApartment = null,
+  bedroomApartment = null,
   trafficSignalState = null,
   trafficSignalVisuals = null,
   vehicles,
@@ -947,6 +948,10 @@ export function createBrooklynRuntime({
     pianoApartment?.update?.(dt, runtime.simTime, {
       reducedMotion,
       trackTime: actions.getBrooklynAudio?.()?.getPianoTrackTime?.() ?? null
+    });
+    bedroomApartment?.update?.(dt, {
+      nightAmount: runtime.nightAmount ?? 0.5,
+      reducedMotion
     });
     if (trafficSignalState) {
       stepTrafficSignalState(trafficSignalState, dt, { reducedMotion });

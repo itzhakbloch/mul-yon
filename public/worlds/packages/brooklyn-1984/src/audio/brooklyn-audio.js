@@ -92,6 +92,75 @@ export function resolveAmbientBedMix({
   return { city, harbor, interior, music };
 }
 
+export function computeBedroomAcoustics({
+  playerPos = [0, 1.65, 0],
+  roomBounds = null,
+  doorOpenAmount = 0,
+  doorPos = [11.40, 4.65, -9.90]
+} = {}) {
+  const px = Number(playerPos?.[0]) || 0;
+  const py = Number(playerPos?.[1]) || 0;
+  const pz = Number(playerPos?.[2]) || 0;
+  const feetY = py - 1.65;
+  const b = roomBounds || {
+    minX: 6.75, maxX: 12.25, minZ: -9.89, maxZ: -2.25, floorY: 3.55, ceilingY: 6.30
+  };
+  const doorOpen = Math.max(0, Math.min(1, Number(doorOpenAmount) || 0));
+
+  // Ground floor, street, alley, Greenpoint pier, and all 4 shops: STRICTLY 0.0 bedroom gain.
+  if (feetY < b.floorY - 0.85) {
+    return {
+      roomToneGain: 0,
+      clockTickGain: 0,
+      streetMuffleFactor: 1,
+      streetFilterHz: 16000,
+      insideRoom: false,
+      isolatedOutside: true
+    };
+  }
+
+  const insideRoom = (
+    feetY >= b.floorY - 0.55 &&
+    feetY <= b.ceilingY &&
+    px >= b.minX && px <= b.maxX &&
+    pz >= b.minZ && pz <= b.maxZ
+  );
+  if (insideRoom) {
+    // Tightly muffles street traffic/chatter/radios when the bedroom door is closed.
+    const streetMuffleFactor = 0.06 + doorOpen * 0.34;
+    const streetFilterHz = 190 + doorOpen * 2600;
+    return {
+      roomToneGain: 0.14,
+      clockTickGain: 0.05,
+      streetMuffleFactor,
+      streetFilterHz,
+      insideRoom: true,
+      isolatedOutside: false
+    };
+  }
+
+  const doorDist = Math.hypot(px - doorPos[0], pz - doorPos[2]);
+  if (doorOpen < 0.05 || doorDist > 3.2) {
+    return {
+      roomToneGain: 0,
+      clockTickGain: 0,
+      streetMuffleFactor: 1,
+      streetFilterHz: 16000,
+      insideRoom: false,
+      isolatedOutside: true
+    };
+  }
+  const atten = computeAudioAttenuation(doorDist, 3.2, 1.3) * doorOpen;
+  return {
+    roomToneGain: atten * 0.08,
+    clockTickGain: atten * 0.025,
+    streetMuffleFactor: 1 - atten * 0.25,
+    streetFilterHz: 12000,
+    insideRoom: false,
+    isolatedOutside: atten < 0.05
+  };
+}
+
 export function computePianoRoomAcoustics({
   playerPos = [0, 1.65, 0],
   roomBounds = null,

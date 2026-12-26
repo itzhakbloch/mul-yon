@@ -33,7 +33,7 @@ const atlantic = JSON.parse(readFileSync(new URL("../../../../../public/worlds/e
 const pianoEnvelope = JSON.parse(readFileSync(new URL("../../../../../public/worlds/packages/brooklyn-1984/assets/audio/piano-envelope.json", import.meta.url), "utf8"));
 
 test("hinged doors default closed on stairwell & apartment, ease open, and toggle AABB collider", () => {
-  assert.equal(BROOKLYN_DOOR_SPECS.length, 6);
+  assert.equal(BROOKLYN_DOOR_SPECS.length, 8);
   const sys = createDoorSystemState();
   const stair = sys.doors.get("stairwell-street-door");
   const apt = sys.doors.get("apartment-entry-door");
