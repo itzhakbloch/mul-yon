@@ -18,6 +18,7 @@ import { createCutsceneFrameScratch, stepBoardingCutscene } from "./brooklyn-cut
 import { computeGlbPedestrianMoved, stepGlbPedestrianSteerer } from "./brooklyn-glb-pedestrian.js";
 import { NPC_REACTION_CLIPS, NPC_REACTION_RADIUS, shouldTriggerNpcReaction, stepOldManCrossingState } from "./brooklyn-cast-glb.js";
 import { stepTrafficSignalState } from "./brooklyn-traffic-signals.js";
+import { shouldTriggerFriendlyWave } from "../brooklyn-flavor-copy.js";
 
 // Distance kept between an active building facade and the interior front wall
 // while inside: large enough that no facade layer (plinth 0.03, trim base 0.2,
@@ -722,13 +723,29 @@ export function createBrooklynRuntime({
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
-            // Subtle proximity greeting gesture when player walks close to a static NPC.
+            // Subtle proximity greeting / natural wave-hello when player approaches in front.
             if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
-              const distP = Math.hypot((eyePos[0] ?? 0) - x, (eyePos[2] ?? 0) - z);
-              const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
-              if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
-                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(x + z) * 3) % NPC_REACTION_CLIPS.length];
-                wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
+              const dxP = (eyePos[0] ?? 0) - x;
+              const dzP = (eyePos[2] ?? 0) - z;
+              const distP = Math.hypot(dxP, dzP);
+              const nyaw = Number.isFinite(entry.yaw) ? entry.yaw : wrapper.rotation.y;
+              const dotFacing = distP > 0.05 ? (Math.sin(nyaw) * dxP + Math.cos(nyaw) * dzP) / distP : 1;
+              if (shouldTriggerFriendlyWave({
+                npcId: entry.label,
+                distance: distP,
+                lastWaveTime: entry.lastWaveTime,
+                simTime: runtime.simTime,
+                dotFacing,
+                reducedMotion
+              })) {
+                entry.lastWaveTime = runtime.simTime;
+                wrapper.userData.triggerReaction("happy_hand_gesture", runtime.simTime, { force: true, reducedMotion });
+              } else {
+                const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
+                if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
+                  const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(x + z) * 3) % NPC_REACTION_CLIPS.length];
+                  wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
+                }
               }
             }
           }
@@ -834,13 +851,29 @@ export function createBrooklynRuntime({
             if (typeof wrapper.userData?.applyLife === "function") {
               wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
             }
-            // Subtle proximity greeting gesture when player walks close to a walker NPC.
+            // Subtle proximity greeting / natural wave-hello when player walks near a walker NPC.
             if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
-              const distP = Math.hypot((eyePos[0] ?? 0) - step.x, (eyePos[2] ?? 0) - step.z);
-              const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
-              if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
-                const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(step.x + step.z) * 3) % NPC_REACTION_CLIPS.length];
-                wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
+              const dxP = (eyePos[0] ?? 0) - step.x;
+              const dzP = (eyePos[2] ?? 0) - step.z;
+              const distP = Math.hypot(dxP, dzP);
+              const nyaw = Number.isFinite(step.yaw) ? step.yaw : wrapper.rotation.y;
+              const dotFacing = distP > 0.05 ? (Math.sin(nyaw) * dxP + Math.cos(nyaw) * dzP) / distP : 1;
+              if (shouldTriggerFriendlyWave({
+                npcId: entry.label,
+                distance: distP,
+                lastWaveTime: entry.lastWaveTime,
+                simTime: runtime.simTime,
+                dotFacing,
+                reducedMotion
+              })) {
+                entry.lastWaveTime = runtime.simTime;
+                wrapper.userData.triggerReaction("happy_hand_gesture", runtime.simTime, { force: true, reducedMotion });
+              } else {
+                const lastR = typeof wrapper.userData.getLastReactionTime === "function" ? wrapper.userData.getLastReactionTime() : -Infinity;
+                if (shouldTriggerNpcReaction({ distance: distP, lastReactionTime: lastR, simTime: runtime.simTime, reducedMotion, radius: NPC_REACTION_RADIUS })) {
+                  const pick = NPC_REACTION_CLIPS[Math.floor(Math.abs(step.x + step.z) * 3) % NPC_REACTION_CLIPS.length];
+                  wrapper.userData.triggerReaction(pick, runtime.simTime, { reducedMotion });
+                }
               }
             }
           } else {

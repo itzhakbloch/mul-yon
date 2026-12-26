@@ -538,3 +538,111 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
   opacity: 0 !important;
   pointer-events: none !important;
 }
+
+/* M24: The Brooklyn Ledger (aged newsprint broadsheet modal), Needle & Groove vinyl browser & FM radio toast */
+.brooklyn-ledger-backdrop,
+.brooklyn-vinyl-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 96;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(14, 10, 7, 0.72);
+}
+.brooklyn-ledger-backdrop[hidden],
+.brooklyn-vinyl-backdrop[hidden],
+.brooklyn-radio-toast[hidden] { display: none !important; }
+
+.brooklyn-ledger-sheet {
+  position: relative;
+  width: min(760px, 94vw);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 24px 28px 18px;
+  background: #ebe0c8;
+  color: #241d15;
+  border: 2px solid #4e3f2d;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.55);
+  font-family: Georgia, "Times New Roman", serif;
+}
+.ledger-header { text-align: center; border-bottom: 3px double #2f251b; padding-bottom: 10px; margin-bottom: 12px; }
+.ledger-volume { margin: 0 0 4px; font-size: 10px; letter-spacing: 0.14em; color: #5b4936; }
+.ledger-masthead { margin: 0; font-size: clamp(24px, 4vw, 36px); letter-spacing: 0.06em; color: #19130d; }
+.ledger-dateline { margin: 4px 0 0; font-size: 11px; letter-spacing: 0.12em; color: #4e3f2d; }
+.ledger-close, .vinyl-close {
+  position: absolute; top: 12px; right: 14px;
+  width: 32px; height: 32px; border: 1px solid #5b4936; border-radius: 3px;
+  background: #e1d2b3; color: #241d15; font-size: 20px; line-height: 1; cursor: pointer;
+}
+.ledger-weather {
+  margin: 0 0 14px; padding: 8px 12px;
+  border: 1px solid #7d684d; background: #e3d5b7; font-size: 12px; line-height: 1.45;
+}
+.ledger-weather p { margin: 3px 0 0; }
+.ledger-tides { font-style: italic; color: #4d3e2d; }
+.ledger-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 18px; }
+.ledger-article { border-top: 1px solid #9d8768; padding-top: 8px; }
+.ledger-headline { margin: 0 0 4px; font-size: 15px; line-height: 1.25; color: #1d160f; }
+.ledger-subhead { margin: 0; font-size: 12px; line-height: 1.42; color: #3d3123; }
+.ledger-footer, .vinyl-footer {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 16px; padding-top: 10px; border-top: 1px solid #7d684d;
+}
+.ledger-nav-btn, .vinyl-nav-btn {
+  padding: 6px 12px; border: 1px solid #4e3f2d; background: #dfcfb0; color: #241d15;
+  font-family: inherit; font-size: 12px; cursor: pointer;
+}
+.ledger-nav-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.ledger-page-indicator, .vinyl-counter { font-size: 11px; letter-spacing: 0.1em; }
+
+.brooklyn-vinyl-card {
+  position: relative;
+  width: min(620px, 92vw);
+  padding: 20px 24px 18px;
+  background: #231b16;
+  color: #f3e8d2;
+  border: 2px solid #8a643d;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.65);
+  font-family: Georgia, "Times New Roman", serif;
+}
+.vinyl-header { margin-bottom: 14px; border-bottom: 1px solid #59412b; padding-bottom: 8px; }
+.vinyl-kicker { margin: 0; font-size: 11px; letter-spacing: 0.14em; color: #d9a760; }
+.vinyl-close { background: #36281f; border-color: #8a643d; color: #f3e8d2; }
+.vinyl-body { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.vinyl-cover { width: 220px; height: 220px; border: 2px solid #6b4e33; flex-shrink: 0; }
+.vinyl-info { flex: 1; min-width: 220px; }
+.vinyl-title { margin: 0 0 6px; font-size: 22px; color: #fff4df; }
+.vinyl-artist { margin: 0 0 4px; font-size: 15px; color: #e2b878; }
+.vinyl-genre { margin: 0 0 12px; font-size: 12px; letter-spacing: 0.08em; color: #bda588; }
+.vinyl-sticky-note {
+  margin: 0 0 14px; padding: 10px 12px;
+  background: #efe29f; color: #2d2515; font-size: 13px; line-height: 1.4; font-style: italic;
+  border-left: 4px solid #c9a738;
+}
+.vinyl-spin-btn {
+  padding: 8px 16px; border: 1px solid #d8a556; background: #6f3b22; color: #fff4df;
+  font-size: 13px; letter-spacing: 0.04em; cursor: pointer;
+}
+.vinyl-nav-btn { background: #36281f; border-color: #8a643d; color: #f3e8d2; }
+.vinyl-footer { border-top-color: #59412b; }
+
+.brooklyn-radio-toast {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 94;
+  width: min(440px, 88vw);
+  padding: 10px 16px;
+  background: #1f1712;
+  color: #f4e2bc;
+  border: 1px solid #c98e3e;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  font-family: "Courier New", Courier, monospace;
+  pointer-events: none;
+}
+.radio-toast-freq { display: inline-block; margin-right: 10px; font-size: 14px; color: #f7b857; }
+.radio-toast-name { font-size: 11px; color: #d6c19e; }
+.radio-toast-blurb { margin: 5px 0 0; font-size: 11px; line-height: 1.38; color: #ebe0c8; font-family: Georgia, serif; }
