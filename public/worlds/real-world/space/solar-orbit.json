@@ -44,6 +44,7 @@
     { "id": "warp-earth-return", "fromWorldId": "solar-orbit", "toWorldId": "earth-launchpad", "seed": 78, "durationSeconds": 5 }
   ],
   "portals": [
+    { "id": "solar-to-fantasy-454", "label": "Fantasy 454 Sanctuary", "position": [26, 6, -85], "targetWorldId": "fantasy-454", "targetRealm": "fiction", "color": "#c084fc", "radius": 14, "realmGate": true },
     { "id": "solar-to-lunar", "label": "Lunar transfer", "position": [0, 0, 1800], "targetWorldId": "lunar-base", "realmGate": false },
     { "id": "solar-to-launchpad", "label": "Earth launchpad", "position": [0, 0, -1800], "targetWorldId": "earth-launchpad", "realmGate": false }
   ]

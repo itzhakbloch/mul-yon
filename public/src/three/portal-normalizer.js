@@ -19,6 +19,37 @@ const RENDERABLE_SHORT_IDS = Object.freeze(new Set([
   "solar-orbit"
 ]));
 
+// Dynamic package IDs registered at runtime from `public/worlds/registry.json`.
+// Allows any drop-in WorldPackage folder to become renderable with zero edits here.
+const dynamicRenderableWorldIds = new Set();
+
+export function registerRenderableWorldPackages(packages = []) {
+  dynamicRenderableWorldIds.clear();
+  for (const pkg of Array.isArray(packages) ? packages : []) {
+    if (!pkg || typeof pkg !== "object") continue;
+    if (typeof pkg.id === "string" && pkg.id.trim()) dynamicRenderableWorldIds.add(pkg.id.trim());
+    if (typeof pkg.packagePath === "string" && pkg.packagePath.trim()) {
+      dynamicRenderableWorldIds.add(normalizeWorldPath(pkg.packagePath));
+    }
+    if (Array.isArray(pkg.legacyWorldIds)) {
+      for (const legacyId of pkg.legacyWorldIds) {
+        if (typeof legacyId === "string" && legacyId.trim()) {
+          dynamicRenderableWorldIds.add(legacyId.trim());
+          const tail = legacyId.includes(":") ? legacyId.split(":").pop() : null;
+          if (tail) dynamicRenderableWorldIds.add(tail);
+        }
+      }
+    }
+    if (Array.isArray(pkg.dataFiles)) {
+      for (const df of pkg.dataFiles) {
+        const ref = typeof df === "string" ? df : (typeof df?.path === "string" ? df.path : "");
+        if (ref) dynamicRenderableWorldIds.add(normalizeWorldPath(ref));
+      }
+    }
+  }
+  return dynamicRenderableWorldIds.size;
+}
+
 const EXPANSION_ID_PATTERN = /:(?:ocean|deep-sea|space):/i;
 const EXPANSION_PATH_PATTERN = /(?:^|\/)(?:ocean|deep-sea|space)\//i;
 const EXPANSION_ENV_SET = new Set(["ocean", "space"]);
@@ -86,21 +117,33 @@ export function isExpansionWorld(input) {
 /**
  * Strict Stage 2A allowlist: only harbor-reef-dive and solar-orbit are enabled in Three.js.
  */
-export function isRenderableExpansionWorld(input) {
+export function isRenderableExpansionWorld(input, options = null) {
+  const pkgSet = options?.packages ? new Set(
+    (Array.isArray(options.packages) ? options.packages : []).flatMap(p => [
+      p?.id,
+      p?.packagePath ? normalizeWorldPath(p.packagePath) : null,
+      ...(Array.isArray(p?.legacyWorldIds) ? p.legacyWorldIds : []),
+      ...(Array.isArray(p?.dataFiles) ? p.dataFiles.map(df => normalizeWorldPath(typeof df === "string" ? df : (df?.path || ""))) : [])
+    ].filter(Boolean))
+  ) : dynamicRenderableWorldIds;
+
   if (typeof input === "string") {
     const trimmed = input.trim();
     if (!trimmed) return false;
     if (RENDERABLE_EXPANSION_WORLD_IDS.has(trimmed)) return true;
     if (RENDERABLE_SHORT_IDS.has(trimmed)) return true;
-    return RENDERABLE_EXPANSION_WORLD_PATHS.has(normalizeWorldPath(trimmed));
+    const norm = normalizeWorldPath(trimmed);
+    if (RENDERABLE_EXPANSION_WORLD_PATHS.has(norm)) return true;
+    if (pkgSet.has(trimmed) || pkgSet.has(norm)) return true;
+    return false;
   }
   if (!isPlainObject(input)) return false;
   const worldId = typeof input.worldId === "string" ? input.worldId.trim() : "";
-  if (worldId && RENDERABLE_EXPANSION_WORLD_IDS.has(worldId)) return true;
+  if (worldId && (RENDERABLE_EXPANSION_WORLD_IDS.has(worldId) || pkgSet.has(worldId))) return true;
   const path = normalizeWorldPath(input.path ?? "");
-  if (path && RENDERABLE_EXPANSION_WORLD_PATHS.has(path)) return true;
+  if (path && (RENDERABLE_EXPANSION_WORLD_PATHS.has(path) || pkgSet.has(path))) return true;
   const id = typeof input.id === "string" ? input.id.trim() : "";
-  if (id && RENDERABLE_SHORT_IDS.has(id)) return true;
+  if (id && (RENDERABLE_SHORT_IDS.has(id) || pkgSet.has(id))) return true;
   return false;
 }
 
@@ -261,14 +304,46 @@ export function resolveTravelTarget(ref, { registry = null, registryIndex = null
 
   const aliases = isPlainObject(registry?.aliases) ? registry.aliases : {};
   const worlds = Array.isArray(registryIndex?.worlds) ? registryIndex.worlds : [];
+  const packages = Array.isArray(registry?.packages) ? registry.packages : (Array.isArray(registryIndex?.packages) ? registryIndex.packages : []);
   const normalizedRawPath = normalizeWorldPath(raw);
 
-  // 1. Check alias map first (e.g. "mulyon", "greenpoint-1984").
+  // 0. Direct match against registered WorldPackage descriptors (drop-in packages).
+  const matchedPkg = packages.find(pkg =>
+    pkg && (
+      pkg.id === raw ||
+      normalizeWorldPath(pkg.path || pkg.packagePath || "") === normalizedRawPath ||
+      (Array.isArray(pkg.legacyWorldIds) && pkg.legacyWorldIds.includes(raw))
+    )
+  ) ?? null;
+  if (matchedPkg) {
+    const pkgPath = normalizeWorldPath(matchedPkg.path || matchedPkg.packagePath || `packages/${matchedPkg.id}/world.json`);
+    return {
+      status: "ok",
+      path: pkgPath,
+      worldId: matchedPkg.id,
+      packageId: matchedPkg.id,
+      realmType: matchedPkg.realm || inferRealmFromPath(pkgPath),
+      reason: null
+    };
+  }
+
+  // 1. Check alias map first (e.g. "mulyon", "greenpoint-1984", "fantasy-454").
   let candidatePath = null;
   let candidateWorld = null;
   if (Object.prototype.hasOwnProperty.call(aliases, raw) && typeof aliases[raw] === "string") {
     candidatePath = normalizeWorldPath(aliases[raw]);
     candidateWorld = worlds.find(entry => normalizeWorldPath(entry.path) === candidatePath) ?? null;
+    if (!candidateWorld && candidatePath.startsWith("packages/")) {
+      const aliasPkg = packages.find(p => normalizeWorldPath(p.path || p.packagePath || "") === candidatePath) ?? null;
+      return {
+        status: "ok",
+        path: candidatePath,
+        worldId: aliasPkg?.id || raw,
+        packageId: aliasPkg?.id || raw,
+        realmType: aliasPkg?.realm || null,
+        reason: null
+      };
+    }
   }
 
   // 2. Match exact worldId.

@@ -33,6 +33,32 @@ const STUB_MODULES = new Map([
   ["three/addons/loaders/HDRLoader.js", "export class HDRLoader {}"],
   ["three/addons/objects/Sky.js", "export class Sky {}"],
   ["three/addons/utils/SkeletonUtils.js", "export const clone = o => o;"],
+  ["../world-package-loader.js", `
+    export function buildWorldPackageIndex() {
+      return { packages: [], byId: new Map(), byLegacyId: new Map(), byDataFile: new Map(), byEnvironment: new Map() };
+    }
+    export function resolvePackageForWorld(_idx, data) {
+      if (data?.environment === "ocean") return { id: "ocean-reef", entryRelPath: "packages/ocean-reef/index.js" };
+      if (data?.environment === "space") return { id: "space-orbit", entryRelPath: "packages/space-orbit/index.js" };
+      if (data?.street && Array.isArray(data?.buildings)) return { id: "brooklyn-1984", entryRelPath: "packages/brooklyn-1984/index.js" };
+      return null;
+    }
+    export async function loadWorldPackageModule(pkg) {
+      if (pkg.id === "ocean-reef") {
+        const m = await import("./ocean-scene-adapter.js");
+        return { createWorldPackage: ctx => m.createOceanSceneAdapter(ctx) };
+      }
+      if (pkg.id === "space-orbit") {
+        const m = await import("./space-scene-adapter.js");
+        return { createWorldPackage: ctx => m.createSpaceSceneAdapter(ctx) };
+      }
+      if (pkg.id === "brooklyn-1984") {
+        const m = await import("./brooklyn-scene-adapter.js");
+        return { createWorldPackage: ctx => m.createBrooklynSceneAdapter(ctx) };
+      }
+      throw new Error("Unsupported Three.js environment: " + (pkg?.id || "unknown"));
+    }
+  `],
   ["./ocean-scene-adapter.js", `
     export function createOceanSceneAdapter({ data }) {
       const state = globalThis.__threeEngineTestAdapterState;
@@ -238,15 +264,15 @@ test("three-engine ?perf=1 records frames, tracks round-trip world leaks, expose
     const reef = { id: "harbor-reef-dive", environment: "ocean" };
 
     // Initial load marks baseline (12 geos, 8 tex).
-    engine.loadWorld(atlantic);
+    await engine.loadWorld(atlantic);
     engine.update(0.016, 16, {});
     engine.update(0.020, 36, {});
 
     // Switch to ocean world and back to atlantic-ave with +1 leaked texture.
     env.rendererInfo.memory.textures = 14;
-    engine.loadWorld(reef);
+    await engine.loadWorld(reef);
     env.rendererInfo.memory.textures = 9;
-    engine.loadWorld(atlantic);
+    await engine.loadWorld(atlantic);
 
     const report = handle.exportReport();
     assert.equal(report.enabled, true);
@@ -283,13 +309,13 @@ test("three-engine keeps the previous active adapter when loadWorld build fails 
     const atlantic = { id: "atlantic-ave", street: { width: 11 }, buildings: [] };
     const reef = { id: "harbor-reef-dive", environment: "ocean" };
 
-    const firstDiagnostics = engine.loadWorld(atlantic);
+    const firstDiagnostics = await engine.loadWorld(atlantic);
     assert.equal(firstDiagnostics.id, "atlantic-ave");
     assert.equal(env.adapterState.brooklynDisposeCalls || 0, 0);
 
     env.adapterState.failOnWorldId = "harbor-reef-dive";
     env.adapterState.failBuildMessage = "simulated build failure";
-    assert.throws(() => engine.loadWorld(reef), /simulated build failure/);
+    await assert.rejects(() => engine.loadWorld(reef), /simulated build failure/);
 
     // Previous adapter must remain active and undisposed.
     assert.equal(env.adapterState.failBuildCalls, 1);
@@ -300,7 +326,7 @@ test("three-engine keeps the previous active adapter when loadWorld build fails 
 
     // A subsequent successful load should dispose the original adapter exactly once.
     delete env.adapterState.failOnWorldId;
-    const nextDiagnostics = engine.loadWorld(reef);
+    const nextDiagnostics = await engine.loadWorld(reef);
     assert.equal(nextDiagnostics.id, "harbor-reef-dive");
     assert.equal(env.adapterState.brooklynDisposeCalls || 0, 1);
     assert.equal(env.adapterState.oceanDisposeCalls || 0, 0);
@@ -317,9 +343,9 @@ test("three-engine rejects unsupported world without unloading the active adapte
   try {
     const engine = createThreeEngine({ shell: env.shell });
     const atlantic = { id: "atlantic-ave", street: { width: 11 }, buildings: [] };
-    engine.loadWorld(atlantic);
+    await engine.loadWorld(atlantic);
 
-    assert.throws(
+    await assert.rejects(
       () => engine.loadWorld({ id: "mystery", environment: "void" }),
       /Unsupported Three\.js environment: void/
     );

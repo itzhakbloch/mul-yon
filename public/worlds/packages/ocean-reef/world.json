@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "id": "ocean-reef",
+  "title": "Harbor Reef Dive",
+  "realm": "real-world",
+  "environment": "ocean",
+  "entry": "./index.js",
+  "assetsRoot": "",
+  "legacyWorldIds": [
+    "real-world:ocean:harbor-reef-dive",
+    "harbor-reef-dive"
+  ],
+  "dataFiles": [
+    "real-world/ocean/harbor-reef-dive.json"
+  ],
+  "portals": [
+    { "id": "harbor-surface-return", "targetWorldId": "greenpoint-1984", "label": "Greenpoint Pier ladder" }
+  ],
+  "budgetMb": 32,
+  "supportsProceduralFallback": false
+}

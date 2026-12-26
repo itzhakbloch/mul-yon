@@ -8,9 +8,11 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { Sky } from "three/addons/objects/Sky.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
-import { createOceanSceneAdapter } from "./ocean-scene-adapter.js";
-import { createSpaceSceneAdapter } from "./space-scene-adapter.js";
-import { createBrooklynSceneAdapter } from "./brooklyn-scene-adapter.js";
+import {
+  buildWorldPackageIndex,
+  loadWorldPackageModule,
+  resolvePackageForWorld
+} from "../world-package-loader.js";
 import {
   QUALITY_TIER_IDS,
   QUALITY_STORAGE_KEY,
@@ -122,6 +124,8 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   let initError = null;
   let supported = false;
   let activeAdapter = null;
+  let activePackage = null;
+  let packageIndex = buildWorldPackageIndex([]);
   let currentDpr = 1;
   let lastCanvasWidth = 0;
   let lastCanvasHeight = 0;
@@ -202,7 +206,12 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   function unloadScene() {
     resetPerfFrameClock();
     activeWorldLabel = null;
-    if (activeAdapter) {
+    if (activePackage) {
+      try { activePackage.unmount?.(); } catch {}
+      try { activePackage.dispose?.(); } catch {}
+      activePackage = null;
+      activeAdapter = null;
+    } else if (activeAdapter) {
       activeAdapter.dispose();
       activeAdapter = null;
     }
@@ -215,41 +224,76 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     canvas.style.display = "none";
   }
 
-  function buildAdapterForWorld(data, options = {}) {
+  function registerWorldPackages(packageEntries = []) {
+    packageIndex = buildWorldPackageIndex(packageEntries);
+    return packageIndex;
+  }
+
+  function resolvePackageEntry(data, options = {}) {
+    const idx = options.packageIndex || packageIndex;
+    const hit = resolvePackageForWorld(idx, options.packageId || data);
+    if (hit) return hit;
+    // Fallback descriptor when a caller passes raw world data without pre-registering packages.
+    const env = typeof data?.environment === "string" ? data.environment : "";
+    if (env === "ocean") {
+      return { id: "ocean-reef", packagePath: "packages/ocean-reef/world.json", entryRelPath: "packages/ocean-reef/index.js" };
+    }
+    if (env === "space") {
+      return { id: "space-orbit", packagePath: "packages/space-orbit/world.json", entryRelPath: "packages/space-orbit/index.js" };
+    }
+    if (data?.street && Array.isArray(data?.buildings)) {
+      return { id: "brooklyn-1984", packagePath: "packages/brooklyn-1984/world.json", entryRelPath: "packages/brooklyn-1984/index.js" };
+    }
+    return null;
+  }
+
+  async function buildPackageForWorld(data, options = {}) {
     const reducedMotion = reducedMotionOverride !== null
       ? reducedMotionOverride
       : Boolean(reducedMotionQuery?.matches);
     const coarsePointer = Boolean(coarsePointerQuery?.matches);
-    if (data?.environment === "ocean") {
-      return createOceanSceneAdapter({ THREE, renderer, data, reducedMotion, actions });
+    const pkgRecord = resolvePackageEntry(data, options);
+    if (!pkgRecord) {
+      throw new Error(`Unsupported Three.js environment: ${String(data?.environment ?? "unknown")}`);
     }
-    if (data?.environment === "space") {
-      return createSpaceSceneAdapter({ THREE, renderer, data, reducedMotion, actions });
+    const baseURI = options.baseURI
+      || (typeof document !== "undefined" && document.baseURI ? document.baseURI : "");
+    const mod = await loadWorldPackageModule(pkgRecord, {
+      baseURI,
+      importImpl: options.importPackageImpl || null
+    });
+    const ctx = {
+      THREE,
+      CANNON,
+      GLTFLoader,
+      HDRLoader,
+      Sky,
+      SkeletonUtils,
+      renderer,
+      data,
+      siblingData: options.siblingData ?? null,
+      reducedMotion,
+      coarsePointer,
+      initialPose: options.initialPose ?? null,
+      stateRef: options.stateRef ?? null,
+      domRefs: options.domRefs ?? null,
+      portalPolicy: options.portalPolicy ?? null,
+      actions
+    };
+    const pkgInstance = mod.createWorldPackage(ctx);
+    if (!pkgInstance.scene || !pkgInstance.camera) {
+      pkgInstance.mount?.(ctx);
     }
-    if (data?.street && Array.isArray(data?.buildings)) {
-      return createBrooklynSceneAdapter({
-        THREE,
-        CANNON,
-        GLTFLoader,
-        HDRLoader,
-        Sky,
-        SkeletonUtils,
-        renderer,
-        data,
-        siblingData: options.siblingData ?? null,
-        reducedMotion,
-        coarsePointer,
-        initialPose: options.initialPose ?? null,
-        stateRef: options.stateRef ?? null,
-        domRefs: options.domRefs ?? null,
-        actions
-      });
-    }
-    throw new Error(`Unsupported Three.js environment: ${String(data?.environment ?? "unknown")}`);
+    return pkgInstance;
   }
 
   function disposeAdapter(adapter) {
     if (!adapter) return;
+    try {
+      adapter.unmount?.();
+    } catch {
+      // Best-effort unmount
+    }
     try {
       adapter.dispose?.();
     } catch {
@@ -264,22 +308,22 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     renderer.clear?.();
   }
 
-  function loadWorld(data, options = {}) {
+  async function loadWorld(data, options = {}) {
     if (!supported || !renderer) {
       throw new Error(initError || "Three.js WebGL renderer is unavailable in this browser.");
     }
 
-    // Build/validate the next adapter before touching the active scene so a failed
+    // Build/validate the next WorldPackage before touching the active scene so a failed
     // load cannot blank the current world (P5-1 safe swap).
     let nextAdapter = null;
     try {
-      nextAdapter = buildAdapterForWorld(data, options);
+      nextAdapter = await buildPackageForWorld(data, options);
     } catch (err) {
       disposeAdapter(nextAdapter);
       throw err;
     }
 
-    const previousAdapter = activeAdapter;
+    const previousAdapter = activePackage || activeAdapter;
     const previousLabel = activeWorldLabel;
     canvas.hidden = false;
     canvas.style.display = "block";
@@ -291,6 +335,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
       // New adapter failed during first render/resize; keep the previous scene intact.
       disposeAdapter(nextAdapter);
       activeAdapter = previousAdapter;
+      activePackage = previousAdapter;
       activeWorldLabel = previousLabel;
       if (previousAdapter) {
         canvas.hidden = false;
@@ -309,6 +354,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     }
 
     activeAdapter = nextAdapter;
+    activePackage = nextAdapter;
     activeWorldLabel = resolveWorldLabel(data);
     disposeAdapter(previousAdapter);
     resetRendererState();
@@ -577,12 +623,18 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     isSupported: () => supported,
     getInitError: () => initError,
     resize,
+    registerWorldPackages,
     loadWorld,
     unloadScene,
     update,
     releaseControls,
     handleKeyAction,
     handleEscape,
+    getActiveWorldPackage: () => activePackage,
+    getActiveAudioControls: () => activePackage?.getAudioControls?.() ?? null,
+    isWorldOverlayOpen: () => Boolean(activePackage?.isOverlayOpen?.()),
+    closeWorldOverlays: (restoreFocus = false) => activePackage?.closeOverlays?.(restoreFocus),
+    handleWorldKeyDown: event => Boolean(activePackage?.onKeyDown?.(event)),
     setReducedMotion,
     setQualityMode,
     cycleQualityMode,

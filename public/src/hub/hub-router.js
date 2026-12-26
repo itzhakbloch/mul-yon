@@ -12,6 +12,21 @@ export const HUB_ROUTE_IDS = Object.freeze([
 
 export const KNOWN_WORLD_IDS = Object.freeze(["atlantic-ave", "greenpoint"]);
 
+const dynamicKnownWorldIds = new Set();
+
+export function registerKnownWorldIds(ids = []) {
+  dynamicKnownWorldIds.clear();
+  for (const id of Array.isArray(ids) ? ids : []) {
+    const normalized = normalizeWorldId(id);
+    if (normalized) dynamicKnownWorldIds.add(normalized);
+  }
+  return getKnownWorldIds();
+}
+
+export function getKnownWorldIds() {
+  return [...new Set([...KNOWN_WORLD_IDS, ...dynamicKnownWorldIds])];
+}
+
 const ROUTE_ALLOWLIST = new Map([
   ["hub", { id: "hub", path: "hub", moduleId: null }],
   ["shops", { id: "shops", path: "shops", moduleId: "shops" }],
@@ -148,9 +163,11 @@ export function normalizeWorldId(worldId) {
   return value;
 }
 
-export function isKnownWorldId(worldId) {
+export function isKnownWorldId(worldId, knownIds = null) {
   const normalized = normalizeWorldId(worldId);
-  return normalized !== null && KNOWN_WORLD_IDS.includes(normalized);
+  if (normalized === null) return false;
+  if (Array.isArray(knownIds)) return knownIds.includes(normalized);
+  return KNOWN_WORLD_IDS.includes(normalized) || dynamicKnownWorldIds.has(normalized);
 }
 
 export function parseHubRoute(rawHash) {

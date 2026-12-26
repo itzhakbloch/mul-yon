@@ -568,6 +568,31 @@ export function createUIPanels({
         console.warn(`Travel menu item ${itemId} was not registered.`, error);
       }
     }
+    for (const pkg of worldRegistryIndex.packages || []) {
+      if (!pkg?.id || pkg.id === "brooklyn-1984") continue;
+      if (DIGETIC_ONLY_WORLD_IDS.has(pkg.id)) continue;
+      if (Array.isArray(pkg.legacyWorldIds) && pkg.legacyWorldIds.some(id => DIGETIC_ONLY_WORLD_IDS.has(id))) continue;
+      const pkgPath = pkg.packagePath || `packages/${pkg.id}/world.json`;
+      const itemId = `travel-pkg-${pkg.id.replace(/[^a-z0-9]+/gi, "-").toLowerCase()}`;
+      if (registeredTravelIds.has(itemId)) continue;
+      const item = {
+        id: itemId,
+        group: "world",
+        label: String(pkg.title || pkg.id).slice(0, 60),
+        description: `Travel to ${pkg.title || pkg.id}`.slice(0, 160),
+        actionId: itemId,
+        order,
+        when: context => context.isPlaying && context.worldPath !== pkgPath
+      };
+      order += 1;
+      try {
+        menuRegistry = menuRegistry.register(item);
+        registeredTravelIds.add(itemId);
+        travelDestinations.set(itemId, pkgPath);
+      } catch (error) {
+        console.warn(`Travel menu item ${itemId} was not registered.`, error);
+      }
+    }
   }
 
   // ---- Field journal (local-only) ----

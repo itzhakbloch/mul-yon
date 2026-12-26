@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "space-orbit",
+  "title": "Earth–Moon Solar Orbit Hub",
+  "realm": "real-world",
+  "environment": "space",
+  "entry": "./index.js",
+  "assetsRoot": "",
+  "legacyWorldIds": [
+    "real-world:space:solar-orbit",
+    "solar-orbit"
+  ],
+  "dataFiles": [
+    "real-world/space/solar-orbit.json"
+  ],
+  "portals": [
+    { "id": "solar-to-fantasy-454", "targetWorldId": "fantasy-454", "targetRealm": "fiction", "label": "Fantasy 454 Sanctuary" },
+    { "id": "solar-to-lunar", "targetWorldId": "lunar-base", "label": "Lunar transfer" },
+    { "id": "solar-to-launchpad", "targetWorldId": "earth-launchpad", "label": "Earth launchpad" }
+  ],
+  "budgetMb": 32,
+  "supportsProceduralFallback": false
+}

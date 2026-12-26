@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "id": "fantasy-454",
+  "title": "Fantasy 454 — Twilight Floating Sanctuary",
+  "realm": "fiction",
+  "environment": "fantasy-sanctuary",
+  "entry": "./index.js",
+  "assetsRoot": "",
+  "legacyWorldIds": [
+    "fiction:sanctuary:fantasy-454"
+  ],
+  "dataFiles": [],
+  "portals": [
+    {
+      "id": "fantasy-to-space",
+      "label": "Return to Earth–Moon Solar Orbit",
+      "targetWorldId": "real-world:space:solar-orbit",
+      "targetRealm": "real-world",
+      "position": [0, 0, -10.2]
+    }
+  ],
+  "spawn": {
+    "position": [0, 1.65, 8.2],
+    "yaw": 0
+  },
+  "budgetMb": 4,
+  "supportsProceduralFallback": false,
+  "proceduralOnly": true,
+  "description": "A zero-GLB, purely procedural twilight floating-island sanctuary reached through the glowing portal gate in Earth-Moon Solar Orbit."
+}

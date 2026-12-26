@@ -270,7 +270,7 @@ test("space data-driven: solar-orbit default layout matches the original anchors
     assert.equal(diagnostics.counts.gasGiants, 1);
     assert.equal(diagnostics.counts.ringBands, 3);
     assert.equal(diagnostics.counts.asteroids, 180);
-    assert.equal(diagnostics.counts.portals, 3);
+    assert.equal(diagnostics.counts.portals, 4);
     assert.equal(diagnostics.counts.nebulaSprites, 4);
     assert.equal(diagnostics.counts.probeComets, 1);
     assert.equal(diagnostics.layerDetails.cloudSwirls, 28);
@@ -300,8 +300,13 @@ test("space data-driven: solar-orbit default layout matches the original anchors
     const beacon = scene.getObjectByName("portal-beacon-solar-to-lunar");
     assert.ok(beacon);
     assert.deepEqual(beacon.position.toArray(), [110, 24, -210]);
-    assert.equal(adapter.getPortals()[0].state, "active");
-    assert.deepEqual(adapter.getPortals()[0].declaredPosition, [0, 0, 1800]);
+    const lunarPortal = adapter.getPortals().find(portal => portal.id === "solar-to-lunar");
+    assert.ok(lunarPortal);
+    assert.equal(lunarPortal.state, "active");
+    assert.deepEqual(lunarPortal.declaredPosition, [0, 0, 1800]);
+    const fantasyPortal = adapter.getPortals().find(portal => portal.id === "solar-to-fantasy-454");
+    assert.ok(fantasyPortal, "solar-orbit exposes the Fantasy 454 Sanctuary portal");
+    assert.equal(fantasyPortal.targetWorldId, "fantasy-454");
 
     const webgl1Portal = adapter.getPortals().find(portal => portal.id === "solar-to-brooklyn-webgl1");
     assert.ok(webgl1Portal, "solar-orbit exposes the Classic Brooklyn WebGL 1 portal");

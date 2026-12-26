@@ -14,8 +14,10 @@ import {
   isRenderableExpansionWorld,
   normalizePortalEntry,
   normalizePortalList,
+  registerRenderableWorldPackages,
   resolveTravelTarget
 } from "../three/portal-normalizer.js";
+import { registerKnownWorldIds } from "../hub/hub-router.js";
 import { BROOKLYN_WEBGL1_PORTAL_ID } from "../three/space-portals.js";
 
 import {
@@ -104,6 +106,7 @@ export function createWorldTravelController({
   const { canvas, shell, welcomeCard, connectionLabel, worldName, arcadePanel, storefrontPanel } = dom;
   let worldRegistry = null;
   let worldRegistryIndex = null;
+  let worldPackageManifests = [];
   if (!Number.isInteger(state.travelGeneration)) state.travelGeneration = 0;
 
   function isRendererDisposed() {
@@ -143,8 +146,26 @@ export function createWorldTravelController({
         }
         manifests.push({ path: reference.path, manifest: await manifestResponse.json() });
       }
+      worldPackageManifests = [];
+      for (const pkgRef of data.packages ?? []) {
+        try {
+          const pkgRes = await fetch(resolveRelativeWorldUrl(pkgRef.path));
+          if (pkgRes.ok) {
+            const pkgManifest = await pkgRes.json();
+            worldPackageManifests.push({ ...pkgManifest, packagePath: pkgRef.path });
+          }
+        } catch {
+          // Optional package manifest fetch failure should not block core startup.
+        }
+      }
+      registerRenderableWorldPackages(worldPackageManifests);
+      registerKnownWorldIds(worldPackageManifests.flatMap(p => [p.id, ...(Array.isArray(p.legacyWorldIds) ? p.legacyWorldIds : [])]));
       worldRegistryIndex = resolveWorldRegistry({ registry: data, manifests });
+      if (worldRegistryIndex?.ok) {
+        worldRegistryIndex.packages = worldPackageManifests;
+      }
       if (!worldRegistryIndex.ok) console.warn("World registry index:", worldRegistryIndex.errors[0]);
+      state.threeEngine?.registerWorldPackages?.(worldPackageManifests);
       actions.registerTravelMenu(worldRegistryIndex);
     } catch (error) {
       console.warn("World registry index unavailable.", error);
@@ -483,7 +504,8 @@ export function createWorldTravelController({
           activeHome: null,
           transitioning: false
         };
-        threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom, siblingData });
+        threeEngine.registerWorldPackages?.(worldPackageManifests);
+        await threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom, siblingData });
         if (!isTravelCurrent(token)) {
           return { ok: false, aborted: true, reason: isRendererDisposed() ? "disposed" : "superseded" };
         }
@@ -601,8 +623,12 @@ export function createWorldTravelController({
       const data = await response.json();
       if (!isTravelCurrent(token)) return;
 
-      if (data?.environment === "ocean" || data?.environment === "space") {
-        if (!isRenderableExpansionWorld(data)) {
+      const matchedPkgManifest = worldPackageManifests.find(p =>
+        p.id === resolved.packageId || p.id === resolved.worldId || p.packagePath === resolved.path
+      ) ?? null;
+
+      if (data?.environment === "ocean" || data?.environment === "space" || matchedPkgManifest?.proceduralOnly || data?.entry) {
+        if (!matchedPkgManifest && !isRenderableExpansionWorld(data, { packages: worldPackageManifests })) {
           actions.showInteractionMessage(UNSUPPORTED_WORLD_TOAST);
           return;
         }
@@ -616,15 +642,18 @@ export function createWorldTravelController({
         actions.resetTouchState?.();
         showCanvasForEngine("three");
 
-        threeEngine.loadWorld(data);
+        threeEngine.registerWorldPackages?.(worldPackageManifests);
+        await threeEngine.loadWorld(data, { packageId: matchedPkgManifest?.id || resolved.packageId || undefined });
         if (!isTravelCurrent(token)) return;
         activateEngine("three", { reason: "portal" });
         state.currentWorldPath = resolved.path;
+        const envLabel = data.environment || matchedPkgManifest?.environment || "fantasy-sanctuary";
+        const displayName = data.name || data.title || matchedPkgManifest?.title || normalized.label;
         state.world = {
           engine: "three",
-          environment: data.environment,
+          environment: envLabel,
           data,
-          name: data.name,
+          name: displayName,
           mode: "exterior",
           transitioning: false,
           portals: normalizePortalList(data.portals ?? [], {
@@ -637,25 +666,31 @@ export function createWorldTravelController({
           state.camera.position = [...data.spawn.position];
         }
         state.camera.velocity = [0, 0, 0];
-        worldName.textContent = data.name;
+        worldName.textContent = displayName;
         if (dom.timeOfDayLabel) {
-          dom.timeOfDayLabel.textContent = data.environment === "space" ? "ORBIT" : "REEF";
+          dom.timeOfDayLabel.textContent = envLabel === "space" ? "ORBIT" : envLabel === "ocean" ? "REEF" : "SANCTUARY";
         }
         connectionLabel.textContent = "WORLD ONLINE";
-        actions.recordJournalEntry("world", data.id, data.name);
+        actions.recordJournalEntry("world", data.id, displayName);
         announceRealmGate(formatRealmGateNotice({
           fromRealm: sourceRealmType,
           toRealm: data.realm ?? resolved.realmType ?? "real-world",
-          targetName: data.name,
+          targetName: displayName,
           portalLabel: normalized.label,
           realmGate: normalized.realmGate
         }));
-        actions.showBoardingCue?.(data.environment === "ocean" ? "submarine" : "spaceship");
+        if (envLabel === "ocean" || envLabel === "space") {
+          actions.showBoardingCue?.(envLabel === "ocean" ? "submarine" : "spaceship");
+        }
         moduleRegistry.notifyWorldLoad(getModuleContext());
         return;
       }
 
-      // Returning to (or traveling between) Brooklyn street worlds.
+      // Avoid blocking non-world packages (worldTravel checks world.json packages too).
+      if (data?.environment !== "ocean" && data?.environment !== "space" && !data?.street && !matchedPkgManifest) {
+        actions.showInteractionMessage(UNSUPPORTED_WORLD_TOAST);
+        return;
+      }
       const comingFromThree = previousEngine === "three" || previousWorld?.engine === "three";
       const spawn = normalized.targetSpawn || data.spawn.position;
       const targetYaw = normalized.targetYaw === undefined ? data.spawn.yaw : normalized.targetYaw;
@@ -690,7 +725,8 @@ export function createWorldTravelController({
               transitioning: false,
               portals: data.portals || []
             };
-            threeEngine.loadWorld(data, {
+            threeEngine.registerWorldPackages?.(worldPackageManifests);
+            await threeEngine.loadWorld(data, {
               initialPose: { position: [...spawn], yaw: targetYaw, pitch: 0 },
               stateRef: state,
               domRefs: dom,

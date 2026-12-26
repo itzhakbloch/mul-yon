@@ -14,11 +14,7 @@ import { createInputController } from "./app/input-controller.js";
 import { createRendererSeam } from "./app/renderer-seam.js";
 import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
 import { createAudioBridge } from "./app/audio-bridge.js";
-import { createBrooklynAudioEngine } from "./audio/brooklyn-audio.js";
 import { createWorldExtensionRegistry } from "./app/world-extensions.js";
-import { createBrooklynLedgerModal } from "./app/brooklyn-ledger-modal.js";
-import { createBrooklynVinylBrowser } from "./app/brooklyn-vinyl-browser.js";
-import { createBrooklynRadioToast } from "./app/brooklyn-radio-toast.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
 import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
@@ -117,31 +113,25 @@ moduleRegistry.registerVehicleController({ id: "builtin-car", mode: "car", label
 moduleRegistry.setActiveVehicleController("builtin-walk", {});
 registerExpansionModules(moduleRegistry);
 const audioBridge = createAudioBridge({ state });
-const brooklynAudio = createBrooklynAudioEngine();
-const ledgerModal = createBrooklynLedgerModal({
-  onClose: () => { state.keys.clear(); }
-});
-const radioToast = createBrooklynRadioToast({ durationMs: 2500 });
-const vinylBrowser = createBrooklynVinylBrowser({
-  onSpinTrack: sleeve => {
-    brooklynAudio.unlock();
-    const st = brooklynAudio.setRadioStation(sleeve.stationId, [11.42, 1.0, -7.0]);
-    radioToast.show(st.id, state.world?.clockHour ?? 10);
-    uiPanels?.showInteractionMessage?.(`Now spinning: ${sleeve.title} — ${sleeve.artist}`);
-  },
-  onClose: () => { state.keys.clear(); }
-});
+
+function getActiveWorldPackage() {
+  return state.threeEngine?.getActiveWorldPackage?.() ?? null;
+}
+
+function getActiveAudioControls() {
+  return state.threeEngine?.getActiveAudioControls?.() ?? null;
+}
 
 function syncBrooklynAudioButton() {
   uiPanels?.syncBrooklynAudioMenu?.();
 }
 
-function unlockBrooklynAudioOnce() {
-  brooklynAudio.unlock();
+function unlockWorldAudioOnce() {
+  getActiveAudioControls()?.unlock?.();
   syncBrooklynAudioButton();
 }
-window.addEventListener("pointerdown", unlockBrooklynAudioOnce, { once: true, passive: true });
-window.addEventListener("keydown", unlockBrooklynAudioOnce, { once: true, passive: true });
+window.addEventListener("pointerdown", unlockWorldAudioOnce, { once: true, passive: true });
+window.addEventListener("keydown", unlockWorldAudioOnce, { once: true, passive: true });
 
 function getModuleContext() {
   return {
@@ -220,21 +210,13 @@ Object.assign(actions, {
   showInteractionMessage: uiPanels.showInteractionMessage,
   showBoardingCue: uiPanels.showBoardingCue,
   isMenuOpen: uiPanels.isMenuOpen,
-  isAnyOverlayOpen: () => uiPanels.isAnyOverlayOpen() || ledgerModal.isOpen() || vinylBrowser.isOpen(),
-  isSliceOfLifeOverlayOpen: () => ledgerModal.isOpen() || vinylBrowser.isOpen(),
-  handleSliceOfLifeKeyDown: event => ledgerModal.handleKeyDown(event) || vinylBrowser.handleKeyDown(event),
-  openBrooklynLedger: page => {
-    if (document.pointerLockElement) document.exitPointerLock?.();
-    state.keys.clear();
-    return ledgerModal.show(page || 1);
-  },
-  closeBrooklynLedger: () => ledgerModal.close(true),
-  openVinylBrowser: idx => {
-    if (document.pointerLockElement) document.exitPointerLock?.();
-    state.keys.clear();
-    return vinylBrowser.show(idx);
-  },
-  closeVinylBrowser: () => vinylBrowser.close(true),
+  isAnyOverlayOpen: () => uiPanels.isAnyOverlayOpen() || Boolean(state.threeEngine?.isWorldOverlayOpen?.()),
+  isSliceOfLifeOverlayOpen: () => Boolean(state.threeEngine?.isWorldOverlayOpen?.()),
+  handleSliceOfLifeKeyDown: event => Boolean(state.threeEngine?.handleWorldKeyDown?.(event)),
+  openBrooklynLedger: page => Boolean(getActiveWorldPackage()?.openLedger?.(page || 1)),
+  closeBrooklynLedger: () => Boolean(getActiveWorldPackage()?.closeLedger?.(true)),
+  openVinylBrowser: idx => Boolean(getActiveWorldPackage()?.openVinylBrowser?.(idx)),
+  closeVinylBrowser: () => Boolean(getActiveWorldPackage()?.closeVinylBrowser?.(true)),
   toggleHudVisibility: uiPanels.toggleHudVisibility,
   isPhotoMode: () => Boolean(state.photoMode),
   setPhotoMode: flag => {
@@ -291,12 +273,7 @@ Object.assign(actions, {
   toggleErrands: () => false,
   completeErrand: id => worldExtensions.onInteract({ errandId: id }),
   setErrandsPhotoMode: flag => worldExtensions.setPhotoMode(flag),
-  cycleCarRadio: () => {
-    brooklynAudio.unlock();
-    const st = brooklynAudio.cycleRadioStation();
-    radioToast.show(st.id, state.world?.clockHour ?? 10);
-    return st;
-  },
+  cycleCarRadio: () => getActiveAudioControls()?.cycleRadio?.() ?? null,
   isBlocked: worldTravel.isBlocked,
   crossedHomeDoor: worldTravel.crossedHomeDoor,
   crossedHomeExit: worldTravel.crossedHomeExit,
@@ -312,36 +289,24 @@ Object.assign(actions, {
     theater.close({ restoreFocus: false });
     theater.pauseInWorld();
     audioBridge.dispose();
-    radioToast.hide();
-    ledgerModal.close(false);
-    vinylBrowser.close(false);
-    brooklynAudio.setMusicPlaying(false);
+    state.threeEngine?.closeWorldOverlays?.(false);
     worldTravel.leaveWorld();
   },
   toggleSpatialAudio: audioBridge.toggle,
   getSpatialAudioMenuState: audioBridge.getMenuState,
-  getBrooklynAudio: () => brooklynAudio,
+  getBrooklynAudio: () => getActiveAudioControls()?.engine ?? null,
   toggleBrooklynAudio: () => {
-    brooklynAudio.unlock();
-    const muted = brooklynAudio.toggleMute();
+    const audio = getActiveAudioControls();
+    if (!audio?.toggleMute) return false;
+    const muted = Boolean(audio.toggleMute());
     syncBrooklynAudioButton();
-    uiPanels.showInteractionMessage(muted ? "Brooklyn soundscape muted (U to unmute)." : "Brooklyn soundscape active (U to mute).");
     return muted;
   },
-  playCarHorn: () => {
-    brooklynAudio.unlock();
-    const ok = brooklynAudio.playCarHorn();
-    if (ok) uiPanels.showInteractionMessage("Honk! Honk!");
-    return ok;
-  },
+  playCarHorn: () => Boolean(getActiveAudioControls()?.playCarHorn?.()),
   toggleMusicProp: (anchor, buildingId) => {
-    brooklynAudio.unlock();
-    const origin = buildingId === "marina-diner" ? [11.4, 1.0, 0.96] : [11.42, 1.0, -7.0];
-    const station = brooklynAudio.cycleRadioStation(origin);
-    if (station.id === "off") return "You switch the music off. The room settles into quiet hum.";
-    return buildingId === "marina-diner"
-      ? `Jukebox tuned to ${station.label} inside Marina Diner.`
-      : `Needle & Groove playing ${station.label} on vinyl.`;
+    const audio = getActiveAudioControls();
+    if (!audio?.toggleMusicProp) return "";
+    return audio.toggleMusicProp(anchor, buildingId);
   },
   applyInspectRotation: interactions.applyInspectRotation,
   endPropInspect: interactions.endPropInspect,
@@ -502,7 +467,6 @@ window.addEventListener("pagehide", () => {
   worldExtensions.disposeAll();
   renderer.dispose();
   audioBridge.dispose();
-  brooklynAudio.dispose();
   moduleRegistry.disposeAll(getModuleContext());
 });
 

@@ -5,8 +5,15 @@
     { "realmType": "real-world", "path": "real-world/manifest.json" },
     { "realmType": "fiction", "path": "fiction/manifest.json" }
   ],
+  "packages": [
+    { "id": "brooklyn-1984", "path": "packages/brooklyn-1984/world.json" },
+    { "id": "fantasy-454", "path": "packages/fantasy-454/world.json" },
+    { "id": "ocean-reef", "path": "packages/ocean-reef/world.json" },
+    { "id": "space-orbit", "path": "packages/space-orbit/world.json" }
+  ],
   "aliases": {
     "mulyon": "era/1980s/nyc/brooklyn/atlantic-ave.json",
-    "greenpoint-1984": "era/1980s/nyc/brooklyn/greenpoint.json"
+    "greenpoint-1984": "era/1980s/nyc/brooklyn/greenpoint.json",
+    "fantasy-454": "packages/fantasy-454/world.json"
   }
 }

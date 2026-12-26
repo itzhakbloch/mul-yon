@@ -24,8 +24,9 @@ const VENUE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const PATH_SEGMENT_PATTERN = /^[A-Za-z0-9._-]+$/;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
-const ROOT_KEYS = new Set(["version", "manifests", "aliases"]);
-const OPTIONAL_ROOT_KEYS = new Set(["aliases"]);
+const ROOT_KEYS = new Set(["version", "manifests", "packages", "aliases"]);
+const OPTIONAL_ROOT_KEYS = new Set(["packages", "aliases"]);
+const PACKAGE_REF_KEYS = new Set(["id", "path"]);
 const MANIFEST_REF_KEYS = new Set(["realmType", "path"]);
 const MANIFEST_KEYS = new Set(["version", "realmType", "realmId", "label", "bundles", "worlds"]);
 const OPTIONAL_MANIFEST_KEYS = new Set(["bundles"]);
@@ -150,6 +151,43 @@ export function validateRootRegistry(registry) {
         }
       }
     });
+  }
+  if ("packages" in registry) {
+    if (!Array.isArray(registry.packages)) {
+      errors.push("registry.packages: expected an array");
+    } else {
+      if (registry.packages.length > MAX_MANIFESTS) {
+        errors.push(`registry.packages: at most ${MAX_MANIFESTS} packages are allowed`);
+      }
+      const seenIds = new Set();
+      const seenPkgPaths = new Set();
+      registry.packages.forEach((entry, index) => {
+        const label = `registry.packages[${index}]`;
+        if (!isPlainObject(entry)) {
+          errors.push(`${label}: expected a plain object`);
+          return;
+        }
+        checkKeys(entry, PACKAGE_REF_KEYS, label, errors);
+        if (!isKebabId(entry.id)) {
+          errors.push(`${label}.id: expected a kebab-case package id`);
+        } else if (seenIds.has(entry.id)) {
+          errors.push(`${label}.id: duplicate package "${entry.id}"`);
+        } else {
+          seenIds.add(entry.id);
+        }
+        if (!isSafeWorldPath(entry.path)) {
+          errors.push(`${label}.path: expected a safe relative JSON path`);
+        } else {
+          if (seenPkgPaths.has(entry.path)) {
+            errors.push(`${label}.path: duplicate package path "${entry.path}"`);
+          }
+          seenPkgPaths.add(entry.path);
+          if (!entry.path.startsWith("packages/")) {
+            errors.push(`${label}.path: expected a path under packages/`);
+          }
+        }
+      });
+    }
   }
   if ("aliases" in registry) {
     if (!isPlainObject(registry.aliases)) {
@@ -352,15 +390,29 @@ export function resolveWorldRegistry({ registry, manifests } = {}) {
     }
   }
 
+  const packageByPath = new Map();
+  if (Array.isArray(registry.packages)) {
+    for (const entry of registry.packages) {
+      if (isPlainObject(entry) && typeof entry.id === "string" && typeof entry.path === "string") {
+        packageByPath.set(entry.path, entry);
+      }
+    }
+  }
+
   const aliases = {};
   if (isPlainObject(registry.aliases)) {
     for (const [alias, path] of Object.entries(registry.aliases)) {
       const target = byPath.get(path);
-      if (!target) {
-        errors.push(`registry.aliases.${alias}: target "${path}" is not a registered world`);
+      if (target) {
+        aliases[alias] = { path, worldId: target.worldId };
         continue;
       }
-      aliases[alias] = { path, worldId: target.worldId };
+      const pkgTarget = packageByPath.get(path);
+      if (pkgTarget) {
+        aliases[alias] = { path, worldId: pkgTarget.id };
+        continue;
+      }
+      errors.push(`registry.aliases.${alias}: target "${path}" is not a registered world`);
     }
   }
   return { ok: errors.length === 0, errors, worlds, aliases };

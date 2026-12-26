@@ -259,7 +259,7 @@ for (const mutate of [
 
 // ---- Description ----
 assert.ok(describeWorldRegistry(resolution).includes("13 world(s)"));
-assert.ok(describeWorldRegistry(resolution).includes("2 alias(es)"));
+assert.ok(describeWorldRegistry(resolution).includes("3 alias(es)"));
 assert.ok(describeWorldRegistry(resolution).includes("era 2"));
 assert.ok(describeWorldRegistry(missingManifest).includes("unavailable"));
 assert.ok(describeWorldRegistry(null).includes("unavailable"));

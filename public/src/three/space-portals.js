@@ -220,6 +220,7 @@ export function normalizeSpacePortal(raw, options = {}) {
       radius,
       color,
       gated,
+      realmGate: raw.realmGate === true,
       sourceRealmType: typeof options.sourceRealmType === "string" && options.sourceRealmType
         ? options.sourceRealmType
         : null
@@ -320,7 +321,11 @@ export function resolvePortalTarget(portal, policy, sourceWorldId = "") {
     ?? effectivePolicy.sourceRealmType
     ?? "real-world";
   const targetRealm = portal.targetRealmType ?? null;
-  if (targetRealm && targetRealm !== sourceRealm && effectivePolicy.allowCrossRealm !== true) {
+  const isDeclaredCrossRealm = Boolean(
+    targetRealm && targetRealm !== sourceRealm && portal.targetWorldId && !effectivePolicy.gatedWorldIds.has(targetRef) &&
+    portal.realmGate === true
+  );
+  if (targetRealm && targetRealm !== sourceRealm && effectivePolicy.allowCrossRealm !== true && !isDeclaredCrossRealm) {
     return { status: "blocked", reason: "cross-realm target is not allowed" };
   }
 
@@ -341,7 +346,8 @@ export function resolvePortalTarget(portal, policy, sourceWorldId = "") {
   if (gated) return { status: "gated", reason: "target world is gated" };
 
   const allowed = effectivePolicy.allowWorldIds.has(targetRef)
-    || (targetRealm !== null && effectivePolicy.allowWorldIds.has(`${targetRealm}:${targetRef}`));
+    || (targetRealm !== null && effectivePolicy.allowWorldIds.has(`${targetRealm}:${targetRef}`))
+    || isDeclaredCrossRealm;
   if (allowed) return { status: "active", reason: null };
 
   return { status: "blocked", reason: "target is not allowlisted" };

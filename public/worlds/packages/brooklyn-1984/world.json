@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "id": "brooklyn-1984",
+  "title": "Brooklyn — Atlantic Ave & Greenpoint (1984)",
+  "realm": "era",
+  "environment": "street",
+  "entry": "./index.js",
+  "assetsRoot": "",
+  "legacyWorldIds": [
+    "era:1980s:nyc:brooklyn:atlantic-ave",
+    "era:1980s:nyc:brooklyn:greenpoint",
+    "atlantic-1984",
+    "atlantic-ave",
+    "greenpoint-1984",
+    "greenpoint",
+    "brooklyn-1984",
+    "mulyon"
+  ],
+  "dataFiles": [
+    "era/1980s/nyc/brooklyn/atlantic-ave.json",
+    "era/1980s/nyc/brooklyn/greenpoint.json"
+  ],
+  "portals": [
+    { "id": "to-greenpoint", "targetWorld": "era/1980s/nyc/brooklyn/greenpoint.json", "label": "Greenpoint Ave" },
+    { "id": "to-atlantic-ave", "targetWorld": "era/1980s/nyc/brooklyn/atlantic-ave.json", "label": "Atlantic Ave" },
+    { "id": "pier-to-ocean", "targetWorldId": "real-world:ocean:harbor-reef-dive", "label": "Harbor Reef Dive" },
+    { "id": "shuttle-to-space", "targetWorldId": "real-world:space:solar-orbit", "label": "Earth-Moon Solar Orbit" }
+  ],
+  "budgetMb": 256,
+  "supportsProceduralFallback": true
+}
