@@ -12,12 +12,12 @@ export const EL_TRAIN_CYCLE_SECONDS = 50;
 export const EL_TRAIN_PASS_SECONDS = 12;
 
 export function computeElTrainPose(simTime, reducedMotion = false) {
-  if (reducedMotion) return { visible: false, x: -72, progress: 0, distanceNorm: 1 };
+  if (reducedMotion) return { visible: false, x: -24, progress: 0, distanceNorm: 1 };
   const t = ((simTime % EL_TRAIN_CYCLE_SECONDS) + EL_TRAIN_CYCLE_SECONDS) % EL_TRAIN_CYCLE_SECONDS;
-  if (t > EL_TRAIN_PASS_SECONDS) return { visible: false, x: -72, progress: 0, distanceNorm: 1 };
+  if (t > EL_TRAIN_PASS_SECONDS) return { visible: false, x: -24, progress: 0, distanceNorm: 1 };
   const progress = t / EL_TRAIN_PASS_SECONDS;
-  const x = -68 + progress * 136;
-  const distanceNorm = Math.min(1, Math.abs(x) / 68);
+  const x = -22 + progress * 44;
+  const distanceNorm = Math.min(1, Math.abs(x) / 24);
   return { visible: true, x, progress, distanceNorm };
 }
 
@@ -114,19 +114,21 @@ export function createBrooklynLivingWorld({
   }
 
   // --- 2. Periodic distant 3-car elevated 1984 subway train + steel viaduct ---
+  // Spans strictly over the Atlantic Ave vista (x = -24..+18) so the Greenpoint
+  // waterfront pier at x=+26 stays 100% open to the sky and East River!
   const elGroup = new THREE.Group();
   elGroup.name = "distant-el-viaduct";
-  elGroup.position.set(0, 9.2, -62);
+  elGroup.position.set(-3, 9.2, -62);
   group.add(elGroup);
 
   const girderMat = track(new THREE.MeshStandardMaterial({ color: 0x2a2d30, roughness: 0.85, metalness: 0.35 }));
-  const girderGeo = track(new THREE.BoxGeometry(148, 0.9, 3.6));
+  const girderGeo = track(new THREE.BoxGeometry(42, 0.9, 3.6));
   const girder = new THREE.Mesh(girderGeo, girderMat);
   girder.position.set(0, -0.45, 0);
   elGroup.add(girder);
 
   const pillarGeo = track(new THREE.BoxGeometry(0.85, 9.6, 0.85));
-  for (let px = -56; px <= 56; px += 14) {
+  for (let px = -18; px <= 18; px += 12) {
     const p = new THREE.Mesh(pillarGeo, girderMat);
     p.position.set(px, -5.2, 0);
     elGroup.add(p);

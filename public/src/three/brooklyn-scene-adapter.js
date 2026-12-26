@@ -1177,7 +1177,8 @@ export function createBrooklynSceneAdapter({
       if (disposed || !opts || typeof opts !== "object") return null;
       if (opts.exitCar) {
         physics.exitCar();
-      } else if (typeof opts.enterCarId === "string" && opts.enterCarId) {
+      }
+      if (typeof opts.enterCarId === "string" && opts.enterCarId) {
         const entered = physics.enterCar(opts.enterCarId);
         if (entered && Number.isFinite(entered.yaw)) runtime.yaw = entered.yaw;
       } else if (opts.enterHeroCar) {
