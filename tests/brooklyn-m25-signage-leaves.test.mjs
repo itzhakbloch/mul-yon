@@ -69,18 +69,25 @@ test("M25: interior signage safely degrades in Node and disposes cleanly", () =>
   assert.ok(disposedCount >= BROOKLYN_SIGNAGE_SPECS.length * 2);
 });
 
-test("M25: autumn leaves deterministic drift stays bounded above street and supports 1-draw-call count", () => {
+test("M25/M29: autumn leaves match real Atlantic Ave trees, stay clear of storefront glass, and drift deterministically", () => {
   assert.equal(BROOKLYN_LEAF_COUNT, 48);
   assert.equal(BROOKLYN_LEAF_TREES.length, 4);
+  for (const tree of BROOKLYN_LEAF_TREES) {
+    assert.equal(Math.abs(tree.x), 5.9, "leaf anchor must match real atlantic-ave.json tree X");
+  }
   const posA = [0, 0, 0];
   const rotA = [0, 0, 0];
   const posB = [0, 0, 0];
   const rotB = [0, 0, 0];
+  for (let i = 0; i < BROOKLYN_LEAF_COUNT; i += 1) {
+    writeAutumnLeafTransform(i, 1.25 + i * 0.3, BROOKLYN_LEAF_TREES, posA, rotA);
+    assert.ok(Math.abs(posA[0]) <= 6.19, `leaf ${i} must stay clear of storefront glass: x=${posA[0]}`);
+    assert.ok(posA[1] >= 0.22 && posA[1] <= 5.0);
+  }
   writeAutumnLeafTransform(5, 1.25, BROOKLYN_LEAF_TREES, posA, rotA);
   writeAutumnLeafTransform(5, 1.25, BROOKLYN_LEAF_TREES, posB, rotB);
   assert.deepEqual(posA, posB);
   assert.deepEqual(rotA, rotB);
-  assert.ok(posA[1] >= 0.22 && posA[1] <= 5.0);
 
   writeAutumnLeafTransform(5, 4.75, BROOKLYN_LEAF_TREES, posB, rotB);
   assert.notEqual(posA[1], posB[1]);

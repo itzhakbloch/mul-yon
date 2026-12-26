@@ -322,8 +322,8 @@
       "kind": "model",
       "path": "models/brooklyn/characters/girl_kid.glb",
       "license": "CC0-1.0",
-      "bytes": 1230532,
-      "sha256": "bf12605f55858075d1afe71274b8712174fcbf8df68a9ca79425f1549c28d23b",
+      "bytes": 1140720,
+      "sha256": "60002739273fbb5a2df1fd7553e5fd087cefed4fee4f96c5c6c82a8887a7c2cf",
       "verifiedDate": "2026-12-24",
       "description": "1984 Brooklyn child girl GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, double braid, 3D brows/lashes, procedural PBR); CC0-1.0",
       "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
@@ -762,8 +762,8 @@
       "kind": "model",
       "path": "models/brooklyn/props/nyc_mailbox.glb",
       "license": "CC0-1.0",
-      "bytes": 12224,
-      "sha256": "f143dbd26b69d4e7d9972224fa4adeba0992435f41935847925c4a5e5409c6b2",
+      "bytes": 52200,
+      "sha256": "614274d4ba4c0e3cfadeec17c035d7ce146d9ab230c4b6786f89a44842bc6477",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
       "description": "Weathered blue curved-top street mailbox with fictional MAIL stencil (136 tris, 1 mat, 256px); CC0-1.0"
@@ -850,8 +850,8 @@
       "kind": "model",
       "path": "models/brooklyn/props/brownstone_planter.glb",
       "license": "CC0-1.0",
-      "bytes": 81808,
-      "sha256": "3aadf6e736a5145f33c86a35c170ea37d540bb52b561ea17579cd7b32cd82532",
+      "bytes": 60280,
+      "sha256": "fd95f56a025c3cf96fa61d135b9a0802b19ce04aa15d16ec80190b868dadc15f",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
       "description": "Weathered concrete stoop planter with double-sided MASK foliage (48 tris, 2 mats, 256px); CC0-1.0"

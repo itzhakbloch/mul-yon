@@ -186,23 +186,7 @@ export function createBrooklynLivingWorld({
     }
   }
 
-  // Subtle fictional 1984 poster/flyer boards mounted 2cm proud of non-enterable brick
-  if (!isGreenpointPrimary) {
-    const flyerGeo = track(new THREE.PlaneGeometry(0.62, 0.82));
-    const flyerSpecs = [
-      { x: 6.46, y: 1.55, z: -13.0, ry: -Math.PI * 0.5, color: 0xd8c398 },
-      { x: -6.46, y: 1.58, z: -13.0, ry: Math.PI * 0.5, color: 0xbcccd8 }
-    ];
-    for (let i = 0; i < flyerSpecs.length; i += 1) {
-      const f = flyerSpecs[i];
-      const fMat = track(new THREE.MeshStandardMaterial({ color: f.color, roughness: 0.9 }));
-      const board = new THREE.Mesh(flyerGeo, fMat);
-      board.name = `flyer-board-${i}`;
-      board.position.set(f.x, f.y, f.z);
-      board.rotation.y = f.ry;
-      group.add(board);
-    }
-  }
+  // (M29: removed floating untextured flyer-board-0/1 slabs that hung inside open 2m alley gaps.)
 
   // --- 5. Marina Diner Grid Viper CRT attract screen (purely visual prop) ---
   let attractCanvas = null;

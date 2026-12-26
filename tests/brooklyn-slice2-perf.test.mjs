@@ -134,8 +134,13 @@ test("alley clutter is instanced and zone boundary paint quads are merged into o
     });
 
     const clutter = parent.getObjectByName("alley-clutter-instanced");
+    const iron = parent.getObjectByName("alley-fence-iron-instanced");
+    const trim = parent.getObjectByName("alley-corner-trim-instanced");
     assert.ok(clutter?.isInstancedMesh, "alley clutter uses InstancedMesh");
-    assert.ok(clutter.count > 40, `expected batched alley clutter, got ${clutter.count}`);
+    assert.ok(iron?.isInstancedMesh, "alley fence/gate iron uses InstancedMesh");
+    assert.ok(trim?.isInstancedMesh, "alley corner trim uses InstancedMesh");
+    const totalAlleyInstances = clutter.count + iron.count + trim.count;
+    assert.ok(totalAlleyInstances > 40, `expected batched alley clutter, got ${totalAlleyInstances}`);
     assert.ok(clutter.instanceColor, "alley clutter carries per-instance colors");
 
     const paintMeshes = [];

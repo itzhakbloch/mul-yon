@@ -1139,8 +1139,51 @@ export function createBrooklynSceneAdapter({
     isReducedMotion = Boolean(next);
   }
 
+  // Zero-extra-VRAM GLB clone replacing the low-poly procedural mannequin outside Corner Pharmacy window.
+  let pharmacyBrowserWrap = null;
+  let pharmacyBrowserMixer = null;
+  let pharmacyBrowserAction = null;
+  let pharmacyBrowserTried = false;
+  function tryMountPharmacyBrowser() {
+    if (disposed || proceduralRenderer || pharmacyBrowserTried || !SkeletonUtils?.clone || !animationLibrary?.isLoaded?.()) return;
+    const hit = glbPedestrians.find(g => g.label === "woman_casual");
+    const src = hit?.wrapper?.userData?.instance || hit?.wrapper?.children?.[0] || null;
+    const clip = animationLibrary.getClip?.("standing_idle");
+    if (!src || !clip) return;
+    pharmacyBrowserTried = true;
+    try {
+      const cloned = SkeletonUtils.clone(src);
+      // Remove any mounted handheld coffee cup clone so her hands rest naturally at the window.
+      const toRemove = [];
+      cloned.traverse?.(node => {
+        if (node?.name === "woman-casual-coffee-cup") toRemove.push(node);
+      });
+      for (const node of toRemove) node.parent?.remove?.(node);
+      const wrap = new THREE.Group();
+      wrap.name = "pharmacy-window-browser-glb";
+      wrap.position.set(6.18, 0.18, -15.6);
+      wrap.rotation.y = Math.PI * 0.5;
+      wrap.add(cloned);
+      exteriorGroup.add(wrap);
+      const mixer = new THREE.AnimationMixer(cloned);
+      const action = mixer.clipAction(clip);
+      action.setLoop(THREE.LoopRepeat, Infinity);
+      action.play();
+      pharmacyBrowserWrap = wrap;
+      pharmacyBrowserMixer = mixer;
+      pharmacyBrowserAction = action;
+    } catch {
+      pharmacyBrowserTried = false;
+    }
+  }
+
   function update(delta, time, rawInput) {
     if (disposed) return;
+    tryMountPharmacyBrowser();
+    if (pharmacyBrowserMixer && pharmacyBrowserAction) {
+      pharmacyBrowserAction.timeScale = isReducedMotion ? 0 : 1;
+      pharmacyBrowserMixer.update(Math.min(0.05, Math.max(0, delta || 0)));
+    }
     runtimeLoop.update(delta, time, rawInput);
   }
 
@@ -1378,6 +1421,15 @@ export function createBrooklynSceneAdapter({
         }
       }
       glbPedestrians.length = 0;
+      if (pharmacyBrowserMixer) {
+        try { pharmacyBrowserMixer.stopAllAction(); } catch {}
+        pharmacyBrowserMixer = null;
+      }
+      pharmacyBrowserAction = null;
+      if (pharmacyBrowserWrap?.parent) {
+        pharmacyBrowserWrap.parent.remove(pharmacyBrowserWrap);
+        pharmacyBrowserWrap = null;
+      }
       for (const placer of glbPlacers) placer?.dispose?.();
       glbPlacers.length = 0;
       for (const entry of smartBuildings.values()) disposeSmartObjects(entry.smartObjects);

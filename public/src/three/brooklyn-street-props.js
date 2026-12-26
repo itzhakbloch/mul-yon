@@ -88,23 +88,55 @@ export function buildStreetProps({
   const alley = getAlleyDressingElements(data.buildings || [], { homes });
   if (alley.ok) {
     const clutterTransforms = [];
+    const ironTransforms = [];
+    const brickReturnTransforms = [];
     for (const el of alley.elements) {
       if (!Array.isArray(el.size) || !Array.isArray(el.position)) continue;
       const inOpenEast = openAlleySide === "right" && el.position[0] > 0 && el.position[2] >= -2.1 && el.position[2] <= 0.1;
       const inOpenWest = openAlleySide === "left" && el.position[0] < 0 && el.position[2] >= -2.1 && el.position[2] <= 0.1;
       if (inOpenEast || inOpenWest) continue;
       if (el.type === "landing" || el.type === "landing-rail" || el.type === "ladder") continue;
-      clutterTransforms.push({
+      const item = {
         p: [el.position[0], el.position[1] + el.size[1] * 0.5, el.position[2]],
         s: [el.size[0], el.size[1], el.size[2]],
         color: new THREE.Color(rgbToHex(el.color, 0x454545))
-      });
+      };
+      if (el.type === "brick-return") {
+        // Muted weathered painted iron/masonry tone matching flanking brownstone corner trim.
+        item.color = new THREE.Color(0x52463d);
+        brickReturnTransforms.push(item);
+      } else if (el.type === "fence-post" || el.type === "fence-rail" || el.type === "gate") {
+        item.color = el.type === "gate" ? new THREE.Color(0x2d3832) : new THREE.Color(0x26292a);
+        ironTransforms.push(item);
+      } else {
+        clutterTransforms.push(item);
+      }
     }
     if (clutterTransforms.length > 0) {
-      const alleyClutterMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 });
+      const alleyClutterMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, metalness: 0.08 });
       const clutterMesh = addInstancedMesh(THREE, parent, unitBoxGeo, alleyClutterMat, clutterTransforms);
       if (clutterMesh) clutterMesh.name = "alley-clutter-instanced";
       disposables.push(alleyClutterMat);
+    }
+    if (ironTransforms.length > 0) {
+      const alleyIronMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, metalness: 0.44, envMapIntensity: 0.35 });
+      const ironMesh = addInstancedMesh(THREE, parent, unitBoxGeo, alleyIronMat, ironTransforms);
+      if (ironMesh) ironMesh.name = "alley-fence-iron-instanced";
+      disposables.push(alleyIronMat);
+    }
+    if (brickReturnTransforms.length > 0) {
+      const returnMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: woodTex?.map || null,
+        bumpMap: woodTex?.bumpMap || null,
+        bumpScale: 0.015,
+        roughness: 0.86,
+        metalness: 0.06,
+        envMapIntensity: 0.18
+      });
+      const returnMesh = addInstancedMesh(THREE, parent, unitBoxGeo, returnMat, brickReturnTransforms);
+      if (returnMesh) returnMesh.name = "alley-corner-trim-instanced";
+      disposables.push(returnMat);
     }
   }
 

@@ -44,7 +44,8 @@ export const BROOKLYN_GLB_SKIP_PROCEDURAL_IDS = Object.freeze([
   "patrol-walker-3",
   "smoker",
   "seated-reader",
-  "crossing-elder"
+  "crossing-elder",
+  "pharmacy-window-browser"
 ]);
 
 export const BROOKLYN_FAMILY_TRIO_OBSTACLE = Object.freeze({
