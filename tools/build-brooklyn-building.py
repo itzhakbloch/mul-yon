@@ -277,6 +277,157 @@ def make_pbr_material(
     return mat
 
 
+def make_diner_menu_atlas(name, accent_rgb, width=512, height=256):
+    """Combined awning-stripe (top half) + painted 1984 Marina Diner menu board
+    (bottom half) packed into one PNG so marina-diner stays within 8/8 mats."""
+    import struct
+    import zlib
+
+    # Minimal crisp 5x7 uppercase/digit bitmap font for zero-dependency menu text.
+    font_5x7 = {
+        " ": ["00000", "00000", "00000", "00000", "00000", "00000", "00000"],
+        "A": ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+        "B": ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+        "C": ["01110", "10001", "10000", "10000", "10000", "10001", "01110"],
+        "D": ["11100", "10010", "10001", "10001", "10001", "10010", "11100"],
+        "E": ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+        "F": ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+        "G": ["01110", "10001", "10000", "10111", "10001", "10001", "01110"],
+        "H": ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+        "I": ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+        "J": ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
+        "K": ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+        "L": ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+        "M": ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+        "N": ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+        "O": ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+        "P": ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+        "R": ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+        "S": ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+        "T": ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+        "U": ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+        "V": ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+        "W": ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
+        "Y": ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+        "0": ["01110", "10011", "10101", "10101", "11001", "10001", "01110"],
+        "1": ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+        "2": ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+        "3": ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+        "4": ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+        "5": ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+        "6": ["01110", "10000", "10000", "11110", "10001", "10001", "01110"],
+        "7": ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+        "8": ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+        "9": ["01110", "10001", "10001", "01111", "00001", "00010", "01100"],
+        "$": ["00100", "01111", "10100", "01110", "00101", "11110", "00100"],
+        ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+        "&": ["01100", "10010", "10100", "01000", "10101", "10010", "01101"],
+        "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
+        ":": ["00000", "01100", "01100", "00000", "01100", "01100", "00000"],
+    }
+
+    # Build RGB buffer (bottom-up for Blender image.pixels).
+    buf = [0.0] * (width * height * 4)
+    accent = [c / 255.0 for c in accent_rgb]
+    cream = [227 / 255.0, 215 / 255.0, 189 / 255.0]
+    half_h = height // 2
+    stripe_w = max(8, width // 16)
+
+    for y in range(height):
+        for x in range(width):
+            idx = (y * width + x) * 4
+            if y >= half_h:
+                # Top half (V >= 0.5): woven canvas awning stripes.
+                stripe = (x // stripe_w) % 2
+                base = accent if stripe == 0 else cream
+                seam = 0.74 if (x % stripe_w) < 1 else 1.0
+                grain = 0.94 + 0.06 * (((x * 7 + y * 13) % 11) / 11.0)
+                sh = seam * grain
+                buf[idx] = base[0] * sh
+                buf[idx + 1] = base[1] * sh
+                buf[idx + 2] = base[2] * sh
+                buf[idx + 3] = 1.0
+            else:
+                # Bottom half (V < 0.5): dark green-slate 1984 diner menu board.
+                border = (x < 6 or x >= width - 6 or y < 6 or y >= half_h - 6)
+                inner_rule = (x == 11 or x == width - 12 or y == 11 or y == half_h - 12)
+                if border:
+                    buf[idx], buf[idx + 1], buf[idx + 2] = 0.12, 0.14, 0.13
+                elif inner_rule:
+                    buf[idx], buf[idx + 1], buf[idx + 2] = 0.72, 0.56, 0.30
+                else:
+                    chalk_grain = 0.93 + 0.07 * (((x * 13 + y * 29) % 17) / 17.0)
+                    buf[idx] = 0.08 * chalk_grain
+                    buf[idx + 1] = 0.115 * chalk_grain
+                    buf[idx + 2] = 0.105 * chalk_grain
+                buf[idx + 3] = 1.0
+
+    def draw_text(text, x0, y_top, scale_x, scale_y, color):
+        # y_top measured downward from top of menu region (half_h - 1).
+        cur_x = x0
+        for ch in text.upper():
+            glyph = font_5x7.get(ch, font_5x7[" "])
+            for gy, row in enumerate(glyph):
+                for gx, bit in enumerate(row):
+                    if bit != "1":
+                        continue
+                    for sy in range(scale_y):
+                        py = (half_h - 1) - (y_top + gy * scale_y + sy)
+                        if py < 6 or py >= half_h - 6:
+                            continue
+                        for sx in range(scale_x):
+                            px = cur_x + gx * scale_x + sx
+                            if px < 6 or px >= width - 6:
+                                continue
+                            idx = (py * width + px) * 4
+                            buf[idx], buf[idx + 1], buf[idx + 2] = color
+            cur_x += 6 * scale_x
+
+    # Header bar text + horizontal divider + 2 columns of fictional 1984 specials.
+    warm_gold = (0.95, 0.78, 0.42)
+    chalk_white = (0.92, 0.89, 0.81)
+    diner_red = (0.90, 0.44, 0.36)
+    draw_text("MARINA DINER - SPECIALS", 62, 16, 3, 2, warm_gold)
+    for x in range(28, width - 28):
+        for dy in (34, 35):
+            py = (half_h - 1) - dy
+            idx = (py * width + x) * 4
+            buf[idx], buf[idx + 1], buf[idx + 2] = 0.80, 0.62, 0.32
+
+    left_rows = [
+        ("2 EGGS & TOAST", "$2.45"),
+        ("CLASSIC BURGER", "$3.25"),
+        ("TUNA MELT",      "$2.95"),
+        ("GRILLED CHEESE", "$1.95"),
+    ]
+    right_rows = [
+        ("CHERRY PIE",     "$1.65"),
+        ("APPLE PIE",      "$1.65"),
+        ("MALT SHAKE",     "$1.85"),
+        ("FRESH COFFEE",   "$0.65"),
+    ]
+    for i, (label, price) in enumerate(left_rows):
+        ry = 46 + i * 19
+        draw_text(label, 24, ry, 2, 2, chalk_white)
+        draw_text(price, 198, ry, 2, 2, diner_red if i == 1 else warm_gold)
+    for x in range(255, 257):
+        for ry in range(44, half_h - 16):
+            py = (half_h - 1) - ry
+            idx = (py * width + x) * 4
+            buf[idx], buf[idx + 1], buf[idx + 2] = 0.36, 0.38, 0.34
+    for i, (label, price) in enumerate(right_rows):
+        ry = 46 + i * 19
+        draw_text(label, 268, ry, 2, 2, chalk_white)
+        draw_text(price, 434, ry, 2, 2, diner_red if i == 0 else warm_gold)
+
+    image = bpy.data.images.new(name, width=width, height=height, alpha=False)
+    image.colorspace_settings.name = "sRGB"
+    image.pixels = buf
+    image.file_format = 'PNG'
+    image.pack()
+    return image
+
+
 def make_stripe_image(name, accent_rgb, width=64, height=32):
     """Tiny woven canvas stripe image (accent / cream), packed into the GLB."""
     image = bpy.data.images.new(name, width=width, height=height, alpha=False)
@@ -374,16 +525,16 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     if "Emission Color" in wood_bsdf.inputs:
         wood_bsdf.inputs["Emission Color"].default_value = (1.0, 0.72, 0.38, 1.0)
     if "Emission Strength" in wood_bsdf.inputs:
-        wood_bsdf.inputs["Emission Strength"].default_value = 0.12
+        wood_bsdf.inputs["Emission Strength"].default_value = 0.05 if is_diner else 0.12
     interior_floor_mat = make_pbr_material(
         "pharmacy-interior-floor", base_image=floor_diff, roughness_image=floor_rough,
         roughness=0.88
     )
     floor_bsdf = interior_floor_mat.node_tree.nodes.get("Principled BSDF")
     if "Emission Color" in floor_bsdf.inputs:
-        floor_bsdf.inputs["Emission Color"].default_value = (0.96, 0.91, 0.82, 1.0)
+        floor_bsdf.inputs["Emission Color"].default_value = (0.96, 0.88, 0.74, 1.0) if is_diner else (0.96, 0.91, 0.82, 1.0)
     if "Emission Strength" in floor_bsdf.inputs:
-        floor_bsdf.inputs["Emission Strength"].default_value = 0.10
+        floor_bsdf.inputs["Emission Strength"].default_value = 0.015 if is_diner else 0.10
     glass_mat = make_pbr_material(
         "pharmacy-storefront-glass", base_color=(0.52, 0.66, 0.68, 1.0),
         roughness=0.06, metallic=0.1, alpha=0.32
@@ -392,7 +543,7 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         "pharmacy-window-glass", base_color=(0.16, 0.20, 0.22, 1.0),
         roughness=0.12, metallic=0.35
     )
-    stripe_img = make_stripe_image("pharmacy-awning-stripes", awning_rgb)
+    stripe_img = make_diner_menu_atlas("diner-awning-menu-atlas", awning_rgb) if is_diner else make_stripe_image("pharmacy-awning-stripes", awning_rgb)
     awning_mat = make_pbr_material(
         "pharmacy-awning-fabric", base_image=stripe_img, roughness=0.9, double_sided=True
     )
@@ -496,16 +647,33 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
     def add_trim(name, center, size):
         trim_parts.append(box_object(name, center, size, stone_mat))
 
-    # Plinth ring (facade + both exposed sides). Nudge 1cm inward so the trim's
-    # back face is buried in the brick shell instead of coplanar with it.
+    # Plinth ring (facade + both exposed sides). Subtract ALL storefront window
+    # bays AND the doorway opening so offset doors (e.g. marina-diner) never get
+    # blocked by a solid 0.90m stone wall across the threshold.
     trim_in = 0.01
-    # Keep plinth 2cm proud of brick (clear of sidewalk bench) and clear of door/windows.
-    _near_lo = min(min(storefront["near"]), min(storefront["far"]))
-    _far_hi = max(max(storefront["near"]), max(storefront["far"]))
-    if _near_lo > -depth * 0.5 + 0.05:
-        add_trim("plinth-front-near", (facade_x + direction * (0.015 - trim_in), (-depth * 0.5 - 0.03 + _near_lo) * 0.5, 0.45), (0.03, abs(_near_lo - (-depth * 0.5 - 0.03)), 0.9))
-    if _far_hi < depth * 0.5 - 0.05:
-        add_trim("plinth-front-far", (facade_x + direction * (0.015 - trim_in), (_far_hi + depth * 0.5 + 0.03) * 0.5, 0.45), (0.03, abs((depth * 0.5 + 0.03) - _far_hi), 0.9))
+    front_lo = -depth * 0.5 - 0.03
+    front_hi = depth * 0.5 + 0.03
+    cut_intervals = [
+        (door_y - door_w * 0.5 - 0.05, door_y + door_w * 0.5 + 0.05)
+    ]
+    for _py0, _py1 in storefront.values():
+        cut_intervals.append((min(_py0, _py1), max(_py0, _py1)))
+    cut_intervals.sort()
+    solid_spans = [(front_lo, front_hi)]
+    for c_lo, c_hi in cut_intervals:
+        next_spans = []
+        for s_lo, s_hi in solid_spans:
+            if c_hi <= s_lo or c_lo >= s_hi:
+                next_spans.append((s_lo, s_hi))
+                continue
+            if s_lo < c_lo:
+                next_spans.append((s_lo, c_lo))
+            if c_hi < s_hi:
+                next_spans.append((c_hi, s_hi))
+        solid_spans = next_spans
+    for _sidx, (_s0, _s1) in enumerate(solid_spans):
+        if _s1 - _s0 > 0.04:
+            add_trim(f"plinth-front-{_sidx}", (facade_x + direction * (0.015 - trim_in), (_s0 + _s1) * 0.5, 0.45), (0.03, _s1 - _s0, 0.9))
     for _pkey, (_py0, _py1) in storefront.items():
         add_trim(f"plinth-under-{_pkey}", (facade_x + direction * (0.015 - trim_in), (_py0 + _py1) * 0.5, 0.25), (0.03, abs(_py1 - _py0), 0.50))
     add_trim("plinth-a", (facade_x - direction * width * 0.5, -depth * 0.5 - 0.03, 0.45), (width, 0.12, 0.9))
@@ -560,9 +728,9 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         trim_parts.append(u_box("records-display-ledge", 5.50, 5.69, -3.40, 3.40, 1.32, 1.38, stone_mat))
         trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
     elif is_diner:
-        # Classic lunch counter stone/laminate overhanging top + ceiling light diffuser
+        # Classic lunch counter stone/laminate overhanging top + ceiling light diffuser.
+        # Menu board face shares the awning atlas primitive so material count stays 8/8.
         trim_parts.append(u_box("diner-counter-top", 3.55, 4.30, -3.10, 1.95, 1.00, 1.06, stone_mat))
-        trim_parts.append(u_box("diner-menu-panel", 5.60, 5.69, -2.20, 2.20, 1.72, 2.60, stone_mat))
         trim_parts.append(u_box("ceiling-light-diffuser", 2.26, 3.34, -0.39, 0.39, 3.215, 3.235, stone_mat))
     else:
         # Back prescription counter top (overhangs 0.03 on every side).
@@ -659,11 +827,12 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
             metal_parts.append(u_box(f"poster-frame-{py:.2f}", 5.62, 5.69, py - 0.42, py + 0.42, 1.56, 2.40, metal_mat))
             interior_parts.append(u_box(f"poster-inner-{py:.2f}", 5.60, 5.63, py - 0.36, py + 0.36, 1.62, 2.34, interior_wood_mat))
     elif is_diner:
-        # Chrome frame around rear menu board + Grid Viper retro arcade cabinet body
-        metal_parts.append(u_box("menu-frame-top", 5.56, 5.69, -2.26, 2.26, 2.60, 2.67, metal_mat))
-        metal_parts.append(u_box("menu-frame-bot", 5.56, 5.69, -2.26, 2.26, 1.65, 1.72, metal_mat))
-        metal_parts.append(u_box("menu-frame-a", 5.56, 5.69, -2.26, -2.19, 1.72, 2.60, metal_mat))
-        metal_parts.append(u_box("menu-frame-b", 5.56, 5.69, 2.19, 2.26, 1.72, 2.60, metal_mat))
+        # Chrome frame around rear menu board + backing + Grid Viper retro arcade cabinet body
+        metal_parts.append(u_box("menu-frame-back", 5.60, 5.69, -2.26, 2.26, 1.65, 2.67, metal_mat))
+        metal_parts.append(u_box("menu-frame-top", 5.55, 5.69, -2.26, 2.26, 2.60, 2.67, metal_mat))
+        metal_parts.append(u_box("menu-frame-bot", 5.55, 5.69, -2.26, 2.26, 1.65, 1.72, metal_mat))
+        metal_parts.append(u_box("menu-frame-a", 5.55, 5.69, -2.26, -2.19, 1.72, 2.60, metal_mat))
+        metal_parts.append(u_box("menu-frame-b", 5.55, 5.69, 2.19, 2.26, 1.72, 2.60, metal_mat))
         # Retro upright arcade cabinet silhouette (Grid Viper) at back corner clear of counter/door
         metal_parts.append(u_box("arcade-body", 4.72, 5.42, -4.38, -3.66, floor_top, 1.88, metal_mat))
         interior_parts.append(u_box("arcade-marquee", 4.66, 4.78, -4.36, -3.68, 1.60, 1.84, interior_wood_mat))
@@ -791,11 +960,34 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
             co = awning.data.vertices[awning.data.loops[loop_index].vertex_index].co
             if abs(nz) > abs(nx) and abs(nz) > abs(ny):
                 u, v = co.y, co.x
-            elif abs(nx) > abs(ny):
-                u, v = co.y, co.z
             else:
                 u, v = co.y, co.z
-            uv_layer.data[loop_index].uv = (u / 3.2, v)
+            if is_diner:
+                # Top half (V in [0.54, 0.96]) carries the canvas stripes.
+                v_mapped = 0.54 + (((v * 0.25) % 1.0) * 0.42)
+                uv_layer.data[loop_index].uv = (u / 3.2, v_mapped)
+            else:
+                uv_layer.data[loop_index].uv = (u / 3.2, v)
+    if is_diner:
+        # Crisp painted menu board plane mounted 1.5cm proud of menu-frame-back.
+        menu_x = ix(5.582)
+        menu_verts = [
+            (menu_x, -2.19, 1.72),
+            (menu_x, 2.19, 1.72),
+            (menu_x, 2.19, 2.60),
+            (menu_x, -2.19, 2.60),
+        ]
+        # Face inward toward the diner interior (-direction along X).
+        menu_faces = [(0, 1, 2, 3)] if direction < 0 else [(1, 0, 3, 2)]
+        # Flip U on menu face when looking from interior (+X facing -X) so text reads left-to-right!
+        menu_uvs = [(1.0, 0.0), (0.0, 0.0), (0.0, 0.5), (1.0, 0.5)] if direction < 0 else [(0.0, 0.0), (1.0, 0.0), (1.0, 0.5), (0.0, 0.5)]
+        menu_obj = mesh_object("diner-menu-face", menu_verts, menu_faces, awning_mat)
+        muv = menu_obj.data.uv_layers.new(name="UVMap")
+        for lp_idx, uv in zip(menu_obj.data.polygons[0].loop_indices, menu_uvs):
+            muv.data[lp_idx].uv = uv
+        awning = join_objects([awning, menu_obj], "pharmacy-awning")
+        clean_mesh(awning, weld=0)
+        shade_flat(awning)
 
     # --- hierarchy + Smart Object schema v1 + export ---------------------
     root = bpy.data.objects.new(building["id"], None)
@@ -955,8 +1147,8 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         add_smart_anchor(
             "anchor_light_ceiling_01", (ix(2.80), 0.0, 3.20), None, "light",
             interactable=False, radius=3.5,
-            lightColor=[1.0, 0.88, 0.68], lightIntensity=1.35,
-            lightDistance=7.8, lightDecay=1.5, pooled=True
+            lightColor=[1.0, 0.78, 0.50], lightIntensity=0.92,
+            lightDistance=7.2, lightDecay=1.7, pooled=True
         )
     else:
         add_u_collider("col_counter_back", 4.27, 4.93, -3.03, 3.03, floor_top, 1.09, "counter", False, True)

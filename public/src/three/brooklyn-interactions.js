@@ -223,7 +223,7 @@ export function createBrooklynInteractions({
         const anchor = findNearestSmartAnchor(
           entry.smartObjects,
           { x: pos[0], y: pos[1], z: pos[2] },
-          { interactableOnly: true, placement: entry.placement }
+          { interactableOnly: true, placement: entry.placement, roomBounds: entry.room || null }
         );
         if (!anchor) continue;
         return {

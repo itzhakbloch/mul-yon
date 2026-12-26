@@ -320,11 +320,35 @@ export function transformSmartAnchor(anchor, placement = null, out = null) {
   return target;
 }
 
+/** Return true when (x, z) sits inside a building's interior room bounds. */
+export function isPointInsideSmartRoom(pos, roomBounds, margin = 0) {
+  if (!pos || !roomBounds) return false;
+  const qx = Array.isArray(pos) ? pos[0] : pos.x;
+  const qz = Array.isArray(pos) ? (pos.length >= 3 ? pos[2] : pos[1]) : pos.z;
+  if (!isFiniteNum(qx) || !isFiniteNum(qz)) return false;
+  const minX = isFiniteNum(roomBounds.innerMinX) ? roomBounds.innerMinX : roomBounds.minX;
+  const maxX = isFiniteNum(roomBounds.innerMaxX) ? roomBounds.innerMaxX : roomBounds.maxX;
+  const minZ = isFiniteNum(roomBounds.innerMinZ) ? roomBounds.innerMinZ : roomBounds.minZ;
+  const maxZ = isFiniteNum(roomBounds.innerMaxZ) ? roomBounds.innerMaxZ : roomBounds.maxZ;
+  if (!isFiniteNum(minX) || !isFiniteNum(maxX) || !isFiniteNum(minZ) || !isFiniteNum(maxZ)) return false;
+  const m = isFiniteNum(margin) ? margin : 0;
+  return qx >= minX - m && qx <= maxX + m && qz >= minZ - m && qz <= maxZ + m;
+}
+
 /** Deterministic nearest Smart Object anchor lookup with tie-breaking by id. */
 export function findNearestSmartAnchor(
   smartObjects,
   pos,
-  { radius = null, kind = null, interactableOnly = false, placement = null, use3D = false } = {}
+  {
+    radius = null,
+    kind = null,
+    interactableOnly = false,
+    placement = null,
+    use3D = false,
+    roomBounds = null,
+    requireInsideForInterior = true,
+    roomMargin = 0.05
+  } = {}
 ) {
   const list = smartObjects?.anchors;
   if (!Array.isArray(list) || list.length === 0 || !pos) return null;
@@ -332,6 +356,9 @@ export function findNearestSmartAnchor(
   const qy = Array.isArray(pos) ? pos[1] : (isFiniteNum(pos.y) ? pos.y : 0);
   const qz = Array.isArray(pos) ? (pos.length >= 3 ? pos[2] : pos[1]) : pos.z;
   if (!isFiniteNum(qx) || !isFiniteNum(qz)) return null;
+
+  const hasRoomBounds = Boolean(roomBounds && (isFiniteNum(roomBounds.innerMinX) || isFiniteNum(roomBounds.minX)));
+  const insideRoom = hasRoomBounds ? isPointInsideSmartRoom(pos, roomBounds, roomMargin) : false;
 
   let best = null;
   let bestDist = Infinity;
@@ -344,11 +371,25 @@ export function findNearestSmartAnchor(
     if (!anchor) continue;
     if (interactableOnly && !anchor.interactable) continue;
     if (kind && anchor.kind !== kind) continue;
+    // Interior-only anchors (jukebox, turntable, shelves, arcade, mirror, browse, etc.)
+    // must never leak through solid walls into sidewalks or mid-block alleys.
+    if (requireInsideForInterior && hasRoomBounds && anchor.kind !== "door-entry" && !insideRoom) {
+      continue;
+    }
     const maxR = isFiniteNum(radius) ? radius : (isFiniteNum(anchor.radius) ? anchor.radius : Infinity);
     transformSmartAnchor(anchor, placement, _anchorScratch);
     const wx = _anchorScratch.worldPosition[0];
     const wy = _anchorScratch.worldPosition[1];
     const wz = _anchorScratch.worldPosition[2];
+    if (anchor.kind === "door-entry" && hasRoomBounds) {
+      // Keep doorway prompts on the street-facing apron only (not rear walls/alleys).
+      const fx = _anchorScratch.worldFacing ? _anchorScratch.worldFacing[0] : 0;
+      const fz = _anchorScratch.worldFacing ? _anchorScratch.worldFacing[2] : 0;
+      if (fx !== 0 || fz !== 0) {
+        const dot = (qx - wx) * fx + (qz - wz) * fz;
+        if (dot < -0.35) continue;
+      }
+    }
     const dist = use3D ? Math.hypot(qx - wx, qy - wy, qz - wz) : Math.hypot(qx - wx, qz - wz);
     if (dist > maxR) continue;
     if (dist < bestDist - 1e-9 || (Math.abs(dist - bestDist) <= 1e-9 && best && anchor.id < best.id)) {
