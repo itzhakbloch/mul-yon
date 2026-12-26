@@ -49,7 +49,7 @@ test("all 4 M18 outdoor props are installed, registered, and have safe non-overl
 test("M18 elevated train, tugboat, and buoy animate smoothly and freeze under reducedMotion", () => {
   const tActive = computeElTrainPose(4.0, false);
   assert.equal(tActive.visible, true);
-  assert.ok(tActive.x > -68 && tActive.x < 68);
+  assert.ok(tActive.x > -24 && tActive.x < 24);
   const tIdle = computeElTrainPose(EL_TRAIN_CYCLE_SECONDS - 5, false);
   assert.equal(tIdle.visible, false);
   const tReduced = computeElTrainPose(4.0, true);
