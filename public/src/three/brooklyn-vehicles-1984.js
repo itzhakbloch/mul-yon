@@ -70,8 +70,53 @@ export function createVehicleGlbRigHandles(THREE, wrapper, { wheelRadius = 0.32,
     steeringWheelRestQuat: steeringWheel?.quaternion?.clone ? steeringWheel.quaternion.clone() : null,
     steeringWheelSpinQuat: steeringWheel && THREE?.Quaternion ? new THREE.Quaternion() : null,
     steeringWheelAxis: steeringWheel && THREE?.Vector3 ? new THREE.Vector3(0, 0, 1) : null,
-    wheelRollAngle: 0
+    bodyVisual: wrapper.children?.[0] || null,
+    wheelRollAngle: 0,
+    suspPitch: 0,
+    suspRoll: 0,
+    prevSpeed: 0,
+    headlightMat: null,
+    headlightPoolMat: null,
+    brakeMat: null,
+    reverseMat: null
   };
+}
+
+function attachVehicleLights(THREE, wrapper, rig, spec, disposables) {
+  if (!THREE || !wrapper || !rig) return;
+  const hw = (spec.width || 1.8) * 0.34;
+  const hl = (spec.length || 4.4) * 0.5;
+  const lensGeo = new THREE.BoxGeometry(0.24, 0.13, 0.04);
+  const tailGeo = new THREE.BoxGeometry(0.28, 0.11, 0.04);
+  const poolGeo = new THREE.PlaneGeometry(1.7, 5.2);
+  poolGeo.rotateX(-Math.PI / 2);
+
+  const headlightMat = new THREE.MeshBasicMaterial({ color: 0xffe8a8, transparent: true, opacity: 0.0 });
+  const headlightPoolMat = new THREE.MeshBasicMaterial({ color: 0xffdf99, transparent: true, opacity: 0.0, depthWrite: false });
+  const brakeMat = new THREE.MeshBasicMaterial({ color: 0xff2818, transparent: true, opacity: 0.0 });
+  const reverseMat = new THREE.MeshBasicMaterial({ color: 0xf4f6ff, transparent: true, opacity: 0.0 });
+
+  for (const sx of [-hw, hw]) {
+    const hlMesh = new THREE.Mesh(lensGeo, headlightMat);
+    hlMesh.position.set(sx, 0.68, -hl - 0.02);
+    wrapper.add(hlMesh);
+    const poolMesh = new THREE.Mesh(poolGeo, headlightPoolMat);
+    poolMesh.position.set(sx * 0.85, 0.03, -hl - 2.6);
+    wrapper.add(poolMesh);
+    const brMesh = new THREE.Mesh(tailGeo, brakeMat);
+    brMesh.position.set(sx, 0.72, hl + 0.02);
+    wrapper.add(brMesh);
+    const rvMesh = new THREE.Mesh(tailGeo, reverseMat);
+    rvMesh.position.set(sx * 0.62, 0.72, hl + 0.025);
+    wrapper.add(rvMesh);
+  }
+  rig.headlightMat = headlightMat;
+  rig.headlightPoolMat = headlightPoolMat;
+  rig.brakeMat = brakeMat;
+  rig.reverseMat = reverseMat;
+  if (Array.isArray(disposables)) {
+    disposables.push(lensGeo, tailGeo, poolGeo, headlightMat, headlightPoolMat, brakeMat, reverseMat);
+  }
 }
 
 /**
@@ -84,6 +129,10 @@ export function syncVehicleGlbRig(rig, {
   yaw = 0,
   speed = 0,
   steerAngle = 0,
+  throttle = 0,
+  headlightsOn = false,
+  nightAmount = 0,
+  reducedMotion = false,
   dt = 0
 } = {}) {
   if (!rig?.group) return;
@@ -91,9 +140,37 @@ export function syncVehicleGlbRig(rig, {
   rig.group.rotation.y = -yaw;
   const radius = rig.wheelRadius || 0.32;
   const delta = Number.isFinite(dt) && dt > 0 ? dt : 0;
-  const dSpin = (Number.isFinite(speed) ? speed : 0) * delta / radius;
+  const spd = Number.isFinite(speed) ? speed : 0;
+  const dSpin = spd * delta / radius;
   rig.wheelRollAngle = (rig.wheelRollAngle || 0) - dSpin;
   const steerYaw = -(Number.isFinite(steerAngle) ? steerAngle : 0) * 0.85;
+
+  // Damped body suspension pitch (accel/brake) and roll (steering).
+  if (rig.bodyVisual) {
+    if (reducedMotion || delta <= 0) {
+      rig.suspPitch = 0;
+      rig.suspRoll = 0;
+    } else {
+      const accel = (spd - (rig.prevSpeed || 0)) / Math.max(0.016, delta);
+      const targetPitch = Math.max(-0.032, Math.min(0.032, -accel * 0.0022));
+      const targetRoll = Math.max(-0.04, Math.min(0.04, -(Number.isFinite(steerAngle) ? steerAngle : 0) * Math.min(1, Math.abs(spd) / 8) * 0.065));
+      const k = 1 - Math.exp(-8 * delta);
+      rig.suspPitch = (rig.suspPitch || 0) + (targetPitch - (rig.suspPitch || 0)) * k;
+      rig.suspRoll = (rig.suspRoll || 0) + (targetRoll - (rig.suspRoll || 0)) * k;
+    }
+    rig.bodyVisual.rotation.x = rig.suspPitch;
+    rig.bodyVisual.rotation.z = rig.suspRoll;
+  }
+  rig.prevSpeed = spd;
+
+  // Dusk/night headlights + brake & reverse tail lights.
+  const lightAmt = headlightsOn ? Math.max(0.65, Math.min(1, nightAmount + 0.35)) : (nightAmount > 0.32 ? Math.min(1, (nightAmount - 0.32) / 0.45) : 0);
+  if (rig.headlightMat) rig.headlightMat.opacity = lightAmt * 0.92;
+  if (rig.headlightPoolMat) rig.headlightPoolMat.opacity = lightAmt * 0.24;
+  const braking = throttle < -0.05 && spd > 0.25;
+  const reversing = spd < -0.2;
+  if (rig.brakeMat) rig.brakeMat.opacity = braking ? 0.95 : (lightAmt * 0.48);
+  if (rig.reverseMat) rig.reverseMat.opacity = reversing ? 0.9 : 0.0;
 
   if (Array.isArray(rig.wheels)) {
     for (let i = 0; i < rig.wheels.length; i += 1) {
@@ -149,7 +226,8 @@ export function createBrooklynVehicles1984Controller({
   hideParkedCarSlot = null,
   drivableCarRigs = null,
   streetSurfaceY = null,
-  isGreenpointPrimary = false
+  isGreenpointPrimary = false,
+  disposables = null
 } = {}) {
   const active = Boolean(enabled) && Boolean(THREE) && Boolean(parent) && Boolean(assetLoader) && !isGreenpointPrimary;
   const wrappers = [];
@@ -182,6 +260,7 @@ export function createBrooklynVehicles1984Controller({
         // Hide procedural hero sedan only once GLB succeeded.
         if (heroRig?.group) heroRig.group.visible = false;
         const handles = createVehicleGlbRigHandles(THREE, wrapper, { wheelRadius: spec.wheelRadius });
+        attachVehicleLights(THREE, wrapper, handles, spec, disposables);
         if (handles && drivableCarRigs instanceof Map) {
           drivableCarRigs.set(heroCarData.id || "hero-sedan", handles);
         }
@@ -198,6 +277,14 @@ export function createBrooklynVehicles1984Controller({
         wrapper.rotation.y = -(slot.yaw || 0);
         parent.add(wrapper);
         wrappers.push(wrapper);
+        const handles = createVehicleGlbRigHandles(THREE, wrapper, { wheelRadius: spec.wheelRadius });
+        attachVehicleLights(THREE, wrapper, handles, spec, disposables);
+        if (handles && drivableCarRigs instanceof Map) {
+          const carId = spec.role === "parked-taxi"
+            ? `taxi-1984-slot-${spec.parkedSlotIndex}`
+            : `wagon-1984-slot-${spec.parkedSlotIndex}`;
+          drivableCarRigs.set(carId, handles);
+        }
         if (typeof hideParkedCarSlot === "function") hideParkedCarSlot(spec.parkedSlotIndex);
         loadedCount += 1;
       }

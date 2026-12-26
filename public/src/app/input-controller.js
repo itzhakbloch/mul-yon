@@ -422,6 +422,11 @@ export function createInputController({ dom, state, renderer, actions }) {
         return;
       }
       if (event.code === "Escape") {
+        if (actions.isPhotoMode?.()) {
+          actions.setPhotoMode(false);
+          actions.showInteractionMessage?.("Photo mode OFF.");
+          return;
+        }
         actions.handleEscape();
         return;
       }
@@ -491,7 +496,12 @@ export function createInputController({ dom, state, renderer, actions }) {
           return;
         }
       }
-      if (state.activeEngine === "three" && !event.repeat && ["KeyV", "KeyG", "KeyP", "KeyL", "KeyI"].includes(event.code)) {
+      if (event.code === "KeyP" && !event.repeat && state.activeEngine === "three") {
+        event.preventDefault();
+        actions.togglePhotoMode?.();
+        return;
+      }
+      if (state.activeEngine === "three" && !event.repeat && ["KeyV", "KeyG", "KeyL", "KeyI"].includes(event.code)) {
         event.preventDefault();
         actions.handleThreeKeyAction?.(event.code);
         return;

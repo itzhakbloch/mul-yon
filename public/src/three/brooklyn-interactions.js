@@ -4,7 +4,7 @@
 
 import { findNearbyTalkTarget, getNpcGreeting } from "../npc-greetings.js";
 import { isBoardingLatched } from "./brooklyn-cutscenes.js";
-import { findNearestSmartAnchor } from "./brooklyn-smart-objects.js";
+import { findNearestSmartAnchor, isPointInsideSmartRoom } from "./brooklyn-smart-objects.js";
 import { BROOKLYN_EXTERIOR_PROP_PLACEMENTS } from "./brooklyn-props-glb.js";
 import { NPC_REACTION_CLIPS } from "./brooklyn-cast-glb.js";
 
@@ -166,7 +166,13 @@ export function createBrooklynInteractions({
       }
     }
     if (nearestCar) {
-      const carLabel = nearestCar.label === "Renault 5" ? "SIT IN THE RENAULT 5" : "SIT IN THE CAR";
+      const carLabel = nearestCar.label === "Renault 5"
+        ? "SIT IN THE RENAULT 5"
+        : nearestCar.label === "NYC Taxi"
+          ? "SIT IN THE NYC TAXI"
+          : nearestCar.label === "Station Wagon"
+            ? "SIT IN THE STATION WAGON"
+            : "SIT IN THE CAR";
       return {
         id: "enter-car",
         label: carLabel,
@@ -178,8 +184,14 @@ export function createBrooklynInteractions({
             runtime.pitch = 0;
             actions.getBrooklynAudio?.()?.unlock?.();
             actions.getBrooklynAudio?.()?.playCarIgnition?.();
-            const vehicleName = nearestCar.label === "Renault 5" ? "the yellow Renault 5" : "the driver's seat";
-            actions.showInteractionMessage?.(`You slide into ${vehicleName}. W/Up accelerates, S/Down brakes, A/D steers, H honks, E steps out.`);
+            const vehicleName = nearestCar.label === "Renault 5"
+              ? "the yellow Renault 5"
+              : nearestCar.label === "NYC Taxi"
+                ? "the 1984 NYC taxi"
+                : nearestCar.label === "Station Wagon"
+                  ? "the station wagon"
+                  : "the 1984 sedan";
+            actions.showInteractionMessage?.(`You slide into ${vehicleName}. W/Up accelerates, S/Down brakes, A/D steers, R radio, H honks, E steps out.`);
             syncSharedWorldState();
           }
         }
@@ -319,15 +331,27 @@ export function createBrooklynInteractions({
       }
     }
 
-    for (const sign of storefrontSigns) {
-      if (Math.hypot(pos[0] - sign.position[0], pos[2] - sign.position[2]) <= 2.4) {
-        const status = storefrontStates[sign.storefrontId];
-        return {
-          id: `storefront-hours-${sign.storefrontId}`,
-          label: `${sign.name} · ${(status?.state || "closed").toUpperCase()}`,
-          keyHint: "E",
-          onTrigger: () => actions.openStorefrontCard?.(sign)
-        };
+    // Hide exterior storefront hours prompts while player is inside any smart room.
+    let insideAnySmartRoom = false;
+    if (smartBuildings instanceof Map) {
+      for (const entry of smartBuildings.values()) {
+        if (entry?.room && isPointInsideSmartRoom(entry.room, pos[0], pos[2])) {
+          insideAnySmartRoom = true;
+          break;
+        }
+      }
+    }
+    if (!insideAnySmartRoom) {
+      for (const sign of storefrontSigns) {
+        if (Math.hypot(pos[0] - sign.position[0], pos[2] - sign.position[2]) <= 2.4) {
+          const status = storefrontStates[sign.storefrontId];
+          return {
+            id: `storefront-hours-${sign.storefrontId}`,
+            label: `${sign.name} · ${(status?.state || "closed").toUpperCase()}`,
+            keyHint: "E",
+            onTrigger: () => actions.openStorefrontCard?.(sign)
+          };
+        }
       }
     }
 

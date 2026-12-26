@@ -405,6 +405,9 @@ export function createBrooklynPhysicsWorld({
       halfLength,
       parkHalfX,
       parkHalfZ,
+      seatLateral: spec.seatLateral,
+      seatHeight: spec.seatHeight,
+      seatBack: spec.seatBack,
       isHeroSedan
     };
     const collider = {
@@ -724,11 +727,13 @@ export function createBrooklynPhysicsWorld({
     const rightZ = Math.sin(yaw);
     const forwardX = Math.sin(yaw);
     const forwardZ = -Math.cos(yaw);
-    const seatLateral = car.isHeroSedan === false ? 0.31 : 0.35;
+    const seatLateral = car.isHeroSedan === false ? (car.seatLateral ?? 0.31) : 0.35;
+    const seatHeight = Number.isFinite(car.seatHeight) ? car.seatHeight : 1.22;
+    const seatBack = Number.isFinite(car.seatBack) ? car.seatBack : 0.12;
     return [
-      car.position[0] - rightX * seatLateral - forwardX * 0.12,
-      1.22,
-      car.position[2] - rightZ * seatLateral - forwardZ * 0.12
+      car.position[0] - rightX * seatLateral - forwardX * seatBack,
+      seatHeight,
+      car.position[2] - rightZ * seatLateral - forwardZ * seatBack
     ];
   }
 

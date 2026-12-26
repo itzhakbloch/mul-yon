@@ -467,6 +467,10 @@ export function createBrooklynRuntime({
               yaw: carRes.yaw,
               speed: carRes.speed || 0,
               steerAngle: carRes.steerAngle || 0,
+              throttle: rawInput?.throttle ?? 0,
+              headlightsOn: Boolean(runtime.headlightsOn),
+              nightAmount: runtime.nightAmount,
+              reducedMotion,
               dt
             });
           } else {
@@ -626,11 +630,19 @@ export function createBrooklynRuntime({
       }
     } else {
       actors.playerAvatar.group.visible = false;
-      camera.position.set(eyePos[0], eyePos[1] + bob, eyePos[2]);
+      const targetEyeY = eyePos[1];
+      if (!Number.isFinite(runtime.smoothedEyeY) || reducedMotion || dt <= 0) {
+        runtime.smoothedEyeY = targetEyeY;
+      } else {
+        const k = 1 - Math.exp(-10 * dt);
+        runtime.smoothedEyeY += (targetEyeY - runtime.smoothedEyeY) * k;
+      }
+      const viewY = runtime.smoothedEyeY + (drivingState.active || seatedState?.active ? 0 : bob);
+      camera.position.set(eyePos[0], viewY, eyePos[2]);
       const dirX = Math.sin(runtime.yaw) * Math.cos(runtime.pitch);
       const dirY = Math.sin(runtime.pitch);
       const dirZ = -Math.cos(runtime.yaw) * Math.cos(runtime.pitch);
-      camera.lookAt(eyePos[0] + dirX * 10, eyePos[1] + bob + dirY * 10, eyePos[2] + dirZ * 10);
+      camera.lookAt(eyePos[0] + dirX * 10, viewY + dirY * 10, eyePos[2] + dirZ * 10);
       if (playerBody) {
         playerBody.update({
           x: eyePos[0],

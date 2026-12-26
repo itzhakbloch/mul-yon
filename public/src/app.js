@@ -238,6 +238,22 @@ Object.assign(actions, {
   isMenuOpen: uiPanels.isMenuOpen,
   isAnyOverlayOpen: uiPanels.isAnyOverlayOpen,
   toggleHudVisibility: uiPanels.toggleHudVisibility,
+  isPhotoMode: () => Boolean(state.photoMode),
+  setPhotoMode: flag => {
+    const next = Boolean(flag);
+    state.photoMode = next;
+    dom.shell.classList.toggle("photo-mode", next);
+    if (next) dom.shell.classList.remove("hud-visible");
+    else dom.shell.classList.add("hud-visible");
+    if (dom.interactionPrompt && next) dom.interactionPrompt.hidden = true;
+    errands.setPhotoMode(next);
+    return next;
+  },
+  togglePhotoMode: () => {
+    const next = actions.setPhotoMode(!state.photoMode);
+    uiPanels.showInteractionMessage(next ? "Photo mode ON (P or Esc to exit)." : "Photo mode OFF.");
+    return next;
+  },
   registerTravelMenu: uiPanels.registerTravelMenu,
   recordJournalEntry: uiPanels.recordJournalEntry,
   openCompanionFromMenu: uiPanels.openCompanionFromMenu,
@@ -392,7 +408,7 @@ function render(time) {
       if (typeof diag.pitch === "number") state.camera.pitch = diag.pitch;
       renderer.invokeHook("onFrame", { delta, time, world: state.world, camera: state.camera });
     }
-    const prompt = dom.shell.classList.contains("is-playing") && !overlayOpen
+    const prompt = dom.shell.classList.contains("is-playing") && !overlayOpen && !state.photoMode
       ? state.threeEngine.getNearbyPrompt()
       : null;
     uiPanels.setInteractionPrompt(prompt);
@@ -455,7 +471,9 @@ window.__MULYON_STAGE2B__ = Object.freeze({
   getLiveState: () => state.threeEngine?.getLiveState?.() ?? null,
   setQaState: opts => state.threeEngine?.setQaState?.(opts) ?? null,
   openGridViper: () => gridViper.open(),
-  closeGridViper: () => gridViper.close()
+  closeGridViper: () => gridViper.close(),
+  setPhotoMode: flag => actions.setPhotoMode(flag),
+  isPhotoMode: () => Boolean(state.photoMode)
 });
 
 uiPanels.bindEvents();
