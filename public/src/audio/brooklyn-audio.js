@@ -4,6 +4,23 @@
 
 export const BROOKLYN_AUDIO_VERSION = 1;
 
+export const BROOKLYN_RADIO_STATIONS = Object.freeze([
+  Object.freeze({ id: "off", label: "Radio Off", bpm: 0 }),
+  Object.freeze({ id: "fm-synth-funk", label: "FM Synth-Funk 84", bpm: 108 }),
+  Object.freeze({ id: "late-night-jazz", label: "Late-Night Jazz", bpm: 76 }),
+  Object.freeze({ id: "street-beat", label: "Street Beat 98.4", bpm: 96 })
+]);
+
+export function resolveRadioStationById(id) {
+  return BROOKLYN_RADIO_STATIONS.find(st => st.id === id) || BROOKLYN_RADIO_STATIONS[0];
+}
+
+export function getNextRadioStationId(currentId = "off") {
+  const idx = BROOKLYN_RADIO_STATIONS.findIndex(st => st.id === currentId);
+  const next = idx === -1 ? 1 : (idx + 1) % BROOKLYN_RADIO_STATIONS.length;
+  return BROOKLYN_RADIO_STATIONS[next].id;
+}
+
 export function computeAudioAttenuation(distance, maxDistance = 24, rolloff = 1.5) {
   if (!Number.isFinite(distance) || distance < 0) return 0;
   const maxD = Number.isFinite(maxDistance) && maxDistance > 0 ? maxDistance : 24;
@@ -93,25 +110,41 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   let engineGain = null;
   let engineOsc = null;
   let musicGain = null;
+  let musicLp = null;
   let noiseBuf = null;
   let unlocked = false;
   let muted = false;
   let disposed = false;
   let musicPlaying = false;
+  let radioStationId = "off";
   let musicOrigin = [11.4, 1.0, -7.0];
   let musicTimer = 0;
-  let musicChordIdx = 0;
+  let musicStepIdx = 0;
   let activeNodes = [];
   let footstepCooldown = 0;
   let trafficCooldown = 6;
 
-  // Warm 1980s electric piano jazz/soul chord progression (Hz)
-  const CHORDS = [
-    [196.0, 246.94, 293.66, 369.99], // Gmaj7
-    [220.0, 261.63, 329.63, 392.0],  // Am7
-    [146.83, 220.0, 261.63, 329.63], // D9
-    [196.0, 246.94, 293.66, 349.23]  // G7
-  ];
+  // Distinct 1984 procedural loops per station (Hz)
+  const STATION_CHORDS = {
+    "late-night-jazz": [
+      [196.0, 246.94, 293.66, 369.99], // Gmaj7
+      [220.0, 261.63, 329.63, 392.0],  // Am7
+      [146.83, 220.0, 261.63, 329.63], // D9
+      [196.0, 246.94, 293.66, 349.23]  // G7
+    ],
+    "fm-synth-funk": [
+      [110.0, 220.0, 261.63, 329.63],  // Am funk bass+stab
+      [130.81, 196.0, 246.94, 329.63], // Cmaj7
+      [146.83, 220.0, 261.63, 349.23], // Dm7
+      [123.47, 196.0, 246.94, 293.66]  // G/B
+    ],
+    "street-beat": [
+      [98.0, 146.83, 233.08, 293.66],  // Gm groove
+      [87.31, 130.81, 220.0, 261.63],  // F
+      [77.78, 155.56, 233.08, 311.13], // Eb
+      [73.42, 146.83, 220.0, 293.66]   // D
+    ]
+  };
 
   function ensureContext() {
     if (!available || disposed) return null;
@@ -178,7 +211,7 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       // Lo-fi 1980s music bus
       musicGain = ctx.createGain();
       musicGain.gain.value = 0.0;
-      const musicLp = ctx.createBiquadFilter();
+      musicLp = ctx.createBiquadFilter();
       musicLp.type = "lowpass";
       musicLp.frequency.value = 1450;
       musicGain.connect(musicLp).connect(masterGain);
@@ -210,20 +243,42 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
 
   function triggerMusicChord() {
     if (!ctx || !musicGain || disposed || muted || !musicPlaying) return;
+    const stationId = radioStationId !== "off" ? radioStationId : "late-night-jazz";
+    const chords = STATION_CHORDS[stationId] || STATION_CHORDS["late-night-jazz"];
     const now = ctx.currentTime;
-    const notes = CHORDS[musicChordIdx % CHORDS.length];
-    musicChordIdx += 1;
-    for (const freq of notes) {
+    const step = musicStepIdx;
+    musicStepIdx += 1;
+    const notes = chords[step % chords.length];
+    const isFunk = stationId === "fm-synth-funk";
+    const isBeat = stationId === "street-beat";
+    const dur = isFunk ? 0.55 : isBeat ? 0.65 : 2.15;
+    for (let i = 0; i < notes.length; i += 1) {
+      const freq = notes[i];
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = "triangle";
+      osc.type = isFunk ? (i === 0 ? "sawtooth" : "square") : isBeat ? (i === 0 ? "triangle" : "sine") : "triangle";
       osc.frequency.setValueAtTime(freq, now);
+      const peak = isFunk ? (i === 0 ? 0.075 : 0.024) : isBeat ? (i === 0 ? 0.08 : 0.036) : 0.055;
       g.gain.setValueAtTime(0.001, now);
-      g.gain.exponentialRampToValueAtTime(0.055, now + 0.08);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 2.2);
+      g.gain.exponentialRampToValueAtTime(peak, now + (isFunk ? 0.02 : 0.08));
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
       osc.connect(g).connect(musicGain);
       osc.start(now);
-      osc.stop(now + 2.25);
+      osc.stop(now + dur + 0.06);
+    }
+    if ((isBeat || isFunk) && noiseBuf) {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = isBeat ? 1800 : 3200;
+      const g = ctx.createGain();
+      const t0 = now + (isFunk ? 0.26 : 0.31);
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.exponentialRampToValueAtTime(isBeat ? 0.048 : 0.028, t0 + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.08);
+      src.connect(hp).connect(g).connect(musicGain);
+      src.start(t0, Math.random() * 0.8, 0.09);
     }
   }
 
@@ -381,14 +436,94 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     return true;
   }
 
-  function setMusicPlaying(active, origin = null) {
-    musicPlaying = Boolean(active);
+  function playArcadeBeep(kind = "eat") {
+    if (!unlocked || muted || !ctx || !masterGain || disposed) return false;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = kind === "crash" ? "sawtooth" : "square";
+    if (kind === "eat") {
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.08);
+    } else if (kind === "crash") {
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(55, now + 0.32);
+    } else {
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.14);
+    }
+    const dur = kind === "crash" ? 0.34 : kind === "start" ? 0.16 : 0.1;
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.055, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(g).connect(masterGain);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+    return true;
+  }
+
+  function playErrandChime() {
+    if (!unlocked || muted || !ctx || !masterGain || disposed) return false;
+    const now = ctx.currentTime;
+    for (const [freq, delay] of [[523.25, 0], [659.25, 0.09], [783.99, 0.18]]) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, now + delay);
+      g.gain.setValueAtTime(0.001, now + delay);
+      g.gain.exponentialRampToValueAtTime(0.065, now + delay + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.36);
+      osc.connect(g).connect(masterGain);
+      osc.start(now + delay);
+      osc.stop(now + delay + 0.38);
+    }
+    return true;
+  }
+
+  function playElTrainRumble(distanceNorm = 0.5) {
+    if (!unlocked || muted || !ctx || !masterGain || !noiseBuf || disposed) return false;
+    const atten = Math.max(0.05, Math.min(1, 1 - distanceNorm));
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    src.loop = true;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.setValueAtTime(115, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.08 * atten, now + 0.8);
+    g.gain.setValueAtTime(0.07 * atten, now + 3.2);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 5.2);
+    src.connect(lp).connect(g).connect(masterGain);
+    src.start(now, 0, 5.3);
+    return true;
+  }
+
+  function setRadioStation(stationId, origin = null) {
+    const station = resolveRadioStationById(stationId);
+    radioStationId = station.id;
+    musicPlaying = station.id !== "off";
     if (Array.isArray(origin) && origin.length >= 3) {
       musicOrigin = [origin[0], origin[1], origin[2]];
     }
     if (musicPlaying) {
       musicTimer = 0;
       triggerMusicChord();
+    }
+    return station;
+  }
+
+  function cycleRadioStation(origin = null) {
+    const nextId = getNextRadioStationId(radioStationId);
+    return setRadioStation(nextId, origin);
+  }
+
+  function setMusicPlaying(active, origin = null) {
+    if (active) {
+      setRadioStation(radioStationId !== "off" ? radioStationId : "late-night-jazz", origin);
+    } else {
+      setRadioStation("off", origin);
     }
     return musicPlaying;
   }
@@ -403,14 +538,17 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       z: snapshot.z || 0,
       parallelOffsetX: snapshot.parallelOffsetX ?? 26,
       isGreenpointPrimary: Boolean(snapshot.isGreenpointPrimary),
-      musicActive: musicPlaying,
+      musicActive: musicPlaying && !snapshot.driving,
       musicOrigin
     });
 
     cityGain?.gain.setTargetAtTime(mix.city * 0.12, now, 0.25);
     harborGain?.gain.setTargetAtTime(mix.harbor * 0.14, now, 0.25);
     interiorGain?.gain.setTargetAtTime(mix.interior * 0.05, now, 0.2);
-    musicGain?.gain.setTargetAtTime(mix.music * 0.55, now, 0.18);
+    // Warm cockpit car radio plays directly inside the vehicle when turned on.
+    const musicTarget = snapshot.driving && musicPlaying ? 0.58 : mix.music * 0.55;
+    musicGain?.gain.setTargetAtTime(musicTarget, now, 0.18);
+    musicLp?.frequency.setTargetAtTime(snapshot.driving ? 980 : 1450, now, 0.2);
 
     if (snapshot.driving) {
       const speedNorm = Math.min(1, Math.abs(snapshot.carSpeed || 0) / 14);
@@ -421,9 +559,10 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     }
 
     if (musicPlaying) {
+      const period = radioStationId === "fm-synth-funk" ? 0.56 : radioStationId === "street-beat" ? 0.625 : 2.2;
       musicTimer += delta;
-      if (musicTimer >= 2.2) {
-        musicTimer -= 2.2;
+      if (musicTimer >= period) {
+        musicTimer -= period;
         triggerMusicChord();
       }
     }
@@ -468,8 +607,10 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     engineGain = null;
     engineOsc = null;
     musicGain = null;
+    musicLp = null;
     noiseBuf = null;
     unlocked = false;
+    radioStationId = "off";
     return true;
   }
 
@@ -479,10 +620,13 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     isUnlocked: () => unlocked,
     isMuted: () => muted,
     isMusicPlaying: () => musicPlaying,
+    getRadioState: () => ({ id: radioStationId, label: resolveRadioStationById(radioStationId).label, playing: musicPlaying }),
     unlock,
     setMuted,
     toggleMute,
     setMusicPlaying,
+    setRadioStation,
+    cycleRadioStation,
     playFootstep,
     playShopBell,
     playBirdStartle,
@@ -490,6 +634,9 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     playCarHorn,
     playPayphoneDialTone,
     playTrafficWhoosh,
+    playArcadeBeep,
+    playErrandChime,
+    playElTrainRumble,
     update,
     dispose
   };

@@ -413,6 +413,10 @@ export function createInputController({ dom, state, renderer, actions }) {
         actions.handleArcadeKey(event);
         return;
       }
+      if (actions.isGridViperOpen?.()) {
+        actions.handleGridViperKey?.(event);
+        return;
+      }
       if (dom.theaterPanel?.hidden === false) {
         actions.handleTheaterKey?.(event);
         return;
@@ -461,6 +465,16 @@ export function createInputController({ dom, state, renderer, actions }) {
             actions.toggleHudVisibility();
           }
         }
+        return;
+      }
+      if (event.code === "KeyJ" && !event.repeat) {
+        event.preventDefault();
+        actions.toggleErrands?.();
+        return;
+      }
+      if (event.code === "KeyR" && !event.repeat && state.world?.driving?.active) {
+        event.preventDefault();
+        actions.cycleCarRadio?.();
         return;
       }
       if (actions.isCompanionOpen() || actions.isMenuOpen()) return;

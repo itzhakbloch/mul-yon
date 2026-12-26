@@ -395,6 +395,7 @@ export function createUIPanels({
     return (
       isMenuOpen() ||
       actions.isCompanionOpen() ||
+      Boolean(actions.isGridViperOpen?.()) ||
       !newspaperPanel.hidden ||
       !storefrontPanel.hidden ||
       !arcadePanel.hidden ||

@@ -212,7 +212,10 @@ export function createBrooklynInteractions({
           id: "newsstand-read",
           label: "READ THE DAILY BULLETIN",
           keyHint: "E",
-          onTrigger: () => actions.openNewspaper?.()
+          onTrigger: () => {
+            actions.completeErrand?.("headlines");
+            actions.openNewspaper?.();
+          }
         };
       }
     }
@@ -239,15 +242,19 @@ export function createBrooklynInteractions({
               }
             }
             if (anchor.action === "arcade") {
-              actions.openArcadeCabinet?.("grid-viper");
+              actions.completeErrand?.("diner");
+              if (typeof actions.openGridViper === "function") actions.openGridViper();
+              else actions.openArcadeCabinet?.("grid-viper");
               return;
             }
             if (anchor.action === "music-toggle" || anchor.kind === "music") {
+              if (entry.buildingId === "marina-diner") actions.completeErrand?.("diner");
               const msg = actions.toggleMusicProp?.(anchor, entry.buildingId);
               actions.showInteractionMessage?.(msg || "A warm 1984 groove fills the room.");
               return;
             }
             if (anchor.kind === "mirror") {
+              actions.completeErrand?.("mirror");
               actions.showInteractionMessage?.("Empire Barber · October 1984. Looking sharp in the beveled glass.");
               return;
             }
@@ -273,6 +280,7 @@ export function createBrooklynInteractions({
             const audio = actions.getBrooklynAudio?.();
             audio?.unlock?.();
             audio?.playPayphoneDialTone?.();
+            actions.completeErrand?.("payphone");
             actions.showInteractionMessage?.("Dial tone... 10 cents for a local Brooklyn call. (555-0184)");
           }
         };
@@ -284,6 +292,7 @@ export function createBrooklynInteractions({
         onTrigger: () => {
           const line = BROOKLYN_NEWSBOX_HEADLINES[newsboxIndex % BROOKLYN_NEWSBOX_HEADLINES.length];
           newsboxIndex += 1;
+          actions.completeErrand?.("headlines");
           actions.showInteractionMessage?.(line);
         }
       };
