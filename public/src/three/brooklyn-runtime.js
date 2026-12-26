@@ -146,6 +146,7 @@ export function createBrooklynRuntime({
   animalsController = null,
   parallelAnimalsController = null,
   atmosphereFx = null,
+  livingWorld = null,
   trafficSignalState = null,
   trafficSignalVisuals = null,
   vehicles,
@@ -888,6 +889,9 @@ export function createBrooklynRuntime({
     }
     actors.updateSmoke(runtime.simTime, reducedMotion, mode);
     atmosphereFx?.update?.(dt, runtime.simTime, { reducedMotion });
+    livingWorld?.update?.(runtime.simTime, reducedMotion, {
+      onTrainPass: distNorm => actions.getBrooklynAudio?.()?.playElTrainRumble?.(distNorm)
+    });
     if (trafficSignalState) {
       stepTrafficSignalState(trafficSignalState, dt, { reducedMotion });
       trafficSignalVisuals?.setPhase?.(trafficSignalState.phase, runtime.nightAmount);
@@ -974,6 +978,7 @@ export function createBrooklynRuntime({
       vehicles.setAtmosphere(atmo);
       actors.setAtmosphere(atmo);
       skyline.setAtmosphere(atmo);
+      livingWorld?.setAtmosphere?.(atmo);
       entries?.setAtmosphere?.(atmo);
       parallelBlock?.setAtmosphere?.(atmo);
     }

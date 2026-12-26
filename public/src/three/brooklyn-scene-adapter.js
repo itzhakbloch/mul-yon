@@ -86,6 +86,7 @@ import { createBrooklynMirror } from "./brooklyn-mirror.js";
 import { createBrooklynTreesGlbController } from "./brooklyn-trees-glb.js";
 import { createBrooklynAnimalsController } from "./brooklyn-animals.js";
 import { createBrooklynAtmosphereFx } from "./brooklyn-atmosphere-fx.js";
+import { createBrooklynLivingWorld } from "./brooklyn-living-world.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
@@ -966,6 +967,15 @@ export function createBrooklynSceneAdapter({
   // Brooklyn M11 shared seated bench state (unoccupied sidewalk benches).
   const seatedState = { active: false, benchId: null, eyeY: 1.18 };
 
+  const livingWorld = createBrooklynLivingWorld({
+    THREE,
+    parent: exteriorGroup,
+    enabled: !proceduralRenderer,
+    parallelOffsetX: parallelBlock?.offsetX ?? 26,
+    isGreenpointPrimary,
+    disposables
+  });
+
   const runtimeLoop = createBrooklynRuntime({
     THREE,
     camera,
@@ -981,6 +991,7 @@ export function createBrooklynSceneAdapter({
     animalsController,
     parallelAnimalsController,
     atmosphereFx,
+    livingWorld,
     trafficSignalState,
     trafficSignalVisuals,
     vehicles,
@@ -1266,6 +1277,7 @@ export function createBrooklynSceneAdapter({
       animalsController.dispose();
       parallelAnimalsController?.dispose?.();
       atmosphereFx?.dispose?.();
+      livingWorld?.dispose?.();
       trafficSignalVisuals?.dispose?.();
       for (const m of activeMirrors) m.dispose();
       activeMirrors.length = 0;

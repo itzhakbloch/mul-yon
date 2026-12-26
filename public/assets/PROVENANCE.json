@@ -810,6 +810,50 @@
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
       "description": "NYC orange/white striped street utility steam vent stack (204 tris, 1 mat, 256px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-prop-nyc-subway-entrance",
+      "kind": "model",
+      "path": "models/brooklyn/props/nyc_subway_entrance.glb",
+      "license": "CC0-1.0",
+      "bytes": 49260,
+      "sha256": "954d6965f7fa24914c94b39fc4ffdd2d5d9f66a04c32b464ae344b71fc80c8a8",
+      "verifiedDate": "2026-12-26",
+      "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+      "description": "Classic green iron NYC subway entrance with frosted globes and closed gate (700 tris, 1 mat, 256px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-prop-nyc-bus-stop",
+      "kind": "model",
+      "path": "models/brooklyn/props/nyc_bus_stop.glb",
+      "license": "CC0-1.0",
+      "bytes": 24716,
+      "sha256": "a5ae3ae206544645f0dca53b26d2ca87383f88fe67568154c18efbdf6c1e4a68",
+      "verifiedDate": "2026-12-26",
+      "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+      "description": "1984 aluminum sidewalk bus shelter with timber bench and B44 route sign (288 tris, 1 mat, 256px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-prop-harbor-buoy",
+      "kind": "model",
+      "path": "models/brooklyn/props/harbor_buoy.glb",
+      "license": "CC0-1.0",
+      "bytes": 19956,
+      "sha256": "c37838534f71ec4a813a70e3c949c4e473f6a160194a26996540e8180d3bf502",
+      "verifiedDate": "2026-12-26",
+      "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+      "description": "Red/white steel East River channel buoy with lattice tower and amber beacon (324 tris, 1 mat, 256px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-prop-brownstone-planter",
+      "kind": "model",
+      "path": "models/brooklyn/props/brownstone_planter.glb",
+      "license": "CC0-1.0",
+      "bytes": 81808,
+      "sha256": "3aadf6e736a5145f33c86a35c170ea37d540bb52b561ea17579cd7b32cd82532",
+      "verifiedDate": "2026-12-26",
+      "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
+      "description": "Weathered concrete stoop planter with double-sided MASK foliage (48 tris, 2 mats, 256px); CC0-1.0"
     }
   ]
 }
