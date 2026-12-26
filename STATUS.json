@@ -2,7 +2,7 @@
   "project": "Mul-Yon",
   "updatedAt": "2026-12-26",
   "phase": 40,
-  "state": "m21a-extension-seam-clean-hud",
+  "state": "m21b-presence-only-detached",
   "backupTag": "backup/pre-threejs-cleanup",
   "summary": "Milestones M1-M20 complete and 30-shot live-WebGL2 verified: 4 seamless walk-in Atlantic Ave storefronts, 9 animated GLB characters, organic alley_cat & sidewalk_dog, detailed Empire Barber mirror avatar, playable Grid Viper arcade, 3-station 1984 car radio (R), J-toggled errands, 25 procedural props (incl. subway entrance, bus stop, harbor buoy, planters), alley clothesline, elevated train + rumble, harbor tugboat & water glint, all 4 vehicle types drivable (5 instances) with lights/suspension/cockpits, smooth eye-height lerp, clean P Photo Mode, 154.28 MB EstVRAM / 256.00 MB desktop cap (101.72 MB headroom, 0 orphans), 55/55 GLBs pass, 1,045/1,045 tests pass.",
   "readme": "README.md",
@@ -10,7 +10,7 @@
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
     "testFiles": 159,
-    "passingTests": 1047,
+    "passingTests": 1048,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 13,
