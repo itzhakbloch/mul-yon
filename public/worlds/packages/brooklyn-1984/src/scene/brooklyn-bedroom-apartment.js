@@ -561,6 +561,7 @@ export function createBrooklynBedroomApartment({
   }
 
   return {
+    bounds: BEDROOM_APARTMENT_BOUNDS,
     group,
     readyPromise,
     update,

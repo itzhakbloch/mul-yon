@@ -103,7 +103,7 @@ test("clampBrooklynCameraPosition keeps exterior cameras clear of walls and inte
   assert.ok(interior.y <= 2.88 + 1e-9);
 });
 
-test("in-world Town-to-Orbit M logo sits in a static 3D warm sunset plaque with unique ids", () => {
+test("in-world minimal geometric M logo sits in a static 3D warm sunset plaque with unique ids", () => {
   const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
   const styles = fs.readFileSync(path.join(ROOT, "public/styles.css"), "utf8");
 
@@ -111,8 +111,8 @@ test("in-world Town-to-Orbit M logo sits in a static 3D warm sunset plaque with 
   const end = html.indexOf("</svg>", start);
   const svg = html.slice(start, end);
   const ids = [...svg.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
-  assert.equal(ids.length, 12, "all 12 world-logo-* ids remain intact");
-  assert.equal(new Set(ids).size, 12, "every world-logo-* id is unique");
+  assert.ok(ids.length >= 4, "minimal M mark defines world-logo-* ids");
+  assert.equal(new Set(ids).size, ids.length, "every world-logo-* id is unique");
   for (const id of ids) assert.match(id, /^world-logo-/);
 
   const brandRule = styles.match(/\.brand\s*\{([^}]*)\}/)?.[1] || "";

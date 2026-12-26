@@ -100,20 +100,21 @@ test("index.html has unique DOM ids and keeps the menu drawer contract", () => {
   assert.match(html, /id="menu-button"[^>]*aria-controls="menu-panel"[^>]*aria-expanded="false"/);
 });
 
-test("the in-world topbar brand is the Town-to-Orbit M mark with world-logo- prefixed ids", () => {
+test("the in-world topbar brand is the minimal geometric M mark with world-logo- prefixed ids", () => {
   const start = html.indexOf('<svg class="brand-mark"');
   assert.notEqual(start, -1, "brand-mark svg must exist");
   const end = html.indexOf("</svg>", start);
   const svg = html.slice(start, end);
-  assert.match(svg, /viewBox="0 0 260 148"/);
+  assert.match(svg, /viewBox="0 0 220 128"/);
   assert.match(svg, />MUL-YON</);
   assert.doesNotMatch(svg, /slogan|tagline/i);
 
   const ids = [...svg.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
-  assert.ok(ids.length >= 10, `expected the full logo layer set, found ${ids.length}`);
+  assert.ok(ids.length >= 4, `expected the minimal M logo layer set, found ${ids.length}`);
+  assert.equal(new Set(ids).size, ids.length, "every world-logo-* id must be unique");
   for (const id of ids) assert.match(id, /^world-logo-/, `${id} must be world-logo- prefixed`);
   const refs = [...svg.matchAll(/url\(#([^)]+)\)/g)].map(match => match[1]);
-  assert.ok(refs.length >= 6);
+  assert.ok(refs.length >= 3);
   for (const ref of refs) assert.ok(ids.includes(ref), `url(#${ref}) must resolve inside the logo`);
   assert.doesNotMatch(html, /mulyon-ring|mulyon-arch/, "the old cyan arch logo ids are gone");
 });

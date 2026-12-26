@@ -925,17 +925,36 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     });
     lastSoundscapeProfile = profile;
 
-    cityGain?.gain.setTargetAtTime(profile.cityGain * 0.12, now, 0.22);
-    cityLp?.frequency.setTargetAtTime(profile.cityFilterHz, now, 0.22);
-    chatterGain?.gain.setTargetAtTime(profile.chatterGain, now, 0.25);
-    chatterLp?.frequency.setTargetAtTime(profile.chatterFilterHz, now, 0.25);
-    harborGain?.gain.setTargetAtTime(profile.harborGain * 0.14, now, 0.25);
-    interiorGain?.gain.setTargetAtTime(profile.interiorToneGain, now, 0.2);
-    humGain?.gain.setTargetAtTime(profile.shopHumGain, now, 0.25);
-    tireGain?.gain.setTargetAtTime(profile.tireHissGain, now, 0.12);
+    const bedroomAcoustics = computeBedroomAcoustics({
+      playerPos: [snapshot.x || 0, snapshot.y ?? 1.65, snapshot.z || 0],
+      roomBounds: snapshot.bedroomRoomBounds || null,
+      doorOpenAmount: snapshot.bedroomDoorOpenAmount || 0,
+      doorPos: snapshot.bedroomDoorPos || [11.40, 4.65, -9.90]
+    });
 
-    // Shop ambient radio plays softly when nearby & user radio is off (isolated out of piano room).
-    shopRadioActive = !musicPlaying && !profile.inPianoRoom && !snapshot.driving && profile.shopRadio.active;
+    const muffle = bedroomAcoustics.insideRoom ? bedroomAcoustics.streetMuffleFactor : 1;
+    const cityFilterTarget = bedroomAcoustics.insideRoom
+      ? Math.min(profile.cityFilterHz, bedroomAcoustics.streetFilterHz)
+      : profile.cityFilterHz;
+    const chatterFilterTarget = bedroomAcoustics.insideRoom
+      ? Math.min(profile.chatterFilterHz, bedroomAcoustics.streetFilterHz)
+      : profile.chatterFilterHz;
+
+    cityGain?.gain.setTargetAtTime(profile.cityGain * 0.12 * muffle, now, 0.22);
+    cityLp?.frequency.setTargetAtTime(cityFilterTarget, now, 0.22);
+    chatterGain?.gain.setTargetAtTime(profile.chatterGain * muffle, now, 0.25);
+    chatterLp?.frequency.setTargetAtTime(chatterFilterTarget, now, 0.25);
+    harborGain?.gain.setTargetAtTime(profile.harborGain * 0.14 * muffle, now, 0.25);
+    interiorGain?.gain.setTargetAtTime(
+      bedroomAcoustics.insideRoom ? bedroomAcoustics.roomToneGain * 0.28 : profile.interiorToneGain,
+      now,
+      0.2
+    );
+    humGain?.gain.setTargetAtTime(bedroomAcoustics.insideRoom ? 0 : profile.shopHumGain, now, 0.25);
+    tireGain?.gain.setTargetAtTime(bedroomAcoustics.insideRoom ? 0 : profile.tireHissGain, now, 0.12);
+
+    // Shop ambient radio plays softly when nearby & user radio is off (isolated out of piano & bedroom rooms).
+    shopRadioActive = !musicPlaying && !profile.inPianoRoom && !bedroomAcoustics.insideRoom && !snapshot.driving && profile.shopRadio.active;
     shopRadioStationId = profile.shopRadio.stationId;
     const mix = resolveAmbientBedMix({
       mode: snapshot.mode || "exterior",

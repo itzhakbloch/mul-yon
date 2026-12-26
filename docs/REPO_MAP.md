@@ -432,7 +432,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
 
 ### `public/worlds/packages/brooklyn-1984/src/audio`
 
-- `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-audio.js` (1144 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
+- `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-audio.js` (1163 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
   - exports: BROOKLYN_AUDIO_VERSION, BROOKLYN_RADIO_STATIONS, SHOP_AMBIENCE_SOURCES, computeAudioAttenuation, computeBedroomAcoustics, computePianoRoomAcoustics, createBrooklynAudioEngine, getNextRadioStationId, resolveAmbientBedMix, resolveRadioStationById, resolveSoundscapeProfile, resolveSurfaceFootstepKind, shouldTriggerHarborFoghorn | imports: ./brooklyn-soundscape.js | usedBy: 7
 - `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-soundscape.js` (217 lines) — Pure Node-runnable 1984 Brooklyn soundscape profile & acoustic isolation math
   - exports: BROOKLYN_SOUNDSCAPE_VERSION, SHOP_AMBIENCE_SOURCES, resolveSoundscapeProfile, shouldTriggerHarborFoghorn | usedBy: 2
@@ -479,7 +479,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - exports: AVENUE_DRIVE_HALF, AVENUE_ROAD_HALF, AVENUE_WALK_HALF, buildAvenueBend, createAvenuePathSpec, evaluateAvenuePath | imports: ./brooklyn-common.js | usedBy: 4
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-bauhaus.js` (147 lines) — One crisp International-Style Bauhaus building among the Brooklyn
   - exports: buildBauhausFacade, pickBauhausBuilding | imports: ./brooklyn-common.js | usedBy: 2
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-bedroom-apartment.js` (571 lines) — Cozy 1984 2nd-floor Brooklyn Bedroom Apartment (`bedroom_apartment`) above Needle & Groove Records
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-bedroom-apartment.js` (572 lines) — Cozy 1984 2nd-floor Brooklyn Bedroom Apartment (`bedroom_apartment`) above Needle & Groove Records
   - exports: BEDROOM_APARTMENT_BOUNDS, BEDROOM_LANDING_SLAB, BEDROOM_ROOM_SLAB, BEDROOM_STAIR_SPEC, BEDROOM_VESTIBULE_SLAB, computeBreathingOffset, createBrooklynBedroomApartment, isPointInBedroomApartment | usedBy: 2
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-birds.js` (545 lines) — Brooklyn wildlife birds: Rock Pigeons, House Sparrows (Atlantic Ave), and
   - exports: BIRD_ASSET_IDS, BIRD_BEHAVIOR, BIRD_VARIANT_TEXTURE_IDS, BROOKLYN_BIRD_ANCHORS, createBirdFlockState, createBrooklynBirdsController, stepBirdFlockState | usedBy: 3
@@ -539,7 +539,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - exports: PLAYER_BODY_EYE_HEIGHT, PLAYER_BODY_FIRST_PERSON_BACK_OFFSET, computePlayerBodyPose, createBrooklynPlayerBody | usedBy: 2
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-props-glb.js` (357 lines) — Brooklyn 1980s GLB props: pharmacy interior shelf/counter goods, sidewalk
   - exports: BROOKLYN_DINER_PROP_PLACEMENTS, BROOKLYN_EXTERIOR_PROP_PLACEMENTS, BROOKLYN_PHARMACY_PROP_PLACEMENTS, BROOKLYN_PROP_ASSET_IDS, BROOKLYN_RECORDS_PROP_PLACEMENTS, BROOKLYN_STEAM_STACK_ANCHORS, createBrooklynPropsGlbPlacer, getBrooklynPropColliders, getBrooklynTrafficSignalAnchors | usedBy: 9
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-runtime.js` (1089 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-runtime.js` (1092 lines) — Brooklyn per-frame runtime: player/driving step, camera rig, inspectable prop
   - exports: INTERIOR_EXTERIOR_FACADE_GAP, clampBrooklynCameraPosition, collectIntersectingMassIds, createBrooklynRuntime, getInteriorExteriorRoomBounds | imports: ../../../../../src/core/camera/camera-rig.js, ../../../../../src/core/engine/disposal.js, ../../../../../src/core/worlds/zone-rules.js, ../data/brooklyn-flavor-copy.js, ../data/patrol.js, ./brooklyn-architecture.js, ./brooklyn-cast-glb.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-traffic-signals.js, ./brooklyn-vehicles-1984.js, ./brooklyn-vehicles.js, ./physics-world.js | usedBy: 5
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js` (1487 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../../../../../src/core/engine/asset-loader.js, ../../../../../src/core/engine/disposal.js, ../../../../../src/core/engine/portal-normalizer.js, ../../../../../src/core/engine/procedural-pbr.js, ../../../../../src/core/engine/quality-profile.js, ../data/patrol.js, ./brooklyn-actors.js, ./brooklyn-animals.js, ./brooklyn-animation-library.js, ./brooklyn-architecture.js, ./brooklyn-atmosphere-fx.js, ./brooklyn-avenue-bend.js, ./brooklyn-bedroom-apartment.js, ./brooklyn-birds.js, ./brooklyn-building-glb.js, ./brooklyn-cast-glb.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-doors.js, ./brooklyn-entries.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-interactions.js, ./brooklyn-interior-signage.js, ./brooklyn-living-world.js, ./brooklyn-local-models.js, ./brooklyn-local-pbr.js, ./brooklyn-look.js, ./brooklyn-mirror.js, ./brooklyn-parallel-block.js, ./brooklyn-pbr.js, ./brooklyn-piano-apartment.js, ./brooklyn-player-body.js, ./brooklyn-props-glb.js, ./brooklyn-runtime.js, ./brooklyn-sky-lighting.js, ./brooklyn-skyline.js, ./brooklyn-smart-objects.js, ./brooklyn-street-props.js, ./brooklyn-street.js, ./brooklyn-traffic-signals.js, ./brooklyn-trees-glb.js, ./brooklyn-vehicles-1984.js, ./brooklyn-vehicles.js, ./physics-world.js, ./theater-screen-surface.js | usedBy: 7
@@ -797,7 +797,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/play.html` (37 lines)
 - `public/games/signal-bastion.css` (88 lines)
 - `public/games/signal-bastion.html` (98 lines)
-- `public/index.html` (673 lines)
+- `public/index.html` (523 lines)
 - `public/launcher.css` (1412 lines)
 - `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
@@ -848,7 +848,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/app-home-editor-panel.test.mjs` (196 lines)
 - `tests/app-menu-hub-link.test.mjs` (53 lines)
 - `tests/app-moderation-panel.test.mjs` (128 lines)
-- `tests/app-panels-hygiene.test.mjs` (198 lines)
+- `tests/app-panels-hygiene.test.mjs` (199 lines)
 - `tests/app-theater-panel.test.mjs` (264 lines)
 - `tests/arcade-bastion-session.test.mjs` (81 lines)
 - `tests/arcade-bastion.test.mjs` (177 lines)
@@ -1002,7 +1002,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1841 lines)
+- `docs/HISTORY.md` (1846 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)
