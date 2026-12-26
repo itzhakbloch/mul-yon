@@ -211,8 +211,22 @@ def parent_keep_local(child, root):
 # Materials (existing local 512px textures only)
 # ---------------------------------------------------------------------------
 
-def load_image(path, color_space="sRGB"):
-    image = bpy.data.images.load(str(path), check_existing=True)
+def load_image(path, color_space="sRGB", scale_to=None, tmp_dir=None):
+    path = Path(path)
+    if scale_to is not None and tmp_dir is not None:
+        src = bpy.data.images.load(str(path), check_existing=False)
+        tw, th = int(scale_to[0]), int(scale_to[1])
+        if src.size[0] > tw or src.size[1] > th:
+            src.scale(tw, th)
+        ext = ".jpg" if color_space == "sRGB" or "nor" in path.name else ".png"
+        fmt = "JPEG" if ext == ".jpg" else "PNG"
+        out_path = Path(tmp_dir) / f"{path.stem}_{tw}x{th}{ext}"
+        src.filepath_raw = str(out_path)
+        src.file_format = fmt
+        src.save()
+        bpy.data.images.remove(src)
+        path = out_path
+    image = bpy.data.images.load(str(path), check_existing=False)
     if color_space:
         image.colorspace_settings.name = color_space
     try:
@@ -492,16 +506,18 @@ def build_building(world, building, home, project_root, out_path, omit_placehold
         cz = (z0 + z1) * 0.5
         return box_object(name, (cx, cy, cz), (abs(u1 - u0), abs(y1 - y0), abs(z1 - z0)), material)
 
+    import tempfile
     tex_dir = project_root / "public/assets/textures/brooklyn"
-    brick_diff = load_image(tex_dir / "red_brick_diff_512.jpg", "sRGB")
-    brick_rough = load_image(tex_dir / "red_brick_rough_512.jpg", "Non-Color")
-    brick_nor = load_image(tex_dir / "red_brick_nor_gl_512.jpg", "Non-Color")
-    stone_diff = load_image(tex_dir / "plastered_stone_wall_diff_512.jpg", "sRGB")
-    stone_rough = load_image(tex_dir / "plastered_stone_wall_rough_512.jpg", "Non-Color")
-    pine_diff = load_image(tex_dir / "coated_pine_diff_512.jpg", "sRGB")
-    pine_rough = load_image(tex_dir / "coated_pine_rough_512.jpg", "Non-Color")
-    floor_diff = load_image(tex_dir / "concrete_layers_diff_512.jpg", "sRGB")
-    floor_rough = load_image(tex_dir / "concrete_layers_rough_512.jpg", "Non-Color")
+    with tempfile.TemporaryDirectory(prefix="mulyon_bldg_tex_") as _tex_tmp:
+        brick_diff = load_image(tex_dir / "red_brick_diff_512.jpg", "sRGB")
+        brick_rough = load_image(tex_dir / "red_brick_rough_512.jpg", "Non-Color", scale_to=(256, 256), tmp_dir=_tex_tmp)
+        brick_nor = load_image(tex_dir / "red_brick_nor_gl_512.jpg", "Non-Color", scale_to=(256, 256), tmp_dir=_tex_tmp)
+        stone_diff = load_image(tex_dir / "plastered_stone_wall_diff_512.jpg", "sRGB", scale_to=(256, 256), tmp_dir=_tex_tmp)
+        stone_rough = load_image(tex_dir / "plastered_stone_wall_rough_512.jpg", "Non-Color", scale_to=(256, 256), tmp_dir=_tex_tmp)
+        pine_diff = load_image(tex_dir / "coated_pine_diff_512.jpg", "sRGB", scale_to=(256, 256), tmp_dir=_tex_tmp)
+        pine_rough = load_image(tex_dir / "coated_pine_rough_512.jpg", "Non-Color", scale_to=(256, 256), tmp_dir=_tex_tmp)
+        floor_diff = load_image(tex_dir / "concrete_layers_diff_512.jpg", "sRGB", scale_to=(256, 256), tmp_dir=_tex_tmp)
+        floor_rough = load_image(tex_dir / "concrete_layers_rough_512.jpg", "Non-Color", scale_to=(256, 256), tmp_dir=_tex_tmp)
 
     brick_mat = make_pbr_material(
         "pharmacy-brick", base_image=brick_diff, roughness_image=brick_rough,
