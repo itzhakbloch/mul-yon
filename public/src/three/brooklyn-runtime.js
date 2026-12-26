@@ -971,6 +971,8 @@ export function createBrooklynRuntime({
         pianoDoorPos: pianoApartment?.bounds?.doorCenter || [-11.40, 4.65, -9.90],
         trafficActive,
         trafficDist,
+        trafficSpeed: Math.abs(vehicles.ambientState?.speed || 0),
+        clockHour: runtime.clockHour,
         reducedMotion
       });
     }

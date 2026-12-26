@@ -2,6 +2,14 @@
 // Zero external audio files, zero URLs, zero CDNs, zero innerHTML, zero Hebrew.
 // All pure helpers and the engine degrade to safe no-ops in Node / headless runtimes.
 
+import {
+  SHOP_AMBIENCE_SOURCES,
+  resolveSoundscapeProfile,
+  shouldTriggerHarborFoghorn
+} from "./brooklyn-soundscape.js";
+
+export { SHOP_AMBIENCE_SOURCES, resolveSoundscapeProfile, shouldTriggerHarborFoghorn };
+
 export const BROOKLYN_AUDIO_VERSION = 1;
 
 export const BROOKLYN_RADIO_STATIONS = Object.freeze([
@@ -153,8 +161,13 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   let ctx = null;
   let masterGain = null;
   let cityGain = null;
+  let cityLp = null;
+  let chatterGain = null;
+  let chatterLp = null;
   let harborGain = null;
   let interiorGain = null;
+  let humGain = null;
+  let tireGain = null;
   let engineGain = null;
   let engineOsc = null;
   let musicGain = null;
@@ -165,12 +178,17 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   let disposed = false;
   let musicPlaying = false;
   let radioStationId = "off";
+  let shopRadioActive = false;
+  let shopRadioStationId = "off";
   let musicOrigin = [11.4, 1.0, -7.0];
   let musicTimer = 0;
   let musicStepIdx = 0;
   let activeNodes = [];
   let footstepCooldown = 0;
   let trafficCooldown = 6;
+  let foghornCooldown = 14;
+  let gullCryCooldown = 10;
+  let lastSoundscapeProfile = null;
   let pianoGainNode = null;
   let pianoFilterNode = null;
   let pianoPannerNode = null;
@@ -218,17 +236,62 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
 
       noiseBuf = createNoiseBuffer(ctx, 2.5);
 
-      // Ambient city hum (soft low-pass brown noise)
+      // Ambient city hum (soft low-pass brown noise, muffled when piano door closes)
       const citySrc = ctx.createBufferSource();
       citySrc.buffer = noiseBuf;
       citySrc.loop = true;
-      const cityLp = ctx.createBiquadFilter();
+      cityLp = ctx.createBiquadFilter();
       cityLp.type = "lowpass";
-      cityLp.frequency.value = 260;
+      cityLp.frequency.value = 1200;
       cityGain = ctx.createGain();
       cityGain.gain.value = 0.0;
       citySrc.connect(cityLp).connect(cityGain).connect(masterGain);
       citySrc.start();
+
+      // Natural multi-formant sidewalk chatter murmur (low-pass isolated indoors)
+      const chatSrc = ctx.createBufferSource();
+      chatSrc.buffer = noiseBuf;
+      chatSrc.loop = true;
+      const chatBp1 = ctx.createBiquadFilter();
+      chatBp1.type = "bandpass";
+      chatBp1.frequency.value = 520;
+      chatBp1.Q.value = 1.6;
+      const chatBp2 = ctx.createBiquadFilter();
+      chatBp2.type = "bandpass";
+      chatBp2.frequency.value = 1120;
+      chatBp2.Q.value = 1.9;
+      chatterLp = ctx.createBiquadFilter();
+      chatterLp.type = "lowpass";
+      chatterLp.frequency.value = 1180;
+      chatterGain = ctx.createGain();
+      chatterGain.gain.value = 0.0;
+      chatSrc.connect(chatBp1);
+      chatSrc.connect(chatBp2);
+      chatBp1.connect(chatterLp);
+      chatBp2.connect(chatterLp);
+      chatterLp.connect(chatterGain).connect(masterGain);
+      chatSrc.start();
+
+      // Shop refrigerator compressor / fluorescent hum (Pharmacy & Marina Diner)
+      const humOsc = ctx.createOscillator();
+      humOsc.type = "sine";
+      humOsc.frequency.value = 120;
+      humGain = ctx.createGain();
+      humGain.gain.value = 0.0;
+      humOsc.connect(humGain).connect(masterGain);
+      humOsc.start();
+
+      // Soft tire hiss when driving
+      const tireSrc = ctx.createBufferSource();
+      tireSrc.buffer = noiseBuf;
+      tireSrc.loop = true;
+      const tireHp = ctx.createBiquadFilter();
+      tireHp.type = "highpass";
+      tireHp.frequency.value = 1050;
+      tireGain = ctx.createGain();
+      tireGain.gain.value = 0.0;
+      tireSrc.connect(tireHp).connect(tireGain).connect(masterGain);
+      tireSrc.start();
 
       // Harbor breeze / lapping water
       const harborSrc = ctx.createBufferSource();
@@ -297,7 +360,7 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
         pianoGainNode.connect(pianoFilterNode).connect(masterGain);
       }
 
-      activeNodes = [citySrc, harborSrc, intOsc, engineOsc];
+      activeNodes = [citySrc, chatSrc, humOsc, tireSrc, harborSrc, intOsc, engineOsc];
       unlocked = true;
       return ctx;
     } catch {
@@ -323,8 +386,11 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   }
 
   function triggerMusicChord() {
-    if (!ctx || !musicGain || disposed || muted || !musicPlaying) return;
-    const stationId = radioStationId !== "off" ? radioStationId : "late-night-jazz";
+    const activePlay = musicPlaying || shopRadioActive;
+    if (!ctx || !musicGain || disposed || muted || !activePlay) return;
+    const stationId = musicPlaying
+      ? (radioStationId !== "off" ? radioStationId : "late-night-jazz")
+      : (shopRadioStationId !== "off" ? shopRadioStationId : "late-night-jazz");
     const chords = STATION_CHORDS[stationId] || STATION_CHORDS["late-night-jazz"];
     const now = ctx.currentTime;
     const step = musicStepIdx;
@@ -499,21 +565,81 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     return true;
   }
 
-  function playTrafficWhoosh() {
+  function playTrafficWhoosh(gainScale = 0.055, startHz = 340) {
     if (!unlocked || muted || !ctx || !masterGain || !noiseBuf || disposed) return false;
     const now = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = noiseBuf;
     const bp = ctx.createBiquadFilter();
     bp.type = "bandpass";
-    bp.frequency.setValueAtTime(340, now);
-    bp.frequency.exponentialRampToValueAtTime(160, now + 1.1);
+    const sHz = Math.max(180, Math.min(620, Number(startHz) || 340));
+    bp.frequency.setValueAtTime(sHz, now);
+    bp.frequency.exponentialRampToValueAtTime(Math.max(110, sHz * 0.45), now + 1.15);
+    const g = ctx.createGain();
+    const peak = Math.max(0.008, Math.min(0.095, Number(gainScale) || 0.055));
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(peak, now + 0.42);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.18);
+    src.connect(bp).connect(g).connect(masterGain);
+    src.start(now, 0, 1.22);
+    return true;
+  }
+
+  function playRadioStaticBurst() {
+    if (!unlocked || muted || !ctx || !masterGain || !noiseBuf || disposed) return false;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(1950, now);
+    bp.Q.value = 1.2;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.001, now);
-    g.gain.exponentialRampToValueAtTime(0.055, now + 0.42);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+    g.gain.exponentialRampToValueAtTime(0.042, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
     src.connect(bp).connect(g).connect(masterGain);
-    src.start(now, 0, 1.2);
+    src.start(now, Math.random() * 0.9, 0.18);
+    return true;
+  }
+
+  function playHarborFoghorn() {
+    if (!unlocked || muted || !ctx || !masterGain || disposed) return false;
+    const now = ctx.currentTime;
+    for (const freq of [78.0, 117.0]) {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(freq, now);
+      const lp = ctx.createBiquadFilter();
+      lp.type = "lowpass";
+      lp.frequency.value = 190;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.exponentialRampToValueAtTime(freq < 100 ? 0.055 : 0.028, now + 0.45);
+      g.gain.setValueAtTime(freq < 100 ? 0.05 : 0.024, now + 2.1);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 3.4);
+      osc.connect(lp).connect(g).connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 3.5);
+    }
+    return true;
+  }
+
+  function playCoffeeSip() {
+    if (!unlocked || muted || !ctx || !masterGain || !noiseBuf || disposed) return false;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(740, now);
+    bp.frequency.exponentialRampToValueAtTime(420, now + 0.24);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.exponentialRampToValueAtTime(0.032, now + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    src.connect(bp).connect(g).connect(masterGain);
+    src.start(now, Math.random() * 0.6, 0.28);
     return true;
   }
 
@@ -647,11 +773,15 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   }
 
   function setRadioStation(stationId, origin = null) {
+    const prevId = radioStationId;
     const station = resolveRadioStationById(stationId);
     radioStationId = station.id;
     musicPlaying = station.id !== "off";
     if (Array.isArray(origin) && origin.length >= 3) {
       musicOrigin = [origin[0], origin[1], origin[2]];
+    }
+    if (station.id !== prevId && unlocked) {
+      playRadioStaticBurst();
     }
     if (musicPlaying) {
       musicTimer = 0;
@@ -678,6 +808,38 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     if (!unlocked || disposed || !ctx) return;
     const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     const now = ctx.currentTime;
+    const profile = resolveSoundscapeProfile({
+      mode: snapshot.mode || "exterior",
+      x: snapshot.x || 0,
+      y: snapshot.y ?? 1.65,
+      z: snapshot.z || 0,
+      parallelOffsetX: snapshot.parallelOffsetX ?? 26,
+      isGreenpointPrimary: Boolean(snapshot.isGreenpointPrimary),
+      activeSmartBuildingId: snapshot.activeSmartBuildingId || null,
+      pianoRoomBounds: snapshot.pianoRoomBounds || null,
+      pianoDoorOpenAmount: snapshot.pianoDoorOpenAmount || 0,
+      driving: Boolean(snapshot.driving),
+      carSpeed: snapshot.carSpeed || 0,
+      trafficActive: Boolean(snapshot.trafficActive),
+      trafficDist: snapshot.trafficDist ?? 99,
+      trafficSpeed: snapshot.trafficSpeed || 0,
+      clockHour: snapshot.clockHour ?? 10,
+      reducedMotion: Boolean(snapshot.reducedMotion)
+    });
+    lastSoundscapeProfile = profile;
+
+    cityGain?.gain.setTargetAtTime(profile.cityGain * 0.12, now, 0.22);
+    cityLp?.frequency.setTargetAtTime(profile.cityFilterHz, now, 0.22);
+    chatterGain?.gain.setTargetAtTime(profile.chatterGain, now, 0.25);
+    chatterLp?.frequency.setTargetAtTime(profile.chatterFilterHz, now, 0.25);
+    harborGain?.gain.setTargetAtTime(profile.harborGain * 0.14, now, 0.25);
+    interiorGain?.gain.setTargetAtTime(profile.interiorToneGain, now, 0.2);
+    humGain?.gain.setTargetAtTime(profile.shopHumGain, now, 0.25);
+    tireGain?.gain.setTargetAtTime(profile.tireHissGain, now, 0.12);
+
+    // Shop ambient radio plays softly when nearby & user radio is off (isolated out of piano room).
+    shopRadioActive = !musicPlaying && !profile.inPianoRoom && !snapshot.driving && profile.shopRadio.active;
+    shopRadioStationId = profile.shopRadio.stationId;
     const mix = resolveAmbientBedMix({
       mode: snapshot.mode || "exterior",
       x: snapshot.x || 0,
@@ -687,14 +849,13 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       musicActive: musicPlaying && !snapshot.driving,
       musicOrigin
     });
-
-    cityGain?.gain.setTargetAtTime(mix.city * 0.12, now, 0.25);
-    harborGain?.gain.setTargetAtTime(mix.harbor * 0.14, now, 0.25);
-    interiorGain?.gain.setTargetAtTime(mix.interior * 0.05, now, 0.2);
-    // Warm cockpit car radio plays directly inside the vehicle when turned on.
-    const musicTarget = snapshot.driving && musicPlaying ? 0.58 : mix.music * 0.55;
+    const musicTarget = profile.inPianoRoom
+      ? 0
+      : (snapshot.driving && musicPlaying
+        ? 0.58
+        : (musicPlaying ? mix.music * 0.55 : (shopRadioActive ? profile.shopRadio.gain : 0)));
     musicGain?.gain.setTargetAtTime(musicTarget, now, 0.18);
-    musicLp?.frequency.setTargetAtTime(snapshot.driving ? 980 : 1450, now, 0.2);
+    musicLp?.frequency.setTargetAtTime(snapshot.driving ? 980 : (shopRadioActive ? 1180 : 1450), now, 0.2);
 
     if (snapshot.driving) {
       const speedNorm = Math.min(1, Math.abs(snapshot.carSpeed || 0) / 14);
@@ -704,8 +865,9 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       engineGain?.gain.setTargetAtTime(0, now, 0.15);
     }
 
-    if (musicPlaying) {
-      const period = radioStationId === "fm-synth-funk" ? 0.56 : radioStationId === "street-beat" ? 0.625 : 2.2;
+    if (musicPlaying || shopRadioActive) {
+      const activeSt = musicPlaying ? radioStationId : shopRadioStationId;
+      const period = activeSt === "fm-synth-funk" ? 0.56 : activeSt === "street-beat" ? 0.625 : 2.2;
       musicTimer += delta;
       if (musicTimer >= period) {
         musicTimer -= period;
@@ -724,11 +886,24 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       footstepCooldown = 0.12;
     }
 
-    if (snapshot.trafficActive && !snapshot.driving && snapshot.mode === "exterior") {
+    if (snapshot.trafficActive && !snapshot.driving && snapshot.mode === "exterior" && !profile.inPianoRoom) {
       trafficCooldown -= delta;
-      if (trafficCooldown <= 0 && (snapshot.trafficDist ?? 99) < 12) {
-        playTrafficWhoosh();
-        trafficCooldown = 14;
+      if (trafficCooldown <= 0 && profile.trafficPassGain > 0.015) {
+        playTrafficWhoosh(profile.trafficPassGain, profile.trafficPassHz);
+        trafficCooldown = 12;
+      }
+    }
+
+    if (profile.nearPier && !snapshot.reducedMotion) {
+      foghornCooldown -= delta;
+      if (shouldTriggerHarborFoghorn({ nearPier: true, cooldownSec: foghornCooldown, reducedMotion: snapshot.reducedMotion })) {
+        playHarborFoghorn();
+        foghornCooldown = 52;
+      }
+      gullCryCooldown -= delta;
+      if (gullCryCooldown <= 0) {
+        playBirdStartle("gull");
+        gullCryCooldown = 22;
       }
     }
 
@@ -792,13 +967,21 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     ctx = null;
     masterGain = null;
     cityGain = null;
+    cityLp = null;
+    chatterGain = null;
+    chatterLp = null;
     harborGain = null;
     interiorGain = null;
+    humGain = null;
+    tireGain = null;
     engineGain = null;
     engineOsc = null;
     musicGain = null;
     musicLp = null;
     noiseBuf = null;
+    shopRadioActive = false;
+    shopRadioStationId = "off";
+    lastSoundscapeProfile = null;
     if (pianoSourceNode) {
       try { pianoSourceNode.stop?.(); } catch {}
       try { pianoSourceNode.disconnect?.(); } catch {}
@@ -835,10 +1018,14 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     playCarHorn,
     playPayphoneDialTone,
     playTrafficWhoosh,
+    playRadioStaticBurst,
+    playHarborFoghorn,
+    playCoffeeSip,
     playArcadeBeep,
     playErrandChime,
     playDoorCreak,
     playElTrainRumble,
+    getLastSoundscapeProfile: () => lastSoundscapeProfile,
     getPianoTrackTime: () => pianoStartOffset,
     getPianoGainTarget: () => pianoLastGain,
     update,
