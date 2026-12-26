@@ -25,10 +25,10 @@ export const BEDROOM_APARTMENT_BOUNDS = Object.freeze({
   ceilingY: 6.30,
   mattressTopY: 4.11, // floorY (3.55) + double_bed_1984 mattress top (0.56)
   doorCenter: Object.freeze([11.40, 4.65, -9.90]),
-  bedWorldPos: Object.freeze([11.12, 3.55, -6.05]),
-  nightstandWorldPos: Object.freeze([11.82, 3.55, -7.25]),
-  sleeperManPos: Object.freeze([11.08, 4.11, -6.43]),
-  sleeperWomanPos: Object.freeze([11.08, 4.11, -5.67]),
+  bedWorldPos: Object.freeze([10.78, 3.55, -6.05]),
+  nightstandWorldPos: Object.freeze([11.48, 3.55, -7.25]),
+  sleeperManPos: Object.freeze([10.84, 4.10, -6.49]),
+  sleeperWomanPos: Object.freeze([10.84, 4.10, -5.58]),
   label: "2nd-Floor Bedroom Apartment",
   zoneId: "bedroom_apartment"
 });
@@ -244,10 +244,10 @@ export function createBrooklynBedroomApartment({
       minX: 11.95, maxX: 12.35, minZ: -10.05, maxZ: -9.76, minY: 3.50, maxY: 6.30, kind: "wall"
     });
     physics.setDynamicCollider?.("bedroom-bed-collider", {
-      minX: 10.06, maxX: 12.16, minZ: -6.88, maxZ: -5.22, minY: 3.55, maxY: 4.95, kind: "furniture"
+      minX: 9.72, maxX: 11.82, minZ: -6.88, maxZ: -5.22, minY: 3.55, maxY: 4.95, kind: "furniture"
     });
     physics.setDynamicCollider?.("bedroom-nightstand-collider", {
-      minX: 11.55, maxX: 12.10, minZ: -7.52, maxZ: -6.98, minY: 3.55, maxY: 4.30, kind: "furniture"
+      minX: 11.21, maxX: 11.76, minZ: -7.52, maxZ: -6.98, minY: 3.55, maxY: 4.30, kind: "furniture"
     });
   }
 
@@ -364,20 +364,21 @@ export function createBrooklynBedroomApartment({
     printMesh.rotation.y = Math.PI;
     group.add(printMesh);
 
-    // Cast-iron radiator beneath west window looking onto Atlantic Ave
+    // Cast-iron radiator beneath west window looking onto Atlantic Ave (tucked cleanly under sill)
     const radMat = track(new THREE.MeshStandardMaterial({ color: 0xbcb3a4, roughness: 0.62, metalness: 0.45 }));
-    addBox("bedroom-radiator", 0.18, 0.68, 1.10, 6.95, 3.90, -7.0, radMat);
+    addBox("bedroom-radiator", 0.16, 0.56, 0.92, 6.96, 3.84, -7.0, radMat);
 
     // Semi-sheer curtains flanking the clear 2nd-floor window looking DOWN onto Atlantic Ave
     const curtainMat = track(new THREE.MeshStandardMaterial({
-      color: 0xe6dac5,
-      roughness: 0.95,
+      color: 0xf4ead8,
+      roughness: 0.92,
       transparent: true,
-      opacity: 0.82
+      opacity: 0.52,
+      side: THREE.DoubleSide
     }));
-    addBox("bedroom-curtain-left", 0.08, 1.85, 0.36, 6.84, 4.92, -7.85, curtainMat);
-    addBox("bedroom-curtain-right", 0.08, 1.85, 0.36, 6.84, 4.92, -6.15, curtainMat);
-    addBox("bedroom-curtain-rod", 0.05, 0.05, 2.20, 6.85, 5.88, -7.0, walnutMat);
+    addBox("bedroom-curtain-left", 0.04, 1.56, 0.30, 6.84, 4.95, -7.66, curtainMat);
+    addBox("bedroom-curtain-right", 0.04, 1.56, 0.30, 6.84, 4.95, -6.34, curtainMat);
+    addBox("bedroom-curtain-rod", 0.04, 0.04, 1.78, 6.84, 5.77, -7.0, walnutMat);
 
     // Subtle exterior amber window glow visible from Atlantic Ave looking UP at night
     nightWindowGlowMat = track(new THREE.MeshBasicMaterial({
@@ -406,22 +407,22 @@ export function createBrooklynBedroomApartment({
     }));
     lampLight = new THREE.Mesh(haloGeo, haloMat);
     lampLight.name = "bedroom-lamp-soft-glow";
-    lampLight.position.set(11.71, 4.45, -7.17);
+    lampLight.position.set(11.37, 4.45, -7.17);
     group.add(lampLight);
   }
 
   function orientSleeperOnBed(modelRoot, clipName, targetPos, yawOffset) {
-    // Ground sleeper flush on mattress top (Y = 4.11) with headboard at +X.
+    // Ground sleeper flush on mattress top (targetPos[1] calibrated from bed GLB + pose) with headboard at +X.
     modelRoot.position.set(targetPos[0], targetPos[1], targetPos[2]);
     modelRoot.rotation.set(0, yawOffset, 0);
     modelRoot.updateMatrixWorld?.(true);
 
-    // Sample head bone position after binding if available to nudge pillow contact.
     if (THREE && typeof THREE.Box3 === "function") {
       try {
         const box = new THREE.Box3().setFromObject(modelRoot);
         if (Number.isFinite(box.min.y)) {
-          const dy = BEDROOM_APARTMENT_BOUNDS.mattressTopY - box.min.y;
+          const desiredMinY = targetPos[1];
+          const dy = desiredMinY - box.min.y;
           if (Math.abs(dy) < 1.2) modelRoot.position.y += dy;
         }
       } catch {}
@@ -432,33 +433,40 @@ export function createBrooklynBedroomApartment({
   async function loadAsyncAssets() {
     if (!enabled || !group || !assetLoader || disposed) return;
 
-    try {
-      const bed = await assetLoader.loadOptionalGltf?.("brooklyn-double-bed-1984");
-      if (bed && !disposed) {
-        bedGroup = bed.scene || bed;
-        bedGroup.name = "bedroom-double-bed-1984";
-        bedGroup.position.set(...BEDROOM_APARTMENT_BOUNDS.bedWorldPos);
-        bedGroup.rotation.y = -Math.PI * 0.5; // headboard flush against east wall (+X)
-        group.add(bedGroup);
-      }
-    } catch {}
+    const loadBed = async () => {
+      try {
+        const bed = await assetLoader.loadOptionalGltf?.("brooklyn-double-bed-1984");
+        if (bed && !disposed) {
+          bedGroup = bed.scene || bed;
+          bedGroup.name = "bedroom-double-bed-1984";
+          bedGroup.position.set(...BEDROOM_APARTMENT_BOUNDS.bedWorldPos);
+          bedGroup.rotation.y = -Math.PI * 0.5; // headboard flush against east wall (+X)
+          group.add(bedGroup);
+        }
+      } catch {}
+    };
 
-    try {
-      const ns = await assetLoader.loadOptionalGltf?.("brooklyn-nightstand-1984");
-      if (ns && !disposed) {
-        nightstandGroup = ns.scene || ns;
-        nightstandGroup.name = "bedroom-nightstand-1984";
-        nightstandGroup.position.set(...BEDROOM_APARTMENT_BOUNDS.nightstandWorldPos);
-        nightstandGroup.rotation.y = -Math.PI * 0.5;
-        group.add(nightstandGroup);
-      }
-    } catch {}
+    const loadNightstand = async () => {
+      try {
+        const ns = await assetLoader.loadOptionalGltf?.("brooklyn-nightstand-1984");
+        if (ns && !disposed) {
+          nightstandGroup = ns.scene || ns;
+          nightstandGroup.name = "bedroom-nightstand-1984";
+          nightstandGroup.position.set(...BEDROOM_APARTMENT_BOUNDS.nightstandWorldPos);
+          nightstandGroup.rotation.y = -Math.PI * 0.5;
+          group.add(nightstandGroup);
+        }
+      } catch {}
+    };
 
     // Load both brand-new sleepwear characters with DISTINCT clips!
     const loadSleeper = async ({ assetId, key, clipName, timeScale, pos, yaw }) => {
       try {
         const loaded = await assetLoader.loadOptionalGltf?.(assetId);
-        if (!loaded || disposed) return null;
+        if (!loaded || disposed) {
+          sleepersState[key] = { ...sleepersState[key], error: loaded ? "disposed" : "load-returned-null" };
+          return null;
+        }
         const root = loaded.scene || loaded;
         root.name = `bedroom-${assetId}`;
         group.add(root);
@@ -483,30 +491,38 @@ export function createBrooklynBedroomApartment({
           position: [root.position.x, root.position.y, root.position.z]
         };
         return { root, mixer, action, baseY: root.position.y, timeScale };
-      } catch {
+      } catch (err) {
+        sleepersState[key] = { ...sleepersState[key], error: String(err?.message || err) };
         return null;
       }
     };
 
-    // Laying Sleeping.fbx has head at Blender +Y (glTF -Z) -> yaw=-PI/2 aligns head toward +X pillows.
-    sleeperMan = await loadSleeper({
-      assetId: "brooklyn-sleeper-man",
-      key: "man",
-      clipName: "laying_sleeping",
-      timeScale: 0.50,
-      pos: BEDROOM_APARTMENT_BOUNDS.sleeperManPos,
-      yaw: -Math.PI * 0.5
-    });
-
-    // Sleeping Idle.fbx has head angled toward -X/-Y in Blender -> rotate smoothly to align head toward +X pillows.
-    sleeperWoman = await loadSleeper({
-      assetId: "brooklyn-sleeper-woman",
-      key: "woman",
-      clipName: "sleeping_idle",
-      timeScale: 0.25,
-      pos: BEDROOM_APARTMENT_BOUNDS.sleeperWomanPos,
-      yaw: Math.PI * 0.34
-    });
+    // Load bed, nightstand, and both sleepers in parallel so all 4 appear promptly.
+    const [, , manRes, womanRes] = await Promise.all([
+      loadBed(),
+      loadNightstand(),
+      // Laying Sleeping.fbx has head at Blender +Y (glTF -Z) -> yaw=-PI/2 aligns head toward +X pillows.
+      loadSleeper({
+        assetId: "brooklyn-sleeper-man",
+        key: "man",
+        clipName: "laying_sleeping",
+        timeScale: 0.50,
+        pos: BEDROOM_APARTMENT_BOUNDS.sleeperManPos,
+        yaw: -Math.PI * 0.5
+      }),
+      // Sleeping Idle.fbx has head-minus-feet = (-1.164, +0.442) in glTF XZ;
+      // rotating by atan2(0.442, -1.164) ~= 2.78 rad aligns head straight toward +X pillows.
+      loadSleeper({
+        assetId: "brooklyn-sleeper-woman",
+        key: "woman",
+        clipName: "sleeping_idle",
+        timeScale: 0.25,
+        pos: BEDROOM_APARTMENT_BOUNDS.sleeperWomanPos,
+        yaw: 2.78
+      })
+    ]);
+    sleeperMan = manRes;
+    sleeperWoman = womanRes;
   }
 
   buildRoomShell();

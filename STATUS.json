@@ -1,19 +1,19 @@
 {
   "project": "Mul-Yon",
   "updatedAt": "2026-12-27",
-  "phase": 44,
-  "state": "m32-minimal-m-badge-and-workspace-tidy",
+  "phase": 45,
+  "state": "m33-live-webgl2-verified",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Milestone M32 complete: replaced top-left brand-mark SVG with the sleek minimal amber-ivory M mark matching the splash screen, wired live computeBedroomAcoustics muffling into brooklyn-audio.js, stripped UTF-8 BOM from brooklyn-1984 PROVENANCE.json (16/16), and organized outer E:\\mul-yon-project\\ into studio/ and qa/ with WORKSPACE_README.md.",
+  "summary": "Milestones M30a-M33 complete & verified: drop-in WorldPackage contract + fantasy-454 sanctuary, self-contained core/ + worlds/packages/ layout, 2nd-floor sleeping couple bedroom above Needle & Groove (61/61 GLBs, 169.47 MB / 256.00 MB EstVRAM, animations.glb 6.66 MB / 8.00 MB), minimal M badge & tidy outer workspace, and all 13 live-WebGL2 screenshots passing (consoleErrors: 0, pageErrors: 0, glErr: 0, 1082/1082 tests).",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
-    "testFiles": 164,
-    "passingTests": 1074,
+    "testFiles": 166,
+    "passingTests": 1082,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
-    "registeredWorlds": 13,
+    "registeredWorlds": 14,
     "gatedExpansionWorlds": 9
   },
   "completed": [

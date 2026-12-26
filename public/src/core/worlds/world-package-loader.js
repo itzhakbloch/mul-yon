@@ -394,7 +394,7 @@ export async function loadWorldPackageModule(pkgRecord, { baseURI = "", importIm
 
   let specifier;
   if (baseURI) {
-    const worldsBase = baseURI.endsWith("/") ? `${baseURI}worlds/` : `${baseURI}/worlds/`;
+    const worldsBase = new URL("worlds/", baseURI).href;
     specifier = new URL(entryPath, worldsBase).href;
   } else {
     specifier = `../../../worlds/${entryPath}`;

@@ -479,7 +479,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - exports: AVENUE_DRIVE_HALF, AVENUE_ROAD_HALF, AVENUE_WALK_HALF, buildAvenueBend, createAvenuePathSpec, evaluateAvenuePath | imports: ./brooklyn-common.js | usedBy: 4
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-bauhaus.js` (147 lines) — One crisp International-Style Bauhaus building among the Brooklyn
   - exports: buildBauhausFacade, pickBauhausBuilding | imports: ./brooklyn-common.js | usedBy: 2
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-bedroom-apartment.js` (572 lines) — Cozy 1984 2nd-floor Brooklyn Bedroom Apartment (`bedroom_apartment`) above Needle & Groove Records
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-bedroom-apartment.js` (588 lines) — Cozy 1984 2nd-floor Brooklyn Bedroom Apartment (`bedroom_apartment`) above Needle & Groove Records
   - exports: BEDROOM_APARTMENT_BOUNDS, BEDROOM_LANDING_SLAB, BEDROOM_ROOM_SLAB, BEDROOM_STAIR_SPEC, BEDROOM_VESTIBULE_SLAB, computeBreathingOffset, createBrooklynBedroomApartment, isPointInBedroomApartment | usedBy: 2
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-birds.js` (545 lines) — Brooklyn wildlife birds: Rock Pigeons, House Sparrows (Atlantic Ave), and
   - exports: BIRD_ASSET_IDS, BIRD_BEHAVIOR, BIRD_VARIANT_TEXTURE_IDS, BROOKLYN_BIRD_ANCHORS, createBirdFlockState, createBrooklynBirdsController, stepBirdFlockState | usedBy: 3

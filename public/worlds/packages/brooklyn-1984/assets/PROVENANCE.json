@@ -652,8 +652,8 @@
       "kind": "model",
       "path": "models/needle-groove.glb",
       "license": "CC0-1.0",
-      "bytes": 416088,
-      "sha256": "68cb264b67defc5537ad189a0e38c4f5a48cb0c5d2a8fe91f7abfcf38e23950b",
+      "bytes": 414984,
+      "sha256": "30e0f5331f0032312fe1c877ba019d35df01f53586b9203bda64943c1a28725d",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset records)",
       "description": "Needle & Groove Records seamless walk-in GLB with LP wall racks, listening poster rails, Smart Object v1 colliders/anchors, and turntable music anchor (15 smart nodes, 8 prims/mats, 512px); CC0-1.0"
