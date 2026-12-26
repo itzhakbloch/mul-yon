@@ -16,6 +16,9 @@ import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.j
 import { createAudioBridge } from "./app/audio-bridge.js";
 import { createBrooklynAudioEngine } from "./audio/brooklyn-audio.js";
 import { createWorldExtensionRegistry } from "./app/world-extensions.js";
+import { createBrooklynLedgerModal } from "./app/brooklyn-ledger-modal.js";
+import { createBrooklynVinylBrowser } from "./app/brooklyn-vinyl-browser.js";
+import { createBrooklynRadioToast } from "./app/brooklyn-radio-toast.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
 import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
@@ -115,6 +118,19 @@ moduleRegistry.setActiveVehicleController("builtin-walk", {});
 registerExpansionModules(moduleRegistry);
 const audioBridge = createAudioBridge({ state });
 const brooklynAudio = createBrooklynAudioEngine();
+const ledgerModal = createBrooklynLedgerModal({
+  onClose: () => { state.keys.clear(); }
+});
+const radioToast = createBrooklynRadioToast({ durationMs: 2500 });
+const vinylBrowser = createBrooklynVinylBrowser({
+  onSpinTrack: sleeve => {
+    brooklynAudio.unlock();
+    const st = brooklynAudio.setRadioStation(sleeve.stationId, [11.42, 1.0, -7.0]);
+    radioToast.show(st.id, state.world?.clockHour ?? 10);
+    uiPanels?.showInteractionMessage?.(`Now spinning: ${sleeve.title} — ${sleeve.artist}`);
+  },
+  onClose: () => { state.keys.clear(); }
+});
 
 function syncBrooklynAudioButton() {
   uiPanels?.syncBrooklynAudioMenu?.();
@@ -204,7 +220,21 @@ Object.assign(actions, {
   showInteractionMessage: uiPanels.showInteractionMessage,
   showBoardingCue: uiPanels.showBoardingCue,
   isMenuOpen: uiPanels.isMenuOpen,
-  isAnyOverlayOpen: uiPanels.isAnyOverlayOpen,
+  isAnyOverlayOpen: () => uiPanels.isAnyOverlayOpen() || ledgerModal.isOpen() || vinylBrowser.isOpen(),
+  isSliceOfLifeOverlayOpen: () => ledgerModal.isOpen() || vinylBrowser.isOpen(),
+  handleSliceOfLifeKeyDown: event => ledgerModal.handleKeyDown(event) || vinylBrowser.handleKeyDown(event),
+  openBrooklynLedger: page => {
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    state.keys.clear();
+    return ledgerModal.show(page || 1);
+  },
+  closeBrooklynLedger: () => ledgerModal.close(true),
+  openVinylBrowser: idx => {
+    if (document.pointerLockElement) document.exitPointerLock?.();
+    state.keys.clear();
+    return vinylBrowser.show(idx);
+  },
+  closeVinylBrowser: () => vinylBrowser.close(true),
   toggleHudVisibility: uiPanels.toggleHudVisibility,
   isPhotoMode: () => Boolean(state.photoMode),
   setPhotoMode: flag => {
@@ -264,7 +294,7 @@ Object.assign(actions, {
   cycleCarRadio: () => {
     brooklynAudio.unlock();
     const st = brooklynAudio.cycleRadioStation();
-    uiPanels.showInteractionMessage(st.id === "off" ? "Car Radio: OFF" : `Car Radio: ${st.label} (R to tune)`);
+    radioToast.show(st.id, state.world?.clockHour ?? 10);
     return st;
   },
   isBlocked: worldTravel.isBlocked,
@@ -282,6 +312,9 @@ Object.assign(actions, {
     theater.close({ restoreFocus: false });
     theater.pauseInWorld();
     audioBridge.dispose();
+    radioToast.hide();
+    ledgerModal.close(false);
+    vinylBrowser.close(false);
     brooklynAudio.setMusicPlaying(false);
     worldTravel.leaveWorld();
   },

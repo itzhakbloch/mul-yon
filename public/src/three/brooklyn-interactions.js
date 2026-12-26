@@ -7,6 +7,12 @@ import { isBoardingLatched } from "./brooklyn-cutscenes.js";
 import { findNearestSmartAnchor, isPointInsideSmartRoom } from "./brooklyn-smart-objects.js";
 import { BROOKLYN_EXTERIOR_PROP_PLACEMENTS } from "./brooklyn-props-glb.js";
 import { NPC_REACTION_CLIPS } from "./brooklyn-cast-glb.js";
+import {
+  BROOKLYN_BARBER_BOARD,
+  BROOKLYN_DINER_MOMENT,
+  getCharacterFlavorLine
+} from "../brooklyn-flavor-copy.js";
+import { clockHourFromPhase } from "../patrol.js";
 
 export const BROOKLYN_NEWSBOX_HEADLINES = Object.freeze([
   "OCT 18, 1984 · ATLANTIC AVE: Harbor ferry adds late Friday run past Pier 4.",
@@ -56,6 +62,7 @@ export function createBrooklynInteractions({
   isGreenpointPrimary = false
 }) {
   let newsboxIndex = 0;
+  let dinerMomentIndex = 0;
   function getNearbyPrompt() {
     const inspectState = physics.getInspectState();
     if (inspectState.active) {
@@ -231,7 +238,8 @@ export function createBrooklynInteractions({
           keyHint: "E",
           onTrigger: () => {
             actions.notifyExtensionInteract?.({ kind: "newsstand", errandId: "headlines" });
-            actions.openNewspaper?.();
+            if (typeof actions.openBrooklynLedger === "function") actions.openBrooklynLedger();
+            else actions.openNewspaper?.();
           }
         };
       }
@@ -273,12 +281,49 @@ export function createBrooklynInteractions({
             }
             if (anchor.kind === "mirror") {
               actions.notifyExtensionInteract?.({ kind: "mirror", buildingId: entry.buildingId, errandId: "mirror" });
-              actions.showInteractionMessage?.("Empire Barber · October 1984. Looking sharp in the beveled glass.");
+              actions.showInteractionMessage?.(`${BROOKLYN_BARBER_BOARD.title} — ${BROOKLYN_BARBER_BOARD.summary}`);
               return;
             }
             actions.showInteractionMessage?.("1984 remedies, vitamins, and glass apothecary bottles line the shelves.");
           }
         };
+      }
+
+      // M24 Needle & Groove vinyl crate browser (record_bin_rack).
+      const ngRoom = smartBuildings.get("needle-groove")?.room;
+      if (ngRoom && isPointInsideSmartRoom(ngRoom, pos[0], pos[2])) {
+        const binHit = (Math.hypot(pos[0] - 8.56, pos[2] + 4.68) <= 2.1 ||
+                        Math.hypot(pos[0] - 8.56, pos[2] + 9.32) <= 2.1 ||
+                        Math.hypot(pos[0] - 9.70, pos[2] + 3.05) <= 2.1 ||
+                        Math.hypot(pos[0] - 9.70, pos[2] + 10.95) <= 2.1);
+        if (binHit) {
+          return {
+            id: "needle-groove-vinyl-browser",
+            label: "BROWSE VINYL SLEEVES",
+            keyHint: "E",
+            onTrigger: () => actions.openVinylBrowser?.()
+          };
+        }
+      }
+
+      // M24 Marina Diner coffee & specials moment (pure slice-of-life, zero currency).
+      const dinerRoom = smartBuildings.get("marina-diner")?.room;
+      if (dinerRoom && isPointInsideSmartRoom(dinerRoom, pos[0], pos[2])) {
+        if (pos[0] >= 9.0 && pos[0] <= 11.1 && pos[2] >= 2.8 && pos[2] <= 7.9) {
+          return {
+            id: "marina-diner-coffee-moment",
+            label: "POUR STEAMING COFFEE",
+            keyHint: "E",
+            onTrigger: () => {
+              const audio = actions.getBrooklynAudio?.();
+              audio?.unlock?.();
+              audio?.playCoffeeSip?.();
+              const line = BROOKLYN_DINER_MOMENT.lines[dinerMomentIndex % BROOKLYN_DINER_MOMENT.lines.length];
+              dinerMomentIndex += 1;
+              actions.showInteractionMessage?.(line);
+            }
+          };
+        }
       }
     }
 
@@ -305,12 +350,16 @@ export function createBrooklynInteractions({
       }
       return {
         id: `newsbox-${prop.id}`,
-        label: "CHECK HEADLINES",
+        label: "READ THE BROOKLYN LEDGER",
         keyHint: "E",
         onTrigger: () => {
+          actions.notifyExtensionInteract?.({ kind: "newsbox", propId: prop.id, errandId: "headlines" });
+          if (typeof actions.openBrooklynLedger === "function") {
+            actions.openBrooklynLedger();
+            return;
+          }
           const line = BROOKLYN_NEWSBOX_HEADLINES[newsboxIndex % BROOKLYN_NEWSBOX_HEADLINES.length];
           newsboxIndex += 1;
-          actions.notifyExtensionInteract?.({ kind: "newsbox", propId: prop.id, errandId: "headlines" });
           actions.showInteractionMessage?.(line);
         }
       };
@@ -394,6 +443,11 @@ export function createBrooklynInteractions({
             if (matched?.wrapper?.userData?.triggerReaction) {
               const clip = NPC_REACTION_CLIPS[Math.floor(Math.abs(pos[0] + pos[2]) * 3) % NPC_REACTION_CLIPS.length];
               matched.wrapper.userData.triggerReaction(clip, runtime.simTime || 0, { force: true });
+            }
+            const flavor = getCharacterFlavorLine(talk.target.npcId, clockHourFromPhase(getClockPhase()));
+            if (flavor) {
+              actions.showInteractionMessage?.(flavor);
+              return;
             }
             const g = getNpcGreeting({
               npcId: talk.target.npcId,

@@ -413,7 +413,11 @@ export function createInputController({ dom, state, renderer, actions }) {
         actions.handleArcadeKey(event);
         return;
       }
-      if (actions.isExtensionOverlayOpen?.()) {
+      if (actions.isSliceOfLifeOverlayOpen?.()) {
+      actions.handleSliceOfLifeKeyDown?.(event);
+      return;
+    }
+    if (actions.isExtensionOverlayOpen?.()) {
         actions.handleExtensionKeyDown?.(event);
         return;
       }
