@@ -82,3 +82,175 @@ export function computeDownscaledSize(width, height, maxSize) {
     height: Math.max(1, Math.round(height * scale))
   };
 }
+
+// M26: Full 4-way quality selector ("auto" | "low" | "medium" | "high") &
+// rolling 120-frame median hysteresis auto-scaler.
+export const QUALITY_TIER_IDS = Object.freeze(["auto", "low", "medium", "high"]);
+export const QUALITY_STORAGE_KEY = "mulyon.quality.v1";
+
+export const QUALITY_TIER_KNOBS = deepFreeze({
+  low: {
+    id: "low",
+    label: "Low",
+    pixelRatioCap: 1.0,
+    minPixelRatioScale: 0.75,
+    shadowsEnabled: false,
+    shadowMapSize: 512,
+    mirrorEnabled: false,
+    mirrorSize: 0,
+    mirrorFrameSkip: 4,
+    clutterScale: 0.35,
+    particleScale: 0.0,
+    leafScale: 0.25
+  },
+  medium: {
+    id: "medium",
+    label: "Medium",
+    pixelRatioCap: 1.25,
+    minPixelRatioScale: 1.0,
+    shadowsEnabled: true,
+    shadowMapSize: 1024,
+    mirrorEnabled: true,
+    mirrorSize: 256,
+    mirrorFrameSkip: 2,
+    clutterScale: 0.7,
+    particleScale: 0.4,
+    leafScale: 0.65
+  },
+  high: {
+    id: "high",
+    label: "High",
+    pixelRatioCap: 2.0,
+    minPixelRatioScale: 1.0,
+    shadowsEnabled: true,
+    shadowMapSize: 2048,
+    mirrorEnabled: true,
+    mirrorSize: 512,
+    mirrorFrameSkip: 1,
+    clutterScale: 1.0,
+    particleScale: 1.0,
+    leafScale: 1.0
+  }
+});
+
+export function getQualityTierKnobs(tier = "medium") {
+  return QUALITY_TIER_KNOBS[tier] || QUALITY_TIER_KNOBS.medium;
+}
+
+export function normalizeQualityMode(value) {
+  const s = String(value || "").trim().toLowerCase();
+  return QUALITY_TIER_IDS.includes(s) ? s : null;
+}
+
+export function detectInitialQualityTier({
+  coarsePointer = false,
+  userAgent = "",
+  rendererString = "",
+  queryString = "",
+  storedTier = null
+} = {}) {
+  const qs = String(queryString || "");
+  const m = /(?:^\?|&)quality=(auto|low|medium|high)(?:&|$)/i.exec(qs);
+  if (m) return m[1].toLowerCase();
+  const stored = normalizeQualityMode(storedTier);
+  if (stored && stored !== "auto") return stored;
+  const ua = String(userAgent || "");
+  if (coarsePointer || /Android/i.test(ua)) return "low";
+  const gpu = String(rendererString || "");
+  if (/Intel|UHD|HD Graphics|SwiftShader|llvmpipe/i.test(gpu)) return "medium";
+  return "high";
+}
+
+function medianOf(values) {
+  if (!values.length) return 16.67;
+  const sorted = values.slice().sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return (sorted.length & 1) ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) * 0.5;
+}
+
+/**
+ * Rolling 120-frame median frame-time auto-scaler with hysteresis:
+ * - Downgrades if median > 22 ms (> 36 ms on low) for 3s, stepping DPR down
+ *   by 0.1 before dropping a full tier.
+ * - Upgrades if median < 12 ms for 10s, max 1 upgrade per session, 15s cooldown.
+ */
+export function createQualityAutoScaler({ initialTier = "medium", windowSize = 120 } = {}) {
+  const order = ["low", "medium", "high"];
+  let tier = order.includes(initialTier) ? initialTier : "medium";
+  let pixelRatioScale = 1.0;
+  const samples = [];
+  let slowSec = 0;
+  let fastSec = 0;
+  let cooldownSec = 0;
+  let upgradesUsed = 0;
+
+  function recordFrame(frameMs, { hidden = false } = {}) {
+    if (hidden || !Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 500) {
+      return { changed: false, tier, pixelRatioScale, medianMs: medianOf(samples) };
+    }
+    const dtSec = frameMs / 1000;
+    if (cooldownSec > 0) cooldownSec = Math.max(0, cooldownSec - dtSec);
+    samples.push(frameMs);
+    if (samples.length > windowSize) samples.shift();
+    if (samples.length < Math.min(30, windowSize)) {
+      return { changed: false, tier, pixelRatioScale, medianMs: medianOf(samples) };
+    }
+    const med = medianOf(samples);
+    if (cooldownSec > 0) {
+      return { changed: false, tier, pixelRatioScale, medianMs: med };
+    }
+    const slowThreshold = tier === "low" ? 36 : 22;
+    if (med > slowThreshold) {
+      slowSec += dtSec;
+      fastSec = 0;
+      if (slowSec >= 3.0) {
+        slowSec = 0;
+        const floor = getQualityTierKnobs(tier).minPixelRatioScale;
+        if (pixelRatioScale > floor + 0.001) {
+          pixelRatioScale = Math.max(floor, Math.round((pixelRatioScale - 0.1) * 10) / 10);
+          cooldownSec = 15.0;
+          return { changed: true, tier, pixelRatioScale, medianMs: med, reason: "dpr-step-down" };
+        }
+        const idx = order.indexOf(tier);
+        if (idx > 0) {
+          tier = order[idx - 1];
+          pixelRatioScale = 1.0;
+          cooldownSec = 15.0;
+          return { changed: true, tier, pixelRatioScale, medianMs: med, reason: "tier-downgrade" };
+        }
+      }
+    } else if (med < 12 && upgradesUsed < 1) {
+      fastSec += dtSec;
+      slowSec = 0;
+      if (fastSec >= 10.0) {
+        fastSec = 0;
+        const idx = order.indexOf(tier);
+        if (idx < order.length - 1) {
+          tier = order[idx + 1];
+          pixelRatioScale = 1.0;
+          upgradesUsed += 1;
+          cooldownSec = 15.0;
+          return { changed: true, tier, pixelRatioScale, medianMs: med, reason: "tier-upgrade" };
+        }
+      }
+    } else {
+      slowSec = Math.max(0, slowSec - dtSec * 0.5);
+      fastSec = Math.max(0, fastSec - dtSec * 0.5);
+    }
+    return { changed: false, tier, pixelRatioScale, medianMs: med };
+  }
+
+  return {
+    recordFrame,
+    getState: () => ({ tier, pixelRatioScale, medianMs: medianOf(samples), upgradesUsed, sampleCount: samples.length }),
+    reset(nextTier = tier) {
+      tier = order.includes(nextTier) ? nextTier : "medium";
+      pixelRatioScale = 1.0;
+      samples.length = 0;
+      slowSec = 0;
+      fastSec = 0;
+      cooldownSec = 0;
+      upgradesUsed = 0;
+    }
+  };
+}

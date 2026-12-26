@@ -11,6 +11,14 @@ import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
 import { createOceanSceneAdapter } from "./ocean-scene-adapter.js";
 import { createSpaceSceneAdapter } from "./space-scene-adapter.js";
 import { createBrooklynSceneAdapter } from "./brooklyn-scene-adapter.js";
+import {
+  QUALITY_TIER_IDS,
+  QUALITY_STORAGE_KEY,
+  createQualityAutoScaler,
+  detectInitialQualityTier,
+  getQualityTierKnobs,
+  normalizeQualityMode
+} from "./quality-profile.js";
 import { computeCappedDpr, getMemorySnapshot } from "./disposal.js";
 import { createPerfTelemetry, inspectSceneBreakdown, shouldEnableTelemetry } from "../diag/perf-telemetry.js";
 
@@ -73,6 +81,10 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     ? window.matchMedia("(prefers-reduced-motion: reduce)")
     : null;
   let reducedMotionOverride = null;
+  let qualityMode = "auto";
+  let effectiveQualityTier = "high";
+  let qualityScale = 1.0;
+  let qualityAutoScaler = null;
 
   function onCoarsePointerChange() {
     resize();
@@ -147,11 +159,12 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     lastCanvasWidth = width;
     lastCanvasHeight = height;
     const coarsePointer = Boolean(coarsePointerQuery?.matches);
-    currentDpr = computeCappedDpr({
+    const tierCap = getQualityTierKnobs(effectiveQualityTier).pixelRatioCap;
+    currentDpr = Math.min(tierCap, computeCappedDpr({
       devicePixelRatio: window.devicePixelRatio || 1,
       coarsePointer,
-      qualityScale: 1
-    });
+      qualityScale
+    }));
     renderer.setPixelRatio(currentDpr);
     renderer.setSize(width, height, false);
     const targetCamera = camera ?? activeAdapter?.camera ?? null;
@@ -502,6 +515,63 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     }
   }
 
+  function applyQualityTier(tier, nextScale = 1.0) {
+    effectiveQualityTier = tier === "low" || tier === "medium" || tier === "high" ? tier : "medium";
+    qualityScale = Math.max(0.75, Math.min(1.0, Number(nextScale) || 1.0));
+    const knobs = getQualityTierKnobs(effectiveQualityTier);
+    if (renderer?.shadowMap) {
+      renderer.shadowMap.enabled = Boolean(knobs.shadowsEnabled);
+      renderer.shadowMap.needsUpdate = true;
+    }
+    activeAdapter?.setQualityKnobs?.(knobs);
+    resize();
+    return { mode: qualityMode, effectiveTier: effectiveQualityTier, knobs };
+  }
+
+  function initQualityMode() {
+    let stored = null;
+    try { stored = window.localStorage?.getItem?.(QUALITY_STORAGE_KEY) ?? null; } catch {}
+    const detected = detectInitialQualityTier({
+      coarsePointer: Boolean(coarsePointerQuery?.matches),
+      userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+      queryString: typeof window !== "undefined" ? window.location?.search : "",
+      storedTier: stored
+    });
+    const normStored = normalizeQualityMode(stored);
+    qualityMode = normStored || "auto";
+    qualityAutoScaler = createQualityAutoScaler({ initialTier: detected });
+    applyQualityTier(qualityMode === "auto" ? detected : qualityMode, 1.0);
+  }
+
+  function setQualityMode(mode) {
+    const norm = normalizeQualityMode(mode) || "auto";
+    qualityMode = norm;
+    try { window.localStorage?.setItem?.(QUALITY_STORAGE_KEY, norm); } catch {}
+    if (norm === "auto") {
+      const detected = detectInitialQualityTier({
+        coarsePointer: Boolean(coarsePointerQuery?.matches),
+        userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+        queryString: typeof window !== "undefined" ? window.location?.search : ""
+      });
+      qualityAutoScaler?.reset(detected);
+      return applyQualityTier(detected, 1.0);
+    }
+    qualityAutoScaler?.reset(norm);
+    return applyQualityTier(norm, 1.0);
+  }
+
+  function cycleQualityMode() {
+    const idx = QUALITY_TIER_IDS.indexOf(qualityMode);
+    const next = QUALITY_TIER_IDS[(idx + 1) % QUALITY_TIER_IDS.length];
+    return setQualityMode(next);
+  }
+
+  function getQualityState() {
+    return { mode: qualityMode, effectiveTier: effectiveQualityTier, pixelRatioScale: qualityScale };
+  }
+
+  initQualityMode();
+
   return {
     getCanvas: () => canvas,
     isSupported: () => supported,
@@ -514,6 +584,9 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     handleKeyAction,
     handleEscape,
     setReducedMotion,
+    setQualityMode,
+    cycleQualityMode,
+    getQualityState,
     getNearbyPrompt,
     getTelemetryText,
     triggerPortal,
