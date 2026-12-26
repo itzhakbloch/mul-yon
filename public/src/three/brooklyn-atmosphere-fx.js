@@ -47,6 +47,31 @@ export function writeSteamEmitterPositions(arr, offsetFloats, count, simTime, or
   }
 }
 
+export const BROOKLYN_LEAF_COUNT = 48;
+
+export const BROOKLYN_LEAF_TREES = Object.freeze([
+  Object.freeze({ x: -5.4, y: 4.8, z: -15.0 }),
+  Object.freeze({ x: 5.4, y: 4.8, z: -15.0 }),
+  Object.freeze({ x: -5.4, y: 4.6, z: 14.0 }),
+  Object.freeze({ x: 5.4, y: 4.6, z: 12.0 })
+]);
+
+export function writeAutumnLeafTransform(i, simTime, treeAnchors, outPos, outRot) {
+  const anchor = treeAnchors[i % treeAnchors.length];
+  const seed = i + 1;
+  const speed = 0.09 + det01(seed, 19) * 0.07;
+  const t = Number.isFinite(simTime) ? simTime : 0;
+  const fall = ((t * speed + det01(seed, 23)) % 1 + 1) % 1;
+  const sway = t * (0.9 + det01(seed, 29) * 0.6) + seed * 1.7;
+  const baseRadius = 0.8 + det01(seed, 31) * 2.4;
+  outPos[0] = anchor.x + Math.sin(sway) * baseRadius * 0.55 + fall * 0.65;
+  outPos[1] = Math.max(0.22, anchor.y - fall * (anchor.y - 0.22));
+  outPos[2] = anchor.z + Math.cos(sway * 0.8) * baseRadius * 0.55;
+  outRot[0] = sway * 0.7;
+  outRot[1] = sway * 1.1;
+  outRot[2] = Math.sin(sway * 1.3) * 0.6;
+}
+
 export function createBrooklynAtmosphereFx({
   THREE,
   parent,
@@ -61,8 +86,9 @@ export function createBrooklynAtmosphereFx({
       enabled: false,
       addSteamAnchor: () => {},
       setCoffeeOrigin: () => {},
+      setQualityScale: () => {},
       update: () => {},
-      getStats: () => ({ enabled: false, steamEmitters: 0, steamParticles: 0, dustParticles: 0 }),
+      getStats: () => ({ enabled: false, steamEmitters: 0, steamParticles: 0, dustParticles: 0, leafInstances: 0 }),
       dispose: () => {}
     };
   }
@@ -171,7 +197,52 @@ export function createBrooklynAtmosphereFx({
   rootGroup.add(dustPoints);
 
   const coffeeScratch = [0, 0, 0];
+  const leafPosScratch = [0, 0, 0];
+  const leafRotScratch = [0, 0, 0];
+  const leafDummy = typeof THREE.Object3D === "function" ? new THREE.Object3D() : null;
+  let leafMesh = null;
+  let leafGeo = null;
+  let leafMat = null;
+  let qualityParticleScale = 1.0;
+  let qualityLeafScale = 1.0;
+
+  if (typeof THREE.InstancedMesh === "function" && typeof THREE.PlaneGeometry === "function" && leafDummy) {
+    leafGeo = new THREE.PlaneGeometry(0.11, 0.075);
+    leafMat = new THREE.MeshBasicMaterial({
+      color: 0xc87d2e,
+      side: THREE.DoubleSide
+    });
+    leafMesh = new THREE.InstancedMesh(leafGeo, leafMat, BROOKLYN_LEAF_COUNT);
+    leafMesh.name = "brooklyn-autumn-leaves";
+    leafMesh.frustumCulled = false;
+    const leafColors = [0xc87d2e, 0xd89b3c, 0xa84f2a, 0xbfa048];
+    for (let i = 0; i < BROOKLYN_LEAF_COUNT; i += 1) {
+      if (typeof THREE.Color === "function" && typeof leafMesh.setColorAt === "function") {
+        leafMesh.setColorAt(i, new THREE.Color(leafColors[i % leafColors.length]));
+      }
+      writeAutumnLeafTransform(i, 0, BROOKLYN_LEAF_TREES, leafPosScratch, leafRotScratch);
+      leafDummy.position.set(leafPosScratch[0], leafPosScratch[1], leafPosScratch[2]);
+      leafDummy.rotation.set(leafRotScratch[0], leafRotScratch[1], leafRotScratch[2]);
+      leafDummy.updateMatrix();
+      leafMesh.setMatrixAt(i, leafDummy.matrix);
+    }
+    if (leafMesh.instanceMatrix) leafMesh.instanceMatrix.needsUpdate = true;
+    rootGroup.add(leafMesh);
+  }
+
   let disposed = false;
+
+  function setQualityScale({ particleScale = 1.0, leafScale = 1.0 } = {}) {
+    qualityParticleScale = Math.max(0, Math.min(1, Number(particleScale) || 0));
+    qualityLeafScale = Math.max(0, Math.min(1, Number(leafScale) || 0));
+    if (leafMesh) {
+      const targetLeaves = Math.round(BROOKLYN_LEAF_COUNT * qualityLeafScale);
+      leafMesh.count = targetLeaves;
+      leafMesh.visible = targetLeaves > 0;
+    }
+    steamPoints.visible = qualityParticleScale > 0;
+    dustPoints.visible = totalDust > 0 && qualityParticleScale > 0;
+  }
 
   function addSteamAnchor(x, y, z, { height = 1.65, spread = 0.38, count = 16, id = "steam-extra" } = {}) {
     if (disposed || extraUsed + count > MAX_EXTRA_STEAM) return false;
@@ -196,10 +267,28 @@ export function createBrooklynAtmosphereFx({
     if (rm) {
       steamPoints.visible = false;
       coffeePoints.visible = false;
-      dustPoints.visible = totalDust > 0;
+      dustPoints.visible = totalDust > 0 && qualityParticleScale > 0;
       return;
     }
-    steamPoints.visible = true;
+    if (leafMesh && leafDummy && qualityLeafScale > 0) {
+      const activeLeaves = Math.min(BROOKLYN_LEAF_COUNT, Math.round(BROOKLYN_LEAF_COUNT * qualityLeafScale));
+      leafMesh.count = activeLeaves;
+      leafMesh.visible = activeLeaves > 0;
+      for (let i = 0; i < activeLeaves; i += 1) {
+        writeAutumnLeafTransform(i, simTime, BROOKLYN_LEAF_TREES, leafPosScratch, leafRotScratch);
+        leafDummy.position.set(leafPosScratch[0], leafPosScratch[1], leafPosScratch[2]);
+        leafDummy.rotation.set(leafRotScratch[0], leafRotScratch[1], leafRotScratch[2]);
+        leafDummy.updateMatrix();
+        leafMesh.setMatrixAt(i, leafDummy.matrix);
+      }
+      if (leafMesh.instanceMatrix) leafMesh.instanceMatrix.needsUpdate = true;
+    }
+    steamPoints.visible = qualityParticleScale > 0;
+    if (qualityParticleScale <= 0) {
+      coffeePoints.visible = false;
+      dustPoints.visible = false;
+      return;
+    }
     let offset = 0;
     for (let i = 0; i < steamAnchors.length; i += 1) {
       const a = steamAnchors[i];
@@ -245,6 +334,8 @@ export function createBrooklynAtmosphereFx({
     coffeeMat.dispose();
     dustGeo.dispose();
     dustMat.dispose();
+    leafGeo?.dispose?.();
+    leafMat?.dispose?.();
     if (rootGroup.parent) rootGroup.parent.remove(rootGroup);
   }
 
@@ -254,12 +345,14 @@ export function createBrooklynAtmosphereFx({
     enabled: true,
     addSteamAnchor,
     setCoffeeOrigin,
+    setQualityScale,
     update,
     getStats: () => ({
       enabled: !disposed,
       steamEmitters: steamAnchors.length + extraAnchors.length,
       steamParticles: baseSteamCount + extraUsed,
-      dustParticles: totalDust
+      dustParticles: totalDust,
+      leafInstances: leafMesh ? leafMesh.count : 0
     }),
     dispose
   };

@@ -86,6 +86,7 @@ import { createBrooklynMirror } from "./brooklyn-mirror.js";
 import { createBrooklynTreesGlbController } from "./brooklyn-trees-glb.js";
 import { createBrooklynAnimalsController } from "./brooklyn-animals.js";
 import { createBrooklynAtmosphereFx } from "./brooklyn-atmosphere-fx.js";
+import { createBrooklynInteriorSignage } from "./brooklyn-interior-signage.js";
 import { createBrooklynLivingWorld } from "./brooklyn-living-world.js";
 import { createBrooklynDoorsController } from "./brooklyn-doors.js";
 import { createBrooklynPianoApartment } from "./brooklyn-piano-apartment.js";
@@ -982,6 +983,14 @@ export function createBrooklynSceneAdapter({
     reducedMotion: isReducedMotion,
     disposables
   });
+  const interiorSignage = !proceduralRenderer
+    ? createBrooklynInteriorSignage({
+        THREE,
+        parent: exteriorGroup,
+        disposables,
+        isGreenpointPrimary
+      })
+    : null;
   if (!proceduralRenderer && !isGreenpointPrimary) {
     for (const s of BROOKLYN_STEAM_STACK_ANCHORS) {
       atmosphereFx.addSteamAnchor(s.x, s.y, s.z, { id: s.id });
@@ -1358,6 +1367,7 @@ export function createBrooklynSceneAdapter({
       animalsController.dispose();
       parallelAnimalsController?.dispose?.();
       atmosphereFx?.dispose?.();
+      interiorSignage?.dispose?.();
       livingWorld?.dispose?.();
       doorsController?.dispose?.();
       pianoApartment?.dispose?.();

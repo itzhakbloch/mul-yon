@@ -626,7 +626,7 @@ export function createBrooklynPianoApartment({
     lampGlowMat.opacity = 0.14 + nightAmount * 0.26;
     stairSconceMat.emissiveIntensity = 0.55 + nightAmount * 1.1;
     shadeMat.emissiveIntensity = 0.65 + nightAmount * 0.95;
-    nightWindowGlowMat.opacity = nightAmount * 0.16;
+    nightWindowGlowMat.opacity = 0.04 + nightAmount * 0.42;
   }
 
   function dispose() {
