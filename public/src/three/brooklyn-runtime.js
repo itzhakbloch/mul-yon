@@ -931,7 +931,7 @@ export function createBrooklynRuntime({
     if (mode === "exterior") streetProps.animatePortalRings(runtime.simTime, reducedMotion);
     if (mode === "exterior" && (eyePos[2] ?? 0) < -30) {
       const onGreenpoint = isGreenpointPrimary || (parallelOffsetX > 0 && (eyePos[0] ?? 0) > parallelOffsetX * 0.65);
-      if (onGreenpoint) actions.completeErrand?.("pier");
+      if (onGreenpoint) actions.notifyExtensionInteract?.({ kind: "pier-visit", errandId: "pier" });
     }
 
     // M11 procedural Web Audio update & shop door bell chime on walk-in entry.

@@ -128,6 +128,24 @@ export function createInitialMenuRegistry() {
     { id: "media-disclosure", group: "world", label: "Adaptation disclosure", description: "Cycle summary or detailed.", actionId: "media-disclosure", order: 73 },
     { id: "media-reset", group: "world", label: "Reset media preferences", description: "Restore media preference defaults.", actionId: "media-reset", order: 74 },
     {
+      id: "brooklyn-audio-toggle",
+      group: "world",
+      label: "Sound · On",
+      description: "Toggle the Brooklyn soundscape.",
+      hint: "U",
+      actionId: "toggle-brooklyn-audio",
+      order: 74
+    },
+    {
+      id: "brooklyn-camera-toggle",
+      group: "world",
+      label: "Camera · 3rd",
+      description: "Cycle third-person, overhead, and first-person views.",
+      hint: "V",
+      actionId: "cycle-camera-mode",
+      order: 75
+    },
+    {
       id: "spatial-audio-toggle",
       group: "world",
       label: "Spatial audio · Off",
@@ -210,6 +228,8 @@ const MAIN_MENU_ITEM_IDS = Object.freeze([
   "launcher-hub",
   "arcade-hub",
   "pointer-lock",
+  "brooklyn-audio-toggle",
+  "brooklyn-camera-toggle",
   "companion-toggle",
   "avatar-studio",
   "spatial-audio-toggle",
@@ -351,6 +371,8 @@ export function createUIPanels({
   let pendingJournalResetAt = 0;
   let fieldJournalMenuLabel = "";
   let spatialAudioMenuLabel = "";
+  let brooklynAudioMenuLabel = "";
+  let brooklynCameraMenuLabel = "";
   let brooklynEngineMenuLabel = "";
   let menuRegistry = createInitialMenuRegistry();
   let menuView = "menu";
@@ -395,6 +417,7 @@ export function createUIPanels({
     return (
       isMenuOpen() ||
       actions.isCompanionOpen() ||
+      Boolean(actions.isExtensionOverlayOpen?.()) ||
       Boolean(actions.isGridViperOpen?.()) ||
       !newspaperPanel.hidden ||
       !storefrontPanel.hidden ||
@@ -418,14 +441,41 @@ export function createUIPanels({
   const CAMERA_MODE_SHORT = { "third-person": "3rd", overhead: "High", "first-person": "1st" };
   let cameraLabelCache = "";
   function syncCameraToggle() {
-    if (!cameraButton) return;
     const mode = actions.getCameraMode?.() || "third-person";
     const label = CAMERA_MODE_LABELS[mode] || mode;
+    const menuLabel = `Camera · ${CAMERA_MODE_SHORT[mode] || label}`;
+    if (menuLabel !== brooklynCameraMenuLabel) {
+      brooklynCameraMenuLabel = menuLabel;
+      try {
+        menuRegistry = menuRegistry.replace({
+          ...menuRegistry.getItem("brooklyn-camera-toggle"),
+          label: menuLabel,
+          description: `Current view: ${label}. Press V or tap Ctrl.`
+        });
+      } catch {}
+    }
+    if (!cameraButton) return;
     if (label === cameraLabelCache) return;
     cameraLabelCache = label;
     cameraButton.setAttribute?.("aria-label", `Camera: ${label}`);
     if (cameraButton.title !== undefined) cameraButton.title = `Camera: ${label} (V or tap Ctrl)`;
     if (cameraToggleLabel) cameraToggleLabel.textContent = CAMERA_MODE_SHORT[mode] || label;
+  }
+
+  function syncBrooklynAudioMenu() {
+    const audio = actions.getBrooklynAudio?.();
+    const avail = audio ? audio.isAvailable() : false;
+    const muted = audio ? audio.isMuted() : true;
+    const label = !avail ? "Sound · N/A" : muted ? "Sound · Off" : "Sound · On";
+    if (label === brooklynAudioMenuLabel) return;
+    brooklynAudioMenuLabel = label;
+    try {
+      menuRegistry = menuRegistry.replace({
+        ...menuRegistry.getItem("brooklyn-audio-toggle"),
+        label,
+        description: !avail ? "Web Audio unavailable in this browser." : muted ? "Soundscape muted. Press U to unmute." : "Soundscape active. Press U to mute."
+      });
+    } catch {}
   }
 
   function getActiveCanvas() {
@@ -667,6 +717,20 @@ export function createUIPanels({
     } else if (item.actionId === "media-reset") {
       mediaPreferences = resetMediaPreferences();
       showInteractionMessage(describeMediaPreferences(mediaPreferences));
+    } else if (item.actionId === "toggle-brooklyn-audio") {
+      actions.toggleBrooklynAudio?.();
+      syncBrooklynAudioMenu();
+      if (isMenuOpen()) {
+        renderMenu();
+        focusMenuElement(`[data-menu-item-id="${item.id}"]`);
+      }
+    } else if (item.actionId === "cycle-camera-mode") {
+      actions.cycleCameraMode?.();
+      syncCameraToggle();
+      if (isMenuOpen()) {
+        renderMenu();
+        focusMenuElement(`[data-menu-item-id="${item.id}"]`);
+      }
     } else if (item.actionId === "toggle-spatial-audio") {
       const message = actions.toggleSpatialAudio?.();
       if (typeof message === "string") showInteractionMessage(message);
@@ -885,6 +949,8 @@ export function createUIPanels({
 
   function renderMenu() {
     syncFieldJournalMenu();
+    syncBrooklynAudioMenu();
+    syncCameraToggle();
     syncSpatialAudioMenu();
     syncBrooklynEngineMenu();
     const visible = getVisibleMenuItems();

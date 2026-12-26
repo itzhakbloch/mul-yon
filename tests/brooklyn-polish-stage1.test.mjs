@@ -23,50 +23,33 @@ const repoFile = relative => readFileSync(new URL(`../${relative}`, import.meta.
 
 // ---- HUD camera toggle ----
 
-test("index.html adds one camera toggle beside the menu button without breaking its contract", () => {
+test("index.html keeps the viewport free of floating camera and audio toggles", () => {
   const html = repoFile("public/index.html");
-  const menu = html.indexOf('id="menu-button"');
-  const camera = html.indexOf('id="camera-toggle-button"');
-  assert.notEqual(camera, -1, "camera toggle must exist");
-  assert.ok(camera > menu, "camera toggle sits after the menu button");
-  assert.ok(camera - menu < 400, "camera toggle is a sibling right beside the menu button");
-  assert.match(html, /id="camera-toggle-button"[^>]*aria-label="Camera: Third-person"/);
+  assert.notEqual(html.indexOf('id="menu-button"'), -1, "menu button must exist");
+  assert.equal(html.indexOf('id="camera-toggle-button"'), -1, "floating camera toggle removed from viewport");
+  assert.equal(html.indexOf('id="audio-toggle-button"'), -1, "floating audio toggle removed from viewport");
   assert.match(html, /id="menu-button"[^>]*aria-controls="menu-panel"[^>]*aria-expanded="false"/);
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   assert.equal(new Set(ids).size, ids.length, "DOM ids stay unique");
 });
 
-test("styles.css gives the camera toggle mobile, coarse-pointer, focus, and reduced-motion rules", () => {
+test("styles.css removes obsolete floating camera and audio toggle rules while keeping menu focus styles", () => {
   const styles = repoFile("public/styles.css");
-  assert.match(styles, /\.camera-toggle-button\s*\{[^}]*position:\s*absolute/);
-  assert.match(styles, /\.camera-toggle-button:focus-visible/);
-  const section = (marker, useLast = false) => {
-    const start = useLast ? styles.lastIndexOf(marker) : styles.indexOf(marker);
-    assert.notEqual(start, -1, `${marker} must exist`);
-    const next = styles.indexOf("@media", start + marker.length);
-    return styles.slice(start, next === -1 ? undefined : next);
-  };
-  const coarse = section("@media (pointer: coarse)");
-  assert.match(coarse, /\.camera-toggle-button\s*\{[^}]*min-height:\s*44px/);
-  const mobile = section("@media (max-width: 620px)");
-  assert.match(mobile, /\.camera-toggle-button\s*\{/);
-  const reduced = section("@media (prefers-reduced-motion: reduce)", true);
-  assert.match(
-    styles,
-    /@media \(prefers-reduced-motion: reduce\) \{[^@]*\.camera-toggle-button[^@]*\}/,
-    "some reduced-motion block must cover the camera toggle"
-  );
-  assert.ok(reduced.length > 0);
+  assert.doesNotMatch(styles, /\.camera-toggle-button\b/);
+  assert.doesNotMatch(styles, /\.audio-toggle-button\b/);
+  assert.match(styles, /\.menu-button:focus-visible/);
 });
 
-test("app.js and ui-panels.js wire the toggle defensively with no per-frame writes", () => {
+test("ui-panels.js exposes camera and audio toggles inside the Options menu with dirty-checked labels", () => {
   const app = repoFile("public/src/app.js");
-  assert.match(app, /cameraButton:\s*document\.querySelector\("#camera-toggle-button"\)/);
   assert.match(app, /cycleCameraMode:\s*\(\)\s*=>\s*Boolean\(state\.threeEngine\?\.handleKeyAction\?\.\("KeyV"\)\)/);
   assert.match(app, /getCameraMode:\s*\(\)\s*=>\s*state\.threeEngine\?\.getDiagnostics\?\.\(\)\.cameraMode/);
+  assert.match(app, /toggleBrooklynAudio:/);
   const panels = repoFile("public/src/app/ui-panels.js");
-  assert.match(panels, /cameraButton\?\.addEventListener\("click"/);
-  assert.match(panels, /if \(label === cameraLabelCache\) return;/, "label writes are dirty-checked");
+  assert.match(panels, /id:\s*"brooklyn-audio-toggle"/);
+  assert.match(panels, /id:\s*"brooklyn-camera-toggle"/);
+  assert.match(panels, /if \(menuLabel !== brooklynCameraMenuLabel\)/, "camera label writes are dirty-checked");
+  assert.match(panels, /if \(label === brooklynAudioMenuLabel\) return;/, "audio label writes are dirty-checked");
   assert.match(panels, /actions\.cycleCameraMode\?\.\(\)/);
 });
 

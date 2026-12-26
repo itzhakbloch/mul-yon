@@ -17,6 +17,7 @@ import { createAudioBridge } from "./app/audio-bridge.js";
 import { createBrooklynAudioEngine } from "./audio/brooklyn-audio.js";
 import { createGridViperOverlay } from "./app/grid-viper-arcade.js";
 import { createErrandOverlay } from "./app/brooklyn-errands.js";
+import { createWorldExtensionRegistry } from "./app/world-extensions.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
 import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
@@ -44,10 +45,6 @@ const dom = {
   arcadeRestart: document.querySelector("#arcade-restart"),
   interactionMessage: document.querySelector("#interaction-message"),
   menuButton: document.querySelector("#menu-button"),
-  cameraButton: document.querySelector("#camera-toggle-button"),
-  cameraToggleLabel: document.querySelector("#camera-toggle-label"),
-  audioToggleButton: document.querySelector("#audio-toggle-button"),
-  audioToggleLabel: document.querySelector("#audio-toggle-label"),
   resumeLookButton: document.querySelector("#resume-look-button"),
   menuPanel: document.querySelector("#menu-panel"),
   menuClose: document.querySelector("#menu-close"),
@@ -122,13 +119,7 @@ const audioBridge = createAudioBridge({ state });
 const brooklynAudio = createBrooklynAudioEngine();
 
 function syncBrooklynAudioButton() {
-  if (!dom.audioToggleButton) return;
-  const muted = brooklynAudio.isMuted();
-  const avail = brooklynAudio.isAvailable();
-  const label = !avail ? "N/A" : muted ? "Off" : "On";
-  if (dom.audioToggleLabel) dom.audioToggleLabel.textContent = label;
-  dom.audioToggleButton.setAttribute("aria-pressed", String(avail && !muted));
-  dom.audioToggleButton.setAttribute("aria-label", !avail ? "Audio unavailable" : muted ? "Audio: Off" : "Audio: On");
+  uiPanels?.syncBrooklynAudioMenu?.();
 }
 
 function unlockBrooklynAudioOnce() {
@@ -137,13 +128,6 @@ function unlockBrooklynAudioOnce() {
 }
 window.addEventListener("pointerdown", unlockBrooklynAudioOnce, { once: true, passive: true });
 window.addEventListener("keydown", unlockBrooklynAudioOnce, { once: true, passive: true });
-dom.audioToggleButton?.addEventListener("click", () => {
-  brooklynAudio.unlock();
-  const muted = brooklynAudio.toggleMute();
-  syncBrooklynAudioButton();
-  uiPanels.showInteractionMessage(muted ? "Brooklyn soundscape muted (U to unmute)." : "Brooklyn soundscape active (U to mute).");
-});
-syncBrooklynAudioButton();
 
 function getModuleContext() {
   return {
@@ -202,6 +186,10 @@ const companionUI = createCompanionUI({
   }
 });
 
+const worldExtensions = createWorldExtensionRegistry({
+  onError: ({ extensionId, hook, error }) => console.warn(`Extension ${extensionId} (${hook}) failed:`, error)
+});
+
 const gridViper = createGridViperOverlay({
   shell: dom.shell,
   getAudio: () => brooklynAudio,
@@ -225,6 +213,49 @@ const errands = createErrandOverlay({
   onMessage: msg => uiPanels.showInteractionMessage(msg)
 });
 
+worldExtensions.registerWorldExtension({
+  id: "grid-viper",
+  onInteract(event) {
+    if (event?.kind === "arcade-cabinet") {
+      gridViper.open();
+      return true;
+    }
+    return false;
+  },
+  onKeyDown(event) {
+    if (gridViper.isOpen()) {
+      gridViper.handleKey(event);
+      return true;
+    }
+    return false;
+  },
+  isOverlayOpen: () => gridViper.isOpen(),
+  dispose: () => gridViper.dispose()
+});
+
+worldExtensions.registerWorldExtension({
+  id: "brooklyn-errands",
+  onInteract(event) {
+    if (event?.errandId) {
+      errands.complete(event.errandId);
+      return true;
+    }
+    return false;
+  },
+  onKeyDown(event) {
+    if (event?.code === "KeyJ" && !event.repeat) {
+      event.preventDefault?.();
+      const shown = errands.toggle();
+      uiPanels.showInteractionMessage(shown ? "Neighborhood errands shown (J to hide)." : "Neighborhood errands hidden.");
+      return true;
+    }
+    return false;
+  },
+  setPhotoMode: flag => errands.setPhotoMode(flag),
+  dispose: () => errands.dispose()
+});
+worldExtensions.initAll({ state, actions });
+
 Object.assign(actions, {
   reportSplashStage: stage => splash.setStage(stage),
   dismissSplash: reason => splash.dismiss(reason),
@@ -246,7 +277,7 @@ Object.assign(actions, {
     if (next) dom.shell.classList.remove("hud-visible");
     else dom.shell.classList.add("hud-visible");
     if (dom.interactionPrompt && next) dom.interactionPrompt.hidden = true;
-    errands.setPhotoMode(next);
+    worldExtensions.setPhotoMode(next);
     return next;
   },
   togglePhotoMode: () => {
@@ -281,17 +312,22 @@ Object.assign(actions, {
   openArcadeCabinet: arcade.openArcadeCabinet,
   closeArcadePanel: arcade.closeArcadePanel,
   handleArcadeKey: arcade.handleArcadeKey,
-  openGridViper: () => gridViper.open(),
+  openGridViper: () => worldExtensions.onInteract({ kind: "arcade-cabinet" }),
   closeGridViper: () => gridViper.close(),
-  isGridViperOpen: () => gridViper.isOpen(),
-  handleGridViperKey: event => gridViper.handleKey(event),
+  isGridViperOpen: () => worldExtensions.isAnyOverlayOpen(),
+  handleGridViperKey: event => worldExtensions.onKeyDown(event),
+  isExtensionOverlayOpen: () => worldExtensions.isAnyOverlayOpen(),
+  notifyExtensionInteract: event => worldExtensions.onInteract(event),
+  handleExtensionKeyDown: event => worldExtensions.onKeyDown(event),
+  tickExtensions: (dt, ctx) => worldExtensions.onTick(dt, ctx),
+  getExtraExtensionPrompts: ctx => worldExtensions.getExtraPrompts(ctx),
   toggleErrands: () => {
     const shown = errands.toggle();
     uiPanels.showInteractionMessage(shown ? "Neighborhood errands shown (J to hide)." : "Neighborhood errands hidden.");
     return shown;
   },
-  completeErrand: id => errands.complete(id),
-  setErrandsPhotoMode: flag => errands.setPhotoMode(flag),
+  completeErrand: id => worldExtensions.onInteract({ errandId: id }),
+  setErrandsPhotoMode: flag => worldExtensions.setPhotoMode(flag),
   cycleCarRadio: () => {
     brooklynAudio.unlock();
     const st = brooklynAudio.cycleRadioStation();
@@ -379,7 +415,7 @@ function updatePatrol(delta) {
 const HEAVY_OVERLAY_KEYS = ["arcadePanel", "newspaperPanel", "storefrontPanel", "theaterPanel", "avatarPanel", "homeEditorPanel", "educationPanel", "moderationPanel"];
 
 function isHeavyOverlayOpen() {
-  if (gridViper.isOpen()) return true;
+  if (worldExtensions.isAnyOverlayOpen()) return true;
   for (const key of HEAVY_OVERLAY_KEYS) {
     if (dom[key]?.hidden === false) return true;
   }
@@ -414,6 +450,7 @@ function render(time) {
     uiPanels.setInteractionPrompt(prompt);
     arcade.updateArcade(delta);
     audioBridge.update(delta);
+    worldExtensions.onTick(delta, getModuleContext());
     moduleRegistry.tick(delta, getModuleContext());
     input.updateResumeLook();
     input.syncTouchControls();
@@ -489,8 +526,7 @@ input.bindEvents();
 window.addEventListener("pagehide", () => {
   theater.dispose();
   splash.dispose();
-  gridViper.dispose();
-  errands.dispose();
+  worldExtensions.disposeAll();
   renderer.dispose();
   audioBridge.dispose();
   brooklynAudio.dispose();

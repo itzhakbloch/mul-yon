@@ -111,6 +111,10 @@ export const ASSET_CLASS_TARGETS = deepFreeze({
     maxTextureDim: 256,
     maxJoints: 16,
     priorityWeight: 1.2
+  },
+  audio: {
+    maxFileBytes: 4194304,
+    priorityWeight: 1.0
   }
 });
 

@@ -25,7 +25,8 @@ const ASSET_FIELDS = [...REQUIRED_ASSET_FIELDS, "author", "url", "bytes", "descr
 const ASSET_KINDS = {
   model: { directory: "models/", extensions: [".glb", ".gltf"] },
   texture: { directory: "textures/", extensions: [".png", ".jpg", ".jpeg", ".webp", ".ktx2"] },
-  hdri: { directory: "hdri/", extensions: [".hdr", ".exr"] }
+  hdri: { directory: "hdri/", extensions: [".hdr", ".exr"] },
+  audio: { directory: "audio/", extensions: [".mp3", ".ogg", ".wav", ".json"] }
 };
 
 // Copyleft and non-commercial families stay forbidden even when a contributor
@@ -185,16 +186,19 @@ function validateProvenance(manifest) {
       return;
     }
     const isCc0 = asset.license === "CC0-1.0";
+    const isUserOwned = asset.license === "User-Owned-Original";
     for (const key of Object.keys(asset)) {
       if (!ASSET_FIELDS.includes(key)) errors.push(`${label}.${key}: unknown field`);
     }
     for (const field of REQUIRED_ASSET_FIELDS) {
       if (!(field in asset)) errors.push(`${label}.${field}: missing field`);
     }
-    if (!isCc0) {
+    if (!isCc0 && !isUserOwned) {
       for (const field of ["author", "url"]) {
         if (!(field in asset)) errors.push(`${label}.${field}: missing field`);
       }
+    } else if (isUserOwned) {
+      if (!("author" in asset)) errors.push(`${label}.author: missing field`);
     }
     if ("bytes" in asset && (!Number.isInteger(asset.bytes) || asset.bytes <= 0)) {
       errors.push(`${label}.bytes: expected a positive integer`);
@@ -230,7 +234,7 @@ function validateProvenance(manifest) {
       errors.push(`${label}.license: unknown license "${asset.license}"`);
     }
 
-    if (!(isCc0 && (asset.url === undefined || (typeof asset.url === "string" && asset.url.trim() === "")))) {
+    if (!((isCc0 || isUserOwned) && (asset.url === undefined || (typeof asset.url === "string" && asset.url.trim() === "")))) {
       validateAssetUrl(asset.url, `${label}.url`, errors);
     }
     if (!(isCc0 && (asset.author === undefined || (typeof asset.author === "string" && asset.author.trim() === "")))) {
@@ -433,8 +437,20 @@ test("asset kind must match its directory and file extension", () => {
   assert.ok(validateProvenance(hdriAsModel).some((error) => /must live under models\//.test(error)));
 
   const unknownKind = validManifest();
-  unknownKind.assets[0] = assetEntry({ kind: "audio", path: "models/sample-crate.glb" });
+  unknownKind.assets[0] = assetEntry({ kind: "video", path: "models/sample-crate.glb" });
   assert.ok(validateProvenance(unknownKind).some((error) => /kind: expected one of/.test(error)));
+
+  const userOwnedAudio = validManifest();
+  userOwnedAudio.allowedLicenses.push("User-Owned-Original");
+  userOwnedAudio.assets[0] = assetEntry({
+    id: "user-piano-clip",
+    kind: "audio",
+    path: "audio/piano.mp3",
+    license: "User-Owned-Original",
+    author: "Project Owner"
+  });
+  delete userOwnedAudio.assets[0].url;
+  assert.deepEqual(validateProvenance(userOwnedAudio), []);
 });
 
 test("asset paths must stay relative to public/assets/", () => {

@@ -13,7 +13,8 @@ export const ALLOWED_ASSET_LICENSES = Object.freeze(new Set([
   "BSD-2-Clause",
   "BSD-3-Clause",
   "ISC",
-  "Mixamo-Royalty-Free"
+  "Mixamo-Royalty-Free",
+  "User-Owned-Original"
 ]));
 
 export const FORBIDDEN_ASSET_LICENSES = Object.freeze(new Set([
