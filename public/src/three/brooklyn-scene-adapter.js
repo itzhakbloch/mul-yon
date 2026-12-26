@@ -174,21 +174,58 @@ export function createBrooklynSceneAdapter({
   const smartRooms = [];
   const heroCarDef = (data.cars || []).find(c => c.drivable === true) || null;
   const parkedCarDefs = (data.cars || []).filter(c => c !== heroCarDef);
-  const extraDrivableCars = !proceduralRenderer
-    ? BROOKLYN_RENAULT5_PARKED_CAR_SLOTS
-        .filter(slotIndex => Boolean(parkedCarDefs[slotIndex]))
-        .map(slotIndex => ({
-          id: `renault-5-slot-${slotIndex}`,
-          label: "Renault 5",
-          position: parkedCarDefs[slotIndex].position,
-          yaw: parkedCarDefs[slotIndex].yaw || 0,
-          halfWidth: BROOKLYN_RENAULT5_DIMENSIONS.halfWidth,
-          halfHeight: BROOKLYN_RENAULT5_DIMENSIONS.halfHeight,
-          halfLength: BROOKLYN_RENAULT5_DIMENSIONS.halfLength,
-          parkHalfX: BROOKLYN_RENAULT5_DIMENSIONS.parkHalfX,
-          parkHalfZ: BROOKLYN_RENAULT5_DIMENSIONS.parkHalfZ
-        }))
-    : [];
+  const extraDrivableCars = [];
+  if (!proceduralRenderer) {
+    for (const slotIndex of BROOKLYN_RENAULT5_PARKED_CAR_SLOTS) {
+      if (!parkedCarDefs[slotIndex]) continue;
+      extraDrivableCars.push({
+        id: `renault-5-slot-${slotIndex}`,
+        label: "Renault 5",
+        position: parkedCarDefs[slotIndex].position,
+        yaw: parkedCarDefs[slotIndex].yaw || 0,
+        halfWidth: BROOKLYN_RENAULT5_DIMENSIONS.halfWidth,
+        halfHeight: BROOKLYN_RENAULT5_DIMENSIONS.halfHeight,
+        halfLength: BROOKLYN_RENAULT5_DIMENSIONS.halfLength,
+        parkHalfX: BROOKLYN_RENAULT5_DIMENSIONS.parkHalfX,
+        parkHalfZ: BROOKLYN_RENAULT5_DIMENSIONS.parkHalfZ,
+        seatLateral: 0.31,
+        seatHeight: 1.18,
+        seatBack: 0.08
+      });
+    }
+    if (parkedCarDefs[1]) {
+      extraDrivableCars.push({
+        id: "taxi-1984-slot-1",
+        label: "NYC Taxi",
+        position: parkedCarDefs[1].position,
+        yaw: parkedCarDefs[1].yaw || 0,
+        halfWidth: 0.90,
+        halfHeight: 0.78,
+        halfLength: 2.21,
+        parkHalfX: 0.92,
+        parkHalfZ: 2.25,
+        seatLateral: 0.35,
+        seatHeight: 1.24,
+        seatBack: 0.14
+      });
+    }
+    if (parkedCarDefs[3]) {
+      extraDrivableCars.push({
+        id: "wagon-1984-slot-3",
+        label: "Station Wagon",
+        position: parkedCarDefs[3].position,
+        yaw: parkedCarDefs[3].yaw || 0,
+        halfWidth: 0.91,
+        halfHeight: 0.78,
+        halfLength: 2.31,
+        parkHalfX: 0.93,
+        parkHalfZ: 2.34,
+        seatLateral: 0.35,
+        seatHeight: 1.25,
+        seatBack: 0.15
+      });
+    }
+  }
   const physics = createBrooklynPhysicsWorld({
     CANNON,
     worldData: data,
@@ -867,7 +904,8 @@ export function createBrooklynSceneAdapter({
     hideParkedCarSlot: vehicles.hideParkedCarSlot,
     drivableCarRigs,
     streetSurfaceY: streetScene.streetSurfaceY,
-    isGreenpointPrimary
+    isGreenpointPrimary,
+    disposables
   });
   if (vehicles1984Controller.enabled) {
     vehicles1984Controller.load().catch(() => false);
@@ -1156,6 +1194,7 @@ export function createBrooklynSceneAdapter({
         const nextZ = Number.isFinite(opts.z) ? opts.z : cur[2];
         const nextYaw = Number.isFinite(opts.yaw) ? opts.yaw : runtime.yaw;
         physics.setPlayerPose([nextX, nextY, nextZ], nextYaw);
+        runtime.smoothedEyeY = NaN;
       }
       if (Number.isFinite(opts.yaw)) runtime.yaw = opts.yaw;
       if (Number.isFinite(opts.pitch)) runtime.pitch = opts.pitch;

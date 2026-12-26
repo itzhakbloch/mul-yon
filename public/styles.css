@@ -537,3 +537,13 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
   animation-duration: .01ms !important;
   animation-iteration-count: 1 !important;
 }
+
+.world-shell.photo-mode .topbar,
+.world-shell.photo-mode .bottombar,
+.world-shell.photo-mode #interaction-prompt,
+.world-shell.photo-mode #resume-look-button,
+.world-shell.photo-mode #brooklyn-errands-card,
+.world-shell.photo-mode .crosshair {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

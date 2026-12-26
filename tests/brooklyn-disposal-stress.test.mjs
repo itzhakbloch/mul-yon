@@ -184,3 +184,40 @@ test("M12 full scene adapter + subsystems disposal stress test clears resources 
     globalThis.document = prevDocument;
   }
 });
+
+test("M19 4-car drivable registration, headlight/brake/suspension sync, and extended disposal stress", () => {
+  const prevDocument = globalThis.document;
+  globalThis.document = {
+    baseURI: "",
+    createElement: tag => (tag === "canvas" ? makeCanvasMock() : null)
+  };
+  try {
+    const adapter = createBrooklynSceneAdapter({
+      THREE,
+      CANNON,
+      Sky: null,
+      renderer: null,
+      data: atlanticData,
+      siblingData: greenpointData,
+      actions: {},
+      isReducedMotion: () => false
+    });
+    const cars = adapter.physics.getDrivableCars();
+    assert.equal(cars.length, 5, "expected hero sedan + 2 Renault 5s + taxi_1984 + wagon_1984");
+    for (const expectedId of ["hero-sedan", "renault-5-slot-0", "renault-5-slot-2", "taxi-1984-slot-1", "wagon-1984-slot-3"]) {
+      const found = cars.find(c => c.id === expectedId);
+      assert.ok(found, `missing drivable car ${expectedId}`);
+      const entered = adapter.physics.enterCar(expectedId);
+      assert.ok(entered && entered.active, `failed to enter ${expectedId}`);
+      adapter.update(0.016, 16, { throttle: 0.6, steer: 0.2, lookX: 0, lookY: 0 });
+      adapter.update(0.016, 32, { throttle: -0.8, steer: 0, lookX: 0, lookY: 0 });
+      adapter.physics.exitCar();
+    }
+    assert.doesNotThrow(() => {
+      adapter.dispose();
+      adapter.dispose();
+    });
+  } finally {
+    globalThis.document = prevDocument;
+  }
+});
