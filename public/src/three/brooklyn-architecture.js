@@ -287,6 +287,7 @@ export function buildArchitecture({
   const trimCourseEntries = [];
   const corniceBandEntries = [];
   const glbEntries = [];
+  const signMats = [];
 
   // Buildings: PBR brick, layered cornices, recessed window assemblies,
   // per-building tint variation, storefront assemblies, and brownstone stoops.
@@ -443,7 +444,16 @@ export function buildArchitecture({
         meshHeight: signH,
         ...signboardOptions
       });
-      const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
+      const signMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      emissive: new THREE.Color(0xffe1b0),
+      emissiveMap: signTex,
+      emissiveIntensity: 0.06,
+      roughness: 0.45,
+      metalness: 0.12,
+      envMapIntensity: 0.5
+    });
+    signMats.push(signMat);
       const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, signH, signW), signMat);
       signMesh.position.set(faceX + dir * 0.14, 3.18, cz);
       signMesh.castShadow = false;
@@ -552,7 +562,16 @@ export function buildArchitecture({
       meshHeight: signH,
       ...signboardOptions
     });
-    const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45, metalness: 0.12, envMapIntensity: 0.5 });
+    const signMat = new THREE.MeshStandardMaterial({
+      map: signTex,
+      emissive: new THREE.Color(0xffe1b0),
+      emissiveMap: signTex,
+      emissiveIntensity: 0.06,
+      roughness: 0.45,
+      metalness: 0.12,
+      envMapIntensity: 0.5
+    });
+    signMats.push(signMat);
     const signMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, signH, signW), signMat);
     signMesh.name = `storefront-sign-${building.id}`;
     signMesh.position.set(dir * (bw * 0.5 + 0.15), 3.18, 0);
@@ -586,7 +605,7 @@ export function buildArchitecture({
   addInstancedMesh(THREE, parent, unitBoxGeo, doorMat, doorEntries);
   addInstancedMesh(THREE, parent, unitPlaneGeo, windowMaterials[2], displayEntries, { receiveShadow: true });
   addInstancedMesh(THREE, parent, unitPlaneGeo, windowMaterials[0], doorGlassEntries);
-  addInstancedMesh(THREE, parent, unitBoxGeo, awningMat, awningEntries, { castShadow: true });
+  const awningInst = addInstancedMesh(THREE, parent, unitBoxGeo, awningMat, awningEntries, { castShadow: true });
   addInstancedMesh(THREE, parent, unitBoxGeo, awningUnderMat, awningUnderEntries);
   addInstancedMesh(THREE, parent, unitBoxGeo, brassMat, handleEntries);
   addInstancedMesh(THREE, parent, unitBoxGeo, ironTrimMat, railEntries);
@@ -618,6 +637,12 @@ export function buildArchitecture({
     },
     setAtmosphere(atmo) {
       for (const mat of windowMaterials) mat.emissiveIntensity = atmo.windowGlow;
+      const signGlow = Math.max(0.06, Math.min(0.85, (atmo.windowGlow - 0.12) * 0.42));
+      for (const mat of signMats) mat.emissiveIntensity = signGlow;
+    },
+    updateBreeze(simTime, reducedMotion = false) {
+      if (!awningInst) return;
+      awningInst.position.y = reducedMotion ? 0 : Math.sin(simTime * 1.45) * 0.008;
     }
   };
 }

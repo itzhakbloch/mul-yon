@@ -15,6 +15,8 @@ import { createRendererSeam } from "./app/renderer-seam.js";
 import { createTheaterPanel, getTheaterDomElements } from "./app/theater-panel.js";
 import { createAudioBridge } from "./app/audio-bridge.js";
 import { createBrooklynAudioEngine } from "./audio/brooklyn-audio.js";
+import { createGridViperOverlay } from "./app/grid-viper-arcade.js";
+import { createErrandOverlay } from "./app/brooklyn-errands.js";
 import { createAvatarPanel, getAvatarDomElements } from "./app/avatar-panel.js";
 import { createHomeEditorPanel, getHomeEditorDomElements } from "./app/home-editor-panel.js";
 import { createEducationPanel, getEducationDomElements } from "./app/education-panel.js";
@@ -200,6 +202,29 @@ const companionUI = createCompanionUI({
   }
 });
 
+const gridViper = createGridViperOverlay({
+  shell: dom.shell,
+  getAudio: () => brooklynAudio,
+  getStorage: getBrowserStorage,
+  onOpen() {
+    state.keys.clear();
+    state.dragging = false;
+    if (document.pointerLockElement) {
+      try { document.exitPointerLock?.(); } catch {}
+    }
+    input.updateResumeLook();
+  },
+  onClose() {
+    input.updateResumeLook();
+  }
+});
+
+const errands = createErrandOverlay({
+  shell: dom.shell,
+  getAudio: () => brooklynAudio,
+  onMessage: msg => uiPanels.showInteractionMessage(msg)
+});
+
 Object.assign(actions, {
   reportSplashStage: stage => splash.setStage(stage),
   dismissSplash: reason => splash.dismiss(reason),
@@ -240,6 +265,23 @@ Object.assign(actions, {
   openArcadeCabinet: arcade.openArcadeCabinet,
   closeArcadePanel: arcade.closeArcadePanel,
   handleArcadeKey: arcade.handleArcadeKey,
+  openGridViper: () => gridViper.open(),
+  closeGridViper: () => gridViper.close(),
+  isGridViperOpen: () => gridViper.isOpen(),
+  handleGridViperKey: event => gridViper.handleKey(event),
+  toggleErrands: () => {
+    const shown = errands.toggle();
+    uiPanels.showInteractionMessage(shown ? "Neighborhood errands shown (J to hide)." : "Neighborhood errands hidden.");
+    return shown;
+  },
+  completeErrand: id => errands.complete(id),
+  setErrandsPhotoMode: flag => errands.setPhotoMode(flag),
+  cycleCarRadio: () => {
+    brooklynAudio.unlock();
+    const st = brooklynAudio.cycleRadioStation();
+    uiPanels.showInteractionMessage(st.id === "off" ? "Car Radio: OFF" : `Car Radio: ${st.label} (R to tune)`);
+    return st;
+  },
   isBlocked: worldTravel.isBlocked,
   crossedHomeDoor: worldTravel.crossedHomeDoor,
   crossedHomeExit: worldTravel.crossedHomeExit,
@@ -276,13 +318,12 @@ Object.assign(actions, {
   },
   toggleMusicProp: (anchor, buildingId) => {
     brooklynAudio.unlock();
-    const next = !brooklynAudio.isMusicPlaying();
     const origin = buildingId === "marina-diner" ? [11.4, 1.0, 0.96] : [11.42, 1.0, -7.0];
-    brooklynAudio.setMusicPlaying(next, origin);
-    if (!next) return "You switch the music off. The room settles into quiet hum.";
+    const station = brooklynAudio.cycleRadioStation(origin);
+    if (station.id === "off") return "You switch the music off. The room settles into quiet hum.";
     return buildingId === "marina-diner"
-      ? "The jukebox clicks on — warm 1984 electric piano fills Marina Diner."
-      : "Needle drops onto vinyl — a warm 1984 groove floats out of Needle & Groove.";
+      ? `Jukebox tuned to ${station.label} inside Marina Diner.`
+      : `Needle & Groove playing ${station.label} on vinyl.`;
   },
   applyInspectRotation: interactions.applyInspectRotation,
   endPropInspect: interactions.endPropInspect,
@@ -322,6 +363,7 @@ function updatePatrol(delta) {
 const HEAVY_OVERLAY_KEYS = ["arcadePanel", "newspaperPanel", "storefrontPanel", "theaterPanel", "avatarPanel", "homeEditorPanel", "educationPanel", "moderationPanel"];
 
 function isHeavyOverlayOpen() {
+  if (gridViper.isOpen()) return true;
   for (const key of HEAVY_OVERLAY_KEYS) {
     if (dom[key]?.hidden === false) return true;
   }
@@ -411,7 +453,9 @@ window.__MULYON_STAGE2B__ = Object.freeze({
   getKeysSize: () => state.keys.size,
   getWorldVisible: () => window.__MULYON_STAGE2A__.getWorldVisible(),
   getLiveState: () => state.threeEngine?.getLiveState?.() ?? null,
-  setQaState: opts => state.threeEngine?.setQaState?.(opts) ?? null
+  setQaState: opts => state.threeEngine?.setQaState?.(opts) ?? null,
+  openGridViper: () => gridViper.open(),
+  closeGridViper: () => gridViper.close()
 });
 
 uiPanels.bindEvents();
@@ -427,6 +471,8 @@ input.bindEvents();
 window.addEventListener("pagehide", () => {
   theater.dispose();
   splash.dispose();
+  gridViper.dispose();
+  errands.dispose();
   renderer.dispose();
   audioBridge.dispose();
   brooklynAudio.dispose();

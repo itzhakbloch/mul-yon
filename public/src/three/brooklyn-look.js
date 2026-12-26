@@ -161,16 +161,16 @@ export function getStarOpacity(nightAmount) {
   return round4(smoothstep(0.55, 0.95, amount) * 0.92);
 }
 
-/** Warm window emissive ramp (day ~0.1, full night > 1). */
+/** Warm window emissive ramp (day ~0.12, dusk/night cozy amber glow). */
 export function getWindowGlow(nightAmount) {
   const amount = clamp01(nightAmount);
-  return round4(0.1 + smoothstep(0.15, 0.7, amount) * 1.45);
+  return round4(0.12 + smoothstep(0.14, 0.72, amount) * 1.68);
 }
 
 /** Street-lamp globe emissive ramp. */
 export function getLampGlow(nightAmount) {
   const amount = clamp01(nightAmount);
-  return round4(0.2 + smoothstep(0.2, 0.75, amount) * 2.8);
+  return round4(0.2 + smoothstep(0.18, 0.75, amount) * 3.05);
 }
 
 /**
