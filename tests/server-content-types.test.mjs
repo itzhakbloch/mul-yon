@@ -15,7 +15,8 @@ test("static server MIME map covers the browser assets shipped under public/", (
     ".png": "image/png",
     ".webp": "image/webp",
     ".woff2": "font/woff2",
-    ".wasm": "application/wasm"
+    ".wasm": "application/wasm",
+    ".mp3": "audio/mpeg"
   };
   for (const [extension, mime] of Object.entries(expected)) {
     assert.equal(CONTENT_TYPES[extension], mime, extension);

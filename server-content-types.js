@@ -10,7 +10,8 @@ const CONTENT_TYPES = Object.freeze({
   ".png": "image/png",
   ".webp": "image/webp",
   ".woff2": "font/woff2",
-  ".wasm": "application/wasm"
+  ".wasm": "application/wasm",
+  ".mp3": "audio/mpeg"
 });
 
 function getContentType(filePath) {

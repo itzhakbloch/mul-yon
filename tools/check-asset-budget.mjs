@@ -20,7 +20,7 @@ const GLB_CHUNK_BIN = 0x004e4942;
 
 const DEFAULT_CONFIG_REL = "config/asset-budget.json";
 const DEFAULT_ASSETS_REL = "public/assets";
-const SUPPORTED_EXTS = new Set([".glb", ".hdr", ".jpg", ".jpeg", ".png", ".webp"]);
+const SUPPORTED_EXTS = new Set([".glb", ".hdr", ".jpg", ".jpeg", ".png", ".webp", ".mp3"]);
 const COMPRESSED_MIMES = new Set(["image/webp", "image/ktx2"]);
 
 const COMPONENT_TYPE_BYTES = Object.freeze({
@@ -361,6 +361,7 @@ export function classifyAsset(relPath, config = null, metrics = null) {
   }
   const lower = normalized.toLowerCase();
   if (lower.endsWith(".hdr")) return "hdri";
+  if (lower.endsWith(".mp3")) return "audio";
   if (/\.(?:jpe?g|png|webp)$/.test(lower)) return "texture";
   if (/tree|foliage|bush|shrub/.test(lower)) return "tree";
   if (/vehicle|car|sedan|truck|van|bus|renault|peugeot|anadol/.test(lower)) return "vehicle";
@@ -407,6 +408,10 @@ function metricChecksForClass(assetClass, targets, metrics) {
     push("maxTextureDim", metrics.maxTextureDim, targets.maxTextureDim);
     return checks;
   }
+  if (assetClass === "audio") {
+    push("fileBytes", metrics.fileBytes, targets.maxFileBytes);
+    return checks;
+  }
 
   push("fileBytes", metrics.fileBytes, targets.maxFileBytes);
   push("triangles", metrics.triangles, targets.maxTriangles);
@@ -433,6 +438,7 @@ export function classifyAssetResidency(relPath, assetClass, config = null) {
   }
   if (assetClass === "hdri") return "hdri";
   if (assetClass === "texture") return "texture";
+  if (assetClass === "audio") return "audio";
   if (
     normalized.startsWith("models/brooklyn/")
     && (assetClass === "prop" || assetClass === "prop_large" || assetClass === "vehicle")
@@ -503,7 +509,9 @@ export function evaluateAssetBudget({
       ? parseGlbMetrics(bytes)
       : ext === ".hdr"
         ? parseHdrMetrics(bytes)
-        : parseStandaloneTextureMetrics(bytes);
+        : ext === ".mp3"
+          ? { ok: true, kind: "audio", fileBytes: bytes.length, maxTextureDim: null, estimatedVramBytes: 0 }
+          : parseStandaloneTextureMetrics(bytes);
 
     if (!metrics.ok) {
       hasFailure = true;
@@ -647,7 +655,9 @@ export function formatBudgetReport(report) {
     const m = r.metrics || {};
     const maxTex = m.kind === "hdr"
       ? (m.width ? `${m.width}x${m.height}` : "?")
-      : (m.maxTextureDim !== null && m.maxTextureDim !== undefined ? String(m.maxTextureDim) : "?");
+      : m.kind === "audio"
+        ? "-"
+        : (m.maxTextureDim !== null && m.maxTextureDim !== undefined ? String(m.maxTextureDim) : "?");
     return [
       r.file,
       r.assetClass,

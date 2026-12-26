@@ -225,7 +225,7 @@ export function createBrooklynInteractions({
           label: "READ THE DAILY BULLETIN",
           keyHint: "E",
           onTrigger: () => {
-            actions.completeErrand?.("headlines");
+            actions.notifyExtensionInteract?.({ kind: "newsstand", errandId: "headlines" });
             actions.openNewspaper?.();
           }
         };
@@ -254,19 +254,20 @@ export function createBrooklynInteractions({
               }
             }
             if (anchor.action === "arcade") {
-              actions.completeErrand?.("diner");
-              if (typeof actions.openGridViper === "function") actions.openGridViper();
-              else actions.openArcadeCabinet?.("grid-viper");
+              if (actions.notifyExtensionInteract?.({ kind: "arcade-cabinet", buildingId: entry.buildingId, anchorId: anchor.id, errandId: "diner" })) {
+                return;
+              }
+              actions.showInteractionMessage?.("Grid Viper (1984) — CRT attract screen glowing softly.");
               return;
             }
             if (anchor.action === "music-toggle" || anchor.kind === "music") {
-              if (entry.buildingId === "marina-diner") actions.completeErrand?.("diner");
+              if (entry.buildingId === "marina-diner") actions.notifyExtensionInteract?.({ kind: "music", buildingId: entry.buildingId, errandId: "diner" });
               const msg = actions.toggleMusicProp?.(anchor, entry.buildingId);
               actions.showInteractionMessage?.(msg || "A warm 1984 groove fills the room.");
               return;
             }
             if (anchor.kind === "mirror") {
-              actions.completeErrand?.("mirror");
+              actions.notifyExtensionInteract?.({ kind: "mirror", buildingId: entry.buildingId, errandId: "mirror" });
               actions.showInteractionMessage?.("Empire Barber · October 1984. Looking sharp in the beveled glass.");
               return;
             }
@@ -292,7 +293,7 @@ export function createBrooklynInteractions({
             const audio = actions.getBrooklynAudio?.();
             audio?.unlock?.();
             audio?.playPayphoneDialTone?.();
-            actions.completeErrand?.("payphone");
+            actions.notifyExtensionInteract?.({ kind: "payphone", propId: prop.id, errandId: "payphone" });
             actions.showInteractionMessage?.("Dial tone... 10 cents for a local Brooklyn call. (555-0184)");
           }
         };
@@ -304,7 +305,7 @@ export function createBrooklynInteractions({
         onTrigger: () => {
           const line = BROOKLYN_NEWSBOX_HEADLINES[newsboxIndex % BROOKLYN_NEWSBOX_HEADLINES.length];
           newsboxIndex += 1;
-          actions.completeErrand?.("headlines");
+          actions.notifyExtensionInteract?.({ kind: "newsbox", propId: prop.id, errandId: "headlines" });
           actions.showInteractionMessage?.(line);
         }
       };

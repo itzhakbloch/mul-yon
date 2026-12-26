@@ -413,8 +413,8 @@ export function createInputController({ dom, state, renderer, actions }) {
         actions.handleArcadeKey(event);
         return;
       }
-      if (actions.isGridViperOpen?.()) {
-        actions.handleGridViperKey?.(event);
+      if (actions.isExtensionOverlayOpen?.()) {
+        actions.handleExtensionKeyDown?.(event);
         return;
       }
       if (dom.theaterPanel?.hidden === false) {
@@ -472,9 +472,7 @@ export function createInputController({ dom, state, renderer, actions }) {
         }
         return;
       }
-      if (event.code === "KeyJ" && !event.repeat) {
-        event.preventDefault();
-        actions.toggleErrands?.();
+      if (actions.handleExtensionKeyDown?.(event)) {
         return;
       }
       if (event.code === "KeyR" && !event.repeat && state.world?.driving?.active) {

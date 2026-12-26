@@ -100,6 +100,10 @@
       "maxTextureDim": 256,
       "maxJoints": 16,
       "priorityWeight": 1.2
+    },
+    "audio": {
+      "maxFileBytes": 4194304,
+      "priorityWeight": 1.0
     }
   },
   "deviceTiers": {
@@ -172,7 +176,8 @@
     "models/brooklyn/props/pier_bollard_rope.glb": "prop",
     "models/brooklyn/props/pier_life_ring.glb": "prop",
     "models/brooklyn/props/rooftop_water_tower.glb": "prop",
-    "models/brooklyn/props/nyc_steam_stack.glb": "prop"
+    "models/brooklyn/props/nyc_steam_stack.glb": "prop",
+    "audio/Audio_006.mp3": "audio"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -220,6 +225,7 @@
     "models/brooklyn/props/pier_bollard_rope.glb": "shared-persistent",
     "models/brooklyn/props/pier_life_ring.glb": "shared-persistent",
     "models/brooklyn/props/rooftop_water_tower.glb": "shared-persistent",
-    "models/brooklyn/props/nyc_steam_stack.glb": "shared-persistent"
+    "models/brooklyn/props/nyc_steam_stack.glb": "shared-persistent",
+    "audio/Audio_006.mp3": "shared-persistent"
   }
 }

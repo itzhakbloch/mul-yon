@@ -7,7 +7,8 @@
     "BSD-2-Clause",
     "BSD-3-Clause",
     "ISC",
-    "Mixamo-Royalty-Free"
+    "Mixamo-Royalty-Free",
+    "User-Owned-Original"
   ],
   "forbiddenLicenses": [
     "GPL",
@@ -854,6 +855,18 @@
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
       "description": "Weathered concrete stoop planter with double-sided MASK foliage (48 tris, 2 mats, 256px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-piano-audio-006",
+      "kind": "audio",
+      "path": "audio/Audio_006.mp3",
+      "license": "User-Owned-Original",
+      "author": "Itzhak Bloch (Project Owner)",
+      "source": "Project Owner Original Piano Recording",
+      "bytes": 1180299,
+      "sha256": "0e3c24d38d0ac1d24303834a3eb83720c77238cddcd804a8a25787ee8920c2f9",
+      "verifiedDate": "2026-12-26",
+      "description": "Original piano recording played by the 2nd-floor apartment pianist inside piano_apartment (strictly 0.0 gain outdoors); User-Owned-Original"
     }
   ]
 }
