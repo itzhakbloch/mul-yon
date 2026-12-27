@@ -517,8 +517,8 @@ Summary: 324 source/tool scripts, 125 test files, 55 web/data assets, 37 markdow
   - exports: BROOKLYN_SIGNAGE_SPECS, BROOKLYN_SIGNAGE_VERSION, WALL_CLEARANCE_M, createBrooklynInteriorSignage | usedBy: 2
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-living-world.js` (328 lines) — M18 Living World Storytelling (zero-VRAM procedural/instanced details)
   - exports: EL_TRAIN_CYCLE_SECONDS, EL_TRAIN_PASS_SECONDS, computeBuoyBob, computeElTrainPose, computeTugboatPose, createBrooklynLivingWorld | usedBy: 2
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-models.js` (747 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
-  - exports: BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_DIMENSIONS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, clampSidewalkPropX, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype, resolveAirconMountTransform, resolveStreetSidewalkBounds, tintLampGlow | imports: ../../../../../src/core/engine/asset-budget.js, ../../../../../src/core/engine/asset-stream-scheduler.js | usedBy: 7
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-models.js` (793 lines) — Local, provenance-registered Brooklyn street-prop and vehicle glTF models
+  - exports: BROOKLYN_INTERIOR_AC_GRILLE_ID, BROOKLYN_LOCAL_MODELS, BROOKLYN_RENAULT5_DIMENSIONS, BROOKLYN_RENAULT5_ID, BROOKLYN_RENAULT5_TARGET_LENGTH, GLB_JSON_CHUNK, GLB_MAGIC, clampSidewalkPropX, createBrooklynLocalModelPlacer, getLocalModelsForType, instantiateLocalModel, isRenault5BadgeOrPlate, parseGlbHeader, prepareLocalModelPrototype, resolveAirconMountTransform, resolveInteriorAirconGrilleTransform (+3) | imports: ../../../../../src/core/engine/asset-budget.js, ../../../../../src/core/engine/asset-stream-scheduler.js | usedBy: 7
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-pbr.js` (254 lines) — Local, provenance-registered Brooklyn PBR maps. Procedural maps remain the
   - exports: BROOKLYN_LOCAL_PBR_NORMAL_SCALES, BROOKLYN_LOCAL_PBR_TEXTURES, applyBrooklynLocalPbrBatch, downscaleTextureImage, isBrooklynProceduralRenderer, loadBrooklynLocalPbrTextures, tagBrooklynLocalPbrMaterial | imports: ../../../../../src/core/engine/disposal.js, ../../../../../src/core/engine/quality-profile.js | usedBy: 10
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-look.js` (287 lines) — Pure look-dev curves for the Brooklyn Three.js street adapter
@@ -617,7 +617,7 @@ Summary: 324 source/tool scripts, 125 test files, 55 web/data assets, 37 markdow
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-animation-library.js, ../src/scene/brooklyn-atmosphere-fx.js, ../src/scene/brooklyn-cast-glb.js, ../src/scene/brooklyn-glb-pedestrian.js, ../src/scene/brooklyn-look.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-glb-pedestrian.test.mjs` (785 lines)
   - imports: ../../../../../tools/check-asset-budget.mjs, ../../../../vendor/cannon-es/cannon-es.js, ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-actors.js, ../src/scene/brooklyn-animation-library.js, ../src/scene/brooklyn-cast-glb.js, ../src/scene/brooklyn-glb-pedestrian.js, ../src/scene/brooklyn-runtime.js, ../src/scene/brooklyn-scene-adapter.js, ../src/scene/brooklyn-street-props.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-local-models.test.mjs` (349 lines) — Brooklyn local street-prop GLB models: provenance paths, GLB v2 headers,
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-local-models.test.mjs` (376 lines) — Brooklyn local street-prop GLB models: provenance paths, GLB v2 headers,
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-local-models.js, ../src/scene/brooklyn-local-pbr.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-local-pbr.test.mjs` (112 lines)
   - imports: ../../../../../tools/check-asset-budget.mjs, ../src/scene/brooklyn-local-pbr.js
@@ -827,7 +827,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/worlds/fiction/space/amber-nebula-relay.json` (41 lines)
 - `public/worlds/fiction/space/europa-ice-citadel.json` (54 lines)
 - `public/worlds/fiction/space/kepler-outpost.json` (46 lines)
-- `public/worlds/packages/brooklyn-1984/assets/PROVENANCE.json` (966 lines)
+- `public/worlds/packages/brooklyn-1984/assets/PROVENANCE.json` (977 lines)
 - `public/worlds/packages/brooklyn-1984/assets/audio/piano-envelope.json` (1 lines)
 - `public/worlds/packages/brooklyn-1984/assets/audio/piano-notes.json` (4033 lines)
 - `public/worlds/packages/brooklyn-1984/world.json` (31 lines)

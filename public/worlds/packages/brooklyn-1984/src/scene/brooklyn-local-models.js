@@ -105,6 +105,52 @@ export function resolveAirconMountTransform(mount = {}, modelDepth = 0, clearanc
   };
 }
 
+export const BROOKLYN_INTERIOR_AC_GRILLE_ID = "brooklyn-interior-ac-grille";
+
+/**
+ * Paired indoor window-AC front grille transform matching an exterior AC mount.
+ * Places the compact beige grille flush on the opposite (interior) face of the
+ * wall so windows holding an exterior AC unit display a clean indoor front box.
+ */
+export function resolveInteriorAirconGrilleTransform(
+  mount = {},
+  { wallThickness = 0.28, grilleDepth = 0.08, clearance = 0.008 } = {}
+) {
+  const extFacing = mount?.facing === -1 ? -1 : 1;
+  const intFacing = -extFacing;
+  const extWallZ = Number.isFinite(mount?.wallZ) ? mount.wallZ : 0;
+  const thickness = Number.isFinite(wallThickness) && wallThickness > 0 ? wallThickness : 0.28;
+  const depth = Number.isFinite(grilleDepth) && grilleDepth > 0 ? grilleDepth : 0.08;
+  const safeClearance = Number.isFinite(clearance) ? Math.max(0.005, clearance) : 0.008;
+  const intWallZ = extWallZ - extFacing * thickness;
+  const halfDepth = depth * 0.5;
+  return {
+    x: Number.isFinite(mount?.x) ? mount.x : 0,
+    y: Number.isFinite(mount?.y) ? mount.y : 2.1,
+    z: intWallZ + intFacing * (halfDepth + safeClearance),
+    facing: intFacing,
+    yawOffset: intFacing > 0 ? Math.PI : 0,
+    wallZ: intWallZ,
+    depth,
+    halfDepth,
+    clearance: safeClearance,
+    backFaceZ: intWallZ + intFacing * safeClearance,
+    frontFaceZ: intWallZ + intFacing * (depth + safeClearance)
+  };
+}
+
+/** Pair exterior AC mounts with optional interior grille descriptors. */
+export function resolvePairedAirconMounts(mounts = [], options = {}) {
+  if (!Array.isArray(mounts)) return [];
+  return mounts.map(mount => ({
+    mount,
+    exterior: resolveAirconMountTransform(mount, options.modelDepth ?? 0, mount?.clearance ?? options.clearance ?? 0.008),
+    interior: mount?.interiorGrille === true
+      ? resolveInteriorAirconGrilleTransform(mount, options)
+      : null
+  }));
+}
+
 /**
  * Tint glass/bulb materials on a lamp prototype without mutating shared
  * materials from the asset loader cache. Returns the number of cloned materials.

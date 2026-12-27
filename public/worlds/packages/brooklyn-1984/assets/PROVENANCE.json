@@ -247,8 +247,8 @@
       "author": "Monsta3D",
       "license": "CC0-1.0",
       "url": "https://polyhaven.com/a/exterior_aircon_unit",
-      "verifiedDate": "2026-12-21",
-      "sha256": "84e1b42e1395ea40d4b910d0b0bb569fa1a771032267b4b420f97a8233bd353f"
+      "verifiedDate": "2026-12-27",
+      "sha256": "89972bfb2ab74c531a9c44becdf7890e869438d7b8e6fbfd4b62e945f33ae1cf"
     },
     {
       "id": "brooklyn-corner-pharmacy-building",
@@ -498,11 +498,11 @@
       "kind": "model",
       "path": "models/props/nyc_payphone_booth.glb",
       "license": "CC0-1.0",
-      "bytes": 100720,
-      "sha256": "ce9242f4592cbcdfaf3cfcadaeabec8e85f0b35ae610e5dc6590d0d3d3bb61ea",
-      "verifiedDate": "2026-12-26",
+      "bytes": 55912,
+      "sha256": "28f259278171d1f6a6fa082b053c627df0e0c9ac5941b83e40630155035fd60a",
+      "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1980s aluminum and navy sidewalk payphone kiosk GLB (144 tris, 1 mat, 512px); CC0-1.0"
+      "description": "1980s aluminum and navy sidewalk payphone kiosk GLB (144 tris, 1 mat, 256px albedo / 128px aux); CC0-1.0"
     },
     {
       "id": "brooklyn-prop-milk-crates",
@@ -531,11 +531,11 @@
       "kind": "model",
       "path": "models/props/newspaper_honor_box.glb",
       "license": "CC0-1.0",
-      "bytes": 112544,
-      "sha256": "5070c3493587c528cabc674ef3ed152570f8bcf6fd125ea27dc41f3d85a0c236",
-      "verifiedDate": "2026-12-26",
+      "bytes": 51184,
+      "sha256": "cddb2b3526e9044f73d035b173e089976128032df41686c1251f8a31b095e5e1",
+      "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Weathered teal/red street newspaper honor box GLB (60 tris, 1 mat, 512px); CC0-1.0"
+      "description": "Weathered teal/red street newspaper honor box GLB (60 tris, 1 mat, 256px albedo / 128px aux); CC0-1.0"
     },
     {
       "id": "brooklyn-prop-fire-escape",
@@ -597,22 +597,22 @@
       "kind": "model",
       "path": "models/nature/brooklyn_plane_tree.glb",
       "license": "CC0-1.0",
-      "bytes": 152784,
-      "sha256": "15642b6d20e23465dea14dfb1e3e4399ee8d842190ad8dd90b9ed788a06ee922",
-      "verifiedDate": "2026-12-25",
+      "bytes": 204116,
+      "sha256": "4347662797da70f24e314994dd6bd664530c0dac0511c3b6e9551fd8fac82764",
+      "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/trees)",
-      "description": "London Plane street tree GLB with mottled bark and RGB-dilated alphaMode=MASK doubleSided foliage cutout cards (846 tris, 2 prims/mats, 256px); CC0-1.0"
+      "description": "London Plane street tree GLB with exfoliating mottled bark, buttress roots, multi-order limbs, and RGB-dilated alphaMode=MASK doubleSided palmate foliage cards (1368 tris, 2 prims/mats, 256px); CC0-1.0"
     },
     {
       "id": "brooklyn-tree-locust",
       "kind": "model",
       "path": "models/nature/brooklyn_locust_tree.glb",
       "license": "CC0-1.0",
-      "bytes": 165272,
-      "sha256": "17654691c52e2d6f001ae7932d61481e6972e63379715ba65e8735e5127379fa",
-      "verifiedDate": "2026-12-25",
+      "bytes": 204496,
+      "sha256": "aa5327a0be74181ad349a15d3ddbdd8733ef9ae3fd0586a4beb467588452181f",
+      "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/trees)",
-      "description": "Honey Locust street tree GLB with furrowed bark and RGB-dilated alphaMode=MASK doubleSided pinnate foliage cards (926 tris, 2 prims/mats, 256px); CC0-1.0"
+      "description": "Honey Locust street tree GLB with deeply furrowed bark, buttress roots, multi-order limbs, and RGB-dilated alphaMode=MASK doubleSided bipinnate foliage cards (1490 tris, 2 prims/mats, 256px); CC0-1.0"
     },
     {
       "id": "brooklyn-animal-alley-cat",
@@ -685,22 +685,22 @@
       "kind": "model",
       "path": "models/props/turntable_counter.glb",
       "license": "CC0-1.0",
-      "bytes": 48784,
-      "sha256": "a6cc61bc8ce3e869c1055973f7a55a0573f8fec67e329b5886e66c3b310eabb2",
-      "verifiedDate": "2026-12-26",
+      "bytes": 24916,
+      "sha256": "a4345f5b9d8eca661e2ba727264f51ae4d1a62665783d518a78b48b4dedcc7ac",
+      "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Oak listening counter with dual turntables, mixer, and headphones (288 tris, 1 mat, 512px); CC0-1.0"
+      "description": "Oak listening counter with dual turntables, mixer, and headphones (288 tris, 1 mat, 128px); CC0-1.0"
     },
     {
       "id": "brooklyn-prop-vintage-jukebox",
       "kind": "model",
       "path": "models/props/vintage_jukebox.glb",
       "license": "CC0-1.0",
-      "bytes": 15704,
-      "sha256": "dd03184115b8b825b837078e02563ba60faaf941607780cdba1b81f2e52020f0",
-      "verifiedDate": "2026-12-26",
+      "bytes": 14332,
+      "sha256": "0bd5a4959ba3371c817435ea6f501df75d3b28f3db3face8d927a38547bc8b7e",
+      "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1980s chrome and burgundy jukebox with warm emissive selector panel (96 tris, 1 mat, 512px); CC0-1.0"
+      "description": "1980s chrome and burgundy jukebox with warm emissive selector panel (96 tris, 1 mat, 256px albedo / 128px aux); CC0-1.0"
     },
     {
       "id": "brooklyn-prop-diner-booth-set",
@@ -961,6 +961,17 @@
       "bytes": 29264,
       "sha256": "8c07761205b477f83fa32fadcd87fef7a98e0afbd4c4be9c2ddc45263e13691f",
       "description": "Walnut bedside table with warm shaded lamp and amber LED 1984 clock."
+    },
+    {
+      "id": "brooklyn-interior-ac-grille",
+      "kind": "model",
+      "path": "models/props/interior_ac_grille.glb",
+      "license": "CC0-1.0",
+      "bytes": 9184,
+      "sha256": "b7ab7cfbc25ae46f889449e93097bde4e88162e4745f198497c9aa5e779b1d2a",
+      "verifiedDate": "2026-12-27",
+      "source": "Mul-Yon original (Blender 5.3 M37b generator)",
+      "description": "Compact 1984 indoor window-AC front grille box with louvers and dials (96 tris, 1 mat, 64px); CC0-1.0"
     }
   ]
 }

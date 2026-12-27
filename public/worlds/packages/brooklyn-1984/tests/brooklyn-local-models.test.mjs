@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  BROOKLYN_INTERIOR_AC_GRILLE_ID,
   BROOKLYN_LOCAL_MODELS,
   GLB_MAGIC,
   clampSidewalkPropX,
@@ -12,6 +13,9 @@ import {
   createBrooklynLocalModelPlacer,
   getLocalModelsForType,
   parseGlbHeader,
+  resolveAirconMountTransform,
+  resolveInteriorAirconGrilleTransform,
+  resolvePairedAirconMounts,
   resolveStreetSidewalkBounds,
   tintLampGlow
 } from "../src/scene/brooklyn-local-models.js";
@@ -344,6 +348,29 @@ test("tintLampGlow clones glass/bulb material once per prototype without mutatin
   assert.equal(sourceDisposeCalls.glass, 0, "placer.dispose must not dispose assetLoader's shared material");
   assert.equal(sourceDisposeCalls.metal, 0);
   assert.equal(clonedDisposeCalls.count, 2, "both lamp prototypes' cloned materials must be disposed once");
+});
+
+test("M37b: interior_ac_grille.glb is ultra-light (<50KB, 1 mat) and pairs cleanly on opposite wall face", () => {
+  const entry = PROVENANCE.assets.find(a => a.id === BROOKLYN_INTERIOR_AC_GRILLE_ID);
+  assert.ok(entry, "missing PROVENANCE entry for interior AC grille");
+  assert.equal(entry.path, "models/props/interior_ac_grille.glb");
+  const fullPath = path.join(ASSETS_DIR, entry.path);
+  const bytes = fs.readFileSync(fullPath);
+  assert.ok(bytes.length > 0 && bytes.length < 51200, `expected <50KB, got ${bytes.length}`);
+  const header = parseGlbHeader(bytes);
+  assert.equal(header.ok, true);
+  const json = JSON.parse(bytes.subarray(20, 20 + header.jsonLength).toString("utf8"));
+  assert.equal(json.materials.length, 1);
+
+  const extMount = { x: 11.2, y: 2.15, wallZ: -1.95, facing: 1, clearance: 0.008, interiorGrille: true };
+  const ext = resolveAirconMountTransform(extMount, 0.34, 0.008);
+  const grille = resolveInteriorAirconGrilleTransform(extMount, { wallThickness: 0.28, grilleDepth: 0.08, clearance: 0.008 });
+  assert.equal(grille.facing, -1);
+  assert.ok(grille.wallZ < ext.wallZ);
+  assert.ok(grille.frontFaceZ < grille.backFaceZ);
+  const paired = resolvePairedAirconMounts([extMount, { ...extMount, interiorGrille: false }], { modelDepth: 0.34 });
+  assert.ok(paired[0].interior);
+  assert.equal(paired[1].interior, null);
 });
 
 console.log("Brooklyn local model tests OK: provenance paths, GLB v2 headers, procedural bypass, and fallback safety.");

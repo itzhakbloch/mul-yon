@@ -188,7 +188,8 @@
     "worlds/packages/brooklyn-1984/assets/models/characters/sleeper_man.glb": "character_rigged",
     "worlds/packages/brooklyn-1984/assets/models/characters/sleeper_woman.glb": "character_rigged",
     "worlds/packages/brooklyn-1984/assets/models/props/double_bed_1984.glb": "prop",
-    "worlds/packages/brooklyn-1984/assets/models/props/nightstand_1984.glb": "prop"
+    "worlds/packages/brooklyn-1984/assets/models/props/nightstand_1984.glb": "prop",
+    "worlds/packages/brooklyn-1984/assets/models/props/interior_ac_grille.glb": "prop"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -248,6 +249,7 @@
     "worlds/packages/brooklyn-1984/assets/models/characters/sleeper_man.glb": "streamable",
     "worlds/packages/brooklyn-1984/assets/models/characters/sleeper_woman.glb": "streamable",
     "worlds/packages/brooklyn-1984/assets/models/props/double_bed_1984.glb": "shared-persistent",
-    "worlds/packages/brooklyn-1984/assets/models/props/nightstand_1984.glb": "shared-persistent"
+    "worlds/packages/brooklyn-1984/assets/models/props/nightstand_1984.glb": "shared-persistent",
+    "worlds/packages/brooklyn-1984/assets/models/props/interior_ac_grille.glb": "shared-persistent"
   }
 }
