@@ -199,7 +199,7 @@ test("door creak and piano audio bus dispose cleanly", () => {
   assert.equal(engine.dispose(), true);
 });
 
-test("M28: server.js serves Audio_006.mp3 as audio/mpeg with Accept-Ranges and 206 Range support", async (t) => {
+test("M34: server serves piano audio via no-suffix API route with clean binary headers", async (t) => {
   const port = 43180 + Math.floor(Math.random() * 400);
   const child = spawn(process.execPath, ["server.js"], {
     env: { ...process.env, PORT: String(port) },
@@ -208,7 +208,7 @@ test("M28: server.js serves Audio_006.mp3 as audio/mpeg with Accept-Ranges and 2
   t.after(() => { try { child.kill(); } catch {} });
 
   const req = (headers = {}) => new Promise((resolve, reject) => {
-    const r = http.get({ hostname: "127.0.0.1", port, path: "/worlds/packages/brooklyn-1984/assets/audio/Audio_006.mp3", headers }, res => {
+    const r = http.get({ hostname: "127.0.0.1", port, path: "/api/world-audio/brooklyn-1984/piano", headers }, res => {
       const chunks = [];
       res.on("data", c => chunks.push(c));
       res.on("end", () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
@@ -222,17 +222,12 @@ test("M28: server.js serves Audio_006.mp3 as audio/mpeg with Accept-Ranges and 2
   }
   assert.ok(okRes, "server responded");
   assert.equal(okRes.status, 200);
-  assert.equal(okRes.headers["content-type"], "audio/mpeg");
-  assert.equal(okRes.headers["accept-ranges"], "bytes");
+  assert.equal(okRes.headers["content-type"], "application/octet-stream");
+  assert.equal(okRes.headers["x-content-type-options"], "nosniff");
+  assert.equal(okRes.headers["cache-control"], "no-store");
   assert.equal(okRes.headers["content-disposition"], undefined);
-  assert.ok(Number(okRes.headers["content-length"]) > 100000);
-
-  const partial = await req({ Range: "bytes=0-1023" });
-  assert.equal(partial.status, 206);
-  assert.equal(partial.headers["content-type"], "audio/mpeg");
-  assert.equal(partial.headers["content-length"], "1024");
-  assert.match(String(partial.headers["content-range"] || ""), /^bytes 0-1023\/\d+$/);
-  assert.equal(partial.body.length, 1024);
+  assert.equal(Number(okRes.headers["content-length"]), 1180299);
+  assert.equal(okRes.body.length, 1180299);
 });
 
 test("M28: empire-barber stair partition isolates ground floor while open 2nd-floor door allows full entry/exit", () => {

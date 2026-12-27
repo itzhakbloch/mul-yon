@@ -24,8 +24,8 @@ export const PIANO_APARTMENT_BOUNDS = Object.freeze({
   doorCenter: Object.freeze([-11.40, 4.65, -9.90]),
   pianoWorldPos: Object.freeze([-10.55, 3.55, -5.85]),
   pianoKeyboardWorldPos: Object.freeze([-10.25, 4.28, -5.85]),
-  benchWorldPos: Object.freeze([-9.82, 3.55, -5.85]),
-  pianistWorldPos: Object.freeze([-9.88, 3.69, -5.85]),
+  benchWorldPos: Object.freeze([-9.92, 3.55, -5.85]),
+  pianistWorldPos: Object.freeze([-9.98, 3.69, -5.85]),
   label: "2nd-Floor Piano Apartment",
   zoneId: "piano_apartment"
 });
@@ -629,6 +629,74 @@ export function createBrooklynPianoApartment({
     }
   }
 
+  // Runtime piano keys (2 instanced meshes for press animation, zero z-fight with GLB).
+  const pianoKeysGroup = new THREE.Group();
+  pianoKeysGroup.name = "piano-runtime-keys";
+  pianoKeysGroup.position.set(...b.pianoWorldPos);
+  pianoKeysGroup.rotation.y = -Math.PI * 0.5;
+  group.add(pianoKeysGroup);
+  const whiteKeyMat = track(new THREE.MeshStandardMaterial({ color: 0xf2ead6, roughness: 0.58, metalness: 0.02, envMapIntensity: 0.04 }));
+  const blackKeyMat = track(new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.72, metalness: 0.03, envMapIntensity: 0.03 }));
+  const keyX0 = -0.645;
+  const keyX1 = 0.645;
+  const keyFrontY = 0.305;
+  const keyBackY = 0.068;
+  const keyTopZ = 0.732;
+  const nWhite = 52;
+  const kw = (keyX1 - keyX0) / nWhite;
+  const whiteGap = 0.004;
+  const whiteW = kw - whiteGap;
+  const whiteLen = keyFrontY - keyBackY;
+  const whiteH = 0.022;
+  const whiteGeo = track(new THREE.BoxGeometry(whiteW, whiteH, whiteLen));
+  const bKeyW = kw * 0.56;
+  const bKeyLen = 0.145;
+  const bKeyH = 0.015;
+  const bKeyCy = keyTopZ + bKeyH * 0.5;
+  const bKeyCz = keyBackY + bKeyLen * 0.5 + 0.004;
+  const blackGeo = track(new THREE.BoxGeometry(bKeyW, bKeyH, bKeyLen));
+  const blackAfterLocal = new Set([0, 2, 3, 5, 6]);
+  const blackIndices = [];
+  for (let k = 0; k < nWhite - 1; k += 1) {
+    if (blackAfterLocal.has(k % 7)) blackIndices.push(k);
+  }
+  const whiteInst = new THREE.InstancedMesh(whiteGeo, whiteKeyMat, nWhite);
+  const blackInst = new THREE.InstancedMesh(blackGeo, blackKeyMat, blackIndices.length);
+  whiteInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  blackInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  pianoKeysGroup.add(whiteInst);
+  pianoKeysGroup.add(blackInst);
+  const whiteKeyState = [];
+  const blackKeyState = [];
+  const _keyMat = new THREE.Matrix4();
+  const _keyPos = new THREE.Vector3();
+  const _keyQuat = new THREE.Quaternion();
+  const _keyScale = new THREE.Vector3(1, 1, 1);
+  const _keyEuler = new THREE.Euler();
+  for (let i = 0; i < nWhite; i += 1) {
+    const cx = keyX1 - (i + 0.5) * kw;
+    const cy = keyTopZ - whiteH * 0.5;
+    const cz = keyBackY + whiteLen * 0.5;
+    whiteKeyState.push({ restY: cy, x: cx, z: cz, press: 0, keyIndex: i });
+    _keyPos.set(cx, cy, cz);
+    _keyEuler.set(0, 0, 0);
+    _keyQuat.setFromEuler(_keyEuler);
+    _keyMat.compose(_keyPos, _keyQuat, _keyScale);
+    whiteInst.setMatrixAt(i, _keyMat);
+  }
+  for (let j = 0; j < blackIndices.length; j += 1) {
+    const k = blackIndices[j];
+    const bx = keyX1 - (k + 1) * kw;
+    blackKeyState.push({ restY: bKeyCy, x: bx, z: bKeyCz, press: 0, keyIndex: k });
+    _keyPos.set(bx, bKeyCy, bKeyCz);
+    _keyEuler.set(0, 0, 0);
+    _keyQuat.setFromEuler(_keyEuler);
+    _keyMat.compose(_keyPos, _keyQuat, _keyScale);
+    blackInst.setMatrixAt(j, _keyMat);
+  }
+  whiteInst.instanceMatrix.needsUpdate = true;
+  blackInst.instanceMatrix.needsUpdate = true;
+
   // Load upright_piano.glb, piano_bench.glb, and piano-envelope.json lazily
   if (assetLoader && typeof assetLoader.loadOptionalGltf === "function") {
     Promise.all([
@@ -724,7 +792,8 @@ export function createBrooklynPianoApartment({
   function update(dt, simTime, { reducedMotion = false, trackTime = null } = {}) {
     if (disposed) return;
     tryMountPianist();
-    const env = samplePianoEnvelope(envelope, trackTime ?? simTime);
+    const tSec = trackTime ?? simTime;
+    const env = samplePianoEnvelope(envelope, tSec);
     if (pianistMixer && pianistAction) {
       pianistAction.timeScale = reducedMotion ? 0.0 : env.timeScale;
       pianistMixer.update(Math.min(0.05, Math.max(0, dt || 0)));
@@ -735,6 +804,47 @@ export function createBrooklynPianoApartment({
         pianistHead.rotation.y = pianistHeadRestY + Math.sin(simTime * 0.85) * env.swayRad * 1.3;
       }
     }
+    // Smooth key depressions driven by envelope energy (approx visual, not exact MIDI).
+    const dtClamped = Math.min(0.05, Math.max(0, dt || 0));
+    const playActive = !reducedMotion && !env.rest && env.energy > 0.02;
+    const bassCenter = 10 + Math.floor((Math.sin(tSec * 0.9) * 0.5 + 0.5) * 10);
+    const trebleCenter = 34 + Math.floor((Math.sin(tSec * 1.15 + 0.7) * 0.5 + 0.5) * 10);
+    const sweep = 2 + Math.floor(env.energy * 2);
+    const updateKeys = (states, inst, isWhite) => {
+      let changed = false;
+      for (let i = 0; i < states.length; i += 1) {
+        const st = states[i];
+        const idx = st.keyIndex;
+        let target = 0;
+        if (playActive) {
+          const distBass = Math.abs(idx - bassCenter);
+          const distTreble = Math.abs(idx - trebleCenter);
+          const inBass = distBass <= sweep;
+          const inTreble = distTreble <= sweep;
+          const pulse = Math.sin(tSec * (isWhite ? 7.5 : 6.2) + idx * 0.55);
+          if ((inBass || inTreble) && pulse > 0.15) {
+            const zone = Math.min(distBass, distTreble);
+            const zoneFactor = 1 - zone / (sweep + 1);
+            target = (0.35 + env.energy * 0.65) * zoneFactor * (0.7 + 0.3 * pulse);
+          }
+        }
+        const speed = target > st.press ? 18 : 10;
+        const next = st.press + (target - st.press) * Math.min(1, dtClamped * speed);
+        const pressed = next < 0.0005 ? 0 : next;
+        if (Math.abs(pressed - st.press) < 0.0002 && pressed === 0 && st.press === 0) continue;
+        st.press = pressed;
+        const dip = 0.0035 * st.press;
+        _keyPos.set(st.x, st.restY - dip, st.z);
+        _keyEuler.set(isWhite ? -0.038 * st.press : -0.028 * st.press, 0, 0);
+        _keyQuat.setFromEuler(_keyEuler);
+        _keyMat.compose(_keyPos, _keyQuat, _keyScale);
+        inst.setMatrixAt(i, _keyMat);
+        changed = true;
+      }
+      if (changed) inst.instanceMatrix.needsUpdate = true;
+    };
+    updateKeys(whiteKeyState, whiteInst, true);
+    updateKeys(blackKeyState, blackInst, false);
     if (!reducedMotion) {
       for (let i = 0; i < curtains.length; i += 1) {
         curtains[i].rotation.x = Math.sin(simTime * 0.9 + i * 1.1) * 0.035;

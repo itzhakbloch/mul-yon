@@ -55,6 +55,17 @@
     "Fixed Brooklyn look-dev regressions on master: window-sill z-fighting, Greenpoint glow, and missing stylized NPC faces (f71e260: 76ffd84, 014095f).",
     "Fixed playtest core bugs on master (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport, disabled card footers, and raised 3D bezels."
   ],
-  "nextTask": "1) Run a live ?perf=1 Harbor Reef round-trip leak check (desktop + mobile) and confirm geometry/texture counts return to baseline after world exit. 2) Clean up sidewalk dedup and fix the shadowMap telemetry label. 3) Fix the parallel net-hardening flake (ws/net-ws-client path); note 6 ws tests are skipped in this clone because the ws package is not installed. 4) Build a realistic MakeHuman character pilot (character_static/character_rigged) with Blender decimation, atlas merge, LOD0/LOD1, and maxActiveSkinnedCharacters limits.",
-  "knownIssues": []
+  "nextTask": "1) Live ?perf=1 Harbor Reef round-trip leak check (desktop + mobile) and confirm geometry/texture counts return to baseline after world exit. 2) Clean up sidewalk dedup and fix the shadowMap telemetry label. 3) Fix the parallel net-hardening flake (ws/net-ws-client path); note 6 ws tests are skipped in this clone because the ws package is not installed. 4) Build a realistic MakeHuman character pilot (character_static/character_rigged) with Blender decimation, atlas merge, LOD0/LOD1, and maxActiveSkinnedCharacters limits.",
+  "knownIssues": [],
+  "milestone": "M34",
+  "milestoneSummary": "Restored 7e9d002 buildings+ringed-planet splash emblem with 2-stage trace/fill + 270-star navy field; moved piano audio to no-suffix /api/world-audio/brooklyn-1984/piano (200 octet-stream, 1180299 bytes); rebuilt upright_piano.glb + runtime instanced animated keys and softened piano_playing fingers; animations.glb 38 clips 6.65MB.",
+  "gates": {
+    "validateWorld": "4/4 pass",
+    "syncWorldsRegistry": "4 synced",
+    "checkGlbQuality": "61/61 pass",
+    "checkAssetBudgetStrict": "pass (grand total 169.44MB, mobile 32.00MB budget warning pre-existing, exit 0)",
+    "checkWorldCollisions": "PASS",
+    "runTests": "1081 pass, 0 fail, 1082 tests across 142 files",
+    "gitDiffCheck": "clean"
+  }
 }

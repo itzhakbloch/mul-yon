@@ -11,7 +11,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
 
 - `server-content-types.js` (23 lines) — Static file content types served by server.js
   - usedBy: 1
-- `server.js` (828 lines)
+- `server.js` (877 lines)
 
 ### `public/games`
 
@@ -178,7 +178,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - exports: MODERATION_PANEL_VERSION, MODERATION_PREVIEW_LABEL, MODERATION_SAMPLE_DAY_MS, MODERATION_SAMPLE_EVIDENCE, MODERATION_SAMPLE_HOUR_MS, MODERATION_SAMPLE_STATEMENT, createModerationPanel, createModerationPreview, decidePreviewAppeal, describeModerationLocale, describeModerationPreview, expirePreviewEnforcement, filePreviewAppeal, getModerationDomElements, summarizeModerationPreview | imports: ../../pillars/moderation/index.js | usedBy: 2
 - `public/src/core/app/renderer-seam.js` (445 lines) — Neutral renderer seam isolating app orchestration from concrete Three.js and
   - exports: RENDERER_ENGINE_LEGACY, RENDERER_ENGINE_THREE, RENDERER_HOOK_NAMES, createRendererSeam, isBrooklynStreetData, normalizeEngineName, parseRendererPreferenceFromSearch, resolveInitialBrooklynEnginePreference | imports: ../worlds/renderer-preference.js | usedBy: 3
-- `public/src/core/app/splash-screen.js` (277 lines) — Boot splash progress: a DOM-free stage machine plus a thin DOM adapter
+- `public/src/core/app/splash-screen.js` (284 lines) — Boot splash progress: a DOM-free stage machine plus a thin DOM adapter
   - exports: SPLASH_FADE_MS, SPLASH_FAILSAFE_MS, SPLASH_PREVIEW_HOLD_MS, SPLASH_STAGES, SPLASH_STAR_COUNT, createSplashProgress, mountSplashScreen | usedBy: 2
 - `public/src/core/app/theater-panel.js` (763 lines) — Browser-shell adapter for the in-world Bijou screening room
   - exports: THEATER_DEFAULT_LOCALE, THEATER_DIRECTION_MODES, THEATER_MAX_STEP_MS, THEATER_PANEL_VERSION, THEATER_SURFACE_ID, buildTheaterTrackRequests, createTheaterPanel, createTheaterSession, describeTheaterSession, formatTheaterTime, getTheaterDomElements, getTheaterFixture, normalizeTheaterDirectionMode, resolveTheaterAssetUrl, resolveTheaterDirection, rightsManifestPathForId | imports: ../../media-preferences.js, ../../media-session.js, ../../theater-screen.js | usedBy: 3
@@ -432,7 +432,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
 
 ### `public/worlds/packages/brooklyn-1984/src/audio`
 
-- `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-audio.js` (1163 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
+- `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-audio.js` (1158 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
   - exports: BROOKLYN_AUDIO_VERSION, BROOKLYN_RADIO_STATIONS, SHOP_AMBIENCE_SOURCES, computeAudioAttenuation, computeBedroomAcoustics, computePianoRoomAcoustics, createBrooklynAudioEngine, getNextRadioStationId, resolveAmbientBedMix, resolveRadioStationById, resolveSoundscapeProfile, resolveSurfaceFootstepKind, shouldTriggerHarborFoghorn | imports: ./brooklyn-soundscape.js | usedBy: 7
 - `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-soundscape.js` (217 lines) — Pure Node-runnable 1984 Brooklyn soundscape profile & acoustic isolation math
   - exports: BROOKLYN_SOUNDSCAPE_VERSION, SHOP_AMBIENCE_SOURCES, resolveSoundscapeProfile, shouldTriggerHarborFoghorn | usedBy: 2
@@ -533,7 +533,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - exports: BROOKLYN_BRICK_TONES, createBrooklynAsphaltTextures, createBrooklynBrickTextures, createBrooklynSidewalkTextures, createCrosswalkTexture, createDrainGrateTextures, createLaneStripeTexture, createManholeTextures, createWoodPlankTextures | imports: ./brooklyn-pbr-common.js | usedBy: 2
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-pbr.js` (8 lines) — Brooklyn procedural PBR texture generators - barrel module
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 6
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-piano-apartment.js` (789 lines) — Cozy 1984 2nd-floor Brooklyn Piano Apartment (`piano_apartment`) above Empire Barber
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-piano-apartment.js` (877 lines) — Cozy 1984 2nd-floor Brooklyn Piano Apartment (`piano_apartment`) above Empire Barber
   - exports: PIANO_APARTMENT_BOUNDS, PIANO_LANDING_SLAB, PIANO_ROOM_SLAB, PIANO_STAIR_SPEC, PIANO_VESTIBULE_SLAB, createBrooklynPianoApartment, isPointInPianoApartment, samplePianoEnvelope | usedBy: 3
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-player-body.js` (565 lines) — Detailed articulated 1984 Brooklyn player body for first-person look-down,
   - exports: PLAYER_BODY_EYE_HEIGHT, PLAYER_BODY_FIRST_PERSON_BACK_OFFSET, computePlayerBodyPose, createBrooklynPlayerBody | usedBy: 2
@@ -623,7 +623,7 @@ Summary: 322 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - imports: ../src/audio/brooklyn-audio.js, ../src/extensions/brooklyn-errands.js, ../src/extensions/grid-viper-arcade.js, ../src/scene/brooklyn-look.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m18-worldbuilding.test.mjs` (89 lines)
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-living-world.js, ../src/scene/brooklyn-props-glb.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m22-piano-doors.test.mjs` (352 lines)
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m22-piano-doors.test.mjs` (347 lines)
   - imports: ../../../../vendor/cannon-es/cannon-es.js, ../src/audio/brooklyn-audio.js, ../src/scene/brooklyn-doors.js, ../src/scene/brooklyn-piano-apartment.js, ../src/scene/physics-world.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m23-soundscape.test.mjs` (162 lines)
   - imports: ../src/audio/brooklyn-audio.js, ../src/audio/brooklyn-soundscape.js
@@ -797,7 +797,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/play.html` (37 lines)
 - `public/games/signal-bastion.css` (88 lines)
 - `public/games/signal-bastion.html` (98 lines)
-- `public/index.html` (523 lines)
+- `public/index.html` (565 lines)
 - `public/launcher.css` (1412 lines)
 - `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
@@ -807,7 +807,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/media/tracks/corner-lights-regional-he-il.json` (71 lines)
 - `public/media/tracks/theater-original-en-us.json` (50 lines)
 - `public/media/tracks/theater-regional-he-il.json` (50 lines)
-- `public/splash.css` (231 lines)
+- `public/splash.css` (243 lines)
 - `public/src/pillars/education/pillar.json` (45 lines)
 - `public/src/pillars/home-editor/pillar.json` (43 lines)
 - `public/src/pillars/moderation/pillar.json` (41 lines)
@@ -938,7 +938,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/server-security.test.mjs` (412 lines)
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (417 lines)
-- `tests/splash-screen.test.mjs` (245 lines)
+- `tests/splash-screen.test.mjs` (249 lines)
 - `tests/split-app.test.mjs` (844 lines)
 - `tests/split-renderer.test.mjs` (331 lines)
 - `tests/stage2b-seams.test.mjs` (218 lines)
@@ -1002,7 +1002,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1846 lines)
+- `docs/HISTORY.md` (1854 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)

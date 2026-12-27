@@ -755,13 +755,8 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     if (pianoLoadStarted && nowMs < pianoLoadRetryAfter) return;
     pianoLoadStarted = true;
     pianoLoadInFlight = true;
-    const url = typeof document !== "undefined" && document.baseURI
-      ? new URL("worlds/packages/brooklyn-1984/assets/audio/Audio_006.mp3", document.baseURI).href
-      : "worlds/packages/brooklyn-1984/assets/audio/Audio_006.mp3";
-    fetch(url, {
-      cache: "no-store",
-      headers: { Accept: "audio/mpeg, */*;q=0.1" }
-    })
+    const url = "/api/world-audio/brooklyn-1984/piano";
+    fetch(url, { cache: "no-store" })
       .then(res => (res.ok ? res.arrayBuffer() : null))
       .then(buf => {
         if (!buf || disposed || !ctx) return null;

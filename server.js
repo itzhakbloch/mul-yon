@@ -7,6 +7,17 @@ const { getContentType } = require("./server-content-types.js");
 const ROOT = __dirname;
 const PUBLIC_ROOT = path.join(ROOT, "public");
 const DEFAULT_PORT = Number(process.env.PORT || 3456);
+const WORLD_AUDIO_ROUTES = Object.freeze({
+  "/api/world-audio/brooklyn-1984/piano": path.join(
+    PUBLIC_ROOT,
+    "worlds",
+    "packages",
+    "brooklyn-1984",
+    "assets",
+    "audio",
+    "Audio_006.mp3"
+  ),
+});
 const MAX_RPC_BODY_BYTES = 256 * 1024;
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_HEADERS_TIMEOUT_MS = 10_000;
@@ -456,6 +467,42 @@ function hasUnsafePathSegments(pathname) {
   return false;
 }
 
+function serveWorldAudio(req, res, pathname) {
+  const target = WORLD_AUDIO_ROUTES[pathname];
+  if (!target) return false;
+  const publicRootResolved = path.resolve(PUBLIC_ROOT);
+  const publicReal = fs.realpathSync(publicRootResolved);
+  const publicRealPrefix = publicReal.endsWith(path.sep) ? publicReal : publicReal + path.sep;
+  let realPath;
+  let st;
+  try {
+    realPath = fs.realpathSync(target);
+    st = fs.statSync(realPath);
+  } catch {
+    return sendText(res, 404, "Not found");
+  }
+  if (realPath !== publicReal && !realPath.startsWith(publicRealPrefix)) {
+    return sendText(res, 403, "Forbidden");
+  }
+  if (!st.isFile()) {
+    return sendText(res, 404, "Not found");
+  }
+  const total = st.size;
+  const headers = {
+    "Content-Type": "application/octet-stream",
+    "Content-Length": String(total),
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+  };
+  if (req.method === "HEAD") {
+    res.writeHead(200, headers);
+    return res.end();
+  }
+  res.writeHead(200, headers);
+  fs.createReadStream(realPath).pipe(res);
+  return true;
+}
+
 function serveStatic(req, res, options = {}) {
   const publicRoot = options.publicRoot || PUBLIC_ROOT;
   const rawUrl = typeof req.url === "string" ? req.url : "/";
@@ -690,6 +737,8 @@ function createAppServer(options = {}) {
     }
 
     if (req.method === "GET" || req.method === "HEAD") {
+      const audioRes = serveWorldAudio(req, res, requestPathname);
+      if (audioRes !== false) return audioRes;
       return serveStatic(req, res, { publicRoot });
     }
 

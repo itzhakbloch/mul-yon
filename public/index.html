@@ -19,44 +19,86 @@
     </script>
   </head>
   <body>
-    <div class="splash-screen" id="splash-screen" role="status" aria-live="polite" aria-label="Loading Mul-Yon">
+﻿    <div class="splash-screen" id="splash-screen" role="status" aria-live="polite" aria-label="Loading Mul-Yon">
       <div class="splash-atmosphere" aria-hidden="true">
         <span class="splash-glow splash-glow--vignette"></span>
         <span class="splash-stars" id="splash-stars"></span>
       </div>
       <div class="splash-content">
         <div class="splash-logo-wrap">
-          <span class="splash-logo-halo" aria-hidden="true"></span>
-          <svg class="splash-mark" viewBox="0 0 220 118" fill="none" aria-hidden="true" focusable="false">
+          <svg class="splash-mark" viewBox="0 0 260 148" fill="none" aria-hidden="true" focusable="false">
             <defs>
-              <linearGradient id="splash-m-fill-grad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#fff0cf"/>
-                <stop offset="48%" stop-color="#e8a44c"/>
-                <stop offset="100%" stop-color="#b95d2d"/>
+              <linearGradient id="splash-logo-brick-face" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#d8785f"/>
+                <stop offset="100%" stop-color="#8f4334"/>
               </linearGradient>
-              <linearGradient id="splash-m-stroke-grad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#fff4da"/>
-                <stop offset="55%" stop-color="#f0b65e"/>
-                <stop offset="100%" stop-color="#d97b3b"/>
+              <linearGradient id="splash-logo-brick-side" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#a34e3d"/>
+                <stop offset="100%" stop-color="#5c2a22"/>
+              </linearGradient>
+              <linearGradient id="splash-logo-portal-glow" x1="0.2" y1="0" x2="0.8" y2="1">
+                <stop offset="0%" stop-color="#ffe7a3"/>
+                <stop offset="45%" stop-color="#f2b24a"/>
+                <stop offset="100%" stop-color="#d96a2b"/>
+              </linearGradient>
+              <linearGradient id="splash-logo-portal-core" x1="0.3" y1="0.2" x2="0.7" y2="1">
+                <stop offset="0%" stop-color="#fff6d6"/>
+                <stop offset="100%" stop-color="#f0a23a"/>
+              </linearGradient>
+              <linearGradient id="splash-logo-word-face" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#e0715a"/>
+                <stop offset="100%" stop-color="#b94a3a"/>
               </linearGradient>
             </defs>
-            <path
-              class="splash-m-fill"
-              d="M42 100 L42 18 L66 18 L110 70 L154 18 L178 18 L178 100 L154 100 L154 54 L110 102 L66 54 L66 100 Z"
-              fill="url(#splash-m-fill-grad)"
-            />
-            <path
-              class="splash-m-stroke"
-              d="M42 100 L42 18 L66 18 L110 70 L154 18 L178 18 L178 100 L154 100 L154 54 L110 102 L66 54 L66 100 Z"
-              pathLength="1000"
-              stroke="url(#splash-m-stroke-grad)"
-              stroke-width="2.6"
-              stroke-linejoin="miter"
-              stroke-linecap="square"
-            />
+            <g class="splash-mark-buildings">
+              <path d="M58 82 L58 30 L72 24 L94 30 L94 82 Z" fill="url(#splash-logo-brick-side)"/>
+              <rect x="40" y="28" width="32" height="54" rx="2" fill="url(#splash-logo-brick-face)"/>
+              <rect x="40" y="22" width="32" height="8" rx="1.5" fill="#7f3a2f"/>
+              <rect x="38" y="20" width="36" height="4" rx="1" fill="#9a4a3a"/>
+              <rect x="45" y="35" width="7" height="8" rx="1" fill="#f6d48a"/>
+              <rect x="60" y="35" width="7" height="8" rx="1" fill="#f2ca72"/>
+              <rect x="45" y="51" width="7" height="8" rx="1" fill="#f6d48a"/>
+              <rect x="60" y="51" width="7" height="8" rx="1" fill="#f0c96c"/>
+              <path d="M202 82 L202 30 L188 24 L166 30 L166 82 Z" fill="url(#splash-logo-brick-side)"/>
+              <rect x="188" y="28" width="32" height="54" rx="2" fill="url(#splash-logo-brick-face)"/>
+              <rect x="188" y="22" width="32" height="8" rx="1.5" fill="#7f3a2f"/>
+              <rect x="186" y="20" width="36" height="4" rx="1" fill="#9a4a3a"/>
+              <rect x="193" y="35" width="7" height="8" rx="1" fill="#f6d48a"/>
+              <rect x="208" y="35" width="7" height="8" rx="1" fill="#f2ca72"/>
+              <rect x="193" y="51" width="7" height="8" rx="1" fill="#f0c96c"/>
+              <rect x="208" y="51" width="7" height="8" rx="1" fill="#f6d48a"/>
+            </g>
+            <g class="splash-mark-portal">
+              <path d="M72 82 L72 32 L130 74 L188 32 L188 82 L166 82 L166 58 L130 92 L94 58 L94 82 Z" fill="#3a2f36"/>
+              <path d="M72 82 L72 32 L130 74 L188 32 L188 82 L166 82 L166 58 L130 92 L94 58 L94 82 Z" fill="url(#splash-logo-brick-side)" fill-opacity="0.35"/>
+              <path d="M96 78 L130 48 L164 78 Z" fill="#1a120f"/>
+              <ellipse cx="130" cy="68" rx="26" ry="18" fill="url(#splash-logo-portal-glow)"/>
+              <ellipse class="splash-portal-core" cx="130" cy="68" rx="20" ry="13" fill="url(#splash-logo-portal-core)" fill-opacity="0.9"/>
+              <ellipse cx="130" cy="64" rx="38" ry="11" fill="none" stroke="#f3e2c7" stroke-width="1.6" transform="rotate(-28 130 64)"/>
+              <ellipse cx="130" cy="64" rx="38" ry="11" fill="none" stroke="#f2c166" stroke-width="0.8" stroke-opacity="0.7" transform="rotate(-28 130 64)"/>
+              <circle class="splash-planet" cx="160" cy="50" r="3.2" fill="#f2c166"/>
+              <circle cx="161" cy="49" r="1.1" fill="#ffe8b0"/>
+              <circle cx="130" cy="66" r="3.5" fill="#fff8df"/>
+              <circle cx="130" cy="66" r="6.5" fill="#ffe7a3" fill-opacity="0.35"/>
+              <circle cx="98" cy="42" r="1.8" fill="#fff3bf"/>
+              <circle cx="164" cy="38" r="1.4" fill="#fff3bf"/>
+              <circle cx="130" cy="24" r="2.2" fill="#fff3bf"/>
+            </g>
+            <g class="splash-mark-trace" aria-hidden="true">
+              <path class="splash-trace splash-trace--left" style="--trace-len: 320; --trace-delay: 0.05s; --trace-dur: 0.24s;" d="M38 20 L74 20 L74 24 L94 30 L94 82 L38 82 L38 20 Z"/>
+              <path class="splash-trace splash-trace--portal" style="--trace-len: 420; --trace-delay: 0.22s; --trace-dur: 0.24s;" d="M72 82 L72 32 L130 74 L188 32 L188 82 L166 82 L166 58 L130 92 L94 58 L94 82"/>
+              <path class="splash-trace splash-trace--ring" style="--trace-len: 260; --trace-delay: 0.28s; --trace-dur: 0.2s;" d="M92 76 C96 58 112 52 130 52 C152 52 170 60 170 72 C170 82 152 84 136 80"/>
+              <path class="splash-trace splash-trace--planet" style="--trace-len: 40; --trace-delay: 0.4s; --trace-dur: 0.1s;" d="M157 53 A3.2 3.2 0 1 1 163.2 53 A3.2 3.2 0 1 1 157 53"/>
+              <path class="splash-trace splash-trace--right" style="--trace-len: 320; --trace-delay: 0.44s; --trace-dur: 0.24s;" d="M186 20 L222 20 L222 82 L166 82 L166 30 L186 24 L186 20 Z"/>
+            </g>
+            <g class="splash-mark-wordmark" font-family="'Arial Black', 'Avenir Next Condensed', 'Trebuchet MS', sans-serif" font-weight="900" font-size="34" letter-spacing="2" text-anchor="middle">
+              <text x="131" y="126" fill="#121a28">MUL-YON</text>
+              <text x="130" y="124.4" fill="#1a263b">MUL-YON</text>
+              <text x="128.2" y="121.8" fill="#f3e2c7" stroke="#f3e2c7" stroke-width="2.2" paint-order="stroke fill">MUL-YON</text>
+              <text x="128" y="121.5" fill="url(#splash-logo-word-face)">MUL-YON</text>
+            </g>
           </svg>
         </div>
-        <h1 class="splash-wordmark">MUL-YON</h1>
         <p class="splash-eyebrow">A MULTIVERSE PROJECT</p>
         <p class="splash-tagline">Brooklyn <span aria-hidden="true">·</span> October 1984</p>
         <div class="splash-progress" id="splash-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-labelledby="splash-status">

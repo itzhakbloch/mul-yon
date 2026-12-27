@@ -191,13 +191,17 @@ test("index.html ships the splash markup with relative-only resources", () => {
   assert.doesNotMatch(splashMarkup, /innerHTML|<script|<img|<video|<audio|<iframe/i);
   assert.match(html, /<link rel="stylesheet" href="\.\/splash\.css">/);
 
-  // Crisp 2-stage animated M logo (left-to-right outline draw, then warm fill),
-  // with zero cartoon buildings, ringed Saturn planet, or glossy sheen bar.
-  assert.match(splashMarkup, /class="splash-m-fill"/);
-  assert.match(splashMarkup, /class="splash-m-stroke"/);
-  assert.match(splashMarkup, /pathLength="1000"/);
+  // M34: restored 7e9d002 buildings + ringed-planet M emblem with 2-stage reveal
+  // (left-to-right outline trace, then warm fill/glow). No sheen / no logo haze.
+  assert.match(splashMarkup, /class="splash-mark-buildings"/);
+  assert.match(splashMarkup, /class="splash-mark-portal"/);
+  assert.match(splashMarkup, /class="splash-planet"/);
+  assert.match(splashMarkup, /class="splash-mark-trace"/);
+  assert.match(splashMarkup, /splash-trace--left/);
+  assert.match(splashMarkup, /splash-trace--right/);
+  assert.match(splashMarkup, /splash-trace--ring/);
   assert.match(splashMarkup, />MUL-YON</);
-  assert.doesNotMatch(splashMarkup, /splash-mark-buildings|splash-logo-sheen|splash-planet|splash-mark-portal/);
+  assert.doesNotMatch(splashMarkup, /splash-logo-sheen|splash-logo-halo|splash-glow--portal|splash-glow--horizon/);
 });
 
 test("splash.css stays local, compositor-friendly, and reduced-motion aware", () => {
@@ -205,10 +209,10 @@ test("splash.css stays local, compositor-friendly, and reduced-motion aware", ()
   assert.doesNotMatch(css, /https?:\/\//i);
   assert.doesNotMatch(css, /@import/);
   assert.doesNotMatch(css, /backdrop-filter/);
-  assert.doesNotMatch(css, /splash-sheen|splash-logo-sheen/);
+  assert.doesNotMatch(css, /splash-logo-sheen|splash-logo-halo|splash-glow--portal|splash-glow--horizon/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(css, /\.splash-m-stroke\s*\{\s*stroke-dashoffset:\s*0;/);
-  assert.match(css, /\.splash-m-fill\s*\{\s*opacity:\s*1;/);
+  assert.match(css, /\.splash-trace\s*\{[^}]*stroke-dashoffset:\s*0/);
+  assert.match(css, /\.splash-mark-buildings/);
   assert.match(css, /\.splash-screen\.is-leaving\s*\{[^}]*opacity:\s*0[^}]*pointer-events:\s*none/);
 
   const keyframes = [];
@@ -241,5 +245,5 @@ test("splash-screen.js is deterministic, star-rich, and free of innerHTML", () =
   assert.doesNotMatch(source, /fetch\s*\(/);
   assert.match(source, /createElementNS/, "SVG sparkles are built without innerHTML");
   const m = /SPLASH_STAR_COUNT\s*=\s*(\d+)/.exec(source);
-  assert.ok(m && Number(m[1]) >= 150, `expected >= 150 stars, got ${m?.[1]}`);
+  assert.ok(m && Number(m[1]) >= 250, `expected >= 250 stars, got ${m?.[1]}`);
 });
