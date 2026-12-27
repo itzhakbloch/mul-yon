@@ -434,7 +434,7 @@ Summary: 323 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
 
 ### `public/worlds/packages/brooklyn-1984/src/audio`
 
-- `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-audio.js` (1158 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
+- `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-audio.js` (1180 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
   - exports: BROOKLYN_AUDIO_VERSION, BROOKLYN_RADIO_STATIONS, SHOP_AMBIENCE_SOURCES, computeAudioAttenuation, computeBedroomAcoustics, computePianoRoomAcoustics, createBrooklynAudioEngine, getNextRadioStationId, resolveAmbientBedMix, resolveRadioStationById, resolveSoundscapeProfile, resolveSurfaceFootstepKind, shouldTriggerHarborFoghorn | imports: ./brooklyn-soundscape.js | usedBy: 7
 - `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-soundscape.js` (217 lines) — Pure Node-runnable 1984 Brooklyn soundscape profile & acoustic isolation math
   - exports: BROOKLYN_SOUNDSCAPE_VERSION, SHOP_AMBIENCE_SOURCES, resolveSoundscapeProfile, shouldTriggerHarborFoghorn | usedBy: 2
@@ -489,7 +489,7 @@ Summary: 323 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - exports: BROOKLYN_BUILDING_GLB_OVERRIDES, listSeamlessWalkInBuildingIds, resolveBuildingGlbOverride | usedBy: 5
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-car-geometry.js` (230 lines) — Reusable contoured beveled 1980s vehicle geometry builders (sedan, wagon, coupe)
   - exports: CAR_VARIANTS, buildSpokedWheel, createContouredBodyGeometry, createContouredGreenhouseGeometry, createContouredRoofGeometry, createSharedWheelGeometries, getCarVariant | imports: ./brooklyn-common.js | usedBy: 2
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-glb.js` (1206 lines) — Single source of truth for the 8 Blender 5.3 + MPFB 2.0.18 Brooklyn GLB
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-glb.js` (1213 lines) — Single source of truth for the 8 Blender 5.3 + MPFB 2.0.18 Brooklyn GLB
   - exports: BENCH_MODEL_RAW_HEIGHT, BENCH_MODEL_RAW_SEAT_TOP_Y, BENCH_MODEL_SCALE, BENCH_MODEL_TARGET_HEIGHT, BROOKLYN_FAMILY_TRIO_OBSTACLE, BROOKLYN_GLB_CAST_SPECS, BROOKLYN_GLB_SKIP_PROCEDURAL_IDS, BROOKLYN_VINYL_CRATE_OBSTACLE, NPC_REACTION_CLIPS, NPC_REACTION_COOLDOWN_SECONDS, NPC_REACTION_RADIUS, attachGlbCharacterLife, computeBenchSeatSurfaceY, computeBlinkAmount, computeClerkClipPhase, computeSeatedBenchPlacement (+7) | imports: ./brooklyn-actors.js, ./brooklyn-common.js | usedBy: 9
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-looks.js` (298 lines) — Shared Brooklyn cast look primitives: hair silhouettes (short, long loose,
   - exports: HAIR_STYLES, HEAD_ARCHETYPES, SHOE_COLORS, SHOE_VARIANTS, addHairStyle, addPacerDetails, addSoftNose, createCurlClusterGeometry, createHandGeometry, createHeadArchetypeGeometry, createPersonHeadMaterial, createShoeGeometry, createShoulderCapGeometry, getShoeMaterial, mergeCastGeometry, normalizeHairStyle (+1) | imports: ./brooklyn-common.js | usedBy: 4
@@ -535,7 +535,7 @@ Summary: 323 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - exports: BROOKLYN_BRICK_TONES, createBrooklynAsphaltTextures, createBrooklynBrickTextures, createBrooklynSidewalkTextures, createCrosswalkTexture, createDrainGrateTextures, createLaneStripeTexture, createManholeTextures, createWoodPlankTextures | imports: ./brooklyn-pbr-common.js | usedBy: 2
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-pbr.js` (8 lines) — Brooklyn procedural PBR texture generators - barrel module
   - imports: ./brooklyn-pbr-common.js, ./brooklyn-pbr-facades.js, ./brooklyn-pbr-props.js, ./brooklyn-pbr-surfaces.js | usedBy: 6
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-piano-apartment.js` (914 lines) — Cozy 1984 2nd-floor Brooklyn Piano Apartment (`piano_apartment`) above Empire Barber
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-piano-apartment.js` (943 lines) — Cozy 1984 2nd-floor Brooklyn Piano Apartment (`piano_apartment`) above Empire Barber
   - exports: PIANO_APARTMENT_BOUNDS, PIANO_LANDING_SLAB, PIANO_ROOM_SLAB, PIANO_STAIR_SPEC, PIANO_VESTIBULE_SLAB, createBrooklynPianoApartment, isPointInPianoApartment, samplePianoEnvelope | usedBy: 3
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-player-body.js` (565 lines) — Detailed articulated 1984 Brooklyn player body for first-person look-down,
   - exports: PLAYER_BODY_EYE_HEIGHT, PLAYER_BODY_FIRST_PERSON_BACK_OFFSET, computePlayerBodyPose, createBrooklynPlayerBody | usedBy: 2
@@ -557,8 +557,8 @@ Summary: 323 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - exports: ROAD_Y, SIDEWALK_Y, buildStreet | imports: ./brooklyn-common.js, ./brooklyn-local-pbr.js | usedBy: 1
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-traffic-signals.js` (156 lines) — Pure deterministic 1984 NYC traffic signal state machine + Three.js emissive
   - exports: SIGNAL_LENS_LOCAL, TRAFFIC_SIGNAL_PERIOD, createBrooklynTrafficSignalVisuals, createTrafficSignalState, getTrafficSignalPhase, shouldPedestrianCrossAtSignal, shouldVehicleStopAtSignal, stepTrafficSignalState | usedBy: 4
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-trees-glb.js` (172 lines) — Brooklyn alphaMode="MASK" street trees placer (London Plane + Honey Locust)
-  - exports: BROOKLYN_TREES_GLB, createBrooklynTreesGlbController, resolveTreePlacementTransform | imports: ./brooklyn-street-props.js | usedBy: 3
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-trees-glb.js` (233 lines) — Brooklyn alphaMode="MASK" street trees placer (London Plane + Honey Locust)
+  - exports: BROOKLYN_APARTMENT_FACADE_CLEARANCE_ZONES, BROOKLYN_TREES_GLB, createBrooklynTreesGlbController, resolveTreeCanopyClearance, resolveTreePlacementTransform | imports: ./brooklyn-street-props.js | usedBy: 3
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-vehicles-1984.js` (312 lines) — 1984 Brooklyn GLB vehicles controller: mounts provenance-verified sedan_1984,
   - exports: BROOKLYN_VEHICLES_1984, FRONT_WHEEL_NODE_NAMES, STEERING_WHEEL_NODE_NAME, WHEEL_NODE_NAMES, createBrooklynVehicles1984Controller, createVehicleGlbRigHandles, syncVehicleGlbRig | usedBy: 3
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-vehicles.js` (609 lines) — Brooklyn vehicles: the hero drivable sedan rig (with first-person cockpit
@@ -625,7 +625,7 @@ Summary: 323 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - imports: ../src/audio/brooklyn-audio.js, ../src/extensions/brooklyn-errands.js, ../src/extensions/grid-viper-arcade.js, ../src/scene/brooklyn-look.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m18-worldbuilding.test.mjs` (89 lines)
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-living-world.js, ../src/scene/brooklyn-props-glb.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m22-piano-doors.test.mjs` (351 lines)
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m22-piano-doors.test.mjs` (468 lines)
   - imports: ../../../../vendor/cannon-es/cannon-es.js, ../src/audio/brooklyn-audio.js, ../src/scene/brooklyn-doors.js, ../src/scene/brooklyn-piano-apartment.js, ../src/scene/physics-world.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m23-soundscape.test.mjs` (162 lines)
   - imports: ../src/audio/brooklyn-audio.js, ../src/audio/brooklyn-soundscape.js
@@ -655,7 +655,7 @@ Summary: 323 source/tool scripts, 124 test files, 54 web/data assets, 37 markdow
   - imports: ../../../../vendor/cannon-es/cannon-es.js, ../src/scene/brooklyn-smart-objects.js, ../src/scene/physics-world.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-stage5.test.mjs` (141 lines)
   - imports: ../../../../src/core/engine/disposal.js, ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-architecture.js, ../src/scene/brooklyn-avenue-bend.js, ../src/scene/brooklyn-bauhaus.js, ../src/scene/brooklyn-entries.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-trees-and-animals.test.mjs` (141 lines)
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-trees-and-animals.test.mjs` (173 lines)
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-animals.js, ../src/scene/brooklyn-trees-glb.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-vehicles-1984.test.mjs` (167 lines)
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-vehicles-1984.js
@@ -1004,7 +1004,7 @@ Total: 15 vendored files across 2 libraries.
 
 ### Archive (skip at session start)
 
-- `docs/HISTORY.md` (1861 lines)
+- `docs/HISTORY.md` (1870 lines)
 - `docs/archive/AUDIT_660_669.md` (51 lines)
 - `docs/archive/DETOX_HANDOFF.md` (89 lines)
 - `docs/archive/OVERNIGHT_REPORT.md` (246 lines)

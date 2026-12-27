@@ -680,8 +680,14 @@ function buildCigaretteProp(THREE, wristWorldScale, localOwned, sharedDisposable
   group.name = "glb-smoker-cigarette";
   group.scale.setScalar(invScale);
   // Filter seated snugly between curled index/middle base knuckles of wrist.R, lit tip outward.
-  group.position.set(-0.010 * invScale, 0.112 * invScale, 0.008 * invScale);
+  // Nudged slightly along -dirToEmber so the filter mouth-end lands at the lips during inhale peak.
   const dirToEmber = new THREE.Vector3(0.72, -0.32, 0.62).normalize();
+  const mouthNudge = 0.012;
+  group.position.set(
+    (-0.010 - dirToEmber.x * mouthNudge) * invScale,
+    (0.112 - dirToEmber.y * mouthNudge) * invScale,
+    (0.008 - dirToEmber.z * mouthNudge) * invScale
+  );
   group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dirToEmber);
 
   const paperGeo = trackLocal(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0052, 0.0052, 0.082, 8));
@@ -1075,11 +1081,11 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       if (upperArmR && !isReduced && f.armLift > 0.001) {
         qScratch.setFromAxisAngle(axisX, f.armLift * 0.96);
         qScratch2.setFromAxisAngle(axisZ, f.armLift * 0.28);
-        upperArmR.bone.quaternion.multiply(qScratch).multiply(qScratch2);
+        upperArmR.bone.quaternion.copy(upperArmR.rest).multiply(qScratch).multiply(qScratch2);
       }
       if (lowerArmR && !isReduced && f.armLift > 0.001) {
         qScratch.setFromAxisAngle(axisX, f.armLift * 1.05);
-        lowerArmR.bone.quaternion.multiply(qScratch);
+        lowerArmR.bone.quaternion.copy(lowerArmR.rest).multiply(qScratch);
       }
       return;
     }
@@ -1167,19 +1173,20 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       const tilt = Math.sin(t * 0.35 + 1.1) * 0.05;
       qScratch.setFromAxisAngle(axisY, glance);
       qScratch2.setFromAxisAngle(axisX, tilt);
-      headEntry.bone.quaternion.multiply(qScratch).multiply(qScratch2);
+      // Reset to animated/rest pose before applying offset to prevent cumulative twitching.
+      headEntry.bone.quaternion.copy(headEntry.rest).multiply(qScratch).multiply(qScratch2);
     } else if (spec.role === "seated-reader" && headEntry) {
       const scan = Math.sin(t * 0.48) * 0.09;
       qScratch.setFromAxisAngle(axisX, 0.24);
       qScratch2.setFromAxisAngle(axisY, scan);
-      headEntry.bone.quaternion.multiply(qScratch).multiply(qScratch2);
+      headEntry.bone.quaternion.copy(headEntry.rest).multiply(qScratch).multiply(qScratch2);
     } else if (spec.headTurn && headEntry) {
       const slowYaw = Math.sin(t * 0.38 + blinkSeed) * 0.22;
       qScratch.setFromAxisAngle(axisY, slowYaw);
-      headEntry.bone.quaternion.multiply(qScratch);
+      headEntry.bone.quaternion.copy(headEntry.rest).multiply(qScratch);
       if (neckEntry) {
         qScratch2.setFromAxisAngle(axisY, slowYaw * 0.35);
-        neckEntry.bone.quaternion.multiply(qScratch2);
+        neckEntry.bone.quaternion.copy(neckEntry.rest).multiply(qScratch2);
       }
     }
   }

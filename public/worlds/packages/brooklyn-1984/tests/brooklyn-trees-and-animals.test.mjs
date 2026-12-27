@@ -6,7 +6,9 @@ import * as THREE from "../../../../vendor/three/build/three.module.js";
 
 import {
   BROOKLYN_TREES_GLB,
+  BROOKLYN_APARTMENT_FACADE_CLEARANCE_ZONES,
   createBrooklynTreesGlbController,
+  resolveTreeCanopyClearance,
   resolveTreePlacementTransform
 } from "../src/scene/brooklyn-trees-glb.js";
 import {
@@ -138,4 +140,34 @@ test("animals controller hides procedural static-dog once loaded, mounts 2 alley
   ctrl.update(0.016, { reducedMotion: true });
   ctrl.dispose();
   assert.equal(parent.children.length, 1, "only original hidden procDog remains on parent");
+});
+test("street trees adjacent to bedroom_apartment/piano_apartment stay clear of 2nd-floor facades and windows", () => {
+  const world = JSON.parse(fs.readFileSync(path.join(ROOT, "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json"), "utf8"));
+  const trees = (world.streetFurniture || []).filter(x => x.type === "tree");
+  const street = world.street || { width: 11 };
+  const zones = BROOKLYN_APARTMENT_FACADE_CLEARANCE_ZONES;
+  const byId = new Map(zones.map(z => [z.id, z]));
+
+  const constrained = [];
+  trees.forEach((raw, i) => {
+    const tr = resolveTreePlacementTransform(raw, i, street);
+    // Pit must remain inside sidewalk curb boundary (zero curb overhang)
+    assert.ok(tr.pit.streetEdgeAbsX >= (street.width * 0.5) + 0.029, `tree ${i} pit overhangs curb`);
+    if (!tr.facadeConstrainedBy) return;
+    constrained.push({ i, tr, raw });
+    const zone = byId.get(tr.facadeConstrainedBy);
+    assert.ok(zone, `known zone for tree ${i}`);
+    const absX = Math.abs(tr.x);
+    const clearance = zone.facadeAbsX - absX;
+    const canopyRadius = (tr.scaleX ?? tr.scale) * 2.6;
+    assert.ok(clearance - canopyRadius >= 0.05, `tree ${i} canopy penetrates ${zone.id} facade: clearance=${clearance.toFixed(3)} radius=${canopyRadius.toFixed(3)}`);
+    // Must not sit in front of the 2nd-floor window span.
+    const inWindowSpan = tr.z >= zone.minZ - 0.2 && tr.z <= zone.maxZ + 0.2;
+    assert.equal(inWindowSpan, false, `tree ${i} sits in ${zone.id} window span at z=${tr.z}`);
+  });
+
+  // Both apartment-adjacent buildings must be covered by at least one constrained tree check.
+  const covered = new Set(constrained.map(c => c.tr.facadeConstrainedBy));
+  assert.ok(covered.has("bedroom_apartment"), "bedroom_apartment must have a constrained adjacent tree");
+  assert.ok(covered.has("piano_apartment"), "piano_apartment must have a constrained adjacent tree");
 });

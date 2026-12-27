@@ -268,6 +268,8 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   let pianoLoadRetryAfter = 0;
   let pianoDecodeUsed = false;
   let pianoStartOffset = 0;
+  let pianoSourceStartCtxTime = 0;
+  let pianoSourceStartOffset = 0;
   let pianoLastGain = 0;
   let pianoSilentSeconds = 0;
 
@@ -742,8 +744,20 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     return true;
   }
 
+  function getPianoTrackTimeNow() {
+    const dur = Number(pianoAudioBuf?.duration) || 0;
+    if (pianoSourceNode && ctx && ctx.state === "running" && Number.isFinite(ctx.currentTime) && dur > 0) {
+      const elapsed = Math.max(0, ctx.currentTime - pianoSourceStartCtxTime);
+      return (pianoSourceStartOffset + elapsed) % dur;
+    }
+    if (dur > 0) return ((pianoStartOffset % dur) + dur) % dur;
+    return Math.max(0, Number(pianoStartOffset) || 0);
+  }
+
   function stopPianoSource() {
     if (!pianoSourceNode) return;
+    // Capture the actual audio-clock position before stopping to avoid drift on resume.
+    pianoStartOffset = getPianoTrackTimeNow();
     try { pianoSourceNode.stop?.(); } catch {}
     try { pianoSourceNode.disconnect?.(); } catch {}
     pianoSourceNode = null;
@@ -785,10 +799,15 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       src.buffer = pianoAudioBuf;
       src.loop = true;
       src.connect(pianoGainNode);
-      const offset = pianoAudioBuf.duration > 0 ? (pianoStartOffset % pianoAudioBuf.duration) : 0;
+      const dur = pianoAudioBuf.duration > 0 ? pianoAudioBuf.duration : 0;
+      const offset = dur > 0 ? ((pianoStartOffset % dur) + dur) % dur : 0;
       src.start(0, offset);
       pianoSourceNode = src;
-    } catch {}
+      pianoSourceStartCtxTime = Number.isFinite(ctx.currentTime) ? ctx.currentTime : 0;
+      pianoSourceStartOffset = offset;
+    } catch {
+      pianoSourceNode = null;
+    }
   }
 
   function playDoorCreak(opening = true) {
@@ -1031,7 +1050,7 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
         pianoSilentSeconds = 0;
         loadPianoTrackIfNeeded();
         if (!pianoSourceNode && pianoAudioBuf) startPianoSource();
-        pianoStartOffset += delta;
+        // Track time is derived from AudioContext.currentTime while the source plays (zero drift).
       } else {
         pianoSilentSeconds += delta;
         if (pianoSilentSeconds > 1.5 && pianoSourceNode) {
@@ -1110,6 +1129,9 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     pianoDecodeUsed = false;
     pianoLastGain = 0;
     pianoSilentSeconds = 0;
+    pianoStartOffset = 0;
+    pianoSourceStartCtxTime = 0;
+    pianoSourceStartOffset = 0;
     unlocked = false;
     radioStationId = "off";
     return true;
@@ -1143,7 +1165,7 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     playDoorCreak,
     playElTrainRumble,
     getLastSoundscapeProfile: () => lastSoundscapeProfile,
-    getPianoTrackTime: () => pianoStartOffset,
+    getPianoTrackTime: () => getPianoTrackTimeNow(),
     getPianoGainTarget: () => pianoLastGain,
     getPianoLoadState: () => ({
       loadStarted: pianoLoadStarted,

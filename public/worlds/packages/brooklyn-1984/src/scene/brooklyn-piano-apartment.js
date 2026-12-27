@@ -97,11 +97,16 @@ export function isPointInPianoApartment(x, y, z) {
 
 /**
  * Sample piano-envelope.json deterministically at `trackTimeSeconds` (loops).
+ * v2 adds spectral features (onset, band energies, centroidHz, dominantKey).
+ * dominantKey is a monophonic spectral estimate (nearest white-key 0..51), not MIDI polyphony.
  */
 export function samplePianoEnvelope(envelope, trackTimeSeconds = 0) {
   const frames = envelope?.frames;
   if (!Array.isArray(frames) || frames.length === 0) {
-    return { rms: 0.45, energy: 0.45, rest: false, timeScale: 0.50, swayRad: 0.03 };
+    return {
+      rms: 0.45, energy: 0.45, rest: false, timeScale: 0.50, swayRad: 0.03,
+      onset: 0, lowEnergy: 0.2, midEnergy: 0.2, highEnergy: 0.1, centroidHz: 440, dominantKey: 24
+    };
   }
   const dur = Math.max(0.1, Number(envelope.durationSeconds) || frames.length * 0.1);
   const hz = Math.max(1, Number(envelope.envelopeHz) || 10);
@@ -110,15 +115,30 @@ export function samplePianoEnvelope(envelope, trackTimeSeconds = 0) {
   const f = frames[idx] || { rms: 0.4, energy: 0.4, rest: false };
   const energy = Math.max(0, Math.min(1, Number(f.energy) || 0));
   const rest = Boolean(f.rest);
-  // Base 0.50 compensates for build-animation-library.py stride=2 export speed.
-  const timeScale = rest ? 0.14 : (0.44 + energy * 0.14);
+  // During true silence/rest (including opening silence) the pianist stays calm and no keys press.
+  const timeScale = rest ? 0 : (0.44 + energy * 0.14);
   const swayRad = rest ? 0.008 : (0.018 + energy * 0.048);
+  const onset = Math.max(0, Math.min(1, Number(f.onset) || 0));
+  const lowEnergy = Math.max(0, Math.min(1, Number(f.lowEnergy) || 0));
+  const midEnergy = Math.max(0, Math.min(1, Number(f.midEnergy) || 0));
+  const highEnergy = Math.max(0, Math.min(1, Number(f.highEnergy) || 0));
+  const centroidHz = Math.max(0, Number(f.centroidHz) || 0);
+  const dominantKeyRaw = Number(f.dominantKey);
+  const dominantKey = Number.isFinite(dominantKeyRaw)
+    ? Math.max(0, Math.min(51, Math.round(dominantKeyRaw)))
+    : Math.max(0, Math.min(51, Math.round(18 + energy * 16 + midEnergy * 10)));
   return {
     rms: Math.max(0, Math.min(1, Number(f.rms) || 0)),
     energy,
     rest,
     timeScale,
-    swayRad
+    swayRad,
+    onset,
+    lowEnergy,
+    midEnergy,
+    highEnergy,
+    centroidHz,
+    dominantKey
   };
 }
 
@@ -802,21 +822,26 @@ export function createBrooklynPianoApartment({
     const tSec = trackTime ?? simTime;
     const env = samplePianoEnvelope(envelope, tSec);
     if (pianistMixer && pianistAction) {
-      pianistAction.timeScale = reducedMotion ? 0.0 : env.timeScale;
+      // During rest/silence (including opening silence) freeze to calm resting posture.
+      pianistAction.timeScale = (reducedMotion || env.rest) ? 0.0 : env.timeScale;
       pianistMixer.update(Math.min(0.05, Math.max(0, dt || 0)));
-      if (!reducedMotion && pianistSpine) {
+      if (!reducedMotion && !env.rest && pianistSpine) {
         pianistSpine.rotation.x = pianistSpineRestX + Math.sin(simTime * 1.45) * env.swayRad;
       }
-      if (!reducedMotion && pianistHead) {
+      if (!reducedMotion && !env.rest && pianistHead) {
         pianistHead.rotation.y = pianistHeadRestY + Math.sin(simTime * 0.85) * env.swayRad * 1.3;
       }
     }
-    // Smooth key depressions driven by envelope energy (approx visual, not exact MIDI).
+    // Smooth key depressions driven by real FFT envelope features (monophonic spectral estimate, not MIDI).
+    // During rest/silence (including opening silence) no keys press and pianist stays calm.
     const dtClamped = Math.min(0.05, Math.max(0, dt || 0));
     const playActive = !reducedMotion && !env.rest && env.energy > 0.02;
-    const bassCenter = 10 + Math.floor((Math.sin(tSec * 0.9) * 0.5 + 0.5) * 10);
-    const trebleCenter = 34 + Math.floor((Math.sin(tSec * 1.15 + 0.7) * 0.5 + 0.5) * 10);
-    const sweep = 2 + Math.floor(env.energy * 2);
+    const dominant = Number.isFinite(env.dominantKey) ? env.dominantKey : 24;
+    const bassCenter = Math.max(2, Math.min(24, Math.round(dominant * 0.42 + env.lowEnergy * 12 - env.highEnergy * 3)));
+    const trebleCenter = Math.max(20, Math.min(50, Math.round(dominant + env.highEnergy * 5 - env.lowEnergy * 2)));
+    const spread = 1 + Math.floor((Math.max(0, env.centroidHz) / 1800) * 1.5);
+    const sweep = 2 + Math.floor(env.energy * 2) + spread;
+    const onsetBoost = 0.75 + Math.max(0, Math.min(1, env.onset)) * 0.45;
     const updateKeys = (states, inst, isWhite) => {
       let changed = false;
       const h = isWhite ? whiteH : bKeyH;
@@ -834,7 +859,11 @@ export function createBrooklynPianoApartment({
           if ((inBass || inTreble) && pulse > 0.15) {
             const zone = Math.min(distBass, distTreble);
             const zoneFactor = 1 - zone / (sweep + 1);
-            target = (0.35 + env.energy * 0.65) * zoneFactor * (0.7 + 0.3 * pulse);
+            const bandBias = inBass
+              ? (0.55 + env.lowEnergy * 0.45)
+              : (0.55 + (env.midEnergy * 0.30 + env.highEnergy * 0.25));
+            target = (0.28 + env.energy * 0.55) * zoneFactor * (0.65 + 0.35 * pulse) * onsetBoost * bandBias;
+            target = Math.min(1, target);
           }
         }
         const speed = target > st.press ? 18 : 10;

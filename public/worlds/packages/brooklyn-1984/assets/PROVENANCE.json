@@ -863,10 +863,10 @@
       "license": "User-Owned-Original",
       "author": "Itzhak Bloch (Project Owner)",
       "source": "Project Owner Original Piano Recording",
-      "bytes": 1180299,
-      "sha256": "0e3c24d38d0ac1d24303834a3eb83720c77238cddcd804a8a25787ee8920c2f9",
-      "verifiedDate": "2026-12-26",
-      "description": "Original piano recording played by the 2nd-floor apartment pianist inside piano_apartment (strictly 0.0 gain outdoors); User-Owned-Original"
+      "bytes": 1181196,
+      "sha256": "f375fc502358843f49ae70a8183ac4bf69200f437e633c3cdc0572f0a9e94605",
+      "verifiedDate": "2026-12-27",
+      "description": "Original piano recording played by the 2nd-floor apartment pianist inside piano_apartment (strictly 0.0 gain outdoors); clean re-encoded MP3; User-Owned-Original"
     },
     {
       "id": "brooklyn-piano-envelope",
@@ -874,11 +874,11 @@
       "path": "audio/piano-envelope.json",
       "license": "User-Owned-Original",
       "author": "Itzhak Bloch (Project Owner)",
-      "source": "Derived locally from audio/Audio_006.mp3 via Blender aud/numpy",
-      "bytes": 37480,
-      "sha256": "27dbb1fa1307cc12b8d4c8afeb24651ff8fe874816875ab5b047dc27d21cad55",
-      "verifiedDate": "2026-12-26",
-      "description": "10 Hz normalized RMS/phrase-energy/rest envelope derived from Audio_006.mp3 (73.77s, 738 frames) for pianist animation sync; User-Owned-Original"
+      "source": "Derived locally from audio/Audio_006.mp3 via Blender 5.3 aud+numpy FFT (20Hz, Hann)",
+      "bytes": 248529,
+      "sha256": "4d6ff384b81b0018e8a0ee174dd849e00fdfa99e120d4cb3bd58947bbffcdc42",
+      "verifiedDate": "2026-12-27",
+      "description": "20 Hz FFT RMS/energy/rest/onset/band-energy/centroid/dominantKey envelope derived from Audio_006.mp3 (73.85s, 1477 frames, opening silence 0.0-1.85s) for pianist animation sync; monophonic spectral estimate; User-Owned-Original"
     },
     {
       "id": "brooklyn-prop-upright-piano",

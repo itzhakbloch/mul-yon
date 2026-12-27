@@ -146,20 +146,58 @@ test("Audio_006.mp3 acoustics are strictly 0.0 outdoors/ground shops and active 
 });
 
 test("piano-envelope.json validates and drives smooth pianist sync math", () => {
-  assert.equal(pianoEnvelope.schemaVersion, 1);
+  assert.equal(pianoEnvelope.schemaVersion, 2);
   assert.equal(pianoEnvelope.sourceFile, "audio/Audio_006.mp3");
   assert.ok(pianoEnvelope.durationSeconds > 60);
   assert.ok(Array.isArray(pianoEnvelope.frames) && pianoEnvelope.frames.length > 500);
+  assert.equal(pianoEnvelope.envelopeHz, 20);
 
   const active = samplePianoEnvelope(pianoEnvelope, 12.0);
   assert.ok(active.timeScale >= 0.14 && active.timeScale <= 0.65);
   assert.ok(active.swayRad >= 0 && active.swayRad <= 0.08);
+  assert.ok(Number.isFinite(active.onset));
+  assert.ok(Number.isFinite(active.centroidHz));
+  assert.ok(Number.isInteger(active.dominantKey) && active.dominantKey >= 0 && active.dominantKey <= 51);
 
   const restFrame = pianoEnvelope.frames.find(f => f.rest);
   if (restFrame) {
     const restSample = samplePianoEnvelope(pianoEnvelope, restFrame.t);
     assert.equal(restSample.rest, true);
-    assert.ok(restSample.timeScale < 0.2);
+    assert.ok(restSample.timeScale === 0);
+  }
+});
+
+test("piano-envelope v2 has strict opening silence and higher-register spectral features", () => {
+  // Opening silence: frames from 0.0s until true first musical attack (~1.85-1.90s) must be rest/zero.
+  const opening = pianoEnvelope.frames.filter(f => f.t < 1.85);
+  assert.ok(opening.length >= 30, `expected >=30 opening frames, got ${opening.length}`);
+  for (const f of opening) {
+    assert.equal(f.rest, true, `expected rest at t=${f.t}`);
+    assert.equal(f.energy, 0, `expected zero energy at t=${f.t}`);
+    assert.equal(f.onset, 0, `expected zero onset at t=${f.t}`);
+  }
+  const firstActive = pianoEnvelope.frames.find(f => !f.rest);
+  assert.ok(firstActive && firstActive.t >= 1.8 && firstActive.t <= 2.2, `first active t=${firstActive?.t}`);
+
+  const activeFrames = pianoEnvelope.frames.filter(f => !f.rest);
+  assert.ok(activeFrames.length > 100);
+  const centroids = activeFrames.map(f => f.centroidHz).filter(Number.isFinite).sort((a, b) => a - b);
+  const keys = activeFrames.map(f => f.dominantKey).filter(Number.isFinite).sort((a, b) => a - b);
+  const pct = (arr, p) => arr[Math.min(arr.length - 1, Math.floor(arr.length * p))];
+  const c10 = pct(centroids, 0.10);
+  const c50 = pct(centroids, 0.50);
+  const c90 = pct(centroids, 0.90);
+  const k10 = pct(keys, 0.10);
+  const k50 = pct(keys, 0.50);
+  const k90 = pct(keys, 0.90);
+  // Higher register than old dummy bassCenter=10..20.
+  assert.ok(k50 > 20, `median dominantKey should be above old bass dummy (got ${k50})`);
+  assert.ok(c50 > 250, `median centroidHz should be musical (got ${c50})`);
+  assert.ok(c10 >= 0 && c90 < 5000, `centroid range unexpected ${c10}-${c90}`);
+  assert.ok(k10 >= 0 && k90 <= 51, `dominantKey range unexpected ${k10}-${k90}`);
+  // v2 fields present
+  for (const f of activeFrames.slice(0, 20)) {
+    assert.ok("lowEnergy" in f && "midEnergy" in f && "highEnergy" in f);
   }
 });
 
@@ -232,6 +270,85 @@ test("M34: server serves piano audio via no-suffix API route with clean binary h
   // ID3 or MPEG sync header
   const head = okRes.body.slice(0, 3).toString("ascii");
   assert.ok(head === "ID3" || okRes.body[0] === 0xff, "expected MP3 header");
+});
+
+test("piano track time derives from AudioContext.currentTime (zero drift)", async () => {
+  const mkParam = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  const mkNode = () => ({
+    connect(next) { return next || this; },
+    disconnect() {},
+    start() {},
+    stop() {},
+    gain: mkParam(),
+    frequency: mkParam(),
+    Q: mkParam(),
+    positionX: mkParam(),
+    positionY: mkParam(),
+    positionZ: mkParam(),
+    forwardX: mkParam(),
+    forwardY: mkParam(),
+    forwardZ: mkParam(),
+    upX: mkParam(),
+    upY: mkParam(),
+    upZ: mkParam(),
+    setPosition() {},
+    setOrientation() {}
+  });
+  let mockCtx;
+  class MockCtx {
+    constructor() {
+      mockCtx = this;
+      this.currentTime = 100;
+      this.sampleRate = 44100;
+      this.state = "running";
+      this.destination = mkNode();
+      this.listener = { positionX: mkParam(), positionY: mkParam(), positionZ: mkParam(), forwardX: mkParam(), forwardY: mkParam(), forwardZ: mkParam(), upX: mkParam(), upY: mkParam(), upZ: mkParam(), setPosition() {}, setOrientation() {} };
+    }
+    createGain() { return mkNode(); }
+    createOscillator() { return mkNode(); }
+    createBiquadFilter() { return mkNode(); }
+    createPanner() { return mkNode(); }
+    createBufferSource() { return mkNode(); }
+    createBuffer(_ch, len, sr) { return { duration: len / (sr || 44100), length: len, sampleRate: sr || 44100, getChannelData: () => new Float32Array(len) }; }
+    decodeAudioData(_buf) { return Promise.resolve({ duration: 72.0, length: 72 * 44100, sampleRate: 44100, getChannelData: () => new Float32Array(72 * 44100) }); }
+    close() { return Promise.resolve(); }
+    resume() { return Promise.resolve(); }
+  }
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+  try {
+    const engine = createBrooklynAudioEngine({ AudioContextCtor: MockCtx });
+    assert.equal(engine.unlock(), true);
+
+    // Inside piano room: trigger load + start.
+    engine.update(0.016, { x: -9.5, y: 5.20, z: -6.0, mode: "exterior", pianoDoorOpenAmount: 1 });
+    await new Promise(r => setTimeout(r, 30));
+    // Second update should start the source now that buffer is decoded.
+    engine.update(0.016, { x: -9.5, y: 5.20, z: -6.0, mode: "exterior", pianoDoorOpenAmount: 1 });
+
+    const t0 = engine.getPianoTrackTime();
+    // Advance real audio clock by 5.0s, but feed mismatched tiny deltas (old bug would accumulate delta).
+    mockCtx.currentTime += 5.0;
+    for (let i = 0; i < 10; i += 1) {
+      engine.update(0.016, { x: -9.5, y: 5.20, z: -6.0, mode: "exterior", pianoDoorOpenAmount: 1 });
+    }
+    const t1 = engine.getPianoTrackTime();
+    const advanced = (t1 - t0 + 72) % 72;
+    // Should reflect ~5s of AudioContext time, not 10*0.016=0.16s.
+    assert.ok(advanced > 4.8 && advanced < 5.2, `expected ~5s advance from AudioContext clock, got ${advanced}`);
+
+    // When suspended/not running, time must not advance.
+    mockCtx.state = "suspended";
+    const tSuspended = engine.getPianoTrackTime();
+    mockCtx.currentTime += 3.0;
+    const tSuspended2 = engine.getPianoTrackTime();
+    assert.equal(tSuspended2, tSuspended);
+
+    engine.dispose();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test("M28: empire-barber stair partition isolates ground floor while open 2nd-floor door allows full entry/exit", () => {

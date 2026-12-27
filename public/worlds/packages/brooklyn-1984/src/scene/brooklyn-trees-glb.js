@@ -21,8 +21,64 @@ export const BROOKLYN_TREES_GLB = Object.freeze([
 
 const SIDEWALK_Y = 0.18;
 
+// 2nd-floor apartment facade planes (building front faces street): keep tree canopies clear.
+export const BROOKLYN_APARTMENT_FACADE_CLEARANCE_ZONES = Object.freeze([
+  Object.freeze({ id: "bedroom_apartment", side: 1, facadeAbsX: 6.48, minZ: -11.8, maxZ: -2.25 }),
+  Object.freeze({ id: "piano_apartment", side: -1, facadeAbsX: 6.48, minZ: -11.8, maxZ: -2.25 })
+]);
+
+const CANOPY_RADIUS_AT_SCALE_1 = 2.6; // conservative max horizontal canopy radius for the GLB trees
+const FACADE_CLEARANCE_MARGIN = 0.12;
+
+export function resolveTreeCanopyClearance(pitCenterX, tz, uniformScale, zones = BROOKLYN_APARTMENT_FACADE_CLEARANCE_ZONES) {
+  const side = pitCenterX >= 0 ? 1 : -1;
+  const absX = Math.abs(pitCenterX);
+  let scaleXZ = uniformScale;
+  let nudgedZ = tz;
+  let constrainedBy = null;
+  for (const zone of zones) {
+    if (zone.side !== side) continue;
+    // Apply when tree is within/near the apartment z span (canopy overlap margin).
+    const zPad = CANOPY_RADIUS_AT_SCALE_1 * uniformScale + 0.5;
+    if (tz < zone.minZ - zPad || tz > zone.maxZ + zPad) continue;
+
+    // Nudge Z outside the 2nd-floor window span when the slot sits inside/too close.
+    const windowPad = 0.8;
+    if (nudgedZ >= zone.minZ - windowPad && nudgedZ <= zone.maxZ + windowPad) {
+      const distToMin = Math.abs(nudgedZ - zone.minZ);
+      const distToMax = Math.abs(nudgedZ - zone.maxZ);
+      nudgedZ = distToMin < distToMax
+        ? (zone.minZ - windowPad - 0.35)
+        : (zone.maxZ + windowPad + 0.35);
+    }
+
+    const clearance = zone.facadeAbsX - absX - FACADE_CLEARANCE_MARGIN;
+    const maxScaleXZ = clearance > 0 ? (clearance / CANOPY_RADIUS_AT_SCALE_1) : 0.18;
+    if (maxScaleXZ < scaleXZ) {
+      scaleXZ = Math.max(0.18, Math.min(scaleXZ, maxScaleXZ));
+      constrainedBy = zone.id;
+    } else if (nudgedZ !== tz) {
+      // Z was nudged away from the window span; still mark constrained for clarity.
+      constrainedBy = zone.id;
+      scaleXZ = Math.min(scaleXZ, Math.max(0.18, (clearance / CANOPY_RADIUS_AT_SCALE_1)));
+    }
+  }
+  // Final safety: never let horizontal canopy exceed facade clearance on constrained trees.
+  if (constrainedBy) {
+    for (const zone of zones) {
+      if (zone.side !== side) continue;
+      const zPad = CANOPY_RADIUS_AT_SCALE_1 * uniformScale + 0.5;
+      if (tz < zone.minZ - zPad || tz > zone.maxZ + zPad) continue;
+      const clearance = zone.facadeAbsX - absX - FACADE_CLEARANCE_MARGIN;
+      if (clearance > 0) scaleXZ = Math.min(scaleXZ, Math.max(0.18, clearance / CANOPY_RADIUS_AT_SCALE_1));
+    }
+  }
+  return { scaleXZ, scaleY: uniformScale, nudgedZ, constrainedBy, side, absX };
+}
+
 /**
- * Deterministic deterministic pseudo-random yaw + slight scale variance per slot.
+ * Deterministic pseudo-random yaw + slight scale variance per slot.
+ * Caps horizontal canopy scale and keeps placement clear of 2nd-floor apartment facades/windows.
  */
 export function resolveTreePlacementTransform(rawTree, index, street = null) {
   const pos = Array.isArray(rawTree?.position) ? rawTree.position : [0, 0, 0];
@@ -33,14 +89,19 @@ export function resolveTreePlacementTransform(rawTree, index, street = null) {
   const baseH = index % 2 === 0 ? 6.0 : 5.8;
   const scale = Math.max(0.75, Math.min(1.22, targetH / baseH));
   const yaw = ((index * 2.39996) % (Math.PI * 2));
+  const clearance = resolveTreeCanopyClearance(pit.centerX, tz, scale);
   return {
     x: pit.centerX,
     y: SIDEWALK_Y,
-    z: tz,
+    z: clearance.nudgedZ,
     scale,
+    scaleX: clearance.scaleXZ,
+    scaleY: clearance.scaleY,
+    scaleZ: clearance.scaleXZ,
     yaw,
     speciesIndex: index % BROOKLYN_TREES_GLB.length,
-    pit
+    pit,
+    facadeConstrainedBy: clearance.constrainedBy
   };
 }
 
@@ -124,7 +185,7 @@ export function createBrooklynTreesGlbController({
             const { tr } = list[j];
             dummy.position.set(tr.x, tr.y, tr.z);
             dummy.rotation.set(0, tr.yaw, 0);
-            dummy.scale.set(tr.scale, tr.scale, tr.scale);
+            dummy.scale.set(tr.scaleX ?? tr.scale, tr.scaleY ?? tr.scale, tr.scaleZ ?? tr.scale);
             dummy.updateMatrix();
             im.setMatrixAt(j, dummy.matrix);
           }
@@ -139,7 +200,7 @@ export function createBrooklynTreesGlbController({
           clone.name = `${BROOKLYN_TREES_GLB[sIdx].id}-${index}`;
           clone.position.set(tr.x, tr.y, tr.z);
           clone.rotation.y = tr.yaw;
-          clone.scale.setScalar(tr.scale);
+          clone.scale.set(tr.scaleX ?? tr.scale, tr.scaleY ?? tr.scale, tr.scaleZ ?? tr.scale);
           parent.add(clone);
           instances.push(clone);
         }
