@@ -1166,6 +1166,7 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     playElTrainRumble,
     getLastSoundscapeProfile: () => lastSoundscapeProfile,
     getPianoTrackTime: () => getPianoTrackTimeNow(),
+    isPianoAudioClockRunning: () => Boolean(!disposed && !muted && ctx && ctx.state === "running" && pianoSourceNode && pianoAudioBuf),
     getPianoGainTarget: () => pianoLastGain,
     getPianoLoadState: () => ({
       loadStarted: pianoLoadStarted,

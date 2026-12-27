@@ -153,6 +153,7 @@ export function createBrooklynRuntime({
   atmosphereFx = null,
   livingWorld = null,
   doorsController = null,
+  interiorStreamer = null,
   pianoApartment = null,
   bedroomApartment = null,
   trafficSignalState = null,
@@ -944,10 +945,17 @@ export function createBrooklynRuntime({
     livingWorld?.update?.(runtime.simTime, reducedMotion, {
       onTrainPass: distNorm => actions.getBrooklynAudio?.()?.playElTrainRumble?.(distNorm)
     });
-    doorsController?.update?.(dt, { playerPos: eyePos, reducedMotion });
+    interiorStreamer?.update?.(nowMs, eyePos);
+    doorsController?.update?.(dt, {
+      playerPos: eyePos,
+      reducedMotion,
+      getDoorRateScale: interiorStreamer ? id => interiorStreamer.getDoorOpenRateScale(id) : null
+    });
+    const pianoAudioRef = actions.getBrooklynAudio?.();
     pianoApartment?.update?.(dt, runtime.simTime, {
       reducedMotion,
-      trackTime: actions.getBrooklynAudio?.()?.getPianoTrackTime?.() ?? null
+      trackTime: pianoAudioRef?.getPianoTrackTime?.() ?? null,
+      audioClockRunning: Boolean(pianoAudioRef?.isPianoAudioClockRunning?.())
     });
     bedroomApartment?.update?.(dt, {
       nightAmount: runtime.nightAmount ?? 0.5,

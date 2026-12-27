@@ -39,6 +39,50 @@ export function cycleBrooklynCameraMode(current) {
   return BROOKLYN_CAMERA_MODES[(index + 1) % BROOKLYN_CAMERA_MODES.length];
 }
 
+export const CAR_INTERACT_MAX_RADIUS = 2.55;
+export const RENAULT5_INTERACT_MAX_RADIUS = 2.45;
+export const CAR_INTERACT_CLOSE_RADIUS = 1.85;
+export const CAR_INTERACT_FACING_DOT = 0.45;
+export const CAR_INTERACT_CLOSE_DOT = -0.25;
+
+/**
+ * Pure proximity + facing check for entering a parked/drivable car.
+ * Prevents sidewalk doorway interactions (facing toward shop/apartment doors)
+ * from being hijacked by a curb-parked Renault 5 / sedan / taxi.
+ */
+export function isCarInteractableFromPose(car, playerPos, playerYaw = 0, options = {}) {
+  if (!car || !Array.isArray(car.position) || !Array.isArray(playerPos)) return false;
+  const px = Number(playerPos[0]) || 0;
+  const py = Number.isFinite(playerPos[1]) ? playerPos[1] : 1.65;
+  const pz = Number(playerPos[2]) || 0;
+  // Never prompt for street-level cars from 2nd-floor apartments.
+  if (py > 2.6) return false;
+
+  const dx = (Number(car.position[0]) || 0) - px;
+  const dz = (Number(car.position[2]) || 0) - pz;
+  const dist = Math.hypot(dx, dz);
+  const isCompact = car.label === "Renault 5";
+  const maxRadius = Number.isFinite(options.maxRadius)
+    ? options.maxRadius
+    : (isCompact ? RENAULT5_INTERACT_MAX_RADIUS : CAR_INTERACT_MAX_RADIUS);
+  if (dist > maxRadius) return false;
+
+  const yaw = Number.isFinite(playerYaw) ? playerYaw : 0;
+  const fwdX = Math.sin(yaw);
+  const fwdZ = -Math.cos(yaw);
+
+  // Sidewalk/doorway guard: if standing near a facade (|x| >= 5.65) and facing
+  // toward the building wall/door, never hijack with a street car behind the player.
+  if (Math.abs(px) >= 5.65 && (fwdX * Math.sign(px)) > 0.25) {
+    return false;
+  }
+
+  if (dist < 1e-4) return true;
+  const dot = (fwdX * dx + fwdZ * dz) / dist;
+  const minDot = dist > CAR_INTERACT_CLOSE_RADIUS ? CAR_INTERACT_FACING_DOT : CAR_INTERACT_CLOSE_DOT;
+  return dot >= minDot;
+}
+
 export function createBrooklynInteractions({
   physics,
   data,
@@ -170,9 +214,9 @@ export function createBrooklynInteractions({
     let nearestCar = null;
     let nearestCarDist = Infinity;
     for (const car of drivableCars) {
-      if (!car || !Array.isArray(car.position)) continue;
+      if (!isCarInteractableFromPose(car, pos, runtime?.yaw ?? 0)) continue;
       const dist = Math.hypot(pos[0] - car.position[0], pos[2] - car.position[2]);
-      if (dist <= 3.4 && dist < nearestCarDist) {
+      if (dist < nearestCarDist) {
         nearestCar = car;
         nearestCarDist = dist;
       }

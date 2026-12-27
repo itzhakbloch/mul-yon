@@ -92,6 +92,7 @@ import { createBrooklynDoorsController } from "./brooklyn-doors.js";
 import { createBrooklynPianoApartment } from "./brooklyn-piano-apartment.js";
 import { createBrooklynBedroomApartment } from "./brooklyn-bedroom-apartment.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
+import { createInteriorStreamer } from "../../../../../src/core/engine/interior-streamer.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
 import { createBrooklynRuntime } from "./brooklyn-runtime.js";
 import { createTheaterScreenSurface } from "./theater-screen-surface.js";
@@ -1042,13 +1043,20 @@ export function createBrooklynSceneAdapter({
     disposables
   });
 
+  const interiorStreamer = !proceduralRenderer && !isGreenpointPrimary
+    ? createInteriorStreamer({ defaultUnloadGraceMs: 25000, loadingDoorRateScale: 0.42 })
+    : null;
+
   const doorsController = createBrooklynDoorsController({
     THREE,
     parent: exteriorGroup,
     physics,
     enabled: !proceduralRenderer,
     isGreenpointPrimary,
-    onDoorSwing: (_id, isOpen) => actions.getBrooklynAudio?.()?.playDoorCreak?.(isOpen),
+    onDoorSwing: (doorId, isOpen) => {
+      if (isOpen) interiorStreamer?.notifyDoorInteraction?.(doorId, performance.now());
+      actions.getBrooklynAudio?.()?.playDoorCreak?.(isOpen);
+    },
     disposables
   });
 
@@ -1077,8 +1085,36 @@ export function createBrooklynSceneAdapter({
     animationLibrary,
     enabled: !proceduralRenderer,
     isGreenpointPrimary,
+    streamManaged: Boolean(interiorStreamer),
     disposables
   });
+
+  if (interiorStreamer) {
+    interiorStreamer.registerZone({
+      id: "bedroom_apartment",
+      doorIds: ["bedroom-stairwell-door", "bedroom-entry-door"],
+      prewarmed: false,
+      unloadGraceMs: 25000,
+      isInsideOrApproach: pos => {
+        const px = Number(pos?.[0]) || 0;
+        const py = Number(pos?.[1]) || 0;
+        const pz = Number(pos?.[2]) || 0;
+        // Stairwell door approach, vestibule, stairs, upper landing, and 2nd-floor bedroom.
+        const inFootprint = px >= 6.2 && px <= 12.6 && pz >= -12.2 && pz <= -2.0;
+        const nearStairDoor = Math.hypot(px - 6.54, pz + 10.85) <= 2.4 && py < 3.0;
+        return (inFootprint && py >= 2.8) || (px >= 6.4 && px <= 12.6 && pz >= -12.0 && pz <= -9.8) || nearStairDoor;
+      },
+      load: () => bedroomApartment.loadFurnishings(),
+      dispose: () => bedroomApartment.disposeFurnishings()
+    });
+    interiorStreamer.registerZone({
+      id: "piano_apartment",
+      doorIds: ["stairwell-street-door", "apartment-entry-door"],
+      prewarmed: true,
+      load: () => pianoApartment.loadFurnishings(),
+      dispose: () => pianoApartment.disposeFurnishings()
+    });
+  }
 
   const runtimeLoop = createBrooklynRuntime({
     THREE,
@@ -1097,6 +1133,7 @@ export function createBrooklynSceneAdapter({
     atmosphereFx,
     livingWorld,
     doorsController,
+    interiorStreamer,
     pianoApartment,
     bedroomApartment,
     trafficSignalState,
@@ -1344,6 +1381,12 @@ export function createBrooklynSceneAdapter({
         doorsController?.toggleDoor?.(opts.toggleDoorId, opts.doorOpen);
         doorsController?.update?.(1.0, { playerPos: physics.getPlayerPosition(), reducedMotion: true });
       }
+      if (Number.isFinite(opts.streamerNowMs)) {
+        interiorStreamer?.update?.(opts.streamerNowMs, physics.getPlayerPosition());
+      }
+      if (typeof opts.streamerRequestZone === "string" && opts.streamerRequestZone) {
+        interiorStreamer?.requestLoad?.(opts.streamerRequestZone, Number.isFinite(opts.streamerNowMs) ? opts.streamerNowMs : performance.now());
+      }
       runtimeLoop.update(0.016, runtime.simTime * 1000, {});
       return getDiagnostics();
     },
@@ -1424,7 +1467,8 @@ export function createBrooklynSceneAdapter({
           bedroom: doorsController?.getOpenAmount?.("bedroom-entry-door") ?? 0
         },
         pianoApartment: pianoApartment?.getPianistState?.() ?? { loaded: false },
-        bedroomApartment: bedroomApartment?.getSleepersState?.() ?? { man: { loaded: false }, woman: { loaded: false } }
+        bedroomApartment: bedroomApartment?.getSleepersState?.() ?? { man: { loaded: false }, woman: { loaded: false } },
+        interiorStreamer: interiorStreamer?.getSnapshot?.() ?? null
       };
     },
     dispose() {
@@ -1464,6 +1508,7 @@ export function createBrooklynSceneAdapter({
       atmosphereFx?.dispose?.();
       interiorSignage?.dispose?.();
       livingWorld?.dispose?.();
+      interiorStreamer?.disposeAll?.();
       doorsController?.dispose?.();
       pianoApartment?.dispose?.();
       bedroomApartment?.dispose?.();

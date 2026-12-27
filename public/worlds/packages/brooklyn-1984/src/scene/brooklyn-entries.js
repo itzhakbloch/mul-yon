@@ -33,23 +33,44 @@ const WATER_Y = -0.18;
 const PIER_Y = 0.04;
 
 function createHarborWater({ THREE, parent, disposables, centerX = 13, centerZ, width, depth }) {
-  const geometry = new THREE.PlaneGeometry(width, depth, 1, 1);
+  const geometry = new THREE.PlaneGeometry(width, depth, 64, 48);
   geometry.rotateX(-Math.PI / 2);
   const uniforms = {
     uTime: { value: 0 },
-    uDeepColor: { value: new THREE.Color(0x163a42) },
+    uDeepColor: { value: new THREE.Color(0x102832) },
     uSkyColor: { value: new THREE.Color(0x9fb8c4) },
     uSunColor: { value: new THREE.Color(0xffe2b0) },
-    uNightAmount: { value: 0 }
+    uNightAmount: { value: 0 },
+    uPierZ: { value: -49.5 }
   };
   const material = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: `
+      uniform float uTime;
       varying vec3 vWorld;
+      varying vec3 vNormalW;
+      varying float vCrest;
+
+      float waveHeight(vec2 p, float t) {
+        float w1 = sin(p.x * 0.28 + p.y * 0.14 + t * 0.85) * 0.030;
+        float w2 = sin(p.x * -0.19 + p.y * 0.41 + t * 0.68 + 1.3) * 0.022;
+        float w3 = sin(p.x * 0.57 + p.y * -0.36 + t * 1.15 + 2.7) * 0.011;
+        float w4 = sin(p.x * -0.78 + p.y * -0.62 + t * 1.42 + 0.6) * 0.006;
+        return w1 + w2 + w3 + w4;
+      }
+
       void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
-        vWorld = world.xyz;
-        gl_Position = projectionMatrix * viewMatrix * world;
+        vec4 worldBase = modelMatrix * vec4(position, 1.0);
+        float distFade = 1.0 - smoothstep(55.0, 175.0, -worldBase.z);
+        float eps = 0.35;
+        float h = waveHeight(worldBase.xz, uTime) * distFade;
+        float hx = waveHeight(worldBase.xz + vec2(eps, 0.0), uTime) * distFade;
+        float hz = waveHeight(worldBase.xz + vec2(0.0, eps), uTime) * distFade;
+        worldBase.y += h;
+        vWorld = worldBase.xyz;
+        vNormalW = normalize(vec3((h - hx) / eps, 1.0, (h - hz) / eps));
+        vCrest = clamp((h + 0.04) * 10.0, 0.0, 1.0);
+        gl_Position = projectionMatrix * viewMatrix * worldBase;
       }
     `,
     fragmentShader: `
@@ -58,16 +79,75 @@ function createHarborWater({ THREE, parent, disposables, centerX = 13, centerZ, 
       uniform vec3 uSkyColor;
       uniform vec3 uSunColor;
       uniform float uNightAmount;
+      uniform float uPierZ;
       varying vec3 vWorld;
+      varying vec3 vNormalW;
+      varying float vCrest;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float valueNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+      }
+
       void main() {
-        float swell = sin(vWorld.z * 0.16 + uTime * 0.42);
-        float waveA = sin(vWorld.x * 0.34 + uTime * 0.72 + swell * 1.6);
-        float waveB = sin(vWorld.z * 0.5 - uTime * 0.55 + vWorld.x * 0.13);
-        float ripple = waveA * 0.55 + waveB * 0.45;
-        vec3 color = mix(uDeepColor, uSkyColor, 0.3 + ripple * 0.1);
-        float glint = pow(max(0.0, ripple * 0.5 + 0.5), 6.0);
-        float moonGlint = pow(max(0.0, sin(vWorld.x * 0.24 - uTime * 0.35 + vWorld.z * 0.18) * 0.5 + 0.5), 10.0);
-        color += uSunColor * (glint * (0.58 - uNightAmount * 0.34) + moonGlint * uNightAmount * 0.22);
+        vec2 xz = vWorld.xz;
+        // Micro-ripple octaves for animated surface-normal detail
+        float n1 = valueNoise(xz * 0.42 + vec2(uTime * 0.14, -uTime * 0.11));
+        float n2 = valueNoise(xz * 0.95 + vec2(-uTime * 0.21, uTime * 0.17));
+        float n3 = valueNoise(xz * 1.90 + vec2(uTime * 0.29, uTime * 0.13));
+        float nx = (n1 - 0.5) * 0.22 + (n2 - 0.5) * 0.14 + (n3 - 0.5) * 0.08;
+        float nz = (n2 - 0.5) * 0.22 + (n3 - 0.5) * 0.14 - (n1 - 0.5) * 0.08;
+        vec3 N = normalize(vNormalW + vec3(nx, 0.0, nz));
+        vec3 V = normalize(cameraPosition - vWorld);
+
+        // Schlick Fresnel sky reflection tuned for dusk/night harbor
+        float cosTheta = max(dot(N, V), 0.0);
+        float fresnel = 0.06 + (1.0 - 0.06) * pow(1.0 - cosTheta, 4.0);
+        vec3 deepTint = mix(uDeepColor, uDeepColor * 0.52, uNightAmount);
+        vec3 skyRefl = mix(uSkyColor, uSkyColor * 0.65 + vec3(0.04, 0.06, 0.11), uNightAmount);
+        vec3 color = mix(deepTint, skyRefl, clamp(fresnel * 0.88 + 0.10, 0.0, 0.92));
+
+        // Subtle trough/crest color modulation
+        float detailWave = sin(xz.x * 0.34 + uTime * 0.72 + xz.y * 0.18) * 0.5 + 0.5;
+        color = mix(color, color + skyRefl * 0.12, (vCrest * 0.6 + detailWave * 0.4) * 0.38);
+
+        // Soft directional specular sun/moon glints
+        vec3 sunDir = normalize(vec3(-0.32, mix(0.36, 0.48, uNightAmount), -0.84));
+        vec3 H = normalize(sunDir + V);
+        float specBroad = pow(max(dot(N, H), 0.0), mix(18.0, 28.0, uNightAmount));
+        float specCrisp = pow(max(dot(N, H), 0.0), mix(90.0, 140.0, uNightAmount));
+        vec3 glintTint = mix(uSunColor, vec3(0.76, 0.84, 0.98), uNightAmount * 0.65);
+        color += glintTint * (specBroad * mix(0.32, 0.16, uNightAmount) + specCrisp * mix(0.55, 0.30, uNightAmount));
+
+        // Warm harbor reflection ribbon from pier lamps
+        float nearPierLamp = exp(-abs(xz.x - 1.6) * 0.12) * exp(-max(0.0, uPierZ - xz.y) * 0.075);
+        float nearGreenpointLamp = exp(-abs(xz.x - 27.6) * 0.12) * exp(-max(0.0, uPierZ - xz.y) * 0.075);
+        float shimmer = 0.55 + 0.45 * sin(xz.y * 1.4 - uTime * 1.9 + n2 * 4.0);
+        color += vec3(1.0, 0.68, 0.34) * (nearPierLamp + nearGreenpointLamp) * shimmer * (0.08 + uNightAmount * 0.22);
+
+        // Pier-edge shoreline foam near both pier aprons (Atlantic x~0, Greenpoint x~26)
+        float distPierA = abs(xz.y - (uPierZ + 1.0)) + max(0.0, abs(xz.x) - 6.8) * 1.4;
+        float distPierB = abs(xz.y - (uPierZ + 1.0)) + max(0.0, abs(xz.x - 26.0) - 6.8) * 1.4;
+        float shoreDist = min(distPierA, distPierB);
+        float foamNoise = valueNoise(xz * 2.4 + vec2(uTime * 0.24, -uTime * 0.16));
+        float foamBand = (1.0 - smoothstep(0.0, 2.2, shoreDist)) * smoothstep(0.30, 0.72, foamNoise + vCrest * 0.30);
+        float crestFoam = smoothstep(0.76, 0.98, vCrest * n2 * 1.65) * 0.18;
+        vec3 foamColor = mix(vec3(0.78, 0.85, 0.88), vec3(0.45, 0.54, 0.64), uNightAmount * 0.65);
+        color = mix(color, foamColor, clamp(foamBand * 0.62 + crestFoam, 0.0, 0.78));
+
+        // Distance horizon haze blend
         float haze = smoothstep(60.0, 210.0, -vWorld.z);
         color = mix(color, uSkyColor, haze * 0.55);
         gl_FragColor = vec4(color, 1.0);
@@ -92,9 +172,9 @@ function createHarborWater({ THREE, parent, disposables, centerX = 13, centerZ, 
       if (horizon) uniforms.uSkyColor.value.setRGB(horizon[0] / 255, horizon[1] / 255, horizon[2] / 255);
       if (sun) uniforms.uSunColor.value.setRGB(sun[0] / 255, sun[1] / 255, sun[2] / 255);
       uniforms.uDeepColor.value.setRGB(
-        0.05 + uniforms.uNightAmount.value * 0.02,
-        0.12 + uniforms.uNightAmount.value * 0.03,
-        0.15 + uniforms.uNightAmount.value * 0.04
+        0.04 + uniforms.uNightAmount.value * 0.015,
+        0.10 + uniforms.uNightAmount.value * 0.025,
+        0.14 + uniforms.uNightAmount.value * 0.035
       );
     }
   };
@@ -521,13 +601,16 @@ export function buildWorldEntries({
     depth: 190
   });
   const pier = buildPier({ THREE, parent, disposables, street, unitBoxGeo });
+  waterfront.uniforms.uPierZ.value = pier.pierEndZ;
   const submarine = buildSubmarine({ THREE, parent, disposables, pier });
   const launchpad = buildLaunchpad({ THREE, parent, disposables, unitBoxGeo });
+  let waterTime = 0;
 
   return {
     boardings: [PIER_BOARDING, LAUNCHPAD_BOARDING],
     submarine,
     launchpad,
+    waterfront,
     applyCutscene(frame, dt = 0.016) {
       if (!frame) return;
       if (frame.kind === "spaceship") launchpad.applyCutscene(frame);
@@ -538,7 +621,10 @@ export function buildWorldEntries({
       submarine.resetCutscene();
     },
     update(dt, simTime, isReducedMotion) {
-      waterfront.uniforms.uTime.value = simTime;
+      if (!isReducedMotion) {
+        waterTime = Number.isFinite(simTime) ? simTime : waterTime + (Number.isFinite(dt) && dt > 0 ? dt : 0);
+        waterfront.uniforms.uTime.value = waterTime;
+      }
       submarine.update(dt, simTime, isReducedMotion);
       launchpad.update(dt, simTime, isReducedMotion);
     },

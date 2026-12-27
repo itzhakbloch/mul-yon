@@ -525,6 +525,49 @@ function makeWarmPlasterTexture(THREE) {
   }
 }
 
+/**
+ * Pure playback clock for piano visuals: uses AudioContext time as the primary
+ * zero-drift clock whenever audio is actively running, and smoothly falls back
+ * to a local elapsed clock when suspended/autoplay-blocked/muted/headless.
+ * Resyncs seamlessly the moment AudioContext resumes.
+ */
+export function createPianoPlaybackClock({ durationSeconds = 73.82 } = {}) {
+  let fallbackTime = 0;
+  let lastMode = "fallback";
+  const wrap = (t, dur) => ((t % dur) + dur) % dur;
+
+  return {
+    step({
+      dt = 0,
+      audioTrackTime = null,
+      audioClockRunning = false,
+      durationSeconds: durOverride = null,
+      reducedMotion = false
+    } = {}) {
+      const dur = Math.max(0.1, Number(durOverride ?? durationSeconds) || 73.82);
+      if (audioClockRunning && Number.isFinite(audioTrackTime)) {
+        const synced = wrap(audioTrackTime, dur);
+        fallbackTime = synced;
+        lastMode = "audio";
+        return { time: synced, mode: "audio" };
+      }
+      if (reducedMotion) {
+        lastMode = "reduced-motion";
+        return { time: wrap(fallbackTime, dur), mode: "reduced-motion" };
+      }
+      const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+      fallbackTime = wrap(fallbackTime + delta, dur);
+      lastMode = "fallback";
+      return { time: fallbackTime, mode: "fallback" };
+    },
+    getTime: () => fallbackTime,
+    getMode: () => lastMode,
+    reset(t = 0) {
+      fallbackTime = Math.max(0, Number(t) || 0);
+    }
+  };
+}
+
 export function createBrooklynPianoApartment({
   THREE = null,
   SkeletonUtils = null,
@@ -546,6 +589,8 @@ export function createBrooklynPianoApartment({
       setAtmosphere: () => {},
       getPianistState: () => ({ loaded: false }),
       getEnvelope: () => null,
+      loadFurnishings: async () => false,
+      disposeFurnishings: () => {},
       dispose: () => 0
     };
   }
@@ -582,6 +627,8 @@ export function createBrooklynPianoApartment({
   let lastActiveNoteCount = 0;
   let lastSustainActive = false;
   let lastTrackTime = 0;
+  let lastClockMode = "fallback";
+  const playbackClock = createPianoPlaybackClock({ durationSeconds: 73.82 });
   const pianoTargets = {
     whiteTargets: new Float32Array(PIANO_WHITE_KEY_COUNT),
     blackTargets: new Float32Array(PIANO_BLACK_KEY_COUNT),
@@ -1083,11 +1130,36 @@ export function createBrooklynPianoApartment({
     }
   }
 
-  function update(dt, simTime, { reducedMotion = false, trackTime = null } = {}) {
+  function update(dt, simTime, { reducedMotion = false, trackTime = null, audioClockRunning = undefined } = {}) {
     if (disposed) return;
     tryMountPianist();
     const dtClamped = Math.min(0.05, Math.max(0, dt || 0));
-    const tSec = trackTime ?? simTime;
+    const midiDur = Number(pianoNotes?.durationSeconds) || Number(envelope?.durationSeconds) || 73.82;
+    let tSec;
+    if (typeof audioClockRunning === "boolean") {
+      const tick = playbackClock.step({
+        dt: dtClamped,
+        audioTrackTime: trackTime,
+        audioClockRunning,
+        durationSeconds: midiDur,
+        reducedMotion
+      });
+      tSec = tick.time;
+      lastClockMode = tick.mode;
+    } else if (Number.isFinite(trackTime)) {
+      const tick = playbackClock.step({
+        dt: dtClamped,
+        audioTrackTime: trackTime,
+        audioClockRunning: true,
+        durationSeconds: midiDur,
+        reducedMotion
+      });
+      tSec = tick.time;
+      lastClockMode = tick.mode;
+    } else {
+      tSec = Number.isFinite(simTime) ? simTime : playbackClock.step({ dt: dtClamped, durationSeconds: midiDur, reducedMotion }).time;
+      lastClockMode = reducedMotion ? "reduced-motion" : "fallback";
+    }
     lastTrackTime = tSec;
     const env = samplePianoEnvelope(envelope, tSec);
     const hasMidi = Boolean(pianoNotes && Array.isArray(pianoNotes.notes) && pianoNotes.notes.length > 0);
@@ -1270,6 +1342,7 @@ export function createBrooklynPianoApartment({
         hasNotes: Boolean(pianoNotes),
         notesCount: pianoNotes?.notes?.length ?? 0,
         trackTime: Math.round((Number(lastTrackTime) || 0) * 1000) / 1000,
+        clockMode: lastClockMode,
         resting: lastResting,
         activeNoteCount: lastActiveNoteCount,
         activeNotes,
@@ -1281,6 +1354,8 @@ export function createBrooklynPianoApartment({
     },
     getEnvelope: () => envelope,
     getNotes: () => pianoNotes,
+    loadFurnishings: async () => true,
+    disposeFurnishings: () => {},
     dispose
   };
 }

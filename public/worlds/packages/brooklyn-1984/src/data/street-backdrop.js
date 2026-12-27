@@ -553,12 +553,6 @@ function buildWaterfrontEnd(preset, layout, random, elements) {
     size: [52, 3.2, 0.01],
     color: [64, 84, 104]
   });
-  elements.push({
-    type: "water-sheen",
-    position: [0, 0.01, round(pierZ - 12)],
-    size: [30, 20, 0.01],
-    color: [66, 92, 118]
-  });
   for (let index = 0; index < 10; index += 1) {
     const x = -16 + (index % 5) * 8 + (index >= 5 ? 3 : 0);
     const y = 1.1 + (index % 3) * 1.15;

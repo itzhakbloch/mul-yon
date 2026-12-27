@@ -190,9 +190,8 @@ export function toggleDoorState(system, doorId, forceOpen = undefined) {
   return { id: doorId, isOpen: next, openAmount: entry.openAmount };
 }
 
-export function stepDoorSystem(system, dt, { playerPos = null, reducedMotion = false } = {}) {
+export function stepDoorSystem(system, dt, { playerPos = null, reducedMotion = false, getDoorRateScale = null } = {}) {
   const delta = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
-  const k = reducedMotion ? 1 : (1 - Math.exp(-8.5 * delta));
   const changed = [];
 
   for (const entry of system.doors.values()) {
@@ -211,6 +210,10 @@ export function stepDoorSystem(system, dt, { playerPos = null, reducedMotion = f
       }
     }
     const prev = entry.openAmount;
+    const isOpening = entry.targetAmount > entry.openAmount;
+    const rawScale = (isOpening && typeof getDoorRateScale === "function") ? getDoorRateScale(entry.id) : 1;
+    const rateScale = Number.isFinite(rawScale) && rawScale > 0 ? rawScale : 1;
+    const k = reducedMotion ? 1 : (1 - Math.exp(-8.5 * rateScale * delta));
     entry.openAmount += (entry.targetAmount - entry.openAmount) * k;
     if (Math.abs(entry.openAmount - entry.targetAmount) < 0.002) {
       entry.openAmount = entry.targetAmount;
@@ -364,9 +367,9 @@ export function createBrooklynDoorsController({
     return res;
   }
 
-  function update(dt, { playerPos = null, reducedMotion = false } = {}) {
+  function update(dt, { playerPos = null, reducedMotion = false, getDoorRateScale = null } = {}) {
     if (disposed || !enabled || isGreenpointPrimary) return;
-    stepDoorSystem(system, dt, { playerPos, reducedMotion });
+    stepDoorSystem(system, dt, { playerPos, reducedMotion, getDoorRateScale });
     for (const entry of system.doors.values()) {
       const pivot = pivots.get(entry.id);
       if (pivot) {

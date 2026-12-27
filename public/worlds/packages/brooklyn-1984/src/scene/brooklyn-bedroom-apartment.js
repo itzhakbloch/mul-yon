@@ -202,6 +202,7 @@ export function createBrooklynBedroomApartment({
   animationLibrary = null,
   enabled = true,
   isGreenpointPrimary = false,
+  streamManaged = false,
   disposables = null
 } = {}) {
   const owned = [];
@@ -214,6 +215,9 @@ export function createBrooklynBedroomApartment({
   };
 
   let group = null;
+  let furnishingsGroup = null;
+  let furnishingsGeneration = 0;
+  let furnishingsLoadPromise = null;
   let lampLight = null;
   let nightWindowGlowMat = null;
   let bedGroup = null;
@@ -256,6 +260,9 @@ export function createBrooklynBedroomApartment({
     group = new THREE.Group();
     group.name = "brooklyn-bedroom-apartment";
     parent.add(group);
+    furnishingsGroup = new THREE.Group();
+    furnishingsGroup.name = "brooklyn-bedroom-furnishings";
+    group.add(furnishingsGroup);
 
     const floorTex = track(makeWoodFloorTexture(THREE));
     const rugTex = track(makeRugTexture(THREE));
@@ -430,18 +437,78 @@ export function createBrooklynBedroomApartment({
     return clipName;
   }
 
-  async function loadAsyncAssets() {
-    if (!enabled || !group || !assetLoader || disposed) return;
+  function disposeObjectTreeResources(root) {
+    if (!root) return;
+    const seen = new Set();
+    root.traverse?.(node => {
+      if (node.geometry && !seen.has(node.geometry)) {
+        seen.add(node.geometry);
+        try { node.geometry.dispose?.(); } catch {}
+      }
+      if (node.material) {
+        const mats = Array.isArray(node.material) ? node.material : [node.material];
+        for (const mat of mats) {
+          if (!mat || seen.has(mat)) continue;
+          seen.add(mat);
+          for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap", "bumpMap", "alphaMap"]) {
+            const tex = mat[key];
+            if (tex && !seen.has(tex)) {
+              seen.add(tex);
+              try { tex.dispose?.(); } catch {}
+            }
+          }
+          try { mat.dispose?.(); } catch {}
+        }
+      }
+    });
+  }
+
+  function disposeFurnishings() {
+    furnishingsGeneration += 1;
+    furnishingsLoadPromise = null;
+    try { sleeperMan?.mixer?.stopAllAction?.(); } catch {}
+    try { sleeperWoman?.mixer?.stopAllAction?.(); } catch {}
+    sleeperMan = null;
+    sleeperWoman = null;
+    if (furnishingsGroup) {
+      while (furnishingsGroup.children.length > 0) {
+        const child = furnishingsGroup.children[0];
+        furnishingsGroup.remove(child);
+        disposeObjectTreeResources(child);
+      }
+    }
+    bedGroup = null;
+    nightstandGroup = null;
+    sleepersState.man = {
+      loaded: false,
+      clip: "laying_sleeping",
+      position: [...BEDROOM_APARTMENT_BOUNDS.sleeperManPos]
+    };
+    sleepersState.woman = {
+      loaded: false,
+      clip: "sleeping_idle",
+      position: [...BEDROOM_APARTMENT_BOUNDS.sleeperWomanPos]
+    };
+  }
+
+  async function loadFurnishings() {
+    if (!enabled || !group || !furnishingsGroup || !assetLoader || disposed) return false;
+    if (furnishingsLoadPromise) return furnishingsLoadPromise;
+    if (bedGroup && sleeperMan && sleeperWoman) return true;
+    const gen = ++furnishingsGeneration;
+    const targetParent = furnishingsGroup;
+
+    const isStale = () => disposed || gen !== furnishingsGeneration;
 
     const loadBed = async () => {
       try {
         const bed = await assetLoader.loadOptionalGltf?.("brooklyn-double-bed-1984");
-        if (bed && !disposed) {
+        if (bed && !isStale()) {
           bedGroup = bed.scene || bed;
           bedGroup.name = "bedroom-double-bed-1984";
           bedGroup.position.set(...BEDROOM_APARTMENT_BOUNDS.bedWorldPos);
           bedGroup.rotation.y = -Math.PI * 0.5; // headboard flush against east wall (+X)
-          group.add(bedGroup);
+          targetParent.add(bedGroup);
         }
       } catch {}
     };
@@ -449,12 +516,12 @@ export function createBrooklynBedroomApartment({
     const loadNightstand = async () => {
       try {
         const ns = await assetLoader.loadOptionalGltf?.("brooklyn-nightstand-1984");
-        if (ns && !disposed) {
+        if (ns && !isStale()) {
           nightstandGroup = ns.scene || ns;
           nightstandGroup.name = "bedroom-nightstand-1984";
           nightstandGroup.position.set(...BEDROOM_APARTMENT_BOUNDS.nightstandWorldPos);
           nightstandGroup.rotation.y = -Math.PI * 0.5;
-          group.add(nightstandGroup);
+          targetParent.add(nightstandGroup);
         }
       } catch {}
     };
@@ -463,13 +530,15 @@ export function createBrooklynBedroomApartment({
     const loadSleeper = async ({ assetId, key, clipName, timeScale, pos, yaw }) => {
       try {
         const loaded = await assetLoader.loadOptionalGltf?.(assetId);
-        if (!loaded || disposed) {
-          sleepersState[key] = { ...sleepersState[key], error: loaded ? "disposed" : "load-returned-null" };
+        if (!loaded || isStale()) {
+          if (!isStale()) {
+            sleepersState[key] = { ...sleepersState[key], error: loaded ? "disposed" : "load-returned-null" };
+          }
           return null;
         }
         const root = loaded.scene || loaded;
         root.name = `bedroom-${assetId}`;
-        group.add(root);
+        targetParent.add(root);
 
         let mixer = null;
         let action = null;
@@ -492,13 +561,14 @@ export function createBrooklynBedroomApartment({
         };
         return { root, mixer, action, baseY: root.position.y, timeScale };
       } catch (err) {
-        sleepersState[key] = { ...sleepersState[key], error: String(err?.message || err) };
+        if (!isStale()) {
+          sleepersState[key] = { ...sleepersState[key], error: String(err?.message || err) };
+        }
         return null;
       }
     };
 
-    // Load bed, nightstand, and both sleepers in parallel so all 4 appear promptly.
-    const [, , manRes, womanRes] = await Promise.all([
+    furnishingsLoadPromise = Promise.all([
       loadBed(),
       loadNightstand(),
       // Laying Sleeping.fbx has head at Blender +Y (glTF -Z) -> yaw=-PI/2 aligns head toward +X pillows.
@@ -520,13 +590,21 @@ export function createBrooklynBedroomApartment({
         pos: BEDROOM_APARTMENT_BOUNDS.sleeperWomanPos,
         yaw: 2.78
       })
-    ]);
-    sleeperMan = manRes;
-    sleeperWoman = womanRes;
+    ]).then(([, , manRes, womanRes]) => {
+      if (isStale()) return false;
+      sleeperMan = manRes;
+      sleeperWoman = womanRes;
+      furnishingsLoadPromise = null;
+      return Boolean(bedGroup || sleeperMan || sleeperWoman);
+    }).catch(() => {
+      if (!isStale()) furnishingsLoadPromise = null;
+      return false;
+    });
+    return furnishingsLoadPromise;
   }
 
   buildRoomShell();
-  const readyPromise = loadAsyncAssets();
+  const readyPromise = streamManaged ? Promise.resolve(false) : loadFurnishings();
 
   function update(dt, opts = {}) {
     if (disposed || !group) return;
@@ -564,22 +642,22 @@ export function createBrooklynBedroomApartment({
   function dispose() {
     if (disposed) return;
     disposed = true;
-    try { sleeperMan?.mixer?.stopAllAction?.(); } catch {}
-    try { sleeperWoman?.mixer?.stopAllAction?.(); } catch {}
-    sleeperMan = null;
-    sleeperWoman = null;
+    disposeFurnishings();
     for (const item of owned) {
       try { item?.dispose?.(); } catch {}
     }
     owned.length = 0;
     if (group?.parent) group.parent.remove(group);
     group = null;
+    furnishingsGroup = null;
   }
 
   return {
     bounds: BEDROOM_APARTMENT_BOUNDS,
     group,
     readyPromise,
+    loadFurnishings,
+    disposeFurnishings,
     update,
     getSleepersState,
     isInside: (x, y, z) => isPointInBedroomApartment(x, y, z),

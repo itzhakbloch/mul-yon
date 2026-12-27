@@ -7,7 +7,7 @@ import * as CANNON from "../../../../vendor/cannon-es/cannon-es.js";
 
 import { BROOKLYN_RENAULT5_DIMENSIONS } from "../src/scene/brooklyn-local-models.js";
 import { createBrooklynPhysicsWorld } from "../src/scene/physics-world.js";
-import { createBrooklynInteractions } from "../src/scene/brooklyn-interactions.js";
+import { createBrooklynInteractions, isCarInteractableFromPose } from "../src/scene/brooklyn-interactions.js";
 
 const ATLANTIC = JSON.parse(
   fs.readFileSync(path.join(process.cwd(), "public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json"), "utf8")
@@ -104,4 +104,25 @@ test("Renault 5 scaled collision AABB is narrower and shorter than hero-sedan", 
   const dummy = new THREE.Group();
   dummy.name = "brooklyn-renault-5";
   assert.equal(dummy.name, "brooklyn-renault-5");
+});
+
+test("Renault 5 doorway guard prevents prompt hijacking outside apartment and shop doors", () => {
+  const r5 = { id: "renault-5-slot-0", label: "Renault 5", position: [4.25, 0, -11.4] };
+  // Standing on east sidewalk outside Needle & Groove / bedroom stairwell facing the door (+X => yaw = PI/2)
+  assert.equal(isCarInteractableFromPose(r5, [6.0, 1.65, -10.8], Math.PI / 2), false);
+  // Facing diagonally into the storefront door (+X) even when within 2.4m
+  assert.equal(isCarInteractableFromPose(r5, [5.85, 1.65, -11.4], Math.PI * 0.4), false);
+  // Outside west apartment doorway facing -X (-PI/2)
+  const westR5 = { id: "renault-5-slot-2", label: "Renault 5", position: [-4.25, 0, -10.8] };
+  assert.equal(isCarInteractableFromPose(westR5, [-5.9, 1.65, -10.8], -Math.PI / 2), false);
+  // Elevated on 2nd floor -> never prompt street car
+  assert.equal(isCarInteractableFromPose(r5, [4.25, 5.2, -11.4], 0), false);
+  // Standing beside the car facing it -> allowed
+  assert.equal(isCarInteractableFromPose(r5, [2.1, 1.65, -11.4], Math.PI / 2), true);
+  // Farther than 2.45m even while facing -> rejected
+  assert.equal(isCarInteractableFromPose(r5, [1.5, 1.65, -11.4], Math.PI / 2), false);
+  // Standing right at the door parallel to car (dist=1.5, dot=0) -> allowed
+  assert.equal(isCarInteractableFromPose(r5, [r5.position[0] - 1.5, 1.65, r5.position[2]], 0), true);
+  // Standing on sidewalk turning BACK toward the road car (-X => yaw=-PI/2) within 2.4m -> allowed
+  assert.equal(isCarInteractableFromPose(r5, [5.85, 1.65, -11.4], -Math.PI / 2), true);
 });

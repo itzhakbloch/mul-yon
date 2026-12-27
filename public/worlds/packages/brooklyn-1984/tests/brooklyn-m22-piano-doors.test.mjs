@@ -25,6 +25,7 @@ import {
   PIANO_ROOM_SLAB,
   PIANO_VESTIBULE_SLAB,
   PIANO_WHITE_KEY_COUNT,
+  createPianoPlaybackClock,
   fillPianoActiveTargets,
   isPointInPianoApartment,
   mapMidiToPianoKey,
@@ -357,6 +358,17 @@ test("piano track time derives from AudioContext.currentTime (zero drift)", asyn
     assert.equal(tSuspended2, tSuspended);
 
     engine.dispose();
+    // Verify door open slowdown hook via getDoorRateScale
+    const sysSlow = createDoorSystemState();
+    const sysFast = createDoorSystemState();
+    toggleDoorState(sysSlow, "bedroom-stairwell-door", true);
+    toggleDoorState(sysFast, "bedroom-stairwell-door", true);
+    stepDoorSystem(sysSlow, 0.08, { getDoorRateScale: () => 0.42 });
+    stepDoorSystem(sysFast, 0.08, { getDoorRateScale: () => 1.0 });
+    assert.ok(
+      sysSlow.doors.get("bedroom-stairwell-door").openAmount < sysFast.doors.get("bedroom-stairwell-door").openAmount,
+      "door opens slower while loading"
+    );
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -591,4 +603,29 @@ test("M36b: active chord keys match real piano-notes.json events at the first ch
   };
   fillPianoActiveTargets(pianoNotes, blackHit.t, out2);
   assert.ok(out2.blackTargets[blackHit.b.index] > 0, "black target mapped exactly");
+});
+
+test("M37a: piano playback fallback clock advances while silent/suspended and resyncs to AudioContext", () => {
+  const clock = createPianoPlaybackClock({ durationSeconds: 73.82 });
+  // Suspended/muted/headless: advances smoothly instead of freezing at 0
+  const s1 = clock.step({ dt: 0.05, audioTrackTime: 0, audioClockRunning: false });
+  const s2 = clock.step({ dt: 0.05, audioTrackTime: 0, audioClockRunning: false });
+  assert.equal(s1.mode, "fallback");
+  assert.equal(s2.mode, "fallback");
+  assert.ok(s2.time > s1.time && s2.time > 0.09);
+
+  // AudioContext begins running -> immediately resyncs with zero drift
+  const a1 = clock.step({ dt: 0.016, audioTrackTime: 12.5, audioClockRunning: true });
+  assert.equal(a1.mode, "audio");
+  assert.ok(Math.abs(a1.time - 12.5) < 1e-6);
+
+  // Audio drops back to suspended -> continues smoothly from last synced time
+  const f1 = clock.step({ dt: 0.05, audioTrackTime: 0, audioClockRunning: false });
+  assert.equal(f1.mode, "fallback");
+  assert.ok(Math.abs(f1.time - 12.55) < 1e-6);
+
+  // Reduced motion freezes playback time cleanly
+  const rm = clock.step({ dt: 0.05, audioTrackTime: 0, audioClockRunning: false, reducedMotion: true });
+  assert.equal(rm.mode, "reduced-motion");
+  assert.ok(Math.abs(rm.time - 12.55) < 1e-6);
 });

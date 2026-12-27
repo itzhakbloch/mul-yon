@@ -72,10 +72,9 @@ export function buildSkyline({
             masonry.push({ ...transform, color: transform.color.clone().multiplyScalar(0.55) });
             break;
           case "water":
-            water.push(transform);
-            break;
           case "water-sheen":
-            glowCool.push(transform);
+            // Animated GLSL harbor water (greenpoint-harbor-water) replaces flat
+            // backdrop water/sheen sheets so nothing masks or Z-fights the waves.
             break;
           case "water-tower":
           case "pier-post":
