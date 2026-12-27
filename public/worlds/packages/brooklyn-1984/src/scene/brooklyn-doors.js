@@ -279,6 +279,7 @@ export function createBrooklynDoorsController({
       color: 0xcfe4ee,
       transparent: true,
       opacity: 0.24,
+      depthWrite: false,
       roughness: 0.08,
       metalness: 0.12
     }));
@@ -317,7 +318,7 @@ export function createBrooklynDoorsController({
         sB.position.set(spec.width - stileW * 0.5, railBotH + sideH * 0.5, 0);
         pivot.add(sA, sB);
 
-        const paneGeo = track(new THREE.BoxGeometry(spec.width - stileW * 2, sideH, 0.014));
+        const paneGeo = track(new THREE.BoxGeometry(spec.width - stileW * 2 - 0.004, sideH - 0.004, 0.012));
         const pane = new THREE.Mesh(paneGeo, glassMat);
         pane.position.set(spec.width * 0.5, railBotH + sideH * 0.5, 0);
         pivot.add(pane);

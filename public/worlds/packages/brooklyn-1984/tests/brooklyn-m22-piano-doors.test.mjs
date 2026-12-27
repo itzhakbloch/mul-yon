@@ -25,6 +25,10 @@ import {
   PIANO_ROOM_SLAB,
   PIANO_VESTIBULE_SLAB,
   PIANO_WHITE_KEY_COUNT,
+  PIANO_KEY_FINGER_RADIUS,
+  PIANO_FRONT_RAIL_CLEARANCE,
+  computePianistHandTargets,
+  solveTwoBoneArmAngles,
   createPianoPlaybackClock,
   fillPianoActiveTargets,
   isPointInPianoApartment,
@@ -628,4 +632,25 @@ test("M37a: piano playback fallback clock advances while silent/suspended and re
   const rm = clock.step({ dt: 0.05, audioTrackTime: 0, audioClockRunning: false, reducedMotion: true });
   assert.equal(rm.mode, "reduced-motion");
   assert.ok(Math.abs(rm.time - 12.55) < 1e-6);
+});
+
+test("M37c: pianist 2-bone IK enforces hard keytop floor clamp, silence hover, and front-rail clearance", () => {
+  const keyTopWorldY = PIANO_APARTMENT_BOUNDS.pianoWorldPos[1] + PIANO_KEYBOARD_LAYOUT.keyTopZ;
+  const keyFrontWorldX = PIANO_APARTMENT_BOUNDS.pianoWorldPos[0] + PIANO_KEYBOARD_LAYOUT.keyFrontZ;
+
+  const active = computePianistHandTargets({ bassMidi: 48, trebleMidi: 72, resting: false });
+  assert.ok(active.left[1] >= keyTopWorldY + PIANO_KEY_FINGER_RADIUS, "left hand never sinks below keytop");
+  assert.ok(active.right[1] >= keyTopWorldY + PIANO_KEY_FINGER_RADIUS, "right hand never sinks below keytop");
+  assert.ok(active.left[0] >= keyFrontWorldX + PIANO_FRONT_RAIL_CLEARANCE, "wrists stay clear of front rail");
+  assert.ok(active.left[2] > active.right[2], "bass hand sits left (+Z) of treble hand (-Z)");
+
+  const rest = computePianistHandTargets({ bassMidi: 48, trebleMidi: 72, resting: true });
+  assert.ok(rest.left[1] >= active.left[1] + 0.02, "silence hovers relaxed above keys");
+
+  const ik = solveTwoBoneArmAngles(0.28, 0.25, 0.42);
+  assert.equal(ik.clamped, false);
+  assert.ok(ik.upperAngle > 0 && ik.elbowBend > 0);
+  const ikClamped = solveTwoBoneArmAngles(0.28, 0.25, 5.0);
+  assert.equal(ikClamped.clamped, true);
+  assert.ok(ikClamped.distance < 0.53);
 });

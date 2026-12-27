@@ -21,19 +21,36 @@ export function buildStreet({
   grateTex,
   crossStreetCut = null
 }) {
-  // Ground base
-  const floorSize = (data.floor?.size ?? 80) * 2.4;
-  const baseGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(floorSize, floorSize),
-    new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.96, metalness: 0.0 })
-  );
-  baseGround.rotation.x = -Math.PI / 2;
-  baseGround.position.y = -0.02;
-  baseGround.receiveShadow = true;
-  parent.add(baseGround);
-
   // Asphalt street, weathered paint, sidewalks, curbs, and gutter AO
   const street = data.street || { width: 11, length: 96, centerZ: -18, sidewalkWidth: 1, crosswalkAt: 13 };
+  // Ground base — stop wide base plane south of the Greenpoint waterfront
+  // (z = -47.0) so it never buries the animated GLSL harbor water (y = -0.18)
+  // behind either pier. Longer streets add a narrow flanking strip only.
+  const floorSize = (data.floor?.size ?? 80) * 2.4;
+  const harborEdgeZ = street.centerZ - street.length * 0.5 + 2.8;
+  const wideNorthZ = Math.max(harborEdgeZ, -47.0);
+  const groundSouthZ = floorSize * 0.5;
+  const groundDepth = Math.max(20, groundSouthZ - wideNorthZ);
+  const baseGroundMat = new THREE.MeshStandardMaterial({ color: 0x26282a, roughness: 0.96, metalness: 0.0 });
+  const baseGround = new THREE.Mesh(
+    new THREE.PlaneGeometry(floorSize, groundDepth),
+    baseGroundMat
+  );
+  baseGround.rotation.x = -Math.PI / 2;
+  baseGround.position.set(0, -0.02, (wideNorthZ + groundSouthZ) * 0.5);
+  baseGround.receiveShadow = true;
+  parent.add(baseGround);
+  if (harborEdgeZ < wideNorthZ - 0.1) {
+    const flankDepth = wideNorthZ - harborEdgeZ;
+    const flankGround = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, flankDepth),
+      baseGroundMat
+    );
+    flankGround.rotation.x = -Math.PI / 2;
+    flankGround.position.set(0, -0.02, (harborEdgeZ + wideNorthZ) * 0.5);
+    flankGround.receiveShadow = true;
+    parent.add(flankGround);
+  }
   const roadHalf = street.width * 0.5;
   const swOuter = Math.max(street.sidewalkWidth || 1, 1.35);
 

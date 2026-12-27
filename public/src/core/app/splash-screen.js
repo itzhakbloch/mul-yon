@@ -233,15 +233,17 @@ export function mountSplashScreen({
   }
 
   if (splash3dHost && !reduceMotion) {
-    // Hide fallback only after 3D mounts successfully.
+    // Hide fallback only after 3D mounts successfully. Cap DPR to 1.25 for smooth Intel/Win10 playback.
     import("three").then((THREE) => {
       if (splash3dDisposed) return;
-      splash3d = mountSplash3D({ host: splash3dHost, THREE, reducedMotion: false, maxDpr: 1.5 });
+      splash3d = mountSplash3D({ host: splash3dHost, THREE, reducedMotion: false, maxDpr: 1.25 });
       if (splash3d?.isActive?.()) {
         if (splashFallback) splashFallback.style.display = "none";
         splash3dHost.classList.add("is-active");
-        // Push current progress immediately.
         try { splash3d.setProgress(progress.getSnapshot().progress); } catch {}
+        if (typeof globalThis !== "undefined") {
+          globalThis.__MULYON_SPLASH_STATS__ = () => splash3d?.getFrameStats?.() || null;
+        }
       } else {
         disposeSplash3d();
       }
@@ -249,6 +251,39 @@ export function mountSplashScreen({
       disposeSplash3d();
     });
   }
+
+  // Instant click / Space / Enter skip on splash overlay
+  let skipRequested = false;
+  let readyPending = false;
+  let onSkipClick = null;
+  let onSkipKey = null;
+  const triggerSkip = () => {
+    skipRequested = true;
+    try { splash3d?.skipToSettled?.(); } catch {}
+    if (readyPending || preview) {
+      progress.dismiss("skip");
+    }
+  };
+  if (typeof root.addEventListener === "function") {
+    onSkipClick = () => triggerSkip();
+    onSkipKey = ev => {
+      if (ev?.code === "Space" || ev?.code === "Enter" || ev?.key === " " || ev?.key === "Enter") {
+        triggerSkip();
+      }
+    };
+    root.addEventListener("click", onSkipClick);
+    globalThis.addEventListener?.("keydown", onSkipKey);
+  }
+  const removeSkipListeners = () => {
+    if (onSkipClick && typeof root.removeEventListener === "function") {
+      root.removeEventListener("click", onSkipClick);
+      onSkipClick = null;
+    }
+    if (onSkipKey && typeof globalThis.removeEventListener === "function") {
+      globalThis.removeEventListener("keydown", onSkipKey);
+      onSkipKey = null;
+    }
+  };
 
   function applySnapshot(snapshot) {
     if (!snapshot) return;
@@ -272,9 +307,13 @@ export function mountSplashScreen({
       });
       root.setAttribute("aria-hidden", "true");
       const beginFade = () => {
+        removeSkipListeners();
         root.classList.add("is-leaving");
         leaveTimer = schedule(() => {
           leaveTimer = null;
+          if (typeof globalThis !== "undefined" && splash3d?.getFrameStats) {
+            try { globalThis.__MULYON_SPLASH_LAST_FRAME_STATS__ = splash3d.getFrameStats(); } catch {}
+          }
           disposeSplash3d();
           root.hidden = true;
           root.parentNode?.removeChild?.(root);
@@ -303,9 +342,14 @@ export function mountSplashScreen({
     dismiss: reason => progress.dismiss(reason),
     ready: () => {
       setStage("ready");
+      readyPending = true;
+      if (skipRequested || reduceMotion || preview || !splash3d || splash3d.isSettled?.()) {
+        return progress.dismiss("ready");
+      }
       return progress.dismiss("ready");
     },
     dispose: () => {
+      removeSkipListeners();
       progress.dispose();
       if (leaveTimer !== null) {
         cancel(leaveTimer);

@@ -342,6 +342,73 @@ export function fillPianoActiveTargets(pianoData, trackTimeSeconds, out) {
   return out;
 }
 
+export const PIANO_KEY_FINGER_RADIUS = 0.024;
+export const PIANO_KEY_SILENCE_HOVER = 0.032;
+export const PIANO_FRONT_RAIL_CLEARANCE = 0.035;
+
+/**
+ * Compute world-space L/R wrist/palm IK targets driven by real active MIDI notes
+ * with a HARD vertical floor clamp (hands NEVER sink below keyTopWorldY + fingerRadius)
+ * and front wooden rail clearance (wrists NEVER clip into keyFrontZ rail).
+ */
+export function computePianistHandTargets({
+  bassMidi = 48,
+  trebleMidi = 67,
+  resting = true,
+  pianoWorldPos = PIANO_APARTMENT_BOUNDS.pianoWorldPos,
+  layout = PIANO_KEYBOARD_LAYOUT,
+  fingerRadius = PIANO_KEY_FINGER_RADIUS,
+  silenceHover = PIANO_KEY_SILENCE_HOVER,
+  railClearance = PIANO_FRONT_RAIL_CLEARANCE,
+  out = null
+} = {}) {
+  const keyTopWorldY = (Number(pianoWorldPos?.[1]) || 3.55) + (Number(layout?.keyTopZ) || 0.736);
+  const keyFrontWorldX = (Number(pianoWorldPos?.[0]) || -10.55) + (Number(layout?.keyFrontZ) || 0.312);
+  const minHandY = keyTopWorldY + Math.max(0.015, Number(fingerRadius) || PIANO_KEY_FINGER_RADIUS);
+  const rawY = resting ? minHandY + Math.max(0.015, Number(silenceHover) || PIANO_KEY_SILENCE_HOVER) : minHandY + 0.004;
+  const handY = Math.max(minHandY, rawY);
+  // Piano front edge faces +X toward pianist (sitting at x ~ -9.98). Wrists stay cleanly behind rail.
+  const handX = keyFrontWorldX + Math.max(0.02, Number(railClearance) || PIANO_FRONT_RAIL_CLEARANCE);
+
+  const clampedBass = Math.max(PIANO_MIDI_LOW, Math.min(PIANO_MIDI_HIGH, Number.isFinite(bassMidi) ? bassMidi : 48));
+  const clampedTreble = Math.max(PIANO_MIDI_LOW, Math.min(PIANO_MIDI_HIGH, Number.isFinite(trebleMidi) ? trebleMidi : 67));
+  const leftZ = pianoKeyWorldZ(clampedBass) ?? ((Number(pianoWorldPos?.[2]) || -5.85) + 0.18);
+  const rightZ = pianoKeyWorldZ(clampedTreble) ?? ((Number(pianoWorldPos?.[2]) || -5.85) - 0.18);
+
+  const res = out || { left: [0, 0, 0], right: [0, 0, 0], minHandY: 0, keyTopWorldY: 0, keyFrontWorldX: 0 };
+  res.left[0] = handX;
+  res.left[1] = handY;
+  res.left[2] = leftZ;
+  res.right[0] = handX;
+  res.right[1] = handY;
+  res.right[2] = rightZ;
+  res.minHandY = minHandY;
+  res.keyTopWorldY = keyTopWorldY;
+  res.keyFrontWorldX = keyFrontWorldX;
+  return res;
+}
+
+/**
+ * Pure analytical 2-bone arm IK solver using law of cosines.
+ * Returns { shoulderToTarget, upperAngle, elbowBend, clamped } for node tests & runtime.
+ */
+export function solveTwoBoneArmAngles(upperLen, lowerLen, dist) {
+  const L1 = Math.max(1e-4, Number(upperLen) || 0.28);
+  const L2 = Math.max(1e-4, Number(lowerLen) || 0.25);
+  const minD = Math.abs(L1 - L2) + 0.005;
+  const maxD = L1 + L2 - 0.005;
+  const rawD = Number.isFinite(dist) ? dist : maxD;
+  const d = Math.max(minD, Math.min(maxD, rawD));
+  const cosShoulder = Math.max(-1, Math.min(1, (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d)));
+  const cosElbow = Math.max(-1, Math.min(1, (L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2)));
+  return {
+    distance: d,
+    clamped: d !== rawD,
+    upperAngle: Math.acos(cosShoulder),
+    elbowBend: Math.PI - Math.acos(cosElbow)
+  };
+}
+
 /** Hand-region normalized keyboard centers (0 = A0 bass/left, 1 = C8 treble/right). */
 export function summarisePianoHandCenters(activeNotes) {
   const list = Array.isArray(activeNotes) ? activeNotes : [];
@@ -619,10 +686,34 @@ export function createBrooklynPianoApartment({
   let pianistSpineRestZ = 0;
   let pianistHead = null;
   let pianistHeadRestY = 0;
+  let pianistUpperL = null;
+  let pianistLowerL = null;
+  let pianistWristL = null;
+  let pianistUpperR = null;
+  let pianistLowerR = null;
+  let pianistWristR = null;
   let pianistLoadStarted = false;
   let propsLoaded = false;
   let handShiftSmoothed = 0;
   let handLeanSmoothed = 0;
+  let bassMidiSmoothed = 48;
+  let trebleMidiSmoothed = 67;
+  let handHoverSmoothed = PIANO_KEY_SILENCE_HOVER;
+  const ikTargetScratch = { left: [0, 0, 0], right: [0, 0, 0], minHandY: 0, keyTopWorldY: 0, keyFrontWorldX: 0 };
+  const _ikShPos = new THREE.Vector3();
+  const _ikElPos = new THREE.Vector3();
+  const _ikWrPos = new THREE.Vector3();
+  const _ikTgt = new THREE.Vector3();
+  const _ikPole = new THREE.Vector3();
+  const _ikDir = new THREE.Vector3();
+  const _ikCurDir = new THREE.Vector3();
+  const _ikRight = new THREE.Vector3();
+  const _ikElTgt = new THREE.Vector3();
+  const _ikDeltaQ = new THREE.Quaternion();
+  const _ikParentWQ = new THREE.Quaternion();
+  const _ikCurWQ = new THREE.Quaternion();
+  const _ikDesWQ = new THREE.Quaternion();
+  const _ikAimLocal = new THREE.Vector3();
   let lastResting = true;
   let lastActiveNoteCount = 0;
   let lastSustainActive = false;
@@ -985,6 +1076,27 @@ export function createBrooklynPianoApartment({
   for (let k = 0; k < nWhite - 1; k += 1) {
     if (blackAfterLocal.has(k % 7)) blackIndices.push(k);
   }
+  // Solid dark-ivory felt/keybed backing strip directly under white-key gaps & front lip
+  // eliminates the tiny brown GLB rail dot/sliver artifact along the white-key front edge.
+  const backingGeo = track(new THREE.BoxGeometry(keyX1 - keyX0 + 0.012, 0.014, whiteLen + 0.012));
+  const backingMat = track(new THREE.MeshStandardMaterial({
+    color: 0xe6dcc4,
+    roughness: 0.72,
+    metalness: 0.0,
+    envMapIntensity: 0.03
+  }));
+  const backingStrip = new THREE.Mesh(backingGeo, backingMat);
+  backingStrip.name = "piano-keybed-backing-strip";
+  backingStrip.position.set(0, keyTopZ - whiteH + 0.004, -(keyBackZ + whiteLen * 0.5) - 0.002);
+  pianoKeysGroup.add(backingStrip);
+  // Subtle crimson upright-piano key-lip felt strip right along the back edge (pivot seam)
+  const feltGeo = track(new THREE.BoxGeometry(keyX1 - keyX0 + 0.008, 0.008, 0.014));
+  const feltMat = track(new THREE.MeshStandardMaterial({ color: 0x6b1d1b, roughness: 0.96, metalness: 0.0 }));
+  const feltStrip = new THREE.Mesh(feltGeo, feltMat);
+  feltStrip.name = "piano-key-back-felt";
+  feltStrip.position.set(0, keyTopZ + 0.001, -keyBackZ + 0.002);
+  pianoKeysGroup.add(feltStrip);
+
   const whiteInst = new THREE.InstancedMesh(whiteGeo, whiteKeyMat, nWhite);
   const blackInst = new THREE.InstancedMesh(blackGeo, blackKeyMat, blackIndices.length);
   whiteInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1111,15 +1223,22 @@ export function createBrooklynPianoApartment({
       action.play();
 
       cloned.traverse(node => {
-        if (!pianistSpine && /spine03/i.test(node.name || "")) {
+        const nm = String(node.name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+        if (!pianistSpine && nm === "spine03") {
           pianistSpine = node;
           pianistSpineRestX = node.rotation?.x || 0;
           pianistSpineRestZ = node.rotation?.z || 0;
         }
-        if (!pianistHead && /^head$/i.test(node.name || "")) {
+        if (!pianistHead && nm === "head") {
           pianistHead = node;
           pianistHeadRestY = node.rotation?.y || 0;
         }
+        if (!pianistUpperL && nm === "upperarm01l") pianistUpperL = node;
+        if (!pianistLowerL && nm === "lowerarm01l") pianistLowerL = node;
+        if (!pianistWristL && nm === "wristl") pianistWristL = node;
+        if (!pianistUpperR && nm === "upperarm01r") pianistUpperR = node;
+        if (!pianistLowerR && nm === "lowerarm01r") pianistLowerR = node;
+        if (!pianistWristR && nm === "wristr") pianistWristR = node;
       });
 
       pianistWrapper = wrap;
@@ -1128,6 +1247,57 @@ export function createBrooklynPianoApartment({
     } catch {
       pianistLoadStarted = false;
     }
+  }
+
+  // Zero-allocation world-space 2-bone analytical arm IK aiming upper->elbow->wrist onto key target.
+  function applyArmTwoBoneIk(upperBone, lowerBone, wristBone, targetWorldArr, poleSideZ) {
+    if (!upperBone || !lowerBone || !wristBone || !upperBone.parent) return;
+    pianistWrapper.updateMatrixWorld?.(true);
+    upperBone.getWorldPosition(_ikShPos);
+    lowerBone.getWorldPosition(_ikElPos);
+    wristBone.getWorldPosition(_ikWrPos);
+    const L1 = Math.max(0.18, _ikShPos.distanceTo(_ikElPos));
+    const L2 = Math.max(0.18, _ikElPos.distanceTo(_ikWrPos));
+
+    _ikTgt.set(targetWorldArr[0], targetWorldArr[1], targetWorldArr[2]);
+    _ikDir.subVectors(_ikTgt, _ikShPos);
+    const rawDist = _ikDir.length();
+    if (rawDist < 1e-4) return;
+    const solved = solveTwoBoneArmAngles(L1, L2, rawDist);
+    _ikDir.normalize();
+
+    // Outward-and-downward natural pianist elbow pole vector
+    _ikPole.set(0.32, -0.82, poleSideZ * 0.48).normalize();
+    _ikRight.crossVectors(_ikDir, _ikPole);
+    if (_ikRight.lengthSq() < 1e-5) _ikRight.set(0, 0, 1);
+    _ikRight.normalize();
+    _ikPole.crossVectors(_ikRight, _ikDir).normalize(); // orthonormal bend plane normal toward elbow
+
+    const c = Math.cos(solved.upperAngle);
+    const s = Math.sin(solved.upperAngle);
+    _ikElTgt.copy(_ikShPos)
+      .addScaledVector(_ikDir, L1 * c)
+      .addScaledVector(_ikPole, L1 * s);
+
+    // Rotate upper arm so its current child vector aims at computed elbow target
+    _ikCurDir.subVectors(_ikElPos, _ikShPos).normalize();
+    _ikAimLocal.subVectors(_ikElTgt, _ikShPos).normalize();
+    _ikDeltaQ.setFromUnitVectors(_ikCurDir, _ikAimLocal);
+    upperBone.getWorldQuaternion(_ikCurWQ);
+    upperBone.parent.getWorldQuaternion(_ikParentWQ);
+    _ikDesWQ.multiplyQuaternions(_ikDeltaQ, _ikCurWQ);
+    upperBone.quaternion.copy(_ikParentWQ.invert().multiply(_ikDesWQ));
+
+    pianistWrapper.updateMatrixWorld?.(true);
+    lowerBone.getWorldPosition(_ikElPos);
+    wristBone.getWorldPosition(_ikWrPos);
+    _ikCurDir.subVectors(_ikWrPos, _ikElPos).normalize();
+    _ikAimLocal.subVectors(_ikTgt, _ikElPos).normalize();
+    _ikDeltaQ.setFromUnitVectors(_ikCurDir, _ikAimLocal);
+    lowerBone.getWorldQuaternion(_ikCurWQ);
+    lowerBone.parent.getWorldQuaternion(_ikParentWQ);
+    _ikDesWQ.multiplyQuaternions(_ikDeltaQ, _ikCurWQ);
+    lowerBone.quaternion.copy(_ikParentWQ.invert().multiply(_ikDesWQ));
   }
 
   function update(dt, simTime, { reducedMotion = false, trackTime = null, audioClockRunning = undefined } = {}) {
@@ -1202,9 +1372,11 @@ export function createBrooklynPianoApartment({
       if (restingNow) pianistAction.time = 0;
       pianistMixer.update(dtClamped);
       if (pianistSpine) {
+        // Subtle forward lean toward music sheet / keys instead of leaning backward
+        const forwardLeanBias = 0.14;
         const swayX = !restingNow && !reducedMotion ? Math.sin(simTime * 1.45) * env.swayRad : 0;
         const leanZ = !reducedMotion ? handLeanSmoothed : 0;
-        pianistSpine.rotation.x = pianistSpineRestX + swayX;
+        pianistSpine.rotation.x = pianistSpineRestX + forwardLeanBias + swayX;
         pianistSpine.rotation.z = pianistSpineRestZ + leanZ;
       }
       if (pianistHead) {
@@ -1214,6 +1386,37 @@ export function createBrooklynPianoApartment({
       if (pianistWrapper) {
         pianistWrapper.position.z = b.pianistWorldPos[2] + (!reducedMotion ? handShiftSmoothed : 0);
       }
+
+      // 2-bone analytical arm IK driven by real bass/treble MIDI hand centers with hard floor clamp
+      const easeIk = 1 - Math.exp(-dtClamped * 10);
+      const targetBass = (hasMidi && pianoTargets.bassCount > 0)
+        ? (pianoTargets.bassSum / pianoTargets.bassCount)
+        : 48;
+      const targetTreble = (hasMidi && pianoTargets.trebleCount > 0)
+        ? (pianoTargets.trebleSum / pianoTargets.trebleCount)
+        : 67;
+      bassMidiSmoothed += (targetBass - bassMidiSmoothed) * easeIk;
+      trebleMidiSmoothed += (targetTreble - trebleMidiSmoothed) * easeIk;
+      const targetHover = restingNow ? PIANO_KEY_SILENCE_HOVER : 0.004;
+      handHoverSmoothed += (targetHover - handHoverSmoothed) * easeIk;
+
+      computePianistHandTargets({
+        bassMidi: bassMidiSmoothed,
+        trebleMidi: trebleMidiSmoothed,
+        resting: false,
+        pianoWorldPos: b.pianoWorldPos,
+        layout: PIANO_KEYBOARD_LAYOUT,
+        fingerRadius: PIANO_KEY_FINGER_RADIUS + handHoverSmoothed,
+        railClearance: PIANO_FRONT_RAIL_CLEARANCE,
+        out: ikTargetScratch
+      });
+      // Enforce absolute hard floor clamp: NEVER sink below white keytop + fingerRadius!
+      const hardFloorY = b.pianoWorldPos[1] + PIANO_KEYBOARD_LAYOUT.keyTopZ + PIANO_KEY_FINGER_RADIUS;
+      if (ikTargetScratch.left[1] < hardFloorY) ikTargetScratch.left[1] = hardFloorY;
+      if (ikTargetScratch.right[1] < hardFloorY) ikTargetScratch.right[1] = hardFloorY;
+
+      applyArmTwoBoneIk(pianistUpperL, pianistLowerL, pianistWristL, ikTargetScratch.left, 1);
+      applyArmTwoBoneIk(pianistUpperR, pianistLowerR, pianistWristR, ikTargetScratch.right, -1);
     }
     // Legacy fallback when piano-notes.json has not loaded (or failed): monophonic envelope.
     const playActive = !reducedMotion && !hasMidi && !env.rest && env.energy > 0.02;

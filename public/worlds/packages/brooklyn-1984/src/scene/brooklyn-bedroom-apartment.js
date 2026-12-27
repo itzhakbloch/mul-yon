@@ -309,10 +309,11 @@ export function createBrooklynBedroomApartment({
     };
 
     // Split non-overlapping floor slabs + raised walnut threshold saddle (ZERO Z-fighting!)
+    // Ground-floor vestibule slab is provided by needle-groove.glb at Y=0.19 — omit duplicate
+    // coplanar box so glass stairwell doors never show moire Z-fighting.
     addBox("bedroom-landing-floor", 1.15, 0.08, 1.87, 11.725, 3.508, -10.845, stairWoodMat);
     addBox("bedroom-room-floor", 5.60, 0.08, 7.69, 9.50, 3.510, -6.045, floorMat);
     addBox("bedroom-threshold-saddle", 1.16, 0.014, 0.14, 11.40, 3.556, -9.90, walnutMat);
-    addBox("bedroom-vestibule-floor", 0.80, 0.06, 1.75, 6.90, 0.16, -10.875, stairWoodMat);
 
     // 14 solid wooden stair treads rising east (X=7.20 -> 11.20, Y=0.19 -> 3.55)
     const steps = 14;
@@ -338,9 +339,10 @@ export function createBrooklynBedroomApartment({
     addBox("bedroom-door-trim-r", 0.08, 2.20, 0.18, 11.97, 4.65, -9.90, walnutMat);
     addBox("bedroom-door-trim-t", 1.22, 0.08, 0.18, 11.40, 5.75, -9.90, walnutMat);
 
-    // Stairwell walls enclosing the stairs so exterior looks cohesive
-    addBox("bedroom-stair-north-wall", 5.80, 5.60, 0.14, 9.50, 3.00, -11.78, wallMat);
-    addBox("bedroom-stair-south-wall", 4.20, 3.25, 0.12, 9.30, 1.80, -9.96, wallMat);
+    // Upper stairwell enclosure walls raised clear of needle-groove.glb's ground-floor liners
+    // (int-liner-side-b at Z=-11.71 & int-stair-partition at Z=-9.98..-9.86) to eliminate doorway moire.
+    addBox("bedroom-stair-north-wall", 5.80, 2.95, 0.14, 9.50, 4.82, -11.82, wallMat);
+    addBox("bedroom-stair-south-wall", 4.20, 2.95, 0.12, 9.30, 4.82, -9.90, wallMat);
 
     // Woven rug beside the bed
     const rugGeo = track(new THREE.PlaneGeometry(2.6, 3.2));

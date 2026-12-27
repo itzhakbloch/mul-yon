@@ -331,8 +331,13 @@ export function createSkyLighting({
       // Hide Preetham sky dome at deep night so the rich navy twilight
       // scene.background shows behind the stars instead of pure black.
       skyMesh.visible = skyOn && nightAmount < 0.78;
+      // Keep Preetham sun elevation slightly above the horizon while visible
+      // so late-evening dusk (elevation < 0, nightAmount < 0.78) renders a
+      // warm dusk gradient instead of a pure #000000 sky void.
+      const skyElevation = Math.max(0.012, elevation);
+      const cosSkyEl = Math.cos(skyElevation);
       const u = skyMesh.material.uniforms;
-      u.sunPosition.value.copy(sunDirection).multiplyScalar(400);
+      u.sunPosition.value.set(Math.sin(azimuth) * cosSkyEl, Math.sin(skyElevation), -Math.cos(azimuth) * cosSkyEl).normalize().multiplyScalar(400);
       u.turbidity.value = atmo.skyUniforms.turbidity;
       u.rayleigh.value = atmo.skyUniforms.rayleigh;
       u.mieCoefficient.value = atmo.skyUniforms.mieCoefficient;

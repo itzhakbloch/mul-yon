@@ -10,7 +10,7 @@
   display: grid;
   place-items: center;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 44%, #0c1830 0%, #060d1c 52%, #02040a 100%);
+  background: radial-gradient(ellipse at 50% 48%, #060912 0%, #02040a 52%, #010206 100%);
   color: #f6efe2;
   opacity: 1;
   transition: opacity 700ms ease;
@@ -32,8 +32,8 @@
   inset: 0;
   border-radius: 0;
   background:
-    radial-gradient(ellipse at 50% 46%, transparent 42%, #010308c2 100%),
-    linear-gradient(180deg, #02050c70 0%, transparent 24%, transparent 74%, #010308c4 100%);
+    radial-gradient(ellipse at 50% 46%, transparent 40%, #010206e6 100%),
+    linear-gradient(180deg, #01020690 0%, transparent 24%, transparent 74%, #010206e0 100%);
 }
 
 .splash-star {
@@ -87,7 +87,7 @@
 
 /* 3D splash host (Three.js drone-orbit diorama) + static fallback */
 .splash-3d-host {
-  width: min(420px, 78vw);
+  width: min(500px, 84vw);
   aspect-ratio: 1 / 0.62;
   display: none;
   position: relative;

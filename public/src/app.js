@@ -476,9 +476,15 @@ window.addEventListener("pagehide", () => {
 
 companionUI.initialize();
 input.detectTouchMode();
-worldTravel.loadInitialWorld(() => {
-  requestAnimationFrame(time => {
-    render(time);
-    splash.ready();
-  });
+// Brief frame yield lets the lightweight 3D splash hero paint smoothly before
+// heavy main-world GLB/shader compilation starts on integrated GPUs.
+requestAnimationFrame(() => {
+  setTimeout(() => {
+    worldTravel.loadInitialWorld(() => {
+      requestAnimationFrame(time => {
+        render(time);
+        splash.ready();
+      });
+    });
+  }, 120);
 });
