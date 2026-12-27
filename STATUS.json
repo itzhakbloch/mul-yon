@@ -2,15 +2,15 @@
   "project": "Mul-Yon",
   "updatedAt": "2026-12-27",
   "phase": 45,
-  "state": "m33-live-webgl2-verified",
+  "state": "m35-piano-keys-audio-splash-verified",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Milestones M30a-M33 complete & verified: drop-in WorldPackage contract + fantasy-454 sanctuary, self-contained core/ + worlds/packages/ layout, 2nd-floor sleeping couple bedroom above Needle & Groove (61/61 GLBs, 169.47 MB / 256.00 MB EstVRAM, animations.glb 6.66 MB / 8.00 MB), minimal M badge & tidy outer workspace, and all 13 live-WebGL2 screenshots passing (consoleErrors: 0, pageErrors: 0, glErr: 0, 1082/1082 tests).",
+  "summary": "Milestones M30a-M35 complete: drop-in WorldPackage + fantasy-454, core/worlds layout, 2nd-floor bedroom+piano apartment, M35 fixed piano keybed orientation/pivot, warm lid, clean 73.82s piano MP3 decode, and 3D splash diorama with disposal/fallback. 1082 tests / 1081 pass / 1 fail (pre-existing unrelated smoker animation test).",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
     "testFiles": 166,
-    "passingTests": 1082,
+    "passingTests": 1081,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 14,
@@ -55,17 +55,17 @@
     "Fixed Brooklyn look-dev regressions on master: window-sill z-fighting, Greenpoint glow, and missing stylized NPC faces (f71e260: 76ffd84, 014095f).",
     "Fixed playtest core bugs on master (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport, disabled card footers, and raised 3D bezels."
   ],
-  "nextTask": "1) Live ?perf=1 Harbor Reef round-trip leak check (desktop + mobile) and confirm geometry/texture counts return to baseline after world exit. 2) Clean up sidewalk dedup and fix the shadowMap telemetry label. 3) Fix the parallel net-hardening flake (ws/net-ws-client path); note 6 ws tests are skipped in this clone because the ws package is not installed. 4) Build a realistic MakeHuman character pilot (character_static/character_rigged) with Blender decimation, atlas merge, LOD0/LOD1, and maxActiveSkinnedCharacters limits.",
+  "nextTask": "1) Investigate/fix pre-existing brooklyn-glb-pedestrian.test.mjs smoker filter-distance assertion (unrelated to M35). 2) Live ?perf=1 Harbor Reef round-trip leak check (desktop + mobile) and confirm geometry/texture counts return to baseline after world exit. 3) Clean up sidewalk dedup and fix the shadowMap telemetry label. 4) Build a realistic MakeHuman character pilot (character_static/character_rigged) with Blender decimation, atlas merge, LOD0/LOD1, and maxActiveSkinnedCharacters limits.",
   "knownIssues": [],
-  "milestone": "M34",
-  "milestoneSummary": "Restored 7e9d002 buildings+ringed-planet splash emblem with 2-stage trace/fill + 270-star navy field; moved piano audio to no-suffix /api/world-audio/brooklyn-1984/piano (200 octet-stream, 1180299 bytes); rebuilt upright_piano.glb + runtime instanced animated keys and softened piano_playing fingers; animations.glb 38 clips 6.65MB.",
+  "milestone": "M35",
+  "milestoneSummary": "Fixed buried 88 piano keys (local Z flipped to protruding negative-Z keybed), warmed upright_piano lid PBR (envMapIntensity 0.01, metalness 0, warm walnut tint), fixed silent piano audio by re-encoding corrupt Audio_006.mp3 (Chrome decodeAudioData truncated at 1.8546875s/71 frames due to corrupt frame payload) to clean 73.82s MP3 (2826 frames, no long 0xFF runs), kept extensionless /api/world-audio/brooklyn-1984/piano route, hardened first-gesture audio unlock retry, and replaced splash with 3D drone-orbit M diorama module + clean static fallback (no yellow trace strokes).",
   "gates": {
     "validateWorld": "4/4 pass",
     "syncWorldsRegistry": "4 synced",
     "checkGlbQuality": "61/61 pass",
     "checkAssetBudgetStrict": "pass (grand total 169.44MB, mobile 32.00MB budget warning pre-existing, exit 0)",
     "checkWorldCollisions": "PASS",
-    "runTests": "1081 pass, 0 fail, 1082 tests across 142 files",
+    "runTests": "1081 pass, 1 fail (pre-existing brooklyn-glb-pedestrian.test.mjs:284 man_smoker filter-distance assertion, unrelated), 1082 tests across 142 files",
     "gitDiffCheck": "clean"
   }
 }

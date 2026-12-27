@@ -191,16 +191,14 @@ test("index.html ships the splash markup with relative-only resources", () => {
   assert.doesNotMatch(splashMarkup, /innerHTML|<script|<img|<video|<audio|<iframe/i);
   assert.match(html, /<link rel="stylesheet" href="\.\/splash\.css">/);
 
-  // M34: restored 7e9d002 buildings + ringed-planet M emblem with 2-stage reveal
-  // (left-to-right outline trace, then warm fill/glow). No sheen / no logo haze.
+  // M35: 3D drone-orbit splash host + clean static fallback (no yellow trace strokes).
+  assert.match(splashMarkup, /id="splash-3d-host"/);
+  assert.match(splashMarkup, /class="splash-mark splash-mark-fallback"/);
   assert.match(splashMarkup, /class="splash-mark-buildings"/);
   assert.match(splashMarkup, /class="splash-mark-portal"/);
   assert.match(splashMarkup, /class="splash-planet"/);
-  assert.match(splashMarkup, /class="splash-mark-trace"/);
-  assert.match(splashMarkup, /splash-trace--left/);
-  assert.match(splashMarkup, /splash-trace--right/);
-  assert.match(splashMarkup, /splash-trace--ring/);
   assert.match(splashMarkup, />MUL-YON</);
+  assert.doesNotMatch(splashMarkup, /splash-mark-trace|splash-trace--/);
   assert.doesNotMatch(splashMarkup, /splash-logo-sheen|splash-logo-halo|splash-glow--portal|splash-glow--horizon/);
 });
 
@@ -211,8 +209,9 @@ test("splash.css stays local, compositor-friendly, and reduced-motion aware", ()
   assert.doesNotMatch(css, /backdrop-filter/);
   assert.doesNotMatch(css, /splash-logo-sheen|splash-logo-halo|splash-glow--portal|splash-glow--horizon/);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(css, /\.splash-trace\s*\{[^}]*stroke-dashoffset:\s*0/);
-  assert.match(css, /\.splash-mark-buildings/);
+  assert.match(css, /\.splash-3d-host/);
+  assert.match(css, /\.splash-3d-host\.is-active/);
+  assert.match(css, /\.splash-mark-fallback/);
   assert.match(css, /\.splash-screen\.is-leaving\s*\{[^}]*opacity:\s*0[^}]*pointer-events:\s*none/);
 
   const keyframes = [];

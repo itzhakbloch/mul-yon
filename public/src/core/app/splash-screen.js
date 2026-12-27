@@ -1,6 +1,7 @@
 // Boot splash progress: a DOM-free stage machine plus a thin DOM adapter.
 // Stages are reported by the real boot path (app.js -> world-travel.js) and
 // the overlay always leaves on its own via a failsafe timer.
+import { mountSplash3D } from "./splash-3d.js";
 
 export const SPLASH_FAILSAFE_MS = 9000;
 export const SPLASH_FADE_MS = 900;
@@ -218,6 +219,36 @@ export function mountSplashScreen({
   buildSplashStars(documentRef, starsHost);
 
   let leaveTimer = null;
+  let splash3d = null;
+  let splash3dDisposed = false;
+  const splash3dHost = documentRef.getElementById("splash-3d-host");
+  const splashFallback = documentRef.getElementById("splash-mark-fallback");
+  const reduceMotion = Boolean(globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+
+  function disposeSplash3d() {
+    if (splash3dDisposed) return;
+    splash3dDisposed = true;
+    try { splash3d?.dispose?.(); } catch {}
+    splash3d = null;
+  }
+
+  if (splash3dHost && !reduceMotion) {
+    // Hide fallback only after 3D mounts successfully.
+    import("three").then((THREE) => {
+      if (splash3dDisposed) return;
+      splash3d = mountSplash3D({ host: splash3dHost, THREE, reducedMotion: false, maxDpr: 1.5 });
+      if (splash3d?.isActive?.()) {
+        if (splashFallback) splashFallback.style.display = "none";
+        splash3dHost.classList.add("is-active");
+        // Push current progress immediately.
+        try { splash3d.setProgress(progress.getSnapshot().progress); } catch {}
+      } else {
+        disposeSplash3d();
+      }
+    }).catch(() => {
+      disposeSplash3d();
+    });
+  }
 
   function applySnapshot(snapshot) {
     if (!snapshot) return;
@@ -226,6 +257,7 @@ export function mountSplashScreen({
     if (status) status.textContent = snapshot.label;
     if (percent) percent.textContent = `${value}%`;
     if (bar) bar.setAttribute("aria-valuenow", String(value));
+    try { splash3d?.setProgress?.(value); } catch {}
   }
 
   const progress = createSplashProgress({
@@ -243,6 +275,7 @@ export function mountSplashScreen({
         root.classList.add("is-leaving");
         leaveTimer = schedule(() => {
           leaveTimer = null;
+          disposeSplash3d();
           root.hidden = true;
           root.parentNode?.removeChild?.(root);
         }, SPLASH_FADE_MS);
@@ -278,6 +311,7 @@ export function mountSplashScreen({
         cancel(leaveTimer);
         leaveTimer = null;
       }
+      disposeSplash3d();
     },
     getSnapshot: progress.getSnapshot
   };

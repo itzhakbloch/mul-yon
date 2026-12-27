@@ -630,6 +630,9 @@ export function createBrooklynPianoApartment({
   }
 
   // Runtime piano keys (2 instanced meshes for press animation, zero z-fight with GLB).
+  // Piano GLB bounds (verified from upright_piano.glb): cabinet z in [-0.34, 0.32], key surface y~0.73 z in [-0.08,-0.056].
+  // Keys protrude on the NEGATIVE local Z side (front). With group rotation.y = -PI/2 this maps to world +X (toward pianist).
+  // Local +X maps to world +Z (pianist's left = bass, A0 i=0). Local -X maps to world -Z (pianist's right = treble, C8 i=51).
   const pianoKeysGroup = new THREE.Group();
   pianoKeysGroup.name = "piano-runtime-keys";
   pianoKeysGroup.position.set(...b.pianoWorldPos);
@@ -639,21 +642,22 @@ export function createBrooklynPianoApartment({
   const blackKeyMat = track(new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.72, metalness: 0.03, envMapIntensity: 0.03 }));
   const keyX0 = -0.645;
   const keyX1 = 0.645;
-  const keyFrontY = 0.305;
-  const keyBackY = 0.068;
+  const keyFrontZ = 0.305; // distance from origin toward front (negative local Z)
+  const keyBackZ = 0.068;  // distance from origin toward front for key back/pivot edge
   const keyTopZ = 0.732;
   const nWhite = 52;
   const kw = (keyX1 - keyX0) / nWhite;
   const whiteGap = 0.004;
   const whiteW = kw - whiteGap;
-  const whiteLen = keyFrontY - keyBackY;
+  const whiteLen = keyFrontZ - keyBackZ;
   const whiteH = 0.022;
   const whiteGeo = track(new THREE.BoxGeometry(whiteW, whiteH, whiteLen));
   const bKeyW = kw * 0.56;
   const bKeyLen = 0.145;
   const bKeyH = 0.015;
   const bKeyCy = keyTopZ + bKeyH * 0.5;
-  const bKeyCz = keyBackY + bKeyLen * 0.5 + 0.004;
+  // Front edge is -keyFrontZ, back/pivot edge is -keyBackZ (negative local Z = toward pianist at world +X).
+  const bKeyCz = -(keyBackZ + bKeyLen * 0.5 + 0.004);
   const blackGeo = track(new THREE.BoxGeometry(bKeyW, bKeyH, bKeyLen));
   const blackAfterLocal = new Set([0, 2, 3, 5, 6]);
   const blackIndices = [];
@@ -673,10 +677,12 @@ export function createBrooklynPianoApartment({
   const _keyQuat = new THREE.Quaternion();
   const _keyScale = new THREE.Vector3(1, 1, 1);
   const _keyEuler = new THREE.Euler();
+  const _keyPivot = new THREE.Matrix4();
   for (let i = 0; i < nWhite; i += 1) {
+    // i=0 is bass (A0) at local +X => world +Z (pianist's left). i=51 is treble (C8) at local -X => world -Z.
     const cx = keyX1 - (i + 0.5) * kw;
     const cy = keyTopZ - whiteH * 0.5;
-    const cz = keyBackY + whiteLen * 0.5;
+    const cz = -(keyBackZ + whiteLen * 0.5); // center on protruding negative-Z keybed
     whiteKeyState.push({ restY: cy, x: cx, z: cz, press: 0, keyIndex: i });
     _keyPos.set(cx, cy, cz);
     _keyEuler.set(0, 0, 0);
@@ -710,11 +716,12 @@ export function createBrooklynPianoApartment({
           const mats = Array.isArray(node.material) ? node.material : [node.material];
           for (const m of mats) {
             const isKeys = /key/i.test(m.name || "");
-            if ("envMapIntensity" in m) m.envMapIntensity = isKeys ? 0.04 : 0.03;
+            if ("envMapIntensity" in m) m.envMapIntensity = isKeys ? 0.04 : 0.01;
             if (!isKeys && "roughness" in m) m.roughness = 0.44;
-            if (!isKeys && "metalness" in m) m.metalness = 0.02;
+            if (!isKeys && "metalness" in m) m.metalness = 0.0;
             if (!isKeys && m.color && typeof m.color.setRGB === "function") {
-              m.color.setRGB(1.0, 0.84, 0.68);
+              // Warm walnut tint so lid/sides do not pick up cool sky blue indoors.
+              m.color.setRGB(1.0, 0.82, 0.64);
             }
             m.needsUpdate = true;
           }
@@ -812,6 +819,8 @@ export function createBrooklynPianoApartment({
     const sweep = 2 + Math.floor(env.energy * 2);
     const updateKeys = (states, inst, isWhite) => {
       let changed = false;
+      const h = isWhite ? whiteH : bKeyH;
+      const len = isWhite ? whiteLen : bKeyLen;
       for (let i = 0; i < states.length; i += 1) {
         const st = states[i];
         const idx = st.keyIndex;
@@ -833,11 +842,17 @@ export function createBrooklynPianoApartment({
         const pressed = next < 0.0005 ? 0 : next;
         if (Math.abs(pressed - st.press) < 0.0002 && pressed === 0 && st.press === 0) continue;
         st.press = pressed;
-        const dip = 0.0035 * st.press;
-        _keyPos.set(st.x, st.restY - dip, st.z);
-        _keyEuler.set(isWhite ? -0.038 * st.press : -0.028 * st.press, 0, 0);
+        // Rotate around back-top pivot so front edge (-Z local) tips downward and back stays flush.
+        const pitch = isWhite ? -0.042 * st.press : -0.032 * st.press;
+        const pivotY = st.restY + h / 2; // top surface
+        const pz = st.z + len / 2; // actual back edge (max Z, closest to 0 = cabinet side)
+        _keyPos.set(st.x, pivotY, pz);
+        _keyEuler.set(pitch, 0, 0);
         _keyQuat.setFromEuler(_keyEuler);
         _keyMat.compose(_keyPos, _keyQuat, _keyScale);
+        // Offset from pivot (top-back edge) to box center.
+        _keyPivot.makeTranslation(0, -(h / 2), -(len / 2));
+        _keyMat.multiply(_keyPivot);
         inst.setMatrixAt(i, _keyMat);
         changed = true;
       }

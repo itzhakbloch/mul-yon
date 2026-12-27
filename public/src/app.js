@@ -127,11 +127,15 @@ function syncBrooklynAudioButton() {
 }
 
 function unlockWorldAudioOnce() {
-  getActiveAudioControls()?.unlock?.();
+  const controls = getActiveAudioControls();
+  if (!controls?.unlock) return;
+  controls.unlock();
   syncBrooklynAudioButton();
+  window.removeEventListener("pointerdown", unlockWorldAudioOnce);
+  window.removeEventListener("keydown", unlockWorldAudioOnce);
 }
-window.addEventListener("pointerdown", unlockWorldAudioOnce, { once: true, passive: true });
-window.addEventListener("keydown", unlockWorldAudioOnce, { once: true, passive: true });
+window.addEventListener("pointerdown", unlockWorldAudioOnce, { passive: true });
+window.addEventListener("keydown", unlockWorldAudioOnce, { passive: true });
 
 function getModuleContext() {
   return {

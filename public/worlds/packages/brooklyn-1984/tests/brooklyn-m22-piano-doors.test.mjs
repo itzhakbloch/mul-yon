@@ -226,8 +226,12 @@ test("M34: server serves piano audio via no-suffix API route with clean binary h
   assert.equal(okRes.headers["x-content-type-options"], "nosniff");
   assert.equal(okRes.headers["cache-control"], "no-store");
   assert.equal(okRes.headers["content-disposition"], undefined);
-  assert.equal(Number(okRes.headers["content-length"]), 1180299);
-  assert.equal(okRes.body.length, 1180299);
+  // M35: clean re-encoded MP3 (was 1180299 bytes with corrupt frame causing 1.85s decode truncation).
+  assert.ok(Number(okRes.headers["content-length"]) > 1000000);
+  assert.equal(okRes.body.length, Number(okRes.headers["content-length"]));
+  // ID3 or MPEG sync header
+  const head = okRes.body.slice(0, 3).toString("ascii");
+  assert.ok(head === "ID3" || okRes.body[0] === 0xff, "expected MP3 header");
 });
 
 test("M28: empire-barber stair partition isolates ground floor while open 2nd-floor door allows full entry/exit", () => {
