@@ -1,16 +1,16 @@
 {
   "project": "Mul-Yon",
   "updatedAt": "2026-12-27",
-  "phase": 46,
-  "state": "m36a-piano-envelope-v2-smoker-trees-verified",
+  "phase": 47,
+  "state": "m37a-d-water-streamer-trees-splash-bedroom-cast-verified",
   "backupTag": "backup/pre-threejs-cleanup",
-  "summary": "Milestones M30a-M36a complete: WorldPackage+fantasy-454, core/worlds layout, 2nd-floor bedroom+piano apartment, M35 piano/audio/splash fixes, M36a real FFT piano-envelope v2 (20Hz, 0-1.85s opening silence, centroid/dominantKey spectral features) + zero-drift AudioContext piano clock, man_smoker head/arm cumulative-quaternion fix + cigarette mouth-offset fix (glb-pedestrian test green), and apartment-adjacent tree canopy Z-nudge + XZ scale cap clear of 2nd-floor facades/windows. 1086 tests / 1086 pass / 0 fail.",
+  "summary": "Milestones M37a-M37d complete: upgraded GLSL harbor water (4-octave waves, Fresnel, lamp ribbons, pier foam), Renault 5 doorway guard, reusable interior-streamer.js (25s grace + safe bedroom disposal), piano fallback clock, Blender 5.3 plane/locust trees (2 prims/2 mats), 5-prop VRAM diet + interior_ac_grille.glb, deep-night 3D splash overhaul, vestibule/stairwell moire fix, pianist 2-bone IK, dusk sky elevation clamp, ground-clipped waterfront, Blender CLOTH-simmed bedroom blanket + closed-eye distinct sleeping poses + smooth pillows + fixed collarbone, and walker/smoker/coffee-cup polish. EstVRAM 169.44 -> 162.46 MB.",
   "readme": "README.md",
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
     "testFiles": 167,
-    "passingTests": 1086,
+    "passingTests": 1095,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 14,
@@ -55,17 +55,17 @@
     "Fixed Brooklyn look-dev regressions on master: window-sill z-fighting, Greenpoint glow, and missing stylized NPC faces (f71e260: 76ffd84, 014095f).",
     "Fixed playtest core bugs on master (d20bbdb: f2743eb): Three.js arcade loop, car/sub steering and yaw, cockpit visibility, NPC limbs, patrol teleport, disabled card footers, and raised 3D bezels."
   ],
-  "nextTask": "M36b (browser agent required): visual/3D polish only — splash-3d.js/splash-screen.js, double_bed_1984.glb, sleeper_*.glb, old_man_walker.glb, upright_piano.glb, animations.glb. After M36b: live ?perf=1 Harbor Reef round-trip leak check (desktop+mobile), clean up sidewalk dedup and fix shadowMap telemetry label, then realistic MakeHuman character pilot (character_static/character_rigged) with Blender decimation/atlas/LOD0-1 and maxActiveSkinnedCharacters limits.",
+  "nextTask": "Live ?perf=1 Harbor Reef round-trip leak check (desktop+mobile), clean up sidewalk dedup, and fix shadowMap telemetry label.",
   "knownIssues": [],
-  "milestone": "M35",
-  "milestoneSummary": "Fixed buried 88 piano keys (local Z flipped to protruding negative-Z keybed), warmed upright_piano lid PBR (envMapIntensity 0.01, metalness 0, warm walnut tint), fixed silent piano audio by re-encoding corrupt Audio_006.mp3 (Chrome decodeAudioData truncated at 1.8546875s/71 frames due to corrupt frame payload) to clean 73.82s MP3 (2826 frames, no long 0xFF runs), kept extensionless /api/world-audio/brooklyn-1984/piano route, hardened first-gesture audio unlock retry, and replaced splash with 3D drone-orbit M diorama module + clean static fallback (no yellow trace strokes).",
+  "milestone": "M37d",
+  "milestoneSummary": "Completed M37a-M37d autonomous visual & engineering pass across splash, harbor water, interior streamer, pianist IK, Blender 5.3 trees/props diet, bedroom CLOTH blanket & closed-eye distinct sleeper poses, and old_man_walker/man_smoker/woman_casual polish. EstVRAM 162.46 MB / 256.00 MB desktop cap.",
   "gates": {
     "validateWorld": "4/4 pass",
     "syncWorldsRegistry": "4 synced",
-    "checkGlbQuality": "61/61 pass",
-    "checkAssetBudgetStrict": "pass (grand total 169.44MB, mobile 32.00MB budget warning pre-existing, exit 0)",
+    "checkGlbQuality": "62/62 pass",
+    "checkAssetBudgetStrict": "pass (grand total 162.46MB / 256.00MB desktop cap, exit 0)",
     "checkWorldCollisions": "PASS",
-    "runTests": "1081 pass, 1 fail (pre-existing brooklyn-glb-pedestrian.test.mjs:284 man_smoker filter-distance assertion, unrelated), 1082 tests across 142 files",
+    "runTests": "1095 pass, 0 fail, 0 skipped",
     "gitDiffCheck": "clean"
   }
 }

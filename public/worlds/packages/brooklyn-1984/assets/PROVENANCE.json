@@ -280,8 +280,8 @@
       "license": "Mixamo-Royalty-Free",
       "url": "https://www.mixamo.com/",
       "verifiedDate": "2026-12-26",
-      "sha256": "fe65d3c975831961fe32aae61bfdbf7780ecbb3fcf6b509ba1e8aff3009dda39",
-      "bytes": 6980848,
+      "sha256": "f01fc77bc3e548305bd8bc7bae248c09f7005a3551a00e4b29a77be211362fd2",
+      "bytes": 6919928,
       "description": "Shared 137-bone animation-only GLB library (36 clips incl. piano_playing, smoking_intro, smoking_loop, drinking, walk_old_man, walk_briefcase, and 10 idle/social gestures); Mixamo-Royalty-Free"
     },
     {
@@ -377,8 +377,8 @@
       "kind": "model",
       "path": "models/characters/old_man_walker.glb",
       "license": "CC0-1.0",
-      "bytes": 1151012,
-      "sha256": "79568ff77be38b2cfcc918bde678af7944086800a6b7d3a5b4559ffcc8b01bef",
+      "bytes": 1151264,
+      "sha256": "87f4babe7720d4731dcb7d9d9d232ed791a19ed0889c92e42615b23ede34826b",
       "verifiedDate": "2026-12-26",
       "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
       "description": "1984 Brooklyn hunched elderly crosswalk walker GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, slate-navy wool sweater, gray hair, procedural PBR, no cane); CC0-1.0"
@@ -934,8 +934,8 @@
       "author": "Mul-Yon",
       "license": "CC0-1.0",
       "verifiedDate": "2026-12-26",
-      "bytes": 1170208,
-      "sha256": "4faf735a87eba35445ef633358be7375804579e0a0608ce9041cb6061d05f41c",
+      "bytes": 1170856,
+      "sha256": "42582ad9c42f095788ca622e52d7099bb5512fb8e0c0e71f703cfca623613f38",
       "description": "1984 Brooklyn sleeping woman in modest matte cotton/flannel pajamas."
     },
     {
@@ -946,8 +946,8 @@
       "author": "Mul-Yon",
       "license": "CC0-1.0",
       "verifiedDate": "2026-12-26",
-      "bytes": 59572,
-      "sha256": "16de7c0fd6988b661addfaf9baac169486bfba4bba1df53ed63184d7e49802b8",
+      "bytes": 53080,
+      "sha256": "b7daf4d4fcfc06962cc785b04d00cc0941ead4a623830c682afac09a08621d5d",
       "description": "Warm walnut 1984 double bed with mattress, two pillows, and sage quilt."
     },
     {

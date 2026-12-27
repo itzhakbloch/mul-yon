@@ -23,6 +23,7 @@ import {
   createGlbPedestrianSteerer,
   stepGlbPedestrianSteerer
 } from "../src/scene/brooklyn-glb-pedestrian.js";
+import { SMOKER_CYCLE_SECONDS } from "../src/scene/brooklyn-actors.js";
 import {
   BENCH_MODEL_RAW_SEAT_TOP_Y,
   BENCH_MODEL_SCALE,
@@ -262,7 +263,7 @@ test("facial blinking, smoker inhale/exhale cycle, and clerk bored schedule resp
 
   let sawInhale = false;
   let sawExhale = false;
-  for (let t = 0; t < 6.4; t += 0.05) {
+  for (let t = 0; t < SMOKER_CYCLE_SECONDS; t += 0.05) {
     const f = computeSmokerFacialOffsets(t, 1, false);
     if (f.squint > 0.2) sawInhale = true;
     if (f.jawRelax > 0.05 && f.cheekRelax > 0.05) sawExhale = true;

@@ -27,8 +27,8 @@ export const BEDROOM_APARTMENT_BOUNDS = Object.freeze({
   doorCenter: Object.freeze([11.40, 4.65, -9.90]),
   bedWorldPos: Object.freeze([10.78, 3.55, -6.05]),
   nightstandWorldPos: Object.freeze([11.48, 3.55, -7.25]),
-  sleeperManPos: Object.freeze([10.84, 4.10, -6.49]),
-  sleeperWomanPos: Object.freeze([10.84, 4.10, -5.58]),
+  sleeperManPos: Object.freeze([10.84, 4.112, -6.49]),
+  sleeperWomanPos: Object.freeze([10.84, 4.112, -5.61]),
   label: "2nd-Floor Bedroom Apartment",
   zoneId: "bedroom_apartment"
 });
@@ -420,8 +420,9 @@ export function createBrooklynBedroomApartment({
     group.add(lampLight);
   }
 
-  function orientSleeperOnBed(modelRoot, clipName, targetPos, yawOffset) {
-    // Ground sleeper flush on mattress top (targetPos[1] calibrated from bed GLB + pose) with headboard at +X.
+  function orientSleeperOnBed(modelRoot, clipName, targetPos, yawOffset, headOffset = 0.96) {
+    // Align sleeper EXACTLY to the Blender CLOTH-sim collider frame:
+    //   head max.x -> bedWorldPos[0] + headOffset, center Z -> targetPos[2], min.y -> mattressTopY (4.112).
     modelRoot.position.set(targetPos[0], targetPos[1], targetPos[2]);
     modelRoot.rotation.set(0, yawOffset, 0);
     modelRoot.updateMatrixWorld?.(true);
@@ -430,9 +431,15 @@ export function createBrooklynBedroomApartment({
       try {
         const box = new THREE.Box3().setFromObject(modelRoot);
         if (Number.isFinite(box.min.y)) {
-          const desiredMinY = targetPos[1];
+          const desiredMinY = BEDROOM_APARTMENT_BOUNDS.mattressTopY + 0.002;
           const dy = desiredMinY - box.min.y;
           if (Math.abs(dy) < 1.2) modelRoot.position.y += dy;
+          const desiredHeadX = BEDROOM_APARTMENT_BOUNDS.bedWorldPos[0] + headOffset;
+          const dx = desiredHeadX - box.max.x;
+          if (Math.abs(dx) < 1.5) modelRoot.position.x += dx;
+          const curMidZ = (box.min.z + box.max.z) * 0.5;
+          const dz = targetPos[2] - curMidZ;
+          if (Math.abs(dz) < 1.2) modelRoot.position.z += dz;
         }
       } catch {}
     }
@@ -529,7 +536,7 @@ export function createBrooklynBedroomApartment({
     };
 
     // Load both brand-new sleepwear characters with DISTINCT clips!
-    const loadSleeper = async ({ assetId, key, clipName, timeScale, pos, yaw }) => {
+    const loadSleeper = async ({ assetId, key, clipName, timeScale, pos, yaw, headOffset = 0.96 }) => {
       try {
         const loaded = await assetLoader.loadOptionalGltf?.(assetId);
         if (!loaded || isStale()) {
@@ -555,7 +562,7 @@ export function createBrooklynBedroomApartment({
             mixer.update(0.01);
           }
         }
-        orientSleeperOnBed(root, clipName, pos, yaw);
+        orientSleeperOnBed(root, clipName, pos, yaw, headOffset);
         sleepersState[key] = {
           loaded: true,
           clip: clipName,
@@ -573,24 +580,25 @@ export function createBrooklynBedroomApartment({
     furnishingsLoadPromise = Promise.all([
       loadBed(),
       loadNightstand(),
-      // Laying Sleeping.fbx has head at Blender +Y (glTF -Z) -> yaw=-PI/2 aligns head toward +X pillows.
+      // M37d: BOTH laying_sleeping and sleeping_idle are authored with head at Blender +Y (glTF -Z)
+      // so yaw=-PI/2 aligns BOTH heads cleanly onto the +X headboard pillows.
       loadSleeper({
         assetId: "brooklyn-sleeper-man",
         key: "man",
         clipName: "laying_sleeping",
-        timeScale: 0.50,
+        timeScale: 0.48,
         pos: BEDROOM_APARTMENT_BOUNDS.sleeperManPos,
-        yaw: -Math.PI * 0.5
+        yaw: -Math.PI * 0.5,
+        headOffset: 0.96
       }),
-      // Sleeping Idle.fbx has head-minus-feet = (-1.164, +0.442) in glTF XZ;
-      // rotating by atan2(0.442, -1.164) ~= 2.78 rad aligns head straight toward +X pillows.
       loadSleeper({
         assetId: "brooklyn-sleeper-woman",
         key: "woman",
         clipName: "sleeping_idle",
-        timeScale: 0.25,
+        timeScale: 0.36,
         pos: BEDROOM_APARTMENT_BOUNDS.sleeperWomanPos,
-        yaw: 2.78
+        yaw: -Math.PI * 0.5,
+        headOffset: 1.04
       })
     ]).then(([, , manRes, womanRes]) => {
       if (isStale()) return false;

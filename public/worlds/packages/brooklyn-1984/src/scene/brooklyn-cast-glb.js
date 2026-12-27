@@ -422,9 +422,9 @@ export function computeSmokerFacialOffsets(simTime, seed = 1, reducedMotion = fa
     exhale = Math.sin(((t - 0.58) / 0.26) * Math.PI);
   }
   target.blink = computeBlinkAmount(simTime, seed, false);
-  target.squint = inhale * 0.34;
-  target.jawRelax = exhale * 0.11;
-  target.cheekRelax = exhale * 0.14;
+  target.squint = inhale * 0.26;
+  target.jawRelax = exhale * 0.08;
+  target.cheekRelax = exhale * 0.10;
   target.armLift = armLift;
   return target;
 }
@@ -842,21 +842,102 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   ].filter(Boolean);
   const headEntry = captureBone(boneMap, "head");
   const neckEntry = captureBone(boneMap, "neck02");
+  const upperArmL = captureBone(boneMap, "upperarm01l");
+  const lowerArmL = captureBone(boneMap, "lowerarm01l");
   const upperArmR = captureBone(boneMap, "upperarm01r");
   const lowerArmR = captureBone(boneMap, "lowerarm01r");
-  const wristR = boneMap.get("wristr") || null;
-  const wristL = boneMap.get("wristl") || null;
+  const wristREntry = captureBone(boneMap, "wristr");
+  const wristLEntry = captureBone(boneMap, "wristl");
+  const wristR = wristREntry?.bone || null;
+  const wristL = wristLEntry?.bone || null;
   const midKnuckleL = boneMap.get("finger31l") || null;
+  const indexKnuckleL = boneMap.get("finger21l") || null;
+  const pinkyKnuckleL = boneMap.get("finger51l") || null;
   const cupGripFingersL = [
     "finger21l", "finger22l", "finger31l", "finger32l",
     "finger41l", "finger42l", "finger51l", "finger52l"
   ].map(k => captureBone(boneMap, k)).filter(Boolean);
+  const smokerRelaxFingersL = [
+    "finger21l", "finger22l", "finger31l", "finger32l",
+    "finger41l", "finger42l", "finger51l", "finger52l"
+  ].map(k => captureBone(boneMap, k)).filter(Boolean);
+  const walkerGripFingersL = [
+    "finger21l", "finger22l", "finger31l", "finger32l",
+    "finger41l", "finger42l", "finger51l", "finger52l"
+  ].map(k => captureBone(boneMap, k)).filter(Boolean);
+  const walkerGripFingersR = [
+    "finger21r", "finger22r", "finger31r", "finger32r",
+    "finger41r", "finger42r", "finger51r", "finger52r"
+  ].map(k => captureBone(boneMap, k)).filter(Boolean);
   const cupWristScratch = new THREE.Vector3();
   const cupKnuckleScratch = new THREE.Vector3();
+  const cupIndexScratch = new THREE.Vector3();
+  const cupPinkyScratch = new THREE.Vector3();
+  const cupPalmFwd = new THREE.Vector3();
+  const cupPalmAcross = new THREE.Vector3();
+  const cupPalmNormal = new THREE.Vector3();
   const cupHeadScratch = new THREE.Vector3();
   const cupWristQScratch = new THREE.Quaternion();
   const cupWrapQScratch = new THREE.Quaternion();
   let wristScaleLInv = 1;
+  // Zero-allocation scratch vectors/quats for old_man_walker 2-bone arm IK onto black grips
+  const _wSh = new THREE.Vector3();
+  const _wEl = new THREE.Vector3();
+  const _wWr = new THREE.Vector3();
+  const _wTgt = new THREE.Vector3();
+  const _wToT = new THREE.Vector3();
+  const _wDir = new THREE.Vector3();
+  const _wPole = new THREE.Vector3();
+  const _wNewEl = new THREE.Vector3();
+  const _wCurD = new THREE.Vector3();
+  const _wDstD = new THREE.Vector3();
+  const _wDeltaQ = new THREE.Quaternion();
+  const _wCurQ = new THREE.Quaternion();
+  const _wParQ = new THREE.Quaternion();
+  const _wDesQ = new THREE.Quaternion();
+  function solveWalkerArmIk(upperEntry, lowerEntry, wrBone, targetWorld, sideSign) {
+    if (!upperEntry?.bone || !lowerEntry?.bone || !wrBone || !upperEntry.bone.parent || !lowerEntry.bone.parent) return;
+    if (typeof upperEntry.bone.getWorldPosition !== "function" || typeof _wDeltaQ.setFromUnitVectors !== "function") return;
+    const uBone = upperEntry.bone;
+    const lBone = lowerEntry.bone;
+    wrapper.updateMatrixWorld?.(true);
+    uBone.getWorldPosition(_wSh);
+    lBone.getWorldPosition(_wEl);
+    wrBone.getWorldPosition(_wWr);
+    const l1 = Math.max(0.05, _wEl.distanceTo(_wSh));
+    const l2 = Math.max(0.05, _wWr.distanceTo(_wEl));
+    _wToT.subVectors(targetWorld, _wSh);
+    const rawD = _wToT.length();
+    const d = Math.max(0.08, Math.min(l1 + l2 - 0.01, rawD));
+    _wDir.copy(_wToT).multiplyScalar(1 / Math.max(1e-4, rawD));
+    const cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
+    const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
+    // Elbow pole points slightly outward & back
+    _wPole.set(sideSign * 0.6, -0.35, -0.65);
+    const dot = _wPole.dot(_wDir);
+    _wPole.addScaledVector(_wDir, -dot);
+    if (_wPole.lengthSq() < 1e-5) _wPole.set(0, -1, 0);
+    _wPole.normalize();
+    _wNewEl.copy(_wSh).addScaledVector(_wDir, cosA * l1).addScaledVector(_wPole, sinA * l1);
+    _wCurD.subVectors(_wEl, _wSh).normalize();
+    _wDstD.subVectors(_wNewEl, _wSh).normalize();
+    _wDeltaQ.setFromUnitVectors(_wCurD, _wDstD);
+    uBone.getWorldQuaternion(_wCurQ);
+    uBone.parent.getWorldQuaternion(_wParQ);
+    _wDesQ.multiplyQuaternions(_wDeltaQ, _wCurQ);
+    uBone.quaternion.copy(_wParQ.invert().multiply(_wDesQ));
+
+    wrapper.updateMatrixWorld?.(true);
+    lBone.getWorldPosition(_wEl);
+    wrBone.getWorldPosition(_wWr);
+    _wCurD.subVectors(_wWr, _wEl).normalize();
+    _wDstD.subVectors(targetWorld, _wEl).normalize();
+    _wDeltaQ.setFromUnitVectors(_wCurD, _wDstD);
+    lBone.getWorldQuaternion(_wCurQ);
+    lBone.parent.getWorldQuaternion(_wParQ);
+    _wDesQ.multiplyQuaternions(_wDeltaQ, _wCurQ);
+    lBone.quaternion.copy(_wParQ.invert().multiply(_wDesQ));
+  }
 
   const axisX = new THREE.Vector3(1, 0, 0);
   const axisY = new THREE.Vector3(0, 1, 0);
@@ -1043,7 +1124,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
           clipTime
         });
         if (state.clip !== lastSmokerClip && typeof ud.playClip === "function") {
-          if (ud.playClip(state.clip, { loop: !state.isIntro, fadeSeconds: 0.35, timeScale: 1 })) {
+          if (ud.playClip(state.clip, { loop: !state.isIntro, fadeSeconds: 0.75, timeScale: state.isIntro ? 0.85 : 0.52 })) {
             lastSmokerClip = state.clip;
           }
         }
@@ -1054,9 +1135,23 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
           }
         }
         smokePuffAmount = state.puff;
-        const blink = computeBlinkAmount(t, blinkSeed, isReduced);
-        lastBlink = blink;
-        applyEyelidClosure(blink);
+        const fCalm = computeSmokerFacialOffsets(t, blinkSeed, isReduced, smokerScratch);
+        lastBlink = fCalm.blink;
+        // Relaxed half-lidded calm expression (avoids frozen wide-eyed stare!)
+        applyEyelidClosure(Math.min(1, Math.max(isReduced ? 0 : 0.26, fCalm.blink + fCalm.squint * 0.55)));
+        if (headEntry && !isReduced) {
+          const calmYaw = Math.sin(t * 0.42) * 0.12;
+          const calmPitch = Math.sin(t * 0.31 + 0.8) * 0.045 - fCalm.jawRelax * 0.4;
+          qScratch.setFromAxisAngle(axisY, calmYaw);
+          qScratch2.setFromAxisAngle(axisX, calmPitch);
+          headEntry.bone.quaternion.copy(headEntry.rest).multiply(qScratch).multiply(qScratch2);
+        }
+        if (smokerRelaxFingersL.length > 0 && !isReduced) {
+          qScratch.setFromAxisAngle(axisX, -0.34);
+          for (let i = 0; i < smokerRelaxFingersL.length; i += 1) {
+            smokerRelaxFingersL[i].bone.quaternion.copy(smokerRelaxFingersL[i].rest).multiply(qScratch);
+          }
+        }
         // Do not apply manual upperArmR/lowerArmR overrides when real smoking_* clips drive the arm.
         return;
       }
@@ -1115,32 +1210,63 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     if (isReduced) return;
 
     if (walkerMesh && wristL && wristR && typeof wrapper.worldToLocal === "function") {
-      // Zero per-frame allocations: track wrist.L / wrist.R horizontally while locking feet at y = 0.0.
+      // Zero per-frame allocations: anchor walker comfortably in front of old_man_walker
+      // and drive 2-bone arm IK + palm-down wrist orientation + curled fingers ON the black foam grips!
       wrapper.updateMatrixWorld?.(true);
-      wristL.getWorldPosition(walkerWorldL);
-      wristR.getWorldPosition(walkerWorldR);
-      wrapper.worldToLocal(walkerWorldL);
-      wrapper.worldToLocal(walkerWorldR);
-      const tf = computeWalkerGroundTransform({
-        leftWristX: walkerWorldL.x,
-        leftWristY: walkerWorldL.y,
-        leftWristZ: walkerWorldL.z,
-        rightWristX: walkerWorldR.x,
-        rightWristY: walkerWorldR.y,
-        rightWristZ: walkerWorldR.z,
-        out: walkerScratch
-      });
-      walkerMesh.position.set(tf.x, 0.0, tf.z);
+      walkerMesh.position.set(0.0, 0.0, 0.33);
+      const gripTopY = 0.85 + 0.012;
+      const gripZ = -0.02;
+      _wTgt.set(0.22, gripTopY, gripZ);
+      walkerMesh.localToWorld?.(_wTgt);
+      solveWalkerArmIk(upperArmL, lowerArmL, wristL, _wTgt, 1);
+      _wTgt.set(-0.22, gripTopY, gripZ);
+      walkerMesh.localToWorld?.(_wTgt);
+      solveWalkerArmIk(upperArmR, lowerArmR, wristR, _wTgt, -1);
+      // Roll wrists palm-down onto the top of the black foam handle bars
+      if (wristLEntry) {
+        qScratch.setFromAxisAngle(axisY, -1.25);
+        qScratch2.setFromAxisAngle(axisX, -0.35);
+        wristLEntry.bone.quaternion.copy(wristLEntry.rest).multiply(qScratch).multiply(qScratch2);
+      }
+      if (wristREntry) {
+        qScratch.setFromAxisAngle(axisY, 1.25);
+        qScratch2.setFromAxisAngle(axisX, -0.35);
+        wristREntry.bone.quaternion.copy(wristREntry.rest).multiply(qScratch).multiply(qScratch2);
+      }
+      if (walkerGripFingersL.length > 0) {
+        qScratch.setFromAxisAngle(axisX, 0.68);
+        for (let i = 0; i < walkerGripFingersL.length; i += 1) {
+          walkerGripFingersL[i].bone.quaternion.copy(walkerGripFingersL[i].rest).multiply(qScratch);
+        }
+      }
+      if (walkerGripFingersR.length > 0) {
+        qScratch.setFromAxisAngle(axisX, 0.68);
+        for (let i = 0; i < walkerGripFingersR.length; i += 1) {
+          walkerGripFingersR[i].bone.quaternion.copy(walkerGripFingersR[i].rest).multiply(qScratch);
+        }
+      }
     }
 
     if (spec.hasHandCoffeeCup && coffeeCupMesh && wristL && typeof wristL.getWorldQuaternion === "function") {
-      // Keep coffee cup parented to wrist.L while canceling wrist roll so the cup stays
-      // upright & firmly seated inside the curled left palm in both standing & drinking clips.
+      // Seat coffee cup cleanly inside the INNER PALM POCKET (offset outward along palm normal
+      // by cup radius so it NEVER pierces the wrist or palm), upright in idle/walk and gently
+      // tilted toward the mouth during drinking. Non-cumulative finger curl from rest pose!
       wrapper.updateMatrixWorld?.(true);
       if (midKnuckleL) {
         midKnuckleL.getWorldPosition(cupKnuckleScratch);
         wristL.getWorldPosition(cupWristScratch);
-        cupWristScratch.lerp(cupKnuckleScratch, 0.72);
+        cupWristScratch.lerp(cupKnuckleScratch, 0.84);
+        if (indexKnuckleL && pinkyKnuckleL) {
+          indexKnuckleL.getWorldPosition(cupIndexScratch);
+          pinkyKnuckleL.getWorldPosition(cupPinkyScratch);
+          cupPalmFwd.subVectors(cupKnuckleScratch, cupWristScratch);
+          cupPalmAcross.subVectors(cupPinkyScratch, cupIndexScratch);
+          cupPalmNormal.crossVectors(cupPalmAcross, cupPalmFwd);
+          if (cupPalmNormal.lengthSq() > 1e-6) {
+            cupPalmNormal.normalize();
+            cupWristScratch.addScaledVector(cupPalmNormal, 0.028);
+          }
+        }
         wristL.worldToLocal(cupWristScratch);
         coffeeCupMesh.position.copy(cupWristScratch);
       }
@@ -1154,16 +1280,16 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       if (lastWomanClip === "drinking" && headEntry?.bone) {
         headEntry.bone.getWorldPosition(cupHeadScratch);
         wristL.getWorldPosition(cupWristScratch);
-        const nearMouth = Math.max(0, Math.min(1, (cupWristScratch.y - (cupHeadScratch.y - 0.16)) / 0.16));
+        const nearMouth = Math.max(0, Math.min(1, (cupWristScratch.y - (cupHeadScratch.y - 0.18)) / 0.18));
         sipTilt = -nearMouth * 0.28;
       }
       qScratch.setFromAxisAngle(axisX, sipTilt);
       cupWrapQScratch.multiply(qScratch);
       coffeeCupMesh.quaternion.copy(cupWristQScratch).invert().multiply(cupWrapQScratch);
-      if (lastWomanClip !== "drinking" && cupGripFingersL.length > 0) {
-        qScratch.setFromAxisAngle(axisX, -0.52);
+      if (cupGripFingersL.length > 0) {
+        qScratch.setFromAxisAngle(axisX, lastWomanClip === "drinking" ? -0.44 : -0.52);
         for (let i = 0; i < cupGripFingersL.length; i += 1) {
-          cupGripFingersL[i].bone.quaternion.multiply(qScratch);
+          cupGripFingersL[i].bone.quaternion.copy(cupGripFingersL[i].rest).multiply(qScratch);
         }
       }
     }

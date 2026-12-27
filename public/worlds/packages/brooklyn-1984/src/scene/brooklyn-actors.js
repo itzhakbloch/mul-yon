@@ -24,7 +24,7 @@ import {
   SHOE_VARIANTS
 } from "./brooklyn-cast-looks.js";
 
-export const SMOKER_CYCLE_SECONDS = 6.4;
+export const SMOKER_CYCLE_SECONDS = 9.5;
 
 /**
  * Purposeful idle facing for a stationary resident: always across the avenue

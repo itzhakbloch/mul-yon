@@ -766,16 +766,29 @@ export function createBrooklynRuntime({
                 reducedMotion
               })
             : entry.crossingState;
-          const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(step.x) : 0.188;
+          // Smooth curb-to-crosswalk transition so old_man_walker never sinks into curb/asphalt.
+          const absX = Math.abs(step.x);
+          let groundY;
+          if (absX >= 5.65) {
+            groundY = 0.18;
+          } else if (absX <= 4.85) {
+            groundY = 0.02;
+          } else {
+            const uCurb = (absX - 4.85) / (5.65 - 4.85);
+            const sCurb = uCurb * uCurb * (3 - 2 * uCurb);
+            groundY = 0.02 + sCurb * (0.18 - 0.02);
+          }
           wrapper.position.set(step.x, groundY, step.z);
           wrapper.rotation.y = step.yaw;
           entry.x = step.x;
           entry.z = step.z;
           entry.yaw = step.yaw;
           if (hasWalk && wrapper.userData && typeof wrapper.userData.updateWalk === "function") {
-            const strideSwing = step.walking && !reducedMotion ? Math.sin(runtime.simTime * 4.4) * 0.28 : 0;
+            const strideSwing = step.walking && !reducedMotion ? Math.sin(runtime.simTime * 3.8) * 0.26 : 0;
+            // Match walk_old_man clip cadence to actual horizontal speed (~0.70 m/s native stride)
             wrapper.userData.updateWalk(strideSwing, step.moved, dt, {
-              groundSpeed: step.groundSpeed,
+              groundSpeed: step.walking ? step.groundSpeed : 0,
+              nativeSpeed: 0.70,
               resting: !step.walking,
               reducedMotion
             });
