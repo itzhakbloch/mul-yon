@@ -142,6 +142,236 @@ export function samplePianoEnvelope(envelope, trackTimeSeconds = 0) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Exact 88-key MIDI mapping (A0 = MIDI 21 .. C8 = MIDI 108)
+// Bass (A0, white 0) sits at local +X -> world +Z (pianist's left).
+// Treble (C8, white 51) sits at local -X -> world -Z (pianist's right).
+// ---------------------------------------------------------------------------
+export const PIANO_MIDI_LOW = 21;
+export const PIANO_MIDI_HIGH = 108;
+export const PIANO_WHITE_KEY_COUNT = 52;
+export const PIANO_BLACK_KEY_COUNT = 36;
+export const PIANO_KEYBOARD_LAYOUT = Object.freeze({
+  keyX0: -0.645,
+  keyX1: 0.645,
+  keyBackZ: 0.068,
+  keyFrontZ: 0.312,
+  keyTopZ: 0.736,
+  blackKeyLength: 0.145,
+  blackKeyHeight: 0.026,
+  whiteKeyHeight: 0.03
+});
+
+const WHITE_SEMITONE_OFFSETS = Object.freeze([0, -1, 1, 2, -1, 3, -1, 4, 5, -1, 6, -1]);
+const BLACK_AFTER_WHITE_OFFSET = Object.freeze({ 1: 0, 4: 2, 6: 3, 9: 5, 11: 6 });
+const PIANO_BLACK_AFTER_LOCAL = new Set([0, 2, 3, 5, 6]);
+
+function buildPianoMidiLookup() {
+  const kind = new Uint8Array(128).fill(255); // 0 = white, 1 = black
+  const whiteIndex = new Int8Array(128).fill(-1);
+  const blackIndex = new Int8Array(128).fill(-1);
+  const whiteLeftIndex = new Int8Array(128).fill(-1);
+  const blackKToJ = new Int8Array(PIANO_WHITE_KEY_COUNT).fill(-1);
+  let j = 0;
+  for (let k = 0; k < PIANO_WHITE_KEY_COUNT - 1; k += 1) {
+    if (PIANO_BLACK_AFTER_LOCAL.has(k % 7)) {
+      blackKToJ[k] = j;
+      j += 1;
+    }
+  }
+  for (let midi = PIANO_MIDI_LOW; midi <= PIANO_MIDI_HIGH; midi += 1) {
+    const s = midi - PIANO_MIDI_LOW;
+    const octave = Math.floor(s / 12);
+    const rem = s % 12;
+    const whiteOffset = WHITE_SEMITONE_OFFSETS[rem];
+    if (whiteOffset >= 0) {
+      kind[midi] = 0;
+      whiteIndex[midi] = octave * 7 + whiteOffset;
+    } else {
+      const leftWhite = octave * 7 + BLACK_AFTER_WHITE_OFFSET[rem];
+      kind[midi] = 1;
+      whiteLeftIndex[midi] = leftWhite;
+      blackIndex[midi] = blackKToJ[leftWhite];
+    }
+  }
+  const whiteMidiByIdx = new Int16Array(PIANO_WHITE_KEY_COUNT).fill(-1);
+  const blackMidiByIdx = new Int16Array(PIANO_BLACK_KEY_COUNT).fill(-1);
+  for (let midi = PIANO_MIDI_LOW; midi <= PIANO_MIDI_HIGH; midi += 1) {
+    if (kind[midi] === 0) whiteMidiByIdx[whiteIndex[midi]] = midi;
+    else if (kind[midi] === 1) blackMidiByIdx[blackIndex[midi]] = midi;
+  }
+  return { kind, whiteIndex, blackIndex, whiteLeftIndex, blackKToJ, whiteMidiByIdx, blackMidiByIdx };
+}
+
+export const PIANO_MIDI_LOOKUP = buildPianoMidiLookup();
+
+/**
+ * Map a MIDI pitch (21..108) to its exact runtime key slot.
+ * Returns null for out-of-range pitches.
+ */
+export function mapMidiToPianoKey(midi) {
+  const m = Math.round(Number(midi));
+  if (!Number.isFinite(m) || m < PIANO_MIDI_LOW || m > PIANO_MIDI_HIGH) return null;
+  const k = PIANO_MIDI_LOOKUP.kind[m];
+  if (k === 0) {
+    return { midi: m, type: "white", index: PIANO_MIDI_LOOKUP.whiteIndex[m] };
+  }
+  return {
+    midi: m,
+    type: "black",
+    index: PIANO_MIDI_LOOKUP.blackIndex[m],
+    whiteLeftIndex: PIANO_MIDI_LOOKUP.whiteLeftIndex[m]
+  };
+}
+
+/** World-space Z position (m) of a key's center on the rotated upright piano. */
+export function pianoKeyWorldZ(midi) {
+  const mapped = mapMidiToPianoKey(midi);
+  if (!mapped) return null;
+  const layout = PIANO_KEYBOARD_LAYOUT;
+  const kw = (layout.keyX1 - layout.keyX0) / PIANO_WHITE_KEY_COUNT;
+  const localX = mapped.type === "white"
+    ? layout.keyX1 - (mapped.index + 0.5) * kw
+    : layout.keyX1 - (mapped.whiteLeftIndex + 1) * kw;
+  return PIANO_APARTMENT_BOUNDS.pianoWorldPos[2] + localX;
+}
+
+/**
+ * Return every active note event at `trackTimeSeconds` (strict t <= time < t + dur).
+ * Pure + deterministic; time wraps by durationSeconds.
+ */
+export function samplePianoActiveNotes(pianoData, trackTimeSeconds = 0) {
+  const notes = pianoData?.notes;
+  if (!Array.isArray(notes) || notes.length === 0) return [];
+  const dur = Math.max(0.1, Number(pianoData.durationSeconds) || 72);
+  const raw = Number(trackTimeSeconds) || 0;
+  const t = ((raw % dur) + dur) % dur;
+  const active = [];
+  for (let i = 0; i < notes.length; i += 1) {
+    const n = notes[i];
+    const start = Number(n?.t);
+    const len = Number(n?.dur);
+    const midi = Math.round(Number(n?.midi));
+    if (!Number.isFinite(start) || !Number.isFinite(len) || len <= 0) continue;
+    if (t < start || t >= start + len) continue;
+    if (!Number.isFinite(midi) || midi < PIANO_MIDI_LOW || midi > PIANO_MIDI_HIGH) continue;
+    const mapped = mapMidiToPianoKey(midi);
+    const vel = Math.max(0, Math.min(1, Number(n?.vel) || 0.5));
+    active.push({ midi, t: start, dur: len, vel, type: mapped.type, index: mapped.index });
+  }
+  return active;
+}
+
+/** True when a sustain pedal event is down at `trackTimeSeconds`. */
+export function isPianoSustainActive(pianoData, trackTimeSeconds = 0) {
+  const pedals = pianoData?.pedals;
+  if (!Array.isArray(pedals) || pedals.length === 0) return false;
+  const dur = Math.max(0.1, Number(pianoData.durationSeconds) || 72);
+  const raw = Number(trackTimeSeconds) || 0;
+  const t = ((raw % dur) + dur) % dur;
+  let active = false;
+  for (let i = 0; i < pedals.length; i += 1) {
+    const p = pedals[i];
+    if (!p || !Number.isFinite(Number(p.t)) || Number(p.t) > t) continue;
+    active = Boolean(p.on);
+  }
+  return active;
+}
+
+/**
+ * Zero-allocation active-note sampler for the render loop.
+ * Fills white/black target arrays (0..1 depth from velocity) and hand-region centers.
+ */
+export function fillPianoActiveTargets(pianoData, trackTimeSeconds, out) {
+  const whiteTargets = out.whiteTargets;
+  const blackTargets = out.blackTargets;
+  whiteTargets.fill(0);
+  blackTargets.fill(0);
+  out.activeCount = 0;
+  out.anySum = 0;
+  out.bassSum = 0;
+  out.bassCount = 0;
+  out.trebleSum = 0;
+  out.trebleCount = 0;
+  out.sustainActive = false;
+  const notes = pianoData?.notes;
+  if (!Array.isArray(notes) || notes.length === 0) return out;
+  const dur = Math.max(0.1, Number(pianoData.durationSeconds) || 72);
+  const raw = Number(trackTimeSeconds) || 0;
+  const t = ((raw % dur) + dur) % dur;
+  const lookup = PIANO_MIDI_LOOKUP;
+  for (let i = 0; i < notes.length; i += 1) {
+    const n = notes[i];
+    const start = Number(n?.t);
+    const len = Number(n?.dur);
+    if (!Number.isFinite(start) || !Number.isFinite(len) || len <= 0) continue;
+    if (t < start || t >= start + len) continue;
+    const midi = Math.round(Number(n?.midi));
+    if (!Number.isFinite(midi) || midi < PIANO_MIDI_LOW || midi > PIANO_MIDI_HIGH) continue;
+    const vel = Math.max(0, Math.min(1, Number(n?.vel) || 0.5));
+    const depth = 0.38 + 0.62 * vel;
+    const kind = lookup.kind[midi];
+    if (kind === 0) {
+      const idx = lookup.whiteIndex[midi];
+      if (depth > whiteTargets[idx]) whiteTargets[idx] = depth;
+    } else {
+      const idx = lookup.blackIndex[midi];
+      if (depth > blackTargets[idx]) blackTargets[idx] = depth;
+    }
+    if (out.activeCount < out.activeMidis.length) {
+      out.activeMidis[out.activeCount] = midi;
+    }
+    out.activeCount += 1;
+    out.anySum += midi;
+    if (midi < 60) {
+      out.bassSum += midi;
+      out.bassCount += 1;
+    } else {
+      out.trebleSum += midi;
+      out.trebleCount += 1;
+    }
+  }
+  const pedals = pianoData.pedals;
+  if (Array.isArray(pedals)) {
+    for (let i = 0; i < pedals.length; i += 1) {
+      const ped = pedals[i];
+      if (!ped || !Number.isFinite(Number(ped.t)) || Number(ped.t) > t) continue;
+      out.sustainActive = Boolean(ped.on);
+    }
+  }
+  return out;
+}
+
+/** Hand-region normalized keyboard centers (0 = A0 bass/left, 1 = C8 treble/right). */
+export function summarisePianoHandCenters(activeNotes) {
+  const list = Array.isArray(activeNotes) ? activeNotes : [];
+  let bassSum = 0, bassCount = 0, trebleSum = 0, trebleCount = 0, anySum = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    const midi = Number(list[i]?.midi);
+    if (!Number.isFinite(midi)) continue;
+    anySum += midi;
+    if (midi < 60) { bassSum += midi; bassCount += 1; }
+    else { trebleSum += midi; trebleCount += 1; }
+  }
+  const count = list.length;
+  const span = PIANO_MIDI_HIGH - PIANO_MIDI_LOW;
+  const norm = m => Math.max(0, Math.min(1, (m - PIANO_MIDI_LOW) / span));
+  const overallMidi = count > 0 ? anySum / count : (PIANO_MIDI_LOW + PIANO_MIDI_HIGH) * 0.5;
+  const bassMidi = bassCount > 0 ? bassSum / bassCount : overallMidi;
+  const trebleMidi = trebleCount > 0 ? trebleSum / trebleCount : overallMidi;
+  return {
+    activeCount: count,
+    bassCount,
+    trebleCount,
+    overallMidi,
+    bassMidi,
+    trebleMidi,
+    overallNorm: norm(overallMidi),
+    bassNorm: norm(bassMidi),
+    trebleNorm: norm(trebleMidi)
+  };
+}
+
 function makeHardwoodTexture(THREE) {
   if (typeof document === "undefined") return null;
   try {
@@ -335,15 +565,35 @@ export function createBrooklynPianoApartment({
   let disposed = false;
   let nightAmount = 0;
   let envelope = null;
+  let pianoNotes = null;
   let pianistWrapper = null;
   let pianistMixer = null;
   let pianistAction = null;
   let pianistSpine = null;
   let pianistSpineRestX = 0;
+  let pianistSpineRestZ = 0;
   let pianistHead = null;
   let pianistHeadRestY = 0;
   let pianistLoadStarted = false;
   let propsLoaded = false;
+  let handShiftSmoothed = 0;
+  let handLeanSmoothed = 0;
+  let lastResting = true;
+  let lastActiveNoteCount = 0;
+  let lastSustainActive = false;
+  let lastTrackTime = 0;
+  const pianoTargets = {
+    whiteTargets: new Float32Array(PIANO_WHITE_KEY_COUNT),
+    blackTargets: new Float32Array(PIANO_BLACK_KEY_COUNT),
+    activeMidis: new Int16Array(64),
+    activeCount: 0,
+    anySum: 0,
+    bassSum: 0,
+    bassCount: 0,
+    trebleSum: 0,
+    trebleCount: 0,
+    sustainActive: false
+  };
 
   const b = PIANO_APARTMENT_BOUNDS;
   const roomW = b.maxX - b.minX;
@@ -660,26 +910,30 @@ export function createBrooklynPianoApartment({
   group.add(pianoKeysGroup);
   const whiteKeyMat = track(new THREE.MeshStandardMaterial({ color: 0xf2ead6, roughness: 0.58, metalness: 0.02, envMapIntensity: 0.04 }));
   const blackKeyMat = track(new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.72, metalness: 0.03, envMapIntensity: 0.03 }));
-  const keyX0 = -0.645;
-  const keyX1 = 0.645;
-  const keyFrontZ = 0.305; // distance from origin toward front (negative local Z)
-  const keyBackZ = 0.068;  // distance from origin toward front for key back/pivot edge
-  const keyTopZ = 0.732;
-  const nWhite = 52;
+  const keyX0 = PIANO_KEYBOARD_LAYOUT.keyX0;
+  const keyX1 = PIANO_KEYBOARD_LAYOUT.keyX1;
+  // Raised + extended fronts clear the GLB tray front face (y=0.305) by 7mm and +4mm top,
+  // eliminating all coplanar Z-fighting on the front lip while keeping keys seated in the keybed.
+  const keyFrontZ = PIANO_KEYBOARD_LAYOUT.keyFrontZ;
+  const keyBackZ = PIANO_KEYBOARD_LAYOUT.keyBackZ;
+  const keyTopZ = PIANO_KEYBOARD_LAYOUT.keyTopZ;
+  const nWhite = PIANO_WHITE_KEY_COUNT;
   const kw = (keyX1 - keyX0) / nWhite;
   const whiteGap = 0.004;
   const whiteW = kw - whiteGap;
   const whiteLen = keyFrontZ - keyBackZ;
-  const whiteH = 0.022;
+  const whiteH = PIANO_KEYBOARD_LAYOUT.whiteKeyHeight;
   const whiteGeo = track(new THREE.BoxGeometry(whiteW, whiteH, whiteLen));
   const bKeyW = kw * 0.56;
-  const bKeyLen = 0.145;
-  const bKeyH = 0.015;
-  const bKeyCy = keyTopZ + bKeyH * 0.5;
+  const bKeyLen = PIANO_KEYBOARD_LAYOUT.blackKeyLength;
+  const bKeyH = PIANO_KEYBOARD_LAYOUT.blackKeyHeight;
+  // Black keys sit 14mm proud of white tops with their lower edge tucked 12mm into the white
+  // key body (no coplanar base seam, no edge flicker).
+  const bKeyCy = keyTopZ + 0.014 - bKeyH * 0.5;
   // Front edge is -keyFrontZ, back/pivot edge is -keyBackZ (negative local Z = toward pianist at world +X).
   const bKeyCz = -(keyBackZ + bKeyLen * 0.5 + 0.004);
   const blackGeo = track(new THREE.BoxGeometry(bKeyW, bKeyH, bKeyLen));
-  const blackAfterLocal = new Set([0, 2, 3, 5, 6]);
+  const blackAfterLocal = PIANO_BLACK_AFTER_LOCAL;
   const blackIndices = [];
   for (let k = 0; k < nWhite - 1; k += 1) {
     if (blackAfterLocal.has(k % 7)) blackIndices.push(k);
@@ -703,7 +957,7 @@ export function createBrooklynPianoApartment({
     const cx = keyX1 - (i + 0.5) * kw;
     const cy = keyTopZ - whiteH * 0.5;
     const cz = -(keyBackZ + whiteLen * 0.5); // center on protruding negative-Z keybed
-    whiteKeyState.push({ restY: cy, x: cx, z: cz, press: 0, keyIndex: i });
+    whiteKeyState.push({ restY: cy, x: cx, z: cz, press: 0, keyIndex: i, midi: PIANO_MIDI_LOOKUP.whiteMidiByIdx[i] });
     _keyPos.set(cx, cy, cz);
     _keyEuler.set(0, 0, 0);
     _keyQuat.setFromEuler(_keyEuler);
@@ -713,7 +967,7 @@ export function createBrooklynPianoApartment({
   for (let j = 0; j < blackIndices.length; j += 1) {
     const k = blackIndices[j];
     const bx = keyX1 - (k + 1) * kw;
-    blackKeyState.push({ restY: bKeyCy, x: bx, z: bKeyCz, press: 0, keyIndex: k });
+    blackKeyState.push({ restY: bKeyCy, x: bx, z: bKeyCz, press: 0, keyIndex: k, midi: PIANO_MIDI_LOOKUP.blackMidiByIdx[j] });
     _keyPos.set(bx, bKeyCy, bKeyCz);
     _keyEuler.set(0, 0, 0);
     _keyQuat.setFromEuler(_keyEuler);
@@ -739,9 +993,15 @@ export function createBrooklynPianoApartment({
             if ("envMapIntensity" in m) m.envMapIntensity = isKeys ? 0.04 : 0.01;
             if (!isKeys && "roughness" in m) m.roughness = 0.44;
             if (!isKeys && "metalness" in m) m.metalness = 0.0;
+            if (!isKeys && "envMapIntensity" in m) m.envMapIntensity = 0.01;
             if (!isKeys && m.color && typeof m.color.setRGB === "function") {
-              // Warm walnut tint so lid/sides do not pick up cool sky blue indoors.
-              m.color.setRGB(1.0, 0.82, 0.64);
+              // Deep warm walnut albedo counters the cool HemisphereLight sky term.
+              m.color.setRGB(0.92, 0.70, 0.48);
+            }
+            if (!isKeys && "emissive" in m && m.emissive && typeof m.emissive.setRGB === "function") {
+              // Dedicated warm interior bounce so the lid top never reads slate-blue.
+              m.emissive.setRGB(0.13, 0.055, 0.02);
+              if ("emissiveIntensity" in m) m.emissiveIntensity = 1.0;
             }
             m.needsUpdate = true;
           }
@@ -770,6 +1030,12 @@ export function createBrooklynPianoApartment({
       : "worlds/packages/brooklyn-1984/assets/audio/piano-envelope.json";
     fetch(envUrl).then(r => (r.ok ? r.json() : null)).then(json => {
       if (!disposed && json && Array.isArray(json.frames)) envelope = json;
+    }).catch(() => {});
+    const notesUrl = typeof document !== "undefined" && document.baseURI
+      ? new URL("worlds/packages/brooklyn-1984/assets/audio/piano-notes.json", document.baseURI).href
+      : "worlds/packages/brooklyn-1984/assets/audio/piano-notes.json";
+    fetch(notesUrl).then(r => (r.ok ? r.json() : null)).then(json => {
+      if (!disposed && json && Array.isArray(json.notes)) pianoNotes = json;
     }).catch(() => {});
   }
 
@@ -801,6 +1067,7 @@ export function createBrooklynPianoApartment({
         if (!pianistSpine && /spine03/i.test(node.name || "")) {
           pianistSpine = node;
           pianistSpineRestX = node.rotation?.x || 0;
+          pianistSpineRestZ = node.rotation?.z || 0;
         }
         if (!pianistHead && /^head$/i.test(node.name || "")) {
           pianistHead = node;
@@ -819,30 +1086,72 @@ export function createBrooklynPianoApartment({
   function update(dt, simTime, { reducedMotion = false, trackTime = null } = {}) {
     if (disposed) return;
     tryMountPianist();
+    const dtClamped = Math.min(0.05, Math.max(0, dt || 0));
     const tSec = trackTime ?? simTime;
+    lastTrackTime = tSec;
     const env = samplePianoEnvelope(envelope, tSec);
+    const hasMidi = Boolean(pianoNotes && Array.isArray(pianoNotes.notes) && pianoNotes.notes.length > 0);
+    let resting = true;
+    if (hasMidi) {
+      fillPianoActiveTargets(pianoNotes, tSec, pianoTargets);
+      resting = pianoTargets.activeCount === 0;
+      lastActiveNoteCount = pianoTargets.activeCount;
+      lastSustainActive = pianoTargets.sustainActive;
+      const count = pianoTargets.activeCount;
+      const span = PIANO_MIDI_HIGH - PIANO_MIDI_LOW;
+      const overall = count > 0 ? pianoTargets.anySum / count : (PIANO_MIDI_LOW + PIANO_MIDI_HIGH) * 0.5;
+      const bassAvg = pianoTargets.bassCount > 0 ? pianoTargets.bassSum / pianoTargets.bassCount : overall;
+      const trebleAvg = pianoTargets.trebleCount > 0 ? pianoTargets.trebleSum / pianoTargets.trebleCount : overall;
+      const overallNorm = Math.max(0, Math.min(1, (overall - PIANO_MIDI_LOW) / span));
+      pianoTargets.overallNorm = overallNorm;
+      pianoTargets.bassNorm = Math.max(0, Math.min(1, (bassAvg - PIANO_MIDI_LOW) / span));
+      pianoTargets.trebleNorm = Math.max(0, Math.min(1, (trebleAvg - PIANO_MIDI_LOW) / span));
+      // Subtle torso/hand tracking toward the real active bass/treble MIDI centers
+      // (bass = +Z pianist-left, treble = -Z pianist-right). No per-finger IK.
+      const targetShift = reducedMotion ? 0 : (0.5 - overallNorm) * 0.16;
+      const targetLean = reducedMotion ? 0 : (overallNorm - 0.5) * -0.14;
+      const ease = 1 - Math.exp(-dtClamped * 6);
+      handShiftSmoothed += (targetShift - handShiftSmoothed) * ease;
+      handLeanSmoothed += (targetLean - handLeanSmoothed) * ease;
+    } else {
+      lastActiveNoteCount = 0;
+      lastSustainActive = false;
+      resting = env.rest || env.energy <= 0.02;
+      const ease = 1 - Math.exp(-dtClamped * 6);
+      handShiftSmoothed += (0 - handShiftSmoothed) * ease;
+      handLeanSmoothed += (0 - handLeanSmoothed) * ease;
+    }
+    const restingNow = reducedMotion || resting;
+    lastResting = restingNow;
     if (pianistMixer && pianistAction) {
-      // During rest/silence (including opening silence) freeze to calm resting posture.
-      pianistAction.timeScale = (reducedMotion || env.rest) ? 0.0 : env.timeScale;
-      pianistMixer.update(Math.min(0.05, Math.max(0, dt || 0)));
-      if (!reducedMotion && !env.rest && pianistSpine) {
-        pianistSpine.rotation.x = pianistSpineRestX + Math.sin(simTime * 1.45) * env.swayRad;
+      // During opening silence / rests with zero active notes: zero keys press, timeScale=0,
+      // and the pianist holds the calm frame-0 resting pose (curved hands poised over keys).
+      pianistAction.timeScale = restingNow ? 0.0 : Math.max(0.5, env.timeScale);
+      if (restingNow) pianistAction.time = 0;
+      pianistMixer.update(dtClamped);
+      if (pianistSpine) {
+        const swayX = !restingNow && !reducedMotion ? Math.sin(simTime * 1.45) * env.swayRad : 0;
+        const leanZ = !reducedMotion ? handLeanSmoothed : 0;
+        pianistSpine.rotation.x = pianistSpineRestX + swayX;
+        pianistSpine.rotation.z = pianistSpineRestZ + leanZ;
       }
-      if (!reducedMotion && !env.rest && pianistHead) {
-        pianistHead.rotation.y = pianistHeadRestY + Math.sin(simTime * 0.85) * env.swayRad * 1.3;
+      if (pianistHead) {
+        const swayY = !restingNow && !reducedMotion ? Math.sin(simTime * 0.85) * env.swayRad * 1.3 : 0;
+        pianistHead.rotation.y = pianistHeadRestY + swayY;
+      }
+      if (pianistWrapper) {
+        pianistWrapper.position.z = b.pianistWorldPos[2] + (!reducedMotion ? handShiftSmoothed : 0);
       }
     }
-    // Smooth key depressions driven by real FFT envelope features (monophonic spectral estimate, not MIDI).
-    // During rest/silence (including opening silence) no keys press and pianist stays calm.
-    const dtClamped = Math.min(0.05, Math.max(0, dt || 0));
-    const playActive = !reducedMotion && !env.rest && env.energy > 0.02;
+    // Legacy fallback when piano-notes.json has not loaded (or failed): monophonic envelope.
+    const playActive = !reducedMotion && !hasMidi && !env.rest && env.energy > 0.02;
     const dominant = Number.isFinite(env.dominantKey) ? env.dominantKey : 24;
     const bassCenter = Math.max(2, Math.min(24, Math.round(dominant * 0.42 + env.lowEnergy * 12 - env.highEnergy * 3)));
     const trebleCenter = Math.max(20, Math.min(50, Math.round(dominant + env.highEnergy * 5 - env.lowEnergy * 2)));
     const spread = 1 + Math.floor((Math.max(0, env.centroidHz) / 1800) * 1.5);
     const sweep = 2 + Math.floor(env.energy * 2) + spread;
     const onsetBoost = 0.75 + Math.max(0, Math.min(1, env.onset)) * 0.45;
-    const updateKeys = (states, inst, isWhite) => {
+    const updateKeys = (states, inst, isWhite, midiTargets) => {
       let changed = false;
       const h = isWhite ? whiteH : bKeyH;
       const len = isWhite ? whiteLen : bKeyLen;
@@ -850,29 +1159,38 @@ export function createBrooklynPianoApartment({
         const st = states[i];
         const idx = st.keyIndex;
         let target = 0;
-        if (playActive) {
-          const distBass = Math.abs(idx - bassCenter);
-          const distTreble = Math.abs(idx - trebleCenter);
-          const inBass = distBass <= sweep;
-          const inTreble = distTreble <= sweep;
-          const pulse = Math.sin(tSec * (isWhite ? 7.5 : 6.2) + idx * 0.55);
-          if ((inBass || inTreble) && pulse > 0.15) {
-            const zone = Math.min(distBass, distTreble);
-            const zoneFactor = 1 - zone / (sweep + 1);
-            const bandBias = inBass
-              ? (0.55 + env.lowEnergy * 0.45)
-              : (0.55 + (env.midEnergy * 0.30 + env.highEnergy * 0.25));
-            target = (0.28 + env.energy * 0.55) * zoneFactor * (0.65 + 0.35 * pulse) * onsetBoost * bandBias;
-            target = Math.min(1, target);
+        if (!reducedMotion) {
+          if (hasMidi) {
+            // Strictly real active MIDI notes (zero presses during opening silence/rests).
+            target = midiTargets ? midiTargets[i] : 0;
+            if (target === 0 && lastSustainActive && st.press > 0.05) {
+              // Sustain pedal: gently linger released keys while held.
+              target = Math.min(0.32, st.press * 0.72);
+            }
+          } else if (playActive) {
+            const distBass = Math.abs(idx - bassCenter);
+            const distTreble = Math.abs(idx - trebleCenter);
+            const inBass = distBass <= sweep;
+            const inTreble = distTreble <= sweep;
+            const pulse = Math.sin(tSec * (isWhite ? 7.5 : 6.2) + idx * 0.55);
+            if ((inBass || inTreble) && pulse > 0.15) {
+              const zone = Math.min(distBass, distTreble);
+              const zoneFactor = 1 - zone / (sweep + 1);
+              const bandBias = inBass
+                ? (0.55 + env.lowEnergy * 0.45)
+                : (0.55 + (env.midEnergy * 0.30 + env.highEnergy * 0.25));
+              target = (0.28 + env.energy * 0.55) * zoneFactor * (0.65 + 0.35 * pulse) * onsetBoost * bandBias;
+              target = Math.min(1, target);
+            }
           }
         }
-        const speed = target > st.press ? 18 : 10;
+        const speed = target > st.press ? (hasMidi ? 26 : 18) : (hasMidi ? 15 : 10);
         const next = st.press + (target - st.press) * Math.min(1, dtClamped * speed);
         const pressed = next < 0.0005 ? 0 : next;
         if (Math.abs(pressed - st.press) < 0.0002 && pressed === 0 && st.press === 0) continue;
         st.press = pressed;
         // Rotate around back-top pivot so front edge (-Z local) tips downward and back stays flush.
-        const pitch = isWhite ? -0.042 * st.press : -0.032 * st.press;
+        const pitch = isWhite ? -0.052 * st.press : -0.038 * st.press;
         const pivotY = st.restY + h / 2; // top surface
         const pz = st.z + len / 2; // actual back edge (max Z, closest to 0 = cabinet side)
         _keyPos.set(st.x, pivotY, pz);
@@ -887,8 +1205,8 @@ export function createBrooklynPianoApartment({
       }
       if (changed) inst.instanceMatrix.needsUpdate = true;
     };
-    updateKeys(whiteKeyState, whiteInst, true);
-    updateKeys(blackKeyState, blackInst, false);
+    updateKeys(whiteKeyState, whiteInst, true, pianoTargets.whiteTargets);
+    updateKeys(blackKeyState, blackInst, false, pianoTargets.blackTargets);
     if (!reducedMotion) {
       for (let i = 0; i < curtains.length; i += 1) {
         curtains[i].rotation.x = Math.sin(simTime * 0.9 + i * 1.1) * 0.035;
@@ -932,12 +1250,37 @@ export function createBrooklynPianoApartment({
     bounds: PIANO_APARTMENT_BOUNDS,
     update,
     setAtmosphere,
-    getPianistState: () => ({
-      loaded: Boolean(pianistWrapper),
-      propsLoaded,
-      hasEnvelope: Boolean(envelope)
-    }),
+    getPianistState: () => {
+      const pressed = [];
+      for (let i = 0; i < whiteKeyState.length; i += 1) {
+        const st = whiteKeyState[i];
+        if (st.press > 0.04) pressed.push({ midi: st.midi, type: "white", index: st.keyIndex, press: Math.round(st.press * 100) / 100 });
+      }
+      for (let i = 0; i < blackKeyState.length; i += 1) {
+        const st = blackKeyState[i];
+        if (st.press > 0.04) pressed.push({ midi: st.midi, type: "black", index: st.keyIndex, press: Math.round(st.press * 100) / 100 });
+      }
+      const activeNotes = [];
+      const n = Math.min(pianoTargets.activeCount, pianoTargets.activeMidis.length);
+      for (let i = 0; i < n; i += 1) activeNotes.push(pianoTargets.activeMidis[i]);
+      return {
+        loaded: Boolean(pianistWrapper),
+        propsLoaded,
+        hasEnvelope: Boolean(envelope),
+        hasNotes: Boolean(pianoNotes),
+        notesCount: pianoNotes?.notes?.length ?? 0,
+        trackTime: Math.round((Number(lastTrackTime) || 0) * 1000) / 1000,
+        resting: lastResting,
+        activeNoteCount: lastActiveNoteCount,
+        activeNotes,
+        pressedKeys: pressed,
+        sustainActive: lastSustainActive,
+        handShift: Math.round(handShiftSmoothed * 1000) / 1000,
+        handLean: Math.round(handLeanSmoothed * 1000) / 1000
+      };
+    },
     getEnvelope: () => envelope,
+    getNotes: () => pianoNotes,
     dispose
   };
 }

@@ -881,6 +881,18 @@
       "description": "20 Hz FFT RMS/energy/rest/onset/band-energy/centroid/dominantKey envelope derived from Audio_006.mp3 (73.85s, 1477 frames, opening silence 0.0-1.85s) for pianist animation sync; monophonic spectral estimate; User-Owned-Original"
     },
     {
+      "id": "brooklyn-piano-notes",
+      "kind": "audio",
+      "path": "audio/piano-notes.json",
+      "license": "User-Owned-Original",
+      "author": "Itzhak Bloch (Project Owner)",
+      "source": "Derived locally from audio/Audio_006.mp3 via local ByteDance piano-transcription-inference (studio/midi-tools), ghost-note audited against decoded PCM RMS + piano-envelope.json v2",
+      "bytes": 50094,
+      "sha256": "1adfe84d05000e54d8cf6757ebeac68a4afb2cc1ef31a5c01d8c3e8ee5cf1211",
+      "verifiedDate": "2026-12-27",
+      "description": "True polyphonic 88-key MIDI transcription of Audio_006.mp3 (71.99s, 669 notes, firstNote 1.9375s after dropping 1 phantom 0.1211s click during digital silence, 2 sustain pedal events, MIDI 28..95); User-Owned-Original"
+    },
+    {
       "id": "brooklyn-prop-upright-piano",
       "kind": "model",
       "path": "models/props/upright_piano.glb",

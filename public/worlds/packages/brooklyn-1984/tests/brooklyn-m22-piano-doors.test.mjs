@@ -16,12 +16,22 @@ import {
 } from "../src/scene/brooklyn-doors.js";
 import {
   PIANO_APARTMENT_BOUNDS,
+  PIANO_BLACK_KEY_COUNT,
+  PIANO_KEYBOARD_LAYOUT,
+  PIANO_MIDI_HIGH,
+  PIANO_MIDI_LOW,
   PIANO_STAIR_SPEC,
   PIANO_LANDING_SLAB,
   PIANO_ROOM_SLAB,
   PIANO_VESTIBULE_SLAB,
+  PIANO_WHITE_KEY_COUNT,
+  fillPianoActiveTargets,
   isPointInPianoApartment,
-  samplePianoEnvelope
+  mapMidiToPianoKey,
+  pianoKeyWorldZ,
+  samplePianoActiveNotes,
+  samplePianoEnvelope,
+  summarisePianoHandCenters
 } from "../src/scene/brooklyn-piano-apartment.js";
 import {
   computePianoRoomAcoustics,
@@ -31,6 +41,7 @@ import { createBrooklynPhysicsWorld } from "../src/scene/physics-world.js";
 
 const atlantic = JSON.parse(readFileSync(new URL("../../../../../public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json", import.meta.url), "utf8"));
 const pianoEnvelope = JSON.parse(readFileSync(new URL("../../../../../public/worlds/packages/brooklyn-1984/assets/audio/piano-envelope.json", import.meta.url), "utf8"));
+const pianoNotes = JSON.parse(readFileSync(new URL("../../../../../public/worlds/packages/brooklyn-1984/assets/audio/piano-notes.json", import.meta.url), "utf8"));
 
 test("hinged doors default closed on stairwell & apartment, ease open, and toggle AABB collider", () => {
   assert.equal(BROOKLYN_DOOR_SPECS.length, 8);
@@ -465,4 +476,119 @@ test("M28: brooklyn-audio decodes Audio_006.mp3 via fetch + decodeAudioData and 
   } finally {
     globalThis.fetch = prevFetch;
   }
+});
+
+test("M36b: exact 88-key MIDI map (21..108) with zero off-by-one and bass-left/treble-right orientation", () => {
+  assert.equal(PIANO_MIDI_LOW, 21);
+  assert.equal(PIANO_MIDI_HIGH, 108);
+  assert.equal(PIANO_WHITE_KEY_COUNT, 52);
+  assert.equal(PIANO_BLACK_KEY_COUNT, 36);
+  // Boundary keys
+  assert.deepEqual(mapMidiToPianoKey(21), { midi: 21, type: "white", index: 0 });
+  assert.deepEqual(mapMidiToPianoKey(108), { midi: 108, type: "white", index: 51 });
+  assert.equal(mapMidiToPianoKey(20), null);
+  assert.equal(mapMidiToPianoKey(109), null);
+  // Known black keys around middle C
+  assert.deepEqual(mapMidiToPianoKey(22), { midi: 22, type: "black", index: 0, whiteLeftIndex: 0 }); // A#0
+  assert.deepEqual(mapMidiToPianoKey(61), { midi: 61, type: "black", index: 16, whiteLeftIndex: 23 }); // C#4 after C4 (white 23)
+  assert.deepEqual(mapMidiToPianoKey(60), { midi: 60, type: "white", index: 23 }); // C4 (52 white keys from A0)
+  // Full-range coverage: every MIDI 21..108 maps once, whites 0..51 and blacks 0..35 are a permutation.
+  const whiteSeen = new Set();
+  const blackSeen = new Set();
+  const worldZs = [];
+  for (let midi = 21; midi <= 108; midi += 1) {
+    const m = mapMidiToPianoKey(midi);
+    assert.ok(m, `midi ${midi} mapped`);
+    if (m.type === "white") {
+      assert.ok(!whiteSeen.has(m.index), `duplicate white ${m.index}`);
+      whiteSeen.add(m.index);
+      assert.ok(m.index >= 0 && m.index < 52);
+    } else {
+      assert.ok(!blackSeen.has(m.index), `duplicate black ${m.index}`);
+      blackSeen.add(m.index);
+      assert.ok(m.index >= 0 && m.index < 36);
+    }
+    worldZs.push(pianoKeyWorldZ(midi));
+  }
+  assert.equal(whiteSeen.size, 52);
+  assert.equal(blackSeen.size, 36);
+  // Bass A0 -> +Z (pianist's left), treble C8 -> -Z (pianist's right); monotonic decreasing.
+  const a0z = pianoKeyWorldZ(21);
+  const c8z = pianoKeyWorldZ(108);
+  assert.ok(a0z > PIANO_APARTMENT_BOUNDS.pianoWorldPos[2], "A0 must sit on pianist-left (+Z) side");
+  assert.ok(c8z < PIANO_APARTMENT_BOUNDS.pianoWorldPos[2], "C8 must sit on pianist-right (-Z) side");
+  for (let i = 1; i < worldZs.length; i += 1) {
+    assert.ok(worldZs[i] < worldZs[i - 1], `bass->treble Z monotonically decreases at midi ${21 + i}`);
+  }
+  // Key geometry clears the GLB tray front plane (0.305) and lid sits proud.
+  assert.ok(PIANO_KEYBOARD_LAYOUT.keyFrontZ >= 0.308);
+  assert.ok(PIANO_KEYBOARD_LAYOUT.keyTopZ > 0.732);
+});
+
+test("M36b: cleaned piano-notes.json has no ghost note in 0..1.85s opening silence", () => {
+  assert.equal(pianoNotes.noteCount, pianoNotes.notes.length);
+  assert.equal(pianoNotes.notes.length, 669);
+  assert.ok(pianoNotes.firstNoteSeconds >= 1.85, `firstNoteSeconds=${pianoNotes.firstNoteSeconds}`);
+  assert.ok(pianoNotes.firstNoteSeconds < 2.0);
+  const early = pianoNotes.notes.filter(n => n.t < 1.85);
+  assert.equal(early.length, 0, "no phantom notes during digital silence");
+  // Zero active notes & zero key targets during opening silence (t=0.12s, 0.5s, 1.5s)
+  for (const t of [0.1211, 0.5, 1.2, 1.8]) {
+    assert.equal(samplePianoActiveNotes(pianoNotes, t).length, 0, `no active notes at ${t}`);
+    const out = {
+      whiteTargets: new Float32Array(PIANO_WHITE_KEY_COUNT),
+      blackTargets: new Float32Array(PIANO_BLACK_KEY_COUNT),
+      activeMidis: new Int16Array(8)
+    };
+    fillPianoActiveTargets(pianoNotes, t, out);
+    assert.equal(out.activeCount, 0);
+    assert.equal(out.whiteTargets.reduce((a, b) => a + b, 0), 0);
+    assert.equal(out.blackTargets.reduce((a, b) => a + b, 0), 0);
+  }
+});
+
+test("M36b: active chord keys match real piano-notes.json events at the first chord (t=1.95s)", () => {
+  const active = samplePianoActiveNotes(pianoNotes, 1.95);
+  const midis = active.map(n => n.midi).sort((a, b) => a - b);
+  assert.deepEqual(midis, [57, 60, 64, 81]);
+  for (const n of active) {
+    const mapped = mapMidiToPianoKey(n.midi);
+    assert.ok(mapped, `mapped ${n.midi}`);
+    assert.equal(mapped.type, n.type);
+    assert.equal(mapped.index, n.index);
+  }
+  const out = {
+    whiteTargets: new Float32Array(PIANO_WHITE_KEY_COUNT),
+    blackTargets: new Float32Array(PIANO_BLACK_KEY_COUNT),
+    activeMidis: new Int16Array(16)
+  };
+  fillPianoActiveTargets(pianoNotes, 1.95, out);
+  assert.equal(out.activeCount, 4);
+  const pressed = [];
+  for (let i = 0; i < 52; i += 1) if (out.whiteTargets[i] > 0) pressed.push({ type: "white", index: i });
+  for (let i = 0; i < 36; i += 1) if (out.blackTargets[i] > 0) pressed.push({ type: "black", index: i });
+  // A3=57 (white 21), C4=60 (white 23), E4=64 (white 25), A5=81 (white 35)
+  assert.deepEqual(pressed.map(p => p.index).sort((a, b) => a - b), [21, 23, 25, 35]);
+  assert.ok(pressed.every(p => p.type === "white"));
+  // Hand-region centers track bass vs treble real notes
+  const hands = summarisePianoHandCenters(active);
+  assert.equal(hands.bassCount, 1);
+  assert.equal(hands.trebleCount, 3);
+  assert.ok(hands.bassMidi < hands.trebleMidi);
+  assert.ok(hands.overallNorm > 0 && hands.overallNorm < 1);
+  // A later black-key chord should light exact black key slots too (no off-by-one).
+  let blackHit = null;
+  for (let t = 2.0; t < 71.9 && !blackHit; t += 0.25) {
+    const act = samplePianoActiveNotes(pianoNotes, t);
+    const b = act.find(n => n.type === "black");
+    if (b) blackHit = { t, b };
+  }
+  assert.ok(blackHit, "expected at least one black-key note in transcription");
+  const out2 = {
+    whiteTargets: new Float32Array(PIANO_WHITE_KEY_COUNT),
+    blackTargets: new Float32Array(PIANO_BLACK_KEY_COUNT),
+    activeMidis: new Int16Array(16)
+  };
+  fillPianoActiveTargets(pianoNotes, blackHit.t, out2);
+  assert.ok(out2.blackTargets[blackHit.b.index] > 0, "black target mapped exactly");
 });
