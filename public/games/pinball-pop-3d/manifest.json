@@ -1,0 +1,11 @@
+{
+  "id": "pinball-pop-3d",
+  "title": "Pinball Pop 3D",
+  "genre": "classic-3d",
+  "version": "1.0.0",
+  "entry": "./games/pinball-pop-3d/index.html",
+  "palette": ["#1b1030", "#ff7bd5", "#7cf4ff", "#ffe36e", "#8cff9a"],
+  "controls": "Left flipper: Z / Left Arrow. Right flipper: / / Right Arrow. Plunger: Space. Pause: P. Reset: R. Mute: M.",
+  "storageKey": "mul-yon:classic-3d:pinball-pop-3d:best:v1",
+  "additive": true
+}

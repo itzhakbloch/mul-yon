@@ -1,0 +1,11 @@
+{
+  "id": "sky-hopper-3d",
+  "title": "Sky Hopper 3D",
+  "genre": "classic-3d",
+  "version": "1.0.0",
+  "entry": "./games/sky-hopper-3d/index.html",
+  "palette": ["#14233a", "#7af0ff", "#ffd166", "#8dff7a", "#ff8fab"],
+  "controls": "Hop: Arrow Keys / WASD. Pause: P. Reset: R. Mute: M.",
+  "storageKey": "mul-yon:classic-3d:sky-hopper-3d:best:v1",
+  "additive": true
+}

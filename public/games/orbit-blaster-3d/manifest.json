@@ -1,0 +1,11 @@
+{
+  "id": "orbit-blaster-3d",
+  "title": "Orbit Blaster 3D",
+  "genre": "classic-3d",
+  "version": "1.0.0",
+  "entry": "./games/orbit-blaster-3d/index.html",
+  "palette": ["#050816", "#7df9ff", "#ff5fa2", "#ffe066", "#8aff80"],
+  "controls": "Rotate: Arrow Keys / A D. Thrust: Up / W. Fire: Space. Pause: P. Reset: R. Mute: M.",
+  "storageKey": "mul-yon:classic-3d:orbit-blaster-3d:best:v1",
+  "additive": true
+}

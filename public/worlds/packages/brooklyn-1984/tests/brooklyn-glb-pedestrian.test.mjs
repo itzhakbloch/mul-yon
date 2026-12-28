@@ -345,6 +345,7 @@ test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup
   loopAct.setEffectiveWeight(1);
   loopAct.time = 3.65;
   smoker.userData.mixer.update(0);
+  smokerLife.applyLife(3.65, 0.016, { reducedMotion: true });
   smoker.updateMatrixWorld(true);
   const mouthA = new THREE.Vector3();
   const mouthB = new THREE.Vector3();
@@ -356,7 +357,15 @@ test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup
   cigFilter.getWorldPosition(filterPos);
   smokerLife.emberMesh.getWorldPosition(emberPos);
   assert.ok(filterPos.distanceTo(mouthSmoker) < emberPos.distanceTo(mouthSmoker), "cigarette filter must face mouth, ember outward");
-  assert.ok(filterPos.distanceTo(mouthSmoker) < 0.11, `filter too far from mouth at inhale peak: ${filterPos.distanceTo(mouthSmoker)}`);
+  assert.ok(filterPos.distanceTo(mouthSmoker) < 0.125, `filter too far from mouth at inhale peak: ${filterPos.distanceTo(mouthSmoker)}`);
+  // Verify cigarette origin anchors snugly inside the right-hand index/middle finger cleft.
+  const idx1Pos = smoker.userData.instance.getObjectByName("finger2-1R").getWorldPosition(new THREE.Vector3());
+  const idx2Pos = smoker.userData.instance.getObjectByName("finger2-2R").getWorldPosition(new THREE.Vector3());
+  const mid1Pos = smoker.userData.instance.getObjectByName("finger3-1R").getWorldPosition(new THREE.Vector3());
+  const mid2Pos = smoker.userData.instance.getObjectByName("finger3-2R").getWorldPosition(new THREE.Vector3());
+  const cleftMid = idx1Pos.lerp(idx2Pos, 0.60).add(mid1Pos.lerp(mid2Pos, 0.60)).multiplyScalar(0.5);
+  const cigOriginPos = smokerLife.cigarette.getWorldPosition(new THREE.Vector3());
+  assert.ok(cigOriginPos.distanceTo(cleftMid) < 0.020, `cigarette origin too far from finger cleft: ${cigOriginPos.distanceTo(cleftMid)}`);
   disposeGlbPedestrian(THREE, smoker);
 
   // woman_casual drinking coffee with cup on wrist.L

@@ -142,7 +142,14 @@
         75,
         58
       ],
-      "facade": { "style": "painted-brick", "tint": [214, 201, 172] },
+      "facade": {
+        "style": "painted-brick",
+        "tint": [
+          214,
+          201,
+          172
+        ]
+      },
       "trim": [
         201,
         168,
@@ -179,7 +186,14 @@
         77,
         65
       ],
-      "facade": { "style": "limestone", "tint": [207, 198, 178] },
+      "facade": {
+        "style": "limestone",
+        "tint": [
+          207,
+          198,
+          178
+        ]
+      },
       "trim": [
         218,
         198,
@@ -252,7 +266,14 @@
         78,
         55
       ],
-      "facade": { "style": "painted-brick", "tint": [142, 154, 130] },
+      "facade": {
+        "style": "painted-brick",
+        "tint": [
+          142,
+          154,
+          130
+        ]
+      },
       "trim": [
         202,
         174,
@@ -289,7 +310,14 @@
         79,
         63
       ],
-      "facade": { "style": "painted-brick", "tint": [118, 124, 130] },
+      "facade": {
+        "style": "painted-brick",
+        "tint": [
+          118,
+          124,
+          130
+        ]
+      },
       "trim": [
         191,
         170,
@@ -362,7 +390,14 @@
         58,
         48
       ],
-      "facade": { "style": "brownstone", "tint": [150, 100, 78] },
+      "facade": {
+        "style": "brownstone",
+        "tint": [
+          150,
+          100,
+          78
+        ]
+      },
       "trim": [
         183,
         142,
@@ -394,7 +429,14 @@
         67,
         53
       ],
-      "facade": { "style": "brownstone", "tint": [170, 118, 88] },
+      "facade": {
+        "style": "brownstone",
+        "tint": [
+          170,
+          118,
+          88
+        ]
+      },
       "trim": [
         190,
         149,
@@ -2889,8 +2931,8 @@
         "placement": "shelf",
         "home": {
           "position": {
-            "x": 6.2,
-            "y": 0.181,
+            "x": 5.92,
+            "y": 0.184,
             "z": -2.5
           },
           "rotationY": 0
@@ -3601,7 +3643,7 @@
     ],
     "date": "Thursday, October 18, 1984",
     "masthead": "The Borough Evening",
-    "kicker": "Atlantic Avenue · Local Edition",
+    "kicker": "Atlantic Avenue \u00b7 Local Edition",
     "headline": "NEIGHBORS PLAN AUTUMN STREET FAIR",
     "deck": "Merchants and block residents are organizing a Saturday gathering with music, food tables and a coat collection.",
     "stories": [

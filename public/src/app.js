@@ -376,7 +376,9 @@ function render(time) {
     // A hidden tab or a full-cover dialog skips only the heavy 3D step: the
     // last rendered frame stays on the canvas and the loop keeps servicing the
     // arcade, audio, and UI until the overlay closes or the tab returns.
-    if (!document.hidden && !isHeavyOverlayOpen()) {
+    const splashEl = document.getElementById("splash-screen");
+    const splashShowcaseActive = Boolean(splashEl && !splashEl.hidden && splashEl.classList.contains("is-loaded-showcase") && !splashEl.classList.contains("is-leaving"));
+    if (!document.hidden && !isHeavyOverlayOpen() && !splashShowcaseActive) {
       state.threeEngine.update(delta, time, intent);
       const diag = state.threeEngine.getDiagnostics();
       if (Array.isArray(diag.position)) {
@@ -483,7 +485,11 @@ requestAnimationFrame(() => {
     worldTravel.loadInitialWorld(() => {
       requestAnimationFrame(time => {
         render(time);
-        splash.ready();
+        // Let async GLBs/textures upload and compile shaders behind the calm golden M
+        // before handing 100% of CPU/GPU to the Stage-2 360-degree splash showcase.
+        setTimeout(() => {
+          requestAnimationFrame(() => splash.ready());
+        }, 1400);
       });
     });
   }, 120);

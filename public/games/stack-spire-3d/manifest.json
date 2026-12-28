@@ -1,0 +1,11 @@
+{
+  "id": "stack-spire-3d",
+  "title": "Stack Spire 3D",
+  "genre": "classic-3d",
+  "version": "1.0.0",
+  "entry": "./games/stack-spire-3d/index.html",
+  "palette": ["#1a1430", "#ff7ad9", "#7ae7ff", "#ffd166", "#9dffb0"],
+  "controls": "Drop: Space / Click / Tap. Pause: P. Reset: R. Mute: M.",
+  "storageKey": "mul-yon:classic-3d:stack-spire-3d:best:v1",
+  "additive": true
+}

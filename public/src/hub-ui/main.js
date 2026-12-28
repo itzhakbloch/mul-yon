@@ -12,6 +12,7 @@ import {
   t
 } from "../hub/hub-i18n.js";
 import { listGames, getHighScores, parseScoreBoard, createEmptyScoreBoard } from "../hub/games-index.js";
+import { listClassic3dGames } from "../hub/games-classic-3d-index.js";
 import { listShopProducts } from "../hub/shops-catalog.js";
 import { listWorldAtlasEntries } from "../hub/maps-index.js";
 import { listMediaItems } from "../hub/media-index.js";
@@ -331,6 +332,43 @@ function renderGames() {
       grid.appendChild(card);
     }
   }
+
+  // Additive: Classic 3D section (separate from existing 2D games list).
+  const existingClassic = byId("games-classic-3d-section");
+  if (existingClassic && existingClassic.parentNode) existingClassic.parentNode.removeChild(existingClassic);
+  const classicGames = listClassic3dGames().filter((g) => g && g.status === "ready" && g.launchMode === "standalone");
+  if (classicGames.length > 0 && grid.parentNode) {
+    const classicGrid = el("div", { className: "games-grid", id: "games-classic-3d-grid", attrs: { "aria-live": "polite" } });
+    for (const game of classicGames) {
+      const href = game.entry;
+      const face = el("div", { className: "game-card-face" }, [
+        el("div", { className: "game-card-info" }, [
+          el("span", { className: "game-mode-tag", text: "CLASSIC 3D" }),
+          el("h2", { text: game.title }),
+          el("p", { text: game.controls })
+        ]),
+        el("a", {
+          className: "slab-btn slab-btn-primary game-play-btn",
+          href,
+          draggable: "false",
+          dataset: { gameLaunch: game.id },
+          text: tr("games.play")
+        })
+      ]);
+      const card = el("article", {
+        className: "game-card",
+        draggable: "false",
+        dataset: { gameId: game.id, href }
+      }, [...createExtrudedSides("card"), face]);
+      classicGrid.appendChild(card);
+    }
+    const section = el("section", { className: "games-classic-3d-section", id: "games-classic-3d-section", attrs: { "aria-label": "Classic 3D games" } }, [
+      el("h2", { className: "scores-title", text: "Classic 3D" }),
+      classicGrid
+    ]);
+    grid.insertAdjacentElement("afterend", section);
+  }
+
   renderScores();
 }
 

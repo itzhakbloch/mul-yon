@@ -156,6 +156,7 @@ export function createBrooklynRuntime({
   interiorStreamer = null,
   pianoApartment = null,
   bedroomApartment = null,
+  cornerCafe = null,
   trafficSignalState = null,
   trafficSignalVisuals = null,
   vehicles,
@@ -974,6 +975,10 @@ export function createBrooklynRuntime({
       nightAmount: runtime.nightAmount ?? 0.5,
       reducedMotion
     });
+    cornerCafe?.update?.(dt, runtime.simTime, {
+      nightAmount: runtime.nightAmount ?? 0.5,
+      reducedMotion
+    });
     if (trafficSignalState) {
       stepTrafficSignalState(trafficSignalState, dt, { reducedMotion });
       trafficSignalVisuals?.setPhase?.(trafficSignalState.phase, runtime.nightAmount);
@@ -1072,6 +1077,7 @@ export function createBrooklynRuntime({
       skyline.setAtmosphere(atmo);
       livingWorld?.setAtmosphere?.(atmo);
       pianoApartment?.setAtmosphere?.(atmo);
+      cornerCafe?.setAtmosphere?.(atmo);
       entries?.setAtmosphere?.(atmo);
       parallelBlock?.setAtmosphere?.(atmo);
     }

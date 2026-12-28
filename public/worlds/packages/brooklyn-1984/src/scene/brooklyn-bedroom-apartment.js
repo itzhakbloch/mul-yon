@@ -40,7 +40,7 @@ export const BEDROOM_STAIR_SPEC = Object.freeze({
   minX: 7.20,
   maxX: 11.20,
   minZ: -11.75,
-  maxZ: -10.00,
+  maxZ: -9.90,
   startCoord: 7.20,
   endCoord: 11.20,
   startY: 0.19,
@@ -58,6 +58,18 @@ export const BEDROOM_LANDING_SLAB = Object.freeze({
   minZ: -11.78,
   maxZ: -9.91,
   y: 3.548,
+  entryMinY: 2.80,
+  entryMaxY: 4.40
+});
+
+export const BEDROOM_DOORWAY_BRIDGE_SLAB = Object.freeze({
+  id: "bedroom-doorway-bridge",
+  kind: "slab",
+  minX: 10.75,
+  maxX: 12.05,
+  minZ: -10.02,
+  maxZ: -9.80,
+  y: 3.550,
   entryMinY: 2.80,
   entryMaxY: 4.40
 });
@@ -239,6 +251,7 @@ export function createBrooklynBedroomApartment({
     physics.addWalkableSurface?.(BEDROOM_STAIR_SPEC);
     physics.addWalkableSurface?.(BEDROOM_LANDING_SLAB);
     physics.addWalkableSurface?.(BEDROOM_ROOM_SLAB);
+    physics.addWalkableSurface?.(BEDROOM_DOORWAY_BRIDGE_SLAB);
 
     // 2nd-floor bedroom perimeter colliders (keeping doorway X: 10.85..11.95 & west window clear)
     physics.setDynamicCollider?.("bedroom-wall-north-west", {
@@ -337,12 +350,12 @@ export function createBrooklynBedroomApartment({
     // Walnut doorway casing
     addBox("bedroom-door-trim-l", 0.08, 2.20, 0.18, 10.83, 4.65, -9.90, walnutMat);
     addBox("bedroom-door-trim-r", 0.08, 2.20, 0.18, 11.97, 4.65, -9.90, walnutMat);
-    addBox("bedroom-door-trim-t", 1.22, 0.08, 0.18, 11.40, 5.75, -9.90, walnutMat);
+    addBox("bedroom-door-trim-t", 1.22, 0.11, 0.18, 11.40, 5.725, -9.90, walnutMat);
 
     // Upper stairwell enclosure walls raised clear of needle-groove.glb's ground-floor liners
     // (int-liner-side-b at Z=-11.71 & int-stair-partition at Z=-9.98..-9.86) to eliminate doorway moire.
-    addBox("bedroom-stair-north-wall", 5.80, 2.95, 0.14, 9.50, 4.82, -11.82, wallMat);
-    addBox("bedroom-stair-south-wall", 4.20, 2.95, 0.12, 9.30, 4.82, -9.90, wallMat);
+    // Omitted redundant white box at Z=-11.75: needle-groove.glb already provides a 12.32m brick north wall there (prevents moire Z-fighting).
+    addBox("bedroom-stair-south-wall", 4.00, 0.21, 0.12, 9.20, 3.445, -9.90, wallMat);
 
     // Woven rug beside the bed
     const rugGeo = track(new THREE.PlaneGeometry(2.6, 3.2));

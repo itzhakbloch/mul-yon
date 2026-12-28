@@ -1,0 +1,11 @@
+{
+  "id": "neon-brick-breaker-3d",
+  "title": "Neon Brick Breaker 3D",
+  "genre": "classic-3d",
+  "version": "1.0.0",
+  "entry": "./games/neon-brick-breaker-3d/index.html",
+  "palette": ["#0b1020", "#38f2ff", "#ff4fd8", "#ffd166", "#7cff6b"],
+  "controls": "Move: Arrow Keys / A D / pointer. Launch: Space / Click. Pause: P. Reset: R. Mute: M.",
+  "storageKey": "mul-yon:classic-3d:neon-brick-breaker-3d:best:v1",
+  "additive": true
+}

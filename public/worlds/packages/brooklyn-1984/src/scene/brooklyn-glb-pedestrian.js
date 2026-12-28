@@ -680,7 +680,7 @@ export function instantiateGlbPedestrian(THREE, prototype, {
         mixer.update(0);
       } else {
         action.paused = false;
-        action.timeScale = 1;
+        action.timeScale = (Number.isFinite(this.idleTimeScale) && this.idleTimeScale > 0) ? this.idleTimeScale : 1;
         mixer.update(dt);
       }
       if (targetClipName === "sitting" && Number.isFinite(this.seatAlignedY)) {

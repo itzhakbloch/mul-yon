@@ -366,11 +366,11 @@
       "kind": "model",
       "path": "models/characters/man_smoker.glb",
       "license": "CC0-1.0",
-      "bytes": 1190172,
-      "sha256": "dc480c535548a4650e0407da97facf7633cf1cc68b52224376facbed43de6bbf",
-      "verifiedDate": "2026-12-26",
+      "bytes": 2184664,
+      "sha256": "035cfcee4385908082478d608d78448984e45fd7f5210f85f310455a5403f9b5",
+      "verifiedDate": "2026-12-28",
       "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
-      "description": "1984 Brooklyn smoker man GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, post-decimate brow hair clearance, dark knit sweater, procedural PBR); CC0-1.0"
+      "description": "1984 Brooklyn smoker man GLB (Frank v2: Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, 24 facial morphs, face-dedicated 512px PBR skin, 3D hair & chevron mustache, shaded teeth, 1984 work jacket/flannel/jeans/boots); CC0-1.0"
     },
     {
       "id": "brooklyn-old-man-walker",
@@ -946,8 +946,8 @@
       "author": "Mul-Yon",
       "license": "CC0-1.0",
       "verifiedDate": "2026-12-26",
-      "bytes": 53080,
-      "sha256": "b7daf4d4fcfc06962cc785b04d00cc0941ead4a623830c682afac09a08621d5d",
+      "bytes": 52664,
+      "sha256": "9e0c221badf3c8a1056c52c9309a0097f19aafe45512b4555ebb1d33b2f8a998",
       "description": "Warm walnut 1984 double bed with mattress, two pillows, and sage quilt."
     },
     {
@@ -972,6 +972,66 @@
       "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (Blender 5.3 M37b generator)",
       "description": "Compact 1984 indoor window-AC front grille box with louvers and dials (96 tris, 1 mat, 64px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-corner-cafe",
+      "kind": "model",
+      "path": "models/corner_cafe_1984.glb",
+      "license": "CC0-1.0",
+      "author": "Mul-Yon",
+      "bytes": 1131488,
+      "sha256": "e276929b35e76288027aec13e2b19e4fb977d9f589a34e5fc1f05a7c288af36b",
+      "verifiedDate": "2026-12-28",
+      "source": "Mul-Yon original (private Blender 5.3 pipeline)",
+      "description": "1984 Brooklyn corner café (Café Napoli) with masonry brick shell, stone cornice/patio terrace, scalloped burgundy awnings, recessed wood door, interior espresso bar/pastry cloche/menu board, sidewalk A-frame chalkboard, plate-glass windows, and embedded extras anchors (4898 tris, 8 prims, 8 mats, 512px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-cafe-table-set",
+      "kind": "model",
+      "path": "models/props/cafe_table_set_1984.glb",
+      "license": "CC0-1.0",
+      "author": "Mul-Yon",
+      "bytes": 69624,
+      "sha256": "028fcf6882afea277524b8c0894c3e26a1c051735f18180ea176b7b782c2c465",
+      "verifiedDate": "2026-12-28",
+      "source": "Mul-Yon original (private Blender 5.3 pipeline)",
+      "description": "Modular marble-top bistro table (0.74m) and bentwood/iron café chair (0.46m seatHeight) sharing one 512px PBR atlas (1140 tris, 2 prims, 1 mat); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-cafe-planter",
+      "kind": "model",
+      "path": "models/props/cafe_planter_1984.glb",
+      "license": "CC0-1.0",
+      "author": "Mul-Yon",
+      "bytes": 96276,
+      "sha256": "2bf9b75a0fc18879ecbd8046708e2c5b385cac4b9ff95dbe988580bdfe0c48d1",
+      "verifiedDate": "2026-12-28",
+      "source": "Mul-Yon original (private Blender 5.3 pipeline)",
+      "description": "Low terracotta and iron-banded patio planter border with double-sided MASK urban ivy foliage (140 tris, 2 prims, 2 mats, 256px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-cafe-props",
+      "kind": "model",
+      "path": "models/props/cafe_props_1984.glb",
+      "license": "CC0-1.0",
+      "author": "Mul-Yon",
+      "bytes": 46548,
+      "sha256": "1253bb6f881746a37a899b29578ca1bd84ca068897f3b1fe2ef5dd742f9c8926",
+      "verifiedDate": "2026-12-28",
+      "source": "Mul-Yon original (private Blender 5.3 pipeline)",
+      "description": "Café tabletop storytelling service (espresso cup/saucer, folded 1984 newspaper, cannoli, sugar shaker, napkin dispenser, ashtray) plus standalone NYC blue-and-white paper coffee cup (540 tris, 2 prims, 1 mat, 512px); CC0-1.0"
+    },
+    {
+      "id": "brooklyn-cafe-patron-anims",
+      "kind": "model",
+      "path": "models/characters/cafe_patron_anims.glb",
+      "license": "CC0-1.0",
+      "author": "Mul-Yon",
+      "bytes": 362208,
+      "sha256": "c9fb560f8926d995dd74f47f0a6ac4322a9dca32566a7901d168385600453e63",
+      "verifiedDate": "2026-12-28",
+      "source": "Mul-Yon original (private Blender 5.3 pipeline)",
+      "description": "Meshless 4-clip looping café patron animation library on the 137-bone MakeHuman MPFB2 hierarchy: seated_sip_coffee, seated_read_paper, standing_lean_cup, barista_counter_idle (0 tris, 0 mats); CC0-1.0"
     }
   ]
 }

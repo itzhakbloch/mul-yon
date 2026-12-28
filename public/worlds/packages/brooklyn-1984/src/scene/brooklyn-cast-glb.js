@@ -75,7 +75,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     assetId: "brooklyn-man-smoker",
     role: "smoker",
     targetHeight: 1.80,
-    estimatedBytes: 1315444,
+    estimatedBytes: 2184664,
     defaultClip: "smoking_loop",
     static: true,
     worldX: 6.16,
@@ -682,7 +682,7 @@ function buildCigaretteProp(THREE, wristWorldScale, localOwned, sharedDisposable
   // Filter seated snugly between curled index/middle base knuckles of wrist.R, lit tip outward.
   // Nudged slightly along -dirToEmber so the filter mouth-end lands at the lips during inhale peak.
   const dirToEmber = new THREE.Vector3(0.72, -0.32, 0.62).normalize();
-  const mouthNudge = 0.012;
+  const mouthNudge = 0.018;
   group.position.set(
     (-0.010 - dirToEmber.x * mouthNudge) * invScale,
     (0.112 - dirToEmber.y * mouthNudge) * invScale,
@@ -699,7 +699,7 @@ function buildCigaretteProp(THREE, wristWorldScale, localOwned, sharedDisposable
   const filterMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xc9965c, roughness: 0.86, metalness: 0 }));
   const filter = new THREE.Mesh(filterGeo, filterMat);
   filter.name = "glb-smoker-filter";
-  filter.position.y = -0.03;
+  filter.position.y = -0.0305;
 
   const emberGeo = trackLocal(localOwned, sharedDisposables, new THREE.SphereGeometry(0.0072, 6, 5));
   const emberMat = trackLocal(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({
@@ -861,6 +861,34 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     "finger21l", "finger22l", "finger31l", "finger32l",
     "finger41l", "finger42l", "finger51l", "finger52l"
   ].map(k => captureBone(boneMap, k)).filter(Boolean);
+  const smokerIdx1 = captureBone(boneMap, "finger21r");
+  const smokerIdx2 = captureBone(boneMap, "finger22r");
+  const smokerIdx3 = captureBone(boneMap, "finger23r");
+  const smokerMid1 = captureBone(boneMap, "finger31r");
+  const smokerMid2 = captureBone(boneMap, "finger32r");
+  const smokerMid3 = captureBone(boneMap, "finger33r");
+  // Zero-allocation scratch math for dynamic finger-anchored smoker cigarette grip
+  const _cigP21 = new THREE.Vector3();
+  const _cigP22 = new THREE.Vector3();
+  const _cigP31 = new THREE.Vector3();
+  const _cigP32 = new THREE.Vector3();
+  const _cigG2 = new THREE.Vector3();
+  const _cigG3 = new THREE.Vector3();
+  const _cigGrip = new THREE.Vector3();
+  const _cigF2Dir = new THREE.Vector3();
+  const _cigF3Dir = new THREE.Vector3();
+  const _cigAvgDir = new THREE.Vector3();
+  const _cigMidMinusIdx = new THREE.Vector3();
+  const _cigPalmN = new THREE.Vector3();
+  const _cigOutDir = new THREE.Vector3();
+  const _cigOrigin = new THREE.Vector3();
+  const _cigWristScale = new THREE.Vector3(1, 1, 1);
+  const _cigUp = new THREE.Vector3(0, 1, 0);
+  const _cigWristQ = new THREE.Quaternion();
+  const _cigWorldQ = new THREE.Quaternion();
+  const _cigQ1 = new THREE.Quaternion();
+  const _cigQ2 = new THREE.Quaternion();
+  const _cigTargetQ = new THREE.Quaternion();
   const walkerGripFingersL = [
     "finger21l", "finger22l", "finger31l", "finger32l",
     "finger41l", "finger42l", "finger51l", "finger52l"
@@ -978,9 +1006,77 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   wrapper.updateMatrixWorld?.(true);
   const scaleScratch = new THREE.Vector3(1, 1, 1);
 
-  // Smoker cigarette + glowing ember mounted directly to right wrist bone.
+  // Smoker cigarette + glowing ember mounted to right wrist bone and anchored dynamically to index/middle cleft.
   let cigarette = null;
   let emberMesh = null;
+  function applyFingerPose(entry, rx, rz, weight) {
+    if (!entry?.bone?.quaternion || !entry.rest) return;
+    _cigQ1.setFromAxisAngle(axisX, rx);
+    _cigQ2.setFromAxisAngle(axisZ, rz);
+    _cigTargetQ.copy(entry.rest).multiply(_cigQ1).multiply(_cigQ2);
+    if (weight >= 0.999 || typeof entry.bone.quaternion.slerp !== "function") {
+      entry.bone.quaternion.copy(_cigTargetQ);
+    } else {
+      entry.bone.quaternion.slerp(_cigTargetQ, weight);
+    }
+  }
+  function applySmokerPinchAndCigarette(pinchWeight = 1.0) {
+    if (!cigarette || !wristR) return;
+    if (!smokerIdx1?.bone || !smokerIdx2?.bone || !smokerMid1?.bone || !smokerMid2?.bone) return;
+    if (typeof smokerIdx1.bone.getWorldPosition !== "function" || typeof wristR.worldToLocal !== "function") return;
+    const w = Number.isFinite(pinchWeight) ? Math.max(0, Math.min(1, pinchWeight)) : 1.0;
+    if (w > 0.001) {
+      // Verified MPFB right-hand axes: +X curls inward toward palm, +Z swings index toward middle (-Z vice versa).
+      // Non-cumulative refinement from rest pose eliminates backward hyperextension and peace-sign V splay.
+      applyFingerPose(smokerIdx1, 0.16, 0.24, w);
+      applyFingerPose(smokerIdx2, 0.26, 0.05, w);
+      applyFingerPose(smokerIdx3, 0.18, 0.0, w);
+      applyFingerPose(smokerMid1, 0.18, -0.24, w);
+      applyFingerPose(smokerMid2, 0.28, -0.05, w);
+      applyFingerPose(smokerMid3, 0.20, 0.0, w);
+    }
+    wrapper.updateMatrixWorld?.(true);
+    smokerIdx1.bone.getWorldPosition(_cigP21);
+    smokerIdx2.bone.getWorldPosition(_cigP22);
+    smokerMid1.bone.getWorldPosition(_cigP31);
+    smokerMid2.bone.getWorldPosition(_cigP32);
+    // Anchor snugly inside proximal phalanx cleft (0.60 from MCP toward PIP).
+    _cigG2.copy(_cigP21).lerp(_cigP22, 0.60);
+    _cigG3.copy(_cigP31).lerp(_cigP32, 0.60);
+    _cigGrip.addVectors(_cigG2, _cigG3).multiplyScalar(0.5);
+    _cigF2Dir.subVectors(_cigP22, _cigP21);
+    if (_cigF2Dir.lengthSq() > 1e-8) _cigF2Dir.normalize();
+    _cigF3Dir.subVectors(_cigP32, _cigP31);
+    if (_cigF3Dir.lengthSq() > 1e-8) _cigF3Dir.normalize();
+    _cigAvgDir.addVectors(_cigF2Dir, _cigF3Dir);
+    if (_cigAvgDir.lengthSq() > 1e-8) _cigAvgDir.normalize();
+    _cigMidMinusIdx.subVectors(_cigP31, _cigP21);
+    _cigPalmN.crossVectors(_cigAvgDir, _cigMidMinusIdx);
+    if (_cigPalmN.lengthSq() > 1e-8) {
+      _cigPalmN.normalize();
+      // +crossN faces palm/mouth side; negate so cigarette +Y (paper + ember) protrudes outward.
+      _cigOutDir.copy(_cigPalmN).negate().addScaledVector(_cigAvgDir, -0.22);
+      if (_cigOutDir.lengthSq() > 1e-8) {
+        _cigOutDir.normalize();
+        // Shift origin outward by 1.3cm so the pinch cleft holds near the filter/paper boundary.
+        _cigOrigin.copy(_cigGrip).addScaledVector(_cigOutDir, 0.013);
+        wristR.worldToLocal(_cigOrigin);
+        cigarette.position.copy(_cigOrigin);
+        if (typeof wristR.getWorldQuaternion === "function" && typeof _cigWorldQ.setFromUnitVectors === "function") {
+          _cigWorldQ.setFromUnitVectors(_cigUp, _cigOutDir);
+          wristR.getWorldQuaternion(_cigWristQ);
+          cigarette.quaternion.copy(_cigWristQ).invert().multiply(_cigWorldQ);
+        }
+      }
+    }
+    const ws = typeof wristR.getWorldScale === "function"
+      ? (wristR.getWorldScale(_cigWristScale).y || instance.scale?.y || 1)
+      : (instance.scale?.y || 1);
+    const invS = ws > 1e-4 ? 1 / ws : 1;
+    cigarette.scale.setScalar(invS);
+    cigarette.updateMatrixWorld?.(true);
+    emberMesh?.updateWorldMatrix?.(true, false);
+  }
   if (spec.role === "smoker" && wristR) {
     const wristScaleR = typeof wristR.getWorldScale === "function"
       ? (wristR.getWorldScale(scaleScratch).y || instance.scale?.y || 1)
@@ -991,6 +1087,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     emberMesh = built.ember;
     ud.cigaretteMesh = cigarette;
     ud.emberMesh = emberMesh;
+    applySmokerPinchAndCigarette(1.0);
   }
 
   // 1984 folding brushed-aluminum medical walker for old_man_walker (NO cane).
@@ -1134,11 +1231,21 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
             emberMesh.material.emissiveIntensity = state.emberIntensity;
           }
         }
+        if (cigarette) {
+          const held = !state.isIntro || state.introTime >= 1.4;
+          cigarette.visible = held;
+          if (held) {
+            const pinchWeight = (!state.isIntro || isReduced)
+              ? 1.0
+              : Math.min(1, Math.max(0, (state.introTime - 1.4) / 0.8));
+            applySmokerPinchAndCigarette(pinchWeight);
+          }
+        }
         smokePuffAmount = state.puff;
         const fCalm = computeSmokerFacialOffsets(t, blinkSeed, isReduced, smokerScratch);
         lastBlink = fCalm.blink;
-        // Relaxed half-lidded calm expression (avoids frozen wide-eyed stare!)
-        applyEyelidClosure(Math.min(1, Math.max(isReduced ? 0 : 0.26, fCalm.blink + fCalm.squint * 0.55)));
+        // Relaxed subtle lid droop (avoids unnatural half-closed squint!)
+        applyEyelidClosure(Math.min(1, Math.max(isReduced ? 0 : 0.06, fCalm.blink + fCalm.squint * 0.35)));
         if (headEntry && !isReduced) {
           const calmYaw = Math.sin(t * 0.42) * 0.12;
           const calmPitch = Math.sin(t * 0.31 + 0.8) * 0.045 - fCalm.jawRelax * 0.4;

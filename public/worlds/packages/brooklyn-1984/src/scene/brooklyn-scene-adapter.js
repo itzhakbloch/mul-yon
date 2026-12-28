@@ -91,6 +91,7 @@ import { createBrooklynLivingWorld } from "./brooklyn-living-world.js";
 import { createBrooklynDoorsController } from "./brooklyn-doors.js";
 import { createBrooklynPianoApartment } from "./brooklyn-piano-apartment.js";
 import { createBrooklynBedroomApartment } from "./brooklyn-bedroom-apartment.js";
+import { createBrooklynCornerCafe } from "./brooklyn-corner-cafe.js";
 import { createBrooklynAnimationLibrary } from "./brooklyn-animation-library.js";
 import { createInteriorStreamer } from "../../../../../src/core/engine/interior-streamer.js";
 import { createBrooklynInteractions } from "./brooklyn-interactions.js";
@@ -1089,6 +1090,26 @@ export function createBrooklynSceneAdapter({
     disposables
   });
 
+  const cornerCafe = createBrooklynCornerCafe({
+    THREE,
+    SkeletonUtils,
+    parent: exteriorGroup,
+    physics,
+    assetLoader,
+    animationLibrary,
+    softParticleTex,
+    getSourceCharacter: label => {
+      const hit = glbPedestrians.find(g => g.label === label);
+      return hit?.wrapper?.userData?.instance || hit?.wrapper?.children?.[0] || null;
+    },
+    enabled: !proceduralRenderer,
+    isGreenpointPrimary,
+    disposables
+  });
+  if (cornerCafe.enabled) {
+    cornerCafe.load().catch(() => false);
+  }
+
   if (interiorStreamer) {
     interiorStreamer.registerZone({
       id: "bedroom_apartment",
@@ -1136,6 +1157,7 @@ export function createBrooklynSceneAdapter({
     interiorStreamer,
     pianoApartment,
     bedroomApartment,
+    cornerCafe,
     trafficSignalState,
     trafficSignalVisuals,
     vehicles,
@@ -1468,6 +1490,7 @@ export function createBrooklynSceneAdapter({
         },
         pianoApartment: pianoApartment?.getPianistState?.() ?? { loaded: false },
         bedroomApartment: bedroomApartment?.getSleepersState?.() ?? { man: { loaded: false }, woman: { loaded: false } },
+        cornerCafe: cornerCafe?.getCafeState?.() ?? { enabled: false, loaded: false },
         interiorStreamer: interiorStreamer?.getSnapshot?.() ?? null
       };
     },
@@ -1512,6 +1535,7 @@ export function createBrooklynSceneAdapter({
       doorsController?.dispose?.();
       pianoApartment?.dispose?.();
       bedroomApartment?.dispose?.();
+      cornerCafe?.dispose?.();
       trafficSignalVisuals?.dispose?.();
       for (const m of activeMirrors) m.dispose();
       activeMirrors.length = 0;

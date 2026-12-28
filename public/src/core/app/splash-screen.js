@@ -5,6 +5,8 @@ import { mountSplash3D } from "./splash-3d.js";
 
 export const SPLASH_FAILSAFE_MS = 9000;
 export const SPLASH_FADE_MS = 900;
+export const SPLASH_DARKEN_MS = 1050;
+export const SPLASH_REVEAL_MS = 1150;
 export const SPLASH_PREVIEW_HOLD_MS = 6000;
 
 export const SPLASH_STAGES = Object.freeze([
@@ -83,6 +85,20 @@ export function createSplashProgress({
     timer = null;
   }
 
+  function armFailsafe(delayMs) {
+    cancelFailsafe();
+    const d = Number(delayMs);
+    if (dismissed || disposed || !Number.isFinite(d) || d <= 0 || typeof schedule !== "function") return false;
+    timer = schedule(() => {
+      timer = null;
+      expired = true;
+      current = readyStage;
+      progress = readyStage.progress;
+      dismiss("failsafe");
+    }, d);
+    return true;
+  }
+
   function dismiss(reason = "ready") {
     if (dismissed || disposed) return false;
     dismissed = true;
@@ -113,17 +129,9 @@ export function createSplashProgress({
     cancelFailsafe();
   }
 
-  if (failsafeMs > 0 && typeof schedule === "function") {
-    timer = schedule(() => {
-      timer = null;
-      expired = true;
-      current = readyStage;
-      progress = readyStage.progress;
-      dismiss("failsafe");
-    }, failsafeMs);
-  }
+  if (failsafeMs > 0) armFailsafe(failsafeMs);
 
-  return { setStage, dismiss, ready, dispose, getSnapshot };
+  return { setStage, dismiss, ready, dispose, getSnapshot, cancelFailsafe, rearmFailsafe: armFailsafe };
 }
 
 function createSeedRandom(seed) {
@@ -185,6 +193,8 @@ function createInactiveSplash() {
     dismiss: () => false,
     ready: () => false,
     dispose: () => {},
+    cancelFailsafe: () => {},
+    rearmFailsafe: () => false,
     getSnapshot: () => Object.freeze({
       stageId: SPLASH_STAGES[0].id,
       label: SPLASH_STAGES[0].label,
@@ -219,6 +229,8 @@ export function mountSplashScreen({
   buildSplashStars(documentRef, starsHost);
 
   let leaveTimer = null;
+  let darkenTimer = null;
+  let orbitHoldTimer = null;
   let splash3d = null;
   let splash3dDisposed = false;
   const splash3dHost = documentRef.getElementById("splash-3d-host");
@@ -245,11 +257,15 @@ export function mountSplashScreen({
           globalThis.__MULYON_SPLASH_STATS__ = () => splash3d?.getFrameStats?.() || null;
         }
       } else {
+        splashFallback?.classList?.add("is-fallback");
         disposeSplash3d();
       }
     }).catch(() => {
+      splashFallback?.classList?.add("is-fallback");
       disposeSplash3d();
     });
+  } else if (splashFallback) {
+    splashFallback.classList?.add?.("is-fallback");
   }
 
   // Instant click / Space / Enter skip on splash overlay
@@ -260,6 +276,7 @@ export function mountSplashScreen({
   const triggerSkip = () => {
     skipRequested = true;
     try { splash3d?.skipToSettled?.(); } catch {}
+    if (orbitHoldTimer !== null) { cancel(orbitHoldTimer); orbitHoldTimer = null; }
     if (readyPending || preview) {
       progress.dismiss("skip");
     }
@@ -300,24 +317,39 @@ export function mountSplashScreen({
     schedule,
     cancel,
     onDismiss: snapshot => {
+      if (orbitHoldTimer !== null) {
+        cancel(orbitHoldTimer);
+        orbitHoldTimer = null;
+      }
       applySnapshot({
         ...snapshot,
         progress: 100,
         label: snapshot.reason === "error" ? "Starting anyway..." : "Ready"
       });
       root.setAttribute("aria-hidden", "true");
-      const beginFade = () => {
-        removeSkipListeners();
+      const beginReveal = () => {
+        if (typeof globalThis !== "undefined" && splash3d?.getFrameStats) {
+          try { globalThis.__MULYON_SPLASH_LAST_FRAME_STATS__ = splash3d.getFrameStats(); } catch {}
+        }
+        disposeSplash3d();
         root.classList.add("is-leaving");
         leaveTimer = schedule(() => {
           leaveTimer = null;
-          if (typeof globalThis !== "undefined" && splash3d?.getFrameStats) {
-            try { globalThis.__MULYON_SPLASH_LAST_FRAME_STATS__ = splash3d.getFrameStats(); } catch {}
-          }
-          disposeSplash3d();
           root.hidden = true;
           root.parentNode?.removeChild?.(root);
-        }, SPLASH_FADE_MS);
+        }, SPLASH_REVEAL_MS);
+      };
+      const beginFade = () => {
+        removeSkipListeners();
+        if (reduceMotion || snapshot.reason === "skip" || snapshot.reason === "error" || !splash3d) {
+          beginReveal();
+          return;
+        }
+        root.classList.add("is-darkening");
+        darkenTimer = schedule(() => {
+          darkenTimer = null;
+          beginReveal();
+        }, SPLASH_DARKEN_MS);
       };
       if (preview) {
         leaveTimer = schedule(() => {
@@ -346,11 +378,38 @@ export function mountSplashScreen({
       if (skipRequested || reduceMotion || preview || !splash3d || splash3d.isSettled?.()) {
         return progress.dismiss("ready");
       }
-      return progress.dismiss("ready");
+      root.classList.add("is-loaded-showcase");
+      try { splash3d.notifyReady?.(); } catch {}
+      const showcaseOrbitMs = Number(splash3d.getOrbitDurationMs?.()) || 6800;
+      progress.rearmFailsafe?.(showcaseOrbitMs + 2500);
+      const waitOrbit = () => {
+        if (skipRequested || !splash3d || splash3d.isSettled?.()) {
+          orbitHoldTimer = null;
+          progress.dismiss("ready");
+          return;
+        }
+        const rem = Number(splash3d.getRemainingMs?.());
+        const stepMs = Number.isFinite(rem) ? Math.min(500, Math.max(80, rem)) : 250;
+        orbitHoldTimer = schedule(waitOrbit, stepMs);
+      };
+      const initRem = Number(splash3d.getRemainingMs?.()) || 4400;
+      if (initRem <= 60) return progress.dismiss("ready");
+      if (orbitHoldTimer === null) {
+        orbitHoldTimer = schedule(waitOrbit, Math.min(500, Math.max(80, initRem)));
+      }
+      return true;
     },
     dispose: () => {
       removeSkipListeners();
       progress.dispose();
+      if (orbitHoldTimer !== null) {
+        cancel(orbitHoldTimer);
+        orbitHoldTimer = null;
+      }
+      if (darkenTimer !== null) {
+        cancel(darkenTimer);
+        darkenTimer = null;
+      }
       if (leaveTimer !== null) {
         cancel(leaveTimer);
         leaveTimer = null;

@@ -1,0 +1,11 @@
+{
+  "id": "simon-totem-3d",
+  "title": "Simon Totem 3D",
+  "genre": "classic-3d",
+  "version": "1.0.0",
+  "entry": "./games/simon-totem-3d/index.html",
+  "palette": ["#120f22", "#ff5d8a", "#4de1ff", "#ffe66d", "#7dff8a"],
+  "controls": "Play pads: Click / Tap / 1-4 keys. Pause: P. Reset: R. Mute: M.",
+  "storageKey": "mul-yon:classic-3d:simon-totem-3d:best:v1",
+  "additive": true
+}

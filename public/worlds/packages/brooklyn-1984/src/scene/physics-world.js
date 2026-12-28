@@ -782,6 +782,7 @@ export function createBrooklynPhysicsWorld({
   }
 
   function crossedHomeDoor(fromX, fromZ, toX, toZ) {
+    if (currentFeetY > 1.2) return null;
     const dx = toX - fromX;
     if (!dx) return null;
     for (const home of homes) {
@@ -1345,6 +1346,8 @@ export function createBrooklynPhysicsWorld({
     if (Array.isArray(colliderSpecs)) {
       for (const spec of colliderSpecs) {
         if (!spec || spec.blocksPlayer === false || !spec.aabb) continue;
+        // needle-groove.glb places col_rack_side_b inside the 2nd-floor bedroom stairwell (X=7.5..10.9, Z=-11.69..-11.30)
+        if (buildingId === "needle-groove" && spec.id === "col_rack_side_b") continue;
         exteriorColliders.push({
           minX: spec.aabb.minX,
           maxX: spec.aabb.maxX,
@@ -1399,9 +1402,27 @@ export function createBrooklynPhysicsWorld({
     return true;
   }
 
+  function registerGlbCollisionBoxes(ownerId, boxes) {
+    if (disposed || typeof ownerId !== "string" || !ownerId || !Array.isArray(boxes)) return false;
+    const specs = [];
+    for (let i = 0; i < boxes.length; i += 1) {
+      const b = boxes[i];
+      if (!b || b.blocksPlayer === false || !b.aabb) continue;
+      specs.push({
+        id: typeof b.id === "string" && b.id ? b.id : `${ownerId}-box-${i}`,
+        tag: typeof b.tag === "string" && b.tag ? b.tag : "solid",
+        blocksPlayer: true,
+        blocksCamera: Boolean(b.blocksCamera),
+        aabb: b.aabb
+      });
+    }
+    return setBuildingSmartColliders(ownerId, specs, null);
+  }
+
   return {
     world,
     setBuildingSmartColliders,
+    registerGlbCollisionBoxes,
     addWalkableSurface,
     clearWalkableSurfaces,
     setDynamicCollider,

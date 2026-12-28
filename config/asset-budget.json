@@ -189,7 +189,12 @@
     "worlds/packages/brooklyn-1984/assets/models/characters/sleeper_woman.glb": "character_rigged",
     "worlds/packages/brooklyn-1984/assets/models/props/double_bed_1984.glb": "prop",
     "worlds/packages/brooklyn-1984/assets/models/props/nightstand_1984.glb": "prop",
-    "worlds/packages/brooklyn-1984/assets/models/props/interior_ac_grille.glb": "prop"
+    "worlds/packages/brooklyn-1984/assets/models/props/interior_ac_grille.glb": "prop",
+    "worlds/packages/brooklyn-1984/assets/models/corner_cafe_1984.glb": "building",
+    "worlds/packages/brooklyn-1984/assets/models/props/cafe_table_set_1984.glb": "prop",
+    "worlds/packages/brooklyn-1984/assets/models/props/cafe_planter_1984.glb": "prop",
+    "worlds/packages/brooklyn-1984/assets/models/props/cafe_props_1984.glb": "prop",
+    "worlds/packages/brooklyn-1984/assets/models/characters/cafe_patron_anims.glb": "animation_library"
   },
   "legacyExceptions": {},
   "assetResidency": {
@@ -250,6 +255,11 @@
     "worlds/packages/brooklyn-1984/assets/models/characters/sleeper_woman.glb": "streamable",
     "worlds/packages/brooklyn-1984/assets/models/props/double_bed_1984.glb": "shared-persistent",
     "worlds/packages/brooklyn-1984/assets/models/props/nightstand_1984.glb": "shared-persistent",
-    "worlds/packages/brooklyn-1984/assets/models/props/interior_ac_grille.glb": "shared-persistent"
+    "worlds/packages/brooklyn-1984/assets/models/props/interior_ac_grille.glb": "shared-persistent",
+    "worlds/packages/brooklyn-1984/assets/models/corner_cafe_1984.glb": "shared-persistent",
+    "worlds/packages/brooklyn-1984/assets/models/props/cafe_table_set_1984.glb": "shared-persistent",
+    "worlds/packages/brooklyn-1984/assets/models/props/cafe_planter_1984.glb": "shared-persistent",
+    "worlds/packages/brooklyn-1984/assets/models/props/cafe_props_1984.glb": "shared-persistent",
+    "worlds/packages/brooklyn-1984/assets/models/characters/cafe_patron_anims.glb": "shared-persistent"
   }
 }

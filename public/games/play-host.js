@@ -1,4 +1,5 @@
 import { getGameById, listGames } from "../src/hub/games-index.js";
+import { getClassic3dGameById, listClassic3dGames } from "../src/hub/games-classic-3d-index.js";
 
 const params = new URLSearchParams(window.location.search);
 const requestedId = (params.get("game") || "").trim().toLowerCase();
@@ -39,6 +40,14 @@ function buildAllowlist() {
     const normalized = normalizeGameFrameTarget(game.entryTarget);
     if (normalized) {
       map.set(game.id, { id: game.id, title: game.titleEn || game.id, target: normalized });
+    }
+  }
+  // Additive: classic 3D games (isolated packages) use launchTarget relative to public/games/.
+  for (const game of listClassic3dGames()) {
+    if (!game || game.launchMode !== "standalone" || typeof game.id !== "string") continue;
+    const normalized = normalizeGameFrameTarget(game.launchTarget || game.entry);
+    if (normalized) {
+      map.set(game.id, { id: game.id, title: game.title || game.id, target: normalized });
     }
   }
   return map;
@@ -83,15 +92,19 @@ function resolveGame() {
     return { ok: false, error: `Unknown or disallowed game "${requestedId}".` };
   }
   const catalogEntry = getGameById(requestedId);
-  if (!catalogEntry || catalogEntry.launchMode !== "standalone") {
+  const classic3dEntry = catalogEntry ? null : getClassic3dGameById(requestedId);
+  const source = catalogEntry || classic3dEntry;
+  if (!source || source.launchMode !== "standalone") {
     return { ok: false, error: "Game is not available as a standalone launch." };
   }
   // Re-validate and normalize the target from catalog (defense in depth).
-  const target = normalizeGameFrameTarget(catalogEntry.entryTarget);
+  const rawTarget = catalogEntry ? catalogEntry.entryTarget : (classic3dEntry.launchTarget || classic3dEntry.entry);
+  const target = normalizeGameFrameTarget(rawTarget);
   if (!target) {
     return { ok: false, error: "Game target failed safety validation." };
   }
-  return { ok: true, entry: { id: catalogEntry.id, title: catalogEntry.titleEn || catalogEntry.id, target } };
+  const title = catalogEntry ? (catalogEntry.titleEn || catalogEntry.id) : (classic3dEntry.title || classic3dEntry.id);
+  return { ok: true, entry: { id: source.id, title, target } };
 }
 
 function loadGame() {
