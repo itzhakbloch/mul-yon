@@ -17,6 +17,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-
 #overlay { position: absolute; z-index: 10; inset: 0; display: flex; align-items: center; justify-content: center; flex-direction: column; text-align: center; padding: 24px; background: rgba(9, 13, 26, 0.72); color: #eaf4ff; font-size: clamp(26px, 6vw, 52px); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; pointer-events: none; }
 #overlay .overlay-sub { margin-top: 14px; font-size: 15px; font-weight: 600; letter-spacing: 0.04em; text-transform: none; color: var(--amber); }
 #status-line { position: absolute; z-index: 15; bottom: calc(8px + env(safe-area-inset-bottom)); left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); margin: 0; text-align: center; font-size: 11px; color: #9fb6d4; pointer-events: none; }
+#rotate-hint { display: none; pointer-events: none; position: absolute; z-index: 15; top: calc(116px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 4px 12px; border-radius: 999px; background: rgba(9, 13, 26, 0.72); border: 1px solid rgba(56, 242, 255, 0.35); color: #b7d3ee; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; }
 #touch-controls { position: absolute; z-index: 20; inset: auto calc(12px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left)); display: none; justify-content: space-between; align-items: flex-end; gap: 12px; pointer-events: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .touch-left { display: flex; gap: 8px; align-items: flex-end; pointer-events: auto; touch-action: none; }
 .touch-right { display: grid; grid-template-columns: repeat(2, 68px); gap: 8px; align-items: stretch; pointer-events: auto; touch-action: none; }
@@ -34,4 +35,31 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-
 #game-wrap.touch-ui #status-line { display: none; }
 @media (pointer: coarse) { #touch-controls { display: flex; } #status-line { display: none; } }
 @media (max-width: 768px) { #touch-controls { display: flex; } #status-line { display: none; } }
-@media (max-width: 480px) { .hud-cell { min-width: 64px; padding: 4px 7px; font-size: 13px; } .top-actions { top: calc(88px + env(safe-area-inset-top)); } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .hud { top: calc(6px + env(safe-area-inset-top)); left: calc(10px + env(safe-area-inset-left)); right: auto; flex-wrap: nowrap; gap: 5px; }
+  .hud-cell { min-width: 0; padding: 3px 7px; font-size: 12px; }
+  .hud-label { font-size: 9px; }
+  #turbo-bar { width: 54px; height: 7px; margin-top: 2px; }
+  .top-actions { top: calc(6px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); left: auto; gap: 5px; }
+  .back-link, .top-actions button { padding: 4px 8px; font-size: 11px; }
+  #touch-controls { bottom: calc(10px + env(safe-area-inset-bottom)); left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); padding: 0; }
+  #touch-left-btn, #touch-right-btn { min-width: 62px; min-height: 56px; font-size: 18px; }
+  .touch-right { grid-template-columns: repeat(2, 68px); gap: 7px; }
+  #touch-drift-btn, #touch-boost-btn { min-height: 44px; padding: 6px 8px; font-size: 11px; }
+  #touch-brake-btn, #touch-gas-btn { min-height: 54px; padding: 6px 8px; font-size: 12px; }
+  #rotate-hint { display: none !important; }
+  #overlay { font-size: clamp(22px, 5vw, 40px); padding: 44px 20px; }
+}
+@media (orientation: portrait) {
+  .hud { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; top: calc(8px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); }
+  .hud-cell { min-width: 0; padding: 4px 6px; font-size: 13px; }
+  #turbo-bar { width: 100%; }
+  .top-actions { top: calc(80px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); gap: 5px; justify-content: space-between; }
+  .back-link, .top-actions button { padding: 5px 7px; font-size: 11px; }
+  #touch-controls { bottom: calc(14px + env(safe-area-inset-bottom)); left: calc(8px + env(safe-area-inset-left)); right: calc(8px + env(safe-area-inset-right)); padding: 0; }
+  #touch-left-btn, #touch-right-btn { min-width: 60px; min-height: 58px; }
+  .touch-right { grid-template-columns: repeat(2, 72px); gap: 7px; }
+  #game-wrap.touch-ui #rotate-hint { display: block; top: calc(116px + env(safe-area-inset-top)); }
+}
+@media (orientation: portrait) and (pointer: coarse) { #rotate-hint { display: block; top: calc(116px + env(safe-area-inset-top)); } }
+@media (orientation: portrait) and (max-width: 768px) { #rotate-hint { display: block; top: calc(116px + env(safe-area-inset-top)); } }

@@ -100,6 +100,15 @@ document.addEventListener("visibilitychange", () => {
   }
   syncHud(game.getState());
 });
+function unlockAudioOnGesture() {
+  if (game.unlockAudio()) {
+    window.removeEventListener("pointerdown", unlockAudioOnGesture, true);
+    window.removeEventListener("touchstart", unlockAudioOnGesture, true);
+  }
+}
+window.addEventListener("pointerdown", unlockAudioOnGesture, { capture: true, passive: true });
+window.addEventListener("touchstart", unlockAudioOnGesture, { capture: true, passive: true });
+
 el.mute.addEventListener("click", () => { game.unlockAudio(); toggleMute(); });
 el.pause.addEventListener("click", () => { game.unlockAudio(); togglePause(); });
 el.reset.addEventListener("click", () => { game.unlockAudio(); doReset(); });

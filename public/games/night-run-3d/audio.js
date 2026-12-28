@@ -185,7 +185,11 @@ export function createAudio() {
   }
 
   return {
-    unlock() { if (ensure() && ctx.state === "suspended" && !suspended) ctx.resume().catch(() => {}); },
+    unlock() {
+      if (!ensure()) return false;
+      if (!suspended && ctx.state !== "running") ctx.resume().catch(() => {});
+      return ctx.state === "running";
+    },
     update, handleEvents,
     setMuted(v) {
       muted = Boolean(v);

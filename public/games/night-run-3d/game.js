@@ -96,6 +96,13 @@ function makeEnv(renderer) {
   return rt;
 }
 
+function isTouchOrMobileDevice() {
+  if (typeof window === "undefined") return false;
+  const coarse = Boolean(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+  const touchPts = typeof navigator !== "undefined" && (navigator.maxTouchPoints || 0) > 0;
+  return coarse || touchPts;
+}
+
 export function createGame() {
   let container = null, canvas = null, renderer = null, scene = null, camera = null;
   let sim = null, audio = null, raf = 0, lastTs = 0, disposed = false, mounted = false;
@@ -628,7 +635,8 @@ export function createGame() {
     // AudioContext is created lazily on the first user gesture inside audio.js.
     try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); } catch {}
     if (!renderer || !renderer.getContext()) { renderer = null; return { ok: false, error: "WebGL unavailable" }; }
-    dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const rawDpr = window.devicePixelRatio || 1;
+    dpr = isTouchOrMobileDevice() ? Math.min(rawDpr, 1.5) : Math.min(rawDpr, 1.5);
     renderer.setPixelRatio(dpr);
     renderer.shadowMap.enabled = false;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -832,6 +840,10 @@ export function createGame() {
 
   function resize(w, h) {
     if (!renderer || !camera) return;
+    if (isTouchOrMobileDevice()) {
+      dpr = Math.min(dpr, window.devicePixelRatio || 1, 1.5);
+      renderer.setPixelRatio(dpr);
+    }
     const width = Math.max(1, Math.floor(w)), height = Math.max(1, Math.floor(h));
     renderer.setSize(width, height, false);
     camera.aspect = width / height;
@@ -873,6 +885,6 @@ export function createGame() {
     setMuted(v) { if (audio) audio.setMuted(v); },
     isMuted() { return audio ? audio.isMuted() : false; },
     getState, getScore() { return getState().score; }, getBest() { return sim ? sim.best : loadBest(); },
-    unlockAudio() { if (audio) audio.unlock(); },
+    unlockAudio() { return audio ? audio.unlock() : false; },
   };
 }
