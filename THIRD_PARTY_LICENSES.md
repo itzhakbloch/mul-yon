@@ -4,13 +4,13 @@ This file tracks all third-party code, libraries, engines, fonts, textures, 3D m
 
 ## Current Status
 
-**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Eleven Poly Haven and one Sketchfab CC0-1.0 Brooklyn asset sets are bundled under `public/assets/`; there are still no CDN imports, no `package.json`, and no `node_modules/`.**
+**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Brooklyn CC0-1.0 asset sets are provenance-tracked under `public/worlds/packages/brooklyn-1984/assets/`; there are still no CDN imports or remote runtime dependencies (dev-only tooling such as `ws` is not browser-bundled).**
 
 Verified on disk:
 - `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
 - `public/vendor/cannon-es/` — `cannon-es` **`0.20.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/cannon-es/VERSION_META.json`.
-- No third-party fonts or audio assets are bundled yet. The Poly Haven street-prop `glTF 2.0` models listed below are bundled under `public/assets/models/brooklyn/`; the vendored Three.js tree includes selected official addons, listed in the vendored file inventory below.
-- `public/assets/PROVENANCE.json` is the machine-checked ledger for `CC0-1.0` assets; it records every bundled map and environment file along with its path and SHA-256.
+- No third-party fonts or audio assets are bundled yet. The Poly Haven street-prop `glTF 2.0` models listed below are bundled under `public/worlds/packages/brooklyn-1984/assets/models/`; the vendored Three.js tree includes selected official addons, listed in the vendored file inventory below.
+- Two machine-checked provenance ledgers track every bundled asset with path and SHA-256: `public/assets/PROVENANCE.json` for root-managed assets (e.g. the project-authored `models/splash_logo.glb`) and `public/worlds/packages/brooklyn-1984/assets/PROVENANCE.json` for the Brooklyn package assets (CC0-1.0 Poly Haven maps/models, Mixamo animations, and Mul-Yon originals).
 - *(CI tooling note only: `.github/workflows/main.yml` invokes standard GitHub-maintained deployment actions `actions/checkout@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` during GitHub Pages builds; none are bundled into runtime application code.)*
 
 ## License and Attribution Policy
@@ -49,24 +49,25 @@ Bundled file inventory (15 files total; summarized automatically by `node tools/
 
 | Asset set | Files | Creator(s) | License | Source page |
 | --- | --- | --- | --- | --- |
-| `red_brick` | `public/assets/textures/brooklyn/red_brick_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/red_brick |
-| `asphalt_02` | `public/assets/textures/brooklyn/asphalt_02_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/asphalt_02 |
-| `concrete_layers` | `public/assets/textures/brooklyn/concrete_layers_*_512.jpg` | Amal Kumar | CC0-1.0 | https://polyhaven.com/a/concrete_layers |
-| `coated_pine` | `public/assets/textures/brooklyn/coated_pine_*_512.jpg` | Charlotte Baglioni, Rico Cilliers | CC0-1.0 | https://polyhaven.com/a/coated_pine |
-| `plastered_stone_wall` | `public/assets/textures/brooklyn/plastered_stone_wall_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/plastered_stone_wall |
-| `qwantani_dusk_2_puresky` | `public/assets/hdri/brooklyn/qwantani_dusk_2_puresky_2k.hdr` | Greg Zaal, Jarod Guest | CC0-1.0 | https://polyhaven.com/a/qwantani_dusk_2_puresky |
-| `street_lamp_01` | `public/assets/models/brooklyn/street_lamp_01.glb` | Josh Dean | CC0-1.0 | https://polyhaven.com/a/street_lamp_01 |
-| `street_lamp_02` | `public/assets/models/brooklyn/street_lamp_02.glb` | Josh Dean | CC0-1.0 | https://polyhaven.com/a/street_lamp_02 |
-| `metal_trash_can` | `public/assets/models/brooklyn/metal_trash_can.glb` | GurJas Studios | CC0-1.0 | https://polyhaven.com/a/metal_trash_can |
-| `modular_street_seating` | `public/assets/models/brooklyn/modular_street_seating.glb` | Stuart Attenborrow | CC0-1.0 | https://polyhaven.com/a/modular_street_seating |
-| `exterior_aircon_unit` | `public/assets/models/brooklyn/exterior_aircon_unit.glb` | Monsta3D | CC0-1.0 | https://polyhaven.com/a/exterior_aircon_unit |
+| `red_brick` | `public/worlds/packages/brooklyn-1984/assets/textures/red_brick_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/red_brick |
+| `asphalt_02` | `public/worlds/packages/brooklyn-1984/assets/textures/asphalt_02_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/asphalt_02 |
+| `concrete_layers` | `public/worlds/packages/brooklyn-1984/assets/textures/concrete_layers_*_512.jpg` | Amal Kumar | CC0-1.0 | https://polyhaven.com/a/concrete_layers |
+| `coated_pine` | `public/worlds/packages/brooklyn-1984/assets/textures/coated_pine_*_512.jpg` | Charlotte Baglioni, Rico Cilliers | CC0-1.0 | https://polyhaven.com/a/coated_pine |
+| `plastered_stone_wall` | `public/worlds/packages/brooklyn-1984/assets/textures/plastered_stone_wall_*_512.jpg` | Rob Tuytel | CC0-1.0 | https://polyhaven.com/a/plastered_stone_wall |
+| `qwantani_dusk_2_puresky` | `public/worlds/packages/brooklyn-1984/assets/hdri/qwantani_dusk_2_puresky_2k.hdr` | Greg Zaal, Jarod Guest | CC0-1.0 | https://polyhaven.com/a/qwantani_dusk_2_puresky |
+| `street_lamp_01` | `public/worlds/packages/brooklyn-1984/assets/models/street_lamp_01.glb` | Josh Dean | CC0-1.0 | https://polyhaven.com/a/street_lamp_01 |
+| `street_lamp_02` | `public/worlds/packages/brooklyn-1984/assets/models/street_lamp_02.glb` | Josh Dean | CC0-1.0 | https://polyhaven.com/a/street_lamp_02 |
+| `metal_trash_can` | `public/worlds/packages/brooklyn-1984/assets/models/metal_trash_can.glb` | GurJas Studios | CC0-1.0 | https://polyhaven.com/a/metal_trash_can |
+| `modular_street_seating` | `public/worlds/packages/brooklyn-1984/assets/models/modular_street_seating.glb` | Stuart Attenborrow | CC0-1.0 | https://polyhaven.com/a/modular_street_seating |
+| `exterior_aircon_unit` | `public/worlds/packages/brooklyn-1984/assets/models/exterior_aircon_unit.glb` | Monsta3D | CC0-1.0 | https://polyhaven.com/a/exterior_aircon_unit |
 
 These CC0 assets do not require attribution; creator and source details are retained here and in the machine-checked provenance ledger.
 
 ### Other Bundled CC0-1.0 & Royalty-Free Assets
 
-- `renault-5.glb` — `public/assets/models/brooklyn/renault-5.glb`, source recorded as Sketchfab, license `CC0-1.0`; attribution is not required.
-- `animations.glb` — `public/assets/models/brooklyn/animations.glb`, 16 baked Adobe Mixamo skeletal animations retargeted onto the canonical 137-bone MakeHuman Brooklyn character rig via `tools/build-animation-library.py` (animation-only GLB: 0 meshes, 0 textures, 30 FPS). Source: Adobe Mixamo (`https://www.mixamo.com/`), license `Mixamo-Royalty-Free` (royalty-free for commercial and non-commercial use in interactive runtime software per Adobe Mixamo Terms; raw `.fbx` source files are kept strictly outside Git).
+- `renault-5.glb` — `public/worlds/packages/brooklyn-1984/assets/models/renault-5.glb`, source recorded as Sketchfab, license `CC0-1.0`; attribution is not required.
+- `animations.glb` — `public/worlds/packages/brooklyn-1984/assets/models/animations.glb`, 16 baked Adobe Mixamo skeletal animations retargeted onto the canonical 137-bone MakeHuman Brooklyn character rig via `tools/build-animation-library.py` (animation-only GLB: 0 meshes, 0 textures, 30 FPS). Source: Adobe Mixamo (`https://www.mixamo.com/`), license `Mixamo-Royalty-Free` (royalty-free for commercial and non-commercial use in interactive runtime software per Adobe Mixamo Terms; raw `.fbx` source files are kept strictly outside Git).
+- `splash_logo.glb` — `public/assets/models/splash_logo.glb`, generated locally with `studio/generators/props/build_splash_logo.py`, license `CC0-1.0`; original project-authored asset (no external creator; author/url omitted per CC0 convention), verifiedDate `2026-12-28`, bytes `759472`, sha256 recorded in `public/assets/PROVENANCE.json`.
 
 ## Planned Third-Party Assets (Not Yet Bundled)
 

@@ -28,71 +28,71 @@ Summary: 348 source/tool scripts, 126 test files, 85 web/data assets, 37 markdow
 
 ### `public/games/kart-drift-trial-3d`
 
-- `public/games/kart-drift-trial-3d/game.js` (90 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/kart-drift-trial-3d/game.js` (91 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/kart-drift-trial-3d/main.js` (18 lines)
   - imports: ./game.js
 
 ### `public/games/maze-runner-3d`
 
-- `public/games/maze-runner-3d/game.js` (122 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/maze-runner-3d/game.js` (123 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/maze-runner-3d/main.js` (15 lines)
   - imports: ./game.js
 
 ### `public/games/neon-brick-breaker-3d`
 
-- `public/games/neon-brick-breaker-3d/game.js` (466 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/neon-brick-breaker-3d/game.js` (467 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/neon-brick-breaker-3d/main.js` (108 lines)
   - imports: ./game.js
 
 ### `public/games/orbit-blaster-3d`
 
-- `public/games/orbit-blaster-3d/game.js` (108 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/orbit-blaster-3d/game.js` (109 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/orbit-blaster-3d/main.js` (19 lines)
   - imports: ./game.js
 
 ### `public/games/pinball-pop-3d`
 
-- `public/games/pinball-pop-3d/game.js` (74 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/pinball-pop-3d/game.js` (75 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/pinball-pop-3d/main.js` (16 lines)
   - imports: ./game.js
 
 ### `public/games/simon-totem-3d`
 
-- `public/games/simon-totem-3d/game.js` (92 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/simon-totem-3d/game.js` (93 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/simon-totem-3d/main.js` (16 lines)
   - imports: ./game.js
 
 ### `public/games/sky-hopper-3d`
 
-- `public/games/sky-hopper-3d/game.js` (160 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/sky-hopper-3d/game.js` (161 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/sky-hopper-3d/main.js` (29 lines)
   - imports: ./game.js
 
 ### `public/games/stack-spire-3d`
 
-- `public/games/stack-spire-3d/game.js` (86 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/stack-spire-3d/game.js` (87 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/stack-spire-3d/main.js` (16 lines)
   - imports: ./game.js
 
 ### `public/games/tile-match-cube-3d`
 
-- `public/games/tile-match-cube-3d/game.js` (93 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/tile-match-cube-3d/game.js` (94 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/tile-match-cube-3d/main.js` (16 lines)
   - imports: ./game.js
 
 ### `public/games/viper-grid-3d`
 
-- `public/games/viper-grid-3d/game.js` (161 lines)
-  - exports: createGame | imports: ../../vendor/three-0.187.0/build/three.module.js | usedBy: 1
+- `public/games/viper-grid-3d/game.js` (162 lines)
+  - exports: createGame | imports: ../../vendor/three/build/three.module.js | usedBy: 1
 - `public/games/viper-grid-3d/main.js` (48 lines)
   - imports: ./game.js
 
@@ -283,7 +283,7 @@ Summary: 348 source/tool scripts, 126 test files, 85 web/data assets, 37 markdow
 
 ### `public/src/core/engine`
 
-- `public/src/core/engine/asset-budget.js` (339 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
+- `public/src/core/engine/asset-budget.js` (349 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
   - exports: ASSET_BUDGET_VERSION, ASSET_CLASS_TARGETS, DEFAULT_DEVICE_TIERS, detectDeviceTier, estimateGeometryVramBytes, estimateObjectVramBytes, estimateTextureVramBytes, getDeviceTierBudget, measureObjectVram | imports: ./disposal.js | usedBy: 7
 - `public/src/core/engine/asset-loader.js` (457 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
@@ -363,7 +363,7 @@ Summary: 348 source/tool scripts, 126 test files, 85 web/data assets, 37 markdow
 - `public/src/hub/commerce-adapter.js` (191 lines)
   - exports: COMMERCE_ADAPTER_VERSION, COMMERCE_PROVIDER_DEFAULT, createCommerceAdapter, createDemoCommerceAdapter, getCommerceAdapterContract | imports: ./shops-catalog.js | usedBy: 1
 - `public/src/hub/games-classic-3d-index.js` (57 lines) — Additive registry for 10 classic 3D browser games (isolated packages)
-  - exports: CLASSIC_3D_GAMES_INDEX_VERSION, getClassic3dGameById, listClassic3dGames, validateClassic3dGameEntry, validateClassic3dGamesIndex | usedBy: 2
+  - exports: CLASSIC_3D_GAMES_INDEX_VERSION, getClassic3dGameById, listClassic3dGames, validateClassic3dGameEntry, validateClassic3dGamesIndex | usedBy: 3
 - `public/src/hub/games-index.js` (282 lines)
   - exports: GAMES_INDEX_VERSION, GAME_LAUNCH_MODES, GAME_STATUSES, createEmptyScoreBoard, filterGames, getGameById, getHighScores, listGames, normalizeNicknameTag, parseScoreBoard, recordHighScore, serializeScoreBoard, validateGameEntry, validateGamesIndex, validateScoreEntry | imports: ./hub-router.js | usedBy: 5
 - `public/src/hub/hub-i18n.js` (48 lines) — Thin compatibility facade for Hub UI. All generic dictionary lookup,
@@ -383,8 +383,8 @@ Summary: 348 source/tool scripts, 126 test files, 85 web/data assets, 37 markdow
 
 - `public/src/hub-ui/grid-viper-host.js` (675 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
-- `public/src/hub-ui/main.js` (486 lines)
-  - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
+- `public/src/hub-ui/main.js` (524 lines)
+  - imports: ../hub/games-classic-3d-index.js, ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
 - `public/src/hub-ui/starfield-3d.js` (197 lines) — Dual-layer crisp pinpoint starfield renderer (no blurry blobs, no external assets)
   - exports: mountDualStarfield | usedBy: 2
 - `public/src/hub-ui/storage-safe.js` (60 lines)
@@ -864,7 +864,7 @@ Total: 15 vendored files across 2 libraries.
 
 ## Web & Data Assets (`public/`, `tools/`)
 
-- `public/assets/PROVENANCE.json` (22 lines)
+- `public/assets/PROVENANCE.json` (34 lines)
 - `public/companions/personas.json` (200 lines)
 - `public/favicon.svg` (5 lines)
 - `public/games/court-rally.css` (52 lines)
@@ -974,7 +974,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/arcade-rally.test.mjs` (272 lines)
 - `tests/arcade-session.test.mjs` (301 lines)
 - `tests/arcade-snake.test.mjs` (313 lines)
-- `tests/asset-budget.test.mjs` (421 lines)
+- `tests/asset-budget.test.mjs` (425 lines)
 - `tests/asset-stream-scheduler.test.mjs` (579 lines)
 - `tests/assets-provenance.test.mjs` (567 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)
@@ -1089,8 +1089,8 @@ Total: 15 vendored files across 2 libraries.
 - `CONTRIBUTORS.md` (48 lines)
 - `OVERNIGHT_670_679_REPORT.md` (57 lines)
 - `QUEUE.md` (143 lines)
-- `README.md` (56 lines)
-- `THIRD_PARTY_LICENSES.md` (185 lines)
+- `README.md` (60 lines)
+- `THIRD_PARTY_LICENSES.md` (186 lines)
 - `docs/ASSET_BUDGET_AND_STREAMING.md` (87 lines)
 - `docs/BUILD_A_MODULE.md` (121 lines)
 - `docs/CLEANUP_AUDIT.md` (66 lines)
