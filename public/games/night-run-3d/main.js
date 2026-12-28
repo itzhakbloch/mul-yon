@@ -1,0 +1,148 @@
+﻿/** Night Run 3D — DOM/HUD/input controller. */
+import { createGame } from "./game.js";
+
+const $ = (id) => document.getElementById(id);
+const el = {
+  wrap: $("game-wrap"), canvas: $("game-canvas"), pos: $("pos"), lap: $("lap"),
+  time: $("time"), turboFill: $("turbo-fill"), score: $("score"), best: $("best"),
+  overlay: $("overlay"), wrongWay: $("wrong-way"), status: $("status-line"),
+  mute: $("mute-btn"), pause: $("pause-btn"), reset: $("reset-btn"),
+  touch: $("touch-controls"),
+};
+const badges = [$("callout-0"), $("callout-1"), $("callout-2")].filter(Boolean);
+const game = createGame();
+const keys = new Set();
+const touchState = { left: false, right: false, gas: false, brake: false, drift: false, boost: false };
+let disposed = false;
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const tenths = Math.floor((sec * 10) % 10);
+  return `${m}:${String(s).padStart(2, "0")}.${tenths}`;
+}
+function placeLabel(place) { return ["1ST", "2ND", "3RD", "4TH"][Math.max(0, Math.min(3, place - 1))]; }
+
+let lastHeadline = "", lastSub = "";
+function syncHud(st) {
+  el.pos.textContent = placeLabel(st.place);
+  el.lap.textContent = `${Math.min(3, st.lap)}/3`;
+  el.time.textContent = formatTime(st.time || 0);
+  el.turboFill.style.width = `${Math.round((st.turboMeter || 0) * 100)}%`;
+  el.score.textContent = String(st.score || 0);
+  el.best.textContent = String(st.best || 0);
+  el.wrongWay.hidden = !st.wrongWay;
+  let headline = "";
+  let sub = "";
+  if (st.phase === "LOADING") { headline = "Loading"; sub = "Preparing Brooklyn Midnight Loop"; }
+  else if (st.phase === "COUNTDOWN") {
+    const n = Math.ceil(st.countdown || 0);
+    headline = n > 0 ? String(n) : "GO!";
+    sub = "Hold accelerate on GO! for a launch boost";
+  } else if (st.phase === "FINISHED") {
+    headline = placeLabel(st.place);
+    sub = `Time ${formatTime(st.finishTime)} | Best Lap ${formatTime(st.bestLap)} | Score ${st.score}${st.newBest ? " | NEW BEST!" : ""} | Press R to race again`;
+  } else if (st.paused) { headline = "Paused"; sub = "Press P or Resume to continue"; }
+  el.overlay.hidden = !(headline || sub);
+  if (headline !== lastHeadline || sub !== lastSub) {
+    lastHeadline = headline; lastSub = sub;
+    el.overlay.textContent = "";
+    if (headline) {
+      const primary = document.createElement("div");
+      primary.textContent = headline;
+      el.overlay.appendChild(primary);
+    }
+    if (sub) {
+      const secondary = document.createElement("div");
+      secondary.className = "overlay-sub";
+      secondary.textContent = sub;
+      el.overlay.appendChild(secondary);
+    }
+  }
+  el.pause.textContent = st.paused ? "Resume" : "Pause";
+}
+
+function buildInput() {
+  const left = keys.has("ArrowLeft") || keys.has("KeyA") || touchState.left;
+  const right = keys.has("ArrowRight") || keys.has("KeyD") || touchState.right;
+  const gas = keys.has("ArrowUp") || keys.has("KeyW") || touchState.gas;
+  const brake = keys.has("ArrowDown") || keys.has("KeyS") || touchState.brake;
+  const drift = keys.has("Space") || keys.has("ShiftLeft") || keys.has("ShiftRight") || touchState.drift;
+  const boost = keys.has("KeyE") || keys.has("KeyB") || touchState.boost;
+  game.setInput({ throttle: gas ? 1 : 0, brake: brake ? 1 : 0, steer: (left ? 1 : 0) - (right ? 1 : 0), drift, boost });
+}
+
+function togglePause() { game.togglePause(); syncHud(game.getState()); }
+function doReset() { game.reset(); syncHud(game.getState()); }
+function toggleMute() { game.setMuted(!game.isMuted()); el.mute.textContent = `Sound: ${game.isMuted() ? "Off" : "On"}`; }
+
+window.addEventListener("keydown", (ev) => {
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(ev.code)) ev.preventDefault();
+  game.unlockAudio();
+  if (ev.repeat) { keys.add(ev.code); return; }
+  keys.add(ev.code);
+  if (ev.code === "KeyP") togglePause();
+  else if (ev.code === "KeyR") doReset();
+  else if (ev.code === "KeyM") toggleMute(); else if (ev.code === "KeyC" || ev.code === "ControlLeft" || ev.code === "ControlRight") game.toggleCameraMode();
+  buildInput();
+});
+window.addEventListener("keyup", (ev) => { keys.delete(ev.code); buildInput(); });
+window.addEventListener("blur", () => { keys.clear(); buildInput(); });
+document.addEventListener("visibilitychange", () => {
+  const st = game.getState();
+  if (document.hidden && !st.paused) game.setPaused(true);
+  syncHud(game.getState());
+});
+el.mute.addEventListener("click", () => { game.unlockAudio(); toggleMute(); });
+el.pause.addEventListener("click", () => { game.unlockAudio(); togglePause(); });
+el.reset.addEventListener("click", () => { game.unlockAudio(); doReset(); });
+
+function bindTouch(id, field) {
+  const btn = $(id);
+  if (!btn) return;
+  const set = (v) => (ev) => { ev.preventDefault(); game.unlockAudio(); touchState[field] = v; buildInput(); };
+  btn.addEventListener("pointerdown", set(true));
+  btn.addEventListener("pointerup", set(false));
+  btn.addEventListener("pointercancel", set(false));
+  btn.addEventListener("pointerleave", set(false));
+}
+bindTouch("touch-left-btn", "left");
+bindTouch("touch-right-btn", "right");
+bindTouch("touch-gas-btn", "gas");
+bindTouch("touch-brake-btn", "brake");
+bindTouch("touch-drift-btn", "drift");
+bindTouch("touch-boost-btn", "boost");
+
+function onResize() { game.resize(el.wrap.clientWidth || window.innerWidth, el.wrap.clientHeight || window.innerHeight); }
+window.addEventListener("resize", onResize);
+window.addEventListener("pagehide", () => { disposed = true; game.dispose(); });
+window.addEventListener("beforeunload", () => { if (!disposed) game.dispose(); });
+
+const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+if (coarse) el.touch.hidden = false;
+const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+if (el.status) el.status.textContent = reducedMotion
+  ? "Reduced motion active | Arrows / WASD drive | Space drift | E / B boost | P pause | R reset | M mute"
+  : "Drive: Arrows / WASD | Drift: Space / Shift | Boost: E / B | Pause: P | Reset: R | Mute: M";
+
+let hudTimer = 0;
+let lastTs = performance.now();
+function tick(ts) {
+  if (disposed) return;
+  const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
+  lastTs = ts;
+  hudTimer += dt;
+  if (hudTimer >= 0.05) { hudTimer = 0; syncHud(game.getState()); }
+  window.requestAnimationFrame(tick);
+}
+
+syncHud(game.getState());
+window.requestAnimationFrame(tick);
+game.mount(el.wrap, { canvas: el.canvas, badgeElements: badges, reducedMotion }).then((res) => {
+  if (!res || !res.ok) {
+    el.overlay.hidden = false;
+    el.overlay.textContent = "WebGL unavailable";
+  } else {
+    syncHud(game.getState());
+  }
+});

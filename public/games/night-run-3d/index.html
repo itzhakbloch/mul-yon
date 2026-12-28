@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-HViJrJLPXxeBaqpr+pEKm9Zu4dWzv3/YB1oqU7wnYQk='; style-src 'self'; img-src 'self' data: blob:; media-src 'self'; font-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none';">
+  <title>Night Run 3D</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">{"imports":{"three":"../../vendor/three/build/three.module.js","three/addons/":"../../vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+  <div id="game-wrap">
+    <canvas id="game-canvas" aria-label="Night Run 3D driving view"></canvas>
+    <div class="hud" role="status" aria-live="off">
+      <div class="hud-cell"><span class="hud-label">POS</span><span id="pos">4TH</span></div>
+      <div class="hud-cell"><span class="hud-label">LAP</span><span id="lap">0/3</span></div>
+      <div class="hud-cell"><span class="hud-label">TIME</span><span id="time">0:00.0</span></div>
+      <div class="hud-cell"><span class="hud-label">TURBO</span><span id="turbo-bar"><span id="turbo-fill"></span></span></div>
+      <div class="hud-cell"><span class="hud-label">SCORE</span><span id="score">0</span></div>
+      <div class="hud-cell"><span class="hud-label">BEST</span><span id="best">0</span></div>
+    </div>
+    <span id="callout-0" class="callout-badge" aria-hidden="true"></span>
+    <span id="callout-1" class="callout-badge" aria-hidden="true"></span>
+    <span id="callout-2" class="callout-badge" aria-hidden="true"></span>
+    <div id="wrong-way" hidden>WRONG WAY</div>
+    <div class="top-actions">
+      <a href="../../launcher.html#games" class="back-link">&larr; Games</a>
+      <button id="mute-btn" type="button" aria-label="Toggle sound">Sound: On</button>
+      <button id="pause-btn" type="button" aria-label="Pause game">Pause</button>
+      <button id="reset-btn" type="button" aria-label="Reset race">Reset</button>
+    </div>
+    <div id="overlay" role="status" aria-live="polite"></div>
+    <div id="touch-controls" hidden>
+      <div class="touch-left">
+        <button type="button" id="touch-left-btn" aria-label="Steer left">&#9664;</button>
+        <button type="button" id="touch-right-btn" aria-label="Steer right">&#9654;</button>
+      </div>
+      <div class="touch-right">
+        <button type="button" id="touch-drift-btn" aria-label="Drift">DRIFT</button>
+        <button type="button" id="touch-boost-btn" aria-label="Boost">BOOST</button>
+        <button type="button" id="touch-brake-btn" aria-label="Brake">BRAKE</button>
+        <button type="button" id="touch-gas-btn" aria-label="Accelerate">GAS</button>
+      </div>
+    </div>
+    <p id="status-line">Drive: Arrows / WASD &middot; Drift: Space / Shift &middot; Boost: E / B &middot; Pause: P &middot; Reset: R &middot; Mute: M</p>
+  </div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

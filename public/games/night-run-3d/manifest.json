@@ -1,0 +1,11 @@
+{
+  "id": "night-run-3d",
+  "title": "Night Run 3D",
+  "genre": "classic-3d",
+  "version": "1.0.0",
+  "entry": "./games/night-run-3d/index.html",
+  "palette": ["#090d1a", "#38f2ff", "#ff4fd8", "#ffb347", "#ffd166"],
+  "controls": "Steer: Arrow Keys / A D. Gas/Brake: W S / Up Down. Drift: Space / Shift. Boost: E / B. Pause: P. Reset: R. Mute: M.",
+  "storageKey": "mul-yon:night-run-3d:best:v1",
+  "additive": true
+}
