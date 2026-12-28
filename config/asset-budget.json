@@ -104,6 +104,16 @@
     "audio": {
       "maxFileBytes": 4194304,
       "priorityWeight": 1
+    },
+    "splash_hero": {
+      "maxFileBytes": 802816,
+      "maxTriangles": 15000,
+      "maxPrimitives": 24,
+      "maxMaterials": 18,
+      "maxTextureDim": 512,
+      "priorityWeight": 1.0,
+      "residency": "streamable",
+      "note": "Tight caps matching current public/assets/models/splash_logo.glb reality (759,472 bytes, 14,004 tris, 23 prims, 17 mats, 512px); marked for optimization/decimation review in Milestone 5 (Production VRAM cap review)."
     }
   },
   "deviceTiers": {
@@ -194,7 +204,8 @@
     "worlds/packages/brooklyn-1984/assets/models/props/cafe_table_set_1984.glb": "prop",
     "worlds/packages/brooklyn-1984/assets/models/props/cafe_planter_1984.glb": "prop",
     "worlds/packages/brooklyn-1984/assets/models/props/cafe_props_1984.glb": "prop",
-    "worlds/packages/brooklyn-1984/assets/models/characters/cafe_patron_anims.glb": "animation_library"
+    "worlds/packages/brooklyn-1984/assets/models/characters/cafe_patron_anims.glb": "animation_library",
+    "models/splash_logo.glb": "splash_hero"
   },
   "legacyExceptions": {},
   "assetResidency": {

@@ -18,5 +18,17 @@
     "editorial-only",
     "unlicensed"
   ],
-  "assets": []
+  "assets": [
+    {
+      "id": "brooklyn-splash-logo",
+      "kind": "model",
+      "path": "models/splash_logo.glb",
+      "source": "Mul-Yon original (Blender 5.3 generator build_splash_logo.py)",
+      "license": "CC0-1.0",
+      "verifiedDate": "2026-12-28",
+      "sha256": "1e409b2058152612642fecd9dbf19e76ba02224e23491fbbe3716678615c69ef",
+      "bytes": 759472,
+      "description": "1984 Brooklyn splash-showcase 3D logo GLB, generated locally with build_splash_logo.py; original project-authored asset, CC0-1.0"
+    }
+  ]
 }

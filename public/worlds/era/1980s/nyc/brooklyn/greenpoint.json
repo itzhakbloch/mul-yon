@@ -1503,7 +1503,7 @@
             "slotId": "crate-slot",
             "propId": "vinyl-crate",
             "position": {
-              "x": 6.2,
+              "x": 5.92,
               "y": 0.181,
               "z": -2.5
             }
@@ -1520,7 +1520,7 @@
         "home": {
           "position": {
             "x": 5.92,
-            "y": 0.184,
+            "y": 0.181,
             "z": -2.5
           },
           "rotationY": 90

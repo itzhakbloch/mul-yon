@@ -779,7 +779,7 @@ test("three adapter: atmosphere updates are dirty-checked instead of rewritten e
 test("render-loop gating: heavy overlays pause the 3D step, lamps avoid per-frame sort, and no backdrop blur remains", () => {
   const appSrc = fs.readFileSync(path.join(ROOT, "public/src/app.js"), "utf8");
   assert.match(appSrc, /const HEAVY_OVERLAY_KEYS = \[[^\]]*"arcadePanel"[^\]]*"moderationPanel"\]/);
-  assert.match(appSrc, /if \(!document\.hidden && !isHeavyOverlayOpen\(\)\) \{/);
+  assert.match(appSrc, /if \(!document\.hidden && !isHeavyOverlayOpen\(\) && !splashShowcaseActive\) \{/);
   assert.match(appSrc, /arcade\.updateArcade\(delta\);/);
 
   const lightingSrc = fs.readFileSync(path.join(ROOT, "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-sky-lighting.js"), "utf8");

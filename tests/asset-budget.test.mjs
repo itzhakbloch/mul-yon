@@ -258,9 +258,12 @@ test("parseHdrMetrics parses Radiance RGBE resolution and rejects invalid header
 
 test("real public/assets passes ratchet mode and strict mode across all provenance assets", () => {
   const config = loadBudgetConfig(CONFIG_PATH);
-  const provenance = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "worlds", "packages", "brooklyn-1984", "assets", "PROVENANCE.json"), "utf8"));
-  const expectedTotal = provenance.assets.length;
-  const expectedTextures = provenance.assets.filter(a => a.kind === "texture").length;
+  const pkgProvenance = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "worlds", "packages", "brooklyn-1984", "assets", "PROVENANCE.json"), "utf8"));
+  const rootProvenance = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "assets", "PROVENANCE.json"), "utf8"));
+  // Count root + package provenance assets honestly so the budget total stays in
+  // sync with the live ledgers (91 brooklyn-1984 + 1 splash_logo = 92).
+  const expectedTotal = pkgProvenance.assets.length + rootProvenance.assets.length;
+  const expectedTextures = pkgProvenance.assets.filter(a => a.kind === "texture").length;
   const ratchet = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: false });
   assert.equal(ratchet.ok, true, formatBudgetReport(ratchet));
   assert.equal(ratchet.totalFiles, expectedTotal);
@@ -367,8 +370,9 @@ test("evaluateAssetBudget and formatBudgetReport emit honest Total Assets EstVRA
   const config = loadBudgetConfig(CONFIG_PATH);
   const strict = evaluateAssetBudget({ assetsDir: ASSETS_DIR, config, strict: true });
   assert.equal(strict.ok, true);
-  const provenance = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "worlds", "packages", "brooklyn-1984", "assets", "PROVENANCE.json"), "utf8"));
-  assert.equal(strict.totalFiles, provenance.assets.length);
+  const pkgProvenance = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "worlds", "packages", "brooklyn-1984", "assets", "PROVENANCE.json"), "utf8"));
+  const rootProvenance = JSON.parse(fs.readFileSync(path.join(ROOT, "public", "assets", "PROVENANCE.json"), "utf8"));
+  assert.equal(strict.totalFiles, pkgProvenance.assets.length + rootProvenance.assets.length);
   const smokerResult = strict.results.find(r => r.file === "worlds/packages/brooklyn-1984/assets/models/characters/man_smoker.glb");
   assert.ok(smokerResult, "man_smoker.glb should be in results");
   assert.equal(smokerResult.assetClass, "character_rigged");

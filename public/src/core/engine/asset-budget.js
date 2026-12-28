@@ -115,6 +115,16 @@ export const ASSET_CLASS_TARGETS = deepFreeze({
   audio: {
     maxFileBytes: 4194304,
     priorityWeight: 1.0
+  },
+  splash_hero: {
+    maxFileBytes: 802816,
+    maxTriangles: 15000,
+    maxPrimitives: 24,
+    maxMaterials: 18,
+    maxTextureDim: 512,
+    priorityWeight: 1.0,
+    residency: "streamable",
+    note: "Tight caps matching current public/assets/models/splash_logo.glb reality (759,472 bytes, 14,004 tris, 23 prims, 17 mats, 512px); marked for optimization/decimation review in Milestone 5 (Production VRAM cap review)."
   }
 });
 
