@@ -2,7 +2,7 @@
 <html lang="en" dir="ltr" translate="no">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="google" content="notranslate">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-HViJrJLPXxeBaqpr+pEKm9Zu4dWzv3/YB1oqU7wnYQk='; style-src 'self'; img-src 'self' data: blob:; media-src 'self'; font-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none';">
   <title>Night Run 3D</title>
@@ -31,16 +31,16 @@
       <button id="reset-btn" type="button" aria-label="Reset race">Reset</button>
     </div>
     <div id="overlay" role="status" aria-live="polite"></div>
-    <div id="touch-controls" hidden>
+    <div id="touch-controls" role="group" aria-label="Touch driving controls">
       <div class="touch-left">
-        <button type="button" id="touch-left-btn" aria-label="Steer left">&#9664;</button>
-        <button type="button" id="touch-right-btn" aria-label="Steer right">&#9654;</button>
+        <button type="button" id="touch-left-btn" data-control="left" aria-label="Steer left" aria-pressed="false">&#9664;</button>
+        <button type="button" id="touch-right-btn" data-control="right" aria-label="Steer right" aria-pressed="false">&#9654;</button>
       </div>
       <div class="touch-right">
-        <button type="button" id="touch-drift-btn" aria-label="Drift">DRIFT</button>
-        <button type="button" id="touch-boost-btn" aria-label="Boost">BOOST</button>
-        <button type="button" id="touch-brake-btn" aria-label="Brake">BRAKE</button>
-        <button type="button" id="touch-gas-btn" aria-label="Accelerate">GAS</button>
+        <button type="button" id="touch-drift-btn" data-control="drift" aria-label="Drift" aria-pressed="false">DRIFT</button>
+        <button type="button" id="touch-boost-btn" data-control="boost" aria-label="Boost / Turbo" aria-pressed="false">BOOST</button>
+        <button type="button" id="touch-brake-btn" data-control="brake" aria-label="Brake / Reverse" aria-pressed="false">BRAKE</button>
+        <button type="button" id="touch-gas-btn" data-control="gas" aria-label="Accelerate" aria-pressed="false">GAS</button>
       </div>
     </div>
     <p id="status-line">Drive: Arrows / WASD &middot; Drift: Space / Shift &middot; Boost: E / B &middot; Pause: P &middot; Reset: R &middot; Mute: M</p>

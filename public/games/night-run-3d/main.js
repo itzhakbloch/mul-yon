@@ -13,6 +13,8 @@ const badges = [$("callout-0"), $("callout-1"), $("callout-2")].filter(Boolean);
 const game = createGame();
 const keys = new Set();
 const touchState = { left: false, right: false, gas: false, brake: false, drift: false, boost: false };
+const touchPointers = { left: new Set(), right: new Set(), gas: new Set(), brake: new Set(), drift: new Set(), boost: new Set() };
+const touchButtons = {};
 let disposed = false;
 
 function formatTime(sec) {
@@ -87,25 +89,109 @@ window.addEventListener("keydown", (ev) => {
   buildInput();
 });
 window.addEventListener("keyup", (ev) => { keys.delete(ev.code); buildInput(); });
-window.addEventListener("blur", () => { keys.clear(); buildInput(); });
+window.addEventListener("blur", () => { keys.clear(); clearAllTouchPointers(); buildInput(); });
 document.addEventListener("visibilitychange", () => {
   const st = game.getState();
-  if (document.hidden && !st.paused) game.setPaused(true);
+  if (document.hidden) {
+    keys.clear();
+    clearAllTouchPointers();
+    buildInput();
+    if (!st.paused) game.setPaused(true);
+  }
   syncHud(game.getState());
 });
 el.mute.addEventListener("click", () => { game.unlockAudio(); toggleMute(); });
 el.pause.addEventListener("click", () => { game.unlockAudio(); togglePause(); });
 el.reset.addEventListener("click", () => { game.unlockAudio(); doReset(); });
+el.wrap.addEventListener("contextmenu", (ev) => ev.preventDefault());
+
+function detectTouchDevice() {
+  return Boolean(
+    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) ||
+    (navigator.maxTouchPoints || 0) > 0
+  );
+}
+
+function enableTouchUi() {
+  el.wrap.classList.add("touch-ui");
+  if (el.touch) el.touch.setAttribute("aria-hidden", "false");
+}
+
+function syncTouchField(field) {
+  const active = touchPointers[field].size > 0;
+  touchState[field] = active;
+  const btn = touchButtons[field];
+  if (btn) {
+    btn.classList.toggle("is-pressed", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
+  buildInput();
+}
+
+function releasePointerEverywhere(pointerId) {
+  if (pointerId === undefined || pointerId === null) return;
+  let changed = false;
+  for (const field of Object.keys(touchPointers)) {
+    if (touchPointers[field].delete(pointerId)) {
+      const active = touchPointers[field].size > 0;
+      touchState[field] = active;
+      const btn = touchButtons[field];
+      if (btn) {
+        btn.classList.toggle("is-pressed", active);
+        btn.setAttribute("aria-pressed", String(active));
+      }
+      changed = true;
+    }
+  }
+  if (changed) buildInput();
+}
+
+function clearAllTouchPointers() {
+  for (const field of Object.keys(touchPointers)) {
+    touchPointers[field].clear();
+    touchState[field] = false;
+    const btn = touchButtons[field];
+    if (btn) {
+      btn.classList.remove("is-pressed");
+      btn.setAttribute("aria-pressed", "false");
+    }
+  }
+}
 
 function bindTouch(id, field) {
   const btn = $(id);
   if (!btn) return;
-  const set = (v) => (ev) => { ev.preventDefault(); game.unlockAudio(); touchState[field] = v; buildInput(); };
-  btn.addEventListener("pointerdown", set(true));
-  btn.addEventListener("pointerup", set(false));
-  btn.addEventListener("pointercancel", set(false));
-  btn.addEventListener("pointerleave", set(false));
+  touchButtons[field] = btn;
+  const onDown = (ev) => {
+    ev.preventDefault();
+    game.unlockAudio();
+    if (ev.pointerType === "touch") enableTouchUi();
+    try { btn.setPointerCapture?.(ev.pointerId); } catch {}
+    touchPointers[field].add(ev.pointerId);
+    syncTouchField(field);
+  };
+  const onEnd = (ev) => {
+    if (!touchPointers[field].delete(ev.pointerId)) return;
+    ev.preventDefault();
+    try {
+      if (btn.hasPointerCapture?.(ev.pointerId)) btn.releasePointerCapture(ev.pointerId);
+    } catch {}
+    syncTouchField(field);
+  };
+  const onLeave = (ev) => {
+    try {
+      if (btn.hasPointerCapture?.(ev.pointerId)) return;
+    } catch {}
+    if (touchPointers[field].delete(ev.pointerId)) syncTouchField(field);
+  };
+  btn.addEventListener("pointerdown", onDown);
+  btn.addEventListener("pointerup", onEnd);
+  btn.addEventListener("pointercancel", onEnd);
+  btn.addEventListener("lostpointercapture", onEnd);
+  btn.addEventListener("pointerleave", onLeave);
 }
+window.addEventListener("pointerup", (ev) => releasePointerEverywhere(ev.pointerId));
+window.addEventListener("pointercancel", (ev) => releasePointerEverywhere(ev.pointerId));
 bindTouch("touch-left-btn", "left");
 bindTouch("touch-right-btn", "right");
 bindTouch("touch-gas-btn", "gas");
@@ -118,8 +204,14 @@ window.addEventListener("resize", onResize);
 window.addEventListener("pagehide", () => { disposed = true; game.dispose(); });
 window.addEventListener("beforeunload", () => { if (!disposed) game.dispose(); });
 
-const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-if (coarse) el.touch.hidden = false;
+const coarseQuery = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
+if (detectTouchDevice()) enableTouchUi();
+else if (el.touch) el.touch.setAttribute("aria-hidden", "true");
+if (coarseQuery && coarseQuery.addEventListener) {
+  coarseQuery.addEventListener("change", (ev) => {
+    if (ev.matches) enableTouchUi();
+  });
+}
 const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 if (el.status) el.status.textContent = reducedMotion
   ? "Reduced motion active | Arrows / WASD drive | Space drift | E / B boost | P pause | R reset | M mute"
