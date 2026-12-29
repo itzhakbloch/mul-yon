@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "emblems": {
+    "multiverse": {
+      "poster": "./hub-assets/emblems/multiverse-poster.webp",
+      "sheet": "./hub-assets/emblems/multiverse-sheet.webp",
+      "frameWidth": 256,
+      "frameHeight": 192,
+      "cols": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 12
+    },
+    "shops": {
+      "poster": "./hub-assets/emblems/shops-poster.webp",
+      "sheet": "./hub-assets/emblems/shops-sheet.webp",
+      "frameWidth": 256,
+      "frameHeight": 192,
+      "cols": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 12
+    },
+    "games": {
+      "poster": "./hub-assets/emblems/games-poster.webp",
+      "sheet": "./hub-assets/emblems/games-sheet.webp",
+      "frameWidth": 256,
+      "frameHeight": 192,
+      "cols": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 12
+    },
+    "maps": {
+      "poster": "./hub-assets/emblems/maps-poster.webp",
+      "sheet": "./hub-assets/emblems/maps-sheet.webp",
+      "frameWidth": 256,
+      "frameHeight": 192,
+      "cols": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 12
+    },
+    "learning-zone": {
+      "poster": "./hub-assets/emblems/learning-zone-poster.webp",
+      "sheet": "./hub-assets/emblems/learning-zone-sheet.webp",
+      "frameWidth": 256,
+      "frameHeight": 192,
+      "cols": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 12
+    },
+    "media": {
+      "poster": "./hub-assets/emblems/media-poster.webp",
+      "sheet": "./hub-assets/emblems/media-sheet.webp",
+      "frameWidth": 256,
+      "frameHeight": 192,
+      "cols": 4,
+      "rows": 4,
+      "frames": 16,
+      "fps": 12
+    }
+  }
+}
