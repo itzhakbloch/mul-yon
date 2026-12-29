@@ -114,6 +114,8 @@ export function createWorldTravelController({
     }
     const normalized = normalizedResult.portal;
     const token = beginTravelGeneration();
+    const lockedWorld = state.world;
+    state.transitionOwnerToken = token;
 
     state.world.transitioning = true;
     state.keys.clear();
@@ -391,7 +393,16 @@ export function createWorldTravelController({
       console.error("World portal transition failed.", error);
       actions.showInteractionMessage(`Could not enter ${normalized.label}: ${error.message}`);
     } finally {
-      if (isTravelCurrent(token) && state.world) state.world.transitioning = false;
+      if (state.transitionOwnerToken === token) {
+        if (state.world) state.world.transitioning = false;
+        if (lockedWorld && lockedWorld !== state.world && lockedWorld.transitioning) {
+          lockedWorld.transitioning = false;
+        }
+        state.transitionOwnerToken = null;
+      } else if (isTravelCurrent(token) && state.world) {
+        // Defensive fallback: should not happen, but keep the old behavior.
+        state.world.transitioning = false;
+      }
     }
   }
 
