@@ -110,7 +110,14 @@ def save_poster_webp(arr_topdown, out_path, scene, initial_quality=88, target_ma
     """Save hero poster WebP, gently stepping quality down only if above target cap."""
     size = 0
     chosen_q = initial_quality
-    for q in (initial_quality, 84, 80, 76):
+    if initial_quality > 88:
+        candidates = []
+        for q in (initial_quality, max(88, initial_quality - 3), 88, 84, 80, 76):
+            if q not in candidates:
+                candidates.append(q)
+    else:
+        candidates = (initial_quality, 84, 80, 76)
+    for q in candidates:
         chosen_q = q
         size = save_rgba_topdown(arr_topdown, out_path, scene, file_format="WEBP", quality=q)
         if size <= target_max_bytes:
@@ -118,7 +125,7 @@ def save_poster_webp(arr_topdown, out_path, scene, initial_quality=88, target_ma
     return size, chosen_q
 
 
-def pack_sprite_sheet(frame_arrays, out_path, scene, cols=6, rows=4, max_bytes=950_000):
+def pack_sprite_sheet(frame_arrays, out_path, scene, cols=6, rows=4, max_bytes=950_000, initial_quality=84):
     """Pack row-major RGBA frames into a single grid WebP, staying strictly under max_bytes."""
     assert len(frame_arrays) == cols * rows, f"Expected {cols * rows} frames, got {len(frame_arrays)}"
     cell_h, cell_w, _ = frame_arrays[0].shape
@@ -129,8 +136,15 @@ def pack_sprite_sheet(frame_arrays, out_path, scene, cols=6, rows=4, max_bytes=9
         sheet[r * cell_h:(r + 1) * cell_h, c * cell_w:(c + 1) * cell_w, :] = frame
 
     size = 0
-    chosen_q = 82
-    for q in (84, 82, 80, 78, 74, 70, 66):
+    chosen_q = initial_quality
+    if initial_quality > 84:
+        candidates = []
+        for q in (initial_quality, initial_quality - 2, initial_quality - 4, 86, 84, 82, 80, 78, 74, 70, 66):
+            if q <= initial_quality and q not in candidates:
+                candidates.append(q)
+    else:
+        candidates = (84, 82, 80, 78, 74, 70, 66)
+    for q in candidates:
         chosen_q = q
         size = save_rgba_topdown(sheet, out_path, scene, file_format="WEBP", quality=q)
         if size <= max_bytes:

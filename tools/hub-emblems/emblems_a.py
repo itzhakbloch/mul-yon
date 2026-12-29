@@ -551,7 +551,7 @@ def _gm_add_ao_and_grain(mat, ao_dist=0.38, ao_strength=0.72, grain_scale=95.0, 
 
 
 def _gm_make_gradient_neon_mat(name, stops, axis="Z", emit_strength=2.25):
-    """True gas-filled neon tube shader with smooth color gradient across object bounds."""
+    """True gas-filled neon tube shader with smooth color gradient + HueSat shift hook."""
     mat = bpy.data.materials.new(name=name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -560,10 +560,10 @@ def _gm_make_gradient_neon_mat(name, stops, axis="Z", emit_strength=2.25):
     nodes.clear()
 
     out = nodes.new("ShaderNodeOutputMaterial")
-    out.location = (420, 0)
+    out.location = (620, 0)
     bsdf = nodes.new("ShaderNodeBsdfPrincipled")
     bsdf.name = "Principled BSDF"
-    bsdf.location = (100, 0)
+    bsdf.location = (300, 0)
     bsdf.inputs["Roughness"].default_value = 0.10
     bsdf.inputs["Coat Weight"].default_value = 0.85
     bsdf.inputs["Coat Roughness"].default_value = 0.04
@@ -574,7 +574,14 @@ def _gm_make_gradient_neon_mat(name, stops, axis="Z", emit_strength=2.25):
     sep = nodes.new("ShaderNodeSeparateXYZ")
     sep.location = (-480, 0)
     cr = nodes.new("ShaderNodeValToRGB")
+    cr.name = "ColorRamp"
     cr.location = (-240, 0)
+    hsv = nodes.new("ShaderNodeHueSaturation")
+    hsv.name = "HueSat"
+    hsv.location = (40, 0)
+    hsv.inputs["Hue"].default_value = 0.5
+    hsv.inputs["Saturation"].default_value = 1.08
+    hsv.inputs["Value"].default_value = 1.0
 
     elems = cr.color_ramp.elements
     elems[0].position = stops[0][0]
@@ -587,10 +594,33 @@ def _gm_make_gradient_neon_mat(name, stops, axis="Z", emit_strength=2.25):
 
     links.new(tc.outputs["Generated"], sep.inputs["Vector"])
     links.new(sep.outputs[axis], cr.inputs["Fac"])
-    links.new(cr.outputs["Color"], bsdf.inputs["Base Color"])
-    links.new(cr.outputs["Color"], bsdf.inputs["Emission Color"])
+    links.new(cr.outputs["Color"], hsv.inputs["Color"])
+    links.new(hsv.outputs["Color"], bsdf.inputs["Base Color"])
+    links.new(hsv.outputs["Color"], bsdf.inputs["Emission Color"])
     links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
+
+
+def _gm_set_neon_hue_and_strength(mat, hue, strength):
+    """Animate HueSat Hue and BSDF Emission Strength while keeping ColorRamp links intact."""
+    if mat is None or mat.node_tree is None:
+        return
+    nodes = mat.node_tree.nodes
+    hsv = nodes.get("HueSat")
+    if hsv is not None:
+        hsv.inputs["Hue"].default_value = float(hue) % 1.0
+    bsdf = nodes.get("Principled BSDF")
+    if bsdf is not None and "Emission Strength" in bsdf.inputs:
+        bsdf.inputs["Emission Strength"].default_value = float(strength)
+
+
+def _gm_make_chase_bulb_mat(name, rgb):
+    """Dark glossy tinted bulb lens so OFF reads cleanly dark and ON blazes brightly."""
+    base = (rgb[0] * 0.22, rgb[1] * 0.22, rgb[2] * 0.22)
+    return make_pbr_mat(
+        name, base, metallic=0.0, roughness=0.08, coat=0.95, coat_roughness=0.02,
+        emission_color=rgb, emission_strength=0.12,
+    )
 
 
 def _gm_make_jewel_button_mat(name, deep_rgb, rim_rgb, emit_center=0.10, emit_rim=1.45):
@@ -840,13 +870,13 @@ def _gm_build_hex_deck(name, w_back, w_front, depth_b, depth_f, height, bevel, m
 
 
 def build_games(res_x, res_y, samples, use_bloom=True):
-    """Approved v10 twin industrial arcade cabinets with live 16-frame animated CRT gameplay loops."""
+    """Sharpened v11 twin industrial arcade cabinets with live CRT gameplay & chasing exterior lights."""
     _GM_HALO_BY_MAT.clear()
     clear_scene()
     bloom_ok = configure_scene(
         res_x, res_y, samples=samples, use_bloom=use_bloom,
         world_color=(0.010, 0.012, 0.028), world_strength=0.10,
-        exposure=0.02, bloom_strength=0.32, bloom_threshold=0.88,
+        exposure=0.02, bloom_strength=0.20, bloom_threshold=1.06,
     )
     scene = bpy.context.scene
     try:
@@ -854,7 +884,7 @@ def build_games(res_x, res_y, samples, use_bloom=True):
     except Exception:
         pass
 
-    setup_camera(target=(0.0, -0.14, 1.24), distance=9.70, azim_deg=26.5, elev_deg=19.0, lens=66.0)
+    setup_camera(target=(0.03, -0.14, 1.19), distance=9.08, azim_deg=26.5, elev_deg=19.0, lens=66.0)
 
     # Museum-grade studio lighting: strictly 1 shadow-casting light (V6_Key) -> zero Shadow buffer full
     add_area_light("V6_Key", (3.8, -5.8, 4.9), (0.0, -0.1, 1.22), (1.0, 0.90, 0.78), 220.0, size=3.4, use_shadow=True)
@@ -879,8 +909,8 @@ def build_games(res_x, res_y, samples, use_bloom=True):
     v_tex = _gm_gen_v_strut_art("GM_VStrutArt", w=128, h=512)
     deck_tex = _gm_gen_deck_plate_tex("GM_DeckDecal", w=768, h=384)
     coin_tex = gen_coin_door_tex("GM_CoinDoor", w=256, h=384)
-    crt_l_imgs = _gm_gen_crt_game_frames("GM_CRT_L", variant="shooter", frames=16, size=256)
-    crt_r_imgs = _gm_gen_crt_game_frames("GM_CRT_R", variant="maze", frames=16, size=256)
+    crt_l_imgs = _gm_gen_crt_game_frames("GM_CRT_L", variant="shooter", frames=16, size=384)
+    crt_r_imgs = _gm_gen_crt_game_frames("GM_CRT_R", variant="maze", frames=16, size=384)
     marq_l_tex = render_sign_texture(
         "GM_MarqL", "ARCADE", w=512, h=144,
         bg_rgb=(0.04, 0.02, 0.08), fg_rgb=(1.0, 0.66, 0.10),
@@ -958,30 +988,43 @@ def build_games(res_x, res_y, samples, use_bloom=True):
         emission_strength=1.38, roughness=0.10, coat=0.92, return_controls=True,
     )
 
-    # True GRADIENT gas-neon tubes (animate ONLY Emission Strength, NEVER overwrite ColorRamp links!)
-    g_warm = _gm_make_gradient_neon_mat("GM_NeonWarm", [
+    # Separate GRADIENT gas-neon materials for out-of-phase brightness swings + HueSat color shifts
+    # (ColorRamp links stay 100% intact!)
+    warm_stops = [
         (0.0, (1.0, 0.36, 0.02, 1.0)),
         (0.45, (1.0, 0.08, 0.42, 1.0)),
         (0.78, (0.58, 0.06, 1.0, 1.0)),
         (1.0, (0.0, 0.78, 1.0, 1.0)),
-    ], axis="Z", emit_strength=2.35)
-    g_cool = _gm_make_gradient_neon_mat("GM_NeonCool", [
+    ]
+    cool_stops = [
         (0.0, (0.0, 0.78, 1.0, 1.0)),
         (0.42, (0.28, 0.14, 1.0, 1.0)),
         (0.76, (1.0, 0.08, 0.56, 1.0)),
         (1.0, (1.0, 0.54, 0.04, 1.0)),
-    ], axis="Z", emit_strength=2.35)
-    g_horiz = _gm_make_gradient_neon_mat("GM_NeonHoriz", [
+    ]
+    horiz_stops = [
         (0.0, (1.0, 0.36, 0.02, 1.0)),
         (0.32, (1.0, 0.06, 0.58, 1.0)),
         (0.68, (0.42, 0.10, 1.0, 1.0)),
         (1.0, (0.0, 0.80, 1.0, 1.0)),
-    ], axis="X", emit_strength=2.35)
-    g_accent = _gm_make_gradient_neon_mat("GM_NeonAccent", [
+    ]
+    accent_stops = [
         (0.0, (0.04, 0.68, 1.0, 1.0)),
         (0.55, (0.98, 0.10, 0.60, 1.0)),
         (1.0, (1.0, 0.48, 0.06, 1.0)),
-    ], axis="Z", emit_strength=1.95)
+    ]
+    g_cab_l_out = _gm_make_gradient_neon_mat("V6_NeonWarm", warm_stops, axis="Z", emit_strength=2.35)
+    g_cab_l_in = _gm_make_gradient_neon_mat("V6_NeonCool", cool_stops, axis="Z", emit_strength=2.35)
+    g_cab_r_out = _gm_make_gradient_neon_mat("GM_CabR_Out", cool_stops, axis="Z", emit_strength=2.35)
+    g_cab_r_in = _gm_make_gradient_neon_mat("GM_CabR_In", warm_stops, axis="Z", emit_strength=2.35)
+    g_v_out = _gm_make_gradient_neon_mat("GM_VNeon_Out", cool_stops, axis="Z", emit_strength=2.35)
+    g_v_in = _gm_make_gradient_neon_mat("GM_VNeon_In", warm_stops, axis="Z", emit_strength=2.35)
+    g_deck_top = _gm_make_gradient_neon_mat("V6_NeonHoriz", horiz_stops, axis="X", emit_strength=2.35)
+    g_deck_bot = _gm_make_gradient_neon_mat("GM_Deck_Bot", warm_stops, axis="X", emit_strength=2.35)
+    g_cab_deck_l = _gm_make_gradient_neon_mat("GM_CabDeck_L", horiz_stops, axis="X", emit_strength=2.35)
+    g_cab_deck_r = _gm_make_gradient_neon_mat("GM_CabDeck_R", horiz_stops, axis="X", emit_strength=2.35)
+    g_lip_strip = _gm_make_gradient_neon_mat("GM_LipStrip_Grad", horiz_stops, axis="X", emit_strength=2.35)
+    g_accent = _gm_make_gradient_neon_mat("V6_NeonAccent", accent_stops, axis="Z", emit_strength=1.95)
     g_plinth_lr = _gm_make_gradient_neon_mat("V10_PlinthLR", [
         (0.0, (1.0, 0.42, 0.04, 1.0)),
         (0.5, (0.64, 0.16, 1.0, 1.0)),
@@ -998,6 +1041,14 @@ def build_games(res_x, res_y, samples, use_bloom=True):
     n_mag = make_pbr_mat("GM_MagSolid", (1.0, 0.06, 0.58), emission_color=(1.0, 0.06, 0.58), emission_strength=2.2)
     n_amber = make_pbr_mat("GM_AmbSolid", (1.0, 0.42, 0.02), emission_color=(1.0, 0.38, 0.02), emission_strength=2.2)
     tb_ring_mat = make_pbr_mat("GM_TBRing", (0.0, 0.84, 1.0), emission_color=(0.0, 0.82, 1.0), emission_strength=2.2)
+    roof_trim_l_mat = _gm_make_chase_bulb_mat("GM_RoofTrim_L", (1.0, 0.46, 0.04))
+    roof_trim_r_mat = _gm_make_chase_bulb_mat("GM_RoofTrim_R", (0.02, 0.88, 1.0))
+    chase_palette = (
+        (0.02, 0.90, 1.0),   # cyan
+        (1.0, 0.08, 0.62),   # magenta
+        (1.0, 0.58, 0.02),   # amber
+        (0.06, 1.0, 0.42),   # emerald
+    )
 
     # Backlit translucent ruby glass joystick ball + saturated linear-RGB candy acrylic buttons
     ruby_ball = _gm_make_jewel_button_mat("GM_RubyBall", deep_rgb=(0.48, 0.008, 0.015), rim_rgb=(1.0, 0.14, 0.10), emit_center=0.06, emit_rim=1.05)
@@ -1054,10 +1105,16 @@ def build_games(res_x, res_y, samples, use_bloom=True):
     cab_btns_l = []
     cab_btns_r = []
     ind_pill_mats = []
+    marq_bulbs_l = []
+    marq_bulbs_r = []
+    side_pips_l = []
+    side_pips_r = []
+    low_bars_l = []
+    low_bars_r = []
 
     for side, sx, marq_m, crt_m, n_out_l, n_out_r in (
-        ("L", -1.24, marq_l_mat, crt_l_mat, g_warm, g_cool),
-        ("R", 1.24, marq_r_mat, crt_r_mat, g_cool, g_warm),
+        ("L", -1.24, marq_l_mat, crt_l_mat, g_cab_l_out, g_cab_l_in),
+        ("R", 1.24, marq_r_mat, crt_r_mat, g_cab_r_in, g_cab_r_out),
     ):
         add_beveled_box(f"GM_Plinth_{side}", size=(1.00, 1.00, 0.10), location=(sx, 0.0, 0.05), bevel=0.016, mat=lower_steel_mat)
         add_beveled_box(f"V10_PlinthBarF_{side}", size=(0.90, 0.014, 0.013), location=(sx, -0.504, 0.050), bevel=0.003, mat=(g_plinth_lr if side == "L" else g_plinth_rl), visible_shadow=False)
@@ -1068,7 +1125,7 @@ def build_games(res_x, res_y, samples, use_bloom=True):
         add_beveled_box(f"GM_RoofSteel_{side}", size=(0.76, 0.72, 0.042), location=(sx, 0.02, 2.534), bevel=0.012, mat=gunmetal_mat, visible_shadow=False)
         for ri in range(4):
             add_beveled_box(f"GM_RoofVent_{side}_{ri}", size=(0.56, 0.045, 0.016), location=(sx, -0.14 + ri * 0.11, 2.556), bevel=0.004, mat=void_mat, visible_shadow=False)
-        add_beveled_box(f"GM_RoofTrim_{side}", size=(0.68, 0.018, 0.012), location=(sx, -0.35, 2.548), bevel=0.003, mat=(n_amber if side == "L" else n_cyan), visible_shadow=False)
+        add_beveled_box(f"GM_RoofTrim_{side}", size=(0.68, 0.018, 0.012), location=(sx, -0.35, 2.548), bevel=0.003, mat=(roof_trim_l_mat if side == "L" else roof_trim_r_mat), visible_shadow=False)
 
         # Thick beveled cheeks + slim precision recessed gradient neon trims
         for ch_name, ch_dx, n_core in (
@@ -1097,11 +1154,17 @@ def build_games(res_x, res_y, samples, use_bloom=True):
             for bz in (0.18, 1.15, 2.24):
                 add_cylinder(f"GM_Bolt_{side}_{int(by*10)}_{int(bz*10)}", radius=0.018, depth=0.018, segs=10, location=(side_x, by, bz), rotation=(0, math.radians(90), 0), bevel=0.004, mat=chrome_mat, visible_shadow=False)
 
-        # Overhanging glowing Marquee Bay + speaker grille
+        # Overhanging glowing Marquee Bay + socketed crown chase bulbs + speaker grille
         add_beveled_box(f"GM_MarqBack_{side}", size=(0.86, 0.16, 0.28), location=(sx, -0.52, 2.33), bevel=0.010, mat=housing_mat)
         add_beveled_box(f"GM_MarqTop_{side}", size=(0.88, 0.16, 0.036), location=(sx, -0.62, 2.475), bevel=0.008, mat=gunmetal_mat)
         add_beveled_box(f"GM_MarqBot_{side}", size=(0.88, 0.16, 0.038), location=(sx, -0.58, 2.185), bevel=0.008, mat=gunmetal_mat)
         add_textured_quad(f"GM_MarqFace_{side}", width=0.82, height=0.25, location=(sx, -0.608, 2.33), rotation=(math.radians(-8), 0, 0), mat=marq_m)
+        for bi, bdx in enumerate((-0.35, -0.21, -0.07, 0.07, 0.21, 0.35)):
+            col = chase_palette[(bi + (0 if side == "L" else 2)) % 4]
+            bmat = _gm_make_chase_bulb_mat(f"GM_MBulb_{side}_{bi}", col)
+            add_cylinder(f"GM_MBulbSock_{side}_{bi}", radius=0.026, depth=0.018, segs=16, location=(sx + bdx, -0.704, 2.475), rotation=(math.radians(90), 0, 0), bevel=0.004, mat=gunmetal_mat, visible_shadow=False)
+            add_sphere(f"GM_MBulbLens_{side}_{bi}", radius=0.021, u_segs=14, v_segs=10, location=(sx + bdx, -0.713, 2.475), scale=(1.0, 0.72, 1.0), mat=bmat, visible_shadow=False)
+            (marq_bulbs_l if side == "L" else marq_bulbs_r).append(bmat)
         add_beveled_box(f"GM_SpeakerPanel_{side}", size=(0.82, 0.10, 0.095), location=(sx, -0.50, 2.125), bevel=0.008, mat=gunmetal_mat)
         for sp_i in range(11):
             sp_x = sx - 0.31 + sp_i * 0.062
@@ -1122,7 +1185,7 @@ def build_games(res_x, res_y, samples, use_bloom=True):
         cab_dp = add_empty(f"GM_CabDeckPiv_{side}", location=(sx, -0.68, 1.29), rotation=(math.radians(17), 0, 0))
         add_beveled_box(f"GM_CabDeck_{side}", size=(0.88, 0.44, 0.16), bevel=0.024, mat=deck_mat, parent=cab_dp)
         add_beveled_box(f"GM_CabPlate_{side}", size=(0.78, 0.36, 0.022), location=(0, -0.01, 0.075), bevel=0.006, mat=inlay_mat, parent=cab_dp)
-        add_beveled_box(f"GM_CabDeckNeon_{side}", size=(0.84, 0.018, 0.018), location=(0, -0.220, 0.012), bevel=0.004, mat=g_horiz, parent=cab_dp, visible_shadow=False)
+        add_beveled_box(f"GM_CabDeckNeon_{side}", size=(0.84, 0.018, 0.018), location=(0, -0.220, 0.012), bevel=0.004, mat=(g_cab_deck_l if side == "L" else g_cab_deck_r), parent=cab_dp, visible_shadow=False)
         jp = _gm_add_joystick(f"CabJoy_{side}", (-0.24, -0.03, 0.088), (0, 0, 0), 0.068, 0.18, housing_mat, chrome_mat, ruby_ball, ring_mat=(n_amber if side == "L" else n_cyan), parent=cab_dp)
         if side == "L":
             cab_joy_l = jp
@@ -1187,14 +1250,27 @@ def build_games(res_x, res_y, samples, use_bloom=True):
         for rx_b in (-0.24, 0.24):
             for rz_b in (0.19, 0.89):
                 add_cylinder(f"GM_CRivet_{side}_{int(rx_b*100)}_{int(rz_b*100)}", radius=0.014, depth=0.016, segs=10, location=(sx + rx_b, -0.530, rz_b), rotation=(math.radians(90), 0, 0), bevel=0.003, mat=chrome_mat, visible_shadow=False)
+        # Lower outer vertical trim chase pips (4 per cabinet, dark gunmetal sockets)
+        pip_x = sx + (-0.365 if side == "L" else 0.365)
+        for pi, pz in enumerate((0.24, 0.46, 0.68, 0.90)):
+            pcol = chase_palette[(pi + (0 if side == "L" else 1)) % 4]
+            pmat = _gm_make_chase_bulb_mat(f"GM_SidePip_{side}_{pi}", pcol)
+            add_beveled_box(f"GM_SidePipSock_{side}_{pi}", size=(0.066, 0.018, 0.036), location=(pip_x, -0.508, pz), bevel=0.004, mat=gunmetal_mat, visible_shadow=False)
+            add_beveled_box(f"GM_SidePipLens_{side}_{pi}", size=(0.048, 0.018, 0.022), location=(pip_x, -0.517, pz), bevel=0.004, mat=pmat, visible_shadow=False)
+            (side_pips_l if side == "L" else side_pips_r).append(pmat)
+        # Inner kickplate equalizer chase bars (4 distinct materials per side)
+        bar_cols = ((0.02, 0.90, 1.0), (0.02, 0.90, 1.0), (1.0, 0.08, 0.62), (1.0, 0.58, 0.02))
         for bar_i in range(4):
             bz = 0.24 + bar_i * 0.060
-            bm_bar = n_cyan if bar_i < 2 else (n_mag if bar_i == 2 else n_amber)
+            bm_bar = _gm_make_chase_bulb_mat(f"GM_LowBarMat_{side}_{bar_i}", bar_cols[bar_i])
             add_beveled_box(f"GM_LowBar_{side}_{bar_i}", size=(0.095, 0.014, 0.012), location=(sx + (0.37 if side == "L" else -0.37), -0.525, bz), bevel=0.003, mat=bm_bar, visible_shadow=False)
+            (low_bars_l if side == "L" else low_bars_r).append(bm_bar)
 
-    # ---- 2. Straight Architectural Steel V-Frame with Gussets & Slim Gradient Neon ----
+    # ---- 2. Straight Architectural Steel V-Frame with Gussets, Chase Pips & Slim Gradient Neon ----
     v_top_l, v_bot_l = (-0.76, 0.04, 2.24), (-0.16, 0.04, 0.34)
     v_top_r, v_bot_r = (0.76, 0.04, 2.24), (0.16, 0.04, 0.34)
+    v_pips_l = []
+    v_pips_r = []
     for side, p0, p1 in (("L", v_top_l, v_bot_l), ("R", v_top_r, v_bot_r)):
         v0, v1 = Vector(p0), Vector(p1)
         mid = (v0 + v1) * 0.5
@@ -1202,14 +1278,21 @@ def build_games(res_x, res_y, samples, use_bloom=True):
         ang_y = math.atan2(d.x, -d.z)
         add_beveled_box(f"GM_VStrut_{side}", size=(0.24, 0.50, d.length + 0.16), location=mid, rotation=(0, -ang_y, 0), bevel=0.028, segments=2, mat=body_mat)
         add_textured_quad(f"GM_VArt_{side}", width=0.16, height=d.length * 0.88, location=(mid.x, mid.y - 0.256, mid.z), rotation=(0, -ang_y, 0), mat=v_art_mat)
+        for pi, t_p in enumerate((0.12, 0.26, 0.40, 0.54)):
+            pt = v0.lerp(v1, t_p)
+            pcol = chase_palette[(pi + (1 if side == "L" else 3)) % 4]
+            pmat = _gm_make_chase_bulb_mat(f"GM_VPip_{side}_{pi}", pcol)
+            add_beveled_box(f"GM_VPipSock_{side}_{pi}", size=(0.086, 0.018, 0.040), location=(pt.x, -0.222, pt.z), rotation=(0, -ang_y, 0), bevel=0.004, mat=gunmetal_mat, visible_shadow=False)
+            add_beveled_box(f"GM_VPipLens_{side}_{pi}", size=(0.066, 0.018, 0.024), location=(pt.x, -0.232, pt.z), rotation=(0, -ang_y, 0), bevel=0.004, mat=pmat, visible_shadow=False)
+            (v_pips_l if side == "L" else v_pips_r).append(pmat)
         gx = -0.78 if side == "L" else 0.78
         add_beveled_box(f"GM_VGusset_{side}", size=(0.18, 0.56, 0.28), location=(gx, 0.04, 2.18), bevel=0.022, mat=gunmetal_mat)
     add_beveled_box("GM_VApexCap", size=(0.48, 0.50, 0.24), location=(0.0, 0.04, 0.34), bevel=0.028, segments=2, mat=lower_steel_mat)
 
     v_front_out = [(-0.80, -0.22, 2.30), (-0.18, -0.22, 0.28), (0.18, -0.22, 0.28), (0.80, -0.22, 2.30)]
     v_front_in = [(-0.68, -0.23, 2.28), (-0.12, -0.23, 0.42), (0.12, -0.23, 0.42), (0.68, -0.23, 2.28)]
-    _gm_add_slim_neon_channel("GM_VNeonOut", v_front_out, ch_r=0.022, core_r=0.0125, ch_mat=gunmetal_mat, core_mat=g_cool, n_off=(0, -0.014, 0))
-    _gm_add_slim_neon_channel("GM_VNeonIn", v_front_in, ch_r=0.018, core_r=0.010, ch_mat=housing_mat, core_mat=g_warm, n_off=(0, -0.012, 0))
+    _gm_add_slim_neon_channel("GM_VNeonOut", v_front_out, ch_r=0.022, core_r=0.0125, ch_mat=gunmetal_mat, core_mat=g_v_out, n_off=(0, -0.014, 0))
+    _gm_add_slim_neon_channel("GM_VNeonIn", v_front_in, ch_r=0.018, core_r=0.010, ch_mat=housing_mat, core_mat=g_v_in, n_off=(0, -0.012, 0))
     v_rear = [(-0.78, 0.28, 2.28), (-0.17, 0.28, 0.30), (0.17, 0.28, 0.30), (0.78, 0.28, 2.28)]
     add_tube_along_points("GM_VNeonRear", v_rear, radius=0.012, sides=10, mat=g_accent, visible_shadow=False)
 
@@ -1222,14 +1305,14 @@ def build_games(res_x, res_y, samples, use_bloom=True):
 
     rim_top = [(x * 1.005, y * 1.008, 0.102) for x, y in rim_xy]
     rim_bot = [(x * 1.005, y * 1.008, -0.088) for x, y in rim_xy]
-    add_tube_along_points("GM_DeckNeonTop", rim_top, radius=0.0125, sides=10, closed=True, mat=g_horiz, parent=deck_piv, visible_shadow=False)
-    add_tube_along_points("GM_DeckNeonBot", rim_bot, radius=0.0110, sides=10, closed=True, mat=g_warm, parent=deck_piv, visible_shadow=False)
+    add_tube_along_points("GM_DeckNeonTop", rim_top, radius=0.0125, sides=10, closed=True, mat=g_deck_top, parent=deck_piv, visible_shadow=False)
+    add_tube_along_points("GM_DeckNeonBot", rim_bot, radius=0.0110, sides=10, closed=True, mat=g_deck_bot, parent=deck_piv, visible_shadow=False)
 
     for sx_s in (-0.52, 0.52):
         add_beveled_box(f"GM_DeckSupport_{sx_s:.2f}", size=(0.14, 0.52, 0.16), location=(sx_s, 0.42, -0.06), bevel=0.018, mat=gunmetal_mat, parent=deck_piv)
 
     # HERO Oversized Wet Ruby-Glass Ball-Top Joystick (stationary base, pivoting shaft/ball)
-    hero_joy = _gm_add_joystick("HeroJoy", (-0.43, -0.02, 0.148), (0, 0, 0), 0.106, 0.28, housing_mat, chrome_mat, ruby_ball, ring_mat=g_cool, parent=deck_piv)
+    hero_joy = _gm_add_joystick("HeroJoy", (-0.43, -0.02, 0.148), (0, 0, 0), 0.106, 0.28, housing_mat, chrome_mat, ruby_ball, ring_mat=g_cab_l_in, parent=deck_piv)
 
     # Center Machined Steel Switch & Dial Bank
     add_beveled_box("GM_SwitchPanel", size=(0.42, 0.34, 0.028), location=(0.0, -0.01, 0.148), bevel=0.006, mat=gunmetal_mat, parent=deck_piv, visible_shadow=False)
@@ -1267,10 +1350,15 @@ def build_games(res_x, res_y, samples, use_bloom=True):
         cap, hmat = _gm_add_jewel_btn(f"GM_HBtn_{bi}", (bx, by, 0.142), (0, 0, 0), 0.058, housing_mat, chrome_mat, btn_mats[bkey], parent=deck_piv)
         hero_btns.append((cap, hmat, cap.location.copy()))
 
-    # Front vertical lip slim strip + recessed status diodes
-    add_beveled_box("GM_LipStrip", size=(0.94, 0.014, 0.014), location=(0.0, -0.342, 0.0), bevel=0.003, mat=g_horiz, parent=deck_piv, visible_shadow=False)
+    # Front vertical lip slim strip + recessed blinking status diodes
+    add_beveled_box("GM_LipStrip", size=(0.94, 0.014, 0.014), location=(0.0, -0.342, 0.0), bevel=0.003, mat=g_lip_strip, parent=deck_piv, visible_shadow=False)
+    lip_led_mats = [
+        _gm_make_chase_bulb_mat("GM_LipLEDMat_0", (1.0, 0.50, 0.02)),
+        _gm_make_chase_bulb_mat("GM_LipLEDMat_1", (0.02, 0.90, 1.0)),
+        _gm_make_chase_bulb_mat("GM_LipLEDMat_2", (1.0, 0.08, 0.62)),
+    ]
     for li, lx in enumerate((-0.38, 0.0, 0.38)):
-        add_beveled_box(f"GM_LipLED_{li}", size=(0.082 if li == 1 else 0.048, 0.024, 0.028), location=(lx, -0.345, 0.0), bevel=0.005, mat=(n_cyan if li == 1 else n_pin_amber), parent=deck_piv, visible_shadow=False)
+        add_beveled_box(f"GM_LipLED_{li}", size=(0.082 if li == 1 else 0.048, 0.024, 0.028), location=(lx, -0.345, 0.0), bevel=0.005, mat=lip_led_mats[li], parent=deck_piv, visible_shadow=False)
 
     def animate(theta):
         # 1. Swap live 16-frame CRT gameplay textures (exact 2pi-periodic wrap)
@@ -1278,29 +1366,67 @@ def build_games(res_x, res_y, samples, use_bloom=True):
         crt_l_tex_node.image = crt_l_imgs[frame_idx]
         crt_r_tex_node.image = crt_r_imgs[frame_idx]
 
-        # 2. Gentle breathing pulse on marquees & CRTs + subtle neon shimmer
-        #    ONLY animate Emission Strength (NEVER overwrite gradient-neon ColorRamp links!)
-        pulse_a = 0.5 + 0.5 * math.sin(2.0 * theta)
-        pulse_b = 0.5 + 0.5 * math.sin(2.0 * theta + math.pi)
-        marq_l_bsdf.inputs["Emission Strength"].default_value = 1.30 + 0.28 * pulse_a
-        marq_r_bsdf.inputs["Emission Strength"].default_value = 1.30 + 0.28 * pulse_b
-        crt_l_bsdf.inputs["Emission Strength"].default_value = 1.56 + 0.24 * pulse_a
-        crt_r_bsdf.inputs["Emission Strength"].default_value = 1.56 + 0.24 * pulse_b
+        # 2. Strong alternating marquee & CRT pulse (exact 2pi-periodic integer harmonics)
+        wave_a = 0.5 + 0.5 * math.sin(2.0 * theta)
+        wave_b = 0.5 + 0.5 * math.sin(2.0 * theta + math.pi)
+        marq_l_bsdf.inputs["Emission Strength"].default_value = 1.0 + 1.6 * wave_a
+        marq_r_bsdf.inputs["Emission Strength"].default_value = 1.0 + 1.6 * wave_b
+        crt_l_bsdf.inputs["Emission Strength"].default_value = 1.56 + 0.24 * wave_a
+        crt_r_bsdf.inputs["Emission Strength"].default_value = 1.56 + 0.24 * wave_b
 
-        set_emission_strength(g_warm, 2.15 + 0.45 * pulse_a)
-        set_emission_strength(g_cool, 2.15 + 0.45 * pulse_b)
-        set_emission_strength(g_horiz, 2.15 + 0.45 * pulse_a)
-        set_emission_strength(g_accent, 1.78 + 0.38 * pulse_b)
-        set_emission_strength(g_plinth_lr, 1.42 + 0.34 * pulse_a)
-        set_emission_strength(g_plinth_rl, 1.42 + 0.34 * pulse_b)
+        # 3. Hue-shifting & strongly alternating exterior gradient neon rails (0.75 <-> 4.6)
+        #    ColorRamp links remain 100% untouched via HueSat + Emission Strength!
+        _gm_set_neon_hue_and_strength(g_cab_l_out, 0.5 + 0.14 * math.sin(theta), 0.75 + 3.85 * wave_a)
+        _gm_set_neon_hue_and_strength(g_cab_l_in, 0.5 + 0.14 * math.sin(theta + 1.57), 0.75 + 3.85 * wave_b)
+        _gm_set_neon_hue_and_strength(g_cab_r_out, 0.5 + 0.14 * math.sin(theta + 3.14), 0.75 + 3.85 * wave_b)
+        _gm_set_neon_hue_and_strength(g_cab_r_in, 0.5 + 0.14 * math.sin(theta + 4.71), 0.75 + 3.85 * wave_a)
+        _gm_set_neon_hue_and_strength(g_v_out, 0.5 + 0.14 * math.sin(theta + 0.8), 0.75 + 3.85 * wave_a)
+        _gm_set_neon_hue_and_strength(g_v_in, 0.5 + 0.14 * math.sin(theta + 3.94), 0.75 + 3.85 * wave_b)
+        _gm_set_neon_hue_and_strength(g_deck_top, 0.5 + 0.14 * math.sin(theta + 1.2), 0.75 + 3.85 * wave_a)
+        _gm_set_neon_hue_and_strength(g_deck_bot, 0.5 + 0.14 * math.sin(theta + 4.34), 0.75 + 3.85 * wave_b)
+        _gm_set_neon_hue_and_strength(g_cab_deck_l, 0.5 + 0.14 * math.sin(theta + 0.5), 0.75 + 3.85 * wave_a)
+        _gm_set_neon_hue_and_strength(g_cab_deck_r, 0.5 + 0.14 * math.sin(theta + 3.64), 0.75 + 3.85 * wave_b)
+        _gm_set_neon_hue_and_strength(g_lip_strip, 0.5 + 0.14 * math.sin(theta + 2.1), 0.75 + 3.85 * wave_a)
+        _gm_set_neon_hue_and_strength(g_accent, 0.5 + 0.14 * math.sin(theta + 2.6), 0.75 + 3.85 * wave_b)
+        _gm_set_neon_hue_and_strength(g_plinth_lr, 0.5 + 0.14 * math.sin(theta), 0.75 + 3.85 * wave_a)
+        _gm_set_neon_hue_and_strength(g_plinth_rl, 0.5 + 0.14 * math.sin(theta + 3.14), 0.75 + 3.85 * wave_b)
 
-        set_emission_strength(n_cyan, 2.0 + 0.65 * pulse_a)
-        set_emission_strength(n_mag, 2.0 + 0.65 * pulse_b)
-        set_emission_strength(n_amber, 2.0 + 0.65 * (0.5 + 0.5 * math.sin(2.0 * theta + 1.1)))
-        set_emission_strength(n_pin_amber, 2.8 + 0.90 * (0.5 + 0.5 * math.sin(4.0 * theta)))
-        set_emission_strength(tb_ring_mat, 1.85 + 1.30 * pulse_a)
-        for pi, (pm, base_e) in enumerate(ind_pill_mats):
-            set_emission_strength(pm, base_e + 0.38 * (0.5 + 0.5 * math.sin(2.0 * theta + pi * 1.4)))
+        # 4. Physical socketed exterior LED chase bulbs (sharp 4-phase chase: 0.12 OFF <-> 5.2 ON)
+        def _chase(idx, phase_off=0.0, rev=False):
+            sgn = -1.0 if not rev else 1.0
+            return (0.5 + 0.5 * math.sin(2.0 * theta + sgn * idx * (math.pi * 0.5) + phase_off)) ** 3
+
+        for bi, bmat in enumerate(marq_bulbs_l):
+            set_emission_strength(bmat, 0.12 + 5.08 * _chase(bi, 0.0, rev=False))
+        for bi, bmat in enumerate(marq_bulbs_r):
+            set_emission_strength(bmat, 0.12 + 5.08 * _chase(bi, math.pi, rev=True))
+        for pi, pmat in enumerate(side_pips_l):
+            set_emission_strength(pmat, 0.12 + 5.08 * _chase(pi, 0.4, rev=False))
+        for pi, pmat in enumerate(side_pips_r):
+            set_emission_strength(pmat, 0.12 + 5.08 * _chase(pi, 0.4 + math.pi, rev=True))
+        for pi, pmat in enumerate(v_pips_l):
+            set_emission_strength(pmat, 0.12 + 5.08 * _chase(pi, 1.1, rev=False))
+        for pi, pmat in enumerate(v_pips_r):
+            set_emission_strength(pmat, 0.12 + 5.08 * _chase(pi, 1.1 + math.pi, rev=False))
+
+        # 5. Bouncing kickplate equalizer chase bars (0.12 <-> 5.0) & crisp blinking strips/LEDs/pills
+        for bi, bmat in enumerate(low_bars_l):
+            set_emission_strength(bmat, 0.12 + 4.88 * _chase(bi, 0.0, rev=False))
+        for bi, bmat in enumerate(low_bars_r):
+            set_emission_strength(bmat, 0.12 + 4.88 * _chase(bi, math.pi, rev=True))
+        set_emission_strength(roof_trim_l_mat, 0.15 + 4.85 * (wave_a ** 2))
+        set_emission_strength(roof_trim_r_mat, 0.15 + 4.85 * (wave_b ** 2))
+        for li, lmat in enumerate(lip_led_mats):
+            set_emission_strength(lmat, 0.15 + 4.85 * _chase(li, 0.6, rev=False))
+
+        set_emission_strength(n_cyan, 0.85 + 3.15 * wave_a)
+        set_emission_strength(n_mag, 0.85 + 3.15 * wave_b)
+        set_emission_strength(n_amber, 0.85 + 3.15 * (0.5 + 0.5 * math.sin(2.0 * theta + 1.1)))
+        set_emission_strength(n_pin_amber, 1.4 + 3.2 * (0.5 + 0.5 * math.sin(4.0 * theta)))
+        set_emission_strength(tb_ring_mat, 1.2 + 2.8 * wave_a)
+        for pi, (pm, _base_e) in enumerate(ind_pill_mats):
+            p_blink = (0.5 + 0.5 * math.sin(2.0 * theta + pi * math.pi)) ** 2
+            set_emission_strength(pm, 0.08 + 2.72 * p_blink)
 
         # 3. Sync left shooter joystick X tilt to ship horizontal velocity (cos(theta)) + FIRE button beats
         cab_joy_l.rotation_euler = Euler((math.radians(5.0) * math.sin(2.0 * theta), math.radians(16.0) * math.cos(theta), 0.0), "XYZ")

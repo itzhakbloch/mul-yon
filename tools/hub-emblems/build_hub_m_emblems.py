@@ -84,6 +84,11 @@ def _parse_args():
     parser.add_argument("--samples", type=int, default=16)
     parser.add_argument("--no-bloom", action="store_true")
     parser.add_argument("--modules", default=",".join(MODULE_ORDER))
+    parser.add_argument("--cell-w", type=int, default=CELL_W)
+    parser.add_argument("--cell-h", type=int, default=CELL_H)
+    parser.add_argument("--poster-q", type=int, default=88)
+    parser.add_argument("--poster-max-bytes", type=int, default=140_000)
+    parser.add_argument("--sheet-q", type=int, default=84)
     return parser.parse_args(argv)
 
 
@@ -159,8 +164,10 @@ def run_export_phase(args, modules):
         tm0 = time.time()
         builder = BUILDERS[mod_id]
 
-        # 1. Build at crisp 512x384 loop resolution & render seamless 16-frame cycle
-        animate, bloom_ok = builder(CELL_W, CELL_H, samples=args.samples, use_bloom=not args.no_bloom)
+        cell_w = int(args.cell_w)
+        cell_h = int(args.cell_h)
+        # 1. Build at target loop resolution & render seamless 16-frame cycle
+        animate, bloom_ok = builder(cell_w, cell_h, samples=args.samples, use_bloom=not args.no_bloom)
         mod_tmp = os.path.join(args.temp_dir, "frames", mod_id)
         os.makedirs(mod_tmp, exist_ok=True)
 
@@ -184,7 +191,13 @@ def run_export_phase(args, modules):
         poster_arr = frame_arrays[0]
         poster_margins = measure_alpha_margins(poster_arr)
         poster_path = os.path.join(args.out_dir, f"{mod_id}-poster.webp")
-        poster_bytes, poster_q = save_poster_webp(poster_arr, poster_path, scene, initial_quality=88, target_max_bytes=140_000)
+        poster_bytes, poster_q = save_poster_webp(
+            poster_arr,
+            poster_path,
+            scene,
+            initial_quality=int(args.poster_q),
+            target_max_bytes=int(args.poster_max_bytes),
+        )
         contact_items.append((mod_id, poster_arr))
 
         seam = compute_loop_seam(frame_arrays)
@@ -196,6 +209,7 @@ def run_export_phase(args, modules):
             cols=COLS,
             rows=ROWS,
             max_bytes=1_150_000,
+            initial_quality=int(args.sheet_q),
         )
         motion_rows.append((mod_id, [frame_arrays[i] for i in MOTION_INDICES]))
 
@@ -203,7 +217,7 @@ def run_export_phase(args, modules):
         dt = time.time() - tm0
         print(
             f"[EXPORT] {mod_id:14s} bloom={bloom_ok} time={dt:.1f}s "
-            f"poster={poster_bytes / 1024:.1f}KB(q{poster_q},{POSTER_W}x{POSTER_H}) "
+            f"poster={poster_bytes / 1024:.1f}KB(q{poster_q},{cell_w}x{cell_h}) "
             f"sheet={sheet_bytes / 1024:.1f}KB(q{sheet_q},{sw}x{sh}) "
             f"seam={seam['seam_mae']}/step={seam['avg_step_mae']} ratio={seam['seam_ratio']} "
             f"pad_poster(L/R/T/B)={poster_margins['left_pct']}/{poster_margins['right_pct']}/{poster_margins['top_pct']}/{poster_margins['bottom_pct']}% "
@@ -215,8 +229,8 @@ def run_export_phase(args, modules):
         manifest_emblems[mod_id] = {
             "poster": f"./hub-assets/emblems/{mod_id}-poster.webp",
             "sheet": f"./hub-assets/emblems/{mod_id}-sheet.webp",
-            "frameWidth": CELL_W,
-            "frameHeight": CELL_H,
+            "frameWidth": cell_w,
+            "frameHeight": cell_h,
             "cols": COLS,
             "rows": ROWS,
             "frames": FRAMES,
