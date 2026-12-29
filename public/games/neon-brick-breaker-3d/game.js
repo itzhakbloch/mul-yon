@@ -30,6 +30,12 @@ function makeAudio() {
     osc.stop(c.currentTime + duration);
   }
   return {
+    unlock() {
+      const c = ensure();
+      if (!c) return false;
+      if (c.state === "suspended") c.resume().catch(() => {});
+      return c.state === "running";
+    },
     setMuted(v) { muted = !!v; },
     isMuted() { return muted; },
     bounce() { beep(520, 0.06, "square", 0.03); },
@@ -458,6 +464,7 @@ export function createGame() {
     togglePause,
     setMuted,
     isMuted,
+    unlockAudio() { return audio.unlock(); },
     onPointer,
     getScore,
     getBest,

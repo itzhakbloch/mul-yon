@@ -5,7 +5,7 @@ function makeAudio(){
   let ctx=null; let muted=false;
   function ensure(){ if(muted) return null; if(!ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; ctx=new C(); } if(ctx.state==="suspended") ctx.resume().catch(()=>{}); return ctx; }
   function beep(freq=440,dur=0.08,type="sine",gain=0.04){ const c=ensure(); if(!c) return; const o=c.createOscillator(); const g=c.createGain(); o.type=type; o.frequency.value=freq; g.gain.value=gain; o.connect(g); g.connect(c.destination); o.start(); g.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+dur); o.stop(c.currentTime+dur); }
-  return { setMuted(v){muted=!!v;}, isMuted(){return muted;}, hop(){beep(520,0.05,"square",0.03);}, score(){beep(880,0.08,"triangle",0.04);}, hit(){beep(140,0.2,"sawtooth",0.05);} };
+  return { unlock(){ const c=ensure(); if(!c) return false; if(c.state==="suspended") c.resume().catch(()=>{}); return c.state==="running"; }, setMuted(v){muted=!!v;}, isMuted(){return muted;}, hop(){beep(520,0.05,"square",0.03);}, score(){beep(880,0.08,"triangle",0.04);}, hit(){beep(140,0.2,"sawtooth",0.05);} };
 }
 
 export function createGame(){
@@ -156,6 +156,6 @@ export function createGame(){
     state.running=true; lastTs=performance.now(); raf=window.requestAnimationFrame(loop); emit(); return {ok:true};
   }
   function dispose(){ disposed=true; state.running=false; if(raf) window.cancelAnimationFrame(raf); if(scene) scene.traverse((obj)=>{ if(obj.geometry) obj.geometry.dispose(); if(obj.material) obj.material.dispose(); }); if(renderer){ renderer.dispose(); renderer.forceContextLoss(); } renderer=null; scene=null; camera=null; }
-  return { mount, update, resize, setPaused(v){state.paused=!!v; emit();}, reset:()=>reset(true), dispose, togglePause(){state.paused=!state.paused; emit();}, move, setMuted(v){audio.setMuted(v);}, isMuted(){return audio.isMuted();}, getState, getScore(){return state.score;}, getBest(){return state.best;} };
+  return { mount, update, resize, setPaused(v){state.paused=!!v; emit();}, reset:()=>reset(true), dispose, togglePause(){state.paused=!state.paused; emit();}, move, setMuted(v){audio.setMuted(v);}, isMuted(){return audio.isMuted();}, unlockAudio(){return audio.unlock();}, getState, getScore(){return state.score;}, getBest(){return state.best;} };
 }
 

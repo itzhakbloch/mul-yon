@@ -68,6 +68,40 @@ function resize() {
 window.addEventListener("resize", resize);
 resize();
 
+function unlockAudioOnGesture() {
+  if (game.unlockAudio && game.unlockAudio()) {
+    window.removeEventListener("pointerdown", unlockAudioOnGesture, true);
+    window.removeEventListener("touchstart", unlockAudioOnGesture, true);
+    window.removeEventListener("keydown", unlockAudioOnGesture, true);
+  }
+}
+window.addEventListener("pointerdown", unlockAudioOnGesture, { capture: true, passive: true });
+window.addEventListener("touchstart", unlockAudioOnGesture, { capture: true, passive: true });
+window.addEventListener("keydown", unlockAudioOnGesture, { capture: true, passive: true });
+
+function pauseForLifecycle() {
+  pointerDown = false;
+  game.setDirection(0);
+  const st = game.getState();
+  if (st.running && !st.paused && !st.gameOver) {
+    game.setPaused(true);
+    syncHud(game.getState());
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pauseForLifecycle();
+});
+window.addEventListener("blur", () => {
+  pointerDown = false;
+  game.setDirection(0);
+});
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const data = event.data;
+  if (!data || data.type !== "mul-yon:visibility" || !data.hidden) return;
+  pauseForLifecycle();
+});
+
 function toggleMute() {
   game.setMuted(!game.isMuted());
   syncHud(game.getState());
@@ -104,5 +138,6 @@ wrap.addEventListener("pointermove", (event) => {
   game.onPointer(event.clientX);
 });
 window.addEventListener("pointerup", () => { pointerDown = false; });
+window.addEventListener("pointercancel", () => { pointerDown = false; });
 
 window.addEventListener("beforeunload", () => { game.dispose(); });

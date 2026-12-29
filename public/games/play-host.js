@@ -147,7 +147,31 @@ function toggleFullscreen() {
   else setStatus("Fullscreen unavailable.");
 }
 
+function notifyGameVisibility() {
+  if (!frame.contentWindow) return;
+  try {
+    frame.contentWindow.postMessage({ type: "mul-yon:visibility", hidden: document.hidden === true }, "*");
+  } catch {
+    // Cross-origin sandbox frame may reject postMessage during teardown.
+  }
+}
+
+function initVisibilityBridge() {
+  frame.addEventListener("load", notifyGameVisibility);
+  document.addEventListener("visibilitychange", notifyGameVisibility);
+  window.addEventListener("pageshow", notifyGameVisibility);
+  window.addEventListener("pagehide", () => {
+    if (!frame.contentWindow) return;
+    try {
+      frame.contentWindow.postMessage({ type: "mul-yon:visibility", hidden: true }, "*");
+    } catch {
+      // Ignore teardown errors.
+    }
+  });
+}
+
 restartBtn.addEventListener("click", restartGame);
 fullscreenBtn.addEventListener("click", toggleFullscreen);
 window.addEventListener("message", onMessage);
+initVisibilityBridge();
 loadGame();

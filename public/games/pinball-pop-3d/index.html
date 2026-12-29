@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="google" content="notranslate">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
   <title>Pinball Pop 3D — Mul Yon</title>
@@ -35,6 +35,11 @@
             <p id="overlay-title" class="overlay-title">PINBALL POP 3D</p>
             <p id="overlay-text" class="overlay-text">Launch the ball and hit bumpers for points. Use Z/Left and /Right for flippers, Space to launch.</p>
           </div>
+        </div>
+        <div id="touch-controls" class="touch-controls" role="group" aria-label="Touch pinball controls">
+          <button type="button" id="touch-left-btn" aria-label="Left flipper">LEFT</button>
+          <button type="button" id="touch-launch-btn" aria-label="Launch ball">LAUNCH</button>
+          <button type="button" id="touch-right-btn" aria-label="Right flipper">RIGHT</button>
         </div>
       </div>
       <p class="controls">Controls: Z/Left left flipper · / or Right Arrow right flipper · Space launch · P pause · R reset · M mute</p>

@@ -100,6 +100,17 @@ document.addEventListener("visibilitychange", () => {
   }
   syncHud(game.getState());
 });
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const data = event.data;
+  if (!data || data.type !== "mul-yon:visibility" || !data.hidden) return;
+  const st = game.getState();
+  keys.clear();
+  clearAllTouchPointers();
+  buildInput();
+  if (!st.paused) game.setPaused(true);
+  syncHud(game.getState());
+});
 function unlockAudioOnGesture() {
   if (game.unlockAudio()) {
     window.removeEventListener("pointerdown", unlockAudioOnGesture, true);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="google" content="notranslate">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
   <title>Sky Hopper 3D — Mul Yon</title>
@@ -34,6 +34,14 @@
           <div class="overlay-card">
             <p id="overlay-title" class="overlay-title">SKY HOPPER 3D</p>
             <p id="overlay-text" class="overlay-text">Hop across roads and rivers. Use Arrow Keys / WASD. Avoid traffic and don't fall in the water.</p>
+          </div>
+        </div>
+        <div id="touch-controls" class="touch-controls touch-controls--dpad" role="group" aria-label="Touch movement controls">
+          <div class="touch-cluster touch-dpad">
+            <button type="button" id="touch-up-btn" class="touch-up" aria-label="Hop forward">&#9650;</button>
+            <button type="button" id="touch-left-btn" class="touch-left" aria-label="Hop left">&#9664;</button>
+            <button type="button" id="touch-down-btn" class="touch-down" aria-label="Hop back">&#9660;</button>
+            <button type="button" id="touch-right-btn" class="touch-right" aria-label="Hop right">&#9654;</button>
           </div>
         </div>
       </div>

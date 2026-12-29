@@ -63,3 +63,10 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-
 }
 @media (orientation: portrait) and (pointer: coarse) { #rotate-hint { display: block; top: calc(134px + env(safe-area-inset-top)); } }
 @media (orientation: portrait) and (max-width: 768px) { #rotate-hint { display: block; top: calc(134px + env(safe-area-inset-top)); } }
+html, body, #game-wrap { height: 100%; height: 100dvh; }
+@media (pointer: coarse), (max-width: 768px) {
+  .back-link, .top-actions button { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; touch-action: manipulation; }
+}
+@media (orientation: portrait) {
+  #rotate-hint, #game-wrap.touch-ui #rotate-hint { top: calc(150px + env(safe-area-inset-top)); }
+}

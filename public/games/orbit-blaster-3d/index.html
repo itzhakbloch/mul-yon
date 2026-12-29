@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="google" content="notranslate">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';">
   <title>Orbit Blaster 3D — Mul Yon</title>
@@ -34,6 +34,16 @@
           <div class="overlay-card">
             <p id="overlay-title" class="overlay-title">ORBIT BLASTER 3D</p>
             <p id="overlay-text" class="overlay-text">Rotate, thrust, and blast space rocks. Use Arrow Keys / WASD and Space to fire.</p>
+          </div>
+        </div>
+        <div id="touch-controls" class="touch-controls" role="group" aria-label="Touch ship controls">
+          <div class="touch-cluster">
+            <button type="button" id="touch-left-btn" aria-label="Rotate left">&#9664;</button>
+            <button type="button" id="touch-right-btn" aria-label="Rotate right">&#9654;</button>
+          </div>
+          <div class="touch-cluster">
+            <button type="button" id="touch-thrust-btn" aria-label="Thrust">THRUST</button>
+            <button type="button" id="touch-fire-btn" aria-label="Fire">FIRE</button>
           </div>
         </div>
       </div>
