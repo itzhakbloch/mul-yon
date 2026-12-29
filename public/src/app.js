@@ -398,9 +398,10 @@ let loopStopped = false;
 let rafId = 0;
 let lastRenderErrorAt = -Infinity;
 let resumeAudioAfterBfcache = false;
+let pausedByVisibility = false;
 
 function scheduleNextFrame(callback = render) {
-  if (loopStopped) return 0;
+  if (loopStopped || (pausedByVisibility && callback === render)) return 0;
   rafId = requestAnimationFrame(callback);
   return rafId;
 }
@@ -575,6 +576,8 @@ window.addEventListener("pageshow", event => {
     window.location.reload();
     return;
   }
+  pausedByVisibility = false;
+  audioBridge.setPaused(false);
   if (loopStopped) {
     loopStopped = false;
     state.previousFrame = 0;
@@ -584,6 +587,28 @@ window.addEventListener("pageshow", event => {
     resumeAudioAfterBfcache = false;
     if (!audioBridge.isEnabled()) audioBridge.toggle();
   }
+});
+
+// Background tabs on phones: suspend audio and stop scheduling frames instead
+// of letting the browser clamp a still-running RAF loop. Only pause after the
+// world exists so the boot/splash chain can finish if the tab is hidden early.
+document.addEventListener("visibilitychange", () => {
+  const hidden = Boolean(document.hidden);
+  audioBridge.setPaused(hidden);
+  state.previousFrame = 0;
+  if (hidden) {
+    if (!state.world) return;
+    pausedByVisibility = true;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    input.resetTouchState?.();
+    return;
+  }
+  if (!pausedByVisibility) return;
+  pausedByVisibility = false;
+  if (!loopStopped && state.world && !rafId) scheduleNextFrame(render);
 });
 
 companionUI.initialize();

@@ -213,6 +213,7 @@ export function createAudioBridge({
   let graph = null;
   let lastTickAt = 0;
   let footstepAccumulator = 0;
+  let pausedByVisibility = false;
   let snapshot = buildAudioSnapshot(pillar);
 
   function getStatusLabel() {
@@ -296,7 +297,7 @@ export function createAudioBridge({
       return getStatusLabel();
     }
     try {
-      Promise.resolve(ctx.resume?.()).catch(() => {});
+      if (!pausedByVisibility) Promise.resolve(ctx.resume?.()).catch(() => {});
     } catch {
       // Autoplay policies may block resume; the context stays suspended and silent.
     }
@@ -349,8 +350,20 @@ export function createAudioBridge({
     return "Spatial audio is Active (procedural WebAudio demo).";
   }
 
+  function setPaused(paused) {
+    pausedByVisibility = Boolean(paused);
+    if (!enabled || !context) return false;
+    try {
+      if (pausedByVisibility) Promise.resolve(context.suspend?.()).catch(() => {});
+      else Promise.resolve(context.resume?.()).catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   function update(deltaSeconds = 0) {
-    if (!enabled || !context || !graph) return null;
+    if (!enabled || !context || !graph || pausedByVisibility) return null;
     const stamp = now();
     const dtMs = Math.min(Math.max((stamp - lastTickAt) || 0, 0), 1000);
     lastTickAt = stamp;
@@ -394,6 +407,8 @@ export function createAudioBridge({
   return {
     version: AUDIO_BRIDGE_VERSION,
     toggle,
+    setPaused,
+    isPausedByVisibility: () => pausedByVisibility,
     update,
     dispose,
     isEnabled: () => enabled,

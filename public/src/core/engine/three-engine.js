@@ -19,7 +19,8 @@ import {
   createQualityAutoScaler,
   detectInitialQualityTier,
   getQualityTierKnobs,
-  normalizeQualityMode
+  normalizeQualityMode,
+  resolveQualityPixelRatioCap
 } from "./quality-profile.js";
 import { computeCappedDpr, getMemorySnapshot } from "./disposal.js";
 import { createPerfTelemetry, inspectSceneBreakdown, shouldEnableTelemetry } from "../diag/perf-telemetry.js";
@@ -181,7 +182,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     lastCanvasWidth = width;
     lastCanvasHeight = height;
     const coarsePointer = Boolean(coarsePointerQuery?.matches);
-    const tierCap = getQualityTierKnobs(effectiveQualityTier).pixelRatioCap;
+    const tierCap = resolveQualityPixelRatioCap({ tier: effectiveQualityTier, coarsePointer });
     currentDpr = Math.min(tierCap, computeCappedDpr({
       devicePixelRatio: window.devicePixelRatio || 1,
       coarsePointer,

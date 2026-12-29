@@ -137,6 +137,15 @@ export function getQualityTierKnobs(tier = "medium") {
   return QUALITY_TIER_KNOBS[tier] || QUALITY_TIER_KNOBS.medium;
 }
 
+// Coarse-pointer devices never render above 1.25 DPR, even if a user forced
+// the high tier: fill-rate on phones is the bottleneck, not texture sharpness.
+export const COARSE_POINTER_DPR_CAP = 1.25;
+
+export function resolveQualityPixelRatioCap({ tier = "medium", coarsePointer = false } = {}) {
+  const tierCap = getQualityTierKnobs(tier).pixelRatioCap;
+  return coarsePointer ? Math.min(tierCap, COARSE_POINTER_DPR_CAP) : tierCap;
+}
+
 export function normalizeQualityMode(value) {
   const s = String(value || "").trim().toLowerCase();
   return QUALITY_TIER_IDS.includes(s) ? s : null;

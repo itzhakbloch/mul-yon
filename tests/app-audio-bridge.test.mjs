@@ -162,6 +162,35 @@ test("unavailable WebAudio degrades cleanly to an Unavailable toggle", () => {
   bridge.dispose();
 });
 
+test("visibility pause suspends the active context and suppresses updates until resumed", () => {
+  const ctx = makeContext();
+  let suspendCalls = 0;
+  let resumeCalls = 0;
+  ctx.suspend = () => {
+    suspendCalls += 1;
+  };
+  const resume = ctx.resume.bind(ctx);
+  ctx.resume = () => {
+    resumeCalls += 1;
+    return resume();
+  };
+  const bridge = createAudioBridge({
+    state: { camera: { position: [0, 1.65, 0], yaw: 0 }, world: { mode: "exterior" } },
+    audioContextFactory: () => ctx
+  });
+  assert.match(bridge.toggle(), /Active/);
+  assert.equal(bridge.isPausedByVisibility(), false);
+  assert.equal(bridge.setPaused(true), true);
+  assert.equal(bridge.isPausedByVisibility(), true);
+  assert.equal(suspendCalls, 1);
+  assert.equal(bridge.update(0.016), null);
+  assert.equal(bridge.setPaused(false), true);
+  assert.equal(bridge.isPausedByVisibility(), false);
+  assert.equal(resumeCalls >= 1, true);
+  assert.ok(bridge.update(0.016));
+  bridge.dispose();
+});
+
 test("camera moves update the listener and the quiet-zone snapshot", () => {
   const state = { camera: { position: [0, 1.65, 8], yaw: 0 }, world: { mode: "exterior" } };
   const bridge = createAudioBridge({ state, audioContextFactory: () => makeContext() });
