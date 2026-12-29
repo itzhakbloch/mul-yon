@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
   pages: write
   id-token: write
 
@@ -83,6 +84,27 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: "_site"
+      - name: Wait for artifact metadata propagation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          URL="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?name=github-pages"
+          CODE="000"
+          for i in $(seq 1 12); do
+            BODY="$(curl -sS -w '\n%{http_code}' -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "$URL" || true)"
+            CODE="$(echo "$BODY" | tail -n1)"
+            JSON="$(echo "$BODY" | sed '$d')"
+            echo "Attempt $i/12: HTTP $CODE"
+            if [ "$CODE" = "200" ] && echo "$JSON" | grep -Eq '"total_count"[[:space:]]*:[[:space:]]*[1-9]'; then
+              echo "Artifact metadata is visible."
+              sleep 3
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Warning: artifact still not visible after 60s (last HTTP=$CODE)"
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
