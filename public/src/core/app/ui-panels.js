@@ -19,6 +19,7 @@ import {
 import { buildStorefrontCard } from "../../storefront-catalog.js";
 import { preserveRuntimeQueryParams } from "../../hub/hub-router.js";
 import { isExpansionWorld, isRenderableExpansionWorld } from "../engine/portal-normalizer.js";
+import { trapDialogTabFocus } from "./dialog-a11y.js";
 
 function formatWorldDestination(worldId, realmType) {
   const tail = String(worldId)
@@ -1218,6 +1219,18 @@ export function createUIPanels({
     interactionPrompt.addEventListener("click", () => currentInteraction?.onTrigger());
     newspaperClose.addEventListener("click", () => closeNewspaper());
     storefrontClose.addEventListener("click", () => closeStorefrontCard());
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Tab") return;
+      const dialogs = typeof document.querySelectorAll === "function"
+        ? document.querySelectorAll('[role="dialog"][aria-modal="true"]')
+        : [];
+      for (const dialog of dialogs) {
+        if (dialog && !dialog.hidden) {
+          trapDialogTabFocus(event, dialog);
+          return;
+        }
+      }
+    });
   }
 
   return {

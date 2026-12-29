@@ -74,7 +74,20 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     renderQuality: { scale: 1, frames: 0, elapsed: 0, lastTime: 0 }
   };
 
+  let contextLost = false;
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    contextLost = true;
+  }, false);
+  canvas.addEventListener("webglcontextrestored", () => {
+    // GPU resources are lost and not rebuilt by this legacy renderer.
+    // Keep rendering paused to avoid invalid GL calls after restore.
+    contextLost = true;
+    console.warn("WebGL1 context restored; reload required to rebuild legacy renderer resources.");
+  }, false);
+
   function resizeCanvas() {
+    if (contextLost || !gl) return;
     // Automatic DPR cap plus the adaptive render scale from updateAdaptiveQuality().
     const coarsePointer = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
     const maxRatio = coarsePointer ? 1.5 : 2;
@@ -132,8 +145,10 @@ export function createWorldRenderer({ canvas, shell, worldLabels, timeOfDayLabel
     },
 
     renderFrame(world, camera, time) {
+      if (contextLost || !gl) return;
       updateAdaptiveQuality(time);
       resizeCanvas();
+      if (contextLost || !gl) return;
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);

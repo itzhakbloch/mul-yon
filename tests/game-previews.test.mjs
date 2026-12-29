@@ -226,6 +226,7 @@ test("game-previews.js source has zero forbidden tokens", () => {
   assert.doesNotMatch(src, /Math\.random/);
   assert.doesNotMatch(src, /Date\.now/);
   assert.doesNotMatch(src, /performance\.now/);
+  assert.doesNotMatch(src, /\bevent\.hidden\b/, "must use document.hidden, not event.hidden");
 });
 
 test("hub UI sources (main.js, launcher.css, launcher.html) have zero forbidden tokens", () => {

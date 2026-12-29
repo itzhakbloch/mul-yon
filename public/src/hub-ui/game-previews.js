@@ -563,8 +563,8 @@ function ensureHoverMotionBound() {
   window.addEventListener("blur", function () {
     setPreviewActive(null);
   });
-  document.addEventListener("visibilitychange", function (event) {
-    if (document.hidden || (event && event.hidden)) setPreviewActive(null);
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) setPreviewActive(null);
   });
 }
 
