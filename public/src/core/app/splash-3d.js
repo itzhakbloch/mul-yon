@@ -34,8 +34,8 @@ export function mountSplash3D({
     const rawW = host.clientWidth || cssW;
     const rawH = host.clientHeight || cssH;
     const scale = Math.min(1, 1160 / Math.max(1, rawW), 680 / Math.max(1, rawH));
-    const w = Math.max(380, Math.round(rawW * scale));
-    const h = Math.max(240, Math.round(rawH * scale));
+    const w = Math.max(160, Math.round(rawW * scale));
+    const h = Math.max(160, Math.round(rawH * scale));
     return { w, h };
   };
   let { w: width, h: height } = measureSize();

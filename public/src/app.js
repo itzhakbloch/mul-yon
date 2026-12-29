@@ -43,6 +43,7 @@ const dom = {
   interactionMessage: document.querySelector("#interaction-message"),
   menuButton: document.querySelector("#menu-button"),
   resumeLookButton: document.querySelector("#resume-look-button"),
+  photoModeExitButton: document.querySelector("#photo-mode-exit"),
   menuPanel: document.querySelector("#menu-panel"),
   menuClose: document.querySelector("#menu-close"),
   menuSections: document.querySelector("#menu-sections"),
@@ -127,16 +128,34 @@ function syncBrooklynAudioButton() {
   uiPanels?.syncBrooklynAudioMenu?.();
 }
 
+const AUDIO_UNLOCK_EVENTS = Object.freeze(["pointerdown", "touchend", "click", "keydown"]);
+let audioUnlockBound = false;
+
+function removeAudioUnlockListeners() {
+  if (!audioUnlockBound) return;
+  audioUnlockBound = false;
+  for (const eventName of AUDIO_UNLOCK_EVENTS) {
+    window.removeEventListener(eventName, unlockWorldAudioOnce);
+  }
+}
+
 function unlockWorldAudioOnce() {
   const controls = getActiveAudioControls();
   if (!controls?.unlock) return;
-  controls.unlock();
+  const confirmed = () => {
+    syncBrooklynAudioButton();
+    removeAudioUnlockListeners();
+  };
+  controls.unlock(confirmed);
   syncBrooklynAudioButton();
-  window.removeEventListener("pointerdown", unlockWorldAudioOnce);
-  window.removeEventListener("keydown", unlockWorldAudioOnce);
+  if (controls.isRunning?.() || controls.getContextState?.() === "running") {
+    removeAudioUnlockListeners();
+  }
 }
-window.addEventListener("pointerdown", unlockWorldAudioOnce, { passive: true });
-window.addEventListener("keydown", unlockWorldAudioOnce, { passive: true });
+audioUnlockBound = true;
+for (const eventName of AUDIO_UNLOCK_EVENTS) {
+  window.addEventListener(eventName, unlockWorldAudioOnce, { passive: true });
+}
 
 const moduleContextScratch = {
   world: undefined,
@@ -239,6 +258,8 @@ Object.assign(actions, {
     if (next) dom.shell.classList.remove("hud-visible");
     else dom.shell.classList.add("hud-visible");
     if (dom.interactionPrompt && next) dom.interactionPrompt.hidden = true;
+    if (dom.photoModeExitButton) dom.photoModeExitButton.hidden = !(next && state.touchMode);
+    input.syncTouchControls();
     worldExtensions.setPhotoMode(next);
     return next;
   },
@@ -381,7 +402,7 @@ function render(time) {
     const overlayOpen = uiPanels.isAnyOverlayOpen();
     const intent = overlayOpen
       ? { throttle: 0, steer: 0, dive: 0, roll: 0, brake: 0, boost: 0, sprint: false, lookX: 0, lookY: 0, overlayOpen: true }
-      : input.readThreeControlIntent();
+      : input.readThreeControlIntent(delta);
     // A hidden tab or a full-cover dialog skips only the heavy 3D step: the
     // last rendered frame stays on the canvas and the loop keeps servicing the
     // arcade, audio, and UI until the overlay closes or the tab returns.
@@ -494,7 +515,12 @@ homeEditor.bindEvents();
 studyDesk.bindEvents();
 moderation.bindEvents();
 input.bindEvents();
+dom.photoModeExitButton?.addEventListener("click", () => {
+  actions.setPhotoMode(false);
+  uiPanels.showInteractionMessage("Photo mode OFF.");
+});
 window.addEventListener("pagehide", () => {
+  removeAudioUnlockListeners();
   theater.dispose();
   splash.dispose();
   worldExtensions.disposeAll();

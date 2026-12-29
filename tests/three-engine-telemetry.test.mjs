@@ -8,7 +8,8 @@ const STUB_MODULES = new Map([
     export const SRGBColorSpace = "srgb";
     export const PCFShadowMap = 2;
     export class WebGLRenderer {
-      constructor() {
+      constructor(opts) {
+        globalThis.__threeEngineTestRendererOptions = opts || {};
         this.toneMapping = 0;
         this.toneMappingExposure = 1;
         this.outputColorSpace = "";
@@ -23,8 +24,22 @@ const STUB_MODULES = new Map([
       setPixelRatio() {}
       setSize() {}
       clear() {}
-      render() {}
-      getContext() { return { getError: () => 0 }; }
+      render() {
+        const state = globalThis.__threeEngineTestAdapterState;
+        if (state?.events) state.events.push("render");
+      }
+      getContext() {
+        return {
+          RENDERER: 0x1F01,
+          getError: () => 0,
+          getExtension: name => (name === "WEBGL_debug_renderer_info" ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : null),
+          getParameter: pname => {
+            if (pname === 0x9246) return globalThis.__threeEngineTestUnmaskedRenderer || "";
+            if (pname === 0x1F01) return "WebGL Stub";
+            return "";
+          }
+        };
+      }
       dispose() {}
     }
   `],
@@ -129,6 +144,9 @@ const STUB_MODULES = new Map([
         getNearbyPrompt: () => null,
         getTelemetryText: () => "",
         triggerPortal: () => false,
+        setQualityKnobs(knobs) {
+          if (state?.events) state.events.push("setQualityKnobs:" + (knobs?.id || "unknown"));
+        },
         getDiagnostics: () => ({ id: data?.id || "brooklyn" }),
         getStreamStats: () => state?.schedulerStats || null,
         dispose() {
@@ -356,6 +374,43 @@ test("three-engine rejects unsupported world without unloading the active adapte
 
     engine.dispose();
   } finally {
+    env.restore();
+  }
+});
+
+test("three-engine applies quality knobs before first render, uses unmasked GPU string, and sets default powerPreference on mobile", async () => {
+  const createThreeEngine = await loadThreeEngine();
+  const prevUnmasked = globalThis.__threeEngineTestUnmaskedRenderer;
+  const prevOpts = globalThis.__threeEngineTestRendererOptions;
+  const env = makeEnv("");
+  try {
+    globalThis.window.matchMedia = q => ({
+      matches: String(q).includes("pointer: coarse"),
+      addEventListener() {},
+      removeEventListener() {}
+    });
+    globalThis.__threeEngineTestUnmaskedRenderer = "Apple A17 Pro GPU";
+    env.adapterState.events = [];
+
+    const engine = createThreeEngine({ shell: env.shell });
+    assert.equal(globalThis.__threeEngineTestRendererOptions?.powerPreference, "default");
+    assert.equal(engine.getQualityState().effectiveTier, "medium");
+
+    const atlantic = { id: "atlantic-ave", street: { width: 11 }, buildings: [] };
+    await engine.loadWorld(atlantic);
+    const knobIdx = env.adapterState.events.indexOf("setQualityKnobs:medium");
+    const renderIdx = env.adapterState.events.indexOf("render");
+    assert.ok(knobIdx >= 0, "setQualityKnobs must run during loadWorld");
+    assert.ok(renderIdx > knobIdx, "setQualityKnobs must run BEFORE initial renderer.render");
+
+    // Re-running setQualityMode("auto") also reads the unmasked renderer string
+    globalThis.__threeEngineTestUnmaskedRenderer = "Adreno (TM) 610";
+    assert.equal(engine.setQualityMode("auto").effectiveTier, "low");
+
+    engine.dispose();
+  } finally {
+    globalThis.__threeEngineTestUnmaskedRenderer = prevUnmasked;
+    globalThis.__threeEngineTestRendererOptions = prevOpts;
     env.restore();
   }
 });

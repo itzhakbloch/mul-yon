@@ -5,19 +5,28 @@ import {
   DEFAULT_JOYSTICK_RADIUS,
   DEFAULT_LOOK_PITCH_SPEED,
   DEFAULT_LOOK_YAW_SPEED,
+  DEFAULT_THREE_TOUCH_LOOK_GAIN,
   MAX_LOOK_DELTA,
   MAX_LOOK_PITCH,
+  MAX_TOUCH_LOOK_DELTA_SEC,
   MOBILE_CONTROLS_VERSION,
+  beginCanvasDrag,
   beginLookPointer,
   beginMovePointer,
+  createCanvasDragState,
+  endCanvasDrag,
   endTouchPointer,
   getJoystickThumbOffset,
   getJoystickVector,
   getLookJoystickRates,
   getLookJoystickThumbOffset,
   getLookJoystickVector,
+  isRightHalfCanvasTouch,
+  isTouchPointerClaimed,
+  moveCanvasDrag,
   moveTouchPointer,
   resetTouchControls,
+  scaleTouchLookRates,
   stepLookAngles
 } from "../public/src/core/input/mobile-controls.js";
 
@@ -186,4 +195,75 @@ test("twin-stick multi-touch isolates left move and right look ids across releas
   assert.deepEqual(getLookJoystickRates(releasedLook), { yawRate: 0, pitchRate: 0 });
   assert.deepEqual(getLookJoystickThumbOffset(releasedLook), { x: 0, y: 0 });
   assert.deepEqual(getJoystickVector(releasedLook), { x: 0, y: 1, magnitude: 1 });
+});
+
+test("scaleTouchLookRates is frame-rate independent across 30Hz, 60Hz, and 120Hz and clamps huge deltas", () => {
+  const rates = { yawRate: 1.5, pitchRate: -0.75 };
+  const sum = hz => {
+    const dt = 1 / hz;
+    let totalX = 0;
+    let totalY = 0;
+    for (let i = 0; i < hz; i += 1) {
+      const step = scaleTouchLookRates(rates, dt);
+      totalX += step.lookX;
+      totalY += step.lookY;
+    }
+    return { totalX, totalY };
+  };
+  const r30 = sum(30);
+  const r60 = sum(60);
+  const r120 = sum(120);
+  assert.ok(Math.abs(r30.totalX - r60.totalX) < 1e-9);
+  assert.ok(Math.abs(r60.totalX - r120.totalX) < 1e-9);
+  assert.ok(Math.abs(r30.totalY - r60.totalY) < 1e-9);
+  assert.ok(Math.abs(r60.totalY - r120.totalY) < 1e-9);
+  // Matches legacy 60Hz feel (rate * 14 per 1/60s frame)
+  const frame60 = scaleTouchLookRates(rates, 1 / 60);
+  assert.ok(Math.abs(frame60.lookX - rates.yawRate * 14) < 1e-9);
+  assert.ok(Math.abs(frame60.lookY + rates.pitchRate * 14) < 1e-9);
+  assert.equal(DEFAULT_THREE_TOUCH_LOOK_GAIN, 840);
+  // Clamps large dt spikes to MAX_TOUCH_LOOK_DELTA_SEC
+  const spiked = scaleTouchLookRates(rates, 2.0);
+  const capped = scaleTouchLookRates(rates, MAX_TOUCH_LOOK_DELTA_SEC);
+  assert.deepEqual(spiked, capped);
+  assert.deepEqual(scaleTouchLookRates(rates, 0), { lookX: 0, lookY: 0 });
+});
+
+test("canvas touch-drag look accepts only unclaimed right-half touches and isolates multi-touch ids", () => {
+  const rect = { left: 0, width: 400 };
+  assert.equal(isRightHalfCanvasTouch(199, rect), false);
+  assert.equal(isRightHalfCanvasTouch(200, rect), true);
+  assert.equal(isRightHalfCanvasTouch(350, rect), true);
+
+  let touchState = beginMovePointer(resetTouchControls(), { pointerId: 1, originX: 80, originY: 600 });
+  assert.equal(isTouchPointerClaimed(touchState, 1), true);
+  assert.equal(isTouchPointerClaimed(touchState, 2), false);
+
+  const idleDrag = createCanvasDragState();
+  // Pointer claimed by left joystick is rejected even if x is on the right half
+  assert.equal(beginCanvasDrag(idleDrag, touchState, { pointerId: 1, x: 300, y: 400, pointerType: "touch", rect }).active, false);
+  // Unclaimed touch on left half is rejected
+  assert.equal(beginCanvasDrag(idleDrag, touchState, { pointerId: 2, x: 100, y: 400, pointerType: "touch", rect }).active, false);
+  // Unclaimed touch on right half begins drag
+  let drag = beginCanvasDrag(idleDrag, touchState, { pointerId: 2, x: 300, y: 400, pointerType: "touch", rect });
+  assert.equal(drag.active, true);
+  assert.equal(drag.pointerId, 2);
+
+  // Moving left-joystick pointer does not move camera drag
+  const ignoredMove = moveCanvasDrag(drag, { pointerId: 1, x: 340, y: 420 });
+  assert.equal(ignoredMove.delta, null);
+  assert.equal(ignoredMove.state, drag);
+
+  // Moving right-half drag pointer emits clamped relative deltas
+  const moved = moveCanvasDrag(drag, { pointerId: 2, x: 325, y: 390 });
+  assert.deepEqual(moved.delta, { dx: 25, dy: -10 });
+  drag = moved.state;
+
+  // Third touch cannot hijack active drag
+  assert.equal(beginCanvasDrag(drag, touchState, { pointerId: 3, x: 350, y: 300, pointerType: "touch", rect }), drag);
+
+  // Releasing left-joystick pointer keeps right-half look drag alive
+  assert.equal(endCanvasDrag(drag, 1).active, true);
+  // Releasing drag pointer clears drag cleanly
+  assert.equal(endCanvasDrag(drag, 2).active, false);
 });

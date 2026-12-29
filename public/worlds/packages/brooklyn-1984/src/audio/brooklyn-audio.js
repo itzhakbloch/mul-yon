@@ -223,9 +223,12 @@ function createNoiseBuffer(ctx, seconds = 2.0) {
   return buf;
 }
 
-export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = true } = {}) {
+export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = true, coarsePointer = null } = {}) {
   const ctor = AudioContextCtor || (typeof globalThis !== "undefined" ? (globalThis.AudioContext || globalThis.webkitAudioContext || null) : null);
   const available = Boolean(enabled && typeof ctor === "function");
+  const useEqualPower = typeof coarsePointer === "boolean"
+    ? coarsePointer
+    : Boolean(typeof globalThis !== "undefined" && globalThis.matchMedia?.("(pointer: coarse)")?.matches);
 
   let ctx = null;
   let masterGain = null;
@@ -245,6 +248,7 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   let unlocked = false;
   let muted = false;
   let disposed = false;
+  let suspendedByVisibility = false;
   let musicPlaying = false;
   let radioStationId = "off";
   let shopRadioActive = false;
@@ -295,12 +299,67 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     ]
   };
 
-  function ensureContext() {
+  function tryResume(onConfirmed = null) {
+    if (!ctx || disposed) return false;
+    if (ctx.state === "running") {
+      onConfirmed?.();
+      return true;
+    }
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+      try {
+        const res = ctx.resume();
+        if (res && typeof res.then === "function") {
+          res.then(() => {
+            if (ctx && !disposed && ctx.state === "running") {
+              onConfirmed?.();
+            }
+          }).catch(() => {});
+        }
+      } catch {
+        // Ignore resume rejections on locked iOS Safari gestures; next gesture retries.
+      }
+    }
+    return false;
+  }
+
+  function handleVisibilityChange(hidden) {
+    if (!ctx || disposed) return false;
+    if (hidden) {
+      if (unlocked && !muted && ctx.state === "running" && typeof ctx.suspend === "function") {
+        suspendedByVisibility = true;
+        try {
+          const res = ctx.suspend();
+          if (res && typeof res.catch === "function") res.catch(() => {});
+        } catch {}
+        return true;
+      }
+      return false;
+    }
+    if (!suspendedByVisibility) return false;
+    suspendedByVisibility = false;
+    if (unlocked && !muted && ctx.state === "suspended" && typeof ctx.resume === "function") {
+      try {
+        const res = ctx.resume();
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      } catch {}
+      return true;
+    }
+    return false;
+  }
+
+  const onDocumentVisibilityChange = () => {
+    if (typeof document !== "undefined") {
+      handleVisibilityChange(Boolean(document.hidden));
+    }
+  };
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    document.addEventListener("visibilitychange", onDocumentVisibilityChange);
+  }
+
+  function ensureContext(onConfirmed = null) {
     if (!available || disposed) return null;
     if (ctx) {
-      if (ctx.state === "suspended" && typeof ctx.resume === "function") {
-        ctx.resume().catch(() => {});
-      }
+      tryResume(onConfirmed);
       return ctx;
     }
     try {
@@ -418,7 +477,7 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
       pianoGainNode.gain.value = 0.0;
       if (typeof ctx.createPanner === "function") {
         pianoPannerNode = ctx.createPanner();
-        pianoPannerNode.panningModel = "HRTF";
+        pianoPannerNode.panningModel = useEqualPower ? "equalpower" : "HRTF";
         pianoPannerNode.distanceModel = "inverse";
         pianoPannerNode.refDistance = 1.4;
         pianoPannerNode.maxDistance = 11;
@@ -437,21 +496,25 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
 
       activeNodes = [citySrc, chatSrc, humOsc, tireSrc, harborSrc, intOsc, engineOsc];
       unlocked = true;
+      tryResume(onConfirmed);
       return ctx;
     } catch {
       return null;
     }
   }
 
-  function unlock() {
+  function unlock(onConfirmed = null) {
     if (!available || disposed) return false;
-    return Boolean(ensureContext());
+    return Boolean(ensureContext(onConfirmed));
   }
 
   function setMuted(nextMuted) {
     muted = Boolean(nextMuted);
     if (masterGain && ctx) {
       masterGain.gain.setTargetAtTime(muted ? 0 : 0.42, ctx.currentTime, 0.05);
+    }
+    if (!muted && unlocked && !disposed && ctx && ctx.state === "suspended") {
+      tryResume();
     }
     return muted;
   }
@@ -1091,6 +1154,10 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
   function dispose() {
     if (disposed) return false;
     disposed = true;
+    suspendedByVisibility = false;
+    if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+      document.removeEventListener("visibilitychange", onDocumentVisibilityChange);
+    }
     musicPlaying = false;
     for (const node of activeNodes) {
       try { node.stop?.(); } catch {}
@@ -1141,6 +1208,10 @@ export function createBrooklynAudioEngine({ AudioContextCtor = null, enabled = t
     version: BROOKLYN_AUDIO_VERSION,
     isAvailable: () => available,
     isUnlocked: () => unlocked,
+    isContextRunning: () => Boolean(ctx && !disposed && ctx.state === "running"),
+    getContextState: () => (ctx && !disposed ? String(ctx.state || "") : "closed"),
+    getPianoPanningModel: () => pianoPannerNode?.panningModel ?? null,
+    handleVisibilityChange,
     isMuted: () => muted,
     isMusicPlaying: () => musicPlaying,
     getRadioState: () => ({ id: radioStationId, label: resolveRadioStationById(radioStationId).label, playing: musicPlaying }),

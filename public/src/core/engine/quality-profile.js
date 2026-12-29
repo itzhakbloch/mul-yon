@@ -142,6 +142,9 @@ export function normalizeQualityMode(value) {
   return QUALITY_TIER_IDS.includes(s) ? s : null;
 }
 
+const FLAGSHIP_MOBILE_GPU_RE = /\b(?:Apple\s+(?:A1[5-9]|A[2-9]\d|M\d)|Adreno\s*(?:\(TM\)\s*)?(?:7[3-9]\d|[89]\d\d)|Immortalis-G\d+|Mali-G(?:71[05]|72[05]|7[3-9]\d|9\d\d)|Xclipse\s*9[2-9]\d)\b/i;
+const SOFTWARE_GPU_RE = /SwiftShader|llvmpipe|Software/i;
+
 export function detectInitialQualityTier({
   coarsePointer = false,
   userAgent = "",
@@ -151,12 +154,18 @@ export function detectInitialQualityTier({
 } = {}) {
   const qs = String(queryString || "");
   const m = /(?:^\?|&)quality=(auto|low|medium|high)(?:&|$)/i.exec(qs);
-  if (m) return m[1].toLowerCase();
+  if (m && m[1].toLowerCase() !== "auto") return m[1].toLowerCase();
   const stored = normalizeQualityMode(storedTier);
   if (stored && stored !== "auto") return stored;
   const ua = String(userAgent || "");
-  if (coarsePointer || /Android/i.test(ua)) return "low";
   const gpu = String(rendererString || "");
+  const isMobile = Boolean(coarsePointer || /Android|iPhone|iPad|iPod/i.test(ua));
+  if (isMobile) {
+    if (gpu && !SOFTWARE_GPU_RE.test(gpu) && FLAGSHIP_MOBILE_GPU_RE.test(gpu)) {
+      return "medium";
+    }
+    return "low";
+  }
   if (/Intel|UHD|HD Graphics|SwiftShader|llvmpipe/i.test(gpu)) return "medium";
   return "high";
 }

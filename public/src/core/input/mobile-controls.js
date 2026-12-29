@@ -11,6 +11,8 @@ export const DEFAULT_JOYSTICK_RADIUS = 48;
 export const DEFAULT_JOYSTICK_DEADZONE = 0.18;
 export const DEFAULT_LOOK_YAW_SPEED = 2.1;
 export const DEFAULT_LOOK_PITCH_SPEED = 1.4;
+export const DEFAULT_THREE_TOUCH_LOOK_GAIN = 840;
+export const MAX_TOUCH_LOOK_DELTA_SEC = 0.05;
 export const MAX_LOOK_PITCH = 1.35;
 export const MAX_LOOK_DELTA = 240;
 
@@ -211,4 +213,96 @@ export function stepLookAngles(
     yaw: currentYaw + yawRate * deltaSeconds,
     pitch: clampNumber(currentPitch + pitchRate * deltaSeconds, -safeMaxPitch, safeMaxPitch)
   };
+}
+
+/**
+ * Convert continuous look-stick angular rates (rad/s) into frame-rate-independent
+ * Three.js look deltas scaled by clamped `deltaSeconds`.
+ * Defaults to 1/60s when omitted so legacy callers match the 60Hz feel exactly.
+ */
+export function scaleTouchLookRates(rates, deltaSeconds, gain = DEFAULT_THREE_TOUCH_LOOK_GAIN) {
+  const dt = deltaSeconds === undefined ? 1 / 60 : deltaSeconds;
+  if (!isFiniteNumber(dt) || dt <= 0) return { lookX: 0, lookY: 0 };
+  const clampedDt = Math.min(dt, MAX_TOUCH_LOOK_DELTA_SEC);
+  const safeGain = isFiniteNumber(gain) && gain >= 0 ? gain : DEFAULT_THREE_TOUCH_LOOK_GAIN;
+  const yawRate = isFiniteNumber(rates?.yawRate) ? rates.yawRate : 0;
+  const pitchRate = isFiniteNumber(rates?.pitchRate) ? rates.pitchRate : 0;
+  const lookX = yawRate * safeGain * clampedDt;
+  const lookY = -pitchRate * safeGain * clampedDt;
+  return {
+    lookX: lookX === 0 ? 0 : lookX,
+    lookY: lookY === 0 ? 0 : lookY
+  };
+}
+
+/** Return true if `pointerId` is already owned by the move or look joystick. */
+export function isTouchPointerClaimed(state, pointerId) {
+  if (!isPointerId(pointerId)) return false;
+  return Boolean(state?.move?.pointerId === pointerId || state?.look?.pointerId === pointerId);
+}
+
+/** Return true when `clientX` falls on the right half of `rect`. */
+export function isRightHalfCanvasTouch(clientX, rect) {
+  if (!isFiniteNumber(clientX) || !rect || !isFiniteNumber(rect.left) || !isFiniteNumber(rect.width) || rect.width <= 0) {
+    return false;
+  }
+  return clientX >= rect.left + rect.width * 0.5;
+}
+
+/** Fresh idle canvas-drag look state. */
+export function createCanvasDragState() {
+  return { active: false, pointerId: null, pointerType: null, lastX: 0, lastY: 0 };
+}
+
+/**
+ * Begin a relative camera-look drag on the canvas.
+ * Touch pointers are accepted only when unclaimed by either joystick and
+ * (when `rect` is provided) started on the right half of the canvas.
+ */
+export function beginCanvasDrag(dragState, touchState, pointer) {
+  const current = isPlainObject(dragState) && dragState.active ? dragState : createCanvasDragState();
+  if (current.active || !isPlainObject(pointer)) return current;
+  const { pointerId, x, y, pointerType = "mouse", rect = null } = pointer;
+  if (!isFiniteNumber(x) || !isFiniteNumber(y)) return current;
+  if (pointerType === "touch") {
+    if (!isPointerId(pointerId)) return current;
+    if (isTouchPointerClaimed(touchState, pointerId)) return current;
+    if (rect !== null && !isRightHalfCanvasTouch(x, rect)) return current;
+  }
+  return {
+    active: true,
+    pointerId: isPointerId(pointerId) ? pointerId : null,
+    pointerType: typeof pointerType === "string" ? pointerType : "mouse",
+    lastX: x,
+    lastY: y
+  };
+}
+
+/** Advance an active canvas drag, ignoring unrelated pointers and clamping large jumps. */
+export function moveCanvasDrag(dragState, pointer) {
+  if (!isPlainObject(dragState) || !dragState.active || !isPlainObject(pointer)) {
+    return { state: dragState, delta: null };
+  }
+  const { pointerId, x, y } = pointer;
+  if (!isFiniteNumber(x) || !isFiniteNumber(y)) {
+    return { state: dragState, delta: null };
+  }
+  if (dragState.pointerId !== null && pointerId !== dragState.pointerId) {
+    return { state: dragState, delta: null };
+  }
+  const dx = clampLookDelta(x - dragState.lastX);
+  const dy = clampLookDelta(y - dragState.lastY);
+  const next = { ...dragState, lastX: x, lastY: y };
+  return { state: next, delta: dx === 0 && dy === 0 ? null : { dx, dy } };
+}
+
+/** End the active canvas drag only when the matching pointer finishes (or no id is supplied). */
+export function endCanvasDrag(dragState, pointerId) {
+  if (!isPlainObject(dragState) || !dragState.active) {
+    return dragState;
+  }
+  if (pointerId !== undefined && dragState.pointerId !== null && dragState.pointerId !== pointerId) {
+    return dragState;
+  }
+  return createCanvasDragState();
 }

@@ -1,14 +1,19 @@
 import { clampStick } from "../input/semantic-input.js";
 import {
+  beginCanvasDrag,
   beginLookPointer,
   beginMovePointer,
+  createCanvasDragState,
+  endCanvasDrag,
   endTouchPointer,
   getJoystickThumbOffset,
   getJoystickVector,
   getLookJoystickRates,
   getLookJoystickThumbOffset,
+  moveCanvasDrag,
   moveTouchPointer,
   resetTouchControls,
+  scaleTouchLookRates,
   stepLookAngles
 } from "../input/mobile-controls.js";
 import { isTransitionAllowed, stepTransitionGuard } from "../worlds/door-transitions.js";
@@ -82,6 +87,7 @@ export function createInputController({ dom, state, renderer, actions }) {
     storefrontPanel,
     arcadePanel,
     resumeLookButton,
+    photoModeExitButton,
     touchControls,
     touchStick,
     touchStickThumb,
@@ -91,6 +97,12 @@ export function createInputController({ dom, state, renderer, actions }) {
 
   const coarsePointerQuery = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
   let resumeLookVisible = false;
+  let dragState = createCanvasDragState();
+
+  function resetDragState() {
+    dragState = createCanvasDragState();
+    state.dragging = false;
+  }
 
   function getActiveCanvas() {
     if (typeof renderer?.getActiveCanvas === "function") {
@@ -162,15 +174,21 @@ export function createInputController({ dom, state, renderer, actions }) {
 
   function resetTouchState() {
     state.touchState = resetTouchControls();
+    resetDragState();
     updateTouchStickVisual();
   }
 
   function syncTouchControls() {
     const activeCanvas = getActiveCanvas();
+    const photoModeActive = Boolean(actions.isPhotoMode?.());
+    if (photoModeExitButton) {
+      photoModeExitButton.hidden = !(photoModeActive && state.touchMode);
+    }
     const shouldShow = Boolean(
       state.touchMode &&
       shell.classList.contains("is-playing") &&
       document.pointerLockElement !== activeCanvas &&
+      !photoModeActive &&
       !actions.isAnyOverlayOpen()
     );
     if (shouldShow === state.touchControlsVisible) return;
@@ -179,7 +197,7 @@ export function createInputController({ dom, state, renderer, actions }) {
     if (!shouldShow) resetTouchState();
   }
 
-  function readThreeControlIntent() {
+  function readThreeControlIntent(delta) {
     const pending = state.pendingLookDelta || [0, 0];
     const lookX = pending[0];
     const lookY = pending[1];
@@ -187,6 +205,7 @@ export function createInputController({ dom, state, renderer, actions }) {
 
     const touchMove = state.touchControlsVisible ? getJoystickVector(state.touchState) : { x: 0, y: 0, magnitude: 0 };
     const touchLook = state.touchControlsVisible ? getLookJoystickRates(state.touchState) : { yawRate: 0, pitchRate: 0 };
+    const touchLookDelta = scaleTouchLookRates(touchLook, delta);
     const keyIntent = readVehicleKeyIntent(state.keys);
 
     const normalized = normalizeControlInput({
@@ -207,8 +226,8 @@ export function createInputController({ dom, state, renderer, actions }) {
       overlayOpen: Boolean(actions.isAnyOverlayOpen?.()),
       pointerLocked: document.pointerLockElement === getActiveCanvas(),
       touchMove,
-      lookX: lookX + touchLook.yawRate * 14,
-      lookY: lookY - touchLook.pitchRate * 14
+      lookX: lookX + touchLookDelta.lookX,
+      lookY: lookY + touchLookDelta.lookY
     };
   }
 
@@ -352,17 +371,59 @@ export function createInputController({ dom, state, renderer, actions }) {
     }
 
     shell.addEventListener("pointerdown", event => {
-      if (event.pointerType === "touch") return;
       if (event.target !== canvas && event.target !== state.threeCanvas) return;
       if (actions.isAnyOverlayOpen()) return;
+      if (!state.dragging && dragState.active) resetDragState();
+      if (event.pointerType === "touch") {
+        if (!shell.classList.contains("is-playing")) return;
+        const rect = event.target.getBoundingClientRect?.() ?? null;
+        const nextDrag = beginCanvasDrag(dragState, state.touchState, {
+          pointerId: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          pointerType: "touch",
+          rect
+        });
+        if (!nextDrag.active || nextDrag === dragState) return;
+        event.preventDefault();
+        dragState = nextDrag;
+        state.dragging = true;
+        state.previousPointer = [event.clientX, event.clientY];
+        try { event.target.setPointerCapture?.(event.pointerId); } catch {}
+        return;
+      }
       if (state.activeEngine === "three" && actions.handleThreeKeyAction?.("Click")) return;
-      state.dragging = true;
+      dragState = beginCanvasDrag(createCanvasDragState(), state.touchState, {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        pointerType: event.pointerType || "mouse"
+      });
+      state.dragging = dragState.active;
       state.previousPointer = [event.clientX, event.clientY];
+    });
+    shell.addEventListener("lostpointercapture", event => {
+      dragState = endCanvasDrag(dragState, event.pointerId);
+      state.dragging = dragState.active;
     });
     window.addEventListener("pointermove", event => {
       if (!state.dragging || document.pointerLockElement === getActiveCanvas()) return;
-      const deltaX = event.clientX - state.previousPointer[0];
-      const deltaY = event.clientY - state.previousPointer[1];
+      let deltaX;
+      let deltaY;
+      if (!dragState.active) {
+        deltaX = event.clientX - state.previousPointer[0];
+        deltaY = event.clientY - state.previousPointer[1];
+      } else {
+        const result = moveCanvasDrag(dragState, {
+          pointerId: event.pointerId,
+          x: event.clientX,
+          y: event.clientY
+        });
+        if (!result.delta) return;
+        dragState = result.state;
+        deltaX = result.delta.dx;
+        deltaY = result.delta.dy;
+      }
       if (state.activeEngine === "three") {
         const cur = state.pendingLookDelta || [0, 0];
         state.pendingLookDelta = [cur[0] + deltaX, cur[1] + deltaY];
@@ -370,15 +431,24 @@ export function createInputController({ dom, state, renderer, actions }) {
       else changeLook(deltaX, deltaY);
       state.previousPointer = [event.clientX, event.clientY];
     });
-    window.addEventListener("pointerup", () => { state.dragging = false; });
-    window.addEventListener("pointercancel", () => {
-      state.dragging = false;
-      state.pendingLookDelta = [0, 0];
-      actions.releaseVehicleControls?.("pointercancel");
+    window.addEventListener("pointerup", event => {
+      dragState = endCanvasDrag(dragState, event?.pointerId);
+      state.dragging = dragState.active;
+    });
+    window.addEventListener("pointercancel", event => {
+      const prevActive = dragState.active;
+      dragState = endCanvasDrag(dragState, event?.pointerId);
+      state.dragging = dragState.active;
+      if (prevActive && !dragState.active) {
+        state.pendingLookDelta = [0, 0];
+      }
+      if (!dragState.active && !state.touchState?.move && !state.touchState?.look) {
+        actions.releaseVehicleControls?.("pointercancel");
+      }
     });
 
     document.addEventListener("pointerlockchange", () => {
-      state.dragging = false;
+      resetDragState();
       const activeCanvas = getActiveCanvas();
       if (document.pointerLockElement === activeCanvas) {
         state.hadPointerLock = true;

@@ -160,3 +160,58 @@ test("M23: audio engine wires static burst, foghorn, coffee sip, isolation updat
   assert.equal(ctx.stats().closed, true);
   assert.equal(engine.getLastSoundscapeProfile(), null);
 });
+
+test("BUG-14: equalpower panner on coarse pointers, suspended unlock retry, and visibility suspend/resume", async () => {
+  const desktopCtx = createMockAudioContext();
+  const desktopEngine = createBrooklynAudioEngine({
+    AudioContextCtor: function MockDesktop() { return desktopCtx; },
+    coarsePointer: false
+  });
+  desktopEngine.unlock();
+  assert.equal(desktopEngine.getPianoPanningModel(), "HRTF");
+  desktopEngine.dispose();
+
+  let suspendCalls = 0;
+  let resumeCalls = 0;
+  const mobileCtx = createMockAudioContext();
+  mobileCtx.state = "suspended";
+  mobileCtx.suspend = () => {
+    suspendCalls += 1;
+    mobileCtx.state = "suspended";
+    return Promise.resolve();
+  };
+  mobileCtx.resume = () => {
+    resumeCalls += 1;
+    if (resumeCalls >= 2) mobileCtx.state = "running";
+    return Promise.resolve();
+  };
+
+  const mobileEngine = createBrooklynAudioEngine({
+    AudioContextCtor: function MockMobile() { return mobileCtx; },
+    coarsePointer: true
+  });
+  let confirmed = 0;
+  mobileEngine.unlock(() => { confirmed += 1; });
+  await Promise.resolve();
+  assert.equal(mobileEngine.getPianoPanningModel(), "equalpower");
+  assert.equal(confirmed, 0, "callback must not fire while AudioContext stays suspended");
+  assert.equal(mobileEngine.isContextRunning(), false);
+
+  // Second user gesture resumes to running and confirms once
+  mobileEngine.unlock(() => { confirmed += 1; });
+  await Promise.resolve();
+  assert.equal(confirmed, 1);
+  assert.equal(mobileEngine.isContextRunning(), true);
+
+  // Visibility hidden suspends and visible resumes when unlocked and unmuted
+  assert.equal(mobileEngine.handleVisibilityChange(true), true);
+  assert.equal(suspendCalls, 1);
+  assert.equal(mobileEngine.handleVisibilityChange(false), true);
+  assert.equal(resumeCalls, 3);
+
+  // Muted engine does not suspend/resume on visibilitychange
+  mobileEngine.setMuted(true);
+  assert.equal(mobileEngine.handleVisibilityChange(true), false);
+  assert.equal(suspendCalls, 1);
+  mobileEngine.dispose();
+});

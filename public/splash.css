@@ -58,7 +58,6 @@
   opacity: var(--star-peak, 0.75);
   background: #edf3ff;
   animation: splash-star-twinkle var(--star-duration) ease-in-out var(--star-delay) infinite;
-  will-change: opacity, transform;
 }
 .splash-star--ivory { background: #fff7e8; }
 .splash-star--blue { background: #c9ddff; }
@@ -87,7 +86,7 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: min(1280px, 95vw);
+  width: min(1280px, 100%);
   margin-bottom: 0;
 }
 
@@ -102,7 +101,7 @@
 
 /* 3D splash host (Three.js drone-orbit diorama) + static fallback */
 .splash-3d-host {
-  width: min(1280px, 95vw);
+  width: 100%;
   height: min(76vh, 720px);
   display: none;
   position: relative;
@@ -328,6 +327,7 @@
 
 @media (max-width: 620px) {
   .splash-logo-wrap { width: min(280px, 78vw); }
+  .splash-3d-host { width: 100%; height: min(56vh, 360px); }
   .splash-tagline { font-size: 11px; letter-spacing: 0.1em; }
 }
 

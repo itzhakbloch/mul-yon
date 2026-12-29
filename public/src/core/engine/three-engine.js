@@ -87,6 +87,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   let effectiveQualityTier = "high";
   let qualityScale = 1.0;
   let qualityAutoScaler = null;
+  let skipNextQualityFrame = false;
 
   function onCoarsePointerChange() {
     resize();
@@ -138,7 +139,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
-      powerPreference: "high-performance",
+      powerPreference: coarsePointerQuery?.matches ? "default" : "high-performance",
       alpha: false
     });
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -221,6 +222,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
 
   function unloadScene() {
     resetPerfFrameClock();
+    skipNextQualityFrame = false;
     activeWorldLabel = null;
     if (activePackage) {
       try { activePackage.unmount?.(); } catch {}
@@ -350,6 +352,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     try {
       resetRendererState();
       resize(nextAdapter.camera ?? null);
+      nextAdapter?.setQualityKnobs?.(getQualityTierKnobs(effectiveQualityTier));
       renderer.render(nextAdapter.scene, nextAdapter.camera);
     } catch (err) {
       // New adapter failed during first render/resize; keep the previous scene intact.
@@ -377,7 +380,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     activeAdapter = nextAdapter;
     activePackage = nextAdapter;
     activeWorldLabel = resolveWorldLabel(data);
-    activeAdapter?.setQualityKnobs?.(getQualityTierKnobs(effectiveQualityTier));
+    skipNextQualityFrame = true;
     disposeAdapter(previousAdapter);
 
     if (perfTelemetry.enabled) {
@@ -410,11 +413,15 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     activeAdapter.beforeRender?.(renderer);
     renderer.render(activeAdapter.scene, activeAdapter.camera);
     if (qualityMode === "auto" && qualityAutoScaler) {
-      const frameMs = Number.isFinite(delta) ? delta * 1000 : 0;
-      qualityFrameMeta.hidden = typeof document !== "undefined" ? Boolean(document.hidden) : false;
-      const res = qualityAutoScaler.recordFrame(frameMs, qualityFrameMeta);
-      if (res?.changed) {
-        applyQualityTier(res.tier, res.pixelRatioScale);
+      if (skipNextQualityFrame) {
+        skipNextQualityFrame = false;
+      } else {
+        const frameMs = Number.isFinite(delta) ? delta * 1000 : 0;
+        qualityFrameMeta.hidden = typeof document !== "undefined" ? Boolean(document.hidden) : false;
+        const res = qualityAutoScaler.recordFrame(frameMs, qualityFrameMeta);
+        if (res?.changed) {
+          applyQualityTier(res.tier, res.pixelRatioScale);
+        }
       }
     }
     if (perfTelemetry.enabled) {
@@ -612,12 +619,35 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     return { mode: qualityMode, effectiveTier: effectiveQualityTier, knobs };
   }
 
+  function readUnmaskedRendererString() {
+    if (!renderer || typeof renderer.getContext !== "function") return "";
+    try {
+      const gl = renderer.getContext();
+      if (!gl || typeof gl.getParameter !== "function") return "";
+      if (typeof gl.getExtension === "function") {
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        if (ext && typeof ext.UNMASKED_RENDERER_WEBGL === "number") {
+          const unmasked = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+          if (typeof unmasked === "string" && unmasked) return unmasked;
+        }
+      }
+      if (typeof gl.RENDERER === "number") {
+        const fallback = gl.getParameter(gl.RENDERER);
+        if (typeof fallback === "string" && fallback) return fallback;
+      }
+    } catch {
+      // Ignore context query failures on restricted/headless drivers.
+    }
+    return "";
+  }
+
   function initQualityMode() {
     let stored = null;
     try { stored = window.localStorage?.getItem?.(QUALITY_STORAGE_KEY) ?? null; } catch {}
     const detected = detectInitialQualityTier({
       coarsePointer: Boolean(coarsePointerQuery?.matches),
       userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+      rendererString: readUnmaskedRendererString(),
       queryString: typeof window !== "undefined" ? window.location?.search : "",
       storedTier: stored
     });
@@ -635,6 +665,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
       const detected = detectInitialQualityTier({
         coarsePointer: Boolean(coarsePointerQuery?.matches),
         userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
+        rendererString: readUnmaskedRendererString(),
         queryString: typeof window !== "undefined" ? window.location?.search : ""
       });
       qualityAutoScaler?.reset(detected);

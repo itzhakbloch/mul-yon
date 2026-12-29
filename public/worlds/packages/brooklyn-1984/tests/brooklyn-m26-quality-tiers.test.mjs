@@ -34,6 +34,17 @@ test("M26: initial quality detection honors ?quality=, localStorage, coarse poin
   assert.equal(detectInitialQualityTier({ userAgent: "Mozilla/5.0 Android 14" }), "low");
   assert.equal(detectInitialQualityTier({ rendererString: "ANGLE (Intel UHD Graphics 620)" }), "medium");
   assert.equal(detectInitialQualityTier({ rendererString: "NVIDIA GeForce RTX 4070" }), "high");
+
+  // Flagship mobile GPUs graduate to medium while legacy/software/empty stay low
+  assert.equal(detectInitialQualityTier({ coarsePointer: true, rendererString: "Apple A17 Pro GPU" }), "medium");
+  assert.equal(detectInitialQualityTier({ coarsePointer: true, rendererString: "Apple M2" }), "medium");
+  assert.equal(detectInitialQualityTier({ coarsePointer: true, userAgent: "Mozilla/5.0 Android 14", rendererString: "Adreno (TM) 740" }), "medium");
+  assert.equal(detectInitialQualityTier({ coarsePointer: true, userAgent: "Mozilla/5.0 Android 14", rendererString: "Mali-G715-Immortalis MC11" }), "medium");
+  assert.equal(detectInitialQualityTier({ coarsePointer: true, userAgent: "Mozilla/5.0 Android 11", rendererString: "Adreno (TM) 610" }), "low");
+  assert.equal(detectInitialQualityTier({ coarsePointer: true, userAgent: "Mozilla/5.0 Android 12", rendererString: "Mali-G57" }), "low");
+  assert.equal(detectInitialQualityTier({ coarsePointer: true, userAgent: "Mozilla/5.0 iPhone OS 15_0", rendererString: "Apple A12 GPU" }), "low");
+  assert.equal(detectInitialQualityTier({ coarsePointer: true, rendererString: "Google SwiftShader" }), "low");
+  assert.equal(detectInitialQualityTier({ queryString: "?quality=auto", coarsePointer: true, rendererString: "Adreno (TM) 750" }), "medium");
 });
 
 test("M26: rolling 120-frame hysteresis steps DPR down before tier drop and caps upgrades to 1/session", () => {

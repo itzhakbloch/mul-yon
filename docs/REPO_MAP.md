@@ -111,7 +111,7 @@ Summary: 352 source/tool scripts, 126 test files, 88 web/data assets, 37 markdow
 
 - `public/src/account-store.js` (347 lines) — Pure user profile and account session state store
   - exports: ACCOUNT_STORE_VERSION, DEFAULT_ACCOUNT_SESSION_TTL_MS, MAX_ACCOUNT_PROFILES, MAX_ACCOUNT_SESSION_TTL_MS, MIN_ACCOUNT_SESSION_TTL_MS, createAccountStore, describeAccountStore, endAccountSession, findAccountProfile, getAccountSessionStatus, parseAccountStore, serializeAccountStore, startAccountSession, upsertAccountProfile, validateAccountStore | imports: ./avatar-builder.js, ./iris-verifier.js | usedBy: 1
-- `public/src/app.js` (523 lines)
+- `public/src/app.js` (549 lines)
   - imports: ../worlds/packages/brooklyn-1984/src/data/patrol.js, ./companion-context.js, ./companion-ui.js, ./core/app/arcade-panel.js, ./core/app/audio-bridge.js, ./core/app/avatar-panel.js, ./core/app/education-panel.js, ./core/app/home-editor-panel.js, ./core/app/input-controller.js, ./core/app/interaction-controller.js, ./core/app/moderation-panel.js, ./core/app/renderer-seam.js, ./core/app/splash-screen.js, ./core/app/theater-panel.js, ./core/app/ui-panels.js, ./core/app/world-extensions.js, ./core/app/world-travel.js, ./core/input/mobile-controls.js, ./core/worlds/door-transitions.js, ./expansion-registry.js, ./module-registry.js, ./sparring-ring.js
 - `public/src/arcade-bastion-session.js` (191 lines) — Signal Bastion session bridge (arcade-bastion.js)
   - exports: BASTION_SESSION_MODES, BASTION_SESSION_VERSION, BASTION_TICK_MS, LEADERBOARD_MAX, MAX_DT_MS, addLeaderboardEntry, createBastionSession, createLeaderboardEntry, normalizeLeaderboardTag, parseLeaderboard, serializeLeaderboard, sortLeaderboard | imports: ./arcade-bastion.js | usedBy: 3
@@ -249,7 +249,7 @@ Summary: 352 source/tool scripts, 126 test files, 88 web/data assets, 37 markdow
   - exports: EDUCATION_PANEL_VERSION, EDUCATION_PROGRESS_KEY, STUDY_CURRICULUM, STUDY_HINT_PROMPT, STUDY_REALMS, advanceStudyPrompt, askStudyQuestion, completeStudyLesson, createEducationPanel, createEducationStudy, createStudyProgress, describeStudyLocale, describeStudyRealm, getEducationDomElements, listStudyLessons, loadStudyProgress (+4) | imports: ../../pillars/education/index.js | usedBy: 2
 - `public/src/core/app/home-editor-panel.js` (515 lines) — Browser-shell adapter for the merged `home-editor` pillar (consumed read-only
   - exports: FURNITURE_CATALOG, HOME_EDITOR_DEFAULT_INTERIOR, HOME_EDITOR_DRAFT_KEY, HOME_EDITOR_PANEL_VERSION, HOME_EDITOR_VIEWBOX, HOME_EDITOR_WORLD_ID, createHomeEditorDraft, createHomeEditorPanel, describeDraftLocale, describeEditorMode, exportDraftJson, findFreeSpot, getEditorSpace, getFurnitureItem, getHomeEditorDomElements, getPlacementFootprint (+10) | imports: ../../pillars/home-editor/index.js | usedBy: 2
-- `public/src/core/app/input-controller.js` (591 lines)
+- `public/src/core/app/input-controller.js` (661 lines)
   - exports: CAMERA_CONTROL_TAP_MAX_MS, createCameraControlTapState, createInputController, readVehicleKeyIntent, stepCameraControlTapDown, stepCameraControlTapUp | imports: ../../vehicles/vehicle-contract.js, ../input/mobile-controls.js, ../input/semantic-input.js, ../worlds/door-transitions.js | usedBy: 5
 - `public/src/core/app/interaction-anchors.js` (107 lines) — Pure adapter aligning world-interactions.js anchors with the browser
   - exports: INTERACTION_ANCHORS_VERSION, INTERACTION_REALM_TYPES, STOREFRONT_ANCHOR_RADIUS_METERS, STOREFRONT_BUILDING_TYPES, THEATER_ANCHOR_RADIUS_METERS, buildInteractionAnchorDocument, canonicalizeInteractionIdentity, resolveControllerAnchors | imports: ../worlds/world-interactions.js | usedBy: 1
@@ -314,15 +314,15 @@ Summary: 352 source/tool scripts, 126 test files, 88 web/data assets, 37 markdow
   - exports: PORTAL_NORMALIZER_VERSION, RENDERABLE_EXPANSION_WORLD_IDS, RENDERABLE_EXPANSION_WORLD_PATHS, UNSUPPORTED_WORLD_TOAST, clampPortalRadius, formatRealmGateNotice, isExpansionWorld, isRenderableExpansionWorld, normalizePortalEntry, normalizePortalList, normalizeWorldPath, registerRenderableWorldPackages, resolveTravelTarget | usedBy: 8
 - `public/src/core/engine/procedural-pbr.js` (791 lines) — Procedural high-resolution PBR Canvas texture factory for Stage 2A Three.js slices
   - exports: createCausticsTexture, createCoralTextures, createEarthTextures, createMoonTextures, createRustedSteelTextures, createSeafloorPbrTextures, createSoftParticleTexture, createStationMetalTextures, createSubmarineHullTextures, createWeatheredWoodTextures | imports: ../../biomes/rng.js | usedBy: 4
-- `public/src/core/engine/quality-profile.js` (256 lines) — Device-tier quality presets for Brooklyn Three.js textures and shadows
+- `public/src/core/engine/quality-profile.js` (265 lines) — Device-tier quality presets for Brooklyn Three.js textures and shadows
   - exports: QUALITY_PRESETS, QUALITY_PROFILE_VERSION, QUALITY_STORAGE_KEY, QUALITY_TIER_IDS, QUALITY_TIER_KNOBS, computeDownscaledSize, createQualityAutoScaler, detectInitialQualityTier, getQualityPreset, getQualityTierKnobs, normalizeQualityMode, resolveQualityProfile, resolveQualityTier | imports: ./asset-budget.js | usedBy: 9
-- `public/src/core/engine/three-engine.js` (694 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
+- `public/src/core/engine/three-engine.js` (725 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
   - exports: createThreeEngine | imports: ../diag/perf-telemetry.js, ../worlds/world-package-loader.js, ./disposal.js, ./quality-profile.js
 
 ### `public/src/core/input`
 
-- `public/src/core/input/mobile-controls.js` (214 lines) — Multi-touch mobile twin-stick control state for the browser shell
-  - exports: DEFAULT_JOYSTICK_DEADZONE, DEFAULT_JOYSTICK_RADIUS, DEFAULT_LOOK_PITCH_SPEED, DEFAULT_LOOK_YAW_SPEED, MAX_LOOK_DELTA, MAX_LOOK_PITCH, MOBILE_CONTROLS_VERSION, beginLookPointer, beginMovePointer, endTouchPointer, getJoystickThumbOffset, getJoystickVector, getLookJoystickRates, getLookJoystickThumbOffset, getLookJoystickVector, moveTouchPointer (+2) | imports: ./semantic-input.js | usedBy: 4
+- `public/src/core/input/mobile-controls.js` (308 lines) — Multi-touch mobile twin-stick control state for the browser shell
+  - exports: DEFAULT_JOYSTICK_DEADZONE, DEFAULT_JOYSTICK_RADIUS, DEFAULT_LOOK_PITCH_SPEED, DEFAULT_LOOK_YAW_SPEED, DEFAULT_THREE_TOUCH_LOOK_GAIN, MAX_LOOK_DELTA, MAX_LOOK_PITCH, MAX_TOUCH_LOOK_DELTA_SEC, MOBILE_CONTROLS_VERSION, beginCanvasDrag, beginLookPointer, beginMovePointer, createCanvasDragState, endCanvasDrag, endTouchPointer, getJoystickThumbOffset (+11) | imports: ./semantic-input.js | usedBy: 4
 - `public/src/core/input/semantic-input.js` (616 lines) — Semantic input action mapper
   - exports: DEFAULT_DEADZONE, DEFAULT_INPUT_MAP, GAMEPAD_AXIS_DIRECTIONS, INPUT_SOURCES, MAX_BINDINGS_PER_ACTION, MAX_DEADZONE, MAX_GAMEPAD_AXES, MAX_GAMEPAD_BUTTONS, MAX_SNAPSHOT_ENTRIES, MAX_XR_INPUTS, REQUIRED_ACTIONS, SEMANTIC_ACTIONS, SEMANTIC_INPUT_VERSION, TOUCH_GESTURES, XR_HANDS, XR_INPUTS (+10) | usedBy: 3
 
@@ -514,12 +514,12 @@ Summary: 352 source/tool scripts, 126 test files, 88 web/data assets, 37 markdow
 
 ### `public/worlds/packages/brooklyn-1984`
 
-- `public/worlds/packages/brooklyn-1984/index.js` (213 lines) — Thin WorldPackage entry for Brooklyn 1984 (M30a wrapper; full files move here in M30b)
+- `public/worlds/packages/brooklyn-1984/index.js` (215 lines) — Thin WorldPackage entry for Brooklyn 1984 (M30a wrapper; full files move here in M30b)
   - exports: createWorldPackage | imports: ./src/audio/brooklyn-audio.js, ./src/scene/brooklyn-scene-adapter.js, ./src/ui/brooklyn-ledger-modal.js, ./src/ui/brooklyn-radio-toast.js, ./src/ui/brooklyn-vinyl-browser.js
 
 ### `public/worlds/packages/brooklyn-1984/src/audio`
 
-- `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-audio.js` (1181 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
+- `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-audio.js` (1252 lines) — Pure Web Audio API procedural soundscape for 1984 Brooklyn
   - exports: BROOKLYN_AUDIO_VERSION, BROOKLYN_RADIO_STATIONS, SHOP_AMBIENCE_SOURCES, computeAudioAttenuation, computeBedroomAcoustics, computePianoRoomAcoustics, createBrooklynAudioEngine, getNextRadioStationId, resolveAmbientBedMix, resolveRadioStationById, resolveSoundscapeProfile, resolveSurfaceFootstepKind, shouldTriggerHarborFoghorn | imports: ./brooklyn-soundscape.js | usedBy: 7
 - `public/worlds/packages/brooklyn-1984/src/audio/brooklyn-soundscape.js` (217 lines) — Pure Node-runnable 1984 Brooklyn soundscape profile & acoustic isolation math
   - exports: BROOKLYN_SOUNDSCAPE_VERSION, SHOP_AMBIENCE_SOURCES, resolveSoundscapeProfile, shouldTriggerHarborFoghorn | usedBy: 2
@@ -716,13 +716,13 @@ Summary: 352 source/tool scripts, 126 test files, 88 web/data assets, 37 markdow
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-living-world.js, ../src/scene/brooklyn-props-glb.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m22-piano-doors.test.mjs` (656 lines)
   - imports: ../../../../vendor/cannon-es/cannon-es.js, ../src/audio/brooklyn-audio.js, ../src/scene/brooklyn-doors.js, ../src/scene/brooklyn-piano-apartment.js, ../src/scene/physics-world.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m23-soundscape.test.mjs` (162 lines)
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m23-soundscape.test.mjs` (217 lines)
   - imports: ../src/audio/brooklyn-audio.js, ../src/audio/brooklyn-soundscape.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m24-slice-of-life.test.mjs` (112 lines)
   - imports: ../src/data/brooklyn-flavor-copy.js, ../src/ui/brooklyn-ledger-modal.js, ../src/ui/brooklyn-radio-toast.js, ../src/ui/brooklyn-vinyl-browser.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m25-signage-leaves.test.mjs` (94 lines)
   - imports: ../src/scene/brooklyn-atmosphere-fx.js, ../src/scene/brooklyn-interior-signage.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m26-quality-tiers.test.mjs` (79 lines)
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m26-quality-tiers.test.mjs` (90 lines)
   - imports: ../../../../src/core/engine/quality-profile.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-mirror-and-storefront.test.mjs` (189 lines)
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-building-glb.js, ../src/scene/brooklyn-mirror.js, ../src/scene/brooklyn-smart-objects.js
@@ -922,7 +922,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/viper-grid-3d/index.html` (46 lines)
 - `public/games/viper-grid-3d/manifest.json` (11 lines)
 - `public/games/viper-grid-3d/style.css` (15 lines)
-- `public/index.html` (578 lines)
+- `public/index.html` (579 lines)
 - `public/launcher.css` (1412 lines)
 - `public/launcher.html` (309 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
@@ -937,7 +937,7 @@ Total: 15 vendored files across 2 libraries.
 - `public/src/pillars/home-editor/pillar.json` (43 lines)
 - `public/src/pillars/moderation/pillar.json` (41 lines)
 - `public/src/pillars/spatial-audio/pillar.json` (27 lines)
-- `public/styles.css` (649 lines)
+- `public/styles.css` (693 lines)
 - `public/texture-preview.html` (212 lines)
 - `public/worlds/era/1980s/manifest.json` (26 lines)
 - `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` (3669 lines)
@@ -1034,7 +1034,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/map-provider.test.mjs` (291 lines)
 - `tests/media-localization.test.mjs` (1299 lines)
 - `tests/media-preferences.test.mjs` (286 lines)
-- `tests/mobile-controls.test.mjs` (189 lines)
+- `tests/mobile-controls.test.mjs` (269 lines)
 - `tests/module-registry.test.mjs` (197 lines)
 - `tests/net-e2e-integration.test.mjs` (205 lines)
 - `tests/net-hardening.test.mjs` (397 lines)
@@ -1077,7 +1077,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/street-backdrop.test.mjs` (227 lines)
 - `tests/theater-screen-surface.test.mjs` (805 lines)
 - `tests/theater-screen.test.mjs` (187 lines)
-- `tests/three-engine-telemetry.test.mjs` (361 lines)
+- `tests/three-engine-telemetry.test.mjs` (416 lines)
 - `tests/three-quality-profile.test.mjs` (510 lines)
 - `tests/three-stage2a.test.mjs` (392 lines)
 - `tests/three-stage2b-brooklyn.test.mjs` (791 lines)

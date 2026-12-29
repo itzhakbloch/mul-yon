@@ -23,7 +23,7 @@ export function createWorldPackage(ctx = {}) {
   function ensureShellServices() {
     if (typeof window === "undefined" || typeof document === "undefined") return;
     if (!brooklynAudio) {
-      brooklynAudio = createBrooklynAudioEngine();
+      brooklynAudio = createBrooklynAudioEngine({ coarsePointer: Boolean(ctx.coarsePointer) });
     }
     if (!radioToast) {
       radioToast = createBrooklynRadioToast({ durationMs: 2500 });
@@ -70,7 +70,9 @@ export function createWorldPackage(ctx = {}) {
   function getAudioControls() {
     return {
       engine: brooklynAudio,
-      unlock: () => brooklynAudio?.unlock?.(),
+      unlock: onConfirmed => brooklynAudio?.unlock?.(onConfirmed),
+      getContextState: () => brooklynAudio?.getContextState?.() ?? "closed",
+      isRunning: () => Boolean(brooklynAudio?.isContextRunning?.()),
       isMuted: () => Boolean(brooklynAudio?.isMuted?.()),
       toggleMute: () => {
         brooklynAudio?.unlock?.();

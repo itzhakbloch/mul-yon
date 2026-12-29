@@ -8,6 +8,7 @@
 }
 
 * { box-sizing: border-box; }
+button, [role="button"] { touch-action: manipulation; }
 
 html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 body { min-width: 320px; overscroll-behavior: none; }
@@ -344,22 +345,6 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
-@media (pointer: coarse) {
-  .world-shell { min-height: 0; height: 100vh; height: 100dvh; }
-  .topbar, .bottombar { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
-  .menu-button { left: max(20px, env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 52px); }
-  .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 240px); }
-  .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 292px); }
-  .arcade-dpad { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); }
-  .arcade-actions button, .arcade-close { min-height: 44px; }
-}
-@media (pointer: coarse) and (max-height: 520px) {
-  .touch-stick { bottom: calc(env(safe-area-inset-bottom) + 64px); width: 104px; height: 104px; }
-  .touch-stick-thumb { width: 44px; height: 44px; }
-  .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 184px); }
-  .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 234px); }
-}
-
 @media (max-width: 620px) {
   .topbar { height: auto; min-height: 66px; padding: 9px 16px 7px; flex-wrap: wrap; row-gap: 2px; }
   .brand { font-size: 12px; letter-spacing: .14em; padding: 3px 7px 2px; }
@@ -379,6 +364,25 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
   .paper-columns { grid-template-columns: 1fr; }
   .bottombar { height: 40px; padding: 0 20px; font-size: 8px; }
   .bottombar > span:first-child { display: none; }
+}
+@media (pointer: coarse) {
+  .world-shell { min-height: 0; height: 100vh; height: 100dvh; }
+  .topbar { padding-top: max(9px, env(safe-area-inset-top)); padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); }
+  .bottombar { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); padding-bottom: env(safe-area-inset-bottom); }
+  .menu-button { left: max(20px, env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 46px); }
+  .resume-look-button { right: max(20px, env(safe-area-inset-right)); bottom: calc(env(safe-area-inset-bottom) + 46px); }
+  .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 240px); }
+  .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 292px); }
+  .arcade-dpad { grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(2, 46px); }
+  .arcade-actions button, .arcade-close { min-height: 44px; }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  .touch-stick { bottom: calc(env(safe-area-inset-bottom) + 64px); width: 104px; height: 104px; }
+  .touch-stick-thumb { width: 44px; height: 44px; }
+  .menu-button { left: calc(max(20px, env(safe-area-inset-left)) + 124px); bottom: calc(env(safe-area-inset-bottom) + 56px); }
+  .menu-panel { left: max(12px, env(safe-area-inset-left)); bottom: calc(env(safe-area-inset-bottom) + 104px); max-height: calc(100dvh - 128px); }
+  .world-shell.is-playing .interaction-prompt { bottom: calc(env(safe-area-inset-bottom) + 184px); }
+  .world-shell.is-playing .interaction-message { bottom: calc(env(safe-area-inset-bottom) + 234px); }
 }
 
 /* ---- Screening room (#theater-panel) ---- */
@@ -533,11 +537,37 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .world-shell.photo-mode #interaction-prompt,
 .world-shell.photo-mode #resume-look-button,
 .world-shell.photo-mode #menu-button,
+.world-shell.photo-mode #touch-controls,
 .world-shell.photo-mode #brooklyn-errands-card,
 .world-shell.photo-mode #welcome-card,
 .world-shell.photo-mode .crosshair {
   opacity: 0 !important;
   pointer-events: none !important;
+}
+.photo-mode-exit {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 6;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid #f4bd8666;
+  border-radius: 999px;
+  background: #180d10cc;
+  color: #fde5c8;
+  font: 10px "DM Mono", Consolas, monospace;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.photo-mode-exit[hidden] { display: none; }
+.photo-mode-exit:focus-visible { outline: 2px solid #f4bd86; outline-offset: 2px; }
+@media (pointer: coarse) {
+  .world-shell.photo-mode .photo-mode-exit:not([hidden]) { display: inline-flex; }
 }
 
 /* M24: The Brooklyn Ledger (aged newsprint broadsheet modal), Needle & Groove vinyl browser & FM radio toast */
@@ -647,3 +677,17 @@ kbd { display: inline-grid; min-width: 22px; height: 21px; place-items: center; 
 .radio-toast-freq { display: inline-block; margin-right: 10px; font-size: 14px; color: #f7b857; }
 .radio-toast-name { font-size: 11px; color: #d6c19e; }
 .radio-toast-blurb { margin: 5px 0 0; font-size: 11px; line-height: 1.38; color: #ebe0c8; font-family: Georgia, serif; }
+
+/* Prevent iOS Safari auto-zoom on form controls inside panels */
+@media (pointer: coarse) {
+  .world-shell input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  .world-shell textarea,
+  .world-shell select,
+  .world-shell .companion-panel select,
+  .world-shell .theater-panel select,
+  .world-shell .avatar-panel select,
+  .world-shell .home-editor-panel select,
+  .world-shell .education-panel select {
+    font-size: max(16px, 1em);
+  }
+}
