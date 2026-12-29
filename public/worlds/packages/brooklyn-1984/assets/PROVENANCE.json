@@ -255,11 +255,12 @@
       "kind": "model",
       "path": "models/corner-pharmacy.glb",
       "source": "Mul-Yon original (headless Blender 5.3 generator tools/build-brooklyn-building.py)",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "verifiedDate": "2026-12-26",
       "sha256": "b8936003dab27e07e8461a3fa00121cb66d47c7f1df97006a29c274758038aad",
       "bytes": 426460,
-      "description": "Corner Pharmacy walk-in building GLB: single root, cut brick shell, recessed full-depth sleeves (bench-clear), warm concrete/plaster interior shell, counters, shelving (placeholder goods omitted for GLB props), Smart Object v1 col_*/anchor_* Empties, 512px embedded textures, zero external URIs; CC0-1.0"
+      "description": "Corner Pharmacy walk-in building GLB: single root, cut brick shell, recessed full-depth sleeves (bench-clear), warm concrete/plaster interior shell, counters, shelving (placeholder goods omitted for GLB props), Smart Object v1 col_*/anchor_* Empties, 512px embedded textures, zero external URIs; User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-renault-5",
@@ -288,573 +289,625 @@
       "id": "brooklyn-baby-stroller",
       "kind": "model",
       "path": "models/characters/baby_stroller.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 1109844,
       "sha256": "e8dbe0f8b50483555e29bfa6d766caf836c7fb6e6228586f4e74c35f68e65f37",
       "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn toddler GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, procedural anatomical skin/iris PBR, 3D brows/lashes, MASK hair); CC0-1.0",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+      "description": "1984 Brooklyn toddler GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, procedural anatomical skin/iris PBR, 3D brows/lashes, MASK hair); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-clerk-pharmacy",
       "kind": "model",
       "path": "models/characters/clerk_pharmacy.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 1181492,
       "sha256": "5433ddaa47772f4e719d893475a7591f42a2ce124c09dd7c2894631cbf66a1ec",
       "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn pharmacy clerk GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, bun hair, 3D brows/lashes, procedural PBR); CC0-1.0",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+      "description": "1984 Brooklyn pharmacy clerk GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, bun hair, 3D brows/lashes, procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-elder-guard",
       "kind": "model",
       "path": "models/characters/elder_guard.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 1243196,
       "sha256": "e4180a56417df35352e708468bd56f3d5f1ac155475e4a389ff6b7c6ffc1ef21",
       "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn elder GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, beard, knit sweater, procedural PBR); CC0-1.0",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+      "description": "1984 Brooklyn elder GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, beard, knit sweater, procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-girl-kid",
       "kind": "model",
       "path": "models/characters/girl_kid.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 1140720,
       "sha256": "60002739273fbb5a2df1fd7553e5fd087cefed4fee4f96c5c6c82a8887a7c2cf",
       "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn child girl GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, double braid, 3D brows/lashes, procedural PBR); CC0-1.0",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+      "description": "1984 Brooklyn child girl GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, double braid, 3D brows/lashes, procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-man-suit",
       "kind": "model",
       "path": "models/characters/man_suit.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 1117260,
       "sha256": "4ce85fd090507052b6f41a985897ef2bd839791489d96c15a7339deaa2727fef",
       "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn man in suit GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, pinstripe outfit, procedural PBR); CC0-1.0",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+      "description": "1984 Brooklyn man in suit GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, pinstripe outfit, procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-man-worker",
       "kind": "model",
       "path": "models/characters/man_worker.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 1351616,
       "sha256": "de58db2bc43579548267d826b952cd18ff96298e3407b263b1b02c523765819d",
       "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn worker man GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, moustache, polo & cargo pants, procedural PBR); CC0-1.0",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+      "description": "1984 Brooklyn worker man GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, moustache, polo & cargo pants, procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-woman-casual",
       "kind": "model",
       "path": "models/characters/woman_casual.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 1112536,
       "sha256": "a0d6e9e6b246070f619f8a1598f0f85f5d85a25128c7e3623186609205f05799",
       "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn casual woman GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, bob hair, 3D brows/lashes, procedural PBR); CC0-1.0",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator"
+      "description": "1984 Brooklyn casual woman GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, bob hair, 3D brows/lashes, procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-man-smoker",
       "kind": "model",
       "path": "models/characters/man_smoker.glb",
-      "license": "CC0-1.0",
-      "bytes": 2184664,
-      "sha256": "035cfcee4385908082478d608d78448984e45fd7f5210f85f310455a5403f9b5",
+      "license": "User-Owned-Original",
+      "bytes": 2184676,
+      "sha256": "e14d388e353fba6bea1235e479143ba012989f4d082e1aa079313a942aa9281f",
       "verifiedDate": "2026-12-28",
       "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
-      "description": "1984 Brooklyn smoker man GLB (Frank v2: Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, 24 facial morphs, face-dedicated 512px PBR skin, 3D hair & chevron mustache, shaded teeth, 1984 work jacket/flannel/jeans/boots); CC0-1.0"
+      "description": "1984 Brooklyn smoker man GLB (Frank v2: Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, 24 facial morphs, face-dedicated 512px PBR skin, 3D hair & chevron mustache, shaded teeth, 1984 work jacket/flannel/jeans/boots); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-old-man-walker",
       "kind": "model",
       "path": "models/characters/old_man_walker.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 1151264,
       "sha256": "87f4babe7720d4731dcb7d9d9d232ed791a19ed0889c92e42615b23ede34826b",
       "verifiedDate": "2026-12-26",
       "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
-      "description": "1984 Brooklyn hunched elderly crosswalk walker GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, slate-navy wool sweater, gray hair, procedural PBR, no cane); CC0-1.0"
+      "description": "1984 Brooklyn hunched elderly crosswalk walker GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, slate-navy wool sweater, gray hair, procedural PBR, no cane); User-Owned-Original (PolyForm Noncommercial 1.0.0) Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms.",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-bird-nyc-pigeon",
       "kind": "model",
       "path": "models/wildlife/nyc_pigeon.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 367724,
       "sha256": "0feedd666e24599cc2fd6bbf2585a8758593666bea06ed597c185e31a86c1562",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/birds)",
-      "description": "Rigged Rock Pigeon GLB (362 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); CC0-1.0"
+      "description": "Rigged Rock Pigeon GLB (362 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-bird-house-sparrow",
       "kind": "model",
       "path": "models/wildlife/house_sparrow.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 367936,
       "sha256": "57909e0ca668fe361f550ade8a1ef2b0a74902b9e1a68b4e27110250e1daaca4",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/birds)",
-      "description": "Rigged House Sparrow GLB (362 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); CC0-1.0"
+      "description": "Rigged House Sparrow GLB (362 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-bird-herring-gull",
       "kind": "model",
       "path": "models/wildlife/herring_gull.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 352308,
       "sha256": "8b684ace91b00e7b6e2851fbc5a12b90d29314baf56eee1e293b35d6338b9b3d",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/birds)",
-      "description": "Rigged Herring Gull GLB (342 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); CC0-1.0"
+      "description": "Rigged Herring Gull GLB (342 tris, 10 bones, 5 clips, MASK feather cards, 256px procedural PBR); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-bird-pigeon-dark-albedo",
       "kind": "texture",
       "path": "textures/wildlife/nyc_pigeon_dark_albedo.png",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 42141,
       "sha256": "68c384e55fcb05be3fb8c20029f6b96e1ca469331ad67c057ed39d7c7306395b",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
-      "description": "Dark checkered pigeon body plumage diffuse variant (256px); CC0-1.0"
+      "description": "Dark checkered pigeon body plumage diffuse variant (256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-bird-pigeon-dark-feathers",
       "kind": "texture",
       "path": "textures/wildlife/nyc_pigeon_dark_feathers_albedo.png",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 38642,
       "sha256": "ecad5899cd811241ebb3234a3c50a1df81c5419c7d49c809aa95cb392bca3619",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
-      "description": "Dark checkered pigeon MASK feather card diffuse variant (256px RGBA); CC0-1.0"
+      "description": "Dark checkered pigeon MASK feather card diffuse variant (256px RGBA); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-bird-pigeon-pied-albedo",
       "kind": "texture",
       "path": "textures/wildlife/nyc_pigeon_pied_albedo.png",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 62750,
       "sha256": "0723dfae55922ea8ebdd5b36a9fe26cd9f41e643a0ffd28b2c8d932f51d1e714",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
-      "description": "Pied brown-white pigeon body plumage diffuse variant (256px); CC0-1.0"
+      "description": "Pied brown-white pigeon body plumage diffuse variant (256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-bird-pigeon-pied-feathers",
       "kind": "texture",
       "path": "textures/wildlife/nyc_pigeon_pied_feathers_albedo.png",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 68534,
       "sha256": "bedf27dfc5c96cdaad119aa5f814fa3b060a570b5db46c9a48be220106b9a1b4",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone procedural PBR generator generators/birds)",
-      "description": "Pied brown-white pigeon MASK feather card diffuse variant (256px RGBA); CC0-1.0"
+      "description": "Pied brown-white pigeon MASK feather card diffuse variant (256px RGBA); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-pharmacy-bottles",
       "kind": "model",
       "path": "models/props/pharmacy_bottle_pack.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 18612,
       "sha256": "6e1e007a16d810237ee4e0a927326aaa82eec1a8516968cbd7998e41330b733e",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1984 pharmacy prescription bottle cluster GLB (320 tris, 1 mat, 256px); CC0-1.0"
+      "description": "1984 pharmacy prescription bottle cluster GLB (320 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-pharmacy-boxes",
       "kind": "model",
       "path": "models/props/pharmacy_box_pack.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 35168,
       "sha256": "263b992ba226b211c6cbf56a4d38ae25abb59c1eaf5f98009e38e153361f7243",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1984 pharmacy OTC cardboard carton cluster GLB (48 tris, 1 mat, 256px); CC0-1.0"
+      "description": "1984 pharmacy OTC cardboard carton cluster GLB (48 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-cash-register",
       "kind": "model",
       "path": "models/props/vintage_cash_register.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 10032,
       "sha256": "ca1a1c448596a7a4cde6bcd9779042c6d341322a5ef76d4e6acdc898d986de60",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1980s beige/charcoal sloped-keypad cash register GLB (88 tris, 1 mat, 256px); CC0-1.0"
+      "description": "1980s beige/charcoal sloped-keypad cash register GLB (88 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-payphone-booth",
       "kind": "model",
       "path": "models/props/nyc_payphone_booth.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 55912,
       "sha256": "28f259278171d1f6a6fa082b053c627df0e0c9ac5941b83e40630155035fd60a",
       "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1980s aluminum and navy sidewalk payphone kiosk GLB (144 tris, 1 mat, 256px albedo / 128px aux); CC0-1.0"
+      "description": "1980s aluminum and navy sidewalk payphone kiosk GLB (144 tris, 1 mat, 256px albedo / 128px aux); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-milk-crates",
       "kind": "model",
       "path": "models/props/alley_milk_crates.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 71440,
       "sha256": "e833560578645abaea3d6d1d7477871f68cda3f2049928867c3dc0d0e7f28ddb",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Stacked green and blue slatted dairy crates GLB (48 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Stacked green and blue slatted dairy crates GLB (48 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-cardboard-boxes",
       "kind": "model",
       "path": "models/props/alley_cardboard_boxes.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 65532,
       "sha256": "36f4b4f933b37628aff16606284756f11e2fb3f18c99163e21fcf2ef8a7db82c",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Cluster of 3 taped corrugated shipping boxes GLB (36 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Cluster of 3 taped corrugated shipping boxes GLB (36 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-newspaper-box",
       "kind": "model",
       "path": "models/props/newspaper_honor_box.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 51184,
       "sha256": "cddb2b3526e9044f73d035b173e089976128032df41686c1251f8a31b095e5e1",
       "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Weathered teal/red street newspaper honor box GLB (60 tris, 1 mat, 256px albedo / 128px aux); CC0-1.0"
+      "description": "Weathered teal/red street newspaper honor box GLB (60 tris, 1 mat, 256px albedo / 128px aux); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-fire-escape",
       "kind": "model",
       "path": "models/props/fire_escape_balcony.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 127772,
       "sha256": "674b757bd3b14bf222a004d2e489453dffa62d14d502755c999bdeca777143a1",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Modular wrought-iron fire escape balcony with MASK grate deck GLB (422 tris, 2 mats, 512px); CC0-1.0"
+      "description": "Modular wrought-iron fire escape balcony with MASK grate deck GLB (422 tris, 2 mats, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-vehicle-sedan-1984",
       "kind": "model",
       "path": "models/vehicles/sedan_1984.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 292120,
       "sha256": "906caead666f3b7bb8737fcd742130755cc45a43f44caca4872567d2cde65bd1",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/vehicles)",
-      "description": "1984 Brooklyn oxide-red boxy sedan GLB with cockpit interior, analog gauges, Wheel_* and Steering_Wheel pivots (1400 tris, 5 prims, 4 mats, 512px); CC0-1.0"
+      "description": "1984 Brooklyn oxide-red boxy sedan GLB with cockpit interior, analog gauges, Wheel_* and Steering_Wheel pivots (1400 tris, 5 prims, 4 mats, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-vehicle-taxi-1984",
       "kind": "model",
       "path": "models/vehicles/taxi_1984.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 298712,
       "sha256": "8d6aae1fe305b60a2550dc6819d1d0bd2868bd92a4c3ecc6e2e9a7450fccfdd2",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/vehicles)",
-      "description": "1984 NYC yellow checker-band cab GLB with roof CAB sign, cockpit interior, Wheel_* and Steering_Wheel pivots (1412 tris, 5 prims, 4 mats, 512px); CC0-1.0"
+      "description": "1984 NYC yellow checker-band cab GLB with roof CAB sign, cockpit interior, Wheel_* and Steering_Wheel pivots (1412 tris, 5 prims, 4 mats, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-vehicle-wagon-1984",
       "kind": "model",
       "path": "models/vehicles/wagon_1984.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 362524,
       "sha256": "acb9025c4bc00e51a5888c8ddbcd015a5bec159ab65e8931b5f198cbbdff9863",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/vehicles)",
-      "description": "1984 Brooklyn sage-green station wagon GLB with wood-grain side panel, roof rack, Wheel_* and Steering_Wheel pivots (1460 tris, 5 prims, 4 mats, 512px); CC0-1.0"
+      "description": "1984 Brooklyn sage-green station wagon GLB with wood-grain side panel, roof rack, Wheel_* and Steering_Wheel pivots (1460 tris, 5 prims, 4 mats, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-empire-barber-building",
       "kind": "model",
       "path": "models/empire-barber.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 421976,
       "sha256": "9d797ba149610abee2b4a4760f63c6874b1eddc4e38cd47965aa651dad345d97",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset barber)",
-      "description": "Empire Barber Shop seamless walk-in GLB with center mirror aisle, north stairwell vestibule door & open shaft, clear 2nd-floor windows looking onto Atlantic Ave, and Smart Object v1 colliders/anchors (17 smart nodes, 8 prims/mats, 512px); CC0-1.0"
+      "description": "Empire Barber Shop seamless walk-in GLB with center mirror aisle, north stairwell vestibule door & open shaft, clear 2nd-floor windows looking onto Atlantic Ave, and Smart Object v1 colliders/anchors (17 smart nodes, 8 prims/mats, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-tree-plane",
       "kind": "model",
       "path": "models/nature/brooklyn_plane_tree.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 204116,
       "sha256": "4347662797da70f24e314994dd6bd664530c0dac0511c3b6e9551fd8fac82764",
       "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/trees)",
-      "description": "London Plane street tree GLB with exfoliating mottled bark, buttress roots, multi-order limbs, and RGB-dilated alphaMode=MASK doubleSided palmate foliage cards (1368 tris, 2 prims/mats, 256px); CC0-1.0"
+      "description": "London Plane street tree GLB with exfoliating mottled bark, buttress roots, multi-order limbs, and RGB-dilated alphaMode=MASK doubleSided palmate foliage cards (1368 tris, 2 prims/mats, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-tree-locust",
       "kind": "model",
       "path": "models/nature/brooklyn_locust_tree.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 204496,
       "sha256": "aa5327a0be74181ad349a15d3ddbdd8733ef9ae3fd0586a4beb467588452181f",
       "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/trees)",
-      "description": "Honey Locust street tree GLB with deeply furrowed bark, buttress roots, multi-order limbs, and RGB-dilated alphaMode=MASK doubleSided bipinnate foliage cards (1490 tris, 2 prims/mats, 256px); CC0-1.0"
+      "description": "Honey Locust street tree GLB with deeply furrowed bark, buttress roots, multi-order limbs, and RGB-dilated alphaMode=MASK doubleSided bipinnate foliage cards (1490 tris, 2 prims/mats, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-animal-alley-cat",
       "kind": "model",
       "path": "models/wildlife/alley_cat.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 141564,
       "sha256": "7e36dd924761a0142e62c59071b861d54c9fb46be40a96751ce589893646d2be",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/animals)",
-      "description": "Rigged Brooklyn alley tabby cat GLB (648 tris, 8 bones, sitting_idle/tail_flick clips, 256px atlas); CC0-1.0"
+      "description": "Rigged Brooklyn alley tabby cat GLB (648 tris, 8 bones, sitting_idle/tail_flick clips, 256px atlas); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-animal-sidewalk-dog",
       "kind": "model",
       "path": "models/wildlife/sidewalk_dog.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 125336,
       "sha256": "9711442842ac48596ed39b7cf452ca2753f00622ecca0f6e2ce4cd170b54e110",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/animals)",
-      "description": "Rigged Brooklyn sidewalk dog GLB with red collar (460 tris, 7 bones, idle_sniff/tail_wag clips, 256px atlas); CC0-1.0"
+      "description": "Rigged Brooklyn sidewalk dog GLB with red collar (460 tris, 7 bones, idle_sniff/tail_wag clips, 256px atlas); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-animal-alley-cat-tuxedo-albedo",
       "kind": "texture",
       "path": "textures/wildlife/alley_cat_tuxedo_albedo.png",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 67889,
       "sha256": "dd2bb1e36db6bdcf9716bf710c337cbb2c0f228d2738d9f167127ee9fb6ef3b7",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone procedural PBR generator generators/animals)",
-      "description": "Tuxedo alley cat coat diffuse variant (256px PNG); CC0-1.0"
+      "description": "Tuxedo alley cat coat diffuse variant (256px PNG); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-needle-groove-building",
       "kind": "model",
       "path": "models/needle-groove.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 414984,
       "sha256": "30e0f5331f0032312fe1c877ba019d35df01f53586b9203bda64943c1a28725d",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset records)",
-      "description": "Needle & Groove Records seamless walk-in GLB with LP wall racks, listening poster rails, Smart Object v1 colliders/anchors, and turntable music anchor (15 smart nodes, 8 prims/mats, 512px); CC0-1.0"
+      "description": "Needle & Groove Records seamless walk-in GLB with LP wall racks, listening poster rails, Smart Object v1 colliders/anchors, and turntable music anchor (15 smart nodes, 8 prims/mats, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-marina-diner-building",
       "kind": "model",
       "path": "models/marina-diner.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 436704,
       "sha256": "7b36952d3b206145b9768b2fe738a1d2479b8dd690e090339bdb96bb4758bb05",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (tools/build-brooklyn-building.py --preset diner)",
-      "description": "Marina Diner seamless walk-in GLB with wide picture windows, lunch counter, menu board, Grid Viper arcade cabinet, Smart Object v1 colliders/anchors, and jukebox music anchor (16 smart nodes, 8 prims/mats, 512px); CC0-1.0"
+      "description": "Marina Diner seamless walk-in GLB with wide picture windows, lunch counter, menu board, Grid Viper arcade cabinet, Smart Object v1 colliders/anchors, and jukebox music anchor (16 smart nodes, 8 prims/mats, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-record-bin-rack",
       "kind": "model",
       "path": "models/props/record_bin_rack.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 41396,
       "sha256": "2ae0a68e0029f26b83ef96ca3f16895354f895f1228bbba230b4c1e9db8af36b",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Wooden LP browsing bin rack with fictional 1984 album sleeves (240 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Wooden LP browsing bin rack with fictional 1984 album sleeves (240 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-turntable-counter",
       "kind": "model",
       "path": "models/props/turntable_counter.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 24916,
       "sha256": "a4345f5b9d8eca661e2ba727264f51ae4d1a62665783d518a78b48b4dedcc7ac",
       "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Oak listening counter with dual turntables, mixer, and headphones (288 tris, 1 mat, 128px); CC0-1.0"
+      "description": "Oak listening counter with dual turntables, mixer, and headphones (288 tris, 1 mat, 128px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-vintage-jukebox",
       "kind": "model",
       "path": "models/props/vintage_jukebox.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 14332,
       "sha256": "0bd5a4959ba3371c817435ea6f501df75d3b28f3db3face8d927a38547bc8b7e",
       "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1980s chrome and burgundy jukebox with warm emissive selector panel (96 tris, 1 mat, 256px albedo / 128px aux); CC0-1.0"
+      "description": "1980s chrome and burgundy jukebox with warm emissive selector panel (96 tris, 1 mat, 256px albedo / 128px aux); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-diner-booth-set",
       "kind": "model",
       "path": "models/props/diner_booth_set.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 59720,
       "sha256": "43810bfc4b947a0cc01ccf6b5aac08353d9c64cad77f0011fd46bc5603c275f5",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Classic red vinyl diner booth set with teal Formica table and condiments (224 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Classic red vinyl diner booth set with teal Formica table and condiments (224 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-diner-counter-stool",
       "kind": "model",
       "path": "models/props/diner_counter_stool.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 50340,
       "sha256": "7074ac437bb05078a75df0fce0d0cc0660351be7a42e27b0d6feb1cf17d70492",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Chrome swivel diner stool with red vinyl cushion (304 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Chrome swivel diner stool with red vinyl cushion (304 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-retro-pie-display",
       "kind": "model",
       "path": "models/props/retro_pie_display.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 20596,
       "sha256": "bb156d12171caed8b3281cf308983059dabb73ceb58000206880a18095a94434",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Countertop ceramic/chrome pie stand with opaque ribs and zero BLEND haze (344 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Countertop ceramic/chrome pie stand with opaque ribs and zero BLEND haze (344 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-alley-dumpster",
       "kind": "model",
       "path": "models/props/alley_dumpster.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 62372,
       "sha256": "0815facd808378bc8517b61ce68023d04a56852f8d1de0418e8fe4b53d91985f",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Weathered green steel alley dumpster with dual lids and fictional BIN 84 stencil (208 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Weathered green steel alley dumpster with dual lids and fictional BIN 84 stencil (208 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-nyc-traffic-signal",
       "kind": "model",
       "path": "models/props/nyc_traffic_signal.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 38540,
       "sha256": "f8e2b8083281cde150ef01d6c55c26507f802ac19a43c2a54d74012f186c4ad6",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1980s NYC steel curb traffic signal pole with yellow 3-lens visored head (304 tris, 1 mat, 256px); CC0-1.0"
+      "description": "1980s NYC steel curb traffic signal pole with yellow 3-lens visored head (304 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-nyc-mailbox",
       "kind": "model",
       "path": "models/props/nyc_mailbox.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 52200,
       "sha256": "614274d4ba4c0e3cfadeec17c035d7ce146d9ab230c4b6786f89a44842bc6477",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Weathered blue curved-top street mailbox with fictional MAIL stencil (136 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Weathered blue curved-top street mailbox with fictional MAIL stencil (136 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-pier-bollard-rope",
       "kind": "model",
       "path": "models/props/pier_bollard_rope.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 79844,
       "sha256": "fca114631ed3cae12bd1270b5b3f1b0c302769141ec5267fb9f7bef65daa5368",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Cast-iron harbor bollard with cross cleat and coiled hemp rope (576 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Cast-iron harbor bollard with cross cleat and coiled hemp rope (576 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-pier-life-ring",
       "kind": "model",
       "path": "models/props/pier_life_ring.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 25748,
       "sha256": "796342feafe771660235865b58cfdc3cb99b02178a37c72f541e64457fce593d",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Pier post mounting a circular white/orange torus safety ring with HARBOR panel (304 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Pier post mounting a circular white/orange torus safety ring with HARBOR panel (304 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-rooftop-water-tower",
       "kind": "model",
       "path": "models/props/rooftop_water_tower.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 57872,
       "sha256": "0fe348091a15bc1607cf64f3d0c8a05810f59c2ce68ab140000e8d716d481515",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Cedar stave Brooklyn rooftop water tank on four angled iron trestle legs (572 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Cedar stave Brooklyn rooftop water tank on four angled iron trestle legs (572 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-nyc-steam-stack",
       "kind": "model",
       "path": "models/props/nyc_steam_stack.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 12980,
       "sha256": "e669e810bc91bc619e3e9c26432ca04b28bf44e745d714216e2b2ea9eba22d9e",
       "verifiedDate": "2026-12-25",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "NYC orange/white striped street utility steam vent stack (204 tris, 1 mat, 256px); CC0-1.0"
+      "description": "NYC orange/white striped street utility steam vent stack (204 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-nyc-subway-entrance",
       "kind": "model",
       "path": "models/props/nyc_subway_entrance.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 49260,
       "sha256": "954d6965f7fa24914c94b39fc4ffdd2d5d9f66a04c32b464ae344b71fc80c8a8",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Classic green iron NYC subway entrance with frosted globes and closed gate (700 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Classic green iron NYC subway entrance with frosted globes and closed gate (700 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-nyc-bus-stop",
       "kind": "model",
       "path": "models/props/nyc_bus_stop.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 24716,
       "sha256": "a5ae3ae206544645f0dca53b26d2ca87383f88fe67568154c18efbdf6c1e4a68",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "1984 aluminum sidewalk bus shelter with timber bench and B44 route sign (288 tris, 1 mat, 256px); CC0-1.0"
+      "description": "1984 aluminum sidewalk bus shelter with timber bench and B44 route sign (288 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-harbor-buoy",
       "kind": "model",
       "path": "models/props/harbor_buoy.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 19956,
       "sha256": "c37838534f71ec4a813a70e3c949c4e473f6a160194a26996540e8180d3bf502",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Red/white steel East River channel buoy with lattice tower and amber beacon (324 tris, 1 mat, 256px); CC0-1.0"
+      "description": "Red/white steel East River channel buoy with lattice tower and amber beacon (324 tris, 1 mat, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-brownstone-planter",
       "kind": "model",
       "path": "models/props/brownstone_planter.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 60280,
       "sha256": "fd95f56a025c3cf96fa61d135b9a0802b19ce04aa15d16ec80190b868dadc15f",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props)",
-      "description": "Weathered concrete stoop planter with double-sided MASK foliage (48 tris, 2 mats, 256px); CC0-1.0"
+      "description": "Weathered concrete stoop planter with double-sided MASK foliage (48 tris, 2 mats, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-piano-audio-006",
@@ -896,142 +949,145 @@
       "id": "brooklyn-prop-upright-piano",
       "kind": "model",
       "path": "models/props/upright_piano.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 78480,
       "sha256": "c0905e3b73801ed7e77d864f3dc962d551b7228e0874de0a0a178389a28bdfc8",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props/build_piano_set.py)",
-      "description": "1984 walnut upright piano GLB with 88-key keyboard atlas, ivory sheet music rack, and 3 brass pedals (1 mat, 512px); CC0-1.0"
+      "description": "1984 walnut upright piano GLB with 88-key keyboard atlas, ivory sheet music rack, and 3 brass pedals (1 mat, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-prop-piano-bench",
       "kind": "model",
       "path": "models/props/piano_bench.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 39744,
       "sha256": "b37875b3fdefea2bfba6ef48603e1bbca33ee870631f8120c1cc15dc3dd1d6cd",
       "verifiedDate": "2026-12-26",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props/build_piano_set.py)",
-      "description": "Matching walnut upright piano bench GLB with burgundy tufted cushion at 0.50m seat height (1 mat, 512px); CC0-1.0"
+      "description": "Matching walnut upright piano bench GLB with burgundy tufted cushion at 0.50m seat height (1 mat, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-sleeper-man",
       "kind": "model",
       "path": "models/characters/sleeper_man.glb",
-      "source": "Mul-Yon / MakeHuman MPFB2 (procedural CC0)",
-      "author": "Mul-Yon",
-      "license": "CC0-1.0",
+      "source": "Mul-Yon / MakeHuman MPFB2",
+      "author": "Itzhak Bloch (Project Owner)",
+      "license": "User-Owned-Original",
       "verifiedDate": "2026-12-26",
       "bytes": 1246348,
       "sha256": "c946e18000f81e464c507260587663d662a9099424f06922567f910951899a41",
-      "description": "1984 Brooklyn sleeping man in matte cotton sleep tee and lounge pants."
+      "description": "1984 Brooklyn sleeping man in matte cotton sleep tee and lounge pants. Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms."
     },
     {
       "id": "brooklyn-sleeper-woman",
       "kind": "model",
       "path": "models/characters/sleeper_woman.glb",
-      "source": "Mul-Yon / MakeHuman MPFB2 (procedural CC0)",
-      "author": "Mul-Yon",
-      "license": "CC0-1.0",
+      "source": "Mul-Yon / MakeHuman MPFB2",
+      "author": "Itzhak Bloch (Project Owner)",
+      "license": "User-Owned-Original",
       "verifiedDate": "2026-12-26",
       "bytes": 1170856,
       "sha256": "42582ad9c42f095788ca622e52d7099bb5512fb8e0c0e71f703cfca623613f38",
-      "description": "1984 Brooklyn sleeping woman in modest matte cotton/flannel pajamas."
+      "description": "1984 Brooklyn sleeping woman in modest matte cotton/flannel pajamas. Assembled/textured character owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission). Embedded upstream MakeHuman/MPFB2 base components retain their original upstream CC0-1.0 terms."
     },
     {
       "id": "brooklyn-double-bed-1984",
       "kind": "model",
       "path": "models/props/double_bed_1984.glb",
-      "source": "Mul-Yon / Blender 5.3 (procedural CC0)",
-      "author": "Mul-Yon",
-      "license": "CC0-1.0",
+      "source": "Mul-Yon / Blender 5.3",
+      "author": "Itzhak Bloch (Project Owner)",
+      "license": "User-Owned-Original",
       "verifiedDate": "2026-12-26",
       "bytes": 52664,
       "sha256": "9e0c221badf3c8a1056c52c9309a0097f19aafe45512b4555ebb1d33b2f8a998",
-      "description": "Warm walnut 1984 double bed with mattress, two pillows, and sage quilt."
+      "description": "Warm walnut 1984 double bed with mattress, two pillows, and sage quilt. Owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission)."
     },
     {
       "id": "brooklyn-nightstand-1984",
       "kind": "model",
       "path": "models/props/nightstand_1984.glb",
-      "source": "Mul-Yon / Blender 5.3 (procedural CC0)",
-      "author": "Mul-Yon",
-      "license": "CC0-1.0",
+      "source": "Mul-Yon / Blender 5.3",
+      "author": "Itzhak Bloch (Project Owner)",
+      "license": "User-Owned-Original",
       "verifiedDate": "2026-12-26",
       "bytes": 29264,
       "sha256": "8c07761205b477f83fa32fadcd87fef7a98e0afbd4c4be9c2ddc45263e13691f",
-      "description": "Walnut bedside table with warm shaded lamp and amber LED 1984 clock."
+      "description": "Walnut bedside table with warm shaded lamp and amber LED 1984 clock. Owned by Itzhak Bloch (Project Owner) under Mul-Yon LICENSE (PolyForm Noncommercial License 1.0.0; no commercial use without written permission)."
     },
     {
       "id": "brooklyn-interior-ac-grille",
       "kind": "model",
       "path": "models/props/interior_ac_grille.glb",
-      "license": "CC0-1.0",
+      "license": "User-Owned-Original",
       "bytes": 9184,
       "sha256": "b7ab7cfbc25ae46f889449e93097bde4e88162e4745f198497c9aa5e779b1d2a",
       "verifiedDate": "2026-12-27",
       "source": "Mul-Yon original (Blender 5.3 M37b generator)",
-      "description": "Compact 1984 indoor window-AC front grille box with louvers and dials (96 tris, 1 mat, 64px); CC0-1.0"
+      "description": "Compact 1984 indoor window-AC front grille box with louvers and dials (96 tris, 1 mat, 64px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
+      "author": "Itzhak Bloch (Project Owner)"
     },
     {
       "id": "brooklyn-corner-cafe",
       "kind": "model",
       "path": "models/corner_cafe_1984.glb",
-      "license": "CC0-1.0",
-      "author": "Mul-Yon",
+      "license": "User-Owned-Original",
+      "author": "Itzhak Bloch (Project Owner)",
       "bytes": 1131488,
       "sha256": "e276929b35e76288027aec13e2b19e4fb977d9f589a34e5fc1f05a7c288af36b",
       "verifiedDate": "2026-12-28",
       "source": "Mul-Yon original (private Blender 5.3 pipeline)",
-      "description": "1984 Brooklyn corner café (Café Napoli) with masonry brick shell, stone cornice/patio terrace, scalloped burgundy awnings, recessed wood door, interior espresso bar/pastry cloche/menu board, sidewalk A-frame chalkboard, plate-glass windows, and embedded extras anchors (4898 tris, 8 prims, 8 mats, 512px); CC0-1.0"
+      "description": "1984 Brooklyn corner café (Café Napoli) with masonry brick shell, stone cornice/patio terrace, scalloped burgundy awnings, recessed wood door, interior espresso bar/pastry cloche/menu board, sidewalk A-frame chalkboard, plate-glass windows, and embedded extras anchors (4898 tris, 8 prims, 8 mats, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)"
     },
     {
       "id": "brooklyn-cafe-table-set",
       "kind": "model",
       "path": "models/props/cafe_table_set_1984.glb",
-      "license": "CC0-1.0",
-      "author": "Mul-Yon",
+      "license": "User-Owned-Original",
+      "author": "Itzhak Bloch (Project Owner)",
       "bytes": 69624,
       "sha256": "028fcf6882afea277524b8c0894c3e26a1c051735f18180ea176b7b782c2c465",
       "verifiedDate": "2026-12-28",
       "source": "Mul-Yon original (private Blender 5.3 pipeline)",
-      "description": "Modular marble-top bistro table (0.74m) and bentwood/iron café chair (0.46m seatHeight) sharing one 512px PBR atlas (1140 tris, 2 prims, 1 mat); CC0-1.0"
+      "description": "Modular marble-top bistro table (0.74m) and bentwood/iron café chair (0.46m seatHeight) sharing one 512px PBR atlas (1140 tris, 2 prims, 1 mat); User-Owned-Original (PolyForm Noncommercial 1.0.0)"
     },
     {
       "id": "brooklyn-cafe-planter",
       "kind": "model",
       "path": "models/props/cafe_planter_1984.glb",
-      "license": "CC0-1.0",
-      "author": "Mul-Yon",
+      "license": "User-Owned-Original",
+      "author": "Itzhak Bloch (Project Owner)",
       "bytes": 96276,
       "sha256": "2bf9b75a0fc18879ecbd8046708e2c5b385cac4b9ff95dbe988580bdfe0c48d1",
       "verifiedDate": "2026-12-28",
       "source": "Mul-Yon original (private Blender 5.3 pipeline)",
-      "description": "Low terracotta and iron-banded patio planter border with double-sided MASK urban ivy foliage (140 tris, 2 prims, 2 mats, 256px); CC0-1.0"
+      "description": "Low terracotta and iron-banded patio planter border with double-sided MASK urban ivy foliage (140 tris, 2 prims, 2 mats, 256px); User-Owned-Original (PolyForm Noncommercial 1.0.0)"
     },
     {
       "id": "brooklyn-cafe-props",
       "kind": "model",
       "path": "models/props/cafe_props_1984.glb",
-      "license": "CC0-1.0",
-      "author": "Mul-Yon",
+      "license": "User-Owned-Original",
+      "author": "Itzhak Bloch (Project Owner)",
       "bytes": 46548,
       "sha256": "1253bb6f881746a37a899b29578ca1bd84ca068897f3b1fe2ef5dd742f9c8926",
       "verifiedDate": "2026-12-28",
       "source": "Mul-Yon original (private Blender 5.3 pipeline)",
-      "description": "Café tabletop storytelling service (espresso cup/saucer, folded 1984 newspaper, cannoli, sugar shaker, napkin dispenser, ashtray) plus standalone NYC blue-and-white paper coffee cup (540 tris, 2 prims, 1 mat, 512px); CC0-1.0"
+      "description": "Café tabletop storytelling service (espresso cup/saucer, folded 1984 newspaper, cannoli, sugar shaker, napkin dispenser, ashtray) plus standalone NYC blue-and-white paper coffee cup (540 tris, 2 prims, 1 mat, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)"
     },
     {
       "id": "brooklyn-cafe-patron-anims",
       "kind": "model",
       "path": "models/characters/cafe_patron_anims.glb",
-      "license": "CC0-1.0",
-      "author": "Mul-Yon",
+      "license": "User-Owned-Original",
+      "author": "Itzhak Bloch (Project Owner)",
       "bytes": 362208,
       "sha256": "c9fb560f8926d995dd74f47f0a6ac4322a9dca32566a7901d168385600453e63",
       "verifiedDate": "2026-12-28",
       "source": "Mul-Yon original (private Blender 5.3 pipeline)",
-      "description": "Meshless 4-clip looping café patron animation library on the 137-bone MakeHuman MPFB2 hierarchy: seated_sip_coffee, seated_read_paper, standing_lean_cup, barista_counter_idle (0 tris, 0 mats); CC0-1.0"
+      "description": "Meshless 4-clip looping café patron animation library on the 137-bone MakeHuman MPFB2 hierarchy: seated_sip_coffee, seated_read_paper, standing_lean_cup, barista_counter_idle (0 tris, 0 mats); User-Owned-Original (PolyForm Noncommercial 1.0.0)"
     }
   ]
 }

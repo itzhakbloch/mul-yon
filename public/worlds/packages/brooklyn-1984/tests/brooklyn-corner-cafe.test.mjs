@@ -79,7 +79,7 @@ test("all 5 Café Napoli GLBs are registered in PROVENANCE.json and asset-budget
   for (const assetId of Object.values(CAFE_ASSET_IDS)) {
     const entry = prov.assets.find(a => a.id === assetId);
     assert.ok(entry, `PROVENANCE.json missing ${assetId}`);
-    assert.equal(entry.license, "CC0-1.0");
+    assert.equal(entry.license, "User-Owned-Original");
     assert.equal(/studio\\/i.test(JSON.stringify(entry)), false, `${assetId} must not leak studio paths`);
     const budgetKey = `worlds/packages/brooklyn-1984/assets/${entry.path}`;
     assert.ok(budget.assetClasses[budgetKey], `asset-budget.json missing class for ${budgetKey}`);
