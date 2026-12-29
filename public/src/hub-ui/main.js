@@ -19,6 +19,7 @@ import { getBrowserStorage } from "./storage-safe.js";
 import { handleGameCardClick } from "./game-card-click.js";
 import { mountDualStarfield } from "./starfield-3d.js";
 import { mountCameraTilt } from "./tilt-3d.js";
+import { loadEmblemManifest, createEmblemController } from "./emblems.js";
 import {
   listHubGameCards,
   filterGamesByChip,
@@ -46,6 +47,37 @@ const state = {
   scores: createEmptyScoreBoard(),
   gameFilter: "All"
 };
+
+let emblemMap = null;
+const emblemController = createEmblemController();
+let activeGamePreviews = [];
+
+function getEnabledModuleIds() {
+  return new Set(["multiverse", "games", "media"]);
+}
+
+function disposeGamePreviews() {
+  for (const preview of activeGamePreviews) {
+    try {
+      if (preview && typeof preview.dispose === "function") preview.dispose();
+    } catch {
+      // Isolate preview cleanup so one failure never blocks others.
+    }
+  }
+  activeGamePreviews = [];
+}
+
+function pauseMediaPlayers() {
+  const mediaRoot = byId("subview-media");
+  if (!mediaRoot || typeof mediaRoot.querySelectorAll !== "function") return;
+  mediaRoot.querySelectorAll("video, audio").forEach((node) => {
+    try {
+      if (typeof node.pause === "function") node.pause();
+    } catch {
+      // Ignore media pause errors during view teardown.
+    }
+  });
+}
 
 function tr(key) {
   return t(HUB_DEFAULT_LOCALE, key);
@@ -175,6 +207,9 @@ function navigate(hash) {
 }
 
 function showView(name) {
+  if (name !== "hub") emblemController.stop();
+  if (name !== "media") pauseMediaPlayers();
+  if (name !== "games") disposeGamePreviews();
   const grid = byId("hub-grid");
   const navHome = byId("nav-home");
   if (grid) grid.classList.toggle("hidden", name !== "hub");
@@ -195,13 +230,58 @@ function createExtrudedSides(prefix = "slab") {
   ];
 }
 
+function mountEmblemFallback(box, iconKey) {
+  clear(box);
+  box.classList.remove("is-animating");
+  box.appendChild(el("span", { className: "slab-icon slab-emblem-fallback" }, [makeIcon(iconKey)]));
+}
+
+function mountEmblemVisual(box, mod, slab, isEnabled) {
+  const entry = emblemMap && emblemMap[mod.id];
+  if (!entry || !entry.poster) {
+    mountEmblemFallback(box, mod.iconKey);
+    return;
+  }
+  clear(box);
+  box.classList.remove("is-animating");
+  const img = el("img", {
+    className: "slab-emblem-poster",
+    src: entry.poster,
+    alt: "",
+    draggable: "false",
+    decoding: "async",
+    attrs: { "aria-hidden": "true" }
+  });
+  img.addEventListener("error", () => mountEmblemFallback(box, mod.iconKey), { once: true });
+  box.appendChild(img);
+  if (isEnabled && entry.sheet) {
+    const sprite = el("span", { className: "slab-emblem-sprite", attrs: { "aria-hidden": "true" } });
+    box.appendChild(sprite);
+    emblemController.bindSlab(slab, box, sprite, entry);
+  }
+}
+
+function hydrateHubEmblems() {
+  const grid = byId("hub-grid");
+  if (!grid || !emblemMap) return;
+  const enabledModuleIds = getEnabledModuleIds();
+  const byModuleId = new Map(listHubModules().map((m) => [m.id, m]));
+  grid.querySelectorAll(".slab-emblem[data-emblem-id]").forEach((box) => {
+    const mod = byModuleId.get(box.dataset.emblemId);
+    const slab = box.closest("[data-module-id]");
+    if (!mod || !slab) return;
+    mountEmblemVisual(box, mod, slab, enabledModuleIds.has(mod.id));
+  });
+}
+
 function renderHubGrid() {
   const grid = byId("hub-grid");
   if (!grid) return;
+  emblemController.stop();
   clear(grid);
 
   const modules = listHubModules();
-  const enabledModuleIds = new Set(["multiverse", "games"]);
+  const enabledModuleIds = getEnabledModuleIds();
 
   modules.forEach((mod, idx) => {
     const indexLabel = String(idx + 1).padStart(2, "0");
@@ -225,20 +305,24 @@ function renderHubGrid() {
           el("span", { className: "slab-arrow", text: "↗", attrs: { "aria-hidden": "true" } })
         ];
 
+    const emblemBox = el("span", {
+      className: "slab-emblem",
+      dataset: { emblemId: mod.id },
+      attrs: { "aria-hidden": "true" }
+    });
+
     const faceChildren = [
       el("span", { className: "slab-top-row" }, [
-        el("span", { className: "slab-icon" }, [makeIcon(mod.iconKey)]),
         el("span", { className: "slab-index", text: indexLabel })
       ]),
+      emblemBox,
       el("span", { className: "slab-copy" }, [
         el("h2", { className: "slab-title", text: tr(mod.titleKey) }),
         el("p", { className: "slab-subtitle", text: tr(mod.subtitleKey) })
       ])
     ];
 
-    if (!isEnabled) {
-      faceChildren.push(el("span", { className: "slab-badge slab-badge-muted", text: tr("status.comingSoon") }));
-    } else {
+    if (isEnabled) {
       faceChildren.push(el("span", { className: isMultiverse ? "slab-footer slab-footer-links" : "slab-footer" }, footerChildren));
     }
 
@@ -275,6 +359,7 @@ function renderHubGrid() {
       }, [...createExtrudedSides("slab"), face]);
     }
 
+    mountEmblemVisual(emblemBox, mod, slab, isEnabled);
     grid.appendChild(slab);
   });
 }
@@ -335,8 +420,10 @@ function appendGameCard(parent, game) {
   const face = el("div", { className: "game-card-face" }, [
     el("div", { className: "game-preview" }, [canvas]),
     el("div", { className: "game-card-info" }, [
-      el("span", { className: "game-mode-tag", text: game.mode }),
-      el("span", { className: "game-genre-pill", text: game.genreLabel }),
+      el("div", { className: "game-card-meta" }, [
+        el("span", { className: "game-mode-tag", text: game.mode }),
+        el("span", { className: "game-genre-pill", text: game.genreLabel })
+      ]),
       el("h2", { text: game.title }),
       el("p", { text: game.hook })
     ]),
@@ -354,46 +441,76 @@ function appendGameCard(parent, game) {
     draggable: "false",
     dataset: { gameId: game.id, href: game.href }
   }, [...createExtrudedSides("card"), face]);
+  if (Array.isArray(game.palette) && game.palette.length >= 3 && card.style) {
+    card.style.setProperty("--card-accent", game.palette[1]);
+    card.style.setProperty("--card-accent-2", game.palette[2]);
+  }
   parent.appendChild(card);
   const preview = createGamePreview(canvas, game.id);
-  if (preview) attachGamePreviewHover(card, preview);
+  if (preview) {
+    activeGamePreviews.push(preview);
+    attachGamePreviewHover(card, preview);
+  }
   return card;
 }
 
 function renderGames() {
   hydrateScores();
+  disposeGamePreviews();
   const grid = byId("games-grid");
   if (!grid) return;
   clear(grid);
   renderGameFilterChips();
 
+  const existingClassic = byId("games-classic-3d-section");
+  if (existingClassic && existingClassic.parentNode) existingClassic.parentNode.removeChild(existingClassic);
+  const existing2dHeading = byId("games-2d-heading");
+  if (existing2dHeading && existing2dHeading.parentNode) existing2dHeading.parentNode.removeChild(existing2dHeading);
+
   const allCards = listHubGameCards();
   const visibleCards = filterGamesByChip(allCards, state.gameFilter);
   if (visibleCards.length === 0) {
+    grid.classList.remove("hidden");
     grid.appendChild(el("p", { className: "empty-message", text: tr("games.empty") }));
-  }
-  for (const game of visibleCards) {
-    if (game.kind === "2d") appendGameCard(grid, game);
+    renderScores();
+    return;
   }
 
-  // Additive: Classic 3D section (separate from existing 2D games list).
-  const existingClassic = byId("games-classic-3d-section");
-  if (existingClassic && existingClassic.parentNode) existingClassic.parentNode.removeChild(existingClassic);
-  const classicGames = visibleCards.filter((g) => g.kind === "3d");
+  // Hero card (night-run-3d) leads the Classic 3D section at the top of the Games view.
+  const classicRaw = visibleCards.filter((g) => g.kind === "3d");
+  const classicGames = [...classicRaw.filter((g) => g.isHero), ...classicRaw.filter((g) => !g.isHero)];
+  const twoDGames = visibleCards.filter((g) => g.kind === "2d");
+
   if (classicGames.length > 0 && grid.parentNode) {
     const classicGrid = el("div", { className: "games-grid", id: "games-classic-3d-grid", attrs: { "aria-live": "polite" } });
     for (const game of classicGames) {
       appendGameCard(classicGrid, game);
     }
     const section = el("section", { className: "games-classic-3d-section", id: "games-classic-3d-section", attrs: { "aria-label": "Classic 3D games" } }, [
-      el("h2", { className: "scores-title", text: "Classic 3D" }),
+      el("h2", { className: "scores-title games-section-title", text: "Classic 3D" }),
       classicGrid
     ]);
-    grid.insertAdjacentElement("afterend", section);
+    grid.insertAdjacentElement("beforebegin", section);
     // The classic 3D section is a sibling of #games-grid, so the delegated
     // #games-grid handler never sees its card clicks. Bind the same handler
     // to the freshly created section (recreated on every renderGames call).
     section.addEventListener("click", onGameCardClick);
+  }
+
+  if (twoDGames.length > 0) {
+    grid.classList.remove("hidden");
+    if (classicGames.length > 0 && grid.parentNode) {
+      grid.insertAdjacentElement("beforebegin", el("h2", {
+        className: "scores-title games-section-title",
+        id: "games-2d-heading",
+        text: "2D Arcade"
+      }));
+    }
+    for (const game of twoDGames) {
+      appendGameCard(grid, game);
+    }
+  } else {
+    grid.classList.add("hidden");
   }
 
   renderScores();
@@ -413,10 +530,68 @@ function renderLearningZone() {
 }
 
 function renderMedia() {
+  const grid = byId("media-grid");
+  const emptyBlock = byId("media-empty-block");
   const emptyMsg = byId("media-empty-message");
   const items = listMediaItems();
-  if (emptyMsg && items.length === 0) {
-    emptyMsg.textContent = tr("media.empty");
+  if (items.length === 0) {
+    if (grid) {
+      clear(grid);
+      grid.classList.add("hidden");
+    }
+    if (emptyBlock) emptyBlock.classList.remove("hidden");
+    if (emptyMsg) emptyMsg.textContent = tr("media.empty");
+    return;
+  }
+  if (emptyBlock) emptyBlock.classList.add("hidden");
+  if (!grid) return;
+  grid.classList.remove("hidden");
+  clear(grid);
+
+  for (const item of items) {
+    const player = item.kind === "video"
+      ? el("video", {
+          className: "media-player",
+          controls: true,
+          preload: "metadata",
+          playsinline: true,
+          src: item.src,
+          attrs: { "aria-label": item.titleEn }
+        })
+      : item.kind === "audio"
+        ? el("audio", {
+            className: "media-audio",
+            controls: true,
+            preload: "metadata",
+            src: item.src,
+            attrs: { "aria-label": item.titleEn }
+          })
+        : el("img", {
+            className: "media-player",
+            src: item.src,
+            alt: item.titleEn,
+            draggable: "false",
+            decoding: "async"
+          });
+
+    const infoChildren = [
+      el("div", { className: "media-card-meta" }, [
+        el("span", { className: "media-kind-pill", text: item.kind })
+      ]),
+      el("h2", { className: "media-card-title", text: item.titleEn })
+    ];
+    if (Array.isArray(item.tags) && item.tags.length > 0) {
+      infoChildren.push(
+        el("div", { className: "media-tags" }, item.tags.map((tag) => el("span", { className: "media-tag", text: tag })))
+      );
+    }
+
+    grid.appendChild(
+      el("article", { className: "media-card", dataset: { mediaId: item.id } }, [
+        player,
+        el("div", { className: "media-card-info" }, infoChildren)
+      ])
+    );
   }
 }
 
@@ -542,7 +717,15 @@ function init() {
     getParallax: () => tilt.getOffset()
   });
 
+  loadEmblemManifest().then((loaded) => {
+    emblemMap = loaded;
+    if (document.body.dataset.view === "hub") hydrateHubEmblems();
+  });
+
   window.addEventListener("pagehide", () => {
+    emblemController.dispose();
+    disposeGamePreviews();
+    pauseMediaPlayers();
     tilt.dispose();
     stars.dispose();
   });

@@ -11,7 +11,8 @@ const CONTENT_TYPES = Object.freeze({
   ".webp": "image/webp",
   ".woff2": "font/woff2",
   ".wasm": "application/wasm",
-  ".mp3": "audio/mpeg"
+  ".mp3": "audio/mpeg",
+  ".mp4": "video/mp4"
 });
 
 function getContentType(filePath) {

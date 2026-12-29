@@ -285,7 +285,7 @@
         </section>
 
         <section class="subview hidden" id="subview-media" aria-label="Media">
-          <div class="subview-panel">
+          <div class="subview-panel subview-panel--wide">
             <div class="panel-extrude-top" aria-hidden="true"></div>
             <div class="panel-extrude-bottom" aria-hidden="true"></div>
             <div class="panel-extrude-left" aria-hidden="true"></div>
@@ -295,7 +295,8 @@
               <div class="subview-header">
                 <h1 class="subview-title" data-i18n="media.heading">Media</h1>
               </div>
-              <div class="empty-block">
+              <div class="media-grid" id="media-grid" aria-live="polite"></div>
+              <div class="empty-block hidden" id="media-empty-block">
                 <p class="empty-message" id="media-empty-message" data-i18n="media.empty">No media yet.</p>
               </div>
             </div>

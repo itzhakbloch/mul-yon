@@ -4,6 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { gameCardHrefFromClickTarget, handleGameCardClick } from "../public/src/hub-ui/game-card-click.js";
+import { parseEmblemManifest, computeSpritePosition, isSafeEmblemPath } from "../public/src/hub-ui/emblems.js";
+import { listMediaItems, validateMediaIndex } from "../public/src/hub/media-index.js";
 
 const root = process.cwd();
 
@@ -323,8 +325,64 @@ test("game card click resolution: card clicks navigate, Play anchors keep native
   assert.match(main, /from "\.\/game-card-click\.js"/);
   assert.match(main, /byId\("games-grid"\)\?\.addEventListener\("click", onGameCardClick\)/);
   assert.match(main, /section\.addEventListener\("click", onGameCardClick\)/);
-  assert.match(main, /grid\.insertAdjacentElement\("afterend", section\)/);
+  assert.match(main, /grid\.insertAdjacentElement\("beforebegin", section\)/);
   assert.doesNotMatch(main, /innerHTML/);
+});
+
+test("v2 Blender emblems manifest, loader, Media unlock, badge removal, and obsidian vertical Games CSS", () => {
+  assert.ok(exists("public/src/hub-ui/emblems.js"));
+  const rawManifest = JSON.parse(read("public/hub-assets/emblems/manifest.json"));
+  const parsed = parseEmblemManifest(rawManifest);
+  const expectedIds = ["multiverse", "shops", "games", "maps", "learning-zone", "media"];
+  assert.deepEqual(Object.keys(parsed), expectedIds);
+  for (const id of expectedIds) {
+    const entry = parsed[id];
+    assert.ok(isSafeEmblemPath(entry.poster), `${id} poster must be safe relative path`);
+    assert.ok(isSafeEmblemPath(entry.sheet), `${id} sheet must be safe relative path`);
+    assert.ok(exists(entry.poster.replace(/^\.\//, "public/")), `${id} poster missing on disk`);
+    assert.ok(exists(entry.sheet.replace(/^\.\//, "public/")), `${id} sheet missing on disk`);
+    assert.equal(entry.cols, 6);
+    assert.equal(entry.rows, 4);
+    assert.equal(entry.frames, 24);
+    assert.equal(entry.fps, 15);
+  }
+  const p0 = computeSpritePosition(0, 6, 4);
+  assert.equal(p0.x, "0.0000%");
+  assert.equal(p0.y, "0.0000%");
+  assert.equal(p0.backgroundSize, "600% 400%");
+  const pLast = computeSpritePosition(23, 6, 4);
+  assert.equal(pLast.col, 5);
+  assert.equal(pLast.row, 3);
+  assert.equal(pLast.x, "100.0000%");
+  assert.equal(pLast.y, "100.0000%");
+  assert.equal(isSafeEmblemPath("/hub-assets/emblems/games-poster.webp"), false);
+  assert.equal(isSafeEmblemPath("../secret.webp"), false);
+  assert.equal(isSafeEmblemPath("data:image/webp;base64,abc"), false);
+
+  const main = read("public/src/hub-ui/main.js");
+  assert.match(main, /from "\.\/emblems\.js"/);
+  assert.match(main, /loadEmblemManifest\(\)/);
+  assert.doesNotMatch(main, /slab-badge/);
+  assert.match(main, /new Set\(\["multiverse", "games", "media"\]\)/);
+  assert.match(main, /el\("video"/);
+  assert.match(main, /preload:\s*"metadata"/);
+  assert.match(main, /playsinline:\s*true/);
+  assert.match(main, /tr\("status\.comingSoon"\)/);
+
+  const media = listMediaItems();
+  assert.deepEqual(validateMediaIndex(media), []);
+  assert.ok(media.some((item) => item.id === "mysterious-blues" && item.src === "./media/mysterious-blues.mp4"));
+
+  const css = read("public/launcher.css");
+  assert.match(css, /\.game-card-face\s*\{[^}]*flex-direction:\s*column/);
+  assert.match(css, /\.game-card-face\s*\{[^}]*align-items:\s*stretch/);
+  assert.match(css, /\.game-preview\s*\{[^}]*flex:\s*0 0 auto/);
+  assert.match(css, /\.game-preview\s*\{[^}]*aspect-ratio:\s*16\s*\/\s*9/);
+  assert.match(css, /body:not\(\[data-view="hub"\]\)\s*\.hub-rig\s*\{[^}]*--stage-tilt-scale:\s*0/);
+  assert.doesNotMatch(css, /\.slab-badge\b/);
+  for (const oldHex of ["#331c1b", "#231416", "#180d10", "#6b2920", "#4f1d18"]) {
+    assert.equal(css.toLowerCase().includes(oldHex), false, `old brown/rust hex ${oldHex} must be replaced`);
+  }
 });
 
 test("launcher local refs resolve to existing files", () => {

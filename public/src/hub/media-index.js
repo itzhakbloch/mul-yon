@@ -3,7 +3,15 @@ import { isSafeRelativeHref } from "./hub-router.js";
 export const MEDIA_INDEX_VERSION = 1;
 export const MEDIA_KINDS = Object.freeze(["audio", "video", "image", "stream"]);
 
-const DEFAULT_MEDIA = Object.freeze([]);
+const DEFAULT_MEDIA = Object.freeze([
+  Object.freeze({
+    id: "mysterious-blues",
+    titleEn: "Mysterious Blues",
+    kind: "video",
+    src: "./media/mysterious-blues.mp4",
+    tags: Object.freeze(["original", "blues", "music"])
+  })
+]);
 
 const FORBIDDEN_MEDIA_FIELDS = new Set([
   "creditCard", "cardNumber", "cvv", "cvc", "pan", "expiry", "expiration",

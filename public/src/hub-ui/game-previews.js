@@ -7,18 +7,33 @@ import { listClassic3dGames } from "../hub/games-classic-3d-index.js";
 // ---- Static metadata ----
 
 const GAME_HOOKS = Object.freeze({
-  "grid-viper": "Classic deterministic grid snake.",
-  "neon-alley": "Deterministic 2D maze-chase courier.",
-  "court-rally": "Deterministic paddle-and-ball rally.",
-  "signal-bastion": "Deterministic abstract space defense.",
-  "harbor-tiles": "Deterministic signal-route tile puzzle.",
-  "neon-brick-breaker-3d": "Neon brick-breaker combat sandbox.",
-  "sky-hopper-3d": "Sky-hopping platform runner.",
-  "stack-spire-3d": "Stack-spire building and drops.",
-  "orbit-blaster-3d": "Orbit-blaster aiming and firing.",
-  "pinball-pop-3d": "Pinball-pop flipper mayhem.",
-  "simon-totem-3d": "Simon-totem note pattern pads.",
-  "night-run-3d": "Night-run drift and boost racer."
+  "grid-viper": "Slither fast, outgrow the grid.",
+  "neon-alley": "Outrun bots through neon corridors.",
+  "court-rally": "Fast-paced neon paddle duels.",
+  "signal-bastion": "Defend the orbital relay core.",
+  "harbor-tiles": "Route glowing harbor signal tiles.",
+  "neon-brick-breaker-3d": "Smash glowing 3D brick walls.",
+  "sky-hopper-3d": "Leap across floating sky platforms.",
+  "stack-spire-3d": "Time each drop, tower higher.",
+  "orbit-blaster-3d": "Pilot, aim, clear asteroid waves.",
+  "pinball-pop-3d": "Flip, bounce, rack up combos.",
+  "simon-totem-3d": "Match glowing rhythm pad sequences.",
+  "night-run-3d": "Drift and boost at midnight."
+});
+
+const GAME_GENRE_CHIPS = Object.freeze({
+  "grid-viper": "Action",
+  "neon-alley": "Action",
+  "court-rally": "Action",
+  "signal-bastion": "Action",
+  "harbor-tiles": "Puzzle",
+  "neon-brick-breaker-3d": "Action",
+  "sky-hopper-3d": "Action",
+  "stack-spire-3d": "Puzzle",
+  "orbit-blaster-3d": "Action",
+  "pinball-pop-3d": "Action",
+  "simon-totem-3d": "Puzzle",
+  "night-run-3d": "Racing"
 });
 
 const GAME_GENRE_LABELS = Object.freeze({
@@ -54,6 +69,7 @@ function collectHubGameCards() {
       title: game.titleEn,
       hook: GAME_HOOKS[game.id] || game.descriptionEn,
       genreLabel: GAME_GENRE_LABELS[game.id] || "ARCADE",
+      genreChip: GAME_GENRE_CHIPS[game.id] || null,
       mode: "2D",
       kind: "2d",
       href: game.entryTarget,
@@ -68,6 +84,7 @@ function collectHubGameCards() {
       title: game.title,
       hook: GAME_HOOKS[game.id] || "",
       genreLabel: GAME_GENRE_LABELS[game.id] || "3D",
+      genreChip: GAME_GENRE_CHIPS[game.id] || null,
       mode: "3D",
       kind: "3d",
       href: game.entry,
@@ -87,16 +104,15 @@ export function listHubGameCards() {
 
 export const GAME_FILTER_CHIP_IDS = Object.freeze(["All", "3D", "2D Arcade", "Action", "Puzzle", "Racing"]);
 
-const ACTION_TAGS = Object.freeze(["snake", "maze", "rally", "defense"]);
-
 export function gameMatchesChip(game, chipId) {
   if (!game || typeof game !== "object") return false;
   if (chipId === "All") return true;
   if (chipId === "3D") return game.kind === "3d";
   if (chipId === "2D Arcade") return game.kind === "2d";
-  if (chipId === "Action") return game.kind === "2d" && Array.isArray(game.tags) && game.tags.some((t) => ACTION_TAGS.includes(t));
-  if (chipId === "Puzzle") return game.kind === "2d" && Array.isArray(game.tags) && game.tags.includes("puzzle");
-  if (chipId === "Racing") return game.kind === "2d" && Array.isArray(game.tags) && game.tags.includes("rally");
+  if (chipId === "Action" || chipId === "Puzzle" || chipId === "Racing") {
+    const genre = game.genreChip || GAME_GENRE_CHIPS[game.id] || null;
+    return genre === chipId;
+  }
   return false;
 }
 
@@ -402,38 +418,94 @@ export function resolvePreviewDpr() {
 
 // ---- Mount ----
 
-export function createGamePreview(canvas, id) {
-  if (!canvas || typeof canvas.getContext !== "function") return null;
-  const spec = resolveGamePreviewSpec(id);
-  if (!spec) return null;
-  const dpr = resolvePreviewDpr();
+function measureCanvas(canvas) {
   let cssWidth = 0;
   let cssHeight = 0;
   if (typeof canvas.clientWidth === "number") cssWidth = canvas.clientWidth;
   if (typeof canvas.clientHeight === "number") cssHeight = canvas.clientHeight;
-  if (!(cssWidth > 0) && typeof canvas.getBoundingClientRect === "function") {
+  if ((!(cssWidth > 0) || !(cssHeight > 0)) && typeof canvas.getBoundingClientRect === "function") {
     const rect = canvas.getBoundingClientRect();
-    if (rect && rect.width > 0) cssWidth = rect.width;
-  }
-  if (!(cssHeight > 0) && typeof canvas.getBoundingClientRect === "function") {
-    const rect = canvas.getBoundingClientRect();
-    if (rect && rect.height > 0) cssHeight = rect.height;
+    if (rect) {
+      if (!(cssWidth > 0) && rect.width > 0) cssWidth = rect.width;
+      if (!(cssHeight > 0) && rect.height > 0) cssHeight = rect.height;
+    }
   }
   if (!(cssWidth > 0)) cssWidth = 320;
   if (!(cssHeight > 0)) cssHeight = 180;
-  canvas.width = Math.max(1, Math.round(cssWidth * dpr));
-  canvas.height = Math.max(1, Math.round(cssHeight * dpr));
+  return { width: cssWidth, height: cssHeight };
+}
+
+function getResizeObserverCtor() {
+  if (typeof ResizeObserver === "function") return ResizeObserver;
+  if (canUseWindow() && typeof window.ResizeObserver === "function") return window.ResizeObserver;
+  return null;
+}
+
+export function createGamePreview(canvas, id) {
+  if (!canvas || typeof canvas.getContext !== "function") return null;
+  const spec = resolveGamePreviewSpec(id);
+  if (!spec) return null;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  paintGamePreview(ctx, spec, 0, { width: cssWidth, height: cssHeight });
-  return {
+
+  const initial = measureCanvas(canvas);
+  const initialDpr = resolvePreviewDpr();
+  const preview = {
     canvas: canvas,
     spec: spec,
-    size: { width: cssWidth, height: cssHeight },
-    dpr: dpr,
+    size: { width: initial.width, height: initial.height },
+    dpr: initialDpr,
     dispose: function () {}
   };
+
+  function applySize(nextW, nextH, force) {
+    const dpr = resolvePreviewDpr();
+    const w = Number.isFinite(nextW) && nextW > 0 ? nextW : 320;
+    const h = Number.isFinite(nextH) && nextH > 0 ? nextH : 180;
+    const pixelW = Math.max(1, Math.round(w * dpr));
+    const pixelH = Math.max(1, Math.round(h * dpr));
+    if (!force && canvas.width === pixelW && canvas.height === pixelH && preview.dpr === dpr) return;
+    canvas.width = pixelW;
+    canvas.height = pixelH;
+    preview.size.width = w;
+    preview.size.height = h;
+    preview.dpr = dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    paintGamePreview(ctx, spec, 0, preview.size);
+  }
+
+  applySize(initial.width, initial.height, true);
+
+  let observer = null;
+  const ObserverCtor = getResizeObserverCtor();
+  if (ObserverCtor) {
+    try {
+      observer = new ObserverCtor(function (entries) {
+        let next = null;
+        if (entries && entries.length > 0 && entries[0] && entries[0].contentRect) {
+          const rect = entries[0].contentRect;
+          if (rect.width > 0 && rect.height > 0) next = { width: rect.width, height: rect.height };
+        }
+        if (!next) next = measureCanvas(canvas);
+        applySize(next.width, next.height, false);
+      });
+      if (typeof observer.observe === "function") observer.observe(canvas);
+    } catch {
+      observer = null;
+    }
+  }
+
+  preview.dispose = function () {
+    if (observer && typeof observer.disconnect === "function") {
+      observer.disconnect();
+    }
+    observer = null;
+    if (activePreview === preview) {
+      stopPreviewRaf();
+    }
+  };
+
+  return preview;
 }
 
 // ---- Hover-driven animation (single shared RAF) ----
@@ -492,7 +564,7 @@ function ensureHoverMotionBound() {
     setPreviewActive(null);
   });
   document.addEventListener("visibilitychange", function (event) {
-    if (event && event.hidden) setPreviewActive(null);
+    if (document.hidden || (event && event.hidden)) setPreviewActive(null);
   });
 }
 

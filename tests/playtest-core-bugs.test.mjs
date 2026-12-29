@@ -333,8 +333,13 @@ test("app.js Three.js branch ticks arcade, hub disables OPEN footer, CSS frames 
   const hubMain = readText("public/src/hub-ui/main.js");
   assert.match(
     hubMain,
-    /if\s*\(!isEnabled\)\s*\{\s*faceChildren\.push\([\s\S]*?comingSoon[\s\S]*?\}\s*else\s*\{\s*faceChildren\.push\([\s\S]*?slab-footer/,
+    /if\s*\(isEnabled\)\s*\{\s*faceChildren\.push\([\s\S]*?slab-footer/,
     "disabled Hub cards must omit slab-footer/OPEN"
+  );
+  assert.doesNotMatch(
+    hubMain,
+    /slab-badge/,
+    "Hub slabs must not render COMING SOON/ACTIVE badge chips"
   );
 
   const styles = readText("public/styles.css");

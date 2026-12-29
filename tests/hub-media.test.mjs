@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 
 import {
   MEDIA_INDEX_VERSION,
@@ -11,11 +13,21 @@ import {
   filterMediaItems
 } from "../public/src/hub/media-index.js";
 
-test("media index: empty by default and valid", () => {
+test("media index: ships Mysterious Blues video entry and validates cleanly", () => {
   assert.equal(MEDIA_INDEX_VERSION, 1);
   assert.deepEqual(MEDIA_KINDS, ["audio", "video", "image", "stream"]);
-  assert.deepEqual(listMediaItems(), []);
+  const items = listMediaItems();
+  assert.deepEqual(items, [
+    {
+      id: "mysterious-blues",
+      titleEn: "Mysterious Blues",
+      kind: "video",
+      src: "./media/mysterious-blues.mp4",
+      tags: ["original", "blues", "music"]
+    }
+  ]);
   assert.deepEqual(validateMediaIndex(), []);
+  assert.ok(fs.existsSync(path.join(process.cwd(), "public/media/mysterious-blues.mp4")));
 });
 
 test("media index: validates safe relative items and rejects external URLs and PII", () => {

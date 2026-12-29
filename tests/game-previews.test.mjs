@@ -72,6 +72,9 @@ test("game preview specs: one per kept id with draw, mode, hook and href", () =>
     assert.equal(spec.id, id);
     assert.equal(typeof spec.draw, "function", `spec ${id} needs a draw function`);
     assert.ok(spec.hook && spec.hook.length > 0, `spec ${id} needs a 1-line hook`);
+    assert.doesNotMatch(spec.hook, /\bdeterministic\b/i, `spec ${id} hook should be player-facing`);
+    const wordCount = spec.hook.trim().split(/\s+/).length;
+    assert.ok(wordCount >= 3 && wordCount <= 5, `spec ${id} hook should be 3-5 words (got ${wordCount}: "${spec.hook}")`);
     assert.ok(["2D", "3D"].includes(spec.mode));
     if (spec.mode === "3D") assert.ok(spec.href && spec.href.startsWith("./games/"));
     if (spec.mode === "2D") assert.ok(spec.href && spec.href.startsWith("./games/"));
@@ -88,10 +91,10 @@ test("night-run-3d is the hero card; others are not", () => {
   }
 });
 
-test("filter chips: All=12, 3D=7, 2D Arcade=5, Action=4, Puzzle=1, Racing=1", () => {
+test("filter chips: All=12, 3D=7, 2D Arcade=5, Action=8, Puzzle=3, Racing=1", () => {
   const chips = buildGameFilterChips(listHubGameCards());
   assert.deepEqual(chips.map((c) => c.id), ["All", "3D", "2D Arcade", "Action", "Puzzle", "Racing"]);
-  assert.deepEqual(chips.map((c) => c.count), [12, 7, 5, 4, 1, 1]);
+  assert.deepEqual(chips.map((c) => c.count), [12, 7, 5, 8, 3, 1]);
   const all = filterGamesByChip(listHubGameCards(), "All");
   assert.equal(all.length, 12);
   const threeD = filterGamesByChip(listHubGameCards(), "3D");
@@ -101,11 +104,21 @@ test("filter chips: All=12, 3D=7, 2D Arcade=5, Action=4, Puzzle=1, Racing=1", ()
   assert.equal(twoD.length, 5);
   assert.ok(twoD.every((g) => g.kind === "2d"));
   const action = filterGamesByChip(listHubGameCards(), "Action");
-  assert.deepEqual(action.map((g) => g.id), ["grid-viper", "neon-alley", "court-rally", "signal-bastion"]);
+  assert.deepEqual(action.map((g) => g.id), [
+    "grid-viper",
+    "neon-alley",
+    "court-rally",
+    "signal-bastion",
+    "neon-brick-breaker-3d",
+    "sky-hopper-3d",
+    "orbit-blaster-3d",
+    "pinball-pop-3d"
+  ]);
   const puzzle = filterGamesByChip(listHubGameCards(), "Puzzle");
-  assert.deepEqual(puzzle.map((g) => g.id), ["harbor-tiles"]);
+  assert.deepEqual(puzzle.map((g) => g.id), ["harbor-tiles", "stack-spire-3d", "simon-totem-3d"]);
   const racing = filterGamesByChip(listHubGameCards(), "Racing");
-  assert.deepEqual(racing.map((g) => g.id), ["court-rally"]);
+  assert.deepEqual(racing.map((g) => g.id), ["night-run-3d"]);
+  assert.equal(racing.some((g) => g.id === "court-rally"), false);
 });
 
 test("paintGamePreview renders a static frame for every kept game without throwing", () => {
@@ -137,6 +150,42 @@ test("createGamePreview mounts a static frame at device pixel ratio 1 in Node", 
   assert.equal(preview.dpr, 1);
   assert.equal(preview.spec.id, "grid-viper");
   assert.equal(createGamePreview(null, "grid-viper"), null);
+});
+
+test("createGamePreview re-measures via ResizeObserver and disconnects on dispose", () => {
+  const savedRO = globalThis.ResizeObserver;
+  let observeCallback = null;
+  let observedNode = null;
+  let disconnected = false;
+  globalThis.ResizeObserver = class MockResizeObserver {
+    constructor(cb) { observeCallback = cb; }
+    observe(node) { observedNode = node; }
+    disconnect() { disconnected = true; }
+  };
+  try {
+    const canvas = {
+      clientWidth: 200,
+      clientHeight: 112,
+      width: 0,
+      height: 0,
+      getContext: () => fakeCtx(),
+      getBoundingClientRect: () => ({ width: 200, height: 112 })
+    };
+    const preview = createGamePreview(canvas, "night-run-3d");
+    assert.ok(preview);
+    assert.equal(observedNode, canvas);
+    assert.equal(canvas.width, 200);
+    assert.equal(canvas.height, 112);
+    observeCallback([{ contentRect: { width: 480, height: 270 } }]);
+    assert.equal(canvas.width, 480);
+    assert.equal(canvas.height, 270);
+    assert.deepEqual(preview.size, { width: 480, height: 270 });
+    preview.dispose();
+    assert.equal(disconnected, true);
+  } finally {
+    if (savedRO === undefined) delete globalThis.ResizeObserver;
+    else globalThis.ResizeObserver = savedRO;
+  }
 });
 
 test("hover wiring: enter activates the preview, leave clears it", () => {
