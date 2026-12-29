@@ -588,6 +588,8 @@ export function createBrooklynBedroomApartment({
             mixer.update(0.01);
           }
 
+          let hasOrbUpper = false;
+          const oculiFallback = [];
           root.traverse?.(node => {
             if (!node?.isBone) return;
             const k = String(node.name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
@@ -596,13 +598,17 @@ export function createBrooklynBedroomApartment({
             } else if (k === "claviclel" || k === "clavicler") {
               breathBones.push({ bone: node, rest: node.quaternion.clone(), scale: 0.018 });
             } else if (k === "orbicularis03l" || k === "orbicularis03r") {
+              hasOrbUpper = true;
               closedEyeBones.push({ bone: node, rest: node.quaternion.clone(), sign: -1, scale: 0.52 });
             } else if (k === "orbicularis04l" || k === "orbicularis04r") {
               closedEyeBones.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.2 });
             } else if (k === "oculi01l" || k === "oculi01r") {
-              closedEyeBones.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.42 });
+              oculiFallback.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.42 });
             }
           });
+          if (!hasOrbUpper && oculiFallback.length > 0) {
+            for (let i = 0; i < oculiFallback.length; i += 1) closedEyeBones.push(oculiFallback[i]);
+          }
         }
         orientSleeperOnBed(root, clipName, pos, yaw, headOffset);
         sleepersState[key] = {

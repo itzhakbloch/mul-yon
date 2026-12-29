@@ -251,6 +251,16 @@ test("configureGlbMaterialAlpha keeps hair/beard/brows/lashes MASK+DoubleSide+ma
   assert.equal(cornea.depthWrite, true);
   assert.equal(cornea.metalness, 0);
   assert.deepEqual(cornea.specularColor.toArray(), [1, 1, 1]);
+
+  const charEyes = new THREE.MeshStandardMaterial({ metalness: 0.5, roughness: 0.6, envMapIntensity: 0.5 });
+  charEyes.name = "man_smoker_eyes";
+  configureGlbMaterialAlpha(THREE, charEyes);
+  assert.equal(charEyes.transparent, false);
+  assert.equal(charEyes.alphaTest, 0);
+  assert.equal(charEyes.depthWrite, true);
+  assert.equal(charEyes.metalness, 0);
+  assert.equal(charEyes.roughness, 0.08);
+  assert.ok(charEyes.envMapIntensity >= 1.3 && charEyes.envMapIntensity <= 1.5);
 });
 
 test("facial blinking, smoker inhale/exhale cycle, and clerk bored schedule respect reducedMotion", () => {

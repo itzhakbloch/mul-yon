@@ -124,7 +124,7 @@ const ALPHA_CUTOUT_NAME_RE = /hair|beard|afro|braid|mhair|brow|lash|eyelash|eyeb
 // They combine an opaque sclera/iris shell with an outer cornea shell whose
 // texels are fully transparent, so they must stay MASK: forcing them OPAQUE
 // turns the cornea into a solid shell that hides the iris and pupil.
-const EYE_MATERIAL_NAME_RE = /(?:^|[._-])(?:eye|cornea|sclera|iris|pupil)(?:$|[._-])|^(?:high|low)-poly$/i;
+const EYE_MATERIAL_NAME_RE = /(?:^|[._-])(?:eyes?|cornea|sclera|iris|pupil)(?:$|[._-])|^(?:high|low)-poly$/i;
 const FORCE_OPAQUE_NAME_RE = /body|skin|suit|cloth|shoe|boot|muscle|teeth|tongue|casual|elegant|dress|shirt|pants|top/i;
 
 /**
@@ -166,10 +166,11 @@ export function configureGlbMaterialAlpha(THREE, material) {
       material.roughness = Math.max(Number.isFinite(material.roughness) ? material.roughness : 0.85, 0.8);
     }
   } else if (isEye) {
-    // Cornea texels are alpha 0: MASK removes the outer shell while the
-    // sclera/iris stays solid with depthWrite, so the iris is not occluded.
+    // Cornea shells (high-poly/low-poly or alpha-blended) use MASK so the outer
+    // transparent shell does not occlude the iris; opaque <char>_eyes stay OPAQUE.
+    const needsMask = wasBlend || hasAlphaTexture || /^(?:high|low)-poly$/i.test(name) || (material.alphaTest ?? 0) > 0;
     material.transparent = false;
-    material.alphaTest = Math.max(material.alphaTest ?? 0, 0.5);
+    material.alphaTest = needsMask ? Math.max(material.alphaTest ?? 0, 0.5) : 0;
     material.depthWrite = true;
     material.side = THREE.FrontSide;
     // Crisp readable cornea catchlight (kept modest to avoid milky/plastic glare).

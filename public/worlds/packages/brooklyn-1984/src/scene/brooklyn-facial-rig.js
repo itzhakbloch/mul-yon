@@ -21,6 +21,125 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : (v > hi ? hi : v);
 }
 
+/**
+ * Pure zero-allocation additive bone rotation guard.
+ * Prevents cumulative quaternion drift when AnimationMixer does NOT overwrite
+ * a bone every frame (paused mixer, missing track, or stripped constant track).
+ * Works with any { x, y, z, w } quaternion objects (zero Three.js import).
+ */
+export function createAdditiveBoneState() {
+  return {
+    lastApplied: { x: 0, y: 0, z: 0, w: 1 },
+    lastResult: { x: 0, y: 0, z: 0, w: 1 },
+    hasLast: false
+  };
+}
+
+function quatNormalize(q) {
+  const len = Math.hypot(q.x, q.y, q.z, q.w);
+  if (len > 1e-8) {
+    const inv = 1 / len;
+    q.x *= inv;
+    q.y *= inv;
+    q.z *= inv;
+    q.w *= inv;
+  } else {
+    q.x = 0; q.y = 0; q.z = 0; q.w = 1;
+  }
+  return q;
+}
+
+function quatMulInto(a, b, out) {
+  const ax = a.x, ay = a.y, az = a.z, aw = a.w;
+  const bx = b.x, by = b.y, bz = b.z, bw = b.w;
+  out.x = aw * bx + ax * bw + ay * bz - az * by;
+  out.y = aw * by - ax * bz + ay * bw + az * bx;
+  out.z = aw * bz + ax * by - ay * bx + az * bw;
+  out.w = aw * bw - ax * bx - ay * by - az * bz;
+  return out;
+}
+
+function quatVecInto(q, vx, vy, vz, out) {
+  const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+  const tx = 2 * (qy * vz - qz * vy);
+  const ty = 2 * (qz * vx - qx * vz);
+  const tz = 2 * (qx * vy - qy * vx);
+  out.x = vx + qw * tx + (qy * tz - qz * ty);
+  out.y = vy + qw * ty + (qz * tx - qx * tz);
+  out.z = vz + qw * tz + (qx * ty - qy * tx);
+  return out;
+}
+
+const _undoQ = { x: 0, y: 0, z: 0, w: 1 };
+const _tmpQ = { x: 0, y: 0, z: 0, w: 1 };
+const _relQ = { x: 0, y: 0, z: 0, w: 1 };
+const _invRelQ = { x: 0, y: 0, z: 0, w: 1 };
+
+function quatsMatch(a, b) {
+  const dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+  return Math.abs(dot) > 1 - 1e-6;
+}
+
+export function applyGuardedAdditiveQuat(boneQuat, deltaQuat, state) {
+  if (!boneQuat || !deltaQuat || !state) return;
+  if (state.hasLast && quatsMatch(boneQuat, state.lastResult)) {
+    // Mixer did not overwrite this bone since last frame: undo previous offset first.
+    const la = state.lastApplied;
+    _undoQ.x = -la.x; _undoQ.y = -la.y; _undoQ.z = -la.z; _undoQ.w = la.w;
+    quatMulInto(boneQuat, _undoQ, _tmpQ);
+    boneQuat.x = _tmpQ.x; boneQuat.y = _tmpQ.y; boneQuat.z = _tmpQ.z; boneQuat.w = _tmpQ.w;
+  }
+  quatMulInto(boneQuat, deltaQuat, _tmpQ);
+  quatNormalize(_tmpQ);
+  boneQuat.x = _tmpQ.x; boneQuat.y = _tmpQ.y; boneQuat.z = _tmpQ.z; boneQuat.w = _tmpQ.w;
+
+  state.lastApplied.x = deltaQuat.x;
+  state.lastApplied.y = deltaQuat.y;
+  state.lastApplied.z = deltaQuat.z;
+  state.lastApplied.w = deltaQuat.w;
+  state.lastResult.x = boneQuat.x;
+  state.lastResult.y = boneQuat.y;
+  state.lastResult.z = boneQuat.z;
+  state.lastResult.w = boneQuat.w;
+  state.hasLast = true;
+}
+
+export function clearGuardedAdditiveQuat(boneQuat, state) {
+  if (!state || !state.hasLast) return;
+  if (boneQuat && quatsMatch(boneQuat, state.lastResult)) {
+    const la = state.lastApplied;
+    _undoQ.x = -la.x; _undoQ.y = -la.y; _undoQ.z = -la.z; _undoQ.w = la.w;
+    quatMulInto(boneQuat, _undoQ, _tmpQ);
+    quatNormalize(_tmpQ);
+    boneQuat.x = _tmpQ.x; boneQuat.y = _tmpQ.y; boneQuat.z = _tmpQ.z; boneQuat.w = _tmpQ.w;
+  }
+  state.lastApplied.x = 0; state.lastApplied.y = 0; state.lastApplied.z = 0; state.lastApplied.w = 1;
+  state.hasLast = false;
+}
+
+/**
+ * Compute roll-invariant local eye-bone yaw (+ = character left) and pitch (+ = down)
+ * axes from head and eye world/armature rest quaternions.
+ * Pure math, zero allocations when outYawAxis/outPitchAxis are passed.
+ */
+export function computeLocalEyeAxesFromHeadToEye(headQuat, eyeQuat, outYawAxis = null, outPitchAxis = null) {
+  const yOut = outYawAxis || { x: 0, y: 1, z: 0 };
+  const pOut = outPitchAxis || { x: 1, y: 0, z: 0 };
+  if (!headQuat || !eyeQuat) return { yawAxis: yOut, pitchAxis: pOut };
+  // headToEye = conj(headQuat) * eyeQuat
+  _undoQ.x = -headQuat.x; _undoQ.y = -headQuat.y; _undoQ.z = -headQuat.z; _undoQ.w = headQuat.w;
+  quatMulInto(_undoQ, eyeQuat, _relQ);
+  quatNormalize(_relQ);
+  _invRelQ.x = -_relQ.x; _invRelQ.y = -_relQ.y; _invRelQ.z = -_relQ.z; _invRelQ.w = _relQ.w;
+  quatVecInto(_invRelQ, 0, 1, 0, yOut);
+  quatVecInto(_invRelQ, 1, 0, 0, pOut);
+  const yl = Math.hypot(yOut.x, yOut.y, yOut.z);
+  if (yl > 1e-8) { yOut.x /= yl; yOut.y /= yl; yOut.z /= yl; }
+  const pl = Math.hypot(pOut.x, pOut.y, pOut.z);
+  if (pl > 1e-8) { pOut.x /= pl; pOut.y /= pl; pOut.z /= pl; }
+  return { yawAxis: yOut, pitchAxis: pOut };
+}
+
 function lerp(a, b, t) {
   return a + (b - a) * t;
 }
@@ -434,7 +553,8 @@ export function stepFacialRig(state, ctx = {}, out = null) {
     o.socialActive = true;
   }
 
-  // Smoking behavior biases gaze down/away slightly and adds mouth action
+  // Smoking behavior: separate inhale peak (lips closed on filter, zero jawOpen),
+  // exhale (released pucker, gentle funnel + tiny relaxed jawOpen), and calm resting (closed mouth).
   let smokePucker = 0;
   let smokeFunnel = 0;
   let smokeJaw = 0;
@@ -442,17 +562,33 @@ export function stepFacialRig(state, ctx = {}, out = null) {
   let smokeBrowDown = 0;
   if (ctx.role === "smoker" && ctx.isSmokingClipActive) {
     const p = clamp(Number(ctx.puffAmount) || 0, 0, 1);
-    const phase = clamp(Number(ctx.smokingPhase) || 0, 0, 1);
-    // Inhale: pucker/funnel increases with puff, slight squint/browDown
-    // Exhale: release pucker, small jaw open + funnel relax
-    // phase 0..1 over loop; use puffAmount as main driver (already shaped by computeSmokerClipState)
-    smokePucker = clamp(p * 0.55, 0, 0.55);
-    smokeFunnel = clamp(p * 0.32 + (1 - p) * 0.08, 0, 0.4);
-    smokeJaw = clamp((1 - p) * 0.10 + (phase > 0.72 ? (1 - phase) * 0.15 : 0), 0, 0.18);
-    smokeSquint = clamp(p * 0.18, 0, 0.2);
-    smokeBrowDown = clamp(p * 0.10, 0, 0.12);
-    // look slightly down/aside during inhale
-    targetPitch += p * 0.06;
+    const hasInhale = Number.isFinite(ctx.inhaleAmount);
+    const inh = hasInhale ? clamp(ctx.inhaleAmount, 0, 1) : 0;
+    if (inh > 0.01) {
+      // Inhale peak: pucker lips snugly around filter with zero teeth poke-through.
+      smokePucker = clamp(inh * 0.50, 0, 0.52);
+      smokeFunnel = clamp(inh * 0.28, 0, 0.34);
+      smokeJaw = 0;
+      smokeSquint = clamp(inh * 0.18, 0, 0.20);
+      smokeBrowDown = clamp(inh * 0.09, 0, 0.12);
+    } else if (p > 0.01) {
+      // Exhale: release pucker, soft funnel + minimal jaw relax (no teeth poke-through).
+      smokePucker = hasInhale ? 0 : clamp(p * 0.55, 0, 0.55);
+      smokeFunnel = clamp(p * 0.24, 0, 0.32);
+      smokeJaw = clamp(p * 0.05, 0, 0.08);
+      smokeSquint = clamp(p * 0.06, 0, 0.10);
+      smokeBrowDown = 0;
+    } else {
+      // Resting/idle: calm closed mouth.
+      smokePucker = 0;
+      smokeFunnel = 0;
+      smokeJaw = 0;
+      smokeSquint = 0;
+      smokeBrowDown = 0;
+    }
+    // Look slightly down/aside during inhale
+    const focus = hasInhale ? inh : p;
+    targetPitch += focus * 0.05;
     targetYaw += Math.sin(t * 0.25 + state.seed) * 0.04;
   } else if (ctx.role === "sleeper") {
     // peaceful sleep: eyes closed, no gaze
