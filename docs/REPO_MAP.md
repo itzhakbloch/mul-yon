@@ -211,7 +211,7 @@ Summary: 363 source/tool scripts, 132 test files, 77 web/data assets, 37 markdow
 
 ### `public/src/core`
 
-- `public/src/core/fetch-with-timeout.js` (72 lines) — Shared fetch helper with an AbortController timeout so hung requests
+- `public/src/core/fetch-with-timeout.js` (87 lines) — Shared fetch helper with an AbortController timeout so hung requests
   - exports: DEFAULT_FETCH_TIMEOUT_MS, fetchWithTimeout | usedBy: 5
 
 ### `public/src/core/app`
@@ -1018,7 +1018,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/expansions-underwater.test.mjs` (370 lines)
 - `tests/expansions-vehicle-contract.test.mjs` (254 lines)
 - `tests/expansions-vehicle-systems.test.mjs` (256 lines)
-- `tests/fetch-with-timeout.test.mjs` (64 lines)
+- `tests/fetch-with-timeout.test.mjs` (85 lines)
 - `tests/field-journal.test.mjs` (289 lines)
 - `tests/game-previews.test.mjs` (285 lines)
 - `tests/games-classic-3d-pack.test.mjs` (135 lines)

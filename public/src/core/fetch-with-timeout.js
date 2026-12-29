@@ -9,31 +9,46 @@ function wrapResponseBodyTimeout(response, cleanup) {
     cleanup();
     return response;
   }
-  const wrap = (name) => {
+  const bodyMethods = ["json", "text", "arrayBuffer", "blob", "formData"];
+  const wrapMethod = (name) => {
     const original = response[name];
     if (typeof original !== "function") return null;
     return async function wrappedBodyRead(...args) {
       try {
-        return await original.apply(this, args);
+        return await original.apply(response, args);
       } finally {
         cleanup();
       }
     };
   };
-  const wrappedJson = wrap("json");
-  const wrappedText = wrap("text");
-  const wrappedArrayBuffer = wrap("arrayBuffer");
-  const wrappedBlob = wrap("blob");
-  const wrappedFormData = wrap("formData");
-
+  if (Object.isExtensible(response)) {
+    for (const name of bodyMethods) {
+      const wrapped = wrapMethod(name);
+      if (!wrapped) continue;
+      try {
+        Object.defineProperty(response, name, {
+          value: wrapped,
+          configurable: true,
+          writable: true,
+          enumerable: false
+        });
+      } catch {
+        // Ignore if a test mock locks the property.
+      }
+    }
+    return response;
+  }
+  const wrappedMap = Object.create(null);
+  for (const name of bodyMethods) {
+    const w = wrapMethod(name);
+    if (w) wrappedMap[name] = w;
+  }
   return new Proxy(response, {
-    get(target, prop, receiver) {
-      if (prop === "json" && wrappedJson) return wrappedJson.bind(target);
-      if (prop === "text" && wrappedText) return wrappedText.bind(target);
-      if (prop === "arrayBuffer" && wrappedArrayBuffer) return wrappedArrayBuffer.bind(target);
-      if (prop === "blob" && wrappedBlob) return wrappedBlob.bind(target);
-      if (prop === "formData" && wrappedFormData) return wrappedFormData.bind(target);
-      const value = Reflect.get(target, prop, receiver);
+    get(target, prop) {
+      if (Object.prototype.hasOwnProperty.call(wrappedMap, prop)) {
+        return wrappedMap[prop];
+      }
+      const value = Reflect.get(target, prop, target);
       return typeof value === "function" ? value.bind(target) : value;
     }
   });
