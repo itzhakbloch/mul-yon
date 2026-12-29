@@ -59,6 +59,7 @@
 html {
   width: 100%;
   min-height: 100%;
+  overflow-x: clip;
   background: var(--bg-deep);
 }
 
@@ -141,7 +142,7 @@ svg {
   width: 100%;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: 0 5.2vw 40px;
+  padding: 0 max(5.2vw, env(safe-area-inset-right, 0px)) max(40px, env(safe-area-inset-bottom, 0px)) max(5.2vw, env(safe-area-inset-left, 0px));
 }
 
 .site-header {
@@ -150,7 +151,7 @@ svg {
   justify-content: space-between;
   gap: 16px;
   min-height: 118px;
-  padding: 8px 0;
+  padding: max(8px, env(safe-area-inset-top, 0px)) 0 8px;
   border-bottom: 1px solid rgba(141, 168, 214, 0.16);
   background: linear-gradient(180deg, rgba(6, 9, 18, 0.78), rgba(6, 9, 18, 0));
 }
@@ -1746,6 +1747,154 @@ body:not([data-view="hub"]) .hub-rig {
 
   .gv-actions .slab-btn {
     flex: 1 1 0;
+  }
+}
+
+.hub-grid,
+.games-grid,
+.games-classic-3d-section,
+.subview,
+.subview-panel,
+.panel-face,
+.game-card,
+.game-card-face,
+.media-workspace,
+.media-card,
+.media-player-pane,
+.media-catalog {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 420px) {
+  .hub-shell {
+    padding-left: max(14px, env(safe-area-inset-left, 0px));
+    padding-right: max(14px, env(safe-area-inset-right, 0px));
+    padding-bottom: max(24px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .site-header {
+    min-height: 84px;
+    padding-top: max(6px, env(safe-area-inset-top, 0px));
+    padding-bottom: 6px;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 132px;
+    height: 74px;
+  }
+
+  .hub-scene {
+    padding: 14px 0 20px;
+    perspective: 820px;
+  }
+
+  .hub-grid {
+    row-gap: 30px;
+    padding-top: 18px;
+  }
+
+  .slab-3d,
+  .slab-face-front {
+    min-height: 156px;
+  }
+
+  .slab-face-front {
+    padding: 14px;
+  }
+
+  .slab-copy {
+    max-width: 56%;
+  }
+
+  .slab-title {
+    font-size: 18px;
+  }
+
+  .slab-emblem {
+    width: 48%;
+    top: -12px;
+    right: 2px;
+  }
+
+  .slab-btn {
+    padding: 8px 12px;
+  }
+
+  .panel-face {
+    padding: 16px 14px;
+  }
+
+  .subview-title {
+    font-size: 22px;
+  }
+
+  .games-grid {
+    gap: 14px;
+  }
+
+  .game-card-face {
+    padding: 12px;
+  }
+
+  .media-item-row {
+    padding: 10px;
+  }
+
+  .gv-cabinet {
+    padding: 12px;
+  }
+}
+
+@media (pointer: coarse) {
+  .brand,
+  .slab-btn,
+  .icon-close,
+  .game-chip,
+  .game-play-btn,
+  .media-item-row,
+  .gv-dpad button {
+    min-height: 44px;
+  }
+
+  .slab-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px;
+  }
+
+  .icon-close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+  }
+
+  .game-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 10px 14px;
+  }
+
+  .media-item-row {
+    min-height: 56px;
+  }
+
+  .gv-dpad button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .brand,
+  .slab-btn,
+  .icon-close,
+  .game-chip,
+  .game-card,
+  .slab-3d,
+  .media-item-row,
+  .gv-dpad button {
+    touch-action: manipulation;
   }
 }
 

@@ -278,7 +278,7 @@ function hydrateHubEmblems() {
 function renderHubGrid() {
   const grid = byId("hub-grid");
   if (!grid) return;
-  emblemController.stop();
+  emblemController.reset();
   clear(grid);
 
   const modules = listHubModules();

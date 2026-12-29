@@ -1,11 +1,13 @@
 // Data-driven v2 Blender M-emblem manifest loader and lightweight sprite-sheet
-// hover/focus animator for the Mul-Yon Launcher Hub.
+// hover/focus + mobile scroll autoplay animator for the Mul-Yon Hub.
 // Pure at import time: zero DOM access until invoked. Zero external URLs,
 // zero data URIs, zero Canvas 2D overhead.
 
 import { fetchWithTimeout } from "../core/fetch-with-timeout.js";
 
 export const EMBLEMS_MANIFEST_URL = "./hub-assets/emblems/manifest.json";
+export const MOBILE_ACTIVE_SHEET_LIMIT = 2;
+export const MOBILE_EMBLEM_VISIBILITY_THRESHOLD = 0.2;
 const MANIFEST_TIMEOUT_MS = 8000;
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
 const WHITESPACE_RE = /\s/;
@@ -93,13 +95,25 @@ export function computeSpritePosition(frameIndex, cols, rows) {
   };
 }
 
-function isReducedMotion() {
+function matchesMedia(query) {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
   try {
-    return Boolean(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    return Boolean(window.matchMedia(query).matches);
   } catch {
     return false;
   }
+}
+
+function isReducedMotion() {
+  return matchesMedia("(prefers-reduced-motion: reduce)");
+}
+
+function isCoarsePointer() {
+  return matchesMedia("(pointer: coarse)") || matchesMedia("(hover: none)");
+}
+
+function isDocumentHidden() {
+  return typeof document !== "undefined" && document.hidden === true;
 }
 
 function isSlabDisabled(slab) {
@@ -109,25 +123,85 @@ function isSlabDisabled(slab) {
   return false;
 }
 
+function nowMs() {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
 export function createEmblemController() {
   const sheetCache = new Map();
-  let active = null;
-  let pending = null;
+  const sessions = new Map();
+  const pending = new Map();
+  const visibleSlabs = new Map();
+  const boundSlabs = new Map();
+  let observer = null;
   let rafId = null;
   let disposed = false;
   let listenersBound = false;
   let reducedQuery = null;
 
-  function stop() {
-    pending = null;
+  function cancelRaf() {
     if (rafId !== null && typeof window !== "undefined" && typeof window.cancelAnimationFrame === "function") {
       window.cancelAnimationFrame(rafId);
     }
     rafId = null;
-    if (active) {
-      if (active.box && active.box.classList) active.box.classList.remove("is-animating");
-      active = null;
+  }
+
+  function releaseSession(session) {
+    if (session.box && session.box.classList) session.box.classList.remove("is-animating");
+    if (session.sprite && session.sprite.style) {
+      session.sprite.style.backgroundImage = "";
+      session.sprite.style.backgroundPosition = "";
+      session.sprite.style.backgroundSize = "";
     }
+  }
+
+  function pruneMobileSheetCache() {
+    if (!isCoarsePointer()) return;
+    const inUse = new Set();
+    for (const session of sessions.values()) inUse.add(session.entry.sheet);
+    for (const token of pending.values()) inUse.add(token.entry.sheet);
+    for (const [sheet, record] of sheetCache) {
+      if (record && record.status === "loaded" && !inUse.has(sheet)) {
+        sheetCache.delete(sheet);
+      }
+    }
+  }
+
+  function stopSession(slab, { prune = true } = {}) {
+    const session = sessions.get(slab);
+    if (!session) return;
+    releaseSession(session);
+    sessions.delete(slab);
+    if (sessions.size === 0) cancelRaf();
+    if (prune) pruneMobileSheetCache();
+  }
+
+  function stopPending(slab, { prune = true } = {}) {
+    if (!pending.has(slab)) return;
+    pending.delete(slab);
+    if (prune) pruneMobileSheetCache();
+  }
+
+  function stopSlab(slab) {
+    stopPending(slab);
+    stopSession(slab);
+  }
+
+  // Stops every active/pending sheet while preserving the current mobile
+  // visibility set so returning from a hidden tab can resume visible emblems.
+  function cancelAllSessions() {
+    pending.clear();
+    for (const session of sessions.values()) releaseSession(session);
+    sessions.clear();
+    cancelRaf();
+  }
+
+  function stop() {
+    cancelAllSessions();
+    visibleSlabs.clear();
+    pruneMobileSheetCache();
   }
 
   function applyFrame(session, frameIndex) {
@@ -137,37 +211,164 @@ export function createEmblemController() {
     session.sprite.style.backgroundPosition = `${pos.x} ${pos.y}`;
   }
 
-  function startSession(slab, box, sprite, entry) {
+  function ensureRaf() {
+    if (rafId !== null) return;
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") return;
+    const step = (now) => {
+      rafId = null;
+      if (disposed || isReducedMotion() || isDocumentHidden()) {
+        cancelAllSessions();
+        return;
+      }
+      for (const [slab, session] of sessions) {
+        if (session.slab.isConnected === false) {
+          stopSession(slab);
+          continue;
+        }
+        const elapsed = Math.max(0, now - session.startMs);
+        const frame = Math.floor((elapsed * session.entry.fps) / 1000) % session.entry.frames;
+        applyFrame(session, frame);
+      }
+      if (sessions.size > 0) {
+        rafId = window.requestAnimationFrame(step);
+      }
+    };
+    rafId = window.requestAnimationFrame(step);
+  }
+
+  function startSession(slab, box, sprite, entry, { mobile = false } = {}) {
     if (disposed || isReducedMotion() || isSlabDisabled(slab)) return;
     if (!box || !sprite || !entry || !entry.sheet) return;
-    stop();
+    if (sessions.has(slab)) return;
+
+    if (mobile) {
+      while (sessions.size >= MOBILE_ACTIVE_SHEET_LIMIT) {
+        const oldestSlab = sessions.keys().next().value;
+        stopSession(oldestSlab, { prune: false });
+      }
+    } else {
+      cancelAllSessions();
+    }
+
     const pos = computeSpritePosition(0, entry.cols, entry.rows);
     sprite.style.backgroundImage = `url("${entry.sheet}")`;
     sprite.style.backgroundSize = pos.backgroundSize;
     sprite.style.backgroundPosition = `${pos.x} ${pos.y}`;
     if (box.classList) box.classList.add("is-animating");
 
-    const nowMs = typeof performance !== "undefined" && typeof performance.now === "function"
-      ? performance.now()
-      : Date.now();
-    active = { slab, box, sprite, entry, startMs: nowMs, lastFrame: 0 };
+    sessions.set(slab, { slab, box, sprite, entry, startMs: nowMs(), lastFrame: 0 });
+    pruneMobileSheetCache();
+    ensureRaf();
+  }
 
-    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") return;
-    const step = (now) => {
-      if (disposed || !active || isReducedMotion()) {
-        stop();
-        return;
+  function trimPendingForMobile() {
+    if (!isCoarsePointer()) return;
+    while (pending.size > MOBILE_ACTIVE_SHEET_LIMIT) {
+      const oldestSlab = pending.keys().next().value;
+      pending.delete(oldestSlab);
+    }
+    pruneMobileSheetCache();
+  }
+
+  function activate(slab, box, sprite, entry, options = {}) {
+    if (disposed || isReducedMotion() || isSlabDisabled(slab)) return;
+    if (!entry || !entry.sheet) return;
+    const mobile = options.mode === "mobile";
+    if (mobile && (sessions.has(slab) || pending.has(slab))) return;
+    ensureGlobalListeners();
+
+    const cached = sheetCache.get(entry.sheet);
+    if (cached && cached.status === "loaded") {
+      startSession(slab, box, sprite, entry, { mobile });
+      return;
+    }
+    if (cached && cached.status === "error") {
+      return;
+    }
+
+    if (!mobile) stop();
+    const token = { slab, box, sprite, entry, mobile };
+    pending.set(slab, token);
+    if (mobile) trimPendingForMobile();
+
+    if (cached && cached.status === "loading") {
+      return;
+    }
+
+    if (typeof Image !== "function") return;
+    const img = new Image();
+    img.decoding = "async";
+    const record = { status: "loading", img };
+    sheetCache.set(entry.sheet, record);
+    img.onload = () => {
+      record.status = "loaded";
+      if (disposed || isReducedMotion()) return;
+      let started = 0;
+      for (const [key, target] of pending) {
+        if (target.entry.sheet !== entry.sheet) continue;
+        pending.delete(key);
+        if (target.mobile && !visibleSlabs.has(key)) continue;
+        if (isDocumentHidden() || isSlabDisabled(key)) continue;
+        startSession(key, target.box, target.sprite, target.entry, { mobile: target.mobile });
+        started += 1;
       }
-      if (!active.slab.isConnected) {
-        stop();
-        return;
-      }
-      const elapsed = Math.max(0, now - active.startMs);
-      const frame = Math.floor((elapsed * active.entry.fps) / 1000) % active.entry.frames;
-      applyFrame(active, frame);
-      rafId = window.requestAnimationFrame(step);
+      if (started === 0) pruneMobileSheetCache();
     };
-    rafId = window.requestAnimationFrame(step);
+    img.onerror = () => {
+      record.status = "error";
+      for (const [key, target] of pending) {
+        if (target.entry.sheet === entry.sheet) pending.delete(key);
+      }
+    };
+    img.src = entry.sheet;
+  }
+
+  function activateMobileSlab(slab) {
+    const meta = boundSlabs.get(slab);
+    if (!meta) return;
+    if (isDocumentHidden() || isReducedMotion() || isSlabDisabled(slab)) return;
+    if (slab.isConnected === false) return;
+    activate(slab, meta.box, meta.sprite, meta.entry, { mode: "mobile" });
+  }
+
+  function resumeVisibleMobile() {
+    if (disposed || isDocumentHidden() || isReducedMotion()) return;
+    for (const slab of visibleSlabs.keys()) {
+      activateMobileSlab(slab);
+    }
+  }
+
+  function ensureObserver() {
+    if (observer || disposed) return observer;
+    const ObserverCtor = typeof IntersectionObserver === "function"
+      ? IntersectionObserver
+      : (typeof window !== "undefined" && typeof window.IntersectionObserver === "function"
+        ? window.IntersectionObserver
+        : null);
+    if (!ObserverCtor) return null;
+    try {
+      observer = new ObserverCtor((entries) => {
+        if (disposed) return;
+        for (const entry of entries || []) {
+          const target = entry ? entry.target : null;
+          if (!target || !boundSlabs.has(target)) continue;
+          const ratio = typeof entry.intersectionRatio === "number" ? entry.intersectionRatio : 0;
+          const intersecting = entry.isIntersecting === undefined ? ratio > 0 : Boolean(entry.isIntersecting);
+          const visible = intersecting && ratio >= MOBILE_EMBLEM_VISIBILITY_THRESHOLD;
+          if (!visible) {
+            visibleSlabs.delete(target);
+            stopPending(target);
+            stopSession(target);
+            continue;
+          }
+          visibleSlabs.set(target, true);
+          if (!isDocumentHidden()) activateMobileSlab(target);
+        }
+      }, { threshold: [0, MOBILE_EMBLEM_VISIBILITY_THRESHOLD] });
+    } catch {
+      observer = null;
+    }
+    return observer;
   }
 
   function onBlur() {
@@ -175,11 +376,19 @@ export function createEmblemController() {
   }
 
   function onVisibilityChange() {
-    if (typeof document !== "undefined" && document.hidden) stop();
+    if (isDocumentHidden()) {
+      cancelAllSessions();
+      return;
+    }
+    if (isCoarsePointer()) resumeVisibleMobile();
   }
 
   function onMotionChange(event) {
-    if (event && event.matches) stop();
+    if (event && event.matches) {
+      cancelAllSessions();
+      return;
+    }
+    if (isCoarsePointer()) resumeVisibleMobile();
   }
 
   function ensureGlobalListeners() {
@@ -201,56 +410,27 @@ export function createEmblemController() {
     }
   }
 
-  function activate(slab, box, sprite, entry) {
-    if (disposed || isReducedMotion() || isSlabDisabled(slab)) return;
-    if (!entry || !entry.sheet) return;
-    ensureGlobalListeners();
-
-    const cached = sheetCache.get(entry.sheet);
-    if (cached && cached.status === "loaded") {
-      startSession(slab, box, sprite, entry);
-      return;
-    }
-    if (cached && cached.status === "error") {
-      return;
-    }
-
-    const token = { slab, box, sprite, entry };
-    stop();
-    pending = token;
-
-    if (cached && cached.status === "loading") {
-      return;
-    }
-
-    if (typeof Image !== "function") return;
-    const img = new Image();
-    img.decoding = "async";
-    const record = { status: "loading", img };
-    sheetCache.set(entry.sheet, record);
-    img.onload = () => {
-      record.status = "loaded";
-      if (!disposed && pending && pending.entry.sheet === entry.sheet && !isReducedMotion()) {
-        const target = pending;
-        pending = null;
-        startSession(target.slab, target.box, target.sprite, target.entry);
-      }
-    };
-    img.onerror = () => {
-      record.status = "error";
-      if (pending && pending.entry.sheet === entry.sheet) pending = null;
-    };
-    img.src = entry.sheet;
-  }
-
   function bindSlab(slab, box, sprite, entry) {
     if (!slab || !box || !sprite || !entry || !entry.sheet) return;
     if (isSlabDisabled(slab) || typeof slab.addEventListener !== "function") return;
     ensureGlobalListeners();
 
+    if (isCoarsePointer()) {
+      boundSlabs.set(slab, { box, sprite, entry });
+      const io = ensureObserver();
+      if (io) {
+        try {
+          io.observe(slab);
+        } catch {
+          // Ignore observer errors and keep poster-only emblems.
+        }
+      }
+      return;
+    }
+
     const onEnter = () => activate(slab, box, sprite, entry);
     const onLeave = () => {
-      if ((active && active.slab === slab) || (pending && pending.slab === slab)) stop();
+      if (sessions.has(slab) || pending.has(slab)) stopSlab(slab);
     };
     const onFocusOut = (event) => {
       const next = event ? event.relatedTarget : null;
@@ -264,9 +444,22 @@ export function createEmblemController() {
     slab.addEventListener("focusout", onFocusOut);
   }
 
+  function reset() {
+    stop();
+    boundSlabs.clear();
+    if (observer) {
+      try {
+        observer.disconnect();
+      } catch {
+        // Ignore disconnect errors during teardown.
+      }
+    }
+    observer = null;
+  }
+
   function dispose() {
     disposed = true;
-    stop();
+    reset();
     if (listenersBound && typeof window !== "undefined") {
       window.removeEventListener("blur", onBlur);
       if (typeof document !== "undefined") {
@@ -281,5 +474,5 @@ export function createEmblemController() {
     sheetCache.clear();
   }
 
-  return { activate, bindSlab, stop, dispose };
+  return { activate, bindSlab, stop, reset, dispose };
 }
