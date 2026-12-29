@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Focused smoke verification for the 10 additive classic 3D games.
+ * Focused smoke verification for the 7 additive classic 3D games.
  * Checks: manifest/registry, required files, lifecycle contract surface, WebGL render path,
  * input/pause/reset/mute wiring, localStorage high-score key, validator pass, and play-host wiring.
  */
@@ -12,14 +12,10 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ids = [
   "neon-brick-breaker-3d",
-  "viper-grid-3d",
   "sky-hopper-3d",
   "stack-spire-3d",
   "orbit-blaster-3d",
-  "maze-runner-3d",
   "pinball-pop-3d",
-  "tile-match-cube-3d",
-  "kart-drift-trial-3d",
   "simon-totem-3d",
   "night-run-3d"
 ];

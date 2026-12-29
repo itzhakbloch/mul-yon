@@ -11,8 +11,7 @@ import {
   HUB_DEFAULT_LOCALE,
   t
 } from "../hub/hub-i18n.js";
-import { listGames, getHighScores, parseScoreBoard, createEmptyScoreBoard } from "../hub/games-index.js";
-import { listClassic3dGames } from "../hub/games-classic-3d-index.js";
+import { getHighScores, parseScoreBoard, createEmptyScoreBoard } from "../hub/games-index.js";
 import { listShopProducts } from "../hub/shops-catalog.js";
 import { listWorldAtlasEntries } from "../hub/maps-index.js";
 import { listMediaItems } from "../hub/media-index.js";
@@ -20,6 +19,13 @@ import { getBrowserStorage } from "./storage-safe.js";
 import { handleGameCardClick } from "./game-card-click.js";
 import { mountDualStarfield } from "./starfield-3d.js";
 import { mountCameraTilt } from "./tilt-3d.js";
+import {
+  listHubGameCards,
+  filterGamesByChip,
+  buildGameFilterChips,
+  createGamePreview,
+  attachGamePreviewHover
+} from "./game-previews.js";
 
 const STORAGE = getBrowserStorage("local");
 const STORAGE_KEYS = Object.freeze({
@@ -37,7 +43,8 @@ const SUBVIEW_IDS = Object.freeze([
 const state = {
   route: parseHubRoute(window.location.hash || "#hub"),
   history: createHubHistoryState(window.location.hash || "#hub"),
-  scores: createEmptyScoreBoard()
+  scores: createEmptyScoreBoard(),
+  gameFilter: "All"
 };
 
 function tr(key) {
@@ -300,68 +307,83 @@ function renderScores() {
   });
 }
 
+function renderGameFilterChips() {
+  const chipsRow = byId("games-filter-chips");
+  if (!chipsRow) return;
+  clear(chipsRow);
+  const cards = listHubGameCards();
+  for (const chip of buildGameFilterChips(cards)) {
+    const btn = el("button", {
+      className: chip.id === state.gameFilter ? "game-chip is-active" : "game-chip",
+      dataset: { filter: chip.id },
+      text: chip.id,
+      attrs: { "aria-pressed": chip.id === state.gameFilter ? "true" : "false" }
+    });
+    btn.addEventListener("click", () => {
+      state.gameFilter = chip.id;
+      renderGames();
+    });
+    chipsRow.appendChild(btn);
+  }
+}
+
+function appendGameCard(parent, game) {
+  const canvas = el("canvas", {
+    className: "game-preview-canvas",
+    attrs: { "aria-hidden": "true", "data-preview-game": game.id }
+  });
+  const face = el("div", { className: "game-card-face" }, [
+    el("div", { className: "game-preview" }, [canvas]),
+    el("div", { className: "game-card-info" }, [
+      el("span", { className: "game-mode-tag", text: game.mode }),
+      el("span", { className: "game-genre-pill", text: game.genreLabel }),
+      el("h2", { text: game.title }),
+      el("p", { text: game.hook })
+    ]),
+    el("a", {
+      className: "slab-btn slab-btn-primary game-play-btn",
+      href: game.href,
+      draggable: "false",
+      dataset: { gameLaunch: game.id },
+      text: tr("games.play")
+    })
+  ]);
+  const cardClass = "game-card" + (game.isHero ? " game-card--hero" : "");
+  const card = el("article", {
+    className: cardClass,
+    draggable: "false",
+    dataset: { gameId: game.id, href: game.href }
+  }, [...createExtrudedSides("card"), face]);
+  parent.appendChild(card);
+  const preview = createGamePreview(canvas, game.id);
+  if (preview) attachGamePreviewHover(card, preview);
+  return card;
+}
+
 function renderGames() {
   hydrateScores();
   const grid = byId("games-grid");
   if (!grid) return;
   clear(grid);
+  renderGameFilterChips();
 
-  const games = listGames().filter((g) => g.status === "ready" && g.launchMode === "standalone" && g.entryTarget);
-  if (games.length === 0) {
+  const allCards = listHubGameCards();
+  const visibleCards = filterGamesByChip(allCards, state.gameFilter);
+  if (visibleCards.length === 0) {
     grid.appendChild(el("p", { className: "empty-message", text: tr("games.empty") }));
-  } else {
-    for (const game of games) {
-      const face = el("div", { className: "game-card-face" }, [
-        el("div", { className: "game-card-info" }, [
-          el("span", { className: "game-mode-tag", text: tr("games.mode.standalone") }),
-          el("h2", { text: game.titleEn }),
-          el("p", { text: game.descriptionEn })
-        ]),
-        el("a", {
-          className: "slab-btn slab-btn-primary game-play-btn",
-          href: game.entryTarget,
-          draggable: "false",
-          dataset: { gameLaunch: game.id },
-          text: tr("games.play")
-        })
-      ]);
-      const card = el("article", {
-        className: "game-card",
-        draggable: "false",
-        dataset: { gameId: game.id, href: game.entryTarget }
-      }, [...createExtrudedSides("card"), face]);
-      grid.appendChild(card);
-    }
+  }
+  for (const game of visibleCards) {
+    if (game.kind === "2d") appendGameCard(grid, game);
   }
 
   // Additive: Classic 3D section (separate from existing 2D games list).
   const existingClassic = byId("games-classic-3d-section");
   if (existingClassic && existingClassic.parentNode) existingClassic.parentNode.removeChild(existingClassic);
-  const classicGames = listClassic3dGames().filter((g) => g && g.status === "ready" && g.launchMode === "standalone");
+  const classicGames = visibleCards.filter((g) => g.kind === "3d");
   if (classicGames.length > 0 && grid.parentNode) {
     const classicGrid = el("div", { className: "games-grid", id: "games-classic-3d-grid", attrs: { "aria-live": "polite" } });
     for (const game of classicGames) {
-      const href = game.entry;
-      const face = el("div", { className: "game-card-face" }, [
-        el("div", { className: "game-card-info" }, [
-          el("span", { className: "game-mode-tag", text: "CLASSIC 3D" }),
-          el("h2", { text: game.title }),
-          el("p", { text: game.controls })
-        ]),
-        el("a", {
-          className: "slab-btn slab-btn-primary game-play-btn",
-          href,
-          draggable: "false",
-          dataset: { gameLaunch: game.id },
-          text: tr("games.play")
-        })
-      ]);
-      const card = el("article", {
-        className: "game-card",
-        draggable: "false",
-        dataset: { gameId: game.id, href }
-      }, [...createExtrudedSides("card"), face]);
-      classicGrid.appendChild(card);
+      appendGameCard(classicGrid, game);
     }
     const section = el("section", { className: "games-classic-3d-section", id: "games-classic-3d-section", attrs: { "aria-label": "Classic 3D games" } }, [
       el("h2", { className: "scores-title", text: "Classic 3D" }),

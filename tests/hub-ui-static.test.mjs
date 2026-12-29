@@ -312,10 +312,10 @@ test("game card click resolution: card clicks navigate, Play anchors keep native
   assert.equal(gameCardHrefFromClickTarget(null), null);
   assert.equal(gameCardHrefFromClickTarget({}), null);
   const navigated = [];
-  assert.equal(handleGameCardClick({ target: makeTarget({ href: "./games/viper-grid-3d/index.html" }) }, (href) => navigated.push(href)), "./games/viper-grid-3d/index.html");
-  assert.deepEqual(navigated, ["./games/viper-grid-3d/index.html"]);
-  assert.equal(handleGameCardClick({ target: makeTarget({ inAnchor: true, href: "./games/viper-grid-3d/index.html" }) }, (href) => navigated.push(href)), null);
-  assert.deepEqual(navigated, ["./games/viper-grid-3d/index.html"]);
+  assert.equal(handleGameCardClick({ target: makeTarget({ href: "./games/neon-brick-breaker-3d/index.html" }) }, (href) => navigated.push(href)), "./games/neon-brick-breaker-3d/index.html");
+  assert.deepEqual(navigated, ["./games/neon-brick-breaker-3d/index.html"]);
+  assert.equal(handleGameCardClick({ target: makeTarget({ inAnchor: true, href: "./games/neon-brick-breaker-3d/index.html" }) }, (href) => navigated.push(href)), null);
+  assert.deepEqual(navigated, ["./games/neon-brick-breaker-3d/index.html"]);
 
   // Static wiring: main.js binds the shared handler to #games-grid (2D cards)
   // and to the classic 3D section it creates as a sibling of that grid.

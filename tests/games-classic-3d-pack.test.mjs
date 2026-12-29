@@ -13,20 +13,16 @@ import {
 const root = process.cwd();
 const IDS = [
   "neon-brick-breaker-3d",
-  "viper-grid-3d",
   "sky-hopper-3d",
   "stack-spire-3d",
   "orbit-blaster-3d",
-  "maze-runner-3d",
   "pinball-pop-3d",
-  "tile-match-cube-3d",
-  "kart-drift-trial-3d",
   "simon-totem-3d",
   "night-run-3d"
 ];
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("classic 3D games registry: 11 additive entries with required manifest fields", () => {
+test("classic 3D games registry: 7 additive entries with required manifest fields", () => {
   const games = listClassic3dGames();
   assert.deepEqual(validateClassic3dGamesIndex(games), []);
   assert.deepEqual(games.map((g) => g.id), IDS);
@@ -128,7 +124,7 @@ test("games syntax gate: module check rejects the spawnspace-rocks fixture and a
 
 test("games syntax gate: every .js/.mjs under public/games/ parses as an ES module", () => {
   const files = listGameScripts(path.join(root, "public/games"));
-  assert.ok(files.length >= 29, `expected at least 29 game scripts, found ${files.length}`);
+  assert.ok(files.length >= 21, `expected at least 21 game scripts, found ${files.length}`);
   const failures = [];
   for (const file of files) {
     const rel = path.relative(root, file);
