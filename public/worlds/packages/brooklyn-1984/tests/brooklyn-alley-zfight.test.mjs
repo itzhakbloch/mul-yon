@@ -296,7 +296,13 @@ test("alley brick wall end faces keep the same world UV scale as broad faces", (
 });
 
 test("alley AC units mount under the alley group hidden in interior mode and restore on exit", () => {
-  const adapterSrc = readFileSync(new URL("../../../../../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js", import.meta.url), "utf8");
+  const adapterSrc = [
+    "brooklyn-scene-adapter.js",
+    "brooklyn-scene-world.js",
+    "brooklyn-scene-cast.js",
+    "brooklyn-scene-subsystems.js",
+    "brooklyn-scene-qa.js"
+  ].map(file => readFileSync(new URL(`../../../../../public/worlds/packages/brooklyn-1984/src/scene/${file}`, import.meta.url), "utf8")).join("\n");
   const localModelsSrc = readFileSync(new URL("../../../../../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-models.js", import.meta.url), "utf8");
   const runtimeSrc = readFileSync(new URL("../../../../../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-runtime.js", import.meta.url), "utf8");
   const parallelBlockSrc = readFileSync(new URL("../../../../../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-parallel-block.js", import.meta.url), "utf8");

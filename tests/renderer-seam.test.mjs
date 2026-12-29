@@ -504,6 +504,8 @@ test("app controllers and decoupled tests contain zero static imports of world-r
   for (const rel of [
     "public/src/app.js",
     "public/src/core/app/world-travel.js",
+    "public/src/core/app/world-travel-targets.js",
+    "public/src/core/app/world-travel-engines.js",
     "public/src/core/app/input-controller.js",
     "public/src/core/app/renderer-seam.js",
     "tests/night-lighting.test.mjs",

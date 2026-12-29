@@ -363,7 +363,11 @@ test("Stage 2.5 shell and adapter hardening invariants are wired", () => {
   assert.ok(pagehideBody.indexOf("if (event?.persisted)") < pagehideBody.indexOf("renderer.dispose()"), "persisted pagehide branch must run before full renderer.dispose()");
   assert.match(appSrc, /window\.addEventListener\("pageshow",[\s\S]*?if \(!event\?\.persisted\) return;[\s\S]*?renderer\.isDisposed\?\.\(\)/);
 
-  const travelSrc = read("public/src/core/app/world-travel.js");
+  const travelSrc = [
+    "public/src/core/app/world-travel.js",
+    "public/src/core/app/world-travel-targets.js",
+    "public/src/core/app/world-travel-engines.js"
+  ].map(read).join("\n");
   assert.ok(!/\bawait fetch\(/.test(travelSrc), "world-travel.js must route fetches through fetchWithTimeout");
   const portalLegacyIdx = travelSrc.indexOf("renderer.buildWorldGeometry(nextWorld, data);");
   const portalUnloadIdx = travelSrc.indexOf("unloadThree();", portalLegacyIdx);

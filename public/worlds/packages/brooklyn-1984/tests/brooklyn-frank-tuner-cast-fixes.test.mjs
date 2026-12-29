@@ -150,7 +150,13 @@ test("smoker tuner pure defaults, bounds, query gate, and zero DOM when not enab
   assert.equal(mountSmokerTuner({ doc: null, getTargetWrapper: () => null }), null);
 
   // The scene adapter must lazy-import the tuner, never static-import it.
-  const adapterSrc = fs.readFileSync(path.join(SCENE_DIR, "brooklyn-scene-adapter.js"), "utf8");
+  const adapterSrc = [
+    "brooklyn-scene-adapter.js",
+    "brooklyn-scene-world.js",
+    "brooklyn-scene-cast.js",
+    "brooklyn-scene-subsystems.js",
+    "brooklyn-scene-qa.js"
+  ].map(file => fs.readFileSync(path.join(SCENE_DIR, file), "utf8")).join("\n");
   assert.ok(adapterSrc.includes('import("./brooklyn-smoker-tuner.js")'), "adapter lazy-imports tuner");
   assert.ok(!adapterSrc.includes('from "./brooklyn-smoker-tuner.js"'), "adapter must not static-import tuner");
 });

@@ -1,0 +1,381 @@
+// Shared GLB cast spawning, animation library, pharmacy window browser clone,
+// and opt-in ?tune=smoker dev tuner wiring for the Brooklyn scene adapter.
+// Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
+
+import {
+  createBrooklynAnimationLibrary,
+  extractSkeletonRestPose
+} from "./brooklyn-animation-library.js";
+import {
+  applyDistinctOutfitTint,
+  BROOKLYN_FAMILY_TRIO_OBSTACLE,
+  BROOKLYN_GLB_CAST_SPECS,
+  BROOKLYN_GLB_SKIP_PROCEDURAL_IDS,
+  BROOKLYN_VINYL_CRATE_OBSTACLE,
+  attachGlbCharacterLife,
+  computeBlinkAmount,
+  createOldManCrossingState
+} from "./brooklyn-cast-glb.js";
+import {
+  collectSidewalkObstacles,
+  createGlbPedestrianPlacer,
+  createGlbPedestrianSteerer,
+  disposeGlbPedestrian
+} from "./brooklyn-glb-pedestrian.js";
+import { getBrooklynPropColliders } from "./brooklyn-props-glb.js";
+
+export function createBrooklynSceneCast({
+  THREE,
+  SkeletonUtils,
+  exteriorGroup,
+  data,
+  actors,
+  parallelBlock,
+  streetScene,
+  assetLoader,
+  contactShadowMaterial,
+  contactShadowGeometry,
+  disposables,
+  proceduralRenderer,
+  isDisposed,
+  getAtmosphereFx
+}) {
+  // Shared GLB cast (8 Blender 5.3 + MPFB 2.0.18 characters). Matching
+  // procedural rigs were skipped during buildActors so zero duplicates exist in
+  // Three.js. One shared animation library (animations.glb) loads once per scene.
+  const glbPedestrianSpecs = BROOKLYN_GLB_CAST_SPECS;
+  const useGlbPedestrians = !proceduralRenderer && Boolean(assetLoader);
+  const glbSkipIds = useGlbPedestrians ? new Set(BROOKLYN_GLB_SKIP_PROCEDURAL_IDS) : null;
+  const glbPedestrians = [];
+  const glbPlacers = [];
+  const getGlbPedestrians = () => glbPedestrians;
+  const animationLibrary = useGlbPedestrians
+    ? createBrooklynAnimationLibrary({ THREE, assetLoader })
+    : null;
+  if (animationLibrary) {
+    animationLibrary.load().catch(() => false);
+  }
+  const extraSidewalkObstacles = useGlbPedestrians
+    ? [
+        BROOKLYN_FAMILY_TRIO_OBSTACLE,
+        BROOKLYN_VINYL_CRATE_OBSTACLE,
+        ...getBrooklynPropColliders({
+          parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
+          isGreenpointPrimary: String(data.id || "").includes("greenpoint"),
+          includeAlley: Boolean(parallelBlock)
+        }),
+        ...glbPedestrianSpecs
+          .filter(spec => spec.static && !spec.indoor && !spec.seated)
+          .map(spec => ({
+            kind: "glb-static-npc",
+            id: spec.label,
+            x: spec.worldX,
+            z: spec.worldZ,
+            halfX: 0.22,
+            halfZ: 0.22,
+            radius: 0.24
+          }))
+      ]
+    : null;
+  const sidewalkObstacles = useGlbPedestrians
+    ? collectSidewalkObstacles(data, { excludeIds: glbSkipIds, extraObstacles: extraSidewalkObstacles })
+    : null;
+  if (useGlbPedestrians) {
+    for (const spec of glbPedestrianSpecs) {
+      const placer = createGlbPedestrianPlacer({
+        THREE,
+        assetLoader,
+        animationLibrary,
+        defaultClip: spec.defaultClip || null,
+        yawOffset: spec.yawOffset || 0,
+        enabled: true,
+        assetId: spec.assetId,
+        targetHeight: spec.targetHeight,
+        name: `${spec.label}-pedestrian`,
+        estimatedBytes: spec.estimatedBytes,
+        contactShadowMaterial,
+        contactShadowGeometry
+      });
+      glbPlacers.push(placer);
+
+      const hasWorldAnchor = Number.isFinite(spec.worldX) && Number.isFinite(spec.worldZ);
+      const patrol = spec.patrolId ? (actors.patrolPeople || []).find(p => p.id === spec.patrolId) : null;
+      const staticPerson = (spec.static && !hasWorldAnchor) ? (data.people || []).find(p => p.id === spec.staticPersonId) : null;
+      if (!spec.static && !hasWorldAnchor && !patrol) {
+        console.warn(`[brooklyn] ${spec.label} patrol "${spec.patrolId}" not found; skipping GLB pedestrian.`);
+        placer.dispose();
+        continue;
+      }
+      if (spec.static && !hasWorldAnchor && !staticPerson) {
+        console.warn(`[brooklyn] ${spec.label} person "${spec.staticPersonId}" not found; skipping GLB pedestrian.`);
+        placer.dispose();
+        continue;
+      }
+      const rawSpawnX = hasWorldAnchor ? spec.worldX : (patrol ? patrol.currentX : staticPerson.position[0]);
+      const rawSpawnZ = hasWorldAnchor ? spec.worldZ : (patrol ? patrol.currentZ : staticPerson.position[2]);
+      const crossingState = spec.crossingRoute
+        ? createOldManCrossingState(spec.crossingRoute)
+        : null;
+      const steerer = (!spec.static && !crossingState)
+        ? createGlbPedestrianSteerer({
+            id: spec.patrolId || spec.label,
+            side: Number.isFinite(spec.side) ? spec.side : (rawSpawnX < 0 ? -1 : 1),
+            startX: rawSpawnX,
+            startZ: rawSpawnZ,
+            corridorMinZ: spec.corridorMinZ,
+            corridorMaxZ: spec.corridorMaxZ,
+            initialDirection: Number.isFinite(spec.initialDirection) ? spec.initialDirection : (patrol?.direction ?? -1),
+            speed: Number.isFinite(spec.speed) ? spec.speed : (patrol?.patrol?.speed || 0.8),
+            config: Number.isFinite(spec.pedRadius) ? { pedRadius: spec.pedRadius } : null,
+            obstacles: sidewalkObstacles
+          })
+        : null;
+      const spawnX = crossingState ? crossingState.x : (steerer ? steerer.x : rawSpawnX);
+      const spawnZ = crossingState ? crossingState.z : (steerer ? steerer.z : rawSpawnZ);
+      const spawnY = Number.isFinite(spec.worldY) ? spec.worldY : streetScene.streetSurfaceY(spawnX);
+      const spawnYaw = crossingState
+        ? crossingState.yaw
+        : (steerer
+          ? steerer.yaw
+          : (Number.isFinite(spec.yaw) ? spec.yaw : (((staticPerson?.rotationY ?? 0) * Math.PI) / 180)));
+
+      placer.createPedestrian({
+        x: spawnX,
+        y: spawnY,
+        z: spawnZ,
+        yawOffset: spec.yawOffset || 0
+      }).then(wrapper => {
+        if (isDisposed()) {
+          disposeGlbPedestrian(THREE, wrapper);
+          return;
+        }
+        if (!wrapper) {
+          console.warn(`[brooklyn] ${spec.label} GLB unavailable; keeping empty slot.`);
+          return;
+        }
+        const life = attachGlbCharacterLife(THREE, wrapper, spec, { disposables });
+        if (spec.role === "smoker" && life?.emberMesh) {
+          actors.setExternalSmokerTip?.(life.emberMesh, wrapper.userData.getSmokePuffAmount);
+        }
+        const atmosphereFx = getAtmosphereFx?.();
+        if (spec.hasHandCoffeeCup && life?.coffeeCupMesh && atmosphereFx) {
+          const cupWorld = new THREE.Vector3();
+          atmosphereFx.setCoffeeOrigin(out => {
+            if (!wrapper.visible || !life.coffeeCupMesh) return null;
+            life.coffeeCupMesh.getWorldPosition(cupWorld);
+            out[0] = cupWorld.x;
+            out[1] = cupWorld.y + 0.085;
+            out[2] = cupWorld.z;
+            return out;
+          });
+        }
+        if (crossingState && spec.role === "crossing-elder") {
+          const crossingPosScratch = [crossingState.x, spawnY, crossingState.z];
+          const crossingSnapScratch = { position: crossingPosScratch, phase: crossingState.phase };
+          actors.setExternalCrossingGuard?.(() => {
+            crossingPosScratch[0] = crossingState.x;
+            crossingPosScratch[1] = streetScene.streetSurfaceY(crossingState.x);
+            crossingPosScratch[2] = crossingState.z;
+            crossingSnapScratch.phase = crossingState.phase;
+            return crossingSnapScratch;
+          });
+        }
+        wrapper.rotation.y = spawnYaw;
+        wrapper.visible = true;
+        exteriorGroup.add(wrapper);
+        glbPedestrians.push({
+          label: spec.label,
+          wrapper,
+          patrolId: spec.static ? null : (spec.patrolId || null),
+          defaultClip: spec.defaultClip || null,
+          strideCadenceScale: spec.strideCadenceScale || 1,
+          static: Boolean(spec.static),
+          steerer,
+          crossingState,
+          x: spawnX,
+          y: Number.isFinite(spec.worldY) ? spawnY : null,
+          z: spawnZ,
+          yaw: spawnYaw
+        });
+      }).catch(error => {
+        console.warn(`[brooklyn] ${spec.label} GLB setup failed.`, error);
+      });
+    }
+  }
+
+  // Zero-extra-VRAM GLB clone replacing the low-poly procedural mannequin outside Corner Pharmacy window.
+  let pharmacyBrowserWrap = null;
+  let pharmacyBrowserMixer = null;
+  let pharmacyBrowserAction = null;
+  let pharmacyBrowserTried = false;
+  let pharmacyBrowserBlink = null;
+  function mountPharmacyBrowserClone(srcRoot, liveScale) {
+    const cloned = SkeletonUtils.clone(srcRoot);
+    if (liveScale && cloned.scale && typeof cloned.scale.setScalar === "function") {
+      cloned.scale.setScalar(liveScale);
+    }
+    // Remove any mounted handheld coffee cup clone so her hands rest naturally at the window.
+    const toRemove = [];
+    cloned.traverse?.(node => {
+      if (node?.name === "woman-casual-coffee-cup") toRemove.push(node);
+    });
+    for (const node of toRemove) node.parent?.remove?.(node);
+    const restPose = typeof extractSkeletonRestPose === "function" ? extractSkeletonRestPose(cloned) : null;
+    const clip = (restPose && typeof animationLibrary.getClipForTarget === "function")
+      ? animationLibrary.getClipForTarget("standing_idle", restPose)
+      : animationLibrary.getClip?.("standing_idle");
+    if (!clip) return false;
+    // Distinct from the Marina diner watcher (red top): navy top, slate pants,
+    // darker hair. Cloned materials are registered for disposal.
+    applyDistinctOutfitTint(cloned, {
+      top: [0.09, 0.32, 0.88],
+      pants: [0.38, 0.42, 0.50],
+      hair: [0.55, 0.46, 0.40]
+    }, disposables);
+    const wrap = new THREE.Group();
+    wrap.name = "pharmacy-window-browser-glb";
+    wrap.position.set(6.18, 0.18, -15.6);
+    wrap.rotation.y = Math.PI * 0.5;
+    wrap.add(cloned);
+    exteriorGroup.add(wrap);
+    const mixer = new THREE.AnimationMixer(cloned);
+    const action = mixer.clipAction(clip);
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    action.play();
+    mixer.update(0);
+
+    // Minimal gentle blink (orbicularis fallback) for the browser clone.
+    const blinkBones = [];
+    const blinkScratchQ = new THREE.Quaternion();
+    const blinkAxisX = new THREE.Vector3(1, 0, 0);
+    cloned.traverse?.(node => {
+      if (!node?.isBone) return;
+      const key = String(node.name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+      if (key === "orbicularis03l" || key === "orbicularis03r") {
+        blinkBones.push({ bone: node, rest: node.quaternion.clone(), sign: -1, scale: 0.52 });
+      } else if (key === "orbicularis04l" || key === "orbicularis04r") {
+        blinkBones.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.2 });
+      }
+    });
+    pharmacyBrowserBlink = blinkBones.length > 0 ? { bones: blinkBones, q: blinkScratchQ, axisX: blinkAxisX, seed: 2.7 } : null;
+
+    pharmacyBrowserWrap = wrap;
+    pharmacyBrowserMixer = mixer;
+    pharmacyBrowserAction = action;
+    return true;
+  }
+
+  function tryMountPharmacyBrowser() {
+    if (isDisposed() || proceduralRenderer || pharmacyBrowserTried || !SkeletonUtils?.clone || !animationLibrary?.isLoaded?.()) return;
+    const hit = glbPedestrians.find(g => g.label === "woman_casual");
+    const liveSrc = hit?.wrapper?.userData?.instance || hit?.wrapper?.children?.[0] || null;
+    if (!liveSrc) return;
+    pharmacyBrowserTried = true;
+    // Clone from the UNPOSED cached GLB root when available. Cloning the live
+    // instance copied her mid-`drinking` bone pose (raised left arm, cup-grip
+    // fingers, torso lean); tracks missing from standing_idle kept that pose,
+    // which read as a twisted left arm/hand.
+    const loadRoot = assetLoader && typeof assetLoader.loadOptionalGltf === "function"
+      ? assetLoader.loadOptionalGltf("brooklyn-woman-casual").catch(() => null)
+      : Promise.resolve(null);
+    Promise.resolve(loadRoot).then(root => {
+      if (isDisposed()) return;
+      try {
+        const liveScale = liveSrc.scale?.x && liveSrc.scale.x > 0 ? liveSrc.scale.x : 1;
+        if (root && mountPharmacyBrowserClone(root, liveScale)) return;
+        mountPharmacyBrowserClone(liveSrc, liveScale);
+      } catch {
+        pharmacyBrowserTried = false;
+        pharmacyBrowserBlink = null;
+      }
+    }).catch(() => {
+      pharmacyBrowserTried = false;
+    });
+  }
+
+  // Opt-in ?tune=smoker dev tuner: lazy import only when the query asks for it,
+  // so normal play pays zero parse/DOM cost for brooklyn-smoker-tuner.js.
+  let smokerTuner = null;
+  let smokerTunerWanted = null;
+  function tryMountSmokerTuner() {
+    if (isDisposed() || smokerTuner) return;
+    if (smokerTunerWanted === null) {
+      try {
+        smokerTunerWanted = typeof location !== "undefined"
+          && typeof location.search === "string"
+          && new URLSearchParams(location.search).get("tune") === "smoker";
+      } catch {
+        smokerTunerWanted = false;
+      }
+    }
+    if (!smokerTunerWanted) return;
+    const frank = glbPedestrians.find(g => g.label === "man_smoker");
+    if (!frank?.wrapper) return;
+    import("./brooklyn-smoker-tuner.js").then(mod => {
+      if (isDisposed() || smokerTuner || !mod?.mountSmokerTuner) return;
+      smokerTuner = mod.mountSmokerTuner({
+        getTargetWrapper: () => glbPedestrians.find(g => g.label === "man_smoker")?.wrapper || null
+      });
+    }).catch(() => {});
+  }
+
+  function update(delta, simTime, isReducedMotion) {
+    tryMountPharmacyBrowser();
+    tryMountSmokerTuner();
+    if (pharmacyBrowserMixer && pharmacyBrowserAction) {
+      pharmacyBrowserAction.timeScale = isReducedMotion ? 0 : 1;
+      pharmacyBrowserMixer.update(Math.min(0.05, Math.max(0, delta || 0)));
+      if (pharmacyBrowserBlink && !isReducedMotion) {
+        const blink = computeBlinkAmount(simTime, pharmacyBrowserBlink.seed, false);
+        const bones = pharmacyBrowserBlink.bones;
+        for (let i = 0; i < bones.length; i += 1) {
+          const b = bones[i];
+          pharmacyBrowserBlink.q.setFromAxisAngle(pharmacyBrowserBlink.axisX, b.sign * blink * b.scale);
+          b.bone.quaternion.copy(b.rest).multiply(pharmacyBrowserBlink.q);
+        }
+      } else if (pharmacyBrowserBlink && isReducedMotion) {
+        const bones = pharmacyBrowserBlink.bones;
+        for (let i = 0; i < bones.length; i += 1) {
+          bones[i].bone.quaternion.copy(bones[i].rest);
+        }
+      }
+    }
+  }
+
+  function dispose(safeDispose) {
+    safeDispose(() => smokerTuner?.dispose?.());
+    smokerTuner = null;
+    safeDispose(() => {
+      for (const entry of glbPedestrians) {
+        if (entry?.wrapper) {
+          disposeGlbPedestrian(THREE, entry.wrapper);
+          if (entry.wrapper.parent) entry.wrapper.parent.remove(entry.wrapper);
+        }
+      }
+    });
+    glbPedestrians.length = 0;
+    safeDispose(() => {
+      if (pharmacyBrowserMixer) pharmacyBrowserMixer.stopAllAction();
+    });
+    pharmacyBrowserMixer = null;
+    pharmacyBrowserAction = null;
+    safeDispose(() => {
+      if (pharmacyBrowserWrap?.parent) {
+        pharmacyBrowserWrap.parent.remove(pharmacyBrowserWrap);
+      }
+    });
+    pharmacyBrowserWrap = null;
+    safeDispose(() => {
+      for (const placer of glbPlacers) placer?.dispose?.();
+    });
+    glbPlacers.length = 0;
+  }
+
+  return {
+    glbPedestrians,
+    getGlbPedestrians,
+    animationLibrary,
+    update,
+    dispose
+  };
+}

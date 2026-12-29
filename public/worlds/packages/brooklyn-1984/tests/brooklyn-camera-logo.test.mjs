@@ -29,7 +29,13 @@ test("camera lenses stay comfortable and aspect/DPR stay continuously synced", (
   assert.match(engine, /activeAdapter\.camera\.aspect = width \/ height/);
   assert.doesNotMatch(engine, /16 \/ 9/, "the engine must never hardcode a widescreen aspect");
 
-  const adapter = fs.readFileSync(path.join(ROOT, "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js"), "utf8");
+  const adapter = [
+    "brooklyn-scene-adapter.js",
+    "brooklyn-scene-world.js",
+    "brooklyn-scene-cast.js",
+    "brooklyn-scene-subsystems.js",
+    "brooklyn-scene-qa.js"
+  ].map(file => fs.readFileSync(path.join(ROOT, "public/worlds/packages/brooklyn-1984/src/scene", file), "utf8")).join("\n");
   assert.doesNotMatch(adapter, /16 \/ 9/, "the Brooklyn camera must be sized from the real canvas box");
   assert.match(adapter, /cameraMode: "third-person"/, "exterior spawn defaults to behind-the-player third-person");
   assert.match(adapter, /new THREE\.PerspectiveCamera\(55,/);

@@ -689,7 +689,13 @@ test("brooklyn-pbr: every texture factory is Node-safe and registers nothing wit
 });
 
 test("brooklyn-scene-adapter: creates one sidewalk texture set and reuses it for stone (no duplicate maps)", () => {
-  const src = fs.readFileSync(path.join(ROOT, "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js"), "utf8");
+  const src = [
+    "brooklyn-scene-adapter.js",
+    "brooklyn-scene-world.js",
+    "brooklyn-scene-cast.js",
+    "brooklyn-scene-subsystems.js",
+    "brooklyn-scene-qa.js"
+  ].map(file => fs.readFileSync(path.join(ROOT, "public/worlds/packages/brooklyn-1984/src/scene", file), "utf8")).join("\n");
   const calls = src.match(/createBrooklynSidewalkTextures\s*\(/g) || [];
   assert.equal(calls.length, 1, "createBrooklynSidewalkTextures must be invoked exactly once");
   assert.match(
