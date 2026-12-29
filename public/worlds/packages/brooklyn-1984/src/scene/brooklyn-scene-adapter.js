@@ -213,7 +213,9 @@ export function createBrooklynSceneAdapter({
     disposables,
     proceduralRenderer,
     isDisposed,
-    getAtmosphereFx: () => subsystems?.atmosphereFx || null
+    getAtmosphereFx: () => subsystems?.atmosphereFx || null,
+    getObserverPosition: () => physics.getPlayerPosition?.(),
+    coarsePointer: isCoarsePointer
   });
   const { glbPedestrians, getGlbPedestrians, animationLibrary } = sceneCast;
 

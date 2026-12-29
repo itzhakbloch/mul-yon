@@ -14,7 +14,8 @@ import {
   BROOKLYN_VINYL_CRATE_OBSTACLE,
   attachGlbCharacterLife,
   computeBlinkAmount,
-  createOldManCrossingState
+  createOldManCrossingState,
+  shouldWantBrooklynCastSpec
 } from "./brooklyn-cast-glb.js";
 import {
   collectSidewalkObstacles,
@@ -39,16 +40,18 @@ export function createBrooklynSceneCast({
   disposables,
   proceduralRenderer,
   isDisposed,
-  getAtmosphereFx
+  getAtmosphereFx,
+  getObserverPosition = null,
+  coarsePointer = false
 }) {
-  // Shared GLB cast (8 Blender 5.3 + MPFB 2.0.18 characters). Matching
-  // procedural rigs were skipped during buildActors so zero duplicates exist in
-  // Three.js. One shared animation library (animations.glb) loads once per scene.
+  // Shared GLB cast (Blender 5.3 + MPFB 2.0.18 characters). Matching procedural
+  // rigs are skipped during buildActors in GLB mode so no duplicates exist.
+  // One shared animation library (animations.glb) loads once per scene.
   const glbPedestrianSpecs = BROOKLYN_GLB_CAST_SPECS;
   const useGlbPedestrians = !proceduralRenderer && Boolean(assetLoader);
   const glbSkipIds = useGlbPedestrians ? new Set(BROOKLYN_GLB_SKIP_PROCEDURAL_IDS) : null;
   const glbPedestrians = [];
-  const glbPlacers = [];
+  const castEntries = [];
   const getGlbPedestrians = () => glbPedestrians;
   const animationLibrary = useGlbPedestrians
     ? createBrooklynAnimationLibrary({ THREE, assetLoader })
@@ -81,6 +84,165 @@ export function createBrooklynSceneCast({
   const sidewalkObstacles = useGlbPedestrians
     ? collectSidewalkObstacles(data, { excludeIds: glbSkipIds, extraObstacles: extraSidewalkObstacles })
     : null;
+
+  // Max 1 concurrent in-flight load keeps streaming staggered and avoids bursts.
+  const maxConcurrentLoads = 1;
+  void coarsePointer; // reserved: staggered policy is always 1-at-a-time for safety.
+
+  function clearExternalHooksForSpec(spec) {
+    if (!spec) return;
+    if (spec.role === "smoker") {
+      actors.setExternalSmokerTip?.(null, null);
+    }
+    if (spec.role === "crossing-elder") {
+      actors.setExternalCrossingGuard?.(null);
+    }
+  }
+
+  function disposeWrapperResources(wrapper) {
+    if (!wrapper) return;
+    // Dispose only owned (non-shared) resources created for this instance (props,
+    // mounted meshes). Shared GLB prototype geometries/materials/textures and the
+    // shared contact shadow material/geometry are intentionally not disposed here.
+    disposeGlbPedestrian(THREE, wrapper);
+  }
+
+  function removePedestrianEntry(entry) {
+    if (!entry?.wrapper) return;
+    const idx = glbPedestrians.indexOf(entry.pedestrianRecord);
+    if (idx >= 0) glbPedestrians.splice(idx, 1);
+    clearExternalHooksForSpec(entry.spec);
+    disposeWrapperResources(entry.wrapper);
+    if (entry.wrapper.parent) entry.wrapper.parent.remove(entry.wrapper);
+    entry.wrapper = null;
+    entry.pedestrianRecord = null;
+  }
+
+  function unloadEntry(entry) {
+    if (!entry) return;
+    if (entry.loading) {
+      // Mark for discard when the in-flight load resolves.
+      entry.cancelled = true;
+      entry.wanted = false;
+      return;
+    }
+    if (entry.wrapper) {
+      removePedestrianEntry(entry);
+    }
+    entry.wanted = false;
+    entry.loaded = false;
+  }
+
+  function makePedestrianRecord(spec, wrapper, steerer, crossingState, spawnX, spawnY, spawnZ, spawnYaw) {
+    return {
+      label: spec.label,
+      wrapper,
+      patrolId: spec.static ? null : (spec.patrolId || null),
+      defaultClip: spec.defaultClip || null,
+      strideCadenceScale: spec.strideCadenceScale || 1,
+      static: Boolean(spec.static),
+      steerer,
+      crossingState,
+      x: spawnX,
+      y: Number.isFinite(spec.worldY) ? spawnY : null,
+      z: spawnZ,
+      yaw: spawnYaw
+    };
+  }
+
+  function mountLoadedWrapper(entry, wrapper) {
+    const spec = entry.spec;
+    const life = attachGlbCharacterLife(THREE, wrapper, spec, { disposables });
+    if (spec.role === "smoker" && life?.emberMesh) {
+      actors.setExternalSmokerTip?.(life.emberMesh, wrapper.userData.getSmokePuffAmount);
+    }
+    const atmosphereFx = getAtmosphereFx?.();
+    if (spec.hasHandCoffeeCup && life?.coffeeCupMesh && atmosphereFx) {
+      const cupWorld = new THREE.Vector3();
+      atmosphereFx.setCoffeeOrigin(out => {
+        if (!wrapper.visible || !life.coffeeCupMesh) return null;
+        life.coffeeCupMesh.getWorldPosition(cupWorld);
+        out[0] = cupWorld.x;
+        out[1] = cupWorld.y + 0.085;
+        out[2] = cupWorld.z;
+        return out;
+      });
+    }
+    if (entry.crossingState && spec.role === "crossing-elder") {
+      const crossingPosScratch = [entry.crossingState.x, entry.spawnY, entry.crossingState.z];
+      const crossingSnapScratch = { position: crossingPosScratch, phase: entry.crossingState.phase };
+      actors.setExternalCrossingGuard?.(() => {
+        crossingPosScratch[0] = entry.crossingState.x;
+        crossingPosScratch[1] = streetScene.streetSurfaceY(entry.crossingState.x);
+        crossingPosScratch[2] = entry.crossingState.z;
+        crossingSnapScratch.phase = entry.crossingState.phase;
+        return crossingSnapScratch;
+      });
+    }
+    wrapper.rotation.y = entry.spawnYaw;
+    wrapper.visible = true;
+    exteriorGroup.add(wrapper);
+    const record = makePedestrianRecord(
+      spec,
+      wrapper,
+      entry.steerer,
+      entry.crossingState,
+      entry.spawnX,
+      entry.spawnY,
+      entry.spawnZ,
+      entry.spawnYaw
+    );
+    entry.wrapper = wrapper;
+    entry.pedestrianRecord = record;
+    entry.loaded = true;
+    glbPedestrians.push(record);
+  }
+
+  function startLoad(entry) {
+    if (!entry || entry.loading || entry.loaded || !entry.placer) return;
+    entry.loading = true;
+    entry.cancelled = false;
+    entry.placer.createPedestrian({
+      x: entry.spawnX,
+      y: entry.spawnY,
+      z: entry.spawnZ,
+      yawOffset: entry.spec.yawOffset || 0
+    }).then(wrapper => {
+      entry.loading = false;
+      if (isDisposed()) {
+        disposeGlbPedestrian(THREE, wrapper);
+        return;
+      }
+      if (entry.cancelled || !entry.wanted) {
+        if (wrapper) disposeGlbPedestrian(THREE, wrapper);
+        return;
+      }
+      if (!wrapper) {
+        console.warn(`[brooklyn] ${entry.spec.label} GLB unavailable; keeping empty slot.`);
+        return;
+      }
+      mountLoadedWrapper(entry, wrapper);
+    }).catch(error => {
+      entry.loading = false;
+      if (entry.cancelled || isDisposed()) return;
+      console.warn(`[brooklyn] ${entry.spec.label} GLB setup failed.`, error);
+    });
+  }
+
+  function getObserverXZ() {
+    if (typeof getObserverPosition !== "function") return null;
+    const pos = getObserverPosition();
+    if (Array.isArray(pos)) {
+      return Number.isFinite(pos[0]) && Number.isFinite(pos[2]) ? { x: pos[0], z: pos[2] } : null;
+    }
+    if (pos && typeof pos === "object") {
+      const x = Number(pos.x);
+      const z = Number(pos.z);
+      return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+    }
+    return null;
+  }
+
   if (useGlbPedestrians) {
     for (const spec of glbPedestrianSpecs) {
       const placer = createGlbPedestrianPlacer({
@@ -98,7 +260,6 @@ export function createBrooklynSceneCast({
         contactShadowMaterial,
         contactShadowGeometry
       });
-      glbPlacers.push(placer);
 
       const hasWorldAnchor = Number.isFinite(spec.worldX) && Number.isFinite(spec.worldZ);
       const patrol = spec.patrolId ? (actors.patrolPeople || []).find(p => p.id === spec.patrolId) : null;
@@ -141,67 +302,47 @@ export function createBrooklynSceneCast({
           ? steerer.yaw
           : (Number.isFinite(spec.yaw) ? spec.yaw : (((staticPerson?.rotationY ?? 0) * Math.PI) / 180)));
 
-      placer.createPedestrian({
-        x: spawnX,
-        y: spawnY,
-        z: spawnZ,
-        yawOffset: spec.yawOffset || 0
-      }).then(wrapper => {
-        if (isDisposed()) {
-          disposeGlbPedestrian(THREE, wrapper);
-          return;
-        }
-        if (!wrapper) {
-          console.warn(`[brooklyn] ${spec.label} GLB unavailable; keeping empty slot.`);
-          return;
-        }
-        const life = attachGlbCharacterLife(THREE, wrapper, spec, { disposables });
-        if (spec.role === "smoker" && life?.emberMesh) {
-          actors.setExternalSmokerTip?.(life.emberMesh, wrapper.userData.getSmokePuffAmount);
-        }
-        const atmosphereFx = getAtmosphereFx?.();
-        if (spec.hasHandCoffeeCup && life?.coffeeCupMesh && atmosphereFx) {
-          const cupWorld = new THREE.Vector3();
-          atmosphereFx.setCoffeeOrigin(out => {
-            if (!wrapper.visible || !life.coffeeCupMesh) return null;
-            life.coffeeCupMesh.getWorldPosition(cupWorld);
-            out[0] = cupWorld.x;
-            out[1] = cupWorld.y + 0.085;
-            out[2] = cupWorld.z;
-            return out;
-          });
-        }
-        if (crossingState && spec.role === "crossing-elder") {
-          const crossingPosScratch = [crossingState.x, spawnY, crossingState.z];
-          const crossingSnapScratch = { position: crossingPosScratch, phase: crossingState.phase };
-          actors.setExternalCrossingGuard?.(() => {
-            crossingPosScratch[0] = crossingState.x;
-            crossingPosScratch[1] = streetScene.streetSurfaceY(crossingState.x);
-            crossingPosScratch[2] = crossingState.z;
-            crossingSnapScratch.phase = crossingState.phase;
-            return crossingSnapScratch;
-          });
-        }
-        wrapper.rotation.y = spawnYaw;
-        wrapper.visible = true;
-        exteriorGroup.add(wrapper);
-        glbPedestrians.push({
-          label: spec.label,
-          wrapper,
-          patrolId: spec.static ? null : (spec.patrolId || null),
-          defaultClip: spec.defaultClip || null,
-          strideCadenceScale: spec.strideCadenceScale || 1,
-          static: Boolean(spec.static),
-          steerer,
-          crossingState,
-          x: spawnX,
-          y: Number.isFinite(spec.worldY) ? spawnY : null,
-          z: spawnZ,
-          yaw: spawnYaw
-        });
-      }).catch(error => {
-        console.warn(`[brooklyn] ${spec.label} GLB setup failed.`, error);
+      castEntries.push({
+        spec,
+        placer,
+        steerer,
+        crossingState,
+        spawnX,
+        spawnY,
+        spawnZ,
+        spawnYaw,
+        wrapper: null,
+        pedestrianRecord: null,
+        wanted: false,
+        loading: false,
+        loaded: false,
+        cancelled: false
       });
+    }
+  }
+
+  function updateStreaming() {
+    if (!useGlbPedestrians || castEntries.length === 0) return;
+    const observer = getObserverXZ();
+    if (!observer) return;
+
+    let inFlight = 0;
+    for (let i = 0; i < castEntries.length; i += 1) {
+      const entry = castEntries[i];
+      const wanted = shouldWantBrooklynCastSpec(entry.spec, observer.x, observer.z, entry.wanted);
+      entry.wanted = wanted;
+      if (!wanted && (entry.loaded || entry.loading)) {
+        unloadEntry(entry);
+      }
+      if (entry.loading) inFlight += 1;
+    }
+
+    for (let i = 0; i < castEntries.length && inFlight < maxConcurrentLoads; i += 1) {
+      const entry = castEntries[i];
+      if (entry.wanted && !entry.loaded && !entry.loading) {
+        startLoad(entry);
+        inFlight += 1;
+      }
     }
   }
 
@@ -322,6 +463,7 @@ export function createBrooklynSceneCast({
   }
 
   function update(delta, simTime, isReducedMotion) {
+    updateStreaming();
     tryMountPharmacyBrowser();
     tryMountSmokerTuner();
     if (pharmacyBrowserMixer && pharmacyBrowserAction) {
@@ -348,14 +490,14 @@ export function createBrooklynSceneCast({
     safeDispose(() => smokerTuner?.dispose?.());
     smokerTuner = null;
     safeDispose(() => {
-      for (const entry of glbPedestrians) {
-        if (entry?.wrapper) {
-          disposeGlbPedestrian(THREE, entry.wrapper);
-          if (entry.wrapper.parent) entry.wrapper.parent.remove(entry.wrapper);
-        }
+      for (const entry of castEntries) {
+        entry.wanted = false;
+        entry.cancelled = true;
+        if (entry.wrapper) removePedestrianEntry(entry);
+        entry.loading = false;
       }
+      glbPedestrians.length = 0;
     });
-    glbPedestrians.length = 0;
     safeDispose(() => {
       if (pharmacyBrowserMixer) pharmacyBrowserMixer.stopAllAction();
     });
@@ -367,10 +509,11 @@ export function createBrooklynSceneCast({
       }
     });
     pharmacyBrowserWrap = null;
+    pharmacyBrowserBlink = null;
     safeDispose(() => {
-      for (const placer of glbPlacers) placer?.dispose?.();
+      for (const entry of castEntries) entry.placer?.dispose?.();
     });
-    glbPlacers.length = 0;
+    castEntries.length = 0;
   }
 
   return {

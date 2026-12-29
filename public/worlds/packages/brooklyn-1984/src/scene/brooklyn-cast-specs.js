@@ -62,7 +62,36 @@ export const BROOKLYN_VINYL_CRATE_OBSTACLE = Object.freeze({
   radius: 0.31
 });
 
-// Single source of truth for all 8 installed v11 characters (Blender 5.3 + MPFB 2.0.18).
+export const CAST_STREAM_LOAD_RADIUS_M = 34;
+export const CAST_STREAM_UNLOAD_RADIUS_M = 50;
+export const CAST_INDOOR_LOAD_RADIUS_M = 5.5;
+export const CAST_INDOOR_UNLOAD_RADIUS_M = 8.5;
+
+export function getBrooklynCastSpecAnchor(spec) {
+  if (!spec || typeof spec !== "object") return null;
+  const x = Number(spec.worldX);
+  const z = Number(spec.worldZ);
+  if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
+  return { x, z };
+}
+
+export function shouldWantBrooklynCastSpec(spec, observerX, observerZ, wasWanted = false) {
+  const anchor = getBrooklynCastSpecAnchor(spec);
+  if (!anchor) return false;
+  const ox = Number(observerX);
+  const oz = Number(observerZ);
+  if (!Number.isFinite(ox) || !Number.isFinite(oz)) return false;
+  const dx = ox - anchor.x;
+  const dz = oz - anchor.z;
+  const distSq = dx * dx + dz * dz;
+  const indoor = Boolean(spec.indoor);
+  const loadR = indoor ? CAST_INDOOR_LOAD_RADIUS_M : CAST_STREAM_LOAD_RADIUS_M;
+  const unloadR = indoor ? CAST_INDOOR_UNLOAD_RADIUS_M : CAST_STREAM_UNLOAD_RADIUS_M;
+  const radius = wasWanted ? unloadR : loadR;
+  return distSq <= radius * radius;
+}
+
+// Single source of truth for all installed Brooklyn GLB cast characters (Blender 5.3 + MPFB 2.0.18).
 export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
   Object.freeze({
     label: "man_smoker",

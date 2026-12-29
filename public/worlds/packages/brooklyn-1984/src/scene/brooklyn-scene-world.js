@@ -2,10 +2,7 @@
 // world assembly for the Brooklyn Three.js scene adapter.
 // Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
-import {
-  BROOKLYN_GLB_SKIP_PROCEDURAL_IDS,
-  filterUnnamedProceduralPeopleNearGlbSlots
-} from "./brooklyn-cast-glb.js";
+import { BROOKLYN_GLB_SKIP_PROCEDURAL_IDS } from "./brooklyn-cast-glb.js";
 import {
   createBrooklynAsphaltTextures,
   createBrooklynBrickTextures,
@@ -285,11 +282,11 @@ export function buildBrooklynSceneWorld({
   const useGlbPedestrians = !proceduralRenderer && Boolean(assetLoader);
   const glbSkipIds = useGlbPedestrians ? new Set(BROOKLYN_GLB_SKIP_PROCEDURAL_IDS) : null;
 
-  // GLB mode only: drop unnamed static procedural people sitting on top of a
-  // static GLB slot (skipProceduralIds cannot match id-less entries). The data
-  // object is left untouched, so ?renderer=procedural behaves exactly as before.
+  // In Three.js/GLB mode suppress every procedural NPC from the world data so no
+  // low-poly residents/patrols/duplicates spawn on top of (or far away from) GLB
+  // characters. Procedural/WebGL1 fallback keeps the full people list intact.
   const actorsData = useGlbPedestrians
-    ? { ...data, people: filterUnnamedProceduralPeopleNearGlbSlots(data.people || []) }
+    ? { ...data, people: [] }
     : data;
   const actors = buildActors({
     THREE,
@@ -303,6 +300,7 @@ export function buildBrooklynSceneWorld({
     faceTextures,
     softParticleTex,
     disposables,
+    includeHeroVignettes: !useGlbPedestrians,
     skipProceduralIds: glbSkipIds
   });
   const parallelBlock = siblingData
@@ -310,7 +308,7 @@ export function buildBrooklynSceneWorld({
         THREE,
         parent: exteriorGroup,
         disposables,
-        siblingData,
+        siblingData: useGlbPedestrians ? { ...siblingData, people: [] } : siblingData,
         buildArchitecture,
         buildStreet,
         buildStreetProps,
