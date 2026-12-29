@@ -1247,8 +1247,8 @@ export function createBrooklynSceneAdapter({
     // Distinct from the Marina diner watcher (red top): navy top, slate pants,
     // darker hair. Cloned materials are registered for disposal.
     applyDistinctOutfitTint(cloned, {
-      top: [0.22, 0.28, 0.48],
-      pants: [0.42, 0.44, 0.50],
+      top: [0.09, 0.32, 0.88],
+      pants: [0.38, 0.42, 0.50],
       hair: [0.55, 0.46, 0.40]
     }, disposables);
     const wrap = new THREE.Group();

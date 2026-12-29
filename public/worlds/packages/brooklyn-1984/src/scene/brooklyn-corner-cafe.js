@@ -713,7 +713,7 @@ export function createBrooklynCornerCafe({
       // Marina diner watcher (or the navy pharmacy browser): give her a
       // distinct teal-green top / warm-brown bottoms over the red base texture.
       const effectiveTint = spec.characterId === "woman_casual"
-        ? { top: [0.20, 0.42, 0.34], pants: [0.30, 0.26, 0.20] }
+        ? { top: [0.09, 0.82, 0.68], pants: [0.34, 0.28, 0.20] }
         : spec.outfitTint;
       cloneAndTintMaterials(clone, effectiveTint, ownedResources);
 

@@ -962,6 +962,8 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   const orbUpper = [captureBone(boneMap, "orbicularis03l"), captureBone(boneMap, "orbicularis03r")].filter(Boolean);
   const orbLower = [captureBone(boneMap, "orbicularis04l"), captureBone(boneMap, "orbicularis04r")].filter(Boolean);
   const jawEntry = captureBone(boneMap, "jaw");
+  const lipLowerEntry = captureBone(boneMap, "oris02");
+  const lipUpperEntry = captureBone(boneMap, "oris06");
   const cheekEntries = [
     captureBone(boneMap, "risorius02l"),
     captureBone(boneMap, "risorius03l"),
@@ -1056,11 +1058,13 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   const _wWrapQ = new THREE.Quaternion();
   // Zero-allocation scratch for the smoker mouth-anchored IK pull.
   const _ikMouth = new THREE.Vector3();
+  const _ikLipTmp = new THREE.Vector3();
   const _ikFilter = new THREE.Vector3();
   const _ikWrist = new THREE.Vector3();
   const _ikDelta = new THREE.Vector3();
+  const _ikPole = new THREE.Vector3();
   const _ikHeadQ = new THREE.Quaternion();
-  function solveWalkerArmIk(upperEntry, lowerEntry, wrBone, targetWorld, sideSign) {
+  function solveWalkerArmIk(upperEntry, lowerEntry, wrBone, targetWorld, sideSign, poleWorld = null) {
     if (!upperEntry?.bone || !lowerEntry?.bone || !wrBone || !upperEntry.bone.parent || !lowerEntry.bone.parent) return;
     if (typeof upperEntry.bone.getWorldPosition !== "function" || typeof _wDeltaQ.setFromUnitVectors !== "function") return;
     const uBone = upperEntry.bone;
@@ -1077,15 +1081,16 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     _wDir.copy(_wToT).multiplyScalar(1 / Math.max(1e-4, rawD));
     const cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
     const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-    // Elbow pole points slightly outward & back, in WRAPPER-LOCAL space
-    // (character faces local +Z; right side is local -X). Rotating by the
-    // wrapper world quaternion keeps the elbow behind/outward for any yaw:
-    // Frank faces world -X, so his pole must stay world +X/-Z, not the old
-    // world-fixed (-0.6,-0.35,-0.65) which pointed forward for him.
-    _wPole.set(sideSign * 0.6, -0.35, -0.65);
-    if (typeof wrapper.getWorldQuaternion === "function") {
-      wrapper.getWorldQuaternion(_wWrapQ);
-      _wPole.applyQuaternion(_wWrapQ);
+    if (poleWorld) {
+      _wPole.copy(poleWorld);
+    } else {
+      // Elbow pole points slightly outward & back, in WRAPPER-LOCAL space
+      // (character faces local +Z; right side is local -X).
+      _wPole.set(sideSign * 0.6, -0.35, -0.65);
+      if (typeof wrapper.getWorldQuaternion === "function") {
+        wrapper.getWorldQuaternion(_wWrapQ);
+        _wPole.applyQuaternion(_wWrapQ);
+      }
     }
     const dot = _wPole.dot(_wDir);
     _wPole.addScaledVector(_wDir, -dot);
@@ -1640,41 +1645,61 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
         }
 
         // Mouth-anchored right-arm IK pull, blended by inhale: move the wrist
-        // target so the tan FILTER (not the wrist) lands on the lips at peak.
-        // Target derives from the jaw world position plus a head-local mouth
-        // offset (forward/down), optionally shifted by ?tune=smoker. Reuses
-        // solveWalkerArmIk (wrapper-relative elbow pole handled inside).
+        // target so the tan FILTER mouth-end (not the wrist or filter center)
+        // kisses the lips at peak. Anchor directly to the actual lip bones
+        // (oris02/oris06 midpoint) so fingers never jam into the nose/cheek,
+        // and use a downward pole derived from the animated elbow so it never
+        // flips above the shoulder into a chicken-wing pose.
         const inhaleAmt = state.inhale || 0;
         if (!isReduced && inhaleAmt > 0.01 && !state.isIntro && upperArmR && lowerArmR && wristR && cigFilterMesh
-          && jawEntry?.bone && headEntry?.bone
-          && typeof jawEntry.bone.getWorldPosition === "function"
+          && headEntry?.bone
           && typeof cigFilterMesh.getWorldPosition === "function"
           && typeof wristR.getWorldPosition === "function") {
-          jawEntry.bone.getWorldPosition(_ikMouth);
+          const hasLipBones = Boolean(lipLowerEntry?.bone?.getWorldPosition && lipUpperEntry?.bone?.getWorldPosition);
+          if (hasLipBones) {
+            lipLowerEntry.bone.getWorldPosition(_ikMouth);
+            lipUpperEntry.bone.getWorldPosition(_ikLipTmp);
+            _ikMouth.add(_ikLipTmp).multiplyScalar(0.5);
+          } else if (jawEntry?.bone?.getWorldPosition) {
+            jawEntry.bone.getWorldPosition(_ikMouth);
+          } else {
+            headEntry.bone.getWorldPosition(_ikMouth);
+          }
           if (typeof headEntry.bone.getWorldQuaternion === "function") {
             headEntry.bone.getWorldQuaternion(_ikHeadQ);
             _ikDelta.set(
               tune && Number.isFinite(tune.ikMouthOffsetX) ? tune.ikMouthOffsetX : 0,
-              tune && Number.isFinite(tune.ikMouthOffsetY) ? tune.ikMouthOffsetY : -0.02,
-              tune && Number.isFinite(tune.ikMouthOffsetZ) ? tune.ikMouthOffsetZ : 0.045
+              tune && Number.isFinite(tune.ikMouthOffsetY) ? tune.ikMouthOffsetY : (hasLipBones ? 0 : -0.045),
+              tune && Number.isFinite(tune.ikMouthOffsetZ) ? tune.ikMouthOffsetZ : (hasLipBones ? 0.004 : 0.095)
             );
             _ikDelta.applyQuaternion(_ikHeadQ);
             _ikMouth.add(_ikDelta);
           }
+          // Capture a natural downward elbow pole from the raw animated arm
+          // BEFORE iterating IK (prevents yaw-relative flip above the shoulder).
+          upperArmR.bone.getWorldPosition(_wSh);
+          lowerArmR.bone.getWorldPosition(_wEl);
+          _ikPole.subVectors(_wEl, _wSh);
+          if (_ikPole.lengthSq() > 1e-6) _ikPole.normalize();
+          else _ikPole.set(0, -1, 0);
+          _ikPole.y = Math.min(_ikPole.y - 0.65, -0.75);
+          _ikPole.normalize();
           // Iterate IK -> pinch re-anchor a few times: moving the wrist rotates
-          // the forearm/hand, which swings the filter around the wrist, so a
-          // single pass lands the wrist on target but not the filter. Each
-          // pass re-measures the true filter world position and re-targets;
-          // the filter-to-mouth error shrinks monotonically in practice.
+          // the forearm/hand, which swings the filter tip around the wrist.
+          // Target the tan filter mouth-end (local y = -0.011 on the 22mm filter).
           const ikWeight = Math.min(1, inhaleAmt);
           for (let ikIter = 0; ikIter < 3; ikIter += 1) {
             applySmokerPinchAndCigarette(1.0);
-            cigFilterMesh.getWorldPosition(_ikFilter);
+            if (cigFilterMesh.matrixWorld) {
+              _ikFilter.set(0, -0.011, 0).applyMatrix4(cigFilterMesh.matrixWorld);
+            } else {
+              cigFilterMesh.getWorldPosition(_ikFilter);
+            }
             wristR.getWorldPosition(_ikWrist);
             _ikDelta.subVectors(_ikMouth, _ikFilter);
-            if (_ikDelta.lengthSq() < 0.000025) break;
+            if (_ikDelta.lengthSq() < 0.000016) break;
             _wTgt.copy(_ikWrist).addScaledVector(_ikDelta, ikWeight);
-            solveWalkerArmIk(upperArmR, lowerArmR, wristR, _wTgt, -1);
+            solveWalkerArmIk(upperArmR, lowerArmR, wristR, _wTgt, -1, _ikPole);
             wrapper.updateMatrixWorld?.(true);
           }
           applySmokerPinchAndCigarette(1.0);
