@@ -4,19 +4,19 @@ This file tracks all third-party code, libraries, engines, fonts, textures, 3D m
 
 ## Current Status
 
-**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Brooklyn CC0-1.0 asset sets are provenance-tracked under `public/worlds/packages/brooklyn-1984/assets/`; there are still no CDN imports or remote runtime dependencies (dev-only tooling such as `ws` is not browser-bundled).**
+**Two permissively licensed libraries are bundled locally under `public/vendor/` (both `MIT`). Brooklyn third-party CC0-1.0 and first-party User-Owned-Original asset sets are provenance-tracked under `public/worlds/packages/brooklyn-1984/assets/`; there are still no CDN imports or remote runtime dependencies (dev-only tooling such as `ws` is not browser-bundled).**
 
 Verified on disk:
 - `public/vendor/three/` — `Three.js` **`0.187.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/three/VERSION_META.json`.
 - `public/vendor/cannon-es/` — `cannon-es` **`0.20.0`**, license **`MIT`**, verbatim `LICENSE` present, version/license metadata in `public/vendor/cannon-es/VERSION_META.json`.
 - No third-party fonts or audio assets are bundled yet. The Poly Haven street-prop `glTF 2.0` models listed below are bundled under `public/worlds/packages/brooklyn-1984/assets/models/`; the vendored Three.js tree includes selected official addons, listed in the vendored file inventory below.
-- Two machine-checked provenance ledgers track every bundled asset with path and SHA-256: `public/assets/PROVENANCE.json` for root-managed assets (e.g. the project-authored `models/splash_logo.glb`) and `public/worlds/packages/brooklyn-1984/assets/PROVENANCE.json` for the Brooklyn package assets (CC0-1.0 Poly Haven maps/models, Mixamo animations, and Mul-Yon originals).
+- Two machine-checked provenance ledgers track every bundled asset with path and SHA-256: `public/assets/PROVENANCE.json` for root-managed assets (e.g. the project-authored `models/splash_logo.glb`) and `public/worlds/packages/brooklyn-1984/assets/PROVENANCE.json` for the Brooklyn package assets (22 third-party CC0-1.0 assets, 1 Mixamo-Royalty-Free animation library, and 68 User-Owned-Original Mul-Yon assets).
 - *(CI tooling note only: `.github/workflows/main.yml` invokes standard GitHub-maintained deployment actions `actions/checkout@v4`, `actions/configure-pages@v5`, `actions/upload-pages-artifact@v3`, and `actions/deploy-pages@v4` during GitHub Pages builds; none are bundled into runtime application code.)*
 
 ## License and Attribution Policy
 
 - **Third-party code:** Use an explicitly verified permissive license (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `zlib`, or `Unlicense`). Preserve the applicable license and copyright notices.
-- **Visual, audio, and font assets:** Prefer `CC0`; attribution is not required, though optional record-keeping is welcome. `CC-BY` is allowed only when the actual creator (not a sponsor or donor), source URL, license name/version, and changes made are recorded here. Credit the creator as required by the license.
+- **Third-party visual, audio, and font assets:** Prefer `CC0`; attribution is not required, though optional record-keeping is welcome. `CC-BY` is allowed only when the actual creator (not a sponsor or donor), source URL, license name/version, and changes made are recorded here. Credit the creator as required by the license.
 - **Prohibited:** All `NC` (non-commercial) assets, `GPL`, `AGPL`, `LGPL`, editorial-only or unlicensed/"anonymous" work, and royalty or revenue-sharing engines without explicit owner approval.
 - **Runtime and vendoring:** No external runtime URLs, CDNs, remote fonts, or external runtime dependencies. Local static files and dev-only tools are allowed. A bundler is not required; use subpath-safe relative paths. Keep vendored packages' license files and `VERSION_META.json` together.
 
@@ -67,7 +67,13 @@ These CC0 assets do not require attribution; creator and source details are reta
 
 - `renault-5.glb` — `public/worlds/packages/brooklyn-1984/assets/models/renault-5.glb`, source recorded as Sketchfab, license `CC0-1.0`; attribution is not required.
 - `animations.glb` — `public/worlds/packages/brooklyn-1984/assets/models/animations.glb`, 16 baked Adobe Mixamo skeletal animations retargeted onto the canonical 137-bone MakeHuman Brooklyn character rig via `tools/build-animation-library.py` (animation-only GLB: 0 meshes, 0 textures, 30 FPS). Source: Adobe Mixamo (`https://www.mixamo.com/`), license `Mixamo-Royalty-Free` (royalty-free for commercial and non-commercial use in interactive runtime software per Adobe Mixamo Terms; raw `.fbx` source files are kept strictly outside Git).
-- `splash_logo.glb` — `public/assets/models/splash_logo.glb`, generated locally with `studio/generators/props/build_splash_logo.py`, license `CC0-1.0`; original project-authored asset (no external creator; author/url omitted per CC0 convention), verifiedDate `2026-12-28`, bytes `759472`, sha256 recorded in `public/assets/PROVENANCE.json`.
+
+## First-Party Project-Owned Assets (User-Owned-Original)
+
+The following assets are owned by **Itzhak Bloch** and governed by Mul-Yon's [`LICENSE`](./LICENSE) (PolyForm Noncommercial License 1.0.0; commercial use requires a separate written license from the Owner). They are **not** licensed under `CC0-1.0`:
+
+- `public/assets/models/splash_logo.glb` (`public/assets/PROVENANCE.json`, 1 asset) - generated locally with `studio/generators/props/build_splash_logo.py` (`759,472` bytes, verified `2026-12-28`).
+- `public/worlds/packages/brooklyn-1984/assets/` (`PROVENANCE.json`, 68 assets) - 3 piano audio/data files (`Audio_006.mp3`, `piano-envelope.json`, `piano-notes.json`) plus 65 Mul-Yon original models, buildings, characters, vehicles, wildlife, trees, props, textures, and Cafe Napoli assets. Embedded upstream MakeHuman/MPFB2 base components and local Poly Haven texture inputs retain their respective upstream `CC0-1.0` terms.
 
 ## Planned Third-Party Assets (Not Yet Bundled)
 
