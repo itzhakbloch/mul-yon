@@ -4,10 +4,12 @@
 
 A 3D platform that stops acting like a flat brochure.
 
+**Play now:** [https://itzhakbloch.github.io/mul-yon/](https://itzhakbloch.github.io/mul-yon/)
+
 ## What You Can Play Today
 
 * **Brooklyn, October 1984 (`index.html`):** Atlantic Avenue and Greenpoint on Three.js with a live day/dusk/night cycle, local PBR materials, walk-in brownstones, 6 storefronts with window displays and opening hours, plus Corner Café Napoli with sidewalk seating, and The Bijou's rights-gated screening room with viewer-local RTL/LTR captions. Drive the sedan, inspect props (`vinyl-crate`), step into the opt-in sparring ring, talk to your Companion (`C`), or open the Avatar, Home, and Study editors.
-* **Hub & 5 Arcade Games (`launcher.html`):** Grid Viper, Neon Alley, Court Rally, Signal Bastion, and Harbor Tiles, now joined by the 10 Classic 3D games pack, plus a sandboxed host (`games/play.html`) with strict CSP for community games.
+* **Hub & 5 Arcade Games (`launcher.html`):** Grid Viper, Neon Alley, Court Rally, Signal Bastion, and Harbor Tiles, now joined by the 7 Classic 3D games pack, plus a sandboxed host (`games/play.html`) with strict CSP for community games.
 * **Beyond Brooklyn:** Harbor Reef Dive and Solar Orbit run on Three.js with data-driven portal anchors. Nine more ocean and space worlds are registered in the atlas and gated until ready.
 
 ## Where This Is Going
@@ -17,10 +19,6 @@ Walk down old Paris alleys straight up to the Mona Lisa with a headset on, no pl
 Travel through space portals into fantasy worlds with friends, drive cars, fly planes and spaceships, or wander arcades packed with classics and new games. Real people share the same spaces as AI characters. Public towns stay strictly non-combat; duels and arenas for magic, tech, or melee are always opt-in. Horns, tail, fangs, wings: build whatever avatar you want, as long as it's one real human per account.
 
 That's the destination — native across desktop, mobile, and headsets, not confined to a browser tab. Today it starts on one playable block of Brooklyn.
-
-Play now!
-
-https://itzhakbloch.github.io/mul-yon/
 
 ## Immediate next task
 
