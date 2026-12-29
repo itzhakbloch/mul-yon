@@ -324,6 +324,13 @@ test("asset directories models/, textures/, and hdri/ exist under brooklyn-1984 
   for (const entry of pkgManifest.assets) {
     assert.ok(fs.existsSync(path.join(pkgAssetsDir, entry.path)), `missing listed file: ${entry.path}`);
   }
+  // Recorded digests must match the bytes on disk (mirrors the root
+  // manifest sha256 check for public/assets/).
+  for (const entry of pkgManifest.assets) {
+    const bytes = fs.readFileSync(path.join(pkgAssetsDir, entry.path));
+    const digest = crypto.createHash("sha256").update(bytes).digest("hex");
+    assert.equal(digest, entry.sha256, `brooklyn-1984 asset ${entry.id} checksum mismatch: ${entry.path}`);
+  }
 });
 
 test("every file under public/assets/ is the manifest, a .gitkeep placeholder, or a listed asset", () => {

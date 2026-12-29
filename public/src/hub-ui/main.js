@@ -17,6 +17,7 @@ import { listShopProducts } from "../hub/shops-catalog.js";
 import { listWorldAtlasEntries } from "../hub/maps-index.js";
 import { listMediaItems } from "../hub/media-index.js";
 import { getBrowserStorage } from "./storage-safe.js";
+import { handleGameCardClick } from "./game-card-click.js";
 import { mountDualStarfield } from "./starfield-3d.js";
 import { mountCameraTilt } from "./tilt-3d.js";
 
@@ -367,6 +368,10 @@ function renderGames() {
       classicGrid
     ]);
     grid.insertAdjacentElement("afterend", section);
+    // The classic 3D section is a sibling of #games-grid, so the delegated
+    // #games-grid handler never sees its card clicks. Bind the same handler
+    // to the freshly created section (recreated on every renderGames call).
+    section.addEventListener("click", onGameCardClick);
   }
 
   renderScores();
@@ -432,6 +437,12 @@ function render() {
   document.body.dataset.view = name;
 }
 
+function onGameCardClick(event) {
+  handleGameCardClick(event, (href) => {
+    window.location.href = href;
+  });
+}
+
 function wireEvents() {
   const brandHome = byId("brand-home");
   const navHome = byId("nav-home");
@@ -455,15 +466,10 @@ function wireEvents() {
   });
 
   // Matching delegated handler for game cards so clicking anywhere on a card
-  // opens its game while the Play anchor keeps native navigation.
-  byId("games-grid")?.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!target || typeof target.closest !== "function") return;
-    if (target.closest("a")) return;
-    const card = target.closest(".game-card[data-href]");
-    if (!card || !card.dataset.href) return;
-    window.location.href = card.dataset.href;
-  });
+  // opens its game while the Play anchor keeps native navigation. The classic
+  // 3D section is a sibling of #games-grid and binds the same handler in
+  // renderGames() when it is created.
+  byId("games-grid")?.addEventListener("click", onGameCardClick);
 
   byId("shops-open-first")?.addEventListener("click", () => {
     const panel = byId("shops-onboarding-panel");

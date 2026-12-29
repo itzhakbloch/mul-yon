@@ -1,4 +1,4 @@
-﻿import * as THREE from "../../vendor/three/build/three.module.js";
+import * as THREE from "../../vendor/three/build/three.module.js";
 function clamp(v,min,max){return Math.max(min,Math.min(max,v));}
 function wrap(v,limit){ if(v>limit) return -limit; if(v<-limit) return limit; return v; }
 function makeAudio(){ let ctx=null, muted=false; function ensure(){ if(muted) return null; if(!ctx){ const C=window.AudioContext||window.webkitAudioContext; if(!C) return null; ctx=new C(); } if(ctx.state==="suspended") ctx.resume().catch(()=>{}); return ctx; } function beep(f=440,d=0.08,t="sine",g=0.04){ const c=ensure(); if(!c) return; const o=c.createOscillator(); const ga=c.createGain(); o.type=t; o.frequency.value=f; ga.gain.value=g; o.connect(ga); ga.connect(c.destination); o.start(); ga.gain.exponentialRampToValueAtTime(0.0001,c.currentTime+d); o.stop(c.currentTime+d);} return {setMuted(v){muted=!!v;},isMuted(){return muted;},shoot(){beep(760,0.05,"square",0.03);},hit(){beep(220,0.08,"triangle",0.04);},boom(){beep(120,0.2,"sawtooth",0.05);} }; }
@@ -29,23 +29,23 @@ export function createGame(){
     rockGroup=new THREE.Group(); scene.add(rockGroup);
   }
 
-  function spawnspace rocks(){
+  function spawnSpaceRocks(){
     state.rocks=[]; clearGroup(rockGroup);
     const count=3+state.wave;
     for(let i=0;i<count;i+=1){
       const a={x:(Math.random()*2-1)*7, z:(Math.random()*2-1)*5, vx:(Math.random()*2-1)*1.2, vz:(Math.random()*2-1)*1.2, r:0.9, hp:2};
       if(Math.abs(a.x)<2 && Math.abs(a.z)<2) a.x += 3;
-      addrockMesh(a); state.rocks.push(a);
+      addRockMesh(a); state.rocks.push(a);
     }
   }
-  function addrockMesh(a){
+  function addRockMesh(a){
     const m=new THREE.Mesh(new THREE.DodecahedronGeometry(a.r,0), new THREE.MeshStandardMaterial({color:0xff9d66, emissive:0x7a2d18, emissiveIntensity:0.25, roughness:0.8, flatShading:true}));
     m.position.set(a.x,0.45,a.z); rockGroup.add(m); a.mesh=m;
   }
   function resetShip(){ state.ship.x=0; state.ship.z=0; state.ship.vx=0; state.ship.vz=0; state.ship.a=-Math.PI/2; state.ship.rot=0; state.ship.thrust=false; state.ship.cool=0; state.ship.inv=1.5; }
   function reset(full=false){
     if(full){ state.score=0; state.lives=3; state.wave=1; state.gameOver=false; }
-    state.paused=false; state.gameOver=false; state.bullets=[]; clearGroup(bulletGroup); resetShip(); spawnspace rocks(); syncMeshes(); emit();
+    state.paused=false; state.gameOver=false; state.bullets=[]; clearGroup(bulletGroup); resetShip(); spawnSpaceRocks(); syncMeshes(); emit();
   }
 
   function syncMeshes(){
@@ -61,16 +61,16 @@ export function createGame(){
     m.position.set(b.x,0.35,b.z); bulletGroup.add(m); b.mesh=m; state.bullets.push(b); state.ship.cool=0.16; audio.shoot();
   }
 
-  function breakrock(index){
+  function breakRock(index){
     const a=state.rocks[index];
     if(a.mesh){ rockGroup.remove(a.mesh); a.mesh.geometry.dispose(); a.mesh.material.dispose(); }
     state.rocks.splice(index,1);
     state.score += 20; if(state.score>state.best){state.best=state.score; saveBest();}
     audio.hit();
     if(a.r>0.55){
-      for(let i=0;i<2;i+=1){ const n={x:a.x+(i?0.2:-0.2), z:a.z+(i?-0.2:0.2), vx:(Math.random()*2-1)*1.8, vz:(Math.random()*2-1)*1.8, r:a.r*0.55, hp:1, mesh:null}; addrockMesh(n); state.rocks.push(n); }
+      for(let i=0;i<2;i+=1){ const n={x:a.x+(i?0.2:-0.2), z:a.z+(i?-0.2:0.2), vx:(Math.random()*2-1)*1.8, vz:(Math.random()*2-1)*1.8, r:a.r*0.55, hp:1, mesh:null}; addRockMesh(n); state.rocks.push(n); }
     }
-    if(state.rocks.length===0){ state.wave+=1; spawnspace rocks(); }
+    if(state.rocks.length===0){ state.wave+=1; spawnSpaceRocks(); }
     emit();
   }
 
@@ -88,7 +88,7 @@ export function createGame(){
     for(const a of state.rocks){ a.x=wrap(a.x+a.vx*dt,world.w); a.z=wrap(a.z+a.vz*dt,world.h); if(a.mesh){ a.mesh.position.set(a.x,0.45,a.z); a.mesh.rotation.x += dt*0.4; a.mesh.rotation.y += dt*0.6; } }
 
     // bullet-rock
-    for(let i=state.rocks.length-1;i>=0;i-=1){ const a=state.rocks[i]; let hit=false; for(let j=state.bullets.length-1;j>=0;j-=1){ const b=state.bullets[j]; const dx=a.x-b.x, dz=a.z-b.z; if(dx*dx+dz*dz < (a.r+0.12)*(a.r+0.12)){ if(b.mesh){ bulletGroup.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.material.dispose(); } state.bullets.splice(j,1); hit=true; break; } } if(hit) { breakrock(i); } }
+    for(let i=state.rocks.length-1;i>=0;i-=1){ const a=state.rocks[i]; let hit=false; for(let j=state.bullets.length-1;j>=0;j-=1){ const b=state.bullets[j]; const dx=a.x-b.x, dz=a.z-b.z; if(dx*dx+dz*dz < (a.r+0.12)*(a.r+0.12)){ if(b.mesh){ bulletGroup.remove(b.mesh); b.mesh.geometry.dispose(); b.mesh.material.dispose(); } state.bullets.splice(j,1); hit=true; break; } } if(hit) { breakRock(i); } }
 
     // ship-rock
     if(state.ship.inv<=0){

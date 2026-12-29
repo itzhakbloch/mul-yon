@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+import { gameCardHrefFromClickTarget, handleGameCardClick } from "../public/src/hub-ui/game-card-click.js";
+
 const root = process.cwd();
 
 function read(rel) {
@@ -288,6 +290,41 @@ test("launcher slabs and game cards preserve interactive 3D motion, pass-through
   assert.match(main, /draggable:\s*"false"/);
   assert.match(main, /"aria-disabled":\s*"true"/);
   assert.doesNotMatch(main, /slab\.addEventListener\("click"/);
+});
+
+test("game card click resolution: card clicks navigate, Play anchors keep native navigation", () => {
+  const makeTarget = ({ inAnchor = false, href = null } = {}) => ({
+    closest(selector) {
+      if (selector === "a") return inAnchor ? {} : null;
+      if (selector === ".game-card[data-href]") return href ? { dataset: { href } } : null;
+      return null;
+    }
+  });
+  // Clicking anywhere on a card (2D arcade "#games-grid" or classic 3D
+  // sibling section) resolves to that card's href; both render the same
+  // .game-card[data-href] shape, so one resolution path serves both grids.
+  assert.equal(gameCardHrefFromClickTarget(makeTarget({ href: "./games/grid-viper.html" })), "./games/grid-viper.html");
+  assert.equal(gameCardHrefFromClickTarget(makeTarget({ href: "./games/orbit-blaster-3d/index.html" })), "./games/orbit-blaster-3d/index.html");
+  // Anchors (the PLAY link) are left to native navigation, never double-fired.
+  assert.equal(gameCardHrefFromClickTarget(makeTarget({ inAnchor: true, href: "./games/orbit-blaster-3d/index.html" })), null);
+  // Clicks outside any card, and malformed targets, are no-ops.
+  assert.equal(gameCardHrefFromClickTarget(makeTarget({})), null);
+  assert.equal(gameCardHrefFromClickTarget(null), null);
+  assert.equal(gameCardHrefFromClickTarget({}), null);
+  const navigated = [];
+  assert.equal(handleGameCardClick({ target: makeTarget({ href: "./games/viper-grid-3d/index.html" }) }, (href) => navigated.push(href)), "./games/viper-grid-3d/index.html");
+  assert.deepEqual(navigated, ["./games/viper-grid-3d/index.html"]);
+  assert.equal(handleGameCardClick({ target: makeTarget({ inAnchor: true, href: "./games/viper-grid-3d/index.html" }) }, (href) => navigated.push(href)), null);
+  assert.deepEqual(navigated, ["./games/viper-grid-3d/index.html"]);
+
+  // Static wiring: main.js binds the shared handler to #games-grid (2D cards)
+  // and to the classic 3D section it creates as a sibling of that grid.
+  const main = read("public/src/hub-ui/main.js");
+  assert.match(main, /from "\.\/game-card-click\.js"/);
+  assert.match(main, /byId\("games-grid"\)\?\.addEventListener\("click", onGameCardClick\)/);
+  assert.match(main, /section\.addEventListener\("click", onGameCardClick\)/);
+  assert.match(main, /grid\.insertAdjacentElement\("afterend", section\)/);
+  assert.doesNotMatch(main, /innerHTML/);
 });
 
 test("launcher local refs resolve to existing files", () => {

@@ -92,3 +92,48 @@ test("classic 3D games: validator passes and play-host wiring is additive", () =
   assert.match(host, /getClassic3dGameById/);
   assert.match(host, /listClassic3dGames/);
 });
+
+// Real ESM syntax gate for every game script. Plain `node --check <file>.js`
+// is NOT sufficient here: the root package.json has no "type", so typeless
+// .js files sit in CommonJS scope; Node's detect-module fallback retries an
+// ESM-looking file as a module and silently exits 0 when that retry parse
+// also fails (`function spawnspace rocks(){}` passed `node --check` in-repo
+// but failed once copied outside package scope). Piping the source via stdin
+// with --input-type=module forces a true module parse that reports errors.
+function checkModuleSyntax(source) {
+  const res = spawnSync(process.execPath, ["--input-type=module", "--check"], {
+    input: source.replace(/^\uFEFF/, ""),
+    encoding: "utf8"
+  });
+  return { status: res.status, stderr: res.stderr || "" };
+}
+
+function listGameScripts(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...listGameScripts(full));
+    else if (/\.(js|mjs)$/.test(entry.name)) out.push(full);
+  }
+  return out.sort();
+}
+
+test("games syntax gate: module check rejects the spawnspace-rocks fixture and accepts valid ESM", () => {
+  const bad = checkModuleSyntax("function spawnspace rocks(){}\n");
+  assert.notEqual(bad.status, 0, "gate must reject `function spawnspace rocks(){}`");
+  assert.match(bad.stderr, /SyntaxError/);
+  const good = checkModuleSyntax('import x from "node:path";\nexport const ok = 1;\n');
+  assert.equal(good.status, 0, `gate must accept valid ESM\n${good.stderr}`);
+});
+
+test("games syntax gate: every .js/.mjs under public/games/ parses as an ES module", () => {
+  const files = listGameScripts(path.join(root, "public/games"));
+  assert.ok(files.length >= 29, `expected at least 29 game scripts, found ${files.length}`);
+  const failures = [];
+  for (const file of files) {
+    const rel = path.relative(root, file);
+    const res = checkModuleSyntax(fs.readFileSync(file, "utf8"));
+    if (res.status !== 0) failures.push(`${rel}: ${res.stderr.split("\n")[0] || "syntax check failed"}`);
+  }
+  assert.deepEqual(failures, []);
+});
