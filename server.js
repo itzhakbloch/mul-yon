@@ -210,6 +210,28 @@ function getLoopbackOrigin(originHeader, expectedPort) {
   return `http://${hostname}:${port}`;
 }
 
+function getAllowedOrigin(originHeader, expectedPort, options = {}) {
+  const loopback = getLoopbackOrigin(originHeader, expectedPort);
+  if (loopback) return loopback;
+  if (options.lanMode !== true) return null;
+  if (typeof originHeader !== "string" || !originHeader) return null;
+  let url;
+  try {
+    url = new URL(originHeader);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:") return null;
+  if (url.username || url.password) return null;
+  if (url.pathname !== "/" || url.search || url.hash) return null;
+  const port = url.port ? Number(url.port) : 80;
+  if (port !== Number(expectedPort)) return null;
+  const host = String(options.hostHeader || "").trim().toLowerCase();
+  const originHost = String(url.host || "").trim().toLowerCase();
+  if (!host || !originHost || host !== originHost) return null;
+  return url.origin;
+}
+
 function isMcpWriteEnabled(env = process.env) {
   return env.ENABLE_MCP_WRITE === "1";
 }
@@ -323,8 +345,11 @@ function getBoundPort(server, fallbackPort) {
   return Number.isInteger(n) && n >= 0 ? n : DEFAULT_PORT;
 }
 
-function setCorsHeaders(req, res, expectedPort) {
-  const origin = getLoopbackOrigin(req.headers.origin, expectedPort);
+function setCorsHeaders(req, res, expectedPort, options = {}) {
+  const origin = getAllowedOrigin(req.headers.origin, expectedPort, {
+    lanMode: options.lanMode === true,
+    hostHeader: req.headers.host
+  });
   if (origin) {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
@@ -343,10 +368,13 @@ function setCorsHeaders(req, res, expectedPort) {
   }
 }
 
-function isCrossOriginRequest(req, expectedPort) {
+function isCrossOriginRequest(req, expectedPort, options = {}) {
   const origin = req.headers.origin;
   if (typeof origin !== "string" || origin === "") return false;
-  return !getLoopbackOrigin(origin, expectedPort);
+  return !getAllowedOrigin(origin, expectedPort, {
+    lanMode: options.lanMode === true,
+    hostHeader: req.headers.host
+  });
 }
 
 function makeJsonRpcError(id, code, message) {
@@ -743,6 +771,7 @@ function createAppServer(options = {}) {
   const publicRoot = options.publicRoot || path.join(rootDir, "public");
   const defaultPort = Number.isInteger(options.port) ? options.port : DEFAULT_PORT;
   const writeEnabledOption = typeof options.enableMcpWrite === "boolean" ? options.enableMcpWrite : null;
+  const lanMode = options.lan === true;
 
   const server = http.createServer(async (req, res) => {
     const requestPathname = getRawPathname(req.url);
@@ -750,21 +779,29 @@ function createAppServer(options = {}) {
     const expectedPort = getBoundPort(server, defaultPort);
     applySecurityHeaders(res, requestPathname);
 
-    // DNS rebinding / Host header validation (loopback-only).
-    if (!isLoopbackHostHeader(req.headers.host, expectedPort)) {
-      return sendText(res, 403, "Forbidden");
+    // DNS rebinding / Host header validation (loopback-only by default).
+    // Opt-in LAN mode allows static GET/HEAD playtesting from other LAN devices,
+    // but MCP POST/DELETE and health/admin/moderation/iris endpoints remain loopback-only.
+    const loopbackHost = isLoopbackHostHeader(req.headers.host, expectedPort);
+    if (!loopbackHost) {
+      const lanStaticReadAllowed = lanMode === true
+        && (req.method === "GET" || req.method === "HEAD")
+        && !/^\/(?:health|mcp|admin|moderation|iris)(?:\/|$)/i.test(requestPathname || "/");
+      if (!lanStaticReadAllowed) {
+        return sendText(res, 403, "Forbidden");
+      }
     }
 
-    setCorsHeaders(req, res, expectedPort);
+    setCorsHeaders(req, res, expectedPort, { lanMode });
 
     // Cross-origin state-changing requests are rejected.
-    if (isCrossOriginRequest(req, expectedPort)) {
+    if (isCrossOriginRequest(req, expectedPort, { lanMode })) {
       return sendText(res, 403, "Forbidden");
     }
 
     if (req.method === "OPTIONS") {
       // Only allow preflight from accepted loopback origins (CORS headers were set only for them).
-      if (typeof req.headers.origin === "string" && !getLoopbackOrigin(req.headers.origin, expectedPort)) {
+      if (typeof req.headers.origin === "string" && !getAllowedOrigin(req.headers.origin, expectedPort, { lanMode, hostHeader: req.headers.host })) {
         return sendText(res, 403, "Forbidden");
       }
       res.writeHead(204);
@@ -912,9 +949,19 @@ module.exports = {
 };
 
 if (require.main === module) {
-  startServer({ port: DEFAULT_PORT, host: "127.0.0.1" }).then((srv) => {
-    const { port } = srv.address();
-    console.log(`MCP streamable_http server listening on http://127.0.0.1:${port}`);
+  const argv = process.argv.slice(2);
+  const lan = argv.includes("--lan") || process.env.MULYON_LAN === "1";
+  const host = lan
+    ? (process.env.MULYON_HOST || process.env.HOST || "0.0.0.0")
+    : "127.0.0.1";
+  const port = Number.isInteger(Number(process.env.PORT)) && Number(process.env.PORT) > 0
+    ? Number(process.env.PORT)
+    : DEFAULT_PORT;
+  startServer({ port, host, lan }).then((srv) => {
+    const addr = srv.address();
+    const boundPort = addr && typeof addr === "object" ? addr.port : port;
+    const label = lan ? `http://${host}:${boundPort} (LAN opt-in; MCP/POST/health/admin/moderation/iris still loopback-only)` : `http://127.0.0.1:${boundPort}`;
+    console.log(`Mul-Yon server listening on ${label}`);
   }).catch(() => {
     console.error("Server failed to start");
     process.exit(1);
