@@ -80,6 +80,23 @@ const GAMES_CSP = [
   "frame-ancestors 'self'",
 ].join("; ");
 
+// Standalone GLB-backed 3D game: HTTP CSP is scoped to this route so its inline
+// importmap hash and local blob: GLB texture decodes are permitted while
+// GAMES_CSP stays unchanged for play.html and every existing 2D/procedural game.
+const NIGHT_RUN_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'sha256-HViJrJLPXxeBaqpr+pEKm9Zu4dWzv3/YB1oqU7wnYQk='",
+  "style-src 'self'",
+  "img-src 'self' data: blob:",
+  "media-src 'self'",
+  "font-src 'self'",
+  "connect-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
+].join("; ");
+
 const SECURITY_HEADERS = Object.freeze({
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "no-referrer",
@@ -93,11 +110,19 @@ const GAMES_SECURITY_HEADERS = Object.freeze({
   "Content-Security-Policy": GAMES_CSP,
 });
 
+const NIGHT_RUN_SECURITY_HEADERS = Object.freeze({
+  ...GAMES_SECURITY_HEADERS,
+  "Content-Security-Policy": NIGHT_RUN_CSP,
+});
+
 function isGamesPathname(pathname) {
   return typeof pathname === "string" && pathname.toLowerCase().startsWith("/games/");
 }
 
 function securityHeadersForPath(pathname) {
+  if (typeof pathname === "string" && pathname.toLowerCase().startsWith("/games/night-run-3d/")) {
+    return NIGHT_RUN_SECURITY_HEADERS;
+  }
   return isGamesPathname(pathname) ? GAMES_SECURITY_HEADERS : SECURITY_HEADERS;
 }
 

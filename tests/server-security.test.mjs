@@ -366,6 +366,15 @@ test("server-security: serveStatic HEAD, 404, and path-scoped XFO/CSP headers", 
     assert.equal(missingGame.status, 404);
     assert.equal(missingGame.headers.get("x-frame-options"), "SAMEORIGIN");
     assert.equal(missingGame.headers.get("content-security-policy"), GAMES_CSP);
+
+    fs.mkdirSync(path.join(tempPublic, "games", "night-run-3d"), { recursive: true });
+    fs.writeFileSync(path.join(tempPublic, "games", "night-run-3d", "index.html"), "<!doctype html><title>nr</title>\n", "utf8");
+    const nightRun = await fetch(`${base}/games/night-run-3d/index.html`);
+    assert.equal(nightRun.status, 200);
+    assert.equal(nightRun.headers.get("x-frame-options"), "SAMEORIGIN");
+    assert.match(nightRun.headers.get("content-security-policy"), /connect-src 'self' blob:/);
+    assert.match(nightRun.headers.get("content-security-policy"), /'sha256-HViJrJLPXxeBaqpr\+pEKm9Zu4dWzv3\/YB1oqU7wnYQk='/);
+    assert.doesNotMatch(GAMES_CSP, /blob:/);
   });
 });
 

@@ -20,7 +20,8 @@ const ids = [
   "pinball-pop-3d",
   "tile-match-cube-3d",
   "kart-drift-trial-3d",
-  "simon-totem-3d"
+  "simon-totem-3d",
+  "night-run-3d"
 ];
 
 function read(rel) { return fs.readFileSync(path.join(root, rel), "utf8"); }
@@ -41,7 +42,8 @@ for (const id of ids) {
   if (manifest.id !== id) fail(`${id}: manifest id mismatch`);
   if (manifest.genre !== "classic-3d") fail(`${id}: genre must be classic-3d`);
   if (manifest.additive !== true) fail(`${id}: additive must be true`);
-  if (manifest.storageKey !== `mul-yon:classic-3d:${id}:best:v1`) fail(`${id}: unexpected storageKey`);
+  const expectedStorageKey = id === "night-run-3d" ? "mul-yon:night-run-3d:best:v1" : `mul-yon:classic-3d:${id}:best:v1`;
+  if (manifest.storageKey !== expectedStorageKey) fail(`${id}: unexpected storageKey`);
 
   const game = exists(`${dir}/game.js`) ? read(`${dir}/game.js`) : "";
   const main = exists(`${dir}/main.js`) ? read(`${dir}/main.js`) : "";

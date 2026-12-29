@@ -21,11 +21,12 @@ const IDS = [
   "pinball-pop-3d",
   "tile-match-cube-3d",
   "kart-drift-trial-3d",
-  "simon-totem-3d"
+  "simon-totem-3d",
+  "night-run-3d"
 ];
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 
-test("classic 3D games registry: 10 additive entries with required manifest fields", () => {
+test("classic 3D games registry: 11 additive entries with required manifest fields", () => {
   const games = listClassic3dGames();
   assert.deepEqual(validateClassic3dGamesIndex(games), []);
   assert.deepEqual(games.map((g) => g.id), IDS);
@@ -36,7 +37,8 @@ test("classic 3D games registry: 10 additive entries with required manifest fiel
     assert.equal(g.additive, true);
     assert.equal(g.launchMode, "standalone");
     assert.equal(g.status, "ready");
-    assert.equal(g.storageKey, `mul-yon:classic-3d:${id}:best:v1`);
+    const expectedStorageKey = id === "night-run-3d" ? "mul-yon:night-run-3d:best:v1" : `mul-yon:classic-3d:${id}:best:v1`;
+    assert.equal(g.storageKey, expectedStorageKey);
     assert.ok(Array.isArray(g.palette) && g.palette.length >= 3);
   }
 });
@@ -52,7 +54,8 @@ test("classic 3D games: isolated folders contain required files and per-game man
     assert.equal(manifest.genre, "classic-3d");
     assert.equal(manifest.version, "1.0.0");
     assert.equal(manifest.additive, true);
-    assert.equal(manifest.storageKey, `mul-yon:classic-3d:${id}:best:v1`);
+    const expectedStorageKey = id === "night-run-3d" ? "mul-yon:night-run-3d:best:v1" : `mul-yon:classic-3d:${id}:best:v1`;
+    assert.equal(manifest.storageKey, expectedStorageKey);
     assert.match(manifest.entry, new RegExp(`^\\./games/${id}/index\\.html$`));
   }
 });

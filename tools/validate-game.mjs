@@ -183,7 +183,13 @@ function extractMetaCspContent(html) {
   return content;
 }
 
-function checkMetaCsp(relFile, html, errors) {
+function hasLocalGlbAssets(rootDir) {
+  const assetsDir = path.join(rootDir, "assets");
+  if (!fs.existsSync(assetsDir) || !fs.statSync(assetsDir).isDirectory()) return false;
+  return walkFiles(assetsDir).some((f) => f.toLowerCase().endsWith(".glb"));
+}
+
+function checkMetaCsp(relFile, html, errors, allowLocalGlb = false) {
   const csp = extractMetaCspContent(html);
   if (csp === null) {
     errors.push(`${relFile}: missing restrictive <meta http-equiv="Content-Security-Policy"> (required for static hosts like GitHub Pages where HTTP response CSP headers are not configurable; the iframe sandbox alone does not block network egress)`);
@@ -202,7 +208,8 @@ function checkMetaCsp(relFile, html, errors) {
     errors.push(`${relFile}: CSP meta missing connect-src directive (standalone games must declare connect-src 'none' for static-host egress protection)`);
   } else {
     const value = connectMatch[1].trim();
-    if (value !== "'none'" && value !== '"none"') {
+    const localGlbConnect = value === "'self'" || value === "'self' blob:";
+    if (value !== "'none'" && value !== '"none"' && !(allowLocalGlb && localGlbConnect)) {
       errors.push(`${relFile}: CSP meta connect-src must be 'none' (standalone games must be offline/local-only; required on static hosts like GitHub Pages)`);
     }
   }
@@ -359,7 +366,7 @@ export function validateGamePath(targetPath) {
       if (!/name\s*=\s*["']viewport["']/i.test(text)) warnings.push(`${rel}: missing mobile viewport meta tag`);
       if (!/meta\s+name\s*=\s*["']google["']\s+content\s*=\s*["']notranslate["']/i.test(text)) warnings.push(`${rel}: missing google notranslate meta`);
       if (!/launcher\.html#games|href\s*=\s*["'][^"']*#games["']/i.test(text)) warnings.push(`${rel}: missing Back-to-Games launcher link (#games)`);
-      checkMetaCsp(rel, text, errors);
+      checkMetaCsp(rel, text, errors, hasLocalGlbAssets(rootDir));
       // Check refs
       for (const ref of collectRefsFromHtml(text)) checkRelativeRef(ref, file, text, errors, warnings);
       // Inline script/style external refs already caught by URL scan; also check src/href absence of http covered.
