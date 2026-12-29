@@ -412,6 +412,7 @@ export function createBrooklynLocalModelPlacer({
   onPlaced = null,
   deviceTier = undefined,
   maxConcurrentLoads = undefined,
+  scheduler = null,
   street = null,
   streetBounds = null
 } = {}) {
@@ -426,6 +427,7 @@ export function createBrooklynLocalModelPlacer({
   const resolvedTier = deviceTier === "mobile" || deviceTier === "desktop"
     ? deviceTier
     : detectDeviceTier();
+  const ownsScheduler = !scheduler;
 
   function resolveWaiters(id, value) {
     const task = pendingTasks.get(id);
@@ -436,51 +438,55 @@ export function createBrooklynLocalModelPlacer({
 
   function drainAfterLoad(key) {
     if (disposed) return;
-    scheduler.update(DEFAULT_OBSERVER);
+    activeScheduler.update(DEFAULT_OBSERVER);
     const task = pendingTasks.get(key);
     if (!task) return;
-    const state = scheduler.getAssetState(key);
+    const state = activeScheduler.getAssetState(key);
     if (!state || (state.loadingKey === null && state.committedStage === STREAM_STAGES.PROXY)) {
       resolveWaiters(key, null);
     }
   }
 
-  const scheduler = createAssetStreamScheduler({
+  function localLoadResource(_url, { key, signal }) {
+    const task = pendingTasks.get(key);
+    if (disposed || signal?.aborted || !task) {
+      if (!disposed) queueMicrotask(() => drainAfterLoad(key));
+      return null;
+    }
+    const rawPromise = Promise.resolve()
+      .then(() => (disposed || signal?.aborted ? null : task.run()))
+      .catch(() => null);
+    rawPromise.then(
+      () => queueMicrotask(() => drainAfterLoad(key)),
+      () => queueMicrotask(() => drainAfterLoad(key))
+    );
+    return rawPromise;
+  }
+
+  function localOnCommitStage({ id, stage, resource }) {
+    if (stage === STREAM_STAGES.LOD0 && resource !== null) {
+      resolveWaiters(id, disposed ? null : resource);
+    }
+  }
+
+  const activeScheduler = scheduler || createAssetStreamScheduler({
     tier: resolvedTier,
     maxConcurrentLoads,
     maxActivationsPerStep: BROOKLYN_LOCAL_MODELS.length,
     frameCommitBudgetMs: Infinity,
-    maxRetries: 1,
-    loadResource(_url, { key, signal }) {
-      const task = pendingTasks.get(key);
-      if (disposed || signal?.aborted || !task) {
-        if (!disposed) queueMicrotask(() => drainAfterLoad(key));
-        return null;
-      }
-      const rawPromise = Promise.resolve()
-        .then(() => (disposed || signal?.aborted ? null : task.run()))
-        .catch(() => null);
-      rawPromise.then(
-        () => queueMicrotask(() => drainAfterLoad(key)),
-        () => queueMicrotask(() => drainAfterLoad(key))
-      );
-      return rawPromise;
-    },
-    onCommitStage({ id, stage, resource }) {
-      if (stage === STREAM_STAGES.LOD0 && resource !== null) {
-        resolveWaiters(id, disposed ? null : resource);
-      }
-    }
+    maxRetries: 1
   });
 
   // Register every model up front without lod0 so stats reflect all 6 models
   // at proxy stage without triggering unsolicited loads before place() runs.
   for (const model of BROOKLYN_LOCAL_MODELS) {
-    scheduler.registerAsset({
+    activeScheduler.registerAsset({
       id: model.id,
       assetClass: model.propType === "car" ? "vehicle" : "prop",
       residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
-      priorityWeight: MODEL_PRIORITY[model.propType] || 1.0
+      priorityWeight: MODEL_PRIORITY[model.propType] || 1.0,
+      loadResource: localLoadResource,
+      onCommitStage: localOnCommitStage
     });
   }
 
@@ -495,11 +501,13 @@ export function createBrooklynLocalModelPlacer({
     const model = modelById.get(id);
     return new Promise(resolve => {
       pendingTasks.set(id, { run, waiters: [resolve] });
-      scheduler.registerAsset({
+      activeScheduler.registerAsset({
         id,
         assetClass: propType === "car" ? "vehicle" : "prop",
         residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
         priorityWeight: MODEL_PRIORITY[propType] || 1.0,
+        loadResource: localLoadResource,
+        onCommitStage: localOnCommitStage,
         lod0: {
           key: id,
           url: id,
@@ -508,8 +516,8 @@ export function createBrooklynLocalModelPlacer({
           exitRadius: Infinity
         }
       });
-      scheduler.update(DEFAULT_OBSERVER);
-      const state = scheduler.getAssetState(id);
+      activeScheduler.update(DEFAULT_OBSERVER);
+      const state = activeScheduler.getAssetState(id);
       if (state && state.committedStage === STREAM_STAGES.LOD0 && pendingTasks.has(id)) {
         resolveWaiters(id, null);
       } else if (!model && pendingTasks.has(id)) {
@@ -758,8 +766,8 @@ export function createBrooklynLocalModelPlacer({
   }
 
   function getStreamStats() {
-    const stats = scheduler.getStats();
-    const tierCfg = scheduler.getTierConfig();
+    const stats = activeScheduler.getStats();
+    const tierCfg = activeScheduler.getTierConfig();
     return {
       ...stats,
       loaded: stats.committedByStage.lod0,
@@ -775,7 +783,13 @@ export function createBrooklynLocalModelPlacer({
     }
     pendingTasks.clear();
     prototypePromises.clear();
-    scheduler.disposeAll();
+    if (ownsScheduler) {
+      activeScheduler.disposeAll();
+    } else {
+      for (const model of BROOKLYN_LOCAL_MODELS) {
+        activeScheduler.unregisterAsset(model.id);
+      }
+    }
     for (const material of ownedMaterials) {
       material?.dispose?.();
     }

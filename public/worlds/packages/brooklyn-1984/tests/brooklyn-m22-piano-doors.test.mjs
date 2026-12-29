@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import http from "node:http";
 import { readFileSync } from "node:fs";
 import * as CANNON from "../../../../vendor/cannon-es/cannon-es.js";
+import * as THREE from "../../../../vendor/three/build/three.module.js";
 
 import {
   BROOKLYN_DOOR_SPECS,
@@ -29,6 +30,7 @@ import {
   PIANO_FRONT_RAIL_CLEARANCE,
   computePianistHandTargets,
   solveTwoBoneArmAngles,
+  createBrooklynPianoApartment,
   createPianoPlaybackClock,
   fillPianoActiveTargets,
   isPointInPianoApartment,
@@ -653,4 +655,150 @@ test("M37c: pianist 2-bone IK enforces hard keytop floor clamp, silence hover, a
   const ikClamped = solveTwoBoneArmAngles(0.28, 0.25, 5.0);
   assert.equal(ikClamped.clamped, true);
   assert.ok(ikClamped.distance < 0.53);
+});
+
+test("Stage 4A: piano apartment disposeFurnishings disposes tracked furnishings, protects shared persistent man_suit, and is idempotent", async () => {
+  const parent = new THREE.Group();
+  const trackSpy = (label, res, bucket) => {
+    const orig = typeof res.dispose === "function" ? res.dispose.bind(res) : () => {};
+    let calls = 0;
+    res.dispose = () => {
+      calls += 1;
+      bucket.push({ label, calls });
+      return orig();
+    };
+    return () => calls;
+  };
+
+  const propDisposals = [];
+  const makePropRoot = (label) => {
+    const root = new THREE.Group();
+    const tex = new THREE.Texture();
+    const mat = new THREE.MeshStandardMaterial({ map: tex });
+    const geo = new THREE.BoxGeometry(0.5, 0.5, 0.5);
+    root.add(new THREE.Mesh(geo, mat));
+    const texCalls = trackSpy(`${label}:tex`, tex, propDisposals);
+    const matCalls = trackSpy(`${label}:mat`, mat, propDisposals);
+    const geoCalls = trackSpy(`${label}:geo`, geo, propDisposals);
+    return { root, texCalls, matCalls, geoCalls };
+  };
+  const pianoProp = makePropRoot("piano");
+  const benchProp = makePropRoot("bench");
+
+  const sharedDisposals = [];
+  const sharedRoot = new THREE.Group();
+  const sharedTex = new THREE.Texture();
+  const sharedMat = new THREE.MeshStandardMaterial({ map: sharedTex });
+  const sharedGeo = new THREE.BoxGeometry(0.4, 1.7, 0.3);
+  sharedRoot.add(new THREE.Mesh(sharedGeo, sharedMat));
+  const sharedTexCalls = trackSpy("man_suit:tex", sharedTex, sharedDisposals);
+  const sharedMatCalls = trackSpy("man_suit:mat", sharedMat, sharedDisposals);
+  const sharedGeoCalls = trackSpy("man_suit:geo", sharedGeo, sharedDisposals);
+
+  const stubClip = new THREE.AnimationClip("piano_playing", 1.0, []);
+  const apt = createBrooklynPianoApartment({
+    THREE,
+    SkeletonUtils: { clone: src => src.clone(true) },
+    parent,
+    assetLoader: {
+      loadOptionalGltf: async id => {
+        if (id === "brooklyn-prop-upright-piano") return pianoProp.root;
+        if (id === "brooklyn-prop-piano-bench") return benchProp.root;
+        return null;
+      }
+    },
+    animationLibrary: {
+      isLoaded: () => true,
+      getClip: name => (name === "piano_playing" ? stubClip : null)
+    },
+    getSourceCharacter: label => (label === "man_suit" ? sharedRoot : null)
+  });
+
+  await apt.loadFurnishings();
+  apt.update(0.016, 1.0, { reducedMotion: false });
+  assert.equal(apt.getPianistState().propsLoaded, true);
+  assert.equal(apt.getPianistState().loaded, true);
+
+  const aptGroup = parent.getObjectByName("brooklyn-piano-apartment");
+  assert.ok(aptGroup, "apartment shell mounted");
+  const furnishingsGroup = aptGroup.getObjectByName("brooklyn-piano-furnishings");
+  assert.ok(furnishingsGroup, "furnishings group mounted");
+
+  // Record shell trim material before disposing furnishings (shared by casings & picture frames).
+  const threshold = aptGroup.getObjectByName("piano-apt-threshold-saddle");
+  assert.ok(threshold?.material, "shell threshold mesh exists");
+  let shellTrimDisposed = 0;
+  const origTrimDispose = threshold.material.dispose.bind(threshold.material);
+  threshold.material.dispose = () => {
+    shellTrimDisposed += 1;
+    return origTrimDispose();
+  };
+
+  // Spy on every furnishing-owned geometry, material, texture, and InstancedMesh inside furnishingsGroup
+  // (excluding pianist wrapper which references shared persistent man_suit resources).
+  const furnishingDisposeCounts = new Map();
+  const spyFurnishing = res => {
+    if (!res || res === threshold.material || res === sharedGeo || res === sharedMat || res === sharedTex) return;
+    if (furnishingDisposeCounts.has(res) || typeof res.dispose !== "function") return;
+    const orig = res.dispose.bind(res);
+    furnishingDisposeCounts.set(res, 0);
+    res.dispose = () => {
+      furnishingDisposeCounts.set(res, furnishingDisposeCounts.get(res) + 1);
+      return orig();
+    };
+  };
+  furnishingsGroup.children.forEach(child => {
+    if (child.name === "piano-apartment-pianist") return;
+    child.traverse(node => {
+      if (node.geometry) spyFurnishing(node.geometry);
+      if (node.material) {
+        const mats = Array.isArray(node.material) ? node.material : [node.material];
+        for (const m of mats) {
+          spyFurnishing(m);
+          if (m.map) spyFurnishing(m.map);
+        }
+      }
+      if (node.isInstancedMesh) spyFurnishing(node);
+    });
+  });
+  assert.ok(furnishingDisposeCounts.size >= 10, "expected tracked furnishing resources");
+
+  const firstCount = apt.disposeFurnishings();
+  assert.ok(firstCount > 0, "disposeFurnishings must dispose tracked resources");
+  assert.equal(aptGroup.getObjectByName("brooklyn-piano-furnishings"), undefined, "furnishings group detached");
+  assert.equal(apt.getPianistState().propsLoaded, false);
+  assert.equal(apt.getPianistState().loaded, false);
+
+  // Every furnishing geometry/material/texture/InstancedMesh disposed exactly once.
+  for (const [, calls] of furnishingDisposeCounts.entries()) {
+    assert.equal(calls, 1, "each furnishing resource must be disposed exactly once");
+  }
+  assert.equal(pianoProp.geoCalls(), 1);
+  assert.equal(pianoProp.matCalls(), 1);
+  assert.equal(pianoProp.texCalls(), 1);
+  assert.equal(benchProp.geoCalls(), 1);
+  assert.equal(benchProp.matCalls(), 1);
+  assert.equal(benchProp.texCalls(), 1);
+
+  // Shared persistent man_suit and shell trimMat must NOT be disposed.
+  assert.equal(sharedGeoCalls(), 0, "shared man_suit geometry untouched");
+  assert.equal(sharedMatCalls(), 0, "shared man_suit material untouched");
+  assert.equal(sharedTexCalls(), 0, "shared man_suit texture untouched");
+  assert.equal(shellTrimDisposed, 0, "shell trimMat untouched by disposeFurnishings");
+
+  // Idempotent second call + safe update/setAtmosphere after disposal.
+  assert.equal(apt.disposeFurnishings(), 0, "second disposeFurnishings is idempotent");
+  apt.setAtmosphere({ nightAmount: 0.8 });
+  apt.update(0.016, 2.0, { reducedMotion: false });
+  for (const [, calls] of furnishingDisposeCounts.entries()) {
+    assert.equal(calls, 1, "no double disposal on repeat disposeFurnishings");
+  }
+
+  // Full dispose cleans up shell without double-disposing furnishings or touching shared man_suit.
+  const shellDisposed = apt.dispose();
+  assert.ok(shellDisposed > 0);
+  assert.equal(shellTrimDisposed, 1, "shell trimMat disposed once on full dispose");
+  assert.equal(sharedGeoCalls(), 0);
+  assert.equal(sharedMatCalls(), 0);
+  assert.equal(sharedTexCalls(), 0);
 });

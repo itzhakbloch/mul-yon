@@ -37,10 +37,11 @@ export function createAssetStreamCache({
   let evictionCount = 0;
   let downgradeCount = 0;
 
-  function disposeDetachedResource(key, resource, stage) {
-    if (resource === null || resource === undefined || !onDisposeResource) return;
+  function disposeDetachedResource(key, resource, stage, assetOnDispose = null) {
+    const disposeCb = typeof assetOnDispose === "function" ? assetOnDispose : onDisposeResource;
+    if (resource === null || resource === undefined || !disposeCb) return;
     try {
-      onDisposeResource({ key, resource, stage });
+      disposeCb({ key, resource, stage });
     } catch {
       // Dispose hooks must never break eviction/shutdown loops.
     }
@@ -53,12 +54,12 @@ export function createAssetStreamCache({
       managedBytes = Math.max(0, managedBytes - entry.countedBytes);
       entry.countedBytes = 0;
     }
-    disposeDetachedResource(entry.key, entry.resource, entry.stage);
+    disposeDetachedResource(entry.key, entry.resource, entry.stage, entry.onDisposeResource);
     entry.resource = null;
     cache.delete(entry.key);
   }
 
-  function createLoadingEntry(spec, residency, epoch, controller, assetId, nowMs) {
+  function createLoadingEntry(spec, residency, epoch, controller, assetId, nowMs, assetOnDispose = null) {
     const entry = {
       key: spec.key,
       url: spec.url,
@@ -69,6 +70,7 @@ export function createAssetStreamCache({
       controller,
       aborted: false,
       disposed: false,
+      onDisposeResource: typeof assetOnDispose === "function" ? assetOnDispose : null,
       waiters: new Set([assetId]),
       resource: null,
       bytes: spec.estimatedBytes,
@@ -144,9 +146,10 @@ export function createAssetStreamCache({
       }
     }
 
-    if (onCommitStage) {
+    const commitCb = typeof asset.onCommitStage === "function" ? asset.onCommitStage : onCommitStage;
+    if (commitCb) {
       try {
-        onCommitStage({
+        commitCb({
           id: asset.id,
           asset,
           stage: nextStage,

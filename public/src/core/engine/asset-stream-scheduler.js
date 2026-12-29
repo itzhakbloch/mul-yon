@@ -148,7 +148,8 @@ export function createAssetStreamScheduler(options = {}) {
   }
 
   function startLoadForAsset(asset, spec, nowMs) {
-    if (disposed || !loadResource) return;
+    const loaderFn = asset.loadResource || loadResource;
+    if (disposed || !loaderFn) return;
     const existing = cacheStore.get(spec.key);
     if (existing && existing.state === "ready") {
       queueActivation(asset.id, spec.stage, spec.key, existing.epoch);
@@ -165,12 +166,14 @@ export function createAssetStreamScheduler(options = {}) {
     }
 
     const controller = typeof AbortController === "function" ? new AbortController() : null;
-    const entry = cacheStore.createLoadingEntry(spec, asset.residency, epoch, controller, asset.id, nowMs);
+    const entry = cacheStore.createLoadingEntry(
+      spec, asset.residency, epoch, controller, asset.id, nowMs, asset.onDisposeResource
+    );
     activeLoads += 1;
 
     let promise;
     try {
-      promise = Promise.resolve(loadResource(spec.url, {
+      promise = Promise.resolve(loaderFn(spec.url, {
         signal: controller ? controller.signal : undefined,
         key: spec.key,
         stage: spec.stage,
@@ -189,7 +192,7 @@ export function createAssetStreamScheduler(options = {}) {
         const measuredBytes = result && typeof result === "object" && Number.isFinite(result.bytes) && result.bytes >= 0
           ? result.bytes : spec.estimatedBytes;
         if (stale || resource === null || resource === undefined) {
-          cacheStore.disposeDetachedResource(spec.key, resource, spec.stage);
+          cacheStore.disposeDetachedResource(spec.key, resource, spec.stage, entry.onDisposeResource);
           if (!stale) failWaiters(entry, spec, epoch, nowMs);
           return;
         }
@@ -238,6 +241,9 @@ export function createAssetStreamScheduler(options = {}) {
       residency,
       pinned: Boolean(desc.pinned),
       animated: Boolean(desc.animated),
+      loadResource: typeof desc.loadResource === "function" ? desc.loadResource : null,
+      onCommitStage: typeof desc.onCommitStage === "function" ? desc.onCommitStage : null,
+      onDisposeResource: typeof desc.onDisposeResource === "function" ? desc.onDisposeResource : null,
       stages: {
         lod1: normalizeStageSpec(desc.stages?.lod1 || desc.lod1, STREAM_STAGES.LOD1, hysteresisFactor),
         lod0: normalizeStageSpec(desc.stages?.lod0 || desc.lod0, STREAM_STAGES.LOD0, hysteresisFactor)

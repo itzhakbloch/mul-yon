@@ -226,6 +226,57 @@ export function retargetClipToSkeleton(THREE, clip, sourceRest, targetRest) {
   return new THREE.AnimationClip(clip.name, clip.duration, outTracks);
 }
 
+class LazyRetargetedClipMap extends Map {
+  constructor(sourceMap, resolveClip) {
+    super();
+    this._source = sourceMap;
+    this._resolve = resolveClip;
+  }
+
+  get size() {
+    return this._source.size;
+  }
+
+  has(name) {
+    return this._source.has(String(name || ""));
+  }
+
+  get(name) {
+    const key = String(name || "");
+    if (!this._source.has(key)) return undefined;
+    const clip = this._resolve(key);
+    return clip === null ? undefined : clip;
+  }
+
+  keys() {
+    return this._source.keys();
+  }
+
+  *values() {
+    for (const key of this._source.keys()) {
+      const clip = this._resolve(key);
+      if (clip !== null && clip !== undefined) yield clip;
+    }
+  }
+
+  *entries() {
+    for (const key of this._source.keys()) {
+      const clip = this._resolve(key);
+      if (clip !== null && clip !== undefined) yield [key, clip];
+    }
+  }
+
+  [Symbol.iterator]() {
+    return this.entries();
+  }
+
+  forEach(callback, thisArg) {
+    for (const [key, clip] of this.entries()) {
+      callback.call(thisArg, clip, key, this);
+    }
+  }
+}
+
 /**
  * Create a per-scene shared Brooklyn animation library that loads
  * animations.glb once and exposes retargeted clips by canonical name.
@@ -233,14 +284,17 @@ export function retargetClipToSkeleton(THREE, clip, sourceRest, targetRest) {
 export function createBrooklynAnimationLibrary({
   THREE,
   assetLoader = null,
-  assetId = BROOKLYN_ANIMATION_LIBRARY_ID
+  assetId = BROOKLYN_ANIMATION_LIBRARY_ID,
+  retargetFn = retargetClipToSkeleton
 } = {}) {
   let loadPromise = null;
   let loaded = false;
   let disposed = false;
   let sourceRest = null;
+  let retargetCalls = 0;
+  let cacheHits = 0;
   const clipsByName = new Map();
-  const retargetCache = new WeakMap();
+  let retargetCache = new WeakMap();
 
   function ingestRoot(root) {
     if (!root) return false;
@@ -286,19 +340,18 @@ export function createBrooklynAnimationLibrary({
       map = new Map();
       retargetCache.set(targetRest, map);
     }
-    if (map.has(baseClip.name)) return map.get(baseClip.name);
-    const retargeted = retargetClipToSkeleton(THREE, baseClip, sourceRest, targetRest);
+    if (map.has(baseClip.name)) {
+      cacheHits += 1;
+      return map.get(baseClip.name);
+    }
+    retargetCalls += 1;
+    const retargeted = retargetFn(THREE, baseClip, sourceRest, targetRest);
     map.set(baseClip.name, retargeted);
     return retargeted;
   }
 
   function getAllClipsForTarget(targetRest) {
-    const out = new Map();
-    for (const name of clipsByName.keys()) {
-      const clip = getClipForTarget(name, targetRest);
-      if (clip) out.set(name, clip);
-    }
-    return out;
+    return new LazyRetargetedClipMap(clipsByName, name => getClipForTarget(name, targetRest));
   }
 
   function dispose() {
@@ -308,6 +361,7 @@ export function createBrooklynAnimationLibrary({
     loadPromise = null;
     sourceRest = null;
     clipsByName.clear();
+    retargetCache = new WeakMap();
   }
 
   return {
@@ -319,6 +373,7 @@ export function createBrooklynAnimationLibrary({
     getClipForTarget,
     getAllClipsForTarget,
     listClipNames,
+    getRetargetStats: () => ({ totalClips: clipsByName.size, retargetCalls, cacheHits }),
     dispose
   };
 }

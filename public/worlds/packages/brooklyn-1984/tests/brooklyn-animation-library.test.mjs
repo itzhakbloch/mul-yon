@@ -10,7 +10,8 @@ import {
   BROOKLYN_ANIMATION_CLIPS,
   BROOKLYN_ANIMATION_LIBRARY_ID,
   createBrooklynAnimationLibrary,
-  extractSkeletonRestPose
+  extractSkeletonRestPose,
+  retargetClipToSkeleton
 } from "../src/scene/brooklyn-animation-library.js";
 import {
   prepareGlbPrototype,
@@ -326,4 +327,79 @@ test("retargeted standing_idle, walk_neutral, and sitting remain upright, forwar
     }
     disposeGlbPedestrian(THREE, npc);
   }
+});
+
+test("Stage 4A: animation library retargets lazily per (targetRest, clipName) and caches results", async () => {
+  const animRoot = await parseGlbWithThree(ANIM_GLB);
+  const retargetedLog = [];
+  const library = createBrooklynAnimationLibrary({
+    THREE,
+    assetLoader: { loadOptionalGltf: async () => animRoot },
+    retargetFn: (threeMod, clip, srcRest, tgtRest) => {
+      retargetedLog.push(clip.name);
+      return retargetClipToSkeleton(threeMod, clip, srcRest, tgtRest);
+    }
+  });
+  assert.equal(await library.load(), true);
+
+  const workerRoot = await parseGlbWithThree(WORKER_GLB);
+  const clerkRoot = await parseGlbWithThree(CLERK_GLB);
+  const restA = extractSkeletonRestPose(workerRoot);
+  const restB = extractSkeletonRestPose(clerkRoot);
+
+  // getAllClipsForTarget returns a lazy Map with zero eager retargets.
+  const lazyMapA = library.getAllClipsForTarget(restA);
+  assert.ok(lazyMapA instanceof Map);
+  assert.equal(lazyMapA.size, BROOKLYN_ANIMATION_CLIPS.length);
+  assert.equal([...lazyMapA.keys()].length, BROOKLYN_ANIMATION_CLIPS.length);
+  assert.equal(lazyMapA.has("bored"), true);
+  assert.equal(lazyMapA.has("nonexistent_clip"), false);
+  assert.equal(library.getRetargetStats().retargetCalls, 0);
+  assert.deepEqual(retargetedLog, []);
+
+  // First request retargets once; repeat request hits cache and returns identical object.
+  const walkA1 = lazyMapA.get("walk_neutral");
+  const walkA2 = library.getClipForTarget("walk_neutral", restA);
+  assert.ok(walkA1);
+  assert.equal(walkA1, walkA2);
+  assert.equal(library.getRetargetStats().retargetCalls, 1);
+  assert.equal(library.getRetargetStats().cacheHits, 1);
+
+  // Second distinct target skeleton retargets independently.
+  const walkB = library.getClipForTarget("walk_neutral", restB);
+  assert.ok(walkB);
+  assert.notEqual(walkA1, walkB);
+  assert.equal(library.getRetargetStats().retargetCalls, 2);
+
+  // Real prepareGlbPrototype + instantiateGlbPedestrian only retargets the requested clips.
+  const protoLibrary = createBrooklynAnimationLibrary({
+    THREE,
+    assetLoader: { loadOptionalGltf: async () => animRoot }
+  });
+  await protoLibrary.load();
+  const proto = prepareGlbPrototype(THREE, clerkRoot, {
+    targetHeight: 1.69,
+    animationLibrary: protoLibrary,
+    defaultClip: "standing_idle"
+  });
+  const npc = instantiateGlbPedestrian(THREE, proto, {
+    x: 0, y: 0, z: 0, defaultClip: "standing_idle"
+  });
+  const statsBefore = protoLibrary.getRetargetStats();
+  assert.equal(statsBefore.totalClips, BROOKLYN_ANIMATION_CLIPS.length);
+  assert.ok(
+    statsBefore.retargetCalls > 0 && statsBefore.retargetCalls < 5,
+    `expected < 5 lazy retargets on load, got ${statsBefore.retargetCalls}`
+  );
+  assert.equal(npc.userData.getAvailableClips().length, BROOKLYN_ANIMATION_CLIPS.length);
+  // Requesting an unrequested clip triggers exactly one lazy retarget.
+  assert.equal(npc.userData.playClip("hip_hop_dancing"), true);
+  assert.equal(protoLibrary.getRetargetStats().retargetCalls, statsBefore.retargetCalls + 1);
+  // Re-playing hits the cache with zero additional retargets.
+  assert.equal(npc.userData.playClip("hip_hop_dancing"), true);
+  assert.equal(protoLibrary.getRetargetStats().retargetCalls, statsBefore.retargetCalls + 1);
+
+  disposeGlbPedestrian(THREE, npc);
+  library.dispose();
+  protoLibrary.dispose();
 });

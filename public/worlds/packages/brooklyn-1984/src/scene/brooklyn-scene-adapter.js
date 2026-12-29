@@ -11,6 +11,7 @@ import { clockHourFromPhase } from "../data/patrol.js";
 import { normalizePortalList } from "../../../../../src/core/engine/portal-normalizer.js";
 import { disposeSceneResources } from "../../../../../src/core/engine/disposal.js";
 import { createAssetLoader } from "../../../../../src/core/engine/asset-loader.js";
+import { createAssetStreamScheduler } from "../../../../../src/core/engine/asset-stream-scheduler.js";
 import { createBrooklynPhysicsWorld } from "./physics-world.js";
 import { isBrooklynProceduralRenderer } from "./brooklyn-local-pbr.js";
 import { getNightAmountForHour, resolveMaxAnisotropy } from "./brooklyn-look.js";
@@ -110,6 +111,12 @@ export function createBrooklynSceneAdapter({
     extraDrivableCars
   });
   const assetLoader = createAssetLoader({ THREE, renderer, GLTFLoader, HDRLoader, SkeletonUtils, assetsBase: "worlds/packages/brooklyn-1984/assets" });
+  const streamScheduler = createAssetStreamScheduler({
+    tier: qualityProfile.tier === "mobile" ? "mobile" : "desktop",
+    maxActivationsPerStep: 8,
+    frameCommitBudgetMs: Infinity,
+    maxRetries: 1
+  });
 
   const anisotropy = resolveMaxAnisotropy(renderer?.capabilities);
   const previousToneMappingExposure = typeof renderer?.toneMappingExposure === "number"
@@ -200,6 +207,7 @@ export function createBrooklynSceneAdapter({
     parallelBlock,
     streetScene,
     assetLoader,
+    streamScheduler,
     contactShadowMaterial,
     contactShadowGeometry,
     disposables,
@@ -307,6 +315,7 @@ export function createBrooklynSceneAdapter({
     vehicles,
     smartRooms,
     assetLoader,
+    streamScheduler,
     animationLibrary,
     getGlbPedestrians,
     softParticleTex: textures.softParticleTex,
@@ -542,6 +551,7 @@ export function createBrooklynSceneAdapter({
       });
       activeMirrors.length = 0;
       safeDispose(() => localModels?.dispose?.());
+      safeDispose(() => streamScheduler?.disposeAll?.());
       safeDispose(() => localPbrTextures?.dispose?.());
       safeDispose(() => runtimeLoop.resetFade());
       safeDispose(() => physics?.dispose?.());

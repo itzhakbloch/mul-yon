@@ -657,7 +657,7 @@ export function createBrooklynPianoApartment({
       getPianistState: () => ({ loaded: false }),
       getEnvelope: () => null,
       loadFurnishings: async () => false,
-      disposeFurnishings: () => {},
+      disposeFurnishings: () => 0,
       dispose: () => 0
     };
   }
@@ -665,20 +665,38 @@ export function createBrooklynPianoApartment({
   const group = new THREE.Group();
   group.name = "brooklyn-piano-apartment";
   parent.add(group);
+  const furnishingsGroup = new THREE.Group();
+  furnishingsGroup.name = "brooklyn-piano-furnishings";
+  group.add(furnishingsGroup);
   const owned = [];
+  const shellProtected = new Set();
+  const furnishingOwned = new Set();
   const track = res => {
     if (res) {
       owned.push(res);
+      shellProtected.add(res);
       disposables?.push?.(res);
+    }
+    return res;
+  };
+  const trackFurnishing = res => {
+    if (res) {
+      furnishingOwned.add(res);
     }
     return res;
   };
 
   let disposed = false;
+  let furnishingsMounted = false;
+  let furnishingsGeneration = 0;
+  let furnishingsLoadPromise = null;
+  let pianoRootRef = null;
+  let benchRootRef = null;
   let nightAmount = 0;
   let envelope = null;
   let pianoNotes = null;
   let pianistWrapper = null;
+  let pianistClone = null;
   let pianistMixer = null;
   let pianistAction = null;
   let pianistSpine = null;
@@ -799,18 +817,6 @@ export function createBrooklynPianoApartment({
     metalness: 0.02,
     envMapIntensity: 0.12
   }));
-  const brassMat = track(new THREE.MeshStandardMaterial({
-    color: 0xc99c42,
-    metalness: 0.78,
-    roughness: 0.30,
-    envMapIntensity: 0.35
-  }));
-  const radiatorMat = track(new THREE.MeshStandardMaterial({
-    color: 0x5c5b58,
-    metalness: 0.45,
-    roughness: 0.58,
-    envMapIntensity: 0.22
-  }));
 
   // 1. Solid wooden staircase (19 steps ascending from X=-7.20,Y=0.19 west to X=-11.20,Y=3.55)
   const stepCount = 19;
@@ -919,50 +925,226 @@ export function createBrooklynPianoApartment({
   baseLandingPartE.position.set(-12.10, b.floorY + 0.07, -9.98);
   group.add(baseSouth, baseWest, basePartE, basePartW, baseLandingBrick, baseLandingPartE);
 
-  // 3. Persian woven rug under piano area
-  const rugTex = track(makePersianRugTexture(THREE));
-  const rugMat = track(new THREE.MeshStandardMaterial({
-    color: rugTex ? 0xffffff : 0x6a1f1e,
-    map: rugTex || null,
-    roughness: 0.96,
-    envMapIntensity: 0.08
-  }));
-  const rugGeo = track(new THREE.PlaneGeometry(3.2, 2.5));
-  const rug = new THREE.Mesh(rugGeo, rugMat);
-  rug.rotation.x = -Math.PI * 0.5;
-  rug.position.set(-9.75, b.floorY + 0.012, -5.85);
-  group.add(rug);
+  // 3-5 & runtime piano keys: furnish inside dedicated furnishingsGroup so
+  // disposeFurnishings() can cleanly free and re-mount them without touching shell assets.
+  let shadeMat = null;
+  let bulbMat = null;
+  let pianoKeysGroup = null;
+  let whiteInst = null;
+  let blackInst = null;
+  const curtains = [];
+  const whiteKeyState = [];
+  const blackKeyState = [];
+  const keyX0 = PIANO_KEYBOARD_LAYOUT.keyX0;
+  const keyX1 = PIANO_KEYBOARD_LAYOUT.keyX1;
+  // Raised + extended fronts clear the GLB tray front face (y=0.305) by 7mm and +4mm top,
+  // eliminating all coplanar Z-fighting on the front lip while keeping keys seated in the keybed.
+  const keyFrontZ = PIANO_KEYBOARD_LAYOUT.keyFrontZ;
+  const keyBackZ = PIANO_KEYBOARD_LAYOUT.keyBackZ;
+  const keyTopZ = PIANO_KEYBOARD_LAYOUT.keyTopZ;
+  const nWhite = PIANO_WHITE_KEY_COUNT;
+  const kw = (keyX1 - keyX0) / nWhite;
+  const whiteGap = 0.004;
+  const whiteW = kw - whiteGap;
+  const whiteLen = keyFrontZ - keyBackZ;
+  const whiteH = PIANO_KEYBOARD_LAYOUT.whiteKeyHeight;
+  const bKeyW = kw * 0.56;
+  const bKeyLen = PIANO_KEYBOARD_LAYOUT.blackKeyLength;
+  const bKeyH = PIANO_KEYBOARD_LAYOUT.blackKeyHeight;
+  // Black keys sit 14mm proud of white tops with their lower edge tucked 12mm into the white
+  // key body (no coplanar base seam, no edge flicker).
+  const bKeyCy = keyTopZ + 0.014 - bKeyH * 0.5;
+  // Front edge is -keyFrontZ, back/pivot edge is -keyBackZ (negative local Z = toward pianist at world +X).
+  const bKeyCz = -(keyBackZ + bKeyLen * 0.5 + 0.004);
+  const blackAfterLocal = PIANO_BLACK_AFTER_LOCAL;
+  const blackIndices = [];
+  for (let k = 0; k < nWhite - 1; k += 1) {
+    if (blackAfterLocal.has(k % 7)) blackIndices.push(k);
+  }
+  const _keyMat = new THREE.Matrix4();
+  const _keyPos = new THREE.Vector3();
+  const _keyQuat = new THREE.Quaternion();
+  const _keyScale = new THREE.Vector3(1, 1, 1);
+  const _keyEuler = new THREE.Euler();
+  const _keyPivot = new THREE.Matrix4();
 
-  // 4. Brass floor lamp + warm amber PointLight + subtle street-visible night window glow
-  const lampBase = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.22, 0.05, 14)), brassMat);
-  lampBase.position.set(-8.65, b.floorY + 0.025, -3.75);
-  const lampPole = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.026, 1.62, 10)), brassMat);
-  lampPole.position.set(-8.65, b.floorY + 0.83, -3.75);
-  const shadeMat = track(new THREE.MeshStandardMaterial({
-    color: 0xe6cca0,
-    emissive: 0xffa842,
-    emissiveIntensity: 0.45,
-    roughness: 0.88,
-    envMapIntensity: 0.08,
-    side: THREE.DoubleSide
-  }));
-  const lampShade = new THREE.Mesh(track(new THREE.CylinderGeometry(0.18, 0.28, 0.32, 16, 1, true)), shadeMat);
-  lampShade.position.set(-8.65, b.floorY + 1.68, -3.75);
-  group.add(lampBase, lampPole, lampShade);
+  function buildProceduralFurnishings() {
+    if (disposed || furnishingsMounted) return;
+    if (!furnishingsGroup.parent) group.add(furnishingsGroup);
 
-  // Small warm bulb tucked cleanly inside the shade (no hard circular halo sphere!)
-  const bulbMat = track(new THREE.MeshStandardMaterial({
-    color: 0xfff0d0,
-    emissive: 0xffba5c,
-    emissiveIntensity: 1.0,
-    roughness: 0.35
-  }));
-  const lampBulb = new THREE.Mesh(track(new THREE.SphereGeometry(0.055, 8, 6)), bulbMat);
-  lampBulb.name = "piano-apt-lamp-bulb";
-  lampBulb.position.set(-8.65, b.floorY + 1.66, -3.75);
-  group.add(lampBulb);
+    // 3. Persian woven rug under piano area
+    const rugTex = trackFurnishing(makePersianRugTexture(THREE));
+    const rugMat = trackFurnishing(new THREE.MeshStandardMaterial({
+      color: rugTex ? 0xffffff : 0x6a1f1e,
+      map: rugTex || null,
+      roughness: 0.96,
+      envMapIntensity: 0.08
+    }));
+    const rugGeo = trackFurnishing(new THREE.PlaneGeometry(3.2, 2.5));
+    const rug = new THREE.Mesh(rugGeo, rugMat);
+    rug.rotation.x = -Math.PI * 0.5;
+    rug.position.set(-9.75, b.floorY + 0.012, -5.85);
+    furnishingsGroup.add(rug);
 
-  // Subtle cozy emissive sconce fixture along stairwell (keeps exterior scene strictly <= 4 PointLights!)
+    // 4. Brass floor lamp
+    const brassMat = trackFurnishing(new THREE.MeshStandardMaterial({
+      color: 0xc99c42,
+      metalness: 0.78,
+      roughness: 0.30,
+      envMapIntensity: 0.35
+    }));
+    const lampBase = new THREE.Mesh(trackFurnishing(new THREE.CylinderGeometry(0.18, 0.22, 0.05, 14)), brassMat);
+    lampBase.position.set(-8.65, b.floorY + 0.025, -3.75);
+    const lampPole = new THREE.Mesh(trackFurnishing(new THREE.CylinderGeometry(0.022, 0.026, 1.62, 10)), brassMat);
+    lampPole.position.set(-8.65, b.floorY + 0.83, -3.75);
+    shadeMat = trackFurnishing(new THREE.MeshStandardMaterial({
+      color: 0xe6cca0,
+      emissive: 0xffa842,
+      emissiveIntensity: 0.42 + nightAmount * 0.68,
+      roughness: 0.88,
+      envMapIntensity: 0.08,
+      side: THREE.DoubleSide
+    }));
+    const lampShade = new THREE.Mesh(trackFurnishing(new THREE.CylinderGeometry(0.18, 0.28, 0.32, 16, 1, true)), shadeMat);
+    lampShade.position.set(-8.65, b.floorY + 1.68, -3.75);
+    furnishingsGroup.add(lampBase, lampPole, lampShade);
+
+    // Small warm bulb tucked cleanly inside the shade (no hard circular halo sphere!)
+    bulbMat = trackFurnishing(new THREE.MeshStandardMaterial({
+      color: 0xfff0d0,
+      emissive: 0xffba5c,
+      emissiveIntensity: 0.75 + nightAmount * 0.95,
+      roughness: 0.35
+    }));
+    const lampBulb = new THREE.Mesh(trackFurnishing(new THREE.SphereGeometry(0.055, 8, 6)), bulbMat);
+    lampBulb.name = "piano-apt-lamp-bulb";
+    lampBulb.position.set(-8.65, b.floorY + 1.66, -3.75);
+    furnishingsGroup.add(lampBulb);
+
+    // 5. Cast-iron radiator under east window + framed Brooklyn prints + swaying sheer curtains
+    const radiatorMat = trackFurnishing(new THREE.MeshStandardMaterial({
+      color: 0x5c5b58,
+      metalness: 0.45,
+      roughness: 0.58,
+      envMapIntensity: 0.22
+    }));
+    const radGeo = trackFurnishing(new THREE.BoxGeometry(0.18, 0.58, 0.92));
+    const rad = new THREE.Mesh(radGeo, radiatorMat);
+    rad.position.set(-6.90, b.floorY + 0.29, -4.0);
+    furnishingsGroup.add(rad);
+
+    const frameGeo = trackFurnishing(new THREE.BoxGeometry(0.04, 0.62, 0.82));
+    const artTex0 = trackFurnishing(makeFramedArtTexture(THREE, 0));
+    const art0 = new THREE.Mesh(
+      trackFurnishing(new THREE.PlaneGeometry(0.74, 0.54)),
+      trackFurnishing(new THREE.MeshStandardMaterial({ color: artTex0 ? 0xffffff : 0xd8b288, map: artTex0 || null, roughness: 0.6 }))
+    );
+    const f0 = new THREE.Mesh(frameGeo, trimMat);
+    f0.position.set(b.minX + 0.11, b.floorY + 1.65, -5.85);
+    art0.position.set(b.minX + 0.135, b.floorY + 1.65, -5.85);
+    art0.rotation.y = Math.PI * 0.5;
+    furnishingsGroup.add(f0, art0);
+
+    const artTex1 = trackFurnishing(makeFramedArtTexture(THREE, 1));
+    const art1 = new THREE.Mesh(
+      trackFurnishing(new THREE.PlaneGeometry(0.74, 0.54)),
+      trackFurnishing(new THREE.MeshStandardMaterial({ color: artTex1 ? 0xffffff : 0x8ea0b2, map: artTex1 || null, roughness: 0.6 }))
+    );
+    const f1 = new THREE.Mesh(trackFurnishing(new THREE.BoxGeometry(0.82, 0.62, 0.04)), trimMat);
+    f1.position.set(-9.5, b.floorY + 1.65, b.maxZ - 0.11);
+    art1.position.set(-9.5, b.floorY + 1.65, b.maxZ - 0.135);
+    art1.rotation.y = Math.PI;
+    furnishingsGroup.add(f1, art1);
+
+    curtains.length = 0;
+    const curtainMat = trackFurnishing(new THREE.MeshStandardMaterial({
+      color: 0xf4ead8,
+      transparent: true,
+      opacity: 0.52,
+      roughness: 0.92,
+      side: THREE.DoubleSide
+    }));
+    const curtainGeo = trackFurnishing(new THREE.PlaneGeometry(0.32, 1.56));
+    for (const wz of [-4.0, -7.0]) {
+      for (const side of [-1, 1]) {
+        const c = new THREE.Mesh(curtainGeo, curtainMat);
+        c.position.set(-6.86, 4.95, wz + side * 0.66);
+        c.rotation.y = Math.PI * 0.5;
+        furnishingsGroup.add(c);
+        curtains.push(c);
+      }
+    }
+
+    // Runtime piano keys (2 instanced meshes for press animation, zero z-fight with GLB).
+    // Piano GLB bounds (verified from upright_piano.glb): cabinet z in [-0.34, 0.32], key surface y~0.73 z in [-0.08,-0.056].
+    // Keys protrude on the NEGATIVE local Z side (front). With group rotation.y = -PI/2 this maps to world +X (toward pianist).
+    // Local +X maps to world +Z (pianist's left = bass, A0 i=0). Local -X maps to world -Z (pianist's right = treble, C8 i=51).
+    pianoKeysGroup = new THREE.Group();
+    pianoKeysGroup.name = "piano-runtime-keys";
+    pianoKeysGroup.position.set(...b.pianoWorldPos);
+    pianoKeysGroup.rotation.y = -Math.PI * 0.5;
+    furnishingsGroup.add(pianoKeysGroup);
+    const whiteKeyMat = trackFurnishing(new THREE.MeshStandardMaterial({ color: 0xf2ead6, roughness: 0.58, metalness: 0.02, envMapIntensity: 0.04 }));
+    const blackKeyMat = trackFurnishing(new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.72, metalness: 0.03, envMapIntensity: 0.03 }));
+    const whiteGeo = trackFurnishing(new THREE.BoxGeometry(whiteW, whiteH, whiteLen));
+    const blackGeo = trackFurnishing(new THREE.BoxGeometry(bKeyW, bKeyH, bKeyLen));
+    // Solid dark-ivory felt/keybed backing strip directly under white-key gaps & front lip
+    // eliminates the tiny brown GLB rail dot/sliver artifact along the white-key front edge.
+    const backingGeo = trackFurnishing(new THREE.BoxGeometry(keyX1 - keyX0 + 0.012, 0.014, whiteLen + 0.012));
+    const backingMat = trackFurnishing(new THREE.MeshStandardMaterial({
+      color: 0xe6dcc4,
+      roughness: 0.72,
+      metalness: 0.0,
+      envMapIntensity: 0.03
+    }));
+    const backingStrip = new THREE.Mesh(backingGeo, backingMat);
+    backingStrip.name = "piano-keybed-backing-strip";
+    backingStrip.position.set(0, keyTopZ - whiteH + 0.004, -(keyBackZ + whiteLen * 0.5) - 0.002);
+    pianoKeysGroup.add(backingStrip);
+    // Subtle crimson upright-piano key-lip felt strip right along the back edge (pivot seam)
+    const feltGeo = trackFurnishing(new THREE.BoxGeometry(keyX1 - keyX0 + 0.008, 0.008, 0.014));
+    const feltMat = trackFurnishing(new THREE.MeshStandardMaterial({ color: 0x6b1d1b, roughness: 0.96, metalness: 0.0 }));
+    const feltStrip = new THREE.Mesh(feltGeo, feltMat);
+    feltStrip.name = "piano-key-back-felt";
+    feltStrip.position.set(0, keyTopZ + 0.001, -keyBackZ + 0.002);
+    pianoKeysGroup.add(feltStrip);
+
+    whiteInst = trackFurnishing(new THREE.InstancedMesh(whiteGeo, whiteKeyMat, nWhite));
+    blackInst = trackFurnishing(new THREE.InstancedMesh(blackGeo, blackKeyMat, blackIndices.length));
+    whiteInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    blackInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    pianoKeysGroup.add(whiteInst);
+    pianoKeysGroup.add(blackInst);
+    whiteKeyState.length = 0;
+    blackKeyState.length = 0;
+    for (let i = 0; i < nWhite; i += 1) {
+      // i=0 is bass (A0) at local +X => world +Z (pianist's left). i=51 is treble (C8) at local -X => world -Z.
+      const cx = keyX1 - (i + 0.5) * kw;
+      const cy = keyTopZ - whiteH * 0.5;
+      const cz = -(keyBackZ + whiteLen * 0.5); // center on protruding negative-Z keybed
+      whiteKeyState.push({ restY: cy, x: cx, z: cz, press: 0, keyIndex: i, midi: PIANO_MIDI_LOOKUP.whiteMidiByIdx[i] });
+      _keyPos.set(cx, cy, cz);
+      _keyEuler.set(0, 0, 0);
+      _keyQuat.setFromEuler(_keyEuler);
+      _keyMat.compose(_keyPos, _keyQuat, _keyScale);
+      whiteInst.setMatrixAt(i, _keyMat);
+    }
+    for (let j = 0; j < blackIndices.length; j += 1) {
+      const k = blackIndices[j];
+      const bx = keyX1 - (k + 1) * kw;
+      blackKeyState.push({ restY: bKeyCy, x: bx, z: bKeyCz, press: 0, keyIndex: k, midi: PIANO_MIDI_LOOKUP.blackMidiByIdx[j] });
+      _keyPos.set(bx, bKeyCy, bKeyCz);
+      _keyEuler.set(0, 0, 0);
+      _keyQuat.setFromEuler(_keyEuler);
+      _keyMat.compose(_keyPos, _keyQuat, _keyScale);
+      blackInst.setMatrixAt(j, _keyMat);
+    }
+    whiteInst.instanceMatrix.needsUpdate = true;
+    blackInst.instanceMatrix.needsUpdate = true;
+    furnishingsMounted = true;
+  }
+
+  // Subtle cozy emissive sconce fixture along stairwell (shell — stays mounted)
   const stairSconceMat = track(new THREE.MeshStandardMaterial({
     color: 0xf4dfb4,
     emissive: 0xffb34e,
@@ -973,7 +1155,7 @@ export function createBrooklynPianoApartment({
   stairSconce.position.set(-9.1, 3.05, -10.02);
   group.add(stairSconce);
 
-  // Subtle ambient warm glow panel on the exterior window sill at night (invites player upstairs!)
+  // Subtle ambient warm glow panel on the exterior window sill at night (shell — invites player upstairs!)
   const nightWindowGlowMat = track(new THREE.MeshBasicMaterial({
     color: 0xffc26b,
     transparent: true,
@@ -989,199 +1171,177 @@ export function createBrooklynPianoApartment({
     group.add(glow);
   }
 
-  // 5. Cast-iron radiator under east window + framed Brooklyn prints + swaying sheer curtains
-  const radGeo = track(new THREE.BoxGeometry(0.18, 0.58, 0.92));
-  const rad = new THREE.Mesh(radGeo, radiatorMat);
-  rad.position.set(-6.90, b.floorY + 0.29, -4.0);
-  group.add(rad);
+  function disposeObjectTreeResources(root, seen, protectedSet) {
+    let count = 0;
+    if (!root) return count;
+    root.traverse?.(node => {
+      if (node.geometry && !seen.has(node.geometry) && !protectedSet.has(node.geometry)) {
+        seen.add(node.geometry);
+        try { node.geometry.dispose?.(); count += 1; } catch {}
+      }
+      if (node.material) {
+        const mats = Array.isArray(node.material) ? node.material : [node.material];
+        for (const mat of mats) {
+          if (!mat || seen.has(mat) || protectedSet.has(mat)) continue;
+          seen.add(mat);
+          for (const key of ["map", "normalMap", "roughnessMap", "metalnessMap", "emissiveMap", "aoMap", "bumpMap", "alphaMap"]) {
+            const tex = mat[key];
+            if (tex && !seen.has(tex) && !protectedSet.has(tex)) {
+              seen.add(tex);
+              try { tex.dispose?.(); count += 1; } catch {}
+            }
+          }
+          try { mat.dispose?.(); count += 1; } catch {}
+        }
+      }
+      if (node.isInstancedMesh && !seen.has(node) && !protectedSet.has(node) && typeof node.dispose === "function") {
+        seen.add(node);
+        try { node.dispose(); count += 1; } catch {}
+      }
+    });
+    return count;
+  }
 
-  const frameGeo = track(new THREE.BoxGeometry(0.04, 0.62, 0.82));
-  const artTex0 = track(makeFramedArtTexture(THREE, 0));
-  const art0 = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(0.74, 0.54)),
-    track(new THREE.MeshStandardMaterial({ color: artTex0 ? 0xffffff : 0xd8b288, map: artTex0 || null, roughness: 0.6 }))
-  );
-  const f0 = new THREE.Mesh(frameGeo, trimMat);
-  f0.position.set(b.minX + 0.11, b.floorY + 1.65, -5.85);
-  art0.position.set(b.minX + 0.135, b.floorY + 1.65, -5.85);
-  art0.rotation.y = Math.PI * 0.5;
-  group.add(f0, art0);
+  function tuneIndoorPbr(rootObj) {
+    rootObj.traverse?.(node => {
+      if (!node?.isMesh || !node.material) return;
+      const mats = Array.isArray(node.material) ? node.material : [node.material];
+      for (const m of mats) {
+        const isKeys = /key/i.test(m.name || "");
+        if ("envMapIntensity" in m) m.envMapIntensity = isKeys ? 0.04 : 0.01;
+        if (!isKeys && "roughness" in m) m.roughness = 0.44;
+        if (!isKeys && "metalness" in m) m.metalness = 0.0;
+        if (!isKeys && "envMapIntensity" in m) m.envMapIntensity = 0.01;
+        if (!isKeys && m.color && typeof m.color.setRGB === "function") {
+          // Deep warm walnut albedo counters the cool HemisphereLight sky term.
+          m.color.setRGB(0.92, 0.70, 0.48);
+        }
+        if (!isKeys && "emissive" in m && m.emissive && typeof m.emissive.setRGB === "function") {
+          // Dedicated warm interior bounce so the lid top never reads slate-blue.
+          m.emissive.setRGB(0.13, 0.055, 0.02);
+          if ("emissiveIntensity" in m) m.emissiveIntensity = 1.0;
+        }
+        m.needsUpdate = true;
+      }
+    });
+  }
 
-  const artTex1 = track(makeFramedArtTexture(THREE, 1));
-  const art1 = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(0.74, 0.54)),
-    track(new THREE.MeshStandardMaterial({ color: artTex1 ? 0xffffff : 0x8ea0b2, map: artTex1 || null, roughness: 0.6 }))
-  );
-  const f1 = new THREE.Mesh(track(new THREE.BoxGeometry(0.82, 0.62, 0.04)), trimMat);
-  f1.position.set(-9.5, b.floorY + 1.65, b.maxZ - 0.11);
-  art1.position.set(-9.5, b.floorY + 1.65, b.maxZ - 0.135);
-  art1.rotation.y = Math.PI;
-  group.add(f1, art1);
-
-  const curtains = [];
-  const curtainMat = track(new THREE.MeshStandardMaterial({
-    color: 0xf4ead8,
-    transparent: true,
-    opacity: 0.52,
-    roughness: 0.92,
-    side: THREE.DoubleSide
-  }));
-  const curtainGeo = track(new THREE.PlaneGeometry(0.32, 1.56));
-  for (const wz of [-4.0, -7.0]) {
-    for (const side of [-1, 1]) {
-      const c = new THREE.Mesh(curtainGeo, curtainMat);
-      c.position.set(-6.86, 4.95, wz + side * 0.66);
-      c.rotation.y = Math.PI * 0.5;
-      group.add(c);
-      curtains.push(c);
+  function loadGlbProps() {
+    if (disposed || !assetLoader || typeof assetLoader.loadOptionalGltf !== "function") {
+      return Promise.resolve(false);
     }
-  }
+    if (furnishingsLoadPromise) return furnishingsLoadPromise;
+    const gen = ++furnishingsGeneration;
+    const isStale = () => disposed || gen !== furnishingsGeneration;
+    const targetParent = furnishingsGroup;
 
-  // Runtime piano keys (2 instanced meshes for press animation, zero z-fight with GLB).
-  // Piano GLB bounds (verified from upright_piano.glb): cabinet z in [-0.34, 0.32], key surface y~0.73 z in [-0.08,-0.056].
-  // Keys protrude on the NEGATIVE local Z side (front). With group rotation.y = -PI/2 this maps to world +X (toward pianist).
-  // Local +X maps to world +Z (pianist's left = bass, A0 i=0). Local -X maps to world -Z (pianist's right = treble, C8 i=51).
-  const pianoKeysGroup = new THREE.Group();
-  pianoKeysGroup.name = "piano-runtime-keys";
-  pianoKeysGroup.position.set(...b.pianoWorldPos);
-  pianoKeysGroup.rotation.y = -Math.PI * 0.5;
-  group.add(pianoKeysGroup);
-  const whiteKeyMat = track(new THREE.MeshStandardMaterial({ color: 0xf2ead6, roughness: 0.58, metalness: 0.02, envMapIntensity: 0.04 }));
-  const blackKeyMat = track(new THREE.MeshStandardMaterial({ color: 0x1b1a19, roughness: 0.72, metalness: 0.03, envMapIntensity: 0.03 }));
-  const keyX0 = PIANO_KEYBOARD_LAYOUT.keyX0;
-  const keyX1 = PIANO_KEYBOARD_LAYOUT.keyX1;
-  // Raised + extended fronts clear the GLB tray front face (y=0.305) by 7mm and +4mm top,
-  // eliminating all coplanar Z-fighting on the front lip while keeping keys seated in the keybed.
-  const keyFrontZ = PIANO_KEYBOARD_LAYOUT.keyFrontZ;
-  const keyBackZ = PIANO_KEYBOARD_LAYOUT.keyBackZ;
-  const keyTopZ = PIANO_KEYBOARD_LAYOUT.keyTopZ;
-  const nWhite = PIANO_WHITE_KEY_COUNT;
-  const kw = (keyX1 - keyX0) / nWhite;
-  const whiteGap = 0.004;
-  const whiteW = kw - whiteGap;
-  const whiteLen = keyFrontZ - keyBackZ;
-  const whiteH = PIANO_KEYBOARD_LAYOUT.whiteKeyHeight;
-  const whiteGeo = track(new THREE.BoxGeometry(whiteW, whiteH, whiteLen));
-  const bKeyW = kw * 0.56;
-  const bKeyLen = PIANO_KEYBOARD_LAYOUT.blackKeyLength;
-  const bKeyH = PIANO_KEYBOARD_LAYOUT.blackKeyHeight;
-  // Black keys sit 14mm proud of white tops with their lower edge tucked 12mm into the white
-  // key body (no coplanar base seam, no edge flicker).
-  const bKeyCy = keyTopZ + 0.014 - bKeyH * 0.5;
-  // Front edge is -keyFrontZ, back/pivot edge is -keyBackZ (negative local Z = toward pianist at world +X).
-  const bKeyCz = -(keyBackZ + bKeyLen * 0.5 + 0.004);
-  const blackGeo = track(new THREE.BoxGeometry(bKeyW, bKeyH, bKeyLen));
-  const blackAfterLocal = PIANO_BLACK_AFTER_LOCAL;
-  const blackIndices = [];
-  for (let k = 0; k < nWhite - 1; k += 1) {
-    if (blackAfterLocal.has(k % 7)) blackIndices.push(k);
-  }
-  // Solid dark-ivory felt/keybed backing strip directly under white-key gaps & front lip
-  // eliminates the tiny brown GLB rail dot/sliver artifact along the white-key front edge.
-  const backingGeo = track(new THREE.BoxGeometry(keyX1 - keyX0 + 0.012, 0.014, whiteLen + 0.012));
-  const backingMat = track(new THREE.MeshStandardMaterial({
-    color: 0xe6dcc4,
-    roughness: 0.72,
-    metalness: 0.0,
-    envMapIntensity: 0.03
-  }));
-  const backingStrip = new THREE.Mesh(backingGeo, backingMat);
-  backingStrip.name = "piano-keybed-backing-strip";
-  backingStrip.position.set(0, keyTopZ - whiteH + 0.004, -(keyBackZ + whiteLen * 0.5) - 0.002);
-  pianoKeysGroup.add(backingStrip);
-  // Subtle crimson upright-piano key-lip felt strip right along the back edge (pivot seam)
-  const feltGeo = track(new THREE.BoxGeometry(keyX1 - keyX0 + 0.008, 0.008, 0.014));
-  const feltMat = track(new THREE.MeshStandardMaterial({ color: 0x6b1d1b, roughness: 0.96, metalness: 0.0 }));
-  const feltStrip = new THREE.Mesh(feltGeo, feltMat);
-  feltStrip.name = "piano-key-back-felt";
-  feltStrip.position.set(0, keyTopZ + 0.001, -keyBackZ + 0.002);
-  pianoKeysGroup.add(feltStrip);
-
-  const whiteInst = new THREE.InstancedMesh(whiteGeo, whiteKeyMat, nWhite);
-  const blackInst = new THREE.InstancedMesh(blackGeo, blackKeyMat, blackIndices.length);
-  whiteInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  blackInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  pianoKeysGroup.add(whiteInst);
-  pianoKeysGroup.add(blackInst);
-  const whiteKeyState = [];
-  const blackKeyState = [];
-  const _keyMat = new THREE.Matrix4();
-  const _keyPos = new THREE.Vector3();
-  const _keyQuat = new THREE.Quaternion();
-  const _keyScale = new THREE.Vector3(1, 1, 1);
-  const _keyEuler = new THREE.Euler();
-  const _keyPivot = new THREE.Matrix4();
-  for (let i = 0; i < nWhite; i += 1) {
-    // i=0 is bass (A0) at local +X => world +Z (pianist's left). i=51 is treble (C8) at local -X => world -Z.
-    const cx = keyX1 - (i + 0.5) * kw;
-    const cy = keyTopZ - whiteH * 0.5;
-    const cz = -(keyBackZ + whiteLen * 0.5); // center on protruding negative-Z keybed
-    whiteKeyState.push({ restY: cy, x: cx, z: cz, press: 0, keyIndex: i, midi: PIANO_MIDI_LOOKUP.whiteMidiByIdx[i] });
-    _keyPos.set(cx, cy, cz);
-    _keyEuler.set(0, 0, 0);
-    _keyQuat.setFromEuler(_keyEuler);
-    _keyMat.compose(_keyPos, _keyQuat, _keyScale);
-    whiteInst.setMatrixAt(i, _keyMat);
-  }
-  for (let j = 0; j < blackIndices.length; j += 1) {
-    const k = blackIndices[j];
-    const bx = keyX1 - (k + 1) * kw;
-    blackKeyState.push({ restY: bKeyCy, x: bx, z: bKeyCz, press: 0, keyIndex: k, midi: PIANO_MIDI_LOOKUP.blackMidiByIdx[j] });
-    _keyPos.set(bx, bKeyCy, bKeyCz);
-    _keyEuler.set(0, 0, 0);
-    _keyQuat.setFromEuler(_keyEuler);
-    _keyMat.compose(_keyPos, _keyQuat, _keyScale);
-    blackInst.setMatrixAt(j, _keyMat);
-  }
-  whiteInst.instanceMatrix.needsUpdate = true;
-  blackInst.instanceMatrix.needsUpdate = true;
-
-  // Load upright_piano.glb, piano_bench.glb, and piano-envelope.json lazily
-  if (assetLoader && typeof assetLoader.loadOptionalGltf === "function") {
-    Promise.all([
+    furnishingsLoadPromise = Promise.all([
       assetLoader.loadOptionalGltf("brooklyn-prop-upright-piano").catch(() => null),
       assetLoader.loadOptionalGltf("brooklyn-prop-piano-bench").catch(() => null)
     ]).then(([pianoRoot, benchRoot]) => {
-      if (disposed) return;
-      const tuneIndoorPbr = (rootObj) => {
-        rootObj.traverse?.(node => {
-          if (!node?.isMesh || !node.material) return;
-          const mats = Array.isArray(node.material) ? node.material : [node.material];
-          for (const m of mats) {
-            const isKeys = /key/i.test(m.name || "");
-            if ("envMapIntensity" in m) m.envMapIntensity = isKeys ? 0.04 : 0.01;
-            if (!isKeys && "roughness" in m) m.roughness = 0.44;
-            if (!isKeys && "metalness" in m) m.metalness = 0.0;
-            if (!isKeys && "envMapIntensity" in m) m.envMapIntensity = 0.01;
-            if (!isKeys && m.color && typeof m.color.setRGB === "function") {
-              // Deep warm walnut albedo counters the cool HemisphereLight sky term.
-              m.color.setRGB(0.92, 0.70, 0.48);
-            }
-            if (!isKeys && "emissive" in m && m.emissive && typeof m.emissive.setRGB === "function") {
-              // Dedicated warm interior bounce so the lid top never reads slate-blue.
-              m.emissive.setRGB(0.13, 0.055, 0.02);
-              if ("emissiveIntensity" in m) m.emissiveIntensity = 1.0;
-            }
-            m.needsUpdate = true;
-          }
-        });
-      };
+      if (isStale()) {
+        const staleSeen = new Set();
+        if (pianoRoot) disposeObjectTreeResources(pianoRoot, staleSeen, shellProtected);
+        if (benchRoot) disposeObjectTreeResources(benchRoot, staleSeen, shellProtected);
+        return false;
+      }
+      if (!targetParent.parent) group.add(targetParent);
       if (pianoRoot) {
         // Blender +Y exports to glTF -Z; rotating -PI/2 aims the keyboard straight toward +X (the pianist!).
         tuneIndoorPbr(pianoRoot);
         pianoRoot.position.set(...b.pianoWorldPos);
         pianoRoot.rotation.y = -Math.PI * 0.5;
-        group.add(pianoRoot);
+        targetParent.add(pianoRoot);
+        pianoRootRef = pianoRoot;
       }
       if (benchRoot) {
         tuneIndoorPbr(benchRoot);
         benchRoot.position.set(...b.benchWorldPos);
         benchRoot.rotation.y = Math.PI * 0.5;
-        group.add(benchRoot);
+        targetParent.add(benchRoot);
+        benchRootRef = benchRoot;
       }
       propsLoaded = Boolean(pianoRoot || benchRoot);
-    }).catch(() => {});
+      furnishingsLoadPromise = null;
+      return propsLoaded;
+    }).catch(() => {
+      if (!isStale()) furnishingsLoadPromise = null;
+      return false;
+    });
+    return furnishingsLoadPromise;
   }
+
+  function disposeFurnishings() {
+    furnishingsGeneration += 1;
+    furnishingsLoadPromise = null;
+    // Release pianist clone WITHOUT disposing its shared persistent man_suit geometry/materials/textures.
+    if (pianistMixer) {
+      try { pianistMixer.stopAllAction?.(); } catch {}
+      try { if (pianistClone) pianistMixer.uncacheRoot?.(pianistClone); } catch {}
+      pianistMixer = null;
+    }
+    if (pianistWrapper?.parent) pianistWrapper.parent.remove(pianistWrapper);
+    pianistAction = null;
+    pianistWrapper = null;
+    pianistClone = null;
+    pianistSpine = null;
+    pianistHead = null;
+    pianistUpperL = null;
+    pianistLowerL = null;
+    pianistWristL = null;
+    pianistUpperR = null;
+    pianistLowerR = null;
+    pianistWristR = null;
+    pianistLoadStarted = false;
+
+    const seen = new Set();
+    let count = 0;
+    for (const res of furnishingOwned) {
+      if (!res || seen.has(res) || shellProtected.has(res)) continue;
+      seen.add(res);
+      try {
+        if (typeof res.dispose === "function") {
+          res.dispose();
+          count += 1;
+        }
+      } catch {}
+    }
+    furnishingOwned.clear();
+
+    if (furnishingsGroup) {
+      while (furnishingsGroup.children.length > 0) {
+        const child = furnishingsGroup.children[0];
+        furnishingsGroup.remove(child);
+        count += disposeObjectTreeResources(child, seen, shellProtected);
+      }
+      if (furnishingsGroup.parent) furnishingsGroup.parent.remove(furnishingsGroup);
+    }
+
+    pianoRootRef = null;
+    benchRootRef = null;
+    propsLoaded = false;
+    furnishingsMounted = false;
+    curtains.length = 0;
+    whiteKeyState.length = 0;
+    blackKeyState.length = 0;
+    pianoKeysGroup = null;
+    whiteInst = null;
+    blackInst = null;
+    bulbMat = null;
+    shadeMat = null;
+    return count;
+  }
+
+  async function loadFurnishings() {
+    if (disposed) return false;
+    if (!furnishingsMounted) buildProceduralFurnishings();
+    if (propsLoaded) return true;
+    if (furnishingsLoadPromise) return furnishingsLoadPromise;
+    return loadGlbProps();
+  }
+
+  buildProceduralFurnishings();
+  loadGlbProps();
 
   if (typeof fetch === "function") {
     const envUrl = typeof document !== "undefined" && document.baseURI
@@ -1199,7 +1359,7 @@ export function createBrooklynPianoApartment({
   }
 
   function tryMountPianist() {
-    if (disposed || pianistLoadStarted || !SkeletonUtils || typeof SkeletonUtils.clone !== "function") return;
+    if (disposed || !furnishingsMounted || pianistLoadStarted || !SkeletonUtils || typeof SkeletonUtils.clone !== "function") return;
     if (!animationLibrary?.isLoaded?.()) return;
     const src = getSourceCharacter("man_suit");
     if (!src) return;
@@ -1214,7 +1374,7 @@ export function createBrooklynPianoApartment({
       wrap.position.set(...b.pianistWorldPos);
       wrap.rotation.y = -Math.PI * 0.5;
       wrap.add(cloned);
-      group.add(wrap);
+      furnishingsGroup.add(wrap);
 
       const mixer = new THREE.AnimationMixer(cloned);
       const action = mixer.clipAction(clip);
@@ -1242,6 +1402,7 @@ export function createBrooklynPianoApartment({
       });
 
       pianistWrapper = wrap;
+      pianistClone = cloned;
       pianistMixer = mixer;
       pianistAction = action;
     } catch {
@@ -1480,8 +1641,10 @@ export function createBrooklynPianoApartment({
       }
       if (changed) inst.instanceMatrix.needsUpdate = true;
     };
-    updateKeys(whiteKeyState, whiteInst, true, pianoTargets.whiteTargets);
-    updateKeys(blackKeyState, blackInst, false, pianoTargets.blackTargets);
+    if (whiteInst && blackInst) {
+      updateKeys(whiteKeyState, whiteInst, true, pianoTargets.whiteTargets);
+      updateKeys(blackKeyState, blackInst, false, pianoTargets.blackTargets);
+    }
     if (!reducedMotion) {
       for (let i = 0; i < curtains.length; i += 1) {
         curtains[i].rotation.x = Math.sin(simTime * 0.9 + i * 1.1) * 0.035;
@@ -1491,33 +1654,32 @@ export function createBrooklynPianoApartment({
 
   function setAtmosphere(atmo) {
     nightAmount = Math.max(0, Math.min(1, Number(atmo?.nightAmount) || 0));
-    bulbMat.emissiveIntensity = 0.75 + nightAmount * 0.95;
+    if (bulbMat) bulbMat.emissiveIntensity = 0.75 + nightAmount * 0.95;
     stairSconceMat.emissiveIntensity = 0.50 + nightAmount * 0.95;
-    shadeMat.emissiveIntensity = 0.42 + nightAmount * 0.68;
+    if (shadeMat) shadeMat.emissiveIntensity = 0.42 + nightAmount * 0.68;
     nightWindowGlowMat.opacity = 0.02 + nightAmount * 0.36;
   }
 
   function dispose() {
     if (disposed) return 0;
     disposed = true;
-    if (pianistMixer) {
-      try { pianistMixer.stopAllAction(); } catch {}
-      pianistMixer = null;
-    }
-    pianistAction = null;
-    pianistWrapper = null;
+    const furnishingCount = disposeFurnishings();
     if (physics?.setDynamicCollider) {
       physics.setDynamicCollider("piano-apt-part-east", null);
       physics.setDynamicCollider("piano-apt-part-west", null);
       physics.setDynamicCollider("piano-apt-piano-col", null);
     }
     parent.remove(group);
-    let count = 0;
+    const seen = new Set();
+    let shellCount = 0;
     for (const res of owned) {
-      try { res.dispose?.(); count += 1; } catch {}
+      if (!res || seen.has(res)) continue;
+      seen.add(res);
+      try { res.dispose?.(); shellCount += 1; } catch {}
     }
     owned.length = 0;
-    return count;
+    shellProtected.clear();
+    return furnishingCount + shellCount;
   }
 
   return {
@@ -1557,8 +1719,8 @@ export function createBrooklynPianoApartment({
     },
     getEnvelope: () => envelope,
     getNotes: () => pianoNotes,
-    loadFurnishings: async () => true,
-    disposeFurnishings: () => {},
+    loadFurnishings,
+    disposeFurnishings,
     dispose
   };
 }

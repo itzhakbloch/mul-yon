@@ -301,8 +301,12 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
 
   const hasSmokingClips = Boolean(ud.clipsByName?.has("smoking_loop"));
   if (spec.role === "smoker" && hasSmokingClips) ud.idleTimeScale = SMOKER_LOOP_TIME_SCALE;
-  const smokingIntroDuration = ud.clipsByName?.get("smoking_intro")?.duration || 9.37;
-  const smokingLoopDuration = ud.clipsByName?.get("smoking_loop")?.duration || 4.43;
+  const smokingIntroDuration = spec.role === "smoker"
+    ? (ud.clipsByName?.get("smoking_intro")?.duration || 9.37)
+    : 9.37;
+  const smokingLoopDuration = spec.role === "smoker"
+    ? (ud.clipsByName?.get("smoking_loop")?.duration || 4.43)
+    : 4.43;
   let lastSmokerClip = hasSmokingClips ? (ud.getActiveClipName?.() || spec.defaultClip || "smoking_loop") : null;
   let lastClerkClip = spec.defaultClip || "standing_idle";
   let lastWomanClip = spec.defaultClip || "drinking";

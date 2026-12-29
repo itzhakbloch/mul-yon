@@ -12,6 +12,10 @@ import {
   BROOKLYN_LOCAL_MODELS,
   createBrooklynLocalModelPlacer
 } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-local-models.js";
+import {
+  createGlbPedestrianPlacer,
+  disposeGlbPedestrian
+} from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-glb-pedestrian.js";
 
 function createDeferred() {
   let resolve;
@@ -576,4 +580,97 @@ test("brooklyn-local-models routes queueing, failure accounting, and dispose sta
   assert.equal(disposedStats.queued, 0);
   assert.equal(disposedStats.loaded, 0);
   for (const r of hangResolvers) r(null);
+});
+
+test("Stage 4A: shared AssetStreamScheduler unifies local models and GLB pedestrians under one budget", async () => {
+  const sharedScheduler = createAssetStreamScheduler({
+    tier: "mobile", // maxConcurrentLoads = 1
+    maxActivationsPerStep: 8,
+    frameCommitBudgetMs: Infinity,
+    maxRetries: 1
+  });
+
+  let active = 0;
+  let peak = 0;
+  const makeStaticRoot = () => {
+    const g = new THREE.Group();
+    g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()));
+    return g;
+  };
+  const sharedLoader = {
+    async loadOptionalGltf() {
+      active += 1;
+      peak = Math.max(peak, active);
+      await new Promise(resolve => setTimeout(resolve, 12));
+      active -= 1;
+      return makeStaticRoot();
+    }
+  };
+
+  const localPlacer = createBrooklynLocalModelPlacer({
+    THREE,
+    enabled: true,
+    scheduler: sharedScheduler,
+    assetLoader: sharedLoader
+  });
+  const pedPlacer = createGlbPedestrianPlacer({
+    THREE,
+    enabled: true,
+    scheduler: sharedScheduler,
+    assetId: "brooklyn-shared-ped",
+    name: "shared-ped",
+    assetLoader: sharedLoader
+  });
+
+  // Both subsystems register into the ONE shared scheduler without cross-triggering loads.
+  const preStats = sharedScheduler.getStats();
+  assert.equal(preStats.registered, BROOKLYN_LOCAL_MODELS.length + 1);
+  assert.equal(preStats.loading, 0);
+  assert.equal(localPlacer.getStreamStats().registered, preStats.registered);
+
+  const parent = new THREE.Group();
+  const [, ped] = await Promise.all([
+    localPlacer.placeRenault5({ parent, slots: [{ position: [2, 0, 0] }] }),
+    pedPlacer.createPedestrian({ x: 0, y: 0.18, z: 0 })
+  ]);
+
+  assert.equal(peak, 1, "shared mobile scheduler strictly enforces a single combined concurrency cap");
+  assert.ok(ped, "pedestrian loads cleanly via shared scheduler");
+  const loadedStats = sharedScheduler.getStats();
+  assert.equal(loadedStats.committedByStage.lod0, 2, "both renault-5 and pedestrian committed on shared scheduler");
+  assert.ok(loadedStats.managedBytes > 0, "unified managedBytes tracks both subsystems");
+
+  // Disposing pedestrian placer unregisters ONLY the pedestrian asset without killing local models.
+  disposeGlbPedestrian(THREE, ped);
+  pedPlacer.dispose();
+  const afterPedDispose = sharedScheduler.getStats();
+  assert.equal(afterPedDispose.registered, BROOKLYN_LOCAL_MODELS.length);
+  assert.equal(afterPedDispose.committedByStage.lod0, 1);
+
+  // Disposing local model placer unregisters local models cleanly.
+  localPlacer.dispose();
+  assert.equal(sharedScheduler.getStats().registered, 0);
+  sharedScheduler.disposeAll();
+});
+
+test("Stage 4A: local model and pedestrian placers keep standalone scheduler fallback", async () => {
+  const loader = {
+    async loadOptionalGltf() {
+      const g = new THREE.Group();
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial()));
+      return g;
+    }
+  };
+  const standaloneLocal = createBrooklynLocalModelPlacer({ THREE, enabled: true, deviceTier: "desktop", assetLoader: loader });
+  const standalonePed = createGlbPedestrianPlacer({ THREE, enabled: true, deviceTier: "desktop", assetId: "brooklyn-standalone-ped", assetLoader: loader });
+  const parent = new THREE.Group();
+  const [carRes, ped] = await Promise.all([
+    standaloneLocal.placeRenault5({ parent, slots: [{ position: [0, 0, 0] }] }),
+    standalonePed.createPedestrian()
+  ]);
+  assert.equal(carRes.placed, 1);
+  assert.ok(ped);
+  disposeGlbPedestrian(THREE, ped);
+  standaloneLocal.dispose();
+  standalonePed.dispose();
 });

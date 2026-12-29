@@ -475,7 +475,7 @@ export function prepareGlbPrototype(THREE, root, {
     : (clipsByName.has("walk_neutral") ? "walk_neutral" : null);
   const walkClip = (preferredWalkClipName ? clipsByName.get(preferredWalkClipName) : null) || selectWalkClip(animations);
   const idleClip = clipsByName.get("standing_idle") || null;
-  const sittingClip = clipsByName.get("sitting") || null;
+  const sittingClip = defaultClip === "sitting" ? (clipsByName.get("sitting") || null) : null;
   const walkMetrics = analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, walkClip, GROUNDING_PROFILE_SAMPLES);
   const idleMetrics = idleClip
     ? analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, idleClip, 12)
@@ -820,6 +820,7 @@ export function createGlbPedestrianPlacer({
   enabled = true,
   deviceTier = null,
   maxConcurrentLoads = 1,
+  scheduler = null,
   assetId = null,
   targetHeight = DEFAULT_GLB_TARGET_HEIGHT,
   name = "glb-pedestrian",
@@ -831,7 +832,9 @@ export function createGlbPedestrianPlacer({
   let prototype = null;
   let prototypePromise = null;
   let disposed = false;
+  let loadRegistered = false;
   const pendingWaiters = new Set();
+  const assetKey = assetId || name;
 
   function settleWaiters(value) {
     for (const waiter of [...pendingWaiters]) waiter(value);
@@ -840,52 +843,58 @@ export function createGlbPedestrianPlacer({
   const resolvedTier = deviceTier === "mobile" || deviceTier === "desktop"
     ? deviceTier
     : detectDeviceTier();
+  const ownsScheduler = !scheduler;
 
-  const scheduler = createAssetStreamScheduler({
+  function pedLoadResource(_url, { signal }) {
+    if (disposed || signal?.aborted) return null;
+    const loadPromise = Promise.resolve()
+      .then(() => (disposed || signal?.aborted ? null : loadPrototype()))
+      .catch(() => null);
+    loadPromise.then(() => {
+      if (disposed) return;
+      queueMicrotask(() => {
+        if (disposed) return;
+        activeScheduler.update(DEFAULT_OBSERVER);
+        if (!prototype) {
+          const state = activeScheduler.getAssetState(assetKey);
+          if (
+            !state
+            || (state.loadingKey === null && state.committedStage === STREAM_STAGES.PROXY)
+            || state.failures.some(f => f.givenUp)
+          ) {
+            settleWaiters(null);
+          }
+        }
+      });
+    });
+    return loadPromise;
+  }
+
+  function pedOnCommitStage({ stage, resource }) {
+    if (stage === STREAM_STAGES.LOD0 && resource !== null) {
+      prototype = resource;
+      settleWaiters(prototype);
+    }
+  }
+
+  const activeScheduler = scheduler || createAssetStreamScheduler({
     tier: resolvedTier,
     maxConcurrentLoads: maxConcurrentLoads || 1,
     maxActivationsPerStep: 1,
     frameCommitBudgetMs: 4,
-    maxRetries: 1,
-    loadResource(_url, { signal }) {
-      if (disposed || signal?.aborted) return null;
-      const loadPromise = Promise.resolve()
-        .then(() => (disposed || signal?.aborted ? null : loadPrototype()))
-        .catch(() => null);
-      loadPromise.then(() => {
-        if (disposed) return;
-        queueMicrotask(() => {
-          if (disposed) return;
-          scheduler.update(DEFAULT_OBSERVER);
-          if (!prototype) {
-            const state = scheduler.getAssetState(assetId);
-            if (!state || state.failures.some(f => f.givenUp)) settleWaiters(null);
-          }
-        });
-      });
-      return loadPromise;
-    },
-    onCommitStage({ stage, resource }) {
-      if (stage === STREAM_STAGES.LOD0 && resource !== null) {
-        prototype = resource;
-        settleWaiters(prototype);
-      }
-    }
+    maxRetries: 1
   });
 
-  scheduler.registerAsset({
-    id: assetId || name,
-    assetClass: "character_rigged",
-    residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
-    priorityWeight: 1.8,
-    lod0: {
-      key: assetId || name,
-      url: assetId || name,
-      estimatedBytes,
-      enterRadius: Infinity,
-      exitRadius: Infinity
-    }
-  });
+  if (enabled) {
+    activeScheduler.registerAsset({
+      id: assetKey,
+      assetClass: "character_rigged",
+      residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
+      priorityWeight: 1.8,
+      loadResource: pedLoadResource,
+      onCommitStage: pedOnCommitStage
+    });
+  }
 
   async function loadPrototype() {
     if (!assetLoader) return null;
@@ -917,6 +926,25 @@ export function createGlbPedestrianPlacer({
     if (prototypePromise) return prototypePromise;
     if (disposed || !enabled || !assetLoader || !THREE) return Promise.resolve(null);
 
+    if (!loadRegistered) {
+      loadRegistered = true;
+      activeScheduler.registerAsset({
+        id: assetKey,
+        assetClass: "character_rigged",
+        residency: RESIDENCY_POLICIES.SHARED_PERSISTENT,
+        priorityWeight: 1.8,
+        loadResource: pedLoadResource,
+        onCommitStage: pedOnCommitStage,
+        lod0: {
+          key: assetKey,
+          url: assetKey,
+          estimatedBytes,
+          enterRadius: Infinity,
+          exitRadius: Infinity
+        }
+      });
+    }
+
     prototypePromise = (async () => {
       return new Promise(resolve => {
         let settled = false;
@@ -935,8 +963,8 @@ export function createGlbPedestrianPlacer({
           finish(null);
         }, Math.max(0, prototypeTimeoutMs));
         pendingWaiters.add(finish);
-        scheduler.update(DEFAULT_OBSERVER);
-        scheduler.update(DEFAULT_OBSERVER);
+        activeScheduler.update(DEFAULT_OBSERVER);
+        activeScheduler.update(DEFAULT_OBSERVER);
       });
     })();
     return prototypePromise;
@@ -960,7 +988,11 @@ export function createGlbPedestrianPlacer({
   function dispose() {
     if (disposed) return;
     disposed = true;
-    scheduler.disposeAll();
+    if (ownsScheduler) {
+      activeScheduler.disposeAll();
+    } else {
+      activeScheduler.unregisterAsset(assetKey);
+    }
     settleWaiters(null);
     prototype = null;
     prototypePromise = null;

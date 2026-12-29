@@ -97,6 +97,7 @@ export function createBrooklynSceneSubsystems({
   vehicles,
   smartRooms,
   assetLoader,
+  streamScheduler = null,
   animationLibrary,
   getGlbPedestrians,
   softParticleTex,
@@ -115,7 +116,8 @@ export function createBrooklynSceneSubsystems({
   const localModels = createBrooklynLocalModelPlacer({
     THREE,
     assetLoader,
-    enabled: !proceduralRenderer
+    enabled: !proceduralRenderer,
+    scheduler: streamScheduler
   });
   // Mount AC units on the decorative alley brick inner faces (not the building
   // mass planes at wallZNorth/South). Clearance keeps the bracket flush without
