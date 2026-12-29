@@ -13,6 +13,8 @@ import { normalizePortalList } from "../../../../../src/core/engine/portal-norma
 import { disposeSceneResources } from "../../../../../src/core/engine/disposal.js";
 import { createAssetLoader } from "../../../../../src/core/engine/asset-loader.js";
 import { createBrooklynPhysicsWorld } from "./physics-world.js";
+import { extractSkeletonRestPose } from "./brooklyn-animation-library.js";
+import { computeBlinkAmount } from "./brooklyn-cast-glb.js";
 import {
   createBrooklynAsphaltTextures,
   createBrooklynBrickTextures,
@@ -1219,12 +1221,12 @@ export function createBrooklynSceneAdapter({
   let pharmacyBrowserMixer = null;
   let pharmacyBrowserAction = null;
   let pharmacyBrowserTried = false;
+  let pharmacyBrowserBlink = null;
   function tryMountPharmacyBrowser() {
     if (disposed || proceduralRenderer || pharmacyBrowserTried || !SkeletonUtils?.clone || !animationLibrary?.isLoaded?.()) return;
     const hit = glbPedestrians.find(g => g.label === "woman_casual");
     const src = hit?.wrapper?.userData?.instance || hit?.wrapper?.children?.[0] || null;
-    const clip = animationLibrary.getClip?.("standing_idle");
-    if (!src || !clip) return;
+    if (!src) return;
     pharmacyBrowserTried = true;
     try {
       const cloned = SkeletonUtils.clone(src);
@@ -1234,6 +1236,11 @@ export function createBrooklynSceneAdapter({
         if (node?.name === "woman-casual-coffee-cup") toRemove.push(node);
       });
       for (const node of toRemove) node.parent?.remove?.(node);
+      const restPose = typeof extractSkeletonRestPose === "function" ? extractSkeletonRestPose(cloned) : null;
+      const clip = (restPose && typeof animationLibrary.getClipForTarget === "function")
+        ? animationLibrary.getClipForTarget("standing_idle", restPose)
+        : animationLibrary.getClip?.("standing_idle");
+      if (!clip) { pharmacyBrowserTried = false; return; }
       const wrap = new THREE.Group();
       wrap.name = "pharmacy-window-browser-glb";
       wrap.position.set(6.18, 0.18, -15.6);
@@ -1244,11 +1251,28 @@ export function createBrooklynSceneAdapter({
       const action = mixer.clipAction(clip);
       action.setLoop(THREE.LoopRepeat, Infinity);
       action.play();
+
+      // Minimal gentle blink (orbicularis fallback) for the browser clone.
+      const blinkBones = [];
+      const blinkScratchQ = new THREE.Quaternion();
+      const blinkAxisX = new THREE.Vector3(1, 0, 0);
+      cloned.traverse?.(node => {
+        if (!node?.isBone) return;
+        const key = String(node.name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+        if (key === "orbicularis03l" || key === "orbicularis03r") {
+          blinkBones.push({ bone: node, rest: node.quaternion.clone(), sign: -1, scale: 0.52 });
+        } else if (key === "orbicularis04l" || key === "orbicularis04r") {
+          blinkBones.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.2 });
+        }
+      });
+      pharmacyBrowserBlink = blinkBones.length > 0 ? { bones: blinkBones, q: blinkScratchQ, axisX: blinkAxisX, seed: 2.7 } : null;
+
       pharmacyBrowserWrap = wrap;
       pharmacyBrowserMixer = mixer;
       pharmacyBrowserAction = action;
     } catch {
       pharmacyBrowserTried = false;
+      pharmacyBrowserBlink = null;
     }
   }
 
@@ -1258,6 +1282,20 @@ export function createBrooklynSceneAdapter({
     if (pharmacyBrowserMixer && pharmacyBrowserAction) {
       pharmacyBrowserAction.timeScale = isReducedMotion ? 0 : 1;
       pharmacyBrowserMixer.update(Math.min(0.05, Math.max(0, delta || 0)));
+      if (pharmacyBrowserBlink && !isReducedMotion) {
+        const blink = computeBlinkAmount(runtime.simTime, pharmacyBrowserBlink.seed, false);
+        const bones = pharmacyBrowserBlink.bones;
+        for (let i = 0; i < bones.length; i += 1) {
+          const b = bones[i];
+          pharmacyBrowserBlink.q.setFromAxisAngle(pharmacyBrowserBlink.axisX, b.sign * blink * b.scale);
+          b.bone.quaternion.copy(b.rest).multiply(pharmacyBrowserBlink.q);
+        }
+      } else if (pharmacyBrowserBlink && isReducedMotion) {
+        const bones = pharmacyBrowserBlink.bones;
+        for (let i = 0; i < bones.length; i += 1) {
+          bones[i].bone.quaternion.copy(bones[i].rest);
+        }
+      }
     }
     runtimeLoop.update(delta, time, rawInput);
   }

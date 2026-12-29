@@ -7,6 +7,13 @@
 
 import { SMOKER_CYCLE_SECONDS, getSmokerPose } from "./brooklyn-actors.js";
 import { hash01 } from "./brooklyn-common.js";
+import {
+  createFacialRigState,
+  createFacialRigOutput,
+  stepFacialRig,
+  applyMorphWeights,
+  FACIAL_LOD_SKIP
+} from "./brooklyn-facial-rig.js";
 
 // modular_street_seating.glb raw POSITION metrics (verified from GLB accessors):
 // metal frame y = 0..0.8669146, timber slats top surface y = 0.450.
@@ -842,6 +849,8 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   ].filter(Boolean);
   const headEntry = captureBone(boneMap, "head");
   const neckEntry = captureBone(boneMap, "neck02");
+  const eyeLEntry = captureBone(boneMap, "eyel");
+  const eyeREntry = captureBone(boneMap, "eyer");
   const upperArmL = captureBone(boneMap, "upperarm01l");
   const lowerArmL = captureBone(boneMap, "lowerarm01l");
   const upperArmR = captureBone(boneMap, "upperarm01r");
@@ -1131,7 +1140,47 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
 
   const blinkSeed = Number.isFinite(spec.blinkSeed) ? spec.blinkSeed : 0;
 
+  // Morph targets (ARKit-style) per mesh. Never assume identical indices across meshes.
+  const morphMeshes = [];
+  instance.traverse(node => {
+    if (!node?.isMesh || !node.morphTargetDictionary || !node.morphTargetInfluences) return;
+    morphMeshes.push({ dict: node.morphTargetDictionary, infl: node.morphTargetInfluences, name: node.name || "" });
+  });
+  let hasMorphBlink = false;
+  let hasMorphSmileLR = false;
+  let hasMorphFrownLR = false;
+  let hasMorphJawOpen = false;
+  for (let i = 0; i < morphMeshes.length; i += 1) {
+    const d = morphMeshes[i].dict;
+    if (d.eyeBlinkLeft !== undefined && d.eyeBlinkRight !== undefined) hasMorphBlink = true;
+    if (d.mouthSmileLeft !== undefined || d.mouthSmileRight !== undefined) hasMorphSmileLR = true;
+    if (d.mouthFrownLeft !== undefined || d.mouthFrownRight !== undefined) hasMorphFrownLR = true;
+    if (d.jawOpen !== undefined) hasMorphJawOpen = true;
+  }
+  const facialRigState = createFacialRigState({
+    seed: blinkSeed,
+    hasMorphBlink,
+    hasMorphSmileLR,
+    hasMorphFrownLR,
+    role: spec.role || null
+  });
+  const facialRigOut = createFacialRigOutput();
+  facialRigOut.useMorphBlink = hasMorphBlink;
+  const facialCtx = {
+    t: 0, dt: 0.016, reducedMotion: false, distance: 0, isVisible: true,
+    observerX: 0, observerY: 1.6, observerZ: 0,
+    charX: 0, charZ: 0, charYaw: 0,
+    role: spec.role || null,
+    smokingPhase: 0, puffAmount: 0, isSmokingClipActive: false
+  };
+  const eyeGazeQ = new THREE.Quaternion();
+  const headAddQ = new THREE.Quaternion();
+  const headAddQ2 = new THREE.Quaternion();
+
   function applyEyelidClosure(closure) {
+    // When ARKit blink morphs exist (man_smoker.glb), blinking is driven via
+    // morph targets to avoid double-closing (morph + orbicularis bone).
+    if (hasMorphBlink) return;
     if (closure <= 0 && lidUpper.length === 0 && orbUpper.length === 0) return;
     // Verified from MPFB 137-bone rest axes: orbicularis03/04 sit at the eyeball
     // center with local +X horizontal [-1,0,0] and +Y forward; negative X closes
@@ -1153,6 +1202,58 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       for (let i = 0; i < orbLower.length; i += 1) {
         orbLower[i].bone.quaternion.copy(orbLower[i].rest).multiply(qScratch);
       }
+    }
+  }
+
+  function applyEyeGaze(entry, yaw, pitch, sideSign) {
+    if (!entry?.bone?.quaternion) return;
+    // MPFB/MakeHuman eye bones are mirrored (eye.R rest quat has Y,Z negated vs eye.L).
+    // Apply as a small additive local rotation on top of the animated pose.
+    // sideSign compensates the mirror so both eyes look the same world direction.
+    const y = Math.max(-0.32, Math.min(0.32, yaw * sideSign));   // ~18deg
+    const p = Math.max(-0.22, Math.min(0.22, pitch * sideSign)); // ~12deg
+    if (Math.abs(y) > 1e-5) {
+      eyeGazeQ.setFromAxisAngle(axisZ, y);
+      entry.bone.quaternion.multiply(eyeGazeQ);
+    }
+    if (Math.abs(p) > 1e-5) {
+      eyeGazeQ.setFromAxisAngle(axisX, p);
+      entry.bone.quaternion.multiply(eyeGazeQ);
+    }
+  }
+
+  function applyAdditiveHeadNeck(out) {
+    // Additive post-pass over AnimationMixer output (preserves clip coupling).
+    if (headEntry?.bone?.quaternion) {
+      const hy = Math.max(-0.35, Math.min(0.35, out.headYaw || 0));
+      const hp = Math.max(-0.22, Math.min(0.22, out.headPitch || 0));
+      if (Math.abs(hy) > 1e-5) {
+        headAddQ.setFromAxisAngle(axisY, hy);
+        headEntry.bone.quaternion.multiply(headAddQ);
+      }
+      if (Math.abs(hp) > 1e-5) {
+        headAddQ2.setFromAxisAngle(axisX, hp);
+        headEntry.bone.quaternion.multiply(headAddQ2);
+      }
+    }
+    if (neckEntry?.bone?.quaternion) {
+      const ny = Math.max(-0.2, Math.min(0.2, out.neckYaw || 0));
+      const np = Math.max(-0.14, Math.min(0.14, out.neckPitch || 0));
+      if (Math.abs(ny) > 1e-5) {
+        headAddQ.setFromAxisAngle(axisY, ny);
+        neckEntry.bone.quaternion.multiply(headAddQ);
+      }
+      if (Math.abs(np) > 1e-5) {
+        headAddQ2.setFromAxisAngle(axisX, np);
+        neckEntry.bone.quaternion.multiply(headAddQ2);
+      }
+    }
+  }
+
+  function applyMorphRig(out) {
+    for (let i = 0; i < morphMeshes.length; i += 1) {
+      const m = morphMeshes[i];
+      applyMorphWeights(m.dict, m.infl, out, { symmetricSmile: true, symmetricFrown: true });
     }
   }
 
@@ -1187,9 +1288,42 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     return false;
   }
 
-  function applyLife(simTime, _delta = 0.016, { reducedMotion = false } = {}) {
+  function applyLife(simTime, _delta = 0.016, opts = {}) {
     const t = Number.isFinite(simTime) ? simTime : 0;
-    const isReduced = Boolean(reducedMotion);
+    const isReduced = Boolean(opts?.reducedMotion);
+    const dt = Number.isFinite(_delta) ? _delta : 0.016;
+
+    // Optional observer/LOD context (pooled scalars, backward-compatible).
+    facialCtx.t = t;
+    facialCtx.dt = dt;
+    facialCtx.reducedMotion = isReduced;
+    facialCtx.role = spec.role || null;
+    facialCtx.isSmokingClipActive = false;
+    facialCtx.puffAmount = 0;
+    facialCtx.smokingPhase = 0;
+    const obsX = Number.isFinite(opts?.observerX) ? opts.observerX : NaN;
+    const obsZ = Number.isFinite(opts?.observerZ) ? opts.observerZ : NaN;
+    const obsY = Number.isFinite(opts?.observerY) ? opts.observerY : 1.6;
+    const charX = wrapper?.position?.x ?? 0;
+    const charZ = wrapper?.position?.z ?? 0;
+    const charYaw = wrapper?.rotation?.y ?? 0;
+    facialCtx.charX = charX;
+    facialCtx.charZ = charZ;
+    facialCtx.charYaw = charYaw;
+    if (Number.isFinite(obsX) && Number.isFinite(obsZ)) {
+      facialCtx.observerX = obsX;
+      facialCtx.observerZ = obsZ;
+      facialCtx.observerY = obsY;
+      const dx = obsX - charX;
+      const dz = obsZ - charZ;
+      facialCtx.distance = Math.hypot(dx, dz);
+    } else {
+      facialCtx.observerX = charX;
+      facialCtx.observerZ = charZ;
+      facialCtx.observerY = obsY;
+      facialCtx.distance = 0; // unknown observer => keep full fidelity (safe default)
+    }
+    facialCtx.isVisible = opts?.isVisible !== false;
 
     // One-shot social gesture reaction in progress (blends back once complete).
     if (reactionClip && !isReduced && t < reactionUntil) {
@@ -1243,16 +1377,53 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
         }
         smokePuffAmount = state.puff;
         const fCalm = computeSmokerFacialOffsets(t, blinkSeed, isReduced, smokerScratch);
-        lastBlink = fCalm.blink;
-        // Relaxed subtle lid droop (avoids unnatural half-closed squint!)
-        applyEyelidClosure(Math.min(1, Math.max(isReduced ? 0 : 0.06, fCalm.blink + fCalm.squint * 0.35)));
-        if (headEntry && !isReduced) {
-          const calmYaw = Math.sin(t * 0.42) * 0.12;
-          const calmPitch = Math.sin(t * 0.31 + 0.8) * 0.045 - fCalm.jawRelax * 0.4;
-          qScratch.setFromAxisAngle(axisY, calmYaw);
-          qScratch2.setFromAxisAngle(axisX, calmPitch);
-          headEntry.bone.quaternion.copy(headEntry.rest).multiply(qScratch).multiply(qScratch2);
+        facialCtx.isSmokingClipActive = true;
+        facialCtx.puffAmount = state.puff;
+        facialCtx.smokingPhase = state.isIntro ? (state.introTime / Math.max(0.001, smokingIntroDuration)) : ((state.clipTime ?? 0) / Math.max(0.001, smokingLoopDuration));
+        stepFacialRig(facialRigState, facialCtx, facialRigOut);
+
+        // Morph-driven facial acting (ARKit) when available.
+        applyMorphRig(facialRigOut);
+
+        // Blink: morph blink is handled by applyMorphRig; orbicularis fallback only when no morph blink.
+        if (hasMorphBlink) {
+          lastBlink = facialRigOut.blinkL;
+        } else {
+          lastBlink = fCalm.blink;
+          applyEyelidClosure(Math.min(1, Math.max(isReduced ? 0 : 0.06, fCalm.blink + fCalm.squint * 0.35)));
         }
+
+        // Eye gaze (additive, clamped).
+        if (!isReduced && facialRigOut.lod !== FACIAL_LOD_SKIP) {
+          applyEyeGaze(eyeLEntry, facialRigOut.gazeYaw, facialRigOut.gazePitch, 1);
+          applyEyeGaze(eyeREntry, facialRigOut.gazeYaw, facialRigOut.gazePitch, -1);
+        }
+
+        // Jaw/cheek acting moved into live smoking loop, synced to puff/phase.
+        // Prefer jawOpen morph when present; otherwise use subtle bone jaw.
+        if (!isReduced) {
+          if (!hasMorphJawOpen && jawEntry) {
+            qScratch.setFromAxisAngle(axisX, fCalm.jawRelax * 0.22);
+            jawEntry.bone.quaternion.copy(jawEntry.rest).multiply(qScratch);
+          }
+          if (cheekEntries.length > 0) {
+            qScratch.setFromAxisAngle(axisZ, fCalm.cheekRelax * 0.14);
+            for (let i = 0; i < cheekEntries.length; i += 1) {
+              cheekEntries[i].bone.quaternion.copy(cheekEntries[i].rest).multiply(qScratch);
+            }
+          }
+        }
+
+        // Additive head/neck over AnimationMixer output (preserves clip coupling).
+        if (!isReduced) {
+          // Small smoker calm bias layered on top of rig output.
+          facialRigOut.headYaw = Math.max(-0.35, Math.min(0.35, facialRigOut.headYaw + Math.sin(t * 0.42) * 0.06));
+          facialRigOut.headPitch = Math.max(-0.22, Math.min(0.22, facialRigOut.headPitch + Math.sin(t * 0.31 + 0.8) * 0.025 - fCalm.jawRelax * 0.12));
+          facialRigOut.neckYaw = Math.max(-0.2, Math.min(0.2, facialRigOut.neckYaw + Math.sin(t * 0.42) * 0.02));
+          facialRigOut.neckPitch = Math.max(-0.14, Math.min(0.14, facialRigOut.neckPitch - fCalm.jawRelax * 0.04));
+          applyAdditiveHeadNeck(facialRigOut);
+        }
+
         if (smokerRelaxFingersL.length > 0 && !isReduced) {
           qScratch.setFromAxisAngle(axisX, -0.34);
           for (let i = 0; i < smokerRelaxFingersL.length; i += 1) {
@@ -1265,10 +1436,27 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
 
       const f = computeSmokerFacialOffsets(t, blinkSeed, isReduced, smokerScratch);
       smokePuffAmount = f.puff;
-      lastBlink = f.blink;
-      applyEyelidClosure(Math.min(1, f.blink + f.squint));
+      facialCtx.isSmokingClipActive = false;
+      facialCtx.puffAmount = f.puff;
+      facialCtx.smokingPhase = (t % SMOKER_CYCLE_SECONDS) / SMOKER_CYCLE_SECONDS;
+      stepFacialRig(facialRigState, facialCtx, facialRigOut);
+      // Blend fallback puff into morph weights when no clip drives the arm.
+      facialRigOut.mouthPucker = Math.max(facialRigOut.mouthPucker, Math.min(0.55, f.puff * 0.55));
+      facialRigOut.mouthFunnel = Math.max(facialRigOut.mouthFunnel, Math.min(0.4, f.puff * 0.28));
+      facialRigOut.jawOpen = Math.max(facialRigOut.jawOpen, Math.min(0.25, f.jawRelax * 0.45));
+      applyMorphRig(facialRigOut);
+      if (hasMorphBlink) {
+        lastBlink = facialRigOut.blinkL;
+      } else {
+        lastBlink = f.blink;
+        applyEyelidClosure(Math.min(1, f.blink + f.squint));
+      }
+      if (!isReduced && facialRigOut.lod !== FACIAL_LOD_SKIP) {
+        applyEyeGaze(eyeLEntry, facialRigOut.gazeYaw, facialRigOut.gazePitch, 1);
+        applyEyeGaze(eyeREntry, facialRigOut.gazeYaw, facialRigOut.gazePitch, -1);
+      }
 
-      if (jawEntry) {
+      if (!hasMorphJawOpen && jawEntry) {
         qScratch.setFromAxisAngle(axisX, f.jawRelax * 0.22);
         jawEntry.bone.quaternion.copy(jawEntry.rest).multiply(qScratch);
       }
@@ -1288,6 +1476,11 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       if (lowerArmR && !isReduced && f.armLift > 0.001) {
         qScratch.setFromAxisAngle(axisX, f.armLift * 1.05);
         lowerArmR.bone.quaternion.copy(lowerArmR.rest).multiply(qScratch);
+      }
+      if (!isReduced && facialRigOut.lod !== FACIAL_LOD_SKIP) {
+        facialRigOut.headYaw = Math.max(-0.35, Math.min(0.35, facialRigOut.headYaw + Math.sin(t * 0.42) * 0.05));
+        facialRigOut.headPitch = Math.max(-0.22, Math.min(0.22, facialRigOut.headPitch - f.jawRelax * 0.08));
+        applyAdditiveHeadNeck(facialRigOut);
       }
       return;
     }
@@ -1310,9 +1503,24 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       }
     }
 
-    const blink = computeBlinkAmount(t, blinkSeed, isReduced);
-    lastBlink = blink;
-    applyEyelidClosure(blink);
+    stepFacialRig(facialRigState, facialCtx, facialRigOut);
+    applyMorphRig(facialRigOut);
+
+    if (hasMorphBlink) {
+      lastBlink = facialRigOut.blinkL;
+    } else {
+      const blink = computeBlinkAmount(t, blinkSeed, isReduced);
+      lastBlink = blink;
+      // Use the rig's blink envelope when available (more natural timing) for non-morph chars too.
+      const blinkAmount = (facialRigOut.lod === FACIAL_LOD_SKIP || isReduced) ? blink : Math.max(blink, facialRigOut.blinkL);
+      lastBlink = blinkAmount;
+      applyEyelidClosure(blinkAmount);
+    }
+
+    if (facialRigOut.lod !== FACIAL_LOD_SKIP && !isReduced) {
+      applyEyeGaze(eyeLEntry, facialRigOut.gazeYaw, facialRigOut.gazePitch, 1);
+      applyEyeGaze(eyeREntry, facialRigOut.gazeYaw, facialRigOut.gazePitch, -1);
+    }
 
     if (isReduced) return;
 
@@ -1401,26 +1609,24 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       }
     }
 
-    if (spec.role === "window-watcher" && headEntry) {
-      const glance = Math.sin(t * 0.55) * 0.16;
-      const tilt = Math.sin(t * 0.35 + 1.1) * 0.05;
-      qScratch.setFromAxisAngle(axisY, glance);
-      qScratch2.setFromAxisAngle(axisX, tilt);
-      // Reset to animated/rest pose before applying offset to prevent cumulative twitching.
-      headEntry.bone.quaternion.copy(headEntry.rest).multiply(qScratch).multiply(qScratch2);
-    } else if (spec.role === "seated-reader" && headEntry) {
-      const scan = Math.sin(t * 0.48) * 0.09;
-      qScratch.setFromAxisAngle(axisX, 0.24);
-      qScratch2.setFromAxisAngle(axisY, scan);
-      headEntry.bone.quaternion.copy(headEntry.rest).multiply(qScratch).multiply(qScratch2);
-    } else if (spec.headTurn && headEntry) {
-      const slowYaw = Math.sin(t * 0.38 + blinkSeed) * 0.22;
-      qScratch.setFromAxisAngle(axisY, slowYaw);
-      headEntry.bone.quaternion.copy(headEntry.rest).multiply(qScratch);
-      if (neckEntry) {
-        qScratch2.setFromAxisAngle(axisY, slowYaw * 0.35);
-        neckEntry.bone.quaternion.copy(neckEntry.rest).multiply(qScratch2);
+    // Additive head/neck offsets (preserve AnimationMixer clip coupling).
+    if (facialRigOut.lod !== FACIAL_LOD_SKIP) {
+      if (spec.role === "window-watcher") {
+        facialRigOut.headYaw += Math.sin(t * 0.55) * 0.08;
+        facialRigOut.headPitch += Math.sin(t * 0.35 + 1.1) * 0.03;
+      } else if (spec.role === "seated-reader") {
+        facialRigOut.headPitch += 0.12;
+        facialRigOut.headYaw += Math.sin(t * 0.48) * 0.06;
+      } else if (spec.headTurn) {
+        facialRigOut.headYaw += Math.sin(t * 0.38 + blinkSeed) * 0.10;
+        facialRigOut.neckYaw += Math.sin(t * 0.38 + blinkSeed) * 0.04;
       }
+      // Clamp after role biases.
+      facialRigOut.headYaw = Math.max(-0.35, Math.min(0.35, facialRigOut.headYaw));
+      facialRigOut.headPitch = Math.max(-0.22, Math.min(0.22, facialRigOut.headPitch));
+      facialRigOut.neckYaw = Math.max(-0.2, Math.min(0.2, facialRigOut.neckYaw));
+      facialRigOut.neckPitch = Math.max(-0.14, Math.min(0.14, facialRigOut.neckPitch));
+      applyAdditiveHeadNeck(facialRigOut);
     }
   }
 

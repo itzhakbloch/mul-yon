@@ -11,6 +11,8 @@
 //   - Clear 2nd-floor west window looking DOWN onto Atlantic Ave + warm night window glow
 // Zero external URLs, zero CDNs, zero Hebrew.
 
+import { extractSkeletonRestPose } from "./brooklyn-animation-library.js";
+
 export const BEDROOM_APARTMENT_BOUNDS = Object.freeze({
   buildingId: "needle-groove",
   minX: 6.75,
@@ -564,9 +566,20 @@ export function createBrooklynBedroomApartment({
 
         let mixer = null;
         let action = null;
+        const breathBones = [];
+        const closedEyeBones = [];
+        const breathScratchQ = THREE ? new THREE.Quaternion() : null;
+        const breathAxisX = THREE ? new THREE.Vector3(1, 0, 0) : null;
+
         if (THREE && animationLibrary) {
           mixer = new THREE.AnimationMixer(root);
-          const clip = animationLibrary.getClip?.(clipName);
+          // Prefer retargeted clip when a clean rest pose is available; fall back to raw clip.
+          let clip = null;
+          const restPose = typeof extractSkeletonRestPose === "function" ? extractSkeletonRestPose(root) : null;
+          if (restPose && typeof animationLibrary.getClipForTarget === "function") {
+            clip = animationLibrary.getClipForTarget(clipName, restPose);
+          }
+          if (!clip) clip = animationLibrary.getClip?.(clipName);
           if (clip) {
             action = mixer.clipAction(clip);
             action.setLoop?.(THREE.LoopRepeat);
@@ -574,6 +587,22 @@ export function createBrooklynBedroomApartment({
             action.play();
             mixer.update(0.01);
           }
+
+          root.traverse?.(node => {
+            if (!node?.isBone) return;
+            const k = String(node.name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+            if (k === "spine02" || k === "spine03") {
+              breathBones.push({ bone: node, rest: node.quaternion.clone(), scale: k === "spine02" ? 0.035 : 0.055 });
+            } else if (k === "claviclel" || k === "clavicler") {
+              breathBones.push({ bone: node, rest: node.quaternion.clone(), scale: 0.018 });
+            } else if (k === "orbicularis03l" || k === "orbicularis03r") {
+              closedEyeBones.push({ bone: node, rest: node.quaternion.clone(), sign: -1, scale: 0.52 });
+            } else if (k === "orbicularis04l" || k === "orbicularis04r") {
+              closedEyeBones.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.2 });
+            } else if (k === "oculi01l" || k === "oculi01r") {
+              closedEyeBones.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.42 });
+            }
+          });
         }
         orientSleeperOnBed(root, clipName, pos, yaw, headOffset);
         sleepersState[key] = {
@@ -581,7 +610,7 @@ export function createBrooklynBedroomApartment({
           clip: clipName,
           position: [root.position.x, root.position.y, root.position.z]
         };
-        return { root, mixer, action, baseY: root.position.y, timeScale };
+        return { root, mixer, action, baseY: root.position.y, timeScale, breathBones, closedEyeBones, breathScratchQ, breathAxisX };
       } catch (err) {
         if (!isStale()) {
           sleepersState[key] = { ...sleepersState[key], error: String(err?.message || err) };
@@ -629,6 +658,33 @@ export function createBrooklynBedroomApartment({
   buildRoomShell();
   const readyPromise = streamManaged ? Promise.resolve(false) : loadFurnishings();
 
+  function applySleeperPose(sleeper, phase) {
+    if (!sleeper) return;
+    const b = computeBreathingOffset(elapsed, phase, reducedMotion);
+    // Keep root stable (no whole-body bob). Breathe on chest/spine bones.
+    sleeper.root.position.y = sleeper.baseY;
+    const q = sleeper.breathScratchQ;
+    const axisX = sleeper.breathAxisX;
+    if (q && axisX && Array.isArray(sleeper.breathBones)) {
+      for (let i = 0; i < sleeper.breathBones.length; i += 1) {
+        const entry = sleeper.breathBones[i];
+        if (!entry?.bone?.quaternion || !entry.rest) continue;
+        const amt = (b.scaleY - 1) * (entry.scale / 0.016);
+        q.setFromAxisAngle(axisX, -amt);
+        entry.bone.quaternion.copy(entry.rest).multiply(q);
+      }
+    }
+    // Eyes fully closed (orbicularis/oculi fallback bones).
+    if (q && axisX && Array.isArray(sleeper.closedEyeBones)) {
+      for (let i = 0; i < sleeper.closedEyeBones.length; i += 1) {
+        const entry = sleeper.closedEyeBones[i];
+        if (!entry?.bone?.quaternion || !entry.rest) continue;
+        q.setFromAxisAngle(axisX, entry.sign * entry.scale);
+        entry.bone.quaternion.copy(entry.rest).multiply(q);
+      }
+    }
+  }
+
   function update(dt, opts = {}) {
     if (disposed || !group) return;
     const delta = Math.min(Math.max(Number.isFinite(dt) ? dt : 0.016, 0), 0.05);
@@ -645,13 +701,18 @@ export function createBrooklynBedroomApartment({
 
     if (sleeperMan?.mixer && !reducedMotion) {
       sleeperMan.mixer.update(delta);
-      const b = computeBreathingOffset(elapsed, 0.0, reducedMotion);
-      sleeperMan.root.position.y = sleeperMan.baseY + b.liftY;
+      applySleeperPose(sleeperMan, 0.0);
+    } else if (sleeperMan) {
+      // Still keep eyes closed when reduced motion freezes mixer.
+      sleeperMan.root.position.y = sleeperMan.baseY;
+      applySleeperPose(sleeperMan, 0.0);
     }
     if (sleeperWoman?.mixer && !reducedMotion) {
       sleeperWoman.mixer.update(delta);
-      const b = computeBreathingOffset(elapsed, 1.9, reducedMotion);
-      sleeperWoman.root.position.y = sleeperWoman.baseY + b.liftY;
+      applySleeperPose(sleeperWoman, 1.9);
+    } else if (sleeperWoman) {
+      sleeperWoman.root.position.y = sleeperWoman.baseY;
+      applySleeperPose(sleeperWoman, 1.9);
     }
   }
 

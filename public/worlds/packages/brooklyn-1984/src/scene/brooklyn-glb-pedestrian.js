@@ -172,6 +172,9 @@ export function configureGlbMaterialAlpha(THREE, material) {
     material.alphaTest = Math.max(material.alphaTest ?? 0, 0.5);
     material.depthWrite = true;
     material.side = THREE.FrontSide;
+    // Crisp readable cornea catchlight (kept modest to avoid milky/plastic glare).
+    if ("roughness" in material) material.roughness = 0.08;
+    if ("envMapIntensity" in material) material.envMapIntensity = Math.max(Math.min(material.envMapIntensity ?? 1.4, 1.5), 1.3);
   } else if (forceOpaque || (wasBlend && !hasAlphaTexture)) {
     // Solid skin/cloth/shoes accidentally exported as BLEND: force OPAQUE.
     material.transparent = false;

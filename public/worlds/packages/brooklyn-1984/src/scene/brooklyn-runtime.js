@@ -200,6 +200,7 @@ export function createBrooklynRuntime({
   const dynamicPedObstacles = [];
   const solidPeopleScratch = [];
   const glbPatrolIdsSet = new Set();
+  const lifeOpts = { reducedMotion: false, observerX: 0, observerY: 1.6, observerZ: 0, isVisible: true };
   const steererOptionsScratch = { dynamicObstacles: dynamicPedObstacles, playerPos: null };
   const parallelOffsetX = parallelBlock ? parallelBlock.offsetX : 0;
   let lastFadeWritten = 0;
@@ -730,6 +731,11 @@ export function createBrooklynRuntime({
       }
     }
     if (glbPedestrians && glbPedestrians.length > 0) {
+      lifeOpts.reducedMotion = reducedMotion;
+      lifeOpts.observerX = eyePos?.[0] ?? 0;
+      lifeOpts.observerY = eyePos?.[1] ?? 1.6;
+      lifeOpts.observerZ = eyePos?.[2] ?? 0;
+      lifeOpts.isVisible = true;
       for (const entry of glbPedestrians) {
         const wrapper = entry?.wrapper;
         if (!wrapper) continue;
@@ -748,7 +754,7 @@ export function createBrooklynRuntime({
               wrapper.userData.updateIdle(dt, { reducedMotion });
             }
             if (typeof wrapper.userData?.applyLife === "function") {
-              wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
+              wrapper.userData.applyLife(runtime.simTime, dt, lifeOpts);
             }
             // Subtle proximity greeting / natural wave-hello when player approaches in front.
             if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
@@ -819,7 +825,7 @@ export function createBrooklynRuntime({
             });
           }
           if (typeof wrapper.userData?.applyLife === "function") {
-            wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
+            wrapper.userData.applyLife(runtime.simTime, dt, lifeOpts);
           }
           continue;
         }
@@ -886,7 +892,7 @@ export function createBrooklynRuntime({
               });
             }
             if (typeof wrapper.userData?.applyLife === "function") {
-              wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
+              wrapper.userData.applyLife(runtime.simTime, dt, lifeOpts);
             }
             // Subtle proximity greeting / natural wave-hello when player walks near a walker NPC.
             if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
@@ -925,7 +931,7 @@ export function createBrooklynRuntime({
               });
             }
             if (typeof wrapper.userData?.applyLife === "function") {
-              wrapper.userData.applyLife(runtime.simTime, dt, { reducedMotion });
+              wrapper.userData.applyLife(runtime.simTime, dt, lifeOpts);
             }
             // Subtle proximity greeting gesture when player walks close to a paused walker NPC.
             if (!reducedMotion && mode === "exterior" && typeof wrapper.userData?.triggerReaction === "function") {
