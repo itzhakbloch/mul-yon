@@ -24,7 +24,7 @@ https://itzhakbloch.github.io/mul-yon/
 
 ## Immediate next task
 
-Stage 3: Frank M2 cigarette grip + ARKit facial rig in `brooklyn-cast-glb.js` (aligned with `STATUS.json` `nextTask`; requires human browser verification).
+Live tasks and current status are tracked in [STATUS.json](STATUS.json) (`nextTask`) and [QUEUE.md](QUEUE.md).
 
 ## Contribute & Build With Us
 
@@ -53,7 +53,7 @@ Open `http://127.0.0.1:3456` (`/launcher.html` for the Hub, `/index.html` for Br
 
 ## Docs
 
-[Architecture](ARCHITECTURE.md) · [Status](STATUS.json) · [Queue](QUEUE.md) · [Build a Module](docs/BUILD_A_MODULE.md) · [Contributing](CONTRIBUTING.md) · [Commercial](COMMERCIAL.md) · [CLA](CLA.md) · [Third-Party Licenses](THIRD_PARTY_LICENSES.md)
+[Contributing](CONTRIBUTING.md) · [Build a Module](docs/BUILD_A_MODULE.md) · [Architecture](ARCHITECTURE.md) · [Status](STATUS.json) · [Queue](QUEUE.md) · [Commercial](COMMERCIAL.md) · [CLA](CLA.md) · [Third-Party Licenses](THIRD_PARTY_LICENSES.md)
 
 ## License
 

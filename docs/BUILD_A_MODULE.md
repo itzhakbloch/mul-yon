@@ -1,21 +1,38 @@
-# Build a Module or Game
+# Build a Module, Game, or World
 
-Mul-Yon is designed as a plug-in socket: small, self-contained modules snap in without touching the
-core engine. This guide walks you through the standalone-arcade socket in four steps. The longer
-reference is [`STANDALONE_GAMES_GUIDE.md`](./STANDALONE_GAMES_GUIDE.md).
+Mul-Yon is built around plug-in sockets so new games, worlds, and in-world modules snap in cleanly without rewriting the core engine. Pick the socket that fits what you're building:
 
-> **Draft terms note:** the creator-friendly Track A principles in
-> [`CONTRIBUTORS.md`](../CONTRIBUTORS.md) and [`COMMERCIAL.md`](../COMMERCIAL.md) are a
-> **non-binding draft** pending formal legal review. Nothing in this guide is a contract.
+- **Standalone 2D game** (`public/games/<id>/` + `games-index.js`) — see also [`STANDALONE_GAMES_GUIDE.md`](./STANDALONE_GAMES_GUIDE.md)
+- **Standalone 3D game** (`public/games/<id>/` + `games-classic-3d-index.js`)
+- **World package** (`public/worlds/packages/<id>/`) — see also [`WORLD_AUTHORING.md`](./WORLD_AUTHORING.md)
+- **In-world module** (`public/src/<area>/` + `module-registry.js`)
 
-## Step 1 - Folder and relative-path layout
+> **Draft terms note:** The creator-friendly Track A principles in [`COMMERCIAL.md`](../COMMERCIAL.md) §3 are non-binding until legal review and a signed creator agreement before live monetization. Start with [`CONTRIBUTING.md`](../CONTRIBUTING.md) before opening a PR.
 
-- Preferred drop-in layout: `public/games/<id>/index.html` plus sibling `*.css`, `*-main.js`, and
-  local assets. A single file such as `public/games/<id>.html` also works (all 5 current games do this).
-- Use **relative paths only** (`./main.js`, `../launcher.css`). Never `/`-rooted absolute paths such
-  as `/games/main.js` - they break GitHub Pages subpaths.
-- Keep a drop-in folder self-contained (no `..` traversal); shared shell files are the only exception.
-- Start from this shell:
+---
+
+## Shared Rules for Every Socket
+
+- **Relative paths only** (`./game.js`, `../../vendor/three/build/three.module.js`) — never `/`-rooted paths like `/games/...` (breaks GitHub Pages subpaths).
+- **Zero external runtime URLs, CDNs, remote fonts, or trackers.**
+- **Zero `innerHTML`** — build DOM with `createElement`, `textContent`, and attributes.
+- **English UI chrome**, `lang="en"`, `dir="ltr"`, `translate="no"`, accessible keyboard + touch controls, visible focus, `aria-live` status, and `prefers-reduced-motion` support.
+- **Original or properly licensed assets only:** Log third-party code/assets in [`THIRD_PARTY_LICENSES.md`](../THIRD_PARTY_LICENSES.md) and register managed world/root assets in `PROVENANCE.json` (no `.bak` / `_bak_*` files, no `NC` third-party assets, no trademarked clones, no PII).
+- **Safe content & local storage:** No gambling/wager loops, no pay-to-win, no cookies/telemetry; keep high scores local with non-PII tags.
+
+---
+
+## Option A — Standalone Game (2D or 3D)
+
+### 1. Folder layout
+Place your game under `public/games/<id>/` (kebab-case) with `index.html`, CSS, JS modules, and any local assets. Include a Back-to-Games link (`../launcher.html#games`), mobile viewport meta, `google notranslate` meta, and a restrictive CSP meta tag required by `tools/validate-game.mjs`:
+
+- **Offline 2D / procedural games (default):** `connect-src 'none'`
+- **Local-GLB 3D games** (`.glb` files inside `public/games/<id>/assets/`): `connect-src 'self'` or `'self' blob:` (also configure a narrowly scoped route CSP in `server.js` if your game requires an inline importmap hash or `blob:` decoding, leaving `GAMES_CSP` strict for all other games).
+
+Keep simulation deterministic in a pure module stepped with a clamped delta. For 2D games, avoid Canvas 2D `shadowBlur` (use layered gradients/alpha fills). For 3D games, import locally vendored Three.js (`../../vendor/three/build/three.module.js`).
+
+Starter shell (adapt the CSP if loading local `.glb` assets):
 
 ```html
 <!doctype html>
@@ -24,54 +41,31 @@ reference is [`STANDALONE_GAMES_GUIDE.md`](./STANDALONE_GAMES_GUIDE.md).
   <meta charset="utf-8">
   <meta name="google" content="notranslate">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>My Module - Mul-Yon</title>
-  <link rel="stylesheet" href="./my-module.css">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>My Game - Mul-Yon</title>
+  <link rel="stylesheet" href="./style.css">
 </head>
 <body>
   <a href="../launcher.html#games">Back to Games</a>
-  <canvas id="game-canvas" width="480" height="360" tabindex="0"
-          aria-label="My module game screen"></canvas>
-  <script type="module" src="./my-module-main.js"></script>
+  <canvas id="game-canvas" width="480" height="360" tabindex="0" aria-label="My game screen"></canvas>
+  <script type="module" src="./main.js"></script>
 </body>
 </html>
 ```
 
-- In-world (non-arcade) modules live under `public/src/<area>/` and plug into
-  `public/src/module-registry.js` instead of the launcher index.
-
-## Step 2 - Runtime, visual, and safety bar
-
-- **English UI chrome only**, `lang="en"`, zero Hebrew, zero external URLs, CDNs, or fonts.
-- **Zero `innerHTML`**: build DOM with `createElement`, `textContent`, and attributes.
-- **Original work only**: no trademarked names, logos, or trade-dress clones.
-- **Zero WebGL in standalone arcade games** - use 2D `<canvas>`, DOM, or SVG.
-- **Zero Canvas 2D `shadowBlur`** - fake glow with layered gradients and alpha fills.
-- **Deterministic simulation**: keep rules in a pure session module (see `public/src/arcade-*.js`),
-  step it with a clamped delta (`session.step(dt)`), and render from session state. No wall-clock
-  physics, no randomness without a seed.
-- **Vibrant Canvas 2.5D look**: match the current arcade themes - layered gradients, offset parallax
-  bands, rim highlights, and chunky cabinet framing (see `public/games/neon-alley-main.js`,
-  `public/src/hub-ui/grid-viper-host.js`, and `public/launcher.css`).
-- **Respectful content, local-only**: no PII, trackers, network calls, cookies, gambling/wager
-  loops, or pay-to-win. High scores stay local with non-PII nickname tags.
-- **Playable and accessible**: keyboard plus touch controls, visible focus, `aria-live` status, and
-  `prefers-reduced-motion` support.
-
-## Step 3 - Register your module and credit
-
-For a standalone game, add one frozen entry to the `GAMES` array in
-[`public/src/hub/games-index.js`](../public/src/hub/games-index.js):
+### 2. Register your game
+- **2D / Arcade pack** (`public/src/hub/games-index.js`): add a frozen entry to `GAMES`:
 
 ```js
 Object.freeze({
-  id: "my-module",                         // kebab-case, unique
-  titleEn: "My Module",
+  id: "my-game",
+  titleEn: "My Game",
   descriptionEn: "Short original description.",
   status: "ready",                         // "ready" | "preview"
   launchMode: "standalone",
   launchModes: Object.freeze(["standalone"]),
-  route: "#games/my-module",
-  entryTarget: "./games/my-module.html",    // safe relative page path
+  route: "#games/my-game",
+  entryTarget: "./games/my-game/index.html",
   worldEntryRoute: null,                   // must stay null for standalone
   tags: Object.freeze(["arcade", "standalone"]),
   supportsLocalHighScores: true,
@@ -79,43 +73,60 @@ Object.freeze({
 })
 ```
 
-`validateGamesIndex()` in the same file checks the shape. The sandboxed host at
-`public/games/play.html?game=my-module` picks the entry up automatically.
+- **Classic 3D pack** (`public/src/hub/games-classic-3d-index.js`): add a frozen entry to `GAMES` matching the existing pack shape (`id`, `title`, `genre: "classic-3d"`, `version`, `entry`, `launchTarget`, `palette`, `controls`, `storageKey`, `additive: true`, `status: "ready"`, `launchMode: "standalone"`). Update `tests/games-classic-3d-pack.test.mjs` if adding a game to that pack, and run `node tools/smoke-games-classic-3d.mjs`.
 
-For an in-world module, use [`public/src/module-registry.js`](../public/src/module-registry.js):
+The sandboxed host at `public/games/play.html?game=<id>` resolves registered entries automatically.
+
+---
+
+## Option B — World Package
+
+1. Create `public/worlds/packages/<id>/` with:
+   - `world.json` (manifest declaring package `id`, `entry`, realm metadata, and portals)
+   - `index.js` exporting `createWorldPackage(ctx)`
+   - `src/` (scene adapter, data, optional audio/UI)
+   - `assets/` + `assets/PROVENANCE.json` (if shipping textures, audio, HDRIs, or `.glb` models)
+   - `tests/*.test.mjs` (unit tests — auto-discovered by `tools/run-tests.mjs`)
+2. Follow [`WORLD_AUTHORING.md`](./WORLD_AUTHORING.md) for world placement, realm separation (`era` / `real-world` / `fiction`), and portal rules, and [`ASSET_BUDGET_AND_STREAMING.md`](./ASSET_BUDGET_AND_STREAMING.md) for triangle/texture/VRAM limits.
+3. Keep raw source files (`.blend`, `.fbx`, 2K textures) outside the repo. Register every bundled package asset with lowercase `sha256` in `assets/PROVENANCE.json`.
+4. Sync the registry: `node tools/sync-worlds-registry.mjs` (verify with `--check`).
+
+---
+
+## Option C — In-World Module
+
+In-world activities and overlays live under `public/src/<area>/` and register through [`public/src/module-registry.js`](../public/src/module-registry.js):
 
 ```js
 registry.register({
   id: "my-module",                         // kebab-case, max 48 chars
   priority: 10,
-  featureFlag: "my-module",                 // optional flag gate
+  featureFlag: "my-module",                // optional gate
   onWorldLoad, onTick, onInteract,
   onOverlayOpen, onOverlayClose, onEscape, onDispose
 });
 ```
 
-The registry handles flag gating, error isolation, and `E`/`Escape` arbitration for you.
+---
 
-Credit: add a row with your preferred public name or GitHub handle to
-[`CONTRIBUTORS.md`](../CONTRIBUTORS.md). Never include a legal name, email, or address.
+## Validate Before You Submit
 
-## Step 4 - Validate in one step
+```bash
+# Game validation
+node tools/validate-game.mjs public/games/<id>
 
-```powershell
-node tools/validate-game.mjs public/games/my-module
-node --test tests/*.test.mjs
+# World package validation (when adding/changing worlds or assets)
+node tools/sync-worlds-registry.mjs --check
+node tools/validate-world.mjs --all
+node tools/check-glb-quality.mjs
+node tools/check-asset-budget.mjs --strict
+node tools/check-world-collisions.mjs
+
+# Always run before opening a PR
+node tools/run-tests.mjs
 node tools/build-repo-map.mjs --check
+node tools/scan-ui-strings.mjs --check
 git diff --check
 ```
 
-The validator prints `{ ok, errors, warnings }` as JSON and exits non-zero on any error. It treats
-every `http(s)://` string (even an SVG `xmlns` identifier) and every `data:` URL as an error, so keep
-assets local and plain. Warnings are advisory: parent traversal, network APIs, `innerHTML` mentions,
-and trademark-like names.
-
-## Before you submit externally
-
-Read the draft Track A principles in [`CONTRIBUTORS.md`](../CONTRIBUTORS.md) and
-[`COMMERCIAL.md`](../COMMERCIAL.md) first: you keep copyright in your module, Mul-Yon receives a
-non-exclusive hosting license, and the proposed revenue share is **draft only** until counsel review
-and a signed creator agreement.
+`validate-game.mjs` prints `{ ok, errors, warnings }` as JSON and exits non-zero on errors (including any `http(s)://` string or unapproved `data:` URL). If you added files, exports, or UI strings, regenerate maps with `node tools/build-repo-map.mjs` and `node tools/scan-ui-strings.mjs`, and add your public name or GitHub handle to [`CONTRIBUTORS.md`](../CONTRIBUTORS.md).

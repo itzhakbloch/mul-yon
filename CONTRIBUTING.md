@@ -1,61 +1,88 @@
 # Contributing to Mul-Yon
 
-Build the world you've always imagined or the game you've always wanted to make, and plug it into Mul-Yon. We're accepting Pull Requests today — whether you're shipping a standalone game, crafting an original world, or tightening up the core engine.
+Thanks for checking out **Mul-Yon** — an early-stage, local-first 3D project built with plain Node.js and ES modules. You can contribute either by building your own game or world to plug into it, or by improving the core codebase.
 
-## Two Tracks — Clear Terms Upfront
+If you use an AI coding assistant, have it read [`AGENTS.md`](AGENTS.md) first so it follows the repository layout, boundaries, and verification checks.
 
-* **Track A — Your Own Worlds, Games & Modules (recommended):**
-  You keep your copyright and ownership, and you can publish or sell your work anywhere else too. Mul-Yon gets a non-exclusive license to host and showcase it while it's active here, with visible credit to your chosen name or GitHub handle. Once monetization goes live under a signed creator agreement, the share is **50% of module-attributable net revenue** (details in [`COMMERCIAL.md`](./COMMERCIAL.md) §3).
-* **Track B — Core Engine, Docs & Shared Shell:**
-  Core PRs are voluntary and receive public credit in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) (handle only — no legal name or email required). Core fixes carry no equity, ownership, or contractual royalties ([`CLA.md`](./CLA.md)), though if Mul-Yon reaches sustainable commercial revenue we intend to fund discretionary one-time bounties or appreciation grants for major core work.
+## Ways to Contribute
 
-*(Note: Mul-Yon is pre-commercial and maintained before formal legal counsel review. Terms may be refined before live payments or commercial launch — see [`COMMERCIAL.md`](./COMMERCIAL.md) and [`CLA.md`](./CLA.md).)*
+### Track A — Build Your Own Game or World (Recommended)
+- You keep copyright and full ownership of your module, and you remain free to publish or sell it elsewhere.
+- You receive visible public credit alongside your module and in [`CONTRIBUTORS.md`](CONTRIBUTORS.md).
+- Once live monetization opens under a written creator agreement, the proposed target share is **50% of module-attributable net revenue** (non-binding draft pending legal review; see [`COMMERCIAL.md`](COMMERCIAL.md)).
+- Start with [`docs/BUILD_A_MODULE.md`](docs/BUILD_A_MODULE.md) for folder layout, registration, and validation.
 
-## Best Places to Start
+### Track B — Core Engine, Shell, Tools, or Docs
+- Bug fixes, performance improvements, accessibility work, and documentation updates are voluntary and unpaid, credited in [`CONTRIBUTORS.md`](CONTRIBUTORS.md) (no equity or contractual royalties; see [`COMMERCIAL.md`](COMMERCIAL.md) §4 for discretionary future bounty intent).
+- Before an external Track B Pull Request can be merged, accept [`CLA.md`](CLA.md) using the two steps listed under *Opening a Pull Request* below.
 
-1. **Standalone 2.5D/web games:** Follow [`docs/STANDALONE_GAMES_GUIDE.md`](./docs/STANDALONE_GAMES_GUIDE.md) and validate with `node tools/validate-game.mjs public/games/<name>.html`.
-2. **Plug-in modules:** Follow [`docs/BUILD_A_MODULE.md`](./docs/BUILD_A_MODULE.md).
-3. **Original fantasy worlds:** Follow [`docs/WORLD_AUTHORING.md`](./docs/WORLD_AUTHORING.md) for schema, placement, and realm separation (`real-world` / `era` / `fiction`).
-4. **Core fixes, tests & docs:** Check [`STATUS.json`](./STATUS.json), [`QUEUE.md`](./QUEUE.md), and [`ARCHITECTURE.md`](./ARCHITECTURE.md) so you don't overlap an active task.
+Mul-Yon's first-party code and original assets are published under the **PolyForm Noncommercial License 1.0.0** ([`LICENSE`](LICENSE)). Noncommercial use is permitted; commercial use by third parties requires a separate written license from **Itzhak Bloch**.
 
-*(If you use AI coding agents or touch protected engine seams, also skim `AGENTS.md` for architecture boundaries and verification conventions.)*
+## Run Locally
 
-## Quick Setup
+No build step or bundler is required:
 
-Requires **Node.js** only — no package build step and no bundler. Runtime dependencies (`Three.js`, `cannon-es`) are already vendored locally under `public/vendor/`.
-
-```powershell
-# Fork the repo on GitHub, then:
-git clone [https://github.com/](https://github.com/)<your-account>/mul-yon.git
+```bash
+git clone [https://github.com/itzhakbloch/mul-yon.git](https://github.com/itzhakbloch/mul-yon.git)
 cd mul-yon
-git remote add upstream [https://github.com/](https://github.com/)<maintainer>/mul-yon.git
+npm ci          # optional: installs dev-only ws so network tests run instead of skipping
+node server.js
 ```
 
-## Making & Testing a Change
+Open:
+- `http://127.0.0.1:3456/launcher.html` — Hub & games
+- `http://127.0.0.1:3456/index.html` — 1984 Brooklyn
+- `http://127.0.0.1:3456/health` — readiness check
 
-1. Open an issue (or comment on an existing one) so others know what you're tackling. Keep one focused change per PR.
-2. Stick to plain ES modules, relative paths, semantic HTML/CSS, and zero external CDNs. Keep existing DOM IDs, ARIA attributes, and accessibility behavior intact.
-3. Run checks before opening your PR:
+## Project Guidelines
 
-```powershell
-node --test tests/*.test.mjs
-node --check public\src\<modified-file>.js
+- **Local-first & relative paths:** Zero external CDNs, remote fonts, trackers, or runtime network dependencies. Relative paths keep GitHub Pages subpaths working.
+- **Licensing & attribution:**
+  - Third-party code must use a permissive license (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `zlib`, or `Unlicense`).
+  - Third-party visual, audio, and font assets should use `CC0-1.0` (or `CC-BY` with creator, source URL, license, and modification note).
+  - Avoid anonymous/unlicensed assets, `GPL`/`AGPL`/`LGPL`, third-party `NC` or editorial-only assets, trademarks/clones, and real-person likenesses.
+  - Record any third-party addition in [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) in the same PR.
+- **Hygiene & safety:** Never commit API keys, secrets, `.env` files, personal data, or backup files (`.bak`, `_bak_*`). Avoid `innerHTML`, gambling/wager loops, and pay-to-win mechanics. Keep UI copy, code comments, and new docs in English (see `public/src/spatial-descriptions.js` for the bilingual accessibility helper).
+- **AI transparency:** The maintainer also uses AI coding agents under human review. If AI tools generated or substantially assisted with your PR, note that briefly and confirm you reviewed the output for unlicensed material.
+
+## Checks Before Opening a PR
+
+Run from the repository root:
+
+```bash
+# Always run
+node tools/run-tests.mjs
 git diff --check
+
+# When files, exports, imports, or UI copy change
+node tools/build-repo-map.mjs --check
+node tools/scan-ui-strings.mjs --check
+
+# Standalone game
+node tools/validate-game.mjs public/games/<your-game-id>
+
+# World package or assets
+node tools/sync-worlds-registry.mjs --check
+node tools/validate-world.mjs --all
+node tools/check-glb-quality.mjs
+node tools/check-asset-budget.mjs --strict
+node tools/check-world-collisions.mjs
 ```
 
-If you added or removed files or changed line counts significantly, run `node tools/build-repo-map.mjs` so `docs/REPO_MAP.md` stays in sync.
+If you added files or exports, run `node tools/build-repo-map.mjs` (without `--check`) to refresh [`docs/REPO_MAP.md`](docs/REPO_MAP.md). Keep browser QA scripts and screenshots outside the repository.
 
-## The Few Hard Rules (Keeping the Repo Clean & Legal)
+## Opening a Pull Request
 
-Because we merge PRs today without a corporate legal department, we rely on a short, clear hygiene checklist:
+1. Keep each PR focused on a single change or module.
+2. Describe what changed, how you tested it, and any AI assistance used.
+3. Optional: add your chosen public name or GitHub handle to [`CONTRIBUTORS.md`](CONTRIBUTORS.md) (no legal name or email required).
+4. **For Track B (core) PRs**, complete both acceptance steps from [`CLA.md`](CLA.md) §6 before merge:
+   - Check the CLA box in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md), and
+   - Post a PR comment reading verbatim:
+     ```text
+     I have read and agree to the Mul-Yon CLA (CLA.md).
+     ```
 
-- [ ] **Permissive licenses only:** Any third-party code or asset must be locally vendored under `public/vendor/` or `public/assets/`, verified against its real `LICENSE` file (`MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, or `CC0-1.0`), and logged in [`THIRD_PARTY_LICENSES.md`](./THIRD_PARTY_LICENSES.md).
-- [ ] **Nothing prohibited:** Zero unlicensed ("anonymous") code, `GPL`/`AGPL`/`LGPL` copyleft code, `CC-BY-NC`/editorial-only/noncommercial-only assets, unlicensed brands/trademarks/clone assets, real-person likenesses, secrets, `.env` files, or PII.
-- [ ] **Right to contribute:** Confirm no employer, client, or academic institution claims ownership of your submission.
-- [ ] **AI disclosure (same rule for everyone):** Mul-Yon's maintainer also uses AI coding agents under human review. If AI materially assisted your PR, note it briefly (`Yes`/`No` + short note) and confirm you reviewed the output for licensing cleanliness.
-- [ ] **Credit preference:** Share the public display name or GitHub handle you want in [`CONTRIBUTORS.md`](./CONTRIBUTORS.md) (or optional `author`/`credits` metadata in your module/game).
-- [ ] **Track B CLA acceptance (for core PRs):** Check the box in [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md) and post the PR comment `"I have read and agree to the Mul-Yon CLA (CLA.md)."` before merge. *(Independent Track A modules use the separate creator terms noted in [`COMMERCIAL.md`](./COMMERCIAL.md) §3.)*
+Not sure which track fits your idea? Open a GitHub Issue before writing code.
 
-## What to Put in Your PR Description
-
-Keep it simple: what you built or fixed, how you tested it (including browser checks for UI/3D changes), and anything left to do.
+*Policy documents ([`COMMERCIAL.md`](COMMERCIAL.md), [`CLA.md`](CLA.md)) are maintained prior to commercial launch and will undergo formal legal review before live payments or accounts open.*
