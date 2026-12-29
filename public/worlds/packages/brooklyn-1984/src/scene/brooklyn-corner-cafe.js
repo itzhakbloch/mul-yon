@@ -314,8 +314,9 @@ function measurePatronContactPoints(THREE, characterRoot) {
   };
 }
 
-function cloneAndTintMaterials(characterRoot, outfitTint, ownedMaterials = null) {
-  if (!outfitTint || !characterRoot?.traverse) return;
+export function cloneAndTintMaterials(characterRoot, outfitTint, ownedMaterials = null) {
+  if (!outfitTint || !characterRoot?.traverse) return 0;
+  let clonedCount = 0;
   characterRoot.traverse(node => {
     if (!node?.isMesh || !node.material) return;
     const mats = Array.isArray(node.material) ? node.material : [node.material];
@@ -323,24 +324,29 @@ function cloneAndTintMaterials(characterRoot, outfitTint, ownedMaterials = null)
     const nextMats = mats.map(m => {
       if (!m || typeof m.clone !== "function") return m;
       const mn = String(m.name || "").toLowerCase();
-      if (outfitTint.top && (mn.includes("top") || mn.includes("shirt") || mn.includes("coat"))) {
+      const isTop = ["sweater", "pullover", "knit", "top", "shirt", "coat", "jacket", "dress"].some(k => mn.includes(k));
+      const isBottom = ["pant", "trouser", "jean", "skirt", "bottom"].some(k => mn.includes(k));
+      if (outfitTint.top && isTop) {
         const cm = m.clone();
         cm.color?.setRGB?.(outfitTint.top[0], outfitTint.top[1], outfitTint.top[2]);
         ownedMaterials?.push?.(cm);
         changed = true;
+        clonedCount += 1;
         return cm;
       }
-      if (outfitTint.pants && (mn.includes("pant") || mn.includes("trouser"))) {
+      if (outfitTint.pants && isBottom) {
         const cm = m.clone();
         cm.color?.setRGB?.(outfitTint.pants[0], outfitTint.pants[1], outfitTint.pants[2]);
         ownedMaterials?.push?.(cm);
         changed = true;
+        clonedCount += 1;
         return cm;
       }
       return m;
     });
     if (changed) node.material = Array.isArray(node.material) ? nextMats : nextMats[0];
   });
+  return clonedCount;
 }
 
 function stripExistingHandCups(characterRoot) {
@@ -703,7 +709,13 @@ export function createBrooklynCornerCafe({
         const mats = Array.isArray(n.material) ? n.material : [n.material];
         for (const m of mats) configureGlbMaterialAlpha(THREE, m);
       });
-      cloneAndTintMaterials(clone, spec.outfitTint, ownedResources);
+      // The café woman_casual must not read as another red/grey copy of the
+      // Marina diner watcher (or the navy pharmacy browser): give her a
+      // distinct teal-green top / warm-brown bottoms over the red base texture.
+      const effectiveTint = spec.characterId === "woman_casual"
+        ? { top: [0.20, 0.42, 0.34], pants: [0.30, 0.26, 0.20] }
+        : spec.outfitTint;
+      cloneAndTintMaterials(clone, effectiveTint, ownedResources);
 
       // Normalize patron height cleanly in un-animated rest pose
       const restBounds = measureSkinnedHeightAndBounds(THREE, clone);

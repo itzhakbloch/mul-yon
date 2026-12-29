@@ -9,8 +9,8 @@
   "repoMap": "docs/REPO_MAP.md",
   "historyArchive": "docs/HISTORY.md",
   "metrics": {
-    "testFiles": 171,
-    "passingTests": 1132,
+    "testFiles": 172,
+    "passingTests": 1139,
     "importCycles": 0,
     "hebrewHitsInHubAndGames": 0,
     "registeredWorlds": 4,
@@ -59,6 +59,7 @@
   ],
   "nextTask": "Stage 4: VRAM texture diet on man_smoker.glb, corner_cafe_1984.glb shared maps + instancing, piano_apartment disposeFurnishings, unified AssetStreamScheduler, lazy retargeting, and splash_logo.glb diet.",
   "knownIssues": [
+    "Street trees near apartment facades now scale uniformly (floored at 0.78x, never XZ-squashed); canopies may still reach the facade plane outside the 2nd-floor window span pending 3D visual QA.",
     "Human browser verification is still required for RAF/bfcache audio resume and WebGL 1 fallback recovery (Node tests exercise stubs/static contracts).",
     "Stage 5 Blender-only items deferred from Stage 3 JS pass: mouthSmile/mouthFrown L/R split, teeth_base/beard weights and head_mesh morph split, man_suit left-hand thigh contact tweak, man_suit sclera/eye-brightness tuning, baked smoking_loop ring/pinky relaxation, and optional bedroom east-wall dressing.",
     "9 expansion worlds remain gated in portal-normalizer.js pending human browser verification; lunar-base and earth-launchpad portal targets pass validate-world with gated warnings.",
@@ -66,14 +67,14 @@
     "Large scene/cast/travel files still exceed the 800-line warning budget (brooklyn-cast-glb.js ~1680 lines, brooklyn-scene-adapter.js 1588 lines, world-travel.js 1041 lines) pending incremental splits."
   ],
   "milestone": "Stage 3 / M2",
-  "milestoneSummary": "Completed Stage 3 (d3be318 + Stage 3B calibration): pure ARKit facial rig, drift-free guarded additive head/neck/eyes, roll-invariant parallel eye axes, <char>_eyes catchlights, Frank grip/morph polish, sleeper oculi01 fallback-only, and live Chrome CDP QA (0 console/page errors). 171 test files / 1132 passing tests.",
+  "milestoneSummary": "Completed Stage 3 (d3be318 + Stage 3B calibration): pure ARKit facial rig, drift-free guarded additive head/neck/eyes, roll-invariant parallel eye axes, <char>_eyes catchlights, Frank grip/morph polish, sleeper oculi01 fallback-only, and live Chrome CDP QA (0 console/page errors). Stage 3 follow-up (headless, unpushed): Frank timeScale/single-cycle/IK/left-hand fixes, ?tune=smoker tuner, tree squash fix, woman_casual clone differentiation. 172 test files / 1139 passing tests.",
   "gates": {
     "validateWorld": "4/4 pass",
     "syncWorldsRegistry": "4 synced",
     "checkGlbQuality": "68/68 pass",
     "checkAssetBudgetStrict": "pass (grand total 196.81MB / 256.00MB desktop cap, exit 0)",
     "checkWorldCollisions": "PASS",
-    "runTests": "1132 pass, 0 fail, 0 skipped",
+    "runTests": "1139 pass, 0 fail, 0 skipped",
     "gitDiffCheck": "clean"
   }
 }

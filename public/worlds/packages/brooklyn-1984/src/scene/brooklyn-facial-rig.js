@@ -247,6 +247,7 @@ export function createFacialRigState({
     // Smoker expression springs (restraint)
     mouthPucker: createSpring(0),
     mouthFunnel: createSpring(0),
+    mouthClose: createSpring(0),
     jawOpen: createSpring(0),
     eyeSquint: createSpring(0),
     browDown: createSpring(0),
@@ -264,7 +265,7 @@ export function createFacialRigOutput() {
     gazeYaw: 0, gazePitch: 0,
     headYaw: 0, headPitch: 0,
     neckYaw: 0, neckPitch: 0,
-    jawOpen: 0, mouthPucker: 0, mouthFunnel: 0,
+    jawOpen: 0, mouthPucker: 0, mouthFunnel: 0, mouthClose: 0,
     mouthSmile: 0, mouthSmileL: 0, mouthSmileR: 0,
     mouthFrown: 0, mouthFrownL: 0, mouthFrownR: 0,
     mouthPress: 0, mouthShrugUpper: 0, mouthStretch: 0,
@@ -285,7 +286,7 @@ function resetOutput(out) {
   out.gazeYaw = 0; out.gazePitch = 0;
   out.headYaw = 0; out.headPitch = 0;
   out.neckYaw = 0; out.neckPitch = 0;
-  out.jawOpen = 0; out.mouthPucker = 0; out.mouthFunnel = 0;
+  out.jawOpen = 0; out.mouthPucker = 0; out.mouthFunnel = 0; out.mouthClose = 0;
   out.mouthSmile = 0; out.mouthSmileL = 0; out.mouthSmileR = 0;
   out.mouthFrown = 0; out.mouthFrownL = 0; out.mouthFrownR = 0;
   out.mouthPress = 0; out.mouthShrugUpper = 0; out.mouthStretch = 0;
@@ -442,6 +443,7 @@ export function stepFacialRig(state, ctx = {}, out = null) {
     resetSpring(state.headPitch, 0);
     resetSpring(state.mouthPucker, 0);
     resetSpring(state.mouthFunnel, 0);
+    resetSpring(state.mouthClose, 0);
     resetSpring(state.jawOpen, 0);
     resetSpring(state.eyeSquint, 0);
     resetSpring(state.browDown, 0);
@@ -557,6 +559,7 @@ export function stepFacialRig(state, ctx = {}, out = null) {
   // exhale (released pucker, gentle funnel + tiny relaxed jawOpen), and calm resting (closed mouth).
   let smokePucker = 0;
   let smokeFunnel = 0;
+  let smokeClose = 0;
   let smokeJaw = 0;
   let smokeSquint = 0;
   let smokeBrowDown = 0;
@@ -565,23 +568,28 @@ export function stepFacialRig(state, ctx = {}, out = null) {
     const hasInhale = Number.isFinite(ctx.inhaleAmount);
     const inh = hasInhale ? clamp(ctx.inhaleAmount, 0, 1) : 0;
     if (inh > 0.01) {
-      // Inhale peak: pucker lips snugly around filter with zero teeth poke-through.
-      smokePucker = clamp(inh * 0.50, 0, 0.52);
-      smokeFunnel = clamp(inh * 0.28, 0, 0.34);
+      // Inhale peak: genuinely pursed lips snug around the filter, zero jawOpen
+      // (zero teeth poke-through). Brows stay at sculpt rest: Frank's base sculpt
+      // already has lowered hooded brows, so any browDown reads as an angry scowl.
+      smokePucker = clamp(inh * 0.73, 0, 0.78);
+      smokeFunnel = clamp(inh * 0.26, 0, 0.30);
+      smokeClose = clamp(inh * 0.32, 0, 0.38);
       smokeJaw = 0;
       smokeSquint = clamp(inh * 0.18, 0, 0.20);
-      smokeBrowDown = clamp(inh * 0.09, 0, 0.12);
+      smokeBrowDown = 0;
     } else if (p > 0.01) {
-      // Exhale: release pucker, soft funnel + minimal jaw relax (no teeth poke-through).
+      // Exhale: pucker fully releases (spring-decayed), soft funnel, calm jaw.
       smokePucker = hasInhale ? 0 : clamp(p * 0.55, 0, 0.55);
-      smokeFunnel = clamp(p * 0.24, 0, 0.32);
-      smokeJaw = clamp(p * 0.05, 0, 0.08);
+      smokeFunnel = clamp(p * 0.45, 0, 0.42);
+      smokeClose = clamp(p * 0.10, 0, 0.18);
+      smokeJaw = clamp(p * 0.02, 0, 0.02);
       smokeSquint = clamp(p * 0.06, 0, 0.10);
       smokeBrowDown = 0;
     } else {
       // Resting/idle: calm closed mouth.
       smokePucker = 0;
       smokeFunnel = 0;
+      smokeClose = 0;
       smokeJaw = 0;
       smokeSquint = 0;
       smokeBrowDown = 0;
@@ -650,13 +658,15 @@ export function stepFacialRig(state, ctx = {}, out = null) {
   // Expression springs
   stepDampedSpring(state.mouthPucker, smokePucker, 0.10, dt);
   stepDampedSpring(state.mouthFunnel, smokeFunnel, 0.12, dt);
+  stepDampedSpring(state.mouthClose, smokeClose, 0.10, dt);
   stepDampedSpring(state.jawOpen, smokeJaw, 0.12, dt);
   stepDampedSpring(state.eyeSquint, smokeSquint, 0.10, dt);
   stepDampedSpring(state.browDown, smokeBrowDown, 0.14, dt);
   stepDampedSpring(state.mouthSmile, socialSmile, 0.12, dt);
 
-  o.mouthPucker = clamp(state.mouthPucker.x, 0, 0.6);
+  o.mouthPucker = clamp(state.mouthPucker.x, 0, 0.85);
   o.mouthFunnel = clamp(state.mouthFunnel.x, 0, 0.6);
+  o.mouthClose = clamp(state.mouthClose.x, 0, 0.6);
   o.jawOpen = clamp(state.jawOpen.x, 0, 0.35);
   o.eyeSquintL = clamp(state.eyeSquint.x, 0, 0.35);
   o.eyeSquintR = clamp(state.eyeSquint.x, 0, 0.35);
@@ -710,6 +720,7 @@ export function applyMorphWeights(binding, influences, out, { symmetricSmile = t
   set("jawOpen", out.jawOpen);
   set("mouthPucker", out.mouthPucker);
   set("mouthFunnel", out.mouthFunnel);
+  set("mouthClose", out.mouthClose);
   set("mouthPress", out.mouthPress);
   set("mouthShrugUpper", out.mouthShrugUpper);
   set("mouthStretch", out.mouthStretch);

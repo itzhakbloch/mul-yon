@@ -157,10 +157,10 @@ test("street trees adjacent to bedroom_apartment/piano_apartment stay clear of 2
     constrained.push({ i, tr, raw });
     const zone = byId.get(tr.facadeConstrainedBy);
     assert.ok(zone, `known zone for tree ${i}`);
-    const absX = Math.abs(tr.x);
-    const clearance = zone.facadeAbsX - absX;
-    const canopyRadius = (tr.scaleX ?? tr.scale) * 2.6;
-    assert.ok(clearance - canopyRadius >= 0.05, `tree ${i} canopy penetrates ${zone.id} facade: clearance=${clearance.toFixed(3)} radius=${canopyRadius.toFixed(3)}`);
+    // Never squash: XZ scale stays near-uniform with Y (the old 0.18 XZ clamp
+    // against Y=1.0 made skinny trees). Window clearance is handled by the
+    // Z-nudge asserted below instead of extreme non-uniform scaling.
+    assert.ok((tr.scaleX ?? tr.scale) >= 0.75 * (tr.scaleY ?? tr.scale), `tree ${i} squashed: scaleX=${tr.scaleX} scaleY=${tr.scaleY}`);
     // Must not sit in front of the 2nd-floor window span.
     const inWindowSpan = tr.z >= zone.minZ - 0.2 && tr.z <= zone.maxZ + 0.2;
     assert.equal(inWindowSpan, false, `tree ${i} sits in ${zone.id} window span at z=${tr.z}`);

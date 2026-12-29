@@ -398,17 +398,21 @@ test("smoker facial rig keeps mouth closed during resting and inhale peak, and r
   assert.equal(out.jawOpen, 0);
   assert.equal(out.mouthPucker, 0);
 
-  // Inhale peak: pucker + squint + browDown, still jawOpen === 0 (zero teeth poke-through).
+  // Inhale peak: genuinely pursed lips + squint, brows stay at sculpt rest
+  // (no angry scowl), still jawOpen === 0 (zero teeth poke-through).
   ctx.inhaleAmount = 1.0; ctx.puffAmount = 0; ctx.smokingPhase = 0.76;
   runSteps(state, ctx, out, 60);
-  assert.ok(out.mouthPucker > 0.4, `expected inhale mouthPucker > 0.4, got ${out.mouthPucker}`);
-  assert.ok(out.eyeSquintL > 0.1 && out.browDownL > 0.05);
+  assert.ok(out.mouthPucker >= 0.68 && out.mouthPucker <= 0.78, `expected inhale mouthPucker ~0.73, got ${out.mouthPucker}`);
+  assert.ok(out.mouthFunnel >= 0.22 && out.mouthFunnel <= 0.30, `expected inhale mouthFunnel ~0.26, got ${out.mouthFunnel}`);
+  assert.ok(out.mouthClose >= 0.25 && out.mouthClose <= 0.38, `expected inhale mouthClose ~0.32, got ${out.mouthClose}`);
+  assert.ok(out.eyeSquintL > 0.1);
+  assert.ok(out.browDownL <= 0.02 && out.browDownR <= 0.02, `expected no brow scowl, got ${out.browDownL}`);
   assert.equal(out.jawOpen, 0);
 
   // Exhale: pucker releases, gentle funnel + tiny relaxed jawOpen.
   ctx.inhaleAmount = 0; ctx.puffAmount = 0.85; ctx.smokingPhase = 0.91;
   runSteps(state, ctx, out, 60);
   assert.ok(out.mouthPucker < 0.05, `expected exhale pucker release, got ${out.mouthPucker}`);
-  assert.ok(out.mouthFunnel > 0.15, `expected exhale funnel, got ${out.mouthFunnel}`);
-  assert.ok(out.jawOpen > 0 && out.jawOpen <= 0.08, `expected subtle exhale jawOpen, got ${out.jawOpen}`);
+  assert.ok(out.mouthFunnel >= 0.35 && out.mouthFunnel <= 0.42, `expected exhale funnel ~0.38, got ${out.mouthFunnel}`);
+  assert.ok(out.jawOpen > 0 && out.jawOpen <= 0.02, `expected calm exhale jawOpen <= 0.02, got ${out.jawOpen}`);
 });

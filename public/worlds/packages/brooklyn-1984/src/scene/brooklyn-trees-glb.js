@@ -27,22 +27,27 @@ export const BROOKLYN_APARTMENT_FACADE_CLEARANCE_ZONES = Object.freeze([
   Object.freeze({ id: "piano_apartment", side: -1, facadeAbsX: 6.48, minZ: -11.8, maxZ: -2.25 })
 ]);
 
-const CANOPY_RADIUS_AT_SCALE_1 = 2.6; // conservative max horizontal canopy radius for the GLB trees
+// Measured from GLB POSITION accessors: plane canopy spans x[-2.98,2.62] z[-2.93,2.68],
+// locust x[-2.58,2.80] z[-2.67,2.92] at scale 1 (max horizontal radius ~3.0m).
+const CANOPY_RADIUS_AT_SCALE_1 = 3.0;
 const FACADE_CLEARANCE_MARGIN = 0.12;
+// Never squash: horizontal scale stays >= 78% of the uniform scale (ratio test uses 0.75).
+const MIN_UNIFORM_SCALE_RATIO = 0.78;
 
 export function resolveTreeCanopyClearance(pitCenterX, tz, uniformScale, zones = BROOKLYN_APARTMENT_FACADE_CLEARANCE_ZONES) {
   const side = pitCenterX >= 0 ? 1 : -1;
   const absX = Math.abs(pitCenterX);
-  let scaleXZ = uniformScale;
+  const baseScale = Number.isFinite(uniformScale) && uniformScale > 0 ? uniformScale : 1;
+  let scale = baseScale;
   let nudgedZ = tz;
   let constrainedBy = null;
   for (const zone of zones) {
     if (zone.side !== side) continue;
     // Apply when tree is within/near the apartment z span (canopy overlap margin).
-    const zPad = CANOPY_RADIUS_AT_SCALE_1 * uniformScale + 0.5;
+    const zPad = CANOPY_RADIUS_AT_SCALE_1 * baseScale + 0.5;
     if (tz < zone.minZ - zPad || tz > zone.maxZ + zPad) continue;
 
-    // Nudge Z outside the 2nd-floor window span when the slot sits inside/too close.
+    // Primary clearance: nudge Z outside the 2nd-floor window span.
     const windowPad = 0.8;
     if (nudgedZ >= zone.minZ - windowPad && nudgedZ <= zone.maxZ + windowPad) {
       const distToMin = Math.abs(nudgedZ - zone.minZ);
@@ -52,28 +57,20 @@ export function resolveTreeCanopyClearance(pitCenterX, tz, uniformScale, zones =
         : (zone.maxZ + windowPad + 0.35);
     }
 
+    // Secondary clearance: if the canopy would still reach the facade plane,
+    // shrink UNIFORMLY (XZ and Y together) but never below 78% of the base
+    // scale. The old code clamped only XZ to 0.18 while Y stayed 1.0, which
+    // produced the skinny squashed trees.
     const clearance = zone.facadeAbsX - absX - FACADE_CLEARANCE_MARGIN;
-    const maxScaleXZ = clearance > 0 ? (clearance / CANOPY_RADIUS_AT_SCALE_1) : 0.18;
-    if (maxScaleXZ < scaleXZ) {
-      scaleXZ = Math.max(0.18, Math.min(scaleXZ, maxScaleXZ));
+    if (clearance < CANOPY_RADIUS_AT_SCALE_1 * scale) {
+      const byClearance = clearance > 0 ? clearance / CANOPY_RADIUS_AT_SCALE_1 : 0;
+      scale = Math.max(MIN_UNIFORM_SCALE_RATIO * baseScale, Math.min(baseScale, byClearance));
       constrainedBy = zone.id;
     } else if (nudgedZ !== tz) {
-      // Z was nudged away from the window span; still mark constrained for clarity.
       constrainedBy = zone.id;
-      scaleXZ = Math.min(scaleXZ, Math.max(0.18, (clearance / CANOPY_RADIUS_AT_SCALE_1)));
     }
   }
-  // Final safety: never let horizontal canopy exceed facade clearance on constrained trees.
-  if (constrainedBy) {
-    for (const zone of zones) {
-      if (zone.side !== side) continue;
-      const zPad = CANOPY_RADIUS_AT_SCALE_1 * uniformScale + 0.5;
-      if (tz < zone.minZ - zPad || tz > zone.maxZ + zPad) continue;
-      const clearance = zone.facadeAbsX - absX - FACADE_CLEARANCE_MARGIN;
-      if (clearance > 0) scaleXZ = Math.min(scaleXZ, Math.max(0.18, clearance / CANOPY_RADIUS_AT_SCALE_1));
-    }
-  }
-  return { scaleXZ, scaleY: uniformScale, nudgedZ, constrainedBy, side, absX };
+  return { scaleXZ: scale, scaleY: scale, nudgedZ, constrainedBy, side, absX };
 }
 
 /**

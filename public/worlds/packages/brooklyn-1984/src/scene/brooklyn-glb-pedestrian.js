@@ -697,7 +697,14 @@ export function instantiateGlbPedestrian(THREE, prototype, {
         mixer.update(0);
       } else {
         action.paused = false;
-        action.timeScale = (Number.isFinite(this.idleTimeScale) && this.idleTimeScale > 0) ? this.idleTimeScale : 1;
+        // Preserve an action-scoped timeScale set by playClip (e.g. Frank's
+        // 0.52 smoking_loop) unless an explicit idleTimeScale override exists.
+        // A zero timeScale left by a reduced-motion frame falls back to 1.
+        if (Number.isFinite(this.idleTimeScale) && this.idleTimeScale > 0) {
+          action.timeScale = this.idleTimeScale;
+        } else if (!(Number.isFinite(action.timeScale) && action.timeScale > 0)) {
+          action.timeScale = 1;
+        }
         mixer.update(dt);
       }
       if (targetClipName === "sitting" && Number.isFinite(this.seatAlignedY)) {

@@ -14,7 +14,7 @@ import { disposeSceneResources } from "../../../../../src/core/engine/disposal.j
 import { createAssetLoader } from "../../../../../src/core/engine/asset-loader.js";
 import { createBrooklynPhysicsWorld } from "./physics-world.js";
 import { extractSkeletonRestPose } from "./brooklyn-animation-library.js";
-import { computeBlinkAmount } from "./brooklyn-cast-glb.js";
+import { applyDistinctOutfitTint, computeBlinkAmount, filterUnnamedProceduralPeopleNearGlbSlots } from "./brooklyn-cast-glb.js";
 import {
   createBrooklynAsphaltTextures,
   createBrooklynBrickTextures,
@@ -481,11 +481,17 @@ export function createBrooklynSceneAdapter({
   const useGlbPedestrians = !proceduralRenderer && Boolean(assetLoader);
   const glbSkipIds = useGlbPedestrians ? new Set(BROOKLYN_GLB_SKIP_PROCEDURAL_IDS) : null;
 
+  // GLB mode only: drop unnamed static procedural people sitting on top of a
+  // static GLB slot (skipProceduralIds cannot match id-less entries). The data
+  // object is left untouched, so ?renderer=procedural behaves exactly as before.
+  const actorsData = useGlbPedestrians
+    ? { ...data, people: filterUnnamedProceduralPeopleNearGlbSlots(data.people || []) }
+    : data;
   const actors = buildActors({
     THREE,
     parent: exteriorGroup,
     scene,
-    data,
+    data: actorsData,
     streetSurfaceY: streetScene.streetSurfaceY,
     contactShadowMaterial,
     contactShadowGeometry,
@@ -1222,63 +1228,120 @@ export function createBrooklynSceneAdapter({
   let pharmacyBrowserAction = null;
   let pharmacyBrowserTried = false;
   let pharmacyBrowserBlink = null;
+  function mountPharmacyBrowserClone(srcRoot, liveScale) {
+    const cloned = SkeletonUtils.clone(srcRoot);
+    if (liveScale && cloned.scale && typeof cloned.scale.setScalar === "function") {
+      cloned.scale.setScalar(liveScale);
+    }
+    // Remove any mounted handheld coffee cup clone so her hands rest naturally at the window.
+    const toRemove = [];
+    cloned.traverse?.(node => {
+      if (node?.name === "woman-casual-coffee-cup") toRemove.push(node);
+    });
+    for (const node of toRemove) node.parent?.remove?.(node);
+    const restPose = typeof extractSkeletonRestPose === "function" ? extractSkeletonRestPose(cloned) : null;
+    const clip = (restPose && typeof animationLibrary.getClipForTarget === "function")
+      ? animationLibrary.getClipForTarget("standing_idle", restPose)
+      : animationLibrary.getClip?.("standing_idle");
+    if (!clip) return false;
+    // Distinct from the Marina diner watcher (red top): navy top, slate pants,
+    // darker hair. Cloned materials are registered for disposal.
+    applyDistinctOutfitTint(cloned, {
+      top: [0.22, 0.28, 0.48],
+      pants: [0.42, 0.44, 0.50],
+      hair: [0.55, 0.46, 0.40]
+    }, disposables);
+    const wrap = new THREE.Group();
+    wrap.name = "pharmacy-window-browser-glb";
+    wrap.position.set(6.18, 0.18, -15.6);
+    wrap.rotation.y = Math.PI * 0.5;
+    wrap.add(cloned);
+    exteriorGroup.add(wrap);
+    const mixer = new THREE.AnimationMixer(cloned);
+    const action = mixer.clipAction(clip);
+    action.setLoop(THREE.LoopRepeat, Infinity);
+    action.play();
+    mixer.update(0);
+
+    // Minimal gentle blink (orbicularis fallback) for the browser clone.
+    const blinkBones = [];
+    const blinkScratchQ = new THREE.Quaternion();
+    const blinkAxisX = new THREE.Vector3(1, 0, 0);
+    cloned.traverse?.(node => {
+      if (!node?.isBone) return;
+      const key = String(node.name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+      if (key === "orbicularis03l" || key === "orbicularis03r") {
+        blinkBones.push({ bone: node, rest: node.quaternion.clone(), sign: -1, scale: 0.52 });
+      } else if (key === "orbicularis04l" || key === "orbicularis04r") {
+        blinkBones.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.2 });
+      }
+    });
+    pharmacyBrowserBlink = blinkBones.length > 0 ? { bones: blinkBones, q: blinkScratchQ, axisX: blinkAxisX, seed: 2.7 } : null;
+
+    pharmacyBrowserWrap = wrap;
+    pharmacyBrowserMixer = mixer;
+    pharmacyBrowserAction = action;
+    return true;
+  }
+
   function tryMountPharmacyBrowser() {
     if (disposed || proceduralRenderer || pharmacyBrowserTried || !SkeletonUtils?.clone || !animationLibrary?.isLoaded?.()) return;
     const hit = glbPedestrians.find(g => g.label === "woman_casual");
-    const src = hit?.wrapper?.userData?.instance || hit?.wrapper?.children?.[0] || null;
-    if (!src) return;
+    const liveSrc = hit?.wrapper?.userData?.instance || hit?.wrapper?.children?.[0] || null;
+    if (!liveSrc) return;
     pharmacyBrowserTried = true;
-    try {
-      const cloned = SkeletonUtils.clone(src);
-      // Remove any mounted handheld coffee cup clone so her hands rest naturally at the window.
-      const toRemove = [];
-      cloned.traverse?.(node => {
-        if (node?.name === "woman-casual-coffee-cup") toRemove.push(node);
-      });
-      for (const node of toRemove) node.parent?.remove?.(node);
-      const restPose = typeof extractSkeletonRestPose === "function" ? extractSkeletonRestPose(cloned) : null;
-      const clip = (restPose && typeof animationLibrary.getClipForTarget === "function")
-        ? animationLibrary.getClipForTarget("standing_idle", restPose)
-        : animationLibrary.getClip?.("standing_idle");
-      if (!clip) { pharmacyBrowserTried = false; return; }
-      const wrap = new THREE.Group();
-      wrap.name = "pharmacy-window-browser-glb";
-      wrap.position.set(6.18, 0.18, -15.6);
-      wrap.rotation.y = Math.PI * 0.5;
-      wrap.add(cloned);
-      exteriorGroup.add(wrap);
-      const mixer = new THREE.AnimationMixer(cloned);
-      const action = mixer.clipAction(clip);
-      action.setLoop(THREE.LoopRepeat, Infinity);
-      action.play();
-
-      // Minimal gentle blink (orbicularis fallback) for the browser clone.
-      const blinkBones = [];
-      const blinkScratchQ = new THREE.Quaternion();
-      const blinkAxisX = new THREE.Vector3(1, 0, 0);
-      cloned.traverse?.(node => {
-        if (!node?.isBone) return;
-        const key = String(node.name || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
-        if (key === "orbicularis03l" || key === "orbicularis03r") {
-          blinkBones.push({ bone: node, rest: node.quaternion.clone(), sign: -1, scale: 0.52 });
-        } else if (key === "orbicularis04l" || key === "orbicularis04r") {
-          blinkBones.push({ bone: node, rest: node.quaternion.clone(), sign: 1, scale: 0.2 });
-        }
-      });
-      pharmacyBrowserBlink = blinkBones.length > 0 ? { bones: blinkBones, q: blinkScratchQ, axisX: blinkAxisX, seed: 2.7 } : null;
-
-      pharmacyBrowserWrap = wrap;
-      pharmacyBrowserMixer = mixer;
-      pharmacyBrowserAction = action;
-    } catch {
+    // Clone from the UNPOSED cached GLB root when available. Cloning the live
+    // instance copied her mid-`drinking` bone pose (raised left arm, cup-grip
+    // fingers, torso lean); tracks missing from standing_idle kept that pose,
+    // which read as a twisted left arm/hand.
+    const loadRoot = assetLoader && typeof assetLoader.loadOptionalGltf === "function"
+      ? assetLoader.loadOptionalGltf("brooklyn-woman-casual").catch(() => null)
+      : Promise.resolve(null);
+    Promise.resolve(loadRoot).then(root => {
+      if (disposed) return;
+      try {
+        const liveScale = liveSrc.scale?.x && liveSrc.scale.x > 0 ? liveSrc.scale.x : 1;
+        if (root && mountPharmacyBrowserClone(root, liveScale)) return;
+        mountPharmacyBrowserClone(liveSrc, liveScale);
+      } catch {
+        pharmacyBrowserTried = false;
+        pharmacyBrowserBlink = null;
+      }
+    }).catch(() => {
       pharmacyBrowserTried = false;
-      pharmacyBrowserBlink = null;
+    });
+  }
+
+  // Opt-in ?tune=smoker dev tuner: lazy import only when the query asks for it,
+  // so normal play pays zero parse/DOM cost for brooklyn-smoker-tuner.js.
+  let smokerTuner = null;
+  let smokerTunerWanted = null;
+  function tryMountSmokerTuner() {
+    if (disposed || smokerTuner) return;
+    if (smokerTunerWanted === null) {
+      try {
+        smokerTunerWanted = typeof location !== "undefined"
+          && typeof location.search === "string"
+          && new URLSearchParams(location.search).get("tune") === "smoker";
+      } catch {
+        smokerTunerWanted = false;
+      }
     }
+    if (!smokerTunerWanted) return;
+    const frank = glbPedestrians.find(g => g.label === "man_smoker");
+    if (!frank?.wrapper) return;
+    import("./brooklyn-smoker-tuner.js").then(mod => {
+      if (disposed || smokerTuner || !mod?.mountSmokerTuner) return;
+      smokerTuner = mod.mountSmokerTuner({
+        getTargetWrapper: () => glbPedestrians.find(g => g.label === "man_smoker")?.wrapper || null
+      });
+    }).catch(() => {});
   }
 
   function update(delta, time, rawInput) {
     if (disposed) return;
     tryMountPharmacyBrowser();
+    tryMountSmokerTuner();
     if (pharmacyBrowserMixer && pharmacyBrowserAction) {
       pharmacyBrowserAction.timeScale = isReducedMotion ? 0 : 1;
       pharmacyBrowserMixer.update(Math.min(0.05, Math.max(0, delta || 0)));
@@ -1553,6 +1616,8 @@ export function createBrooklynSceneAdapter({
           // Isolate each subsystem teardown so one failure never halts cleanup.
         }
       };
+      safeDispose(() => smokerTuner?.dispose?.());
+      smokerTuner = null;
       safeDispose(() => {
         for (const entry of glbPedestrians) {
           if (entry?.wrapper) {

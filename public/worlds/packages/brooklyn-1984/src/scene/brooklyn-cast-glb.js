@@ -244,6 +244,100 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
   })
 ]);
 
+// --- Unnamed procedural NPC suppression near static GLB cast slots ---
+// atlantic-ave.json carries many people entries without an `id`; skipProceduralIds
+// only matches named ids, so those bald low-poly rigs used to spawn on top of the
+// GLB cast (e.g. [6.15,0,7.6] behind woman_casual, [5.45,0,1] near Frank).
+// In Three.js/GLB mode the scene adapter filters unnamed static people within
+// this radius of any static slot. Procedural mode never calls this filter.
+export const UNNAMED_PROCEDURAL_SUPPRESSION_RADIUS_M = 2.6;
+
+export function isUnnamedStaticPerson(person) {
+  return Boolean(person && !person.id && !person.patrol && !person.smoker);
+}
+
+export function shouldSuppressUnnamedProceduralNearGlbSlot(person, specs = BROOKLYN_GLB_CAST_SPECS, radiusM = UNNAMED_PROCEDURAL_SUPPRESSION_RADIUS_M) {
+  if (!isUnnamedStaticPerson(person)) return false;
+  const pos = Array.isArray(person.position) ? person.position : null;
+  if (!pos || !Number.isFinite(pos[0]) || !Number.isFinite(pos[2])) return false;
+  const radius = Number.isFinite(radiusM) && radiusM > 0 ? radiusM : UNNAMED_PROCEDURAL_SUPPRESSION_RADIUS_M;
+  const list = Array.isArray(specs) ? specs : [];
+  for (let i = 0; i < list.length; i += 1) {
+    const spec = list[i];
+    if (!spec?.static || !Number.isFinite(spec.worldX) || !Number.isFinite(spec.worldZ)) continue;
+    const dx = pos[0] - spec.worldX;
+    const dz = pos[2] - spec.worldZ;
+    if (dx * dx + dz * dz <= radius * radius) return true;
+  }
+  return false;
+}
+
+export function filterUnnamedProceduralPeopleNearGlbSlots(people, specs = BROOKLYN_GLB_CAST_SPECS, radiusM = UNNAMED_PROCEDURAL_SUPPRESSION_RADIUS_M) {
+  if (!Array.isArray(people)) return people;
+  return people.filter(person => !shouldSuppressUnnamedProceduralNearGlbSlot(person, specs, radiusM));
+}
+
+// --- woman_casual warm skin tint ---
+// Vertex-weighted sampling of the embedded skin_d textures (Node probe):
+// woman_casual mean RGB (197,152,120) luma ~162 vs man_smoker (171,101,73)
+// luma ~119. Her atlas is clearly over-bright/less saturated, so multiply her
+// (shared) skin material by a subtle warm tint. Applied once per material.
+export const WOMAN_CASUAL_SKIN_TINT = Object.freeze([0.84, 0.70, 0.58]);
+
+export function applyWomanCasualSkinTint(root, tint = WOMAN_CASUAL_SKIN_TINT) {
+  if (!root || typeof root.traverse !== "function") return 0;
+  let applied = 0;
+  const seen = new Set();
+  root.traverse(node => {
+    if (!node?.isMesh || !node.material) return;
+    const mats = Array.isArray(node.material) ? node.material : [node.material];
+    for (const mat of mats) {
+      if (!mat || seen.has(mat)) continue;
+      seen.add(mat);
+      const name = String(mat.name || "").toLowerCase();
+      if (!name.includes("skin")) continue;
+      if (mat.userData && mat.userData.__mulyonWarmSkinTint) continue;
+      if (typeof mat.color?.setRGB !== "function") continue;
+      mat.color.setRGB(tint[0], tint[1], tint[2]);
+      if (mat.userData && typeof mat.userData === "object") mat.userData.__mulyonWarmSkinTint = true;
+      applied += 1;
+    }
+  });
+  return applied;
+}
+
+// --- Distinct outfit tint for cloned GLB characters (pharmacy browser) ---
+// Clones only the matched top/pants materials and registers each clone in
+// `owned` so disposal can free them. Never mutates shared prototype materials.
+export function applyDistinctOutfitTint(root, { top = null, pants = null, hair = null } = {}, owned = null) {
+  if (!root || typeof root.traverse !== "function") return 0;
+  let clonedCount = 0;
+  const matches = (name, keys) => keys.some(k => name.includes(k));
+  root.traverse(node => {
+    if (!node?.isMesh || !node.material) return;
+    const isArray = Array.isArray(node.material);
+    const mats = isArray ? node.material : [node.material];
+    let changed = false;
+    const next = mats.map(mat => {
+      if (!mat || typeof mat.clone !== "function" || typeof mat.color?.setRGB !== "function") return mat;
+      const name = String(mat.name || "").toLowerCase();
+      let tint = null;
+      if (top && matches(name, ["sweater", "pullover", "knit", "top", "shirt", "coat", "jacket", "dress"])) tint = top;
+      else if (pants && matches(name, ["pant", "trouser", "jean", "skirt", "bottom"])) tint = pants;
+      else if (hair && name.includes("hair")) tint = hair;
+      if (!tint) return mat;
+      const copy = mat.clone();
+      copy.color.setRGB(tint[0], tint[1], tint[2]);
+      if (Array.isArray(owned)) owned.push(copy);
+      changed = true;
+      clonedCount += 1;
+      return copy;
+    });
+    if (changed) node.material = isArray ? next : next[0];
+  });
+  return clonedCount;
+}
+
 function normalizeAngleRad(angle) {
   let a = angle;
   while (a > Math.PI) a -= Math.PI * 2;
@@ -440,10 +534,23 @@ export function computeSmokerFacialOffsets(simTime, seed = 1, reducedMotion = fa
   return target;
 }
 
+// Action-scoped timeScales played by applyLife. updateIdle must preserve these
+// (via idleTimeScale) instead of clobbering back to 1 every frame.
+export const SMOKER_LOOP_TIME_SCALE = 0.52;
+export const SMOKER_INTRO_TIME_SCALE = 0.85;
+
 /**
  * Real-clip smoker schedule: loops `smoking_loop` normally and triggers the
  * one-shot `smoking_intro` (pull out + light) once every `cycleSeconds` (60s).
  * Keeps ember suppressed until `ignitionSeconds` (~6.30s) inside `smoking_intro`.
+ *
+ * The intro window lasts `introDuration / introTimeScale` wall-clock seconds so
+ * the clip is never cut mid-gesture: at 0.85x a 9.37s clip needs ~11.0s.
+ *
+ * `smoking_loop` (measured wrist-to-mouth over the clip) holds the arm calmly
+ * down for u<0.65, performs ONE raise to the lips peaking near u≈0.76, then
+ * lowers. Derived state mirrors exactly that single cycle: calm rest, one
+ * unhurried inhale sine, one exhale sine, rest. No second bob is synthesized.
  */
 export function computeSmokerClipState(simTime, {
   reducedMotion = false,
@@ -451,6 +558,7 @@ export function computeSmokerClipState(simTime, {
   loopDuration = 4.43,
   cycleSeconds = 60,
   ignitionSeconds = 6.3,
+  introTimeScale = SMOKER_INTRO_TIME_SCALE,
   clipTime = null
 } = {}) {
   if (reducedMotion) {
@@ -469,12 +577,14 @@ export function computeSmokerClipState(simTime, {
   const cycle = Math.max(1, Number.isFinite(cycleSeconds) ? cycleSeconds : 60);
   const introDur = Math.max(0.5, Number.isFinite(introDuration) ? introDuration : 9.37);
   const loopDur = Math.max(0.5, Number.isFinite(loopDuration) ? loopDuration : 4.43);
+  const introScale = Math.max(0.1, Math.min(2, Number.isFinite(introTimeScale) && introTimeScale > 0 ? introTimeScale : SMOKER_INTRO_TIME_SCALE));
+  const introWallDur = introDur / introScale;
   const igniteAt = Math.max(0, Math.min(introDur, Number.isFinite(ignitionSeconds) ? ignitionSeconds : 6.3));
   const phaseInCycle = t % cycle;
-  const isIntro = t >= cycle && phaseInCycle < introDur;
+  const isIntro = t >= cycle && phaseInCycle < introWallDur;
 
   if (isIntro) {
-    const introTime = phaseInCycle;
+    const introTime = phaseInCycle * introScale;
     const emberLit = introTime >= igniteAt;
     const emberIntensity = emberLit ? 1.8 : 0;
     const puff = emberLit
@@ -494,9 +604,10 @@ export function computeSmokerClipState(simTime, {
 
   const refTime = Number.isFinite(clipTime) && clipTime >= 0 ? clipTime : t;
   const u = ((refTime % loopDur) + loopDur) % loopDur / loopDur;
-  // smoking_loop raises to mouth around 0.65..0.84 (peak u≈0.76), lowers & exhales around 0.84..0.99.
-  const inhale = (u >= 0.70 && u <= 0.83) ? Math.sin(((u - 0.70) / 0.13) * Math.PI) : 0;
-  const puff = (u >= 0.84 && u <= 0.99) ? Math.sin(((u - 0.84) / 0.15) * Math.PI) * 0.85 : 0;
+  // One relaxed cycle aligned to the measured clip raise (0.65..0.86, peak 0.76):
+  // raise -> inhale -> lower -> exhale, calm standing everywhere else.
+  const inhale = (u >= 0.66 && u <= 0.86) ? Math.sin(((u - 0.66) / 0.20) * Math.PI) : 0;
+  const puff = (u >= 0.86 && u <= 0.99) ? Math.sin(((u - 0.86) / 0.13) * Math.PI) * 0.85 : 0;
   return {
     clip: "smoking_loop",
     isIntro: false,
@@ -942,6 +1053,13 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   const _wCurQ = new THREE.Quaternion();
   const _wParQ = new THREE.Quaternion();
   const _wDesQ = new THREE.Quaternion();
+  const _wWrapQ = new THREE.Quaternion();
+  // Zero-allocation scratch for the smoker mouth-anchored IK pull.
+  const _ikMouth = new THREE.Vector3();
+  const _ikFilter = new THREE.Vector3();
+  const _ikWrist = new THREE.Vector3();
+  const _ikDelta = new THREE.Vector3();
+  const _ikHeadQ = new THREE.Quaternion();
   function solveWalkerArmIk(upperEntry, lowerEntry, wrBone, targetWorld, sideSign) {
     if (!upperEntry?.bone || !lowerEntry?.bone || !wrBone || !upperEntry.bone.parent || !lowerEntry.bone.parent) return;
     if (typeof upperEntry.bone.getWorldPosition !== "function" || typeof _wDeltaQ.setFromUnitVectors !== "function") return;
@@ -959,8 +1077,16 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     _wDir.copy(_wToT).multiplyScalar(1 / Math.max(1e-4, rawD));
     const cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
     const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
-    // Elbow pole points slightly outward & back
+    // Elbow pole points slightly outward & back, in WRAPPER-LOCAL space
+    // (character faces local +Z; right side is local -X). Rotating by the
+    // wrapper world quaternion keeps the elbow behind/outward for any yaw:
+    // Frank faces world -X, so his pole must stay world +X/-Z, not the old
+    // world-fixed (-0.6,-0.35,-0.65) which pointed forward for him.
     _wPole.set(sideSign * 0.6, -0.35, -0.65);
+    if (typeof wrapper.getWorldQuaternion === "function") {
+      wrapper.getWorldQuaternion(_wWrapQ);
+      _wPole.applyQuaternion(_wWrapQ);
+    }
     const dot = _wPole.dot(_wDir);
     _wPole.addScaledVector(_wDir, -dot);
     if (_wPole.lengthSq() < 1e-5) _wPole.set(0, -1, 0);
@@ -1025,9 +1151,13 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   wrapper.updateMatrixWorld?.(true);
   const scaleScratch = new THREE.Vector3(1, 1, 1);
 
+  // Warm-tint woman_casual's over-bright skin atlas once (shared material, guarded).
+  if (spec.label === "woman_casual") applyWomanCasualSkinTint(instance);
+
   // Smoker cigarette + glowing ember mounted to right wrist bone and anchored dynamically to index/middle cleft.
   let cigarette = null;
   let emberMesh = null;
+  let cigFilterMesh = null;
   function applyFingerPose(entry, rx, rz, weight) {
     if (!entry?.bone?.quaternion || !entry.rest) return;
     _cigQ1.setFromAxisAngle(axisX, rx);
@@ -1046,13 +1176,18 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     const w = Number.isFinite(pinchWeight) ? Math.max(0, Math.min(1, pinchWeight)) : 1.0;
     if (w > 0.001) {
       // Verified MPFB right-hand axes: +X curls inward toward palm, +Z swings index toward middle (-Z vice versa).
-      // Curl index/middle naturally to harmonize with smoking_loop's curled ring/pinky while holding the cigarette snugly.
-      applyFingerPose(smokerIdx1, 0.34, 0.14, w);
-      applyFingerPose(smokerIdx2, 0.38, 0.04, w);
-      applyFingerPose(smokerIdx3, 0.24, 0.0, w);
-      applyFingerPose(smokerMid1, 0.38, -0.14, w);
-      applyFingerPose(smokerMid2, 0.42, -0.04, w);
-      applyFingerPose(smokerMid3, 0.26, 0.0, w);
+      // Relaxed pinch (slightly reduced from the earlier claw): index/middle wrap
+      // the filter naturally alongside smoking_loop's curled ring/pinky.
+      // Optional ?tune=smoker multipliers scale each finger group (null = 1).
+      const tune = ud.smokerTune;
+      const idxMul = tune && Number.isFinite(tune.indexCurl) ? Math.max(0, Math.min(1.6, tune.indexCurl)) : 1;
+      const midMul = tune && Number.isFinite(tune.middleCurl) ? Math.max(0, Math.min(1.6, tune.middleCurl)) : 1;
+      applyFingerPose(smokerIdx1, 0.26 * idxMul, 0.12, w);
+      applyFingerPose(smokerIdx2, 0.30 * idxMul, 0.03, w);
+      applyFingerPose(smokerIdx3, 0.18 * idxMul, 0.0, w);
+      applyFingerPose(smokerMid1, 0.30 * midMul, -0.12, w);
+      applyFingerPose(smokerMid2, 0.33 * midMul, -0.03, w);
+      applyFingerPose(smokerMid3, 0.19 * midMul, 0.0, w);
     }
     wrapper.updateMatrixWorld?.(true);
     smokerIdx1.bone.getWorldPosition(_cigP21);
@@ -1079,13 +1214,27 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
         _cigOutDir.normalize();
         // Shift origin outward by 1.7cm so the pinch cleft holds near the filter/paper boundary
         // (strictly < 0.020m from cleft while keeping the tan filter visible on the lip/palm side).
-        _cigOrigin.copy(_cigGrip).addScaledVector(_cigOutDir, 0.017);
+        // ?tune=smoker may override the cleft shift (meters along the outward axis).
+        const tunePinch = ud.smokerTune;
+        const cleftShift = tunePinch && Number.isFinite(tunePinch.cleftShift)
+          ? Math.max(0, Math.min(0.05, tunePinch.cleftShift))
+          : 0.017;
+        _cigOrigin.copy(_cigGrip).addScaledVector(_cigOutDir, cleftShift);
         wristR.worldToLocal(_cigOrigin);
         cigarette.position.copy(_cigOrigin);
         if (typeof wristR.getWorldQuaternion === "function" && typeof _cigWorldQ.setFromUnitVectors === "function") {
           _cigWorldQ.setFromUnitVectors(_cigUp, _cigOutDir);
           wristR.getWorldQuaternion(_cigWristQ);
           cigarette.quaternion.copy(_cigWristQ).invert().multiply(_cigWorldQ);
+          if (tunePinch) {
+            const tunePitch = Number.isFinite(tunePinch.cigPitch) ? tunePinch.cigPitch : 0;
+            const tuneYaw = Number.isFinite(tunePinch.cigYaw) ? tunePinch.cigYaw : 0;
+            if (tunePitch !== 0 || tuneYaw !== 0) {
+              _cigQ1.setFromAxisAngle(axisX, tunePitch);
+              _cigQ2.setFromAxisAngle(axisY, tuneYaw);
+              cigarette.quaternion.multiply(_cigQ1).multiply(_cigQ2);
+            }
+          }
         }
       }
     }
@@ -1093,6 +1242,12 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       ? (wristR.getWorldScale(_cigWristScale).y || instance.scale?.y || 1)
       : (instance.scale?.y || 1);
     const invS = ws > 1e-4 ? 1 / ws : 1;
+    const tuneOff = ud.smokerTune;
+    if (tuneOff) {
+      if (Number.isFinite(tuneOff.cigOffsetX)) cigarette.position.x += tuneOff.cigOffsetX * invS;
+      if (Number.isFinite(tuneOff.cigOffsetY)) cigarette.position.y += tuneOff.cigOffsetY * invS;
+      if (Number.isFinite(tuneOff.cigOffsetZ)) cigarette.position.z += tuneOff.cigOffsetZ * invS;
+    }
     cigarette.scale.setScalar(invS);
     cigarette.updateMatrixWorld?.(true);
     emberMesh?.updateWorldMatrix?.(true, false);
@@ -1105,6 +1260,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     wristR.add(built.group);
     cigarette = built.group;
     emberMesh = built.ember;
+    cigFilterMesh = cigarette.getObjectByName?.("glb-smoker-filter") || null;
     ud.cigaretteMesh = cigarette;
     ud.emberMesh = emberMesh;
     applySmokerPinchAndCigarette(1.0);
@@ -1278,6 +1434,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   }
 
   const hasSmokingClips = Boolean(ud.clipsByName?.has("smoking_loop"));
+  if (spec.role === "smoker" && hasSmokingClips) ud.idleTimeScale = SMOKER_LOOP_TIME_SCALE;
   const smokingIntroDuration = ud.clipsByName?.get("smoking_intro")?.duration || 9.37;
   const smokingLoopDuration = ud.clipsByName?.get("smoking_loop")?.duration || 4.43;
   let lastSmokerClip = hasSmokingClips ? (ud.getActiveClipName?.() || spec.defaultClip || "smoking_loop") : null;
@@ -1365,20 +1522,33 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
 
     if (spec.role === "smoker") {
       if (hasSmokingClips) {
+        const tune = ud.smokerTune || null;
         const activeAction = ud.actionsByName?.get?.("smoking_loop") || null;
-        const clipTime = (lastSmokerClip === "smoking_loop" && activeAction && Number.isFinite(activeAction.time))
+        let clipTime = (lastSmokerClip === "smoking_loop" && activeAction && Number.isFinite(activeAction.time))
           ? activeAction.time
           : null;
+        if (tune && Number.isFinite(tune.loopPhase)) {
+          clipTime = Math.max(0, Math.min(1, tune.loopPhase)) * smokingLoopDuration;
+        }
         const state = computeSmokerClipState(t, {
           reducedMotion: isReduced,
           introDuration: smokingIntroDuration,
           loopDuration: smokingLoopDuration,
+          introTimeScale: SMOKER_INTRO_TIME_SCALE,
           clipTime
         });
         if (state.clip !== lastSmokerClip && typeof ud.playClip === "function") {
-          if (ud.playClip(state.clip, { loop: !state.isIntro, fadeSeconds: 0.75, timeScale: state.isIntro ? 0.85 : 0.52 })) {
+          if (ud.playClip(state.clip, { loop: !state.isIntro, fadeSeconds: 0.75, timeScale: state.isIntro ? SMOKER_INTRO_TIME_SCALE : SMOKER_LOOP_TIME_SCALE })) {
             lastSmokerClip = state.clip;
+            ud.idleTimeScale = state.isIntro ? SMOKER_INTRO_TIME_SCALE : SMOKER_LOOP_TIME_SCALE;
           }
+        }
+        // ?tune=smoker phase scrub: pin the loop action at the requested phase
+        // and re-sample once (zero-alloc; mixer already updated this frame).
+        if (tune && Number.isFinite(tune.loopPhase) && !state.isIntro && ud.actionsByName?.get?.("smoking_loop")) {
+          const scrubAction = ud.actionsByName.get("smoking_loop");
+          scrubAction.time = Math.max(0, Math.min(1, tune.loopPhase)) * smokingLoopDuration;
+          ud.mixer?.update(0);
         }
         if (emberMesh) {
           emberMesh.visible = state.emberLit;
@@ -1403,6 +1573,20 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
         facialCtx.inhaleAmount = state.inhale || 0;
         facialCtx.smokingPhase = state.isIntro ? (state.introTime / Math.max(0.001, smokingIntroDuration)) : (state.loopPhase || 0);
         stepFacialRig(facialRigState, facialCtx, facialRigOut);
+        if (tune) {
+          if (Number.isFinite(tune.mouthPucker)) facialRigOut.mouthPucker = Math.max(0, Math.min(1, tune.mouthPucker));
+          if (Number.isFinite(tune.mouthFunnel)) facialRigOut.mouthFunnel = Math.max(0, Math.min(1, tune.mouthFunnel));
+          if (Number.isFinite(tune.mouthClose)) facialRigOut.mouthClose = Math.max(0, Math.min(1, tune.mouthClose));
+          if (Number.isFinite(tune.jawOpen)) facialRigOut.jawOpen = Math.max(0, Math.min(1, tune.jawOpen));
+          if (Number.isFinite(tune.browDown)) {
+            facialRigOut.browDownL = Math.max(0, Math.min(1, tune.browDown));
+            facialRigOut.browDownR = facialRigOut.browDownL;
+          }
+          if (Number.isFinite(tune.eyeSquint)) {
+            facialRigOut.eyeSquintL = Math.max(0, Math.min(1, tune.eyeSquint));
+            facialRigOut.eyeSquintR = facialRigOut.eyeSquintL;
+          }
+        }
 
         // Morph-driven facial acting (ARKit) when available.
         applyMorphRig(facialRigOut);
@@ -1439,22 +1623,62 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
         }
 
         // Additive head/neck over AnimationMixer output (preserves clip coupling).
+        // Rig output only: no extra sinusoidal head sway on top (that caused the
+        // triple/double head motion against the clip + rig springs).
         if (!isReduced) {
-          // Small smoker calm bias layered on top of rig output.
-          facialRigOut.headYaw = Math.max(-0.35, Math.min(0.35, facialRigOut.headYaw + Math.sin(t * 0.42) * 0.06));
-          facialRigOut.headPitch = Math.max(-0.22, Math.min(0.22, facialRigOut.headPitch + Math.sin(t * 0.31 + 0.8) * 0.025 - fCalm.jawRelax * 0.12));
-          facialRigOut.neckYaw = Math.max(-0.2, Math.min(0.2, facialRigOut.neckYaw + Math.sin(t * 0.42) * 0.02));
-          facialRigOut.neckPitch = Math.max(-0.14, Math.min(0.14, facialRigOut.neckPitch - fCalm.jawRelax * 0.04));
           applyAdditiveHeadNeck(facialRigOut);
         }
 
         if (smokerRelaxFingersL.length > 0 && !isReduced) {
-          qScratch.setFromAxisAngle(axisX, -0.34);
+          // Gentle relaxed inward curl: +X curls toward the palm on MPFB hands
+          // (same verified axis as the walker grip, both sides). The old -0.34
+          // bent the left fingers backward.
+          qScratch.setFromAxisAngle(axisX, 0.18);
           for (let i = 0; i < smokerRelaxFingersL.length; i += 1) {
             smokerRelaxFingersL[i].bone.quaternion.copy(smokerRelaxFingersL[i].rest).multiply(qScratch);
           }
         }
-        // Do not apply manual upperArmR/lowerArmR overrides when real smoking_* clips drive the arm.
+
+        // Mouth-anchored right-arm IK pull, blended by inhale: move the wrist
+        // target so the tan FILTER (not the wrist) lands on the lips at peak.
+        // Target derives from the jaw world position plus a head-local mouth
+        // offset (forward/down), optionally shifted by ?tune=smoker. Reuses
+        // solveWalkerArmIk (wrapper-relative elbow pole handled inside).
+        const inhaleAmt = state.inhale || 0;
+        if (!isReduced && inhaleAmt > 0.01 && !state.isIntro && upperArmR && lowerArmR && wristR && cigFilterMesh
+          && jawEntry?.bone && headEntry?.bone
+          && typeof jawEntry.bone.getWorldPosition === "function"
+          && typeof cigFilterMesh.getWorldPosition === "function"
+          && typeof wristR.getWorldPosition === "function") {
+          jawEntry.bone.getWorldPosition(_ikMouth);
+          if (typeof headEntry.bone.getWorldQuaternion === "function") {
+            headEntry.bone.getWorldQuaternion(_ikHeadQ);
+            _ikDelta.set(
+              tune && Number.isFinite(tune.ikMouthOffsetX) ? tune.ikMouthOffsetX : 0,
+              tune && Number.isFinite(tune.ikMouthOffsetY) ? tune.ikMouthOffsetY : -0.02,
+              tune && Number.isFinite(tune.ikMouthOffsetZ) ? tune.ikMouthOffsetZ : 0.045
+            );
+            _ikDelta.applyQuaternion(_ikHeadQ);
+            _ikMouth.add(_ikDelta);
+          }
+          // Iterate IK -> pinch re-anchor a few times: moving the wrist rotates
+          // the forearm/hand, which swings the filter around the wrist, so a
+          // single pass lands the wrist on target but not the filter. Each
+          // pass re-measures the true filter world position and re-targets;
+          // the filter-to-mouth error shrinks monotonically in practice.
+          const ikWeight = Math.min(1, inhaleAmt);
+          for (let ikIter = 0; ikIter < 3; ikIter += 1) {
+            applySmokerPinchAndCigarette(1.0);
+            cigFilterMesh.getWorldPosition(_ikFilter);
+            wristR.getWorldPosition(_ikWrist);
+            _ikDelta.subVectors(_ikMouth, _ikFilter);
+            if (_ikDelta.lengthSq() < 0.000025) break;
+            _wTgt.copy(_ikWrist).addScaledVector(_ikDelta, ikWeight);
+            solveWalkerArmIk(upperArmR, lowerArmR, wristR, _wTgt, -1);
+            wrapper.updateMatrixWorld?.(true);
+          }
+          applySmokerPinchAndCigarette(1.0);
+        }
         return;
       }
 
@@ -1630,7 +1854,10 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       cupWrapQScratch.multiply(qScratch);
       coffeeCupMesh.quaternion.copy(cupWristQScratch).invert().multiply(cupWrapQScratch);
       if (cupGripFingersL.length > 0) {
-        qScratch.setFromAxisAngle(axisX, lastWomanClip === "drinking" ? -0.44 : -0.52);
+        // +X curls inward toward the palm on MPFB hands (verified L1048 axis doc
+        // and both-side walker grip at +0.68). The old negative angles bent her
+        // left fingers backward around the cup.
+        qScratch.setFromAxisAngle(axisX, lastWomanClip === "drinking" ? 0.44 : 0.52);
         for (let i = 0; i < cupGripFingersL.length; i += 1) {
           cupGripFingersL[i].bone.quaternion.copy(cupGripFingersL[i].rest).multiply(qScratch);
         }
