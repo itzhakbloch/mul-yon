@@ -130,7 +130,7 @@ def pack_sprite_sheet(frame_arrays, out_path, scene, cols=6, rows=4, max_bytes=9
 
     size = 0
     chosen_q = 82
-    for q in (84, 82, 80, 78, 74, 70):
+    for q in (84, 82, 80, 78, 74, 70, 66):
         chosen_q = q
         size = save_rgba_topdown(sheet, out_path, scene, file_format="WEBP", quality=q)
         if size <= max_bytes:
@@ -237,7 +237,7 @@ def build_contact_sheet(items, out_path, scene, cols=3, cell_pad=24, header_h=48
     canvas[:, :, 2] = 0.062 + 0.028 * (1.0 - grad)
     canvas[:, :, 3] = 1.0
 
-    _draw_text(canvas, "MUL-YON HUB 3D M-EMBLEMS V2 REVIEW", cell_pad, 16, (0.97, 0.87, 0.72), scale=2)
+    _draw_text(canvas, "MUL-YON HUB 3D M-EMBLEMS V3 REVIEW", cell_pad, 16, (0.97, 0.87, 0.72), scale=2)
 
     border_col = np.array([0.28, 0.24, 0.36, 1.0], dtype=np.float32)
     for idx, (label, img_arr) in enumerate(items):
@@ -309,7 +309,7 @@ def build_motion_strip(rows_data, out_path, scene, frame_indices=(0, 4, 8, 12, 1
     canvas[:, :, 2] = 0.062
     canvas[:, :, 3] = 1.0
 
-    _draw_text(canvas, "MOTION V2", 14, 11, (0.97, 0.87, 0.72), scale=2)
+    _draw_text(canvas, "MOTION V3", 14, 11, (0.97, 0.87, 0.72), scale=2)
     for ci, fi in enumerate(frame_indices):
         fx = label_w + pad + ci * (fw + pad)
         _draw_text(canvas, f"F{fi:02d}", fx + fw // 2 - 18, 11, (0.68, 0.90, 1.0), scale=2)

@@ -181,7 +181,7 @@ def build_multiverse(res_x, res_y, samples, use_bloom=True):
     p1_ring_mat = make_alpha_glow_mat("MV_SaturnRingMat", saturn_ring_img, emission_strength=1.55, opacity=0.92, extension="REPEAT")
     p1_pivot = add_empty("MV_P1_Pivot", location=(-1.48, -0.62, 2.08))
     p1_mesh = add_sphere("MV_Planet1", radius=0.30, u_segs=32, v_segs=20, mat=p1_mat, parent=p1_pivot)
-    add_energy_ring_ribbon("MV_Planet1_Ring", major_r=0.52, band_w=0.28, segs=64, rotation=(math.radians(24), math.radians(-20), 0), mat=p1_ring_mat, parent=p1_pivot)
+    p1_ring = add_energy_ring_ribbon("MV_Planet1_Ring", major_r=0.52, band_w=0.28, segs=64, rotation=(math.radians(24), math.radians(-20), 0), mat=p1_ring_mat, parent=p1_pivot)
 
     p2_mat = make_textured_pbr_mat(
         "MV_MoonMat", albedo_img=moon_tex["albedo"], rough_img=moon_tex["rough"],
@@ -231,30 +231,16 @@ def build_multiverse(res_x, res_y, samples, use_bloom=True):
         halo_pivot_2.rotation_euler = Euler((math.radians(74) + 0.06 * math.cos(theta), math.radians(26) + 0.07 * math.sin(theta), math.radians(-16)), "XYZ")
         halo_pivot_3.rotation_euler = Euler((math.radians(62), math.radians(-14), -theta), "XYZ")
 
-        # 3 Planets orbit smoothly through full 2*pi paths around & behind M (hero ringed giant starts upper-left FRONT!)
-        a1 = theta + math.radians(202)
-        p1_pivot.location = Vector((
-            1.60 * math.cos(a1),
-            1.15 * math.sin(a1) - 0.34,
-            2.04 + 0.34 * math.sin(a1 + 0.8),
-        ))
-        p1_mesh.rotation_euler = Euler((0.0, 0.0, theta), "XYZ")
+        # Keep all 3 planets anchored at hero positions; spin each around its own local axis (1x exact loop).
+        p1_pivot.location = Vector((-1.48, -0.62, 2.08))
+        p1_mesh.rotation_euler = Euler((math.radians(10), math.radians(-12), theta), "XYZ")
+        p1_ring.rotation_euler = Euler((math.radians(24), math.radians(-20), theta), "XYZ")
 
-        a2 = -theta + math.radians(68)
-        p2_pivot.location = Vector((
-            1.48 * math.cos(a2),
-            1.02 * math.sin(a2) - 0.10,
-            2.32 + 0.28 * math.sin(a2),
-        ))
-        p2_mesh.rotation_euler = Euler((0.0, 0.0, -theta), "XYZ")
+        p2_pivot.location = Vector((0.56, -0.45, 2.58))
+        p2_mesh.rotation_euler = Euler((0.0, math.radians(8), -theta), "XYZ")
 
-        a3 = theta + math.radians(212)
-        p3_pivot.location = Vector((
-            1.58 * math.cos(a3),
-            1.08 * math.sin(a3) - 0.12,
-            0.88 + 0.32 * math.cos(a3),
-        ))
-        p3_mesh.rotation_euler = Euler((0.0, 0.0, 2.0 * theta), "XYZ")
+        p3_pivot.location = Vector((-1.28, -0.62, 0.72))
+        p3_mesh.rotation_euler = Euler((math.radians(-8), 0.0, theta), "XYZ")
 
         # Twinkling starfield motes (integer 2x harmonic)
         for so, sm, ph in stars:
@@ -300,6 +286,7 @@ def build_shops(res_x, res_y, samples, use_bloom=True):
     up_win_a = gen_upper_window("SH_UpWinA", warm_tint=(1.0, 0.74, 0.30))
     up_win_b = gen_upper_window("SH_UpWinB", warm_tint=(1.0, 0.60, 0.24))
     interior_tex = gen_shop_interior_backdrop("SH_Interior", w=256, h=128)
+    interior_sweep_img = gen_lamp_halo("SH_InteriorSweep", 128, color=(1.0, 0.80, 0.38))
     halo_img = gen_lamp_halo("SH_LampHalo", 128, color=(1.0, 0.74, 0.30))
 
     sign_mall = render_sign_texture("SH_SignMall", "MALL", w=512, h=160, bg_rgb=(0.30, 0.08, 0.06), fg_rgb=(1.0, 0.90, 0.62), border_rgb=(0.92, 0.68, 0.28), glow_rgb=(1.0, 0.70, 0.22), pad_x=0.10, pad_y=0.20)
@@ -328,9 +315,14 @@ def build_shops(res_x, res_y, samples, use_bloom=True):
 
     win_a_mat, _, win_a_bsdf = make_textured_pbr_mat("SH_UpWinAMat", albedo_img=up_win_a["albedo"], emit_img=up_win_a["emissive"], emission_strength=1.9, roughness=0.18, coat=0.9, return_controls=True)
     win_b_mat, _, win_b_bsdf = make_textured_pbr_mat("SH_UpWinBMat", albedo_img=up_win_b["albedo"], emit_img=up_win_b["emissive"], emission_strength=1.7, roughness=0.18, coat=0.9, return_controls=True)
-    interior_mat, _, interior_bsdf = make_textured_pbr_mat("SH_InteriorGlowMat", albedo_img=interior_tex["albedo"], emit_img=interior_tex["emissive"], emission_strength=3.1, roughness=0.45, return_controls=True)
+    interior_mat, interior_map, interior_bsdf = make_textured_pbr_mat(
+        "SH_InteriorGlowMat", albedo_img=interior_tex["albedo"], emit_img=interior_tex["emissive"],
+        emission_strength=2.9, roughness=0.45, return_controls=True,
+    )
+    sweep_mat, _, sweep_emit, sweep_op = make_alpha_glow_mat(
+        "SH_InteriorSweepMat", interior_sweep_img, emission_strength=2.2, opacity=0.58, return_controls=True
+    )
     glass_pane_mat = make_pbr_mat("SH_StoreGlass", (0.76, 0.88, 0.96), metallic=0.10, roughness=0.06, coat=1.0, alpha=0.18)
-    sil_mat = make_pbr_mat("SH_Silhouette", (0.045, 0.025, 0.020), roughness=0.70)
     bulb_mat = make_pbr_mat("SH_LanternBulb", (1.0, 0.86, 0.50), emission_color=(1.0, 0.72, 0.26), emission_strength=4.8)
     halo_mat, _, halo_emit, halo_op = make_alpha_glow_mat("SH_LanternHaloMat", halo_img, emission_strength=2.8, opacity=0.78, return_controls=True)
 
@@ -338,7 +330,7 @@ def build_shops(res_x, res_y, samples, use_bloom=True):
     build_m_solid("SH_BaseM", depth=0.96, bevel=0.036, segments=2, mat=brick_mat, uv_scale=0.62)
 
     # Towers, limestone cornices, upper windows, wrought-iron balconies, awnings & recessed glowing storefronts
-    window_silhouettes = []
+    interior_sweeps = []
     for side_i, (side, sx) in enumerate((("L", -1.185), ("R", 1.185))):
         add_beveled_box(f"SH_RoofCap_{side}", size=(0.90, 1.10, 0.11), location=(sx, 0.0, 2.58), bevel=0.018, mat=lime_mat)
         add_beveled_box(f"SH_RoofDark_{side}", size=(0.74, 0.94, 0.06), location=(sx, 0.0, 2.65), bevel=0.012, mat=roof_dark)
@@ -380,20 +372,17 @@ def build_shops(res_x, res_y, samples, use_bloom=True):
         add_beveled_box(f"SH_ShopFrameB_{side}", size=(0.64, 0.14, 0.09), location=(sx, -0.50, 0.14), bevel=0.01, mat=lime_mat)
         for jx in (-0.29, 0.29):
             add_beveled_box(f"SH_ShopJamb_{side}_{int(jx*10)}", size=(0.075, 0.15, 0.72), location=(sx + jx, -0.50, 0.49), bevel=0.008, mat=iron_mat)
-        # Bright warm interior backdrop recessed cleanly behind the silhouettes
+        # Bright warm interior backdrop with smooth drifting light glow (no blocky figures)
         add_textured_quad(f"SH_InteriorBack_{side}", width=0.52, height=0.62, location=(sx, -0.495, 0.49), mat=interior_mat)
-        # Glossy storefront glass sitting in front of silhouettes
+        sweep_disc = add_textured_disc(
+            f"SH_InteriorGlow_{side}", radius=0.22, segs=24,
+            location=(sx, -0.522, 0.50), mat=sweep_mat, visible_shadow=False,
+        )
+        interior_sweeps.append((sweep_disc, sx, 0.14, side_i * math.pi, 0.50, -0.522))
+        # Glossy storefront glass sitting in front of the warm interior glow
         add_textured_quad(f"SH_FrontGlass_{side}", width=0.54, height=0.62, location=(sx, -0.545, 0.49), mat=glass_pane_mat, visible_shadow=False)
         # Crisp thin dark center mullion bar
         add_beveled_box(f"SH_MullionV_{side}", size=(0.022, 0.03, 0.62), location=(sx, -0.552, 0.49), bevel=0.003, mat=iron_mat)
-
-        # 2 clearly readable backlit dark shopper silhouettes moving horizontally behind the glass!
-        for sil_i in range(2):
-            piv = add_empty(f"SH_WinSil_{side}_{sil_i}", location=(sx, -0.520, 0.20))
-            add_cylinder(f"SH_WinSilTorso_{side}_{sil_i}", radius=0.068, depth=0.25, segs=12, location=(0, 0, 0.16), mat=sil_mat, parent=piv, visible_shadow=False)
-            add_sphere(f"SH_WinSilHead_{side}_{sil_i}", radius=0.056, u_segs=12, v_segs=10, location=(0, 0, 0.34), mat=sil_mat, parent=piv, visible_shadow=False)
-            add_beveled_box(f"SH_WinSilBag_{side}_{sil_i}", size=(0.072, 0.04, 0.088), location=(0.082, 0.0, 0.13), bevel=0.008, mat=sil_mat, parent=piv, visible_shadow=False)
-            window_silhouettes.append((piv, sx, 0.16, side_i * 1.4 + sil_i * math.pi, sil_i))
 
         # Side blade icon plaques (teal left, coral right — bold & readable!)
         blade_col = (0.14, 0.78, 0.88) if side == "L" else (0.98, 0.42, 0.24)
@@ -414,16 +403,18 @@ def build_shops(res_x, res_y, samples, use_bloom=True):
         bx = -0.74 + bi * (1.48 / 12.0)
         add_cylinder(f"SH_BridgeBar_{bi}", radius=0.011, depth=0.30, segs=8, location=(bx, -0.50, 1.03), mat=iron_mat)
 
-    # Glowing lower arched mall gallery with crisp dark architectural mullions framing animated center silhouette
+    # Glowing lower arched mall gallery with crisp dark mullions & smooth warm interior light drift
     add_textured_quad("SH_CenterGalleryBack", width=1.42, height=0.72, location=(0.0, -0.22, 0.40), mat=interior_mat)
+    mid_sweep = add_textured_disc(
+        "SH_CenterInteriorGlow", radius=0.40, segs=24,
+        location=(0.0, -0.29, 0.42), mat=sweep_mat, visible_shadow=False,
+    )
+    interior_sweeps.append((mid_sweep, 0.0, 0.38, 0.6, 0.42, -0.29))
     add_textured_quad("SH_CenterGalleryGlass", width=1.42, height=0.72, location=(0.0, -0.36, 0.40), mat=glass_pane_mat, visible_shadow=False)
     add_beveled_box("SH_CenterLintel", size=(1.64, 0.26, 0.08), location=(0.0, -0.36, 0.78), bevel=0.012, mat=lime_mat)
     for mx in (-0.42, 0.0, 0.42):
         add_beveled_box(f"SH_GalleryMul_{int(mx*100)}", size=(0.038, 0.06, 0.70), location=(mx, -0.37, 0.40), bevel=0.005, mat=iron_mat)
     add_beveled_box("SH_GalleryMulH", size=(1.44, 0.05, 0.032), location=(0.0, -0.37, 0.58), bevel=0.004, mat=iron_mat)
-    mid_sil = add_empty("SH_MidSil", location=(0.0, -0.30, 0.05))
-    add_cylinder("SH_MidSilTorso", radius=0.085, depth=0.30, segs=12, location=(0, 0, 0.18), mat=sil_mat, parent=mid_sil, visible_shadow=False)
-    add_sphere("SH_MidSilHead", radius=0.068, u_segs=12, v_segs=10, location=(0, 0, 0.40), mat=sil_mat, parent=mid_sil, visible_shadow=False)
 
     # Glowing brass wall lanterns with soft alpha halos
     lantern_pos = [(-1.52, -0.54, 1.08), (-0.84, -0.54, 1.08), (0.84, -0.54, 1.08), (1.52, -0.54, 1.08)]
@@ -447,26 +438,29 @@ def build_shops(res_x, res_y, samples, use_bloom=True):
             add_sphere(f"SH_Fruit_{ci}_{fi}", radius=0.042, u_segs=10, v_segs=8, location=(cx - 0.06 + fi * 0.06, -0.86, 0.14), mat=pm)
 
     def animate(theta):
-        # Unmistakable horizontal silhouette motion INSIDE both lower display windows (exact 2*pi loop)
-        for piv, center_x, amp, ph, idx in window_silhouettes:
-            sx = center_x + amp * math.sin(theta + ph)
-            bob = 0.018 * abs(math.sin(2.0 * theta + ph))
-            piv.location = Vector((sx, -0.520 + 0.008 * math.cos(theta + ph), 0.20 + bob))
-
-        # Center gallery shopper walks smoothly back & forth behind glass
-        mid_sil.location = Vector((0.46 * math.sin(theta + 0.5), -0.30, 0.05 + 0.02 * abs(math.sin(2.0 * theta))))
+        # Smooth warm interior light drift across storefronts & center gallery (exact 2*pi loop)
+        for disc, center_x, amp, ph, base_z, base_y in interior_sweeps:
+            disc.location = Vector((
+                center_x + amp * math.sin(theta + ph),
+                base_y,
+                base_z + 0.05 * math.cos(2.0 * theta + ph),
+            ))
+        if interior_map is not None:
+            interior_map.inputs["Location"].default_value = (0.06 * math.sin(theta), 0.0, 0.0)
 
         # Warm lantern halo shimmer & subtle inviting interior breathing (exact 2x / 1x integer harmonics)
         shimmer = 0.5 + 0.5 * math.sin(2.0 * theta)
         halo_emit.inputs["Strength"].default_value = 2.4 + 1.1 * shimmer
         halo_op.inputs[1].default_value = 0.65 + 0.24 * shimmer
         set_emission_strength(bulb_mat, 4.0 + 1.8 * shimmer)
-        interior_bsdf.inputs["Emission Strength"].default_value = 2.75 + 0.65 * math.sin(theta)
+        sweep_emit.inputs["Strength"].default_value = 1.85 + 0.75 * math.sin(2.0 * theta)
+        sweep_op.inputs[1].default_value = 0.46 + 0.22 * shimmer
+        interior_bsdf.inputs["Emission Strength"].default_value = 2.65 + 0.55 * math.sin(theta)
         win_a_bsdf.inputs["Emission Strength"].default_value = 1.65 + 0.45 * math.sin(theta)
         win_b_bsdf.inputs["Emission Strength"].default_value = 1.55 + 0.45 * math.cos(theta)
         mall_sign_bsdf.inputs["Emission Strength"].default_value = 1.7 + 0.4 * shimmer
 
-    animate(0.35)
+    animate(0.0)
     return animate, bloom_ok
 
 

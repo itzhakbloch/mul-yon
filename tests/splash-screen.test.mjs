@@ -246,3 +246,19 @@ test("splash-screen.js is deterministic, star-rich, and free of innerHTML", () =
   const m = /SPLASH_STAR_COUNT\s*=\s*(\d+)/.exec(source);
   assert.ok(m && Number(m[1]) >= 250, `expected >= 250 stars, got ${m?.[1]}`);
 });
+
+test("splash-3d computeSplashCameraDistance keeps logo unclipped on narrow portrait mobile and unchanged on desktop", async () => {
+  const { computeSplashCameraDistance } = await import("../public/src/core/app/splash-3d.js");
+  const tanHalfV = Math.tan((36 * Math.PI) / 360);
+
+  // Desktop 1280x720 stays at baseDistance (6.9).
+  assert.equal(computeSplashCameraDistance(6.9, 16 / 9, 3.15, 1.85, 36, 1.14), 6.9);
+
+  // Portrait mobile (390x844 and 412x915) pulls back cleanly with safe side margins.
+  for (const aspect of [371 / 641, 391 / 695]) {
+    const dist = computeSplashCameraDistance(6.9, aspect, 3.15, 1.85, 36, 1.14);
+    assert.ok(dist > 15, `expected pulled-back distance for aspect ${aspect}, got ${dist}`);
+    const visibleHalfW = dist * tanHalfV * aspect;
+    assert.ok(visibleHalfW >= 3.15 * 1.12, `visible half-width ${visibleHalfW} must fit logo + ring`);
+  }
+});

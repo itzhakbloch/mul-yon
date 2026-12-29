@@ -7,6 +7,28 @@
  *     forward into a wall-clock-timed 360-degree drone orbit (no clamped-dt slowdown).
  * Guards: try/catch/finally rAF, webglcontextlost, visibilitychange, glbFailed, skipRequested.
  */
+/**
+ * Compute camera distance so a centered logo bounding box fits comfortably inside
+ * the viewport on both narrow portrait mobile and wide desktop aspect ratios.
+ */
+export function computeSplashCameraDistance(
+  baseDistance,
+  aspect,
+  fitHalfWidth = 3.15,
+  fitHalfHeight = 1.85,
+  fovDeg = 36,
+  margin = 1.14
+) {
+  const safeBase = Number.isFinite(baseDistance) && baseDistance > 0 ? baseDistance : 6.2;
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.1 ? aspect : 16 / 9;
+  const safeFov = Number.isFinite(fovDeg) && fovDeg > 1 ? fovDeg : 36;
+  const tanHalfV = Math.tan((safeFov * Math.PI) / 360);
+  const tanHalfH = tanHalfV * safeAspect;
+  const distForW = (fitHalfWidth * margin) / tanHalfH;
+  const distForH = (fitHalfHeight * margin) / tanHalfV;
+  return Math.max(safeBase, distForW, distForH);
+}
+
 export function mountSplash3D({
   host,
   THREE,
@@ -58,7 +80,7 @@ export function mountSplash3D({
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 60);
+  const camera = new THREE.PerspectiveCamera(36, width / height, 0.1, 80);
 
   // Tiny procedural PMREM night-gold reflection studio (0 KB download)
   let pmremGen = null;
@@ -193,6 +215,8 @@ export function mountSplash3D({
   let stage2StartedAt = 0;
   let stage2ElapsedMs = 0;
   let stage2OffsetY = 0;
+  let stage2FitHalfW = 3.15;
+  let stage2FitHalfH = 1.85;
   let liveSpinMs = 0;
   let hiddenAt = null;
   let readyRequested = false;
@@ -503,7 +527,8 @@ export function mountSplash3D({
       legMatL.emissiveIntensity = pulse;
       legMatR.emissiveIntensity = pulse;
       centerVMat.emissiveIntensity = pulse + 0.04;
-      camera.position.set(0, 0.10, 6.2);
+      const d1 = computeSplashCameraDistance(6.2, camera.aspect, 2.25, 1.55, camera.fov, 1.16);
+      camera.position.set(0, 0.10, d1);
       camera.lookAt(0, 0.08, 0);
       return;
     }
@@ -576,8 +601,11 @@ export function mountSplash3D({
     const e = easeInOut(o);
     const a = Math.PI * 0.5 + e * Math.PI * 2 * ORBIT_TURNS;
     const lift = ORBIT_TURNS >= 2 ? (Math.sin(e * Math.PI * ORBIT_TURNS) * 0.5 + 0.5) * Math.sin(e * Math.PI) : Math.sin(e * Math.PI);
-    const cy = 0.12 + lift * 2.85;
-    const r = 6.2 + (6.9 - 6.2) * eE + lift * 1.95;
+    const baseR = 6.2 + (6.9 - 6.2) * eE;
+    const framedBase = computeSplashCameraDistance(baseR, camera.aspect, stage2FitHalfW, stage2FitHalfH, camera.fov, 1.14);
+    const radiusScale = framedBase / baseR;
+    const cy = 0.12 + lift * 2.85 * radiusScale;
+    const r = framedBase + lift * 1.95 * radiusScale;
     camera.position.set(Math.cos(a) * r, cy, Math.sin(a) * r);
     camera.lookAt(0, 0.04, 0);
     if (glbGroup && (auraMesh || auraBackMesh)) {
@@ -740,6 +768,18 @@ export function mountSplash3D({
             rb.getCenter(rc);
             rb.getSize(rsz);
             const ringR = Math.max(2.35, Math.min(2.95, Math.max(rsz.x, rsz.z) * 0.465));
+            const glbBounds = new THREE.Box3().setFromObject(glbGroup);
+            stage2FitHalfW = Math.max(
+              3.15,
+              Math.abs(glbBounds.min.x),
+              Math.abs(glbBounds.max.x),
+              ringR + 0.42
+            );
+            stage2FitHalfH = Math.max(
+              1.85,
+              Math.abs(glbBounds.min.y),
+              Math.abs(glbBounds.max.y)
+            );
 
             ringTiltGroup = new THREE.Group();
             ringTiltGroup.position.copy(rc);
@@ -974,6 +1014,10 @@ export function mountSplash3D({
         camera.updateProjectionMatrix();
         renderer.setPixelRatio(computeDpr(width));
         renderer.setSize(width, height, false);
+        try {
+          updateMotion();
+          renderer.render(scene, camera);
+        } catch {}
       }, 100);
     });
     resizeObserver.observe(host);

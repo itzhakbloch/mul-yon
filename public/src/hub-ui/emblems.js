@@ -44,19 +44,19 @@ export function parseEmblemManifest(raw) {
   for (const [id, spec] of Object.entries(raw.emblems)) {
     if (!ID_RE.test(id) || !isPlainObject(spec)) continue;
     if (!isSafeEmblemPath(spec.poster)) continue;
-    const cols = toPositiveInt(spec.cols, 6, 32);
+    const cols = toPositiveInt(spec.cols, 4, 32);
     const rows = toPositiveInt(spec.rows, 4, 32);
     const maxFrames = cols * rows;
     const frames = toPositiveInt(spec.frames, maxFrames, maxFrames);
     result[id] = {
       poster: spec.poster,
       sheet: isSafeEmblemPath(spec.sheet) ? spec.sheet : null,
-      frameWidth: toPositiveInt(spec.frameWidth, 256, 2048),
-      frameHeight: toPositiveInt(spec.frameHeight, 192, 2048),
+      frameWidth: toPositiveInt(spec.frameWidth, 512, 2048),
+      frameHeight: toPositiveInt(spec.frameHeight, 384, 2048),
       cols,
       rows,
       frames,
-      fps: toClampedFps(spec.fps, 15)
+      fps: toClampedFps(spec.fps, 12)
     };
   }
   return result;

@@ -56,17 +56,17 @@ BUILDERS = {
     "media": build_media,
 }
 
-FRAMES = 24
-COLS = 6
+FRAMES = 16
+COLS = 4
 ROWS = 4
-CELL_W = 256
-CELL_H = 192
-POSTER_W = 448
-POSTER_H = 336
+CELL_W = 512
+CELL_H = 384
+POSTER_W = 512
+POSTER_H = 384
 CONTACT_W = 512
 CONTACT_H = 384
-FPS = 15
-MOTION_INDICES = (0, 4, 8, 12, 16, 20)
+FPS = 12
+MOTION_INDICES = (0, 3, 6, 9, 12, 15)
 
 
 def _parse_args():
@@ -159,22 +159,11 @@ def run_export_phase(args, modules):
         tm0 = time.time()
         builder = BUILDERS[mod_id]
 
-        # 1. Build at poster resolution & render crisp hero keyframe
-        animate, bloom_ok = builder(POSTER_W, POSTER_H, samples=args.samples, use_bloom=not args.no_bloom)
-        animate(0.0)
+        # 1. Build at crisp 512x384 loop resolution & render seamless 16-frame cycle
+        animate, bloom_ok = builder(CELL_W, CELL_H, samples=args.samples, use_bloom=not args.no_bloom)
         mod_tmp = os.path.join(args.temp_dir, "frames", mod_id)
         os.makedirs(mod_tmp, exist_ok=True)
 
-        poster_tmp_png = os.path.join(mod_tmp, "poster.png")
-        poster_arr = _render_to_topdown(scene, poster_tmp_png)
-        poster_margins = measure_alpha_margins(poster_arr)
-        poster_path = os.path.join(args.out_dir, f"{mod_id}-poster.webp")
-        poster_bytes, poster_q = save_poster_webp(poster_arr, poster_path, scene, initial_quality=88, target_max_bytes=95_000)
-        contact_items.append((mod_id, poster_arr))
-
-        # 2. Switch to frame resolution and render seamless 24-frame loop
-        scene.render.resolution_x = CELL_W
-        scene.render.resolution_y = CELL_H
         frame_arrays = []
         worst_l, worst_r, worst_t, worst_b = 100.0, 100.0, 100.0, 100.0
         worst_border = 0
@@ -191,6 +180,13 @@ def run_export_phase(args, modules):
             worst_border = max(worst_border, fm["border_touch_px"])
             frame_arrays.append(f_arr)
 
+        # Reuse frame 0 as the crisp poster for exact 1:1 parity with zero hover pop.
+        poster_arr = frame_arrays[0]
+        poster_margins = measure_alpha_margins(poster_arr)
+        poster_path = os.path.join(args.out_dir, f"{mod_id}-poster.webp")
+        poster_bytes, poster_q = save_poster_webp(poster_arr, poster_path, scene, initial_quality=88, target_max_bytes=140_000)
+        contact_items.append((mod_id, poster_arr))
+
         seam = compute_loop_seam(frame_arrays)
         sheet_path = os.path.join(args.out_dir, f"{mod_id}-sheet.webp")
         sheet_bytes, sheet_q, sw, sh = pack_sprite_sheet(
@@ -199,7 +195,7 @@ def run_export_phase(args, modules):
             scene,
             cols=COLS,
             rows=ROWS,
-            max_bytes=950_000,
+            max_bytes=1_150_000,
         )
         motion_rows.append((mod_id, [frame_arrays[i] for i in MOTION_INDICES]))
 
@@ -229,7 +225,7 @@ def run_export_phase(args, modules):
 
     manifest_path = os.path.join(args.out_dir, "manifest.json")
     manifest = {
-        "version": 2,
+        "version": 3,
         "emblems": manifest_emblems,
     }
     with open(manifest_path, "w", encoding="utf-8", newline="\n") as fh:
@@ -262,7 +258,7 @@ def main():
     for m in modules:
         if m not in BUILDERS:
             raise SystemExit(f"Unknown module id: {m}")
-    print(f"[HUB-EMBLEMS V2] Blender {bpy.app.version_string} phase={args.phase} samples={args.samples} modules={modules}", flush=True)
+    print(f"[HUB-EMBLEMS V3] Blender {bpy.app.version_string} phase={args.phase} samples={args.samples} modules={modules}", flush=True)
     if args.phase == "contact":
         run_contact_phase(args, modules)
     else:

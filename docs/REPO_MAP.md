@@ -236,8 +236,8 @@ Summary: 362 source/tool scripts, 128 test files, 77 web/data assets, 37 markdow
   - exports: MODERATION_PANEL_VERSION, MODERATION_PREVIEW_LABEL, MODERATION_SAMPLE_DAY_MS, MODERATION_SAMPLE_EVIDENCE, MODERATION_SAMPLE_HOUR_MS, MODERATION_SAMPLE_STATEMENT, createModerationPanel, createModerationPreview, decidePreviewAppeal, describeModerationLocale, describeModerationPreview, expirePreviewEnforcement, filePreviewAppeal, getModerationDomElements, summarizeModerationPreview | imports: ../../pillars/moderation/index.js | usedBy: 2
 - `public/src/core/app/renderer-seam.js` (445 lines) — Neutral renderer seam isolating app orchestration from concrete Three.js and
   - exports: RENDERER_ENGINE_LEGACY, RENDERER_ENGINE_THREE, RENDERER_HOOK_NAMES, createRendererSeam, isBrooklynStreetData, normalizeEngineName, parseRendererPreferenceFromSearch, resolveInitialBrooklynEnginePreference | imports: ../worlds/renderer-preference.js | usedBy: 3
-- `public/src/core/app/splash-3d.js` (1078 lines) — splash-3d.js (v8)
-  - exports: default, mountSplash3D | usedBy: 1
+- `public/src/core/app/splash-3d.js` (1122 lines) — splash-3d.js (v8)
+  - exports: computeSplashCameraDistance, default, mountSplash3D | usedBy: 1
 - `public/src/core/app/splash-screen.js` (421 lines) — Boot splash progress: a DOM-free stage machine plus a thin DOM adapter
   - exports: SPLASH_DARKEN_MS, SPLASH_FADE_MS, SPLASH_FAILSAFE_MS, SPLASH_PREVIEW_HOLD_MS, SPLASH_REVEAL_MS, SPLASH_STAGES, SPLASH_STAR_COUNT, createSplashProgress, mountSplashScreen | imports: ./splash-3d.js | usedBy: 2
 - `public/src/core/app/theater-panel.js` (763 lines) — Browser-shell adapter for the in-world Bijou screening room
@@ -381,7 +381,7 @@ Summary: 362 source/tool scripts, 128 test files, 77 web/data assets, 37 markdow
   - exports: GAME_FILTER_CHIP_IDS, attachGamePreviewHover, buildGameFilterChips, createGamePreview, filterGamesByChip, gameMatchesChip, getGamePreviewSpec, isPreviewActive, isReducedMotionPreferred, listHubGameCards, paintGamePreview, resolveGamePreviewSpec, resolvePreviewDpr, setPreviewActive, stopPreviewAnimation, validateGamePreviewRegistry | imports: ../hub/games-classic-3d-index.js, ../hub/games-index.js | usedBy: 2
 - `public/src/hub-ui/grid-viper-host.js` (675 lines)
   - imports: ../arcade-cabinets.js, ../arcade-session.js, ../hub/games-index.js, ../hub/hub-i18n.js, ./starfield-3d.js, ./storage-safe.js
-- `public/src/hub-ui/main.js` (735 lines)
+- `public/src/hub-ui/main.js` (775 lines)
   - imports: ../hub/games-index.js, ../hub/hub-i18n.js, ../hub/hub-registry.js, ../hub/hub-router.js, ../hub/maps-index.js, ../hub/media-index.js, ../hub/shops-catalog.js, ./emblems.js, ./game-card-click.js, ./game-previews.js, ./starfield-3d.js, ./storage-safe.js, ./tilt-3d.js
 - `public/src/hub-ui/starfield-3d.js` (197 lines) — Dual-layer crisp pinpoint starfield renderer (no blurry blobs, no external assets)
   - exports: mountDualStarfield | usedBy: 2
@@ -923,8 +923,8 @@ Total: 15 vendored files across 2 libraries.
 - `public/games/stack-spire-3d/style.css` (15 lines)
 - `public/hub-assets/emblems/manifest.json` (65 lines)
 - `public/index.html` (579 lines)
-- `public/launcher.css` (1723 lines)
-- `public/launcher.html` (311 lines)
+- `public/launcher.css` (1777 lines)
+- `public/launcher.html` (314 lines)
 - `public/media/rights/brooklyn-corner-rights.json` (25 lines)
 - `public/media/rights/theater-corner-rights.json` (25 lines)
 - `public/media/tracks/corner-lights-original-en-us.json` (71 lines)
@@ -1028,7 +1028,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/hub-media.test.mjs` (55 lines)
 - `tests/hub-pillars-integration.test.mjs` (104 lines)
 - `tests/hub-shops.test.mjs` (138 lines)
-- `tests/hub-ui-static.test.mjs` (396 lines)
+- `tests/hub-ui-static.test.mjs` (412 lines)
 - `tests/i18n-foundation.test.mjs` (213 lines)
 - `tests/interior-streamer.test.mjs` (133 lines)
 - `tests/iris-verifier.test.mjs` (200 lines)
@@ -1056,7 +1056,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/pillar-moderation.test.mjs` (1320 lines)
 - `tests/pillar-spatial-audio.test.mjs` (169 lines)
 - `tests/play-host-security.test.mjs` (50 lines)
-- `tests/playtest-core-bugs.test.mjs` (362 lines)
+- `tests/playtest-core-bugs.test.mjs` (367 lines)
 - `tests/procedural-textures.test.mjs` (318 lines)
 - `tests/prop-inspector.test.mjs` (302 lines)
 - `tests/renderer-preference.test.mjs` (51 lines)
@@ -1067,7 +1067,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/server-security.test.mjs` (452 lines)
 - `tests/sparring-ring.test.mjs` (211 lines)
 - `tests/spatial-descriptions.test.mjs` (417 lines)
-- `tests/splash-screen.test.mjs` (248 lines)
+- `tests/splash-screen.test.mjs` (264 lines)
 - `tests/split-app.test.mjs` (844 lines)
 - `tests/split-renderer.test.mjs` (331 lines)
 - `tests/stage25-hardening.test.mjs` (387 lines)

@@ -329,9 +329,10 @@ test("game card click resolution: card clicks navigate, Play anchors keep native
   assert.doesNotMatch(main, /innerHTML/);
 });
 
-test("v2 Blender emblems manifest, loader, Media unlock, badge removal, and obsidian vertical Games CSS", () => {
+test("v3 Blender emblems manifest, loader, full-card active slabs, Media picker, and obsidian vertical Games CSS", () => {
   assert.ok(exists("public/src/hub-ui/emblems.js"));
   const rawManifest = JSON.parse(read("public/hub-assets/emblems/manifest.json"));
+  assert.equal(rawManifest.version, 3);
   const parsed = parseEmblemManifest(rawManifest);
   const expectedIds = ["multiverse", "shops", "games", "maps", "learning-zone", "media"];
   assert.deepEqual(Object.keys(parsed), expectedIds);
@@ -341,17 +342,19 @@ test("v2 Blender emblems manifest, loader, Media unlock, badge removal, and obsi
     assert.ok(isSafeEmblemPath(entry.sheet), `${id} sheet must be safe relative path`);
     assert.ok(exists(entry.poster.replace(/^\.\//, "public/")), `${id} poster missing on disk`);
     assert.ok(exists(entry.sheet.replace(/^\.\//, "public/")), `${id} sheet missing on disk`);
-    assert.equal(entry.cols, 6);
+    assert.equal(entry.frameWidth, 512);
+    assert.equal(entry.frameHeight, 384);
+    assert.equal(entry.cols, 4);
     assert.equal(entry.rows, 4);
-    assert.equal(entry.frames, 24);
-    assert.equal(entry.fps, 15);
+    assert.equal(entry.frames, 16);
+    assert.equal(entry.fps, 12);
   }
-  const p0 = computeSpritePosition(0, 6, 4);
+  const p0 = computeSpritePosition(0, 4, 4);
   assert.equal(p0.x, "0.0000%");
   assert.equal(p0.y, "0.0000%");
-  assert.equal(p0.backgroundSize, "600% 400%");
-  const pLast = computeSpritePosition(23, 6, 4);
-  assert.equal(pLast.col, 5);
+  assert.equal(p0.backgroundSize, "400% 400%");
+  const pLast = computeSpritePosition(15, 4, 4);
+  assert.equal(pLast.col, 3);
   assert.equal(pLast.row, 3);
   assert.equal(pLast.x, "100.0000%");
   assert.equal(pLast.y, "100.0000%");
@@ -359,14 +362,25 @@ test("v2 Blender emblems manifest, loader, Media unlock, badge removal, and obsi
   assert.equal(isSafeEmblemPath("../secret.webp"), false);
   assert.equal(isSafeEmblemPath("data:image/webp;base64,abc"), false);
 
+  const html = read("public/launcher.html");
+  assert.match(html, /id="media-workspace"/);
+  assert.match(html, /id="media-player-pane"/);
+  assert.match(html, /id="media-catalog"[^>]*role="listbox"/);
+
   const main = read("public/src/hub-ui/main.js");
   assert.match(main, /from "\.\/emblems\.js"/);
   assert.match(main, /loadEmblemManifest\(\)/);
   assert.doesNotMatch(main, /slab-badge/);
+  assert.doesNotMatch(main, /slab-footer|slab-link/);
+  assert.doesNotMatch(main, /action\.launch|action\.open/);
+  assert.match(main, /el\("a",\s*\{\s*className:\s*"slab-3d slab-3d--nav"/);
   assert.match(main, /new Set\(\["multiverse", "games", "media"\]\)/);
   assert.match(main, /el\("video"/);
   assert.match(main, /preload:\s*"metadata"/);
   assert.match(main, /playsinline:\s*true/);
+  assert.match(main, /media-item-row/);
+  assert.match(main, /role:\s*"option"/);
+  assert.match(main, /"aria-selected"/);
   assert.match(main, /tr\("status\.comingSoon"\)/);
 
   const media = listMediaItems();
@@ -380,6 +394,8 @@ test("v2 Blender emblems manifest, loader, Media unlock, badge removal, and obsi
   assert.match(css, /\.game-preview\s*\{[^}]*aspect-ratio:\s*16\s*\/\s*9/);
   assert.match(css, /body:not\(\[data-view="hub"\]\)\s*\.hub-rig\s*\{[^}]*--stage-tilt-scale:\s*0/);
   assert.doesNotMatch(css, /\.slab-badge\b/);
+  assert.doesNotMatch(css, /\.slab-footer\b/);
+  assert.doesNotMatch(css, /\.slab-link\b/);
   for (const oldHex of ["#331c1b", "#231416", "#180d10", "#6b2920", "#4f1d18"]) {
     assert.equal(css.toLowerCase().includes(oldHex), false, `old brown/rust hex ${oldHex} must be replaced`);
   }

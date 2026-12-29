@@ -45,7 +45,8 @@ const state = {
   route: parseHubRoute(window.location.hash || "#hub"),
   history: createHubHistoryState(window.location.hash || "#hub"),
   scores: createEmptyScoreBoard(),
-  gameFilter: "All"
+  gameFilter: "All",
+  selectedMediaId: null
 };
 
 let emblemMap = null;
@@ -287,23 +288,7 @@ function renderHubGrid() {
     const indexLabel = String(idx + 1).padStart(2, "0");
     const isEnabled = enabledModuleIds.has(mod.id);
     const isMultiverse = mod.id === "multiverse";
-    const ctaLabel = isMultiverse ? tr("action.launch") : tr("action.open");
-
     const launchSearch = window.location?.search || "";
-    const footerChildren = isMultiverse
-      ? [
-          el("a", {
-            className: "slab-link slab-link-primary",
-            href: preserveRuntimeQueryParams(mod.entryTarget, launchSearch),
-            draggable: "false",
-            dataset: { launch: "world" },
-            text: tr("action.launch")
-          })
-        ]
-      : [
-          el("span", { text: ctaLabel }),
-          el("span", { className: "slab-arrow", text: "↗", attrs: { "aria-hidden": "true" } })
-        ];
 
     const emblemBox = el("span", {
       className: "slab-emblem",
@@ -312,45 +297,35 @@ function renderHubGrid() {
     });
 
     const faceChildren = [
-      el("span", { className: "slab-top-row" }, [
-        el("span", { className: "slab-index", text: indexLabel })
-      ]),
       emblemBox,
       el("span", { className: "slab-copy" }, [
+        el("span", { className: "slab-index", text: indexLabel }),
         el("h2", { className: "slab-title", text: tr(mod.titleKey) }),
         el("p", { className: "slab-subtitle", text: tr(mod.subtitleKey) })
       ])
     ];
 
-    if (isEnabled) {
-      faceChildren.push(el("span", { className: isMultiverse ? "slab-footer slab-footer-links" : "slab-footer" }, footerChildren));
-    }
-
     const ariaLabel = isEnabled
       ? `${tr(mod.titleKey)} — ${tr(mod.subtitleKey)}`
       : `${tr(mod.titleKey)} — ${tr(mod.subtitleKey)} — ${tr("status.comingSoon")}`;
 
+    const face = el("span", { className: "slab-face-front" }, faceChildren);
     let slab;
-    if (isMultiverse) {
-      const face = el("span", { className: "slab-face-front" }, faceChildren);
-      slab = el("div", {
-        className: "slab-3d slab-3d--actions",
-        dataset: { moduleId: mod.id },
-        attrs: { "role": "group", "aria-label": ariaLabel }
-      }, [...createExtrudedSides("slab"), face]);
-    } else if (isEnabled) {
-      const face = el("a", {
-        className: "slab-face-front slab-face-link",
-        href: mod.route || "#games",
-        draggable: "false",
-        attrs: { "aria-label": ariaLabel }
-      }, faceChildren);
-      slab = el("div", {
+    if (isEnabled) {
+      const targetHref = isMultiverse
+        ? preserveRuntimeQueryParams(mod.entryTarget, launchSearch)
+        : (mod.route || "#games");
+      const dataset = isMultiverse
+        ? { moduleId: mod.id, launch: "world" }
+        : { moduleId: mod.id };
+      slab = el("a", {
         className: "slab-3d slab-3d--nav",
-        dataset: { moduleId: mod.id }
+        href: targetHref,
+        draggable: "false",
+        dataset,
+        attrs: { "aria-label": ariaLabel }
       }, [...createExtrudedSides("slab"), face]);
     } else {
-      const face = el("span", { className: "slab-face-front" }, faceChildren);
       slab = el("button", {
         className: "slab-3d is-disabled",
         type: "button",
@@ -529,69 +504,134 @@ function renderLearningZone() {
   if (emptyMsg) emptyMsg.textContent = tr("learningZone.empty");
 }
 
+function renderMediaPlayer(pane, item, { autoplay = false } = {}) {
+  if (!pane || !item) return;
+  clear(pane);
+  const player = item.kind === "video"
+    ? el("video", {
+        className: "media-player",
+        controls: true,
+        preload: "metadata",
+        playsinline: true,
+        src: item.src,
+        attrs: { "aria-label": item.titleEn }
+      })
+    : item.kind === "audio"
+      ? el("audio", {
+          className: "media-audio",
+          controls: true,
+          preload: "metadata",
+          src: item.src,
+          attrs: { "aria-label": item.titleEn }
+        })
+      : el("img", {
+          className: "media-player",
+          src: item.src,
+          alt: item.titleEn,
+          draggable: "false",
+          decoding: "async"
+        });
+
+  const infoChildren = [
+    el("div", { className: "media-card-meta" }, [
+      el("span", { className: "media-kind-pill", text: item.kind })
+    ]),
+    el("h2", { className: "media-card-title", text: item.titleEn })
+  ];
+  if (Array.isArray(item.tags) && item.tags.length > 0) {
+    infoChildren.push(
+      el("div", { className: "media-tags" }, item.tags.map((tag) => el("span", { className: "media-tag", text: tag })))
+    );
+  }
+
+  pane.appendChild(
+    el("article", { className: "media-card", dataset: { mediaId: item.id } }, [
+      player,
+      el("div", { className: "media-card-info" }, infoChildren)
+    ])
+  );
+
+  if (autoplay && typeof player.play === "function") {
+    try {
+      const p = player.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    } catch {
+      // Ignore autoplay rejections cleanly.
+    }
+  }
+}
+
 function renderMedia() {
-  const grid = byId("media-grid");
+  const workspace = byId("media-workspace");
+  const pane = byId("media-player-pane");
+  const catalog = byId("media-catalog");
   const emptyBlock = byId("media-empty-block");
   const emptyMsg = byId("media-empty-message");
   const items = listMediaItems();
   if (items.length === 0) {
-    if (grid) {
-      clear(grid);
-      grid.classList.add("hidden");
-    }
+    if (pane) clear(pane);
+    if (catalog) clear(catalog);
+    if (workspace) workspace.classList.add("hidden");
     if (emptyBlock) emptyBlock.classList.remove("hidden");
     if (emptyMsg) emptyMsg.textContent = tr("media.empty");
     return;
   }
   if (emptyBlock) emptyBlock.classList.add("hidden");
-  if (!grid) return;
-  grid.classList.remove("hidden");
-  clear(grid);
+  if (workspace) workspace.classList.remove("hidden");
 
+  const selected = items.find((item) => item.id === state.selectedMediaId) || items[0];
+  state.selectedMediaId = selected.id;
+  renderMediaPlayer(pane, selected, { autoplay: false });
+
+  if (!catalog) return;
+  clear(catalog);
   for (const item of items) {
-    const player = item.kind === "video"
-      ? el("video", {
-          className: "media-player",
-          controls: true,
-          preload: "metadata",
-          playsinline: true,
-          src: item.src,
-          attrs: { "aria-label": item.titleEn }
-        })
-      : item.kind === "audio"
-        ? el("audio", {
-            className: "media-audio",
-            controls: true,
-            preload: "metadata",
-            src: item.src,
-            attrs: { "aria-label": item.titleEn }
-          })
-        : el("img", {
-            className: "media-player",
-            src: item.src,
-            alt: item.titleEn,
-            draggable: "false",
-            decoding: "async"
-          });
-
-    const infoChildren = [
-      el("div", { className: "media-card-meta" }, [
-        el("span", { className: "media-kind-pill", text: item.kind })
-      ]),
-      el("h2", { className: "media-card-title", text: item.titleEn })
-    ];
-    if (Array.isArray(item.tags) && item.tags.length > 0) {
-      infoChildren.push(
-        el("div", { className: "media-tags" }, item.tags.map((tag) => el("span", { className: "media-tag", text: tag })))
-      );
-    }
-
-    grid.appendChild(
-      el("article", { className: "media-card", dataset: { mediaId: item.id } }, [
-        player,
-        el("div", { className: "media-card-info" }, infoChildren)
+    const isSelected = item.id === selected.id;
+    const rowChildren = [
+      el("span", { className: "media-item-thumb", attrs: { "aria-hidden": "true" } }, [makeIcon("media")]),
+      el("span", { className: "media-item-body" }, [
+        el("span", { className: "media-item-top" }, [
+          el("span", { className: "media-item-title", text: item.titleEn }),
+          el("span", { className: "media-kind-pill", text: item.kind })
+        ]),
+        Array.isArray(item.tags) && item.tags.length > 0
+          ? el("span", { className: "media-tags" }, item.tags.map((tag) => el("span", { className: "media-tag", text: tag })))
+          : null,
+        el("span", { className: "media-item-state", text: isSelected ? "Playing" : "Select" })
       ])
-    );
+    ];
+    const row = el("button", {
+      className: isSelected ? "media-item-row is-selected" : "media-item-row",
+      type: "button",
+      draggable: "false",
+      dataset: { mediaId: item.id },
+      attrs: { role: "option", "aria-selected": isSelected ? "true" : "false" }
+    }, rowChildren);
+
+    row.addEventListener("click", () => {
+      if (state.selectedMediaId === item.id) {
+        const current = pane ? pane.querySelector("video, audio") : null;
+        if (current && typeof current.play === "function") {
+          try {
+            const p = current.play();
+            if (p && typeof p.catch === "function") p.catch(() => {});
+          } catch {}
+        }
+        return;
+      }
+      state.selectedMediaId = item.id;
+      pauseMediaPlayers();
+      renderMediaPlayer(pane, item, { autoplay: true });
+      catalog.querySelectorAll(".media-item-row").forEach((btn) => {
+        const active = btn.dataset.mediaId === item.id;
+        btn.classList.toggle("is-selected", active);
+        btn.setAttribute("aria-selected", active ? "true" : "false");
+        const stateLabel = btn.querySelector(".media-item-state");
+        if (stateLabel) stateLabel.textContent = active ? "Playing" : "Select";
+      });
+    });
+
+    catalog.appendChild(row);
   }
 }
 
