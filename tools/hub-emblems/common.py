@@ -1,9 +1,9 @@
-"""Shared Blender 5.3 scene, camera, lighting, material, and M-geometry helpers."""
+"""Shared Blender 5.3 scene, camera, lighting, UV, textured-material, and M-geometry helpers (v2)."""
 
 import math
 import bpy
 import bmesh
-from mathutils import Vector, Matrix, Euler
+from mathutils import Vector, Euler
 
 
 # Canonical bold 12-vertex CCW "M" silhouette in (X, Z) plane.
@@ -25,7 +25,7 @@ M_POLY_2D = [
 
 
 def clear_scene():
-    """Remove all objects and orphan datablocks for deterministic isolated builds."""
+    """Remove all objects and orphan datablocks (including packed images) for isolated builds."""
     scene = bpy.context.scene
     if hasattr(scene, "compositing_node_group") and scene.compositing_node_group is not None:
         scene.compositing_node_group = None
@@ -39,14 +39,15 @@ def clear_scene():
         bpy.data.lights,
         bpy.data.cameras,
         bpy.data.node_groups,
+        bpy.data.images,
     ):
         for block in list(col):
             if block.users == 0:
                 col.remove(block)
 
 
-def _setup_alpha_bloom_compositor(scene, threshold=0.92, strength=0.34, size=0.46, floor=0.018, alpha_gain=0.48):
-    """Configure Blender 5.3 compositor bloom while preserving transparent background alpha."""
+def _setup_alpha_bloom_compositor(scene, threshold=0.80, strength=0.40, size=0.55, floor=0.012, alpha_gain=0.56):
+    """Configure Blender 5.3 compositor bloom while preserving straight transparent alpha."""
     if not hasattr(scene, "compositing_node_group"):
         return False
     nt = bpy.data.node_groups.new("HubEmblemComp", "CompositorNodeTree")
@@ -105,8 +106,8 @@ def _setup_alpha_bloom_compositor(scene, threshold=0.92, strength=0.34, size=0.4
     return True
 
 
-def configure_scene(res_x, res_y, samples=16, use_bloom=True):
-    """Configure Blender 5.3 EEVEE for crisp transparent RGBA Hub emblem rendering."""
+def configure_scene(res_x, res_y, samples=16, use_bloom=True, world_color=(0.042, 0.046, 0.090), world_strength=0.25, exposure=-0.06, bloom_strength=0.40, bloom_threshold=0.80):
+    """Configure Blender 5.3 EEVEE for dramatic, richly textured transparent RGBA Hub emblem rendering."""
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_EEVEE"
     ee = scene.eevee
@@ -131,10 +132,9 @@ def configure_scene(res_x, res_y, samples=16, use_bloom=True):
         scene.view_settings.look = "AgX - Punchy"
     except Exception:
         scene.view_settings.look = "None"
-    scene.view_settings.exposure = -0.15
+    scene.view_settings.exposure = exposure
     scene.view_settings.gamma = 1.0
 
-    # Moody dark studio world for rich metallic reflections without washing shadows.
     if scene.world is None:
         scene.world = bpy.data.worlds.new("HubEmblemWorld")
     world = scene.world
@@ -145,13 +145,20 @@ def configure_scene(res_x, res_y, samples=16, use_bloom=True):
         bg = world.node_tree.nodes.new("ShaderNodeBackground")
         out = world.node_tree.nodes.get("World Output") or world.node_tree.nodes.new("ShaderNodeOutputWorld")
         world.node_tree.links.new(bg.outputs["Background"], out.inputs["Surface"])
-    bg.inputs["Color"].default_value = (0.055, 0.062, 0.105, 1.0)
-    bg.inputs["Strength"].default_value = 0.30
+    bg.inputs["Color"].default_value = (*world_color, 1.0)
+    bg.inputs["Strength"].default_value = world_strength
 
     bloom_ok = False
     if use_bloom:
         try:
-            bloom_ok = _setup_alpha_bloom_compositor(scene)
+            bloom_ok = _setup_alpha_bloom_compositor(
+                scene,
+                threshold=bloom_threshold,
+                strength=bloom_strength,
+                size=0.55,
+                floor=0.012,
+                alpha_gain=0.56,
+            )
         except Exception as exc:
             print(f"[WARN] Bloom compositor skipped cleanly: {exc}", flush=True)
             if hasattr(scene, "compositing_node_group"):
@@ -159,8 +166,8 @@ def configure_scene(res_x, res_y, samples=16, use_bloom=True):
     return bloom_ok
 
 
-def setup_camera(target=(0.0, 0.0, 1.28), distance=7.9, azim_deg=-20.0, elev_deg=15.0, lens=52.0):
-    """Place a heroic 3/4 camera pointing cleanly at target."""
+def setup_camera(target=(0.0, 0.0, 1.28), distance=8.6, azim_deg=23.0, elev_deg=18.0, lens=54.0):
+    """Place a heroic 3/4 camera at front-right (+X, -Y, +Z) matching reference perspective."""
     az = math.radians(azim_deg)
     el = math.radians(elev_deg)
     tgt = Vector(target)
@@ -183,11 +190,12 @@ def setup_camera(target=(0.0, 0.0, 1.28), distance=7.9, azim_deg=-20.0, elev_deg
     return cam_obj
 
 
-def add_area_light(name, location, target, color, energy, size=2.4, size_y=None):
-    """Create a directed rectangular/square AREA light aimed at target."""
+def add_area_light(name, location, target, color, energy, size=2.4, size_y=None, use_shadow=False):
+    """Create a directed AREA light. Default use_shadow=False to prevent EEVEE shadow buffer overflow."""
     ldata = bpy.data.lights.new(name=name, type="AREA")
     ldata.color = color
     ldata.energy = energy
+    ldata.use_shadow = bool(use_shadow)
     if size_y is not None:
         ldata.shape = "RECTANGLE"
         ldata.size = size
@@ -203,23 +211,56 @@ def add_area_light(name, location, target, color, energy, size=2.4, size_y=None)
     return lobj
 
 
+def add_point_light(name, location, color, energy, radius=0.35, use_shadow=False, parent=None):
+    """Create a non-shadow accent point light for warm/neon bounce glow."""
+    ldata = bpy.data.lights.new(name=name, type="POINT")
+    ldata.color = color
+    ldata.energy = energy
+    ldata.shadow_soft_size = radius
+    ldata.use_shadow = bool(use_shadow)
+    lobj = bpy.data.objects.new(name=name, object_data=ldata)
+    bpy.context.collection.objects.link(lobj)
+    lobj.location = Vector(location)
+    if parent is not None:
+        lobj.parent = parent
+    return lobj
+
+
 def setup_three_point_rim_lights(
-    key_color=(1.0, 0.96, 0.92),
-    rim_left_color=(0.35, 0.85, 1.0),
-    rim_right_color=(1.0, 0.42, 0.78),
+    key_color=(1.0, 0.95, 0.90),
+    rim_left_color=(0.30, 0.85, 1.0),
+    rim_right_color=(1.0, 0.40, 0.78),
     fill_color=(0.55, 0.65, 1.0),
-    key_energy=210.0,
-    rim_energy=290.0,
+    key_energy=230.0,
+    rim_energy=310.0,
     fill_energy=68.0,
-    top_energy=150.0,
+    top_energy=145.0,
     target=(0.0, 0.0, 1.28),
 ):
-    """Strong key + dual colored rims + subtle fill + top bevel specular strip."""
-    add_area_light("KeyLight", (-3.8, -5.2, 5.2), target, key_color, key_energy, size=3.4)
-    add_area_light("RimLeft", (-4.8, 3.2, 2.8), target, rim_left_color, rim_energy, size=2.6, size_y=4.2)
-    add_area_light("RimRight", (4.8, 3.0, 2.6), target, rim_right_color, rim_energy, size=2.6, size_y=4.2)
-    add_area_light("FillLight", (3.2, -5.0, 0.5), target, fill_color, fill_energy, size=4.0)
-    add_area_light("TopStrip", (0.0, -1.0, 5.8), target, (0.96, 0.98, 1.0), top_energy, size=5.0, size_y=0.9)
+    """ONLY KeyLight casts shadows (1 shadow light total) -> eliminates 'Shadow buffer full'."""
+    add_area_light("KeyLight", (3.6, -5.2, 5.4), target, key_color, key_energy, size=3.4, use_shadow=True)
+    add_area_light("RimLeft", (-4.8, 2.8, 2.8), target, rim_left_color, rim_energy, size=2.6, size_y=4.2, use_shadow=False)
+    add_area_light("RimRight", (4.8, 2.6, 2.6), target, rim_right_color, rim_energy, size=2.6, size_y=4.2, use_shadow=False)
+    add_area_light("FillLight", (-3.4, -4.8, 0.7), target, fill_color, fill_energy, size=4.2, use_shadow=False)
+    add_area_light("TopStrip", (0.2, -1.2, 5.9), target, (0.98, 0.98, 1.0), top_energy, size=5.2, size_y=0.9, use_shadow=False)
+
+
+def set_object_shadow(obj, enabled=False):
+    if hasattr(obj, "visible_shadow"):
+        obj.visible_shadow = bool(enabled)
+
+
+def _enable_alpha_blend(mat):
+    if hasattr(mat, "blend_method"):
+        try:
+            mat.blend_method = "BLEND"
+        except Exception:
+            pass
+    if hasattr(mat, "surface_render_method"):
+        try:
+            mat.surface_render_method = "BLENDED"
+        except Exception:
+            pass
 
 
 def make_pbr_mat(
@@ -256,13 +297,35 @@ def make_pbr_mat(
         bsdf.inputs["Emission Strength"].default_value = emission_strength
     if "Alpha" in bsdf.inputs:
         bsdf.inputs["Alpha"].default_value = alpha
-    if alpha < 0.999 and hasattr(mat, "blend_method"):
-        mat.blend_method = "BLEND"
+    if alpha < 0.999:
+        _enable_alpha_blend(mat)
     return mat
 
 
-def make_crt_wave_mat(name, color_a, color_b, color_c):
-    """Animated synthwave CRT screen material returning (mat, phase_value_node)."""
+def make_textured_pbr_mat(
+    name,
+    albedo_img=None,
+    base_color=(0.8, 0.8, 0.8),
+    rough_img=None,
+    roughness=0.5,
+    bump_img=None,
+    bump_strength=0.35,
+    bump_distance=0.04,
+    emit_img=None,
+    emission_color=None,
+    emission_strength=0.0,
+    metal_img=None,
+    metallic=0.0,
+    coat=0.0,
+    coat_roughness=0.10,
+    alpha=1.0,
+    uv_scale=(1.0, 1.0),
+    uv_offset=(0.0, 0.0),
+    uv_rotation=0.0,
+    extension="REPEAT",
+    return_controls=False,
+):
+    """Create a rich UV-mapped Principled BSDF material wired with numpy-generated textures."""
     mat = bpy.data.materials.new(name=name)
     if mat.node_tree is None:
         mat.use_nodes = True
@@ -271,81 +334,188 @@ def make_crt_wave_mat(name, color_a, color_b, color_c):
 
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Base Color"].default_value = (0.04, 0.05, 0.10, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.08
-    if "Coat Weight" in bsdf.inputs:
-        bsdf.inputs["Coat Weight"].default_value = 1.0
-    if "Emission Strength" in bsdf.inputs:
-        bsdf.inputs["Emission Strength"].default_value = 3.2
-
-    texcoord = nt.nodes.new("ShaderNodeTexCoord")
-    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
-    phase = nt.nodes.new("ShaderNodeValue")
-    phase.name = "Phase"
-    phase.outputs[0].default_value = 0.0
-
-    # Combine Z with animated phase using periodic sine wave for seamless looping
-    mul_freq = nt.nodes.new("ShaderNodeMath")
-    mul_freq.operation = "MULTIPLY"
-    mul_freq.inputs[1].default_value = 2.0 * math.pi * 2.0
-    add_p = nt.nodes.new("ShaderNodeMath")
-    add_p.operation = "ADD"
-    sin_n = nt.nodes.new("ShaderNodeMath")
-    sin_n.operation = "SINE"
-    map_r = nt.nodes.new("ShaderNodeMapRange")
-    map_r.inputs["From Min"].default_value = -1.0
-    map_r.inputs["From Max"].default_value = 1.0
-    map_r.inputs["To Min"].default_value = 0.0
-    map_r.inputs["To Max"].default_value = 1.0
-
-    # Scanlines modulation (fine static horizontal bars)
-    mul_scan = nt.nodes.new("ShaderNodeMath")
-    mul_scan.operation = "MULTIPLY"
-    mul_scan.inputs[1].default_value = 2.0 * math.pi * 9.0
-    sin_scan = nt.nodes.new("ShaderNodeMath")
-    sin_scan.operation = "SINE"
-    map_scan = nt.nodes.new("ShaderNodeMapRange")
-    map_scan.inputs["From Min"].default_value = -1.0
-    map_scan.inputs["From Max"].default_value = 1.0
-    map_scan.inputs["To Min"].default_value = 0.58
-    map_scan.inputs["To Max"].default_value = 1.0
-
-    ramp = nt.nodes.new("ShaderNodeValToRGB")
-    cr = ramp.color_ramp
-    cr.elements[0].position = 0.0
-    cr.elements[0].color = (*color_a, 1.0)
-    cr.elements[1].position = 1.0
-    cr.elements[1].color = (*color_c, 1.0)
-    mid = cr.elements.new(0.5)
-    mid.color = (*color_b, 1.0)
-
-    mul_col = nt.nodes.new("ShaderNodeMix")
-    mul_col.data_type = "RGBA"
-    mul_col.blend_type = "MULTIPLY"
-    mul_col.inputs["Factor"].default_value = 1.0
-
-    nt.links.new(texcoord.outputs["Generated"], sep.inputs["Vector"])
-    nt.links.new(sep.outputs["Z"], mul_freq.inputs[0])
-    nt.links.new(mul_freq.outputs["Value"], add_p.inputs[0])
-    nt.links.new(phase.outputs[0], add_p.inputs[1])
-    nt.links.new(add_p.outputs["Value"], sin_n.inputs[0])
-    nt.links.new(sin_n.outputs["Value"], map_r.inputs["Value"])
-    nt.links.new(map_r.outputs["Result"], ramp.inputs["Fac"])
-
-    nt.links.new(sep.outputs["Z"], mul_scan.inputs[0])
-    nt.links.new(mul_scan.outputs["Value"], sin_scan.inputs[0])
-    nt.links.new(sin_scan.outputs["Value"], map_scan.inputs["Value"])
-
-    nt.links.new(ramp.outputs["Color"], mul_col.inputs[6])
-    nt.links.new(map_scan.outputs["Result"], mul_col.inputs[7])
-    nt.links.new(mul_col.outputs[2], bsdf.inputs["Emission Color"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
-    return mat, phase
+
+    bsdf.inputs["Base Color"].default_value = (*base_color, 1.0)
+    bsdf.inputs["Metallic"].default_value = metallic
+    bsdf.inputs["Roughness"].default_value = roughness
+    if "Transmission Weight" in bsdf.inputs:
+        bsdf.inputs["Transmission Weight"].default_value = 0.0
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = coat
+    if "Coat Roughness" in bsdf.inputs:
+        bsdf.inputs["Coat Roughness"].default_value = coat_roughness
+    if "Alpha" in bsdf.inputs:
+        bsdf.inputs["Alpha"].default_value = alpha
+    if alpha < 0.999:
+        _enable_alpha_blend(mat)
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (uv_scale[0], uv_scale[1], 1.0)
+    mp.inputs["Location"].default_value = (uv_offset[0], uv_offset[1], 0.0)
+    mp.inputs["Rotation"].default_value = (0.0, 0.0, uv_rotation)
+    nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
+
+    def _add_tex(img, node_name):
+        tex = nt.nodes.new("ShaderNodeTexImage")
+        tex.name = node_name
+        tex.image = img
+        tex.extension = extension
+        nt.links.new(mp.outputs["Vector"], tex.inputs["Vector"])
+        return tex
+
+    if albedo_img is not None:
+        t_alb = _add_tex(albedo_img, "TexAlbedo")
+        nt.links.new(t_alb.outputs["Color"], bsdf.inputs["Base Color"])
+    if rough_img is not None:
+        t_rgh = _add_tex(rough_img, "TexRough")
+        nt.links.new(t_rgh.outputs["Color"], bsdf.inputs["Roughness"])
+    if metal_img is not None:
+        t_met = _add_tex(metal_img, "TexMetal")
+        nt.links.new(t_met.outputs["Color"], bsdf.inputs["Metallic"])
+    if bump_img is not None:
+        t_bmp = _add_tex(bump_img, "TexBump")
+        bmp = nt.nodes.new("ShaderNodeBump")
+        bmp.inputs["Strength"].default_value = bump_strength
+        bmp.inputs["Distance"].default_value = bump_distance
+        nt.links.new(t_bmp.outputs["Color"], bmp.inputs["Height"])
+        nt.links.new(bmp.outputs["Normal"], bsdf.inputs["Normal"])
+    if emit_img is not None:
+        t_em = _add_tex(emit_img, "TexEmit")
+        if "Emission Color" in bsdf.inputs:
+            nt.links.new(t_em.outputs["Color"], bsdf.inputs["Emission Color"])
+        if "Emission Strength" in bsdf.inputs:
+            bsdf.inputs["Emission Strength"].default_value = emission_strength
+    elif emission_color is not None and emission_strength > 0.0:
+        if "Emission Color" in bsdf.inputs:
+            bsdf.inputs["Emission Color"].default_value = (*emission_color, 1.0)
+        if "Emission Strength" in bsdf.inputs:
+            bsdf.inputs["Emission Strength"].default_value = emission_strength
+
+    if return_controls:
+        return mat, mp, bsdf
+    return mat
 
 
-def _finalize_mesh(name, bm, mat=None, smooth=True, edge_split_deg=38.0, parent=None, location=(0, 0, 0), rotation=(0, 0, 0)):
-    """Create a mesh object from bmesh, assign material, normals, and optional edge-split."""
+def make_alpha_glow_mat(
+    name,
+    rgba_img,
+    emission_strength=2.4,
+    opacity=1.0,
+    uv_scale=(1.0, 1.0),
+    uv_offset=(0.0, 0.0),
+    extension="CLIP",
+    return_controls=False,
+):
+    """Pure Transparent+Emission alpha-masked shader for halos, galaxies, streaks & dust wisps."""
+    mat = bpy.data.materials.new(name=name)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    trans = nt.nodes.new("ShaderNodeBsdfTransparent")
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.inputs["Strength"].default_value = emission_strength
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (uv_scale[0], uv_scale[1], 1.0)
+    mp.inputs["Location"].default_value = (uv_offset[0], uv_offset[1], 0.0)
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = rgba_img
+    tex.extension = extension
+
+    mul_a = nt.nodes.new("ShaderNodeMath")
+    mul_a.operation = "MULTIPLY"
+    mul_a.inputs[1].default_value = float(opacity)
+    mul_a.use_clamp = True
+
+    nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], tex.inputs["Vector"])
+    nt.links.new(tex.outputs["Color"], emit.inputs["Color"])
+    nt.links.new(tex.outputs["Alpha"], mul_a.inputs[0])
+    nt.links.new(mul_a.outputs["Value"], mix.inputs["Fac"])
+    nt.links.new(trans.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(emit.outputs["Emission"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+
+    _enable_alpha_blend(mat)
+    if return_controls:
+        return mat, mp, emit, mul_a
+    return mat
+
+
+def make_alpha_dust_mat(name, rgba_img, base_tint=(1.0, 0.90, 0.65), opacity=0.72, return_controls=False):
+    """Soft alpha-blended translucent dust/sandstorm shader (non-emissive warm matte)."""
+    mat = bpy.data.materials.new(name=name)
+    if mat.node_tree is None:
+        mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    trans = nt.nodes.new("ShaderNodeBsdfTransparent")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.inputs["Roughness"].default_value = 0.85
+    if "Emission Color" in bsdf.inputs:
+        bsdf.inputs["Emission Color"].default_value = (*base_tint, 1.0)
+    if "Emission Strength" in bsdf.inputs:
+        bsdf.inputs["Emission Strength"].default_value = 0.48
+
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = rgba_img
+    tex.extension = "CLIP"
+
+    mul_a = nt.nodes.new("ShaderNodeMath")
+    mul_a.operation = "MULTIPLY"
+    mul_a.inputs[1].default_value = float(opacity)
+    mul_a.use_clamp = True
+
+    nt.links.new(tc.outputs["UV"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], tex.inputs["Vector"])
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tex.outputs["Alpha"], mul_a.inputs[0])
+    nt.links.new(mul_a.outputs["Value"], mix.inputs["Fac"])
+    nt.links.new(trans.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(bsdf.outputs["BSDF"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+
+    _enable_alpha_blend(mat)
+    if return_controls:
+        return mat, mp, mul_a
+    return mat
+
+
+def _apply_box_uv(bm, scale=0.6):
+    """Apply clean triplanar box-projection UVs whenever a mesh has no custom UV layer."""
+    uv_layer = bm.loops.layers.uv.active
+    if uv_layer is None:
+        uv_layer = bm.loops.layers.uv.new("UVMap")
+    for face in bm.faces:
+        n = face.normal
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        for loop in face.loops:
+            co = loop.vert.co
+            if ay >= ax and ay >= az:
+                loop[uv_layer].uv = (co.x * scale + 0.5, co.z * scale)
+            elif ax >= ay and ax >= az:
+                loop[uv_layer].uv = (co.y * scale + 0.5, co.z * scale)
+            else:
+                loop[uv_layer].uv = (co.x * scale + 0.5, co.y * scale + 0.5)
+
+
+def _finalize_mesh(name, bm, mat=None, smooth=True, edge_split_deg=38.0, parent=None, location=(0, 0, 0), rotation=(0, 0, 0), uv_scale=0.6, auto_uv=True, visible_shadow=True):
+    """Create a mesh object from bmesh with guaranteed UVs, normals, and material."""
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if auto_uv and len(bm.loops.layers.uv) == 0:
+        _apply_box_uv(bm, scale=uv_scale)
     mesh = bpy.data.meshes.new(name)
     bm.to_mesh(mesh)
     bm.free()
@@ -360,6 +530,7 @@ def _finalize_mesh(name, bm, mat=None, smooth=True, edge_split_deg=38.0, parent=
     obj.rotation_euler = Euler(rotation, "XYZ")
     if parent is not None:
         obj.parent = parent
+    set_object_shadow(obj, visible_shadow)
 
     if mat is not None:
         obj.data.materials.clear()
@@ -383,7 +554,72 @@ def add_empty(name, location=(0, 0, 0), rotation=(0, 0, 0), parent=None):
     return obj
 
 
-def add_beveled_box(name, size=(1.0, 1.0, 1.0), location=(0, 0, 0), rotation=(0, 0, 0), mat=None, bevel=0.03, segments=2, parent=None, edge_split_deg=42.0):
+def add_textured_quad(name, width=1.0, height=1.0, location=(0, 0, 0), rotation=(0, 0, 0), mat=None, parent=None, visible_shadow=False):
+    """Flat quad facing -Y with exact upright (0,0)->(1,1) UVs for signs, CRT screens & windows."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    hw, hh = width * 0.5, height * 0.5
+    v0 = bm.verts.new((-hw, 0.0, -hh))
+    v1 = bm.verts.new((hw, 0.0, -hh))
+    v2 = bm.verts.new((hw, 0.0, hh))
+    v3 = bm.verts.new((-hw, 0.0, hh))
+    face = bm.faces.new((v0, v1, v2, v3))
+    uvs = ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0))
+    for loop, uv in zip(face.loops, uvs):
+        loop[uv_layer].uv = uv
+    return _finalize_mesh(name, bm, mat=mat, smooth=False, edge_split_deg=None, parent=parent, location=location, rotation=rotation, auto_uv=False, visible_shadow=visible_shadow)
+
+
+def add_textured_disc(name, radius=0.5, segs=48, location=(0, 0, 0), rotation=(0, 0, 0), scale=(1, 1, 1), mat=None, parent=None, visible_shadow=False):
+    """Flat circular disc in XZ facing -Y with radial UVs [0..1]x[0..1] centered at (0.5, 0.5)."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    vc = bm.verts.new((0.0, 0.0, 0.0))
+    ring = []
+    for i in range(segs):
+        ang = 2.0 * math.pi * i / segs
+        ring.append(bm.verts.new((radius * math.cos(ang), 0.0, radius * math.sin(ang))))
+    for i in range(segs):
+        v1 = ring[i]
+        v2 = ring[(i + 1) % segs]
+        face = bm.faces.new((vc, v1, v2))
+        for loop in face.loops:
+            co = loop.vert.co
+            loop[uv_layer].uv = (0.5 + co.x / (2.0 * radius), 0.5 + co.z / (2.0 * radius))
+    if scale != (1, 1, 1):
+        bmesh.ops.scale(bm, vec=Vector(scale), verts=bm.verts)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=None, parent=parent, location=location, rotation=rotation, auto_uv=False, visible_shadow=visible_shadow)
+
+
+def add_energy_ring_ribbon(name, major_r=1.8, band_w=0.32, segs=72, location=(0, 0, 0), rotation=(0, 0, 0), scale=(1, 1, 1), mat=None, parent=None, flat=True):
+    """Ring ribbon with seamless circular U (0..1) and radial/width V (0..1) UVs (shadow-off)."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    inner_r = max(0.05, major_r - band_w * 0.5)
+    outer_r = major_r + band_w * 0.5
+    v_in = []
+    v_out = []
+    for i in range(segs + 1):
+        ang = 2.0 * math.pi * (i / segs)
+        ca, sa = math.cos(ang), math.sin(ang)
+        if flat:
+            v_in.append(bm.verts.new((inner_r * ca, inner_r * sa, 0.0)))
+            v_out.append(bm.verts.new((outer_r * ca, outer_r * sa, 0.0)))
+        else:
+            v_in.append(bm.verts.new((major_r * ca, major_r * sa, -band_w * 0.5)))
+            v_out.append(bm.verts.new((major_r * ca, major_r * sa, band_w * 0.5)))
+    for i in range(segs):
+        u0 = i / segs
+        u1 = (i + 1) / segs
+        f = bm.faces.new((v_in[i], v_in[i + 1], v_out[i + 1], v_out[i]))
+        for loop, uv in zip(f.loops, ((u0, 0.0), (u1, 0.0), (u1, 1.0), (u0, 1.0))):
+            loop[uv_layer].uv = uv
+    if scale != (1, 1, 1):
+        bmesh.ops.scale(bm, vec=Vector(scale), verts=bm.verts)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=None, parent=parent, location=location, rotation=rotation, auto_uv=False, visible_shadow=False)
+
+
+def add_beveled_box(name, size=(1.0, 1.0, 1.0), location=(0, 0, 0), rotation=(0, 0, 0), mat=None, bevel=0.03, segments=2, parent=None, edge_split_deg=42.0, uv_scale=0.65, visible_shadow=True):
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
@@ -398,10 +634,10 @@ def add_beveled_box(name, size=(1.0, 1.0, 1.0), location=(0, 0, 0), rotation=(0,
             affect="EDGES",
             clamp_overlap=True,
         )
-    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, location=location, rotation=rotation)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, location=location, rotation=rotation, uv_scale=uv_scale, visible_shadow=visible_shadow)
 
 
-def add_cylinder(name, radius=0.5, depth=1.0, segs=24, location=(0, 0, 0), rotation=(0, 0, 0), mat=None, bevel=0.015, bevel_segs=2, parent=None, edge_split_deg=42.0):
+def add_cylinder(name, radius=0.5, depth=1.0, segs=24, location=(0, 0, 0), rotation=(0, 0, 0), mat=None, bevel=0.015, bevel_segs=2, parent=None, edge_split_deg=42.0, uv_scale=0.8, visible_shadow=True):
     bm = bmesh.new()
     bmesh.ops.create_cone(
         bm,
@@ -424,10 +660,10 @@ def add_cylinder(name, radius=0.5, depth=1.0, segs=24, location=(0, 0, 0), rotat
                 affect="EDGES",
                 clamp_overlap=True,
             )
-    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, location=location, rotation=rotation)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, location=location, rotation=rotation, uv_scale=uv_scale, visible_shadow=visible_shadow)
 
 
-def add_cone(name, r1=0.5, r2=0.05, depth=1.0, segs=24, location=(0, 0, 0), rotation=(0, 0, 0), mat=None, parent=None, edge_split_deg=42.0):
+def add_cone(name, r1=0.5, r2=0.05, depth=1.0, segs=24, location=(0, 0, 0), rotation=(0, 0, 0), mat=None, parent=None, edge_split_deg=42.0, visible_shadow=True):
     bm = bmesh.new()
     bmesh.ops.create_cone(
         bm,
@@ -438,18 +674,35 @@ def add_cone(name, r1=0.5, r2=0.05, depth=1.0, segs=24, location=(0, 0, 0), rota
         radius2=r2,
         depth=depth,
     )
-    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, location=location, rotation=rotation)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, location=location, rotation=rotation, visible_shadow=visible_shadow)
 
 
-def add_sphere(name, radius=0.5, u_segs=24, v_segs=14, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 0, 0), mat=None, parent=None):
+def add_sphere(name, radius=0.5, u_segs=28, v_segs=18, location=(0, 0, 0), scale=(1, 1, 1), rotation=(0, 0, 0), mat=None, parent=None, visible_shadow=True):
+    """UV sphere with equirectangular spherical UVs for crisp planet bands & textures."""
     bm = bmesh.new()
     bmesh.ops.create_uvsphere(bm, u_segments=u_segs, v_segments=v_segs, radius=radius)
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    inv_r = 1.0 / max(radius, 1e-6)
+    for f in bm.faces:
+        # Handle seam wrap so no face spans 0..1 backwards
+        us = []
+        vs = []
+        for loop in f.loops:
+            co = loop.vert.co
+            u = math.atan2(co.y, co.x) / (2.0 * math.pi) + 0.5
+            v = math.asin(max(-1.0, min(1.0, co.z * inv_r))) / math.pi + 0.5
+            us.append(u)
+            vs.append(v)
+        if max(us) - min(us) > 0.5:
+            us = [u + 1.0 if u < 0.5 else u for u in us]
+        for loop, u, v in zip(f.loops, us, vs):
+            loop[uv_layer].uv = (u, v)
     if scale != (1, 1, 1):
         bmesh.ops.scale(bm, vec=Vector(scale), verts=bm.verts)
-    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=None, parent=parent, location=location, rotation=rotation)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=None, parent=parent, location=location, rotation=rotation, auto_uv=False, visible_shadow=visible_shadow)
 
 
-def add_octahedron(name, radius=0.08, location=(0, 0, 0), scale=(1, 1, 1), mat=None, parent=None):
+def add_octahedron(name, radius=0.08, location=(0, 0, 0), scale=(1, 1, 1), mat=None, parent=None, visible_shadow=False):
     bm = bmesh.new()
     verts = [
         bm.verts.new((0, 0, radius)),
@@ -467,11 +720,12 @@ def add_octahedron(name, radius=0.08, location=(0, 0, 0), scale=(1, 1, 1), mat=N
         bm.faces.new([verts[i] for i in f])
     if scale != (1, 1, 1):
         bmesh.ops.scale(bm, vec=Vector(scale), verts=bm.verts)
-    return _finalize_mesh(name, bm, mat=mat, smooth=False, edge_split_deg=None, parent=parent, location=location)
+    return _finalize_mesh(name, bm, mat=mat, smooth=False, edge_split_deg=None, parent=parent, location=location, visible_shadow=visible_shadow)
 
 
-def add_torus(name, major_r=1.0, minor_r=0.06, major_segs=48, minor_segs=14, location=(0, 0, 0), rotation=(0, 0, 0), scale=(1, 1, 1), mat=None, parent=None):
+def add_torus(name, major_r=1.0, minor_r=0.06, major_segs=48, minor_segs=14, location=(0, 0, 0), rotation=(0, 0, 0), scale=(1, 1, 1), mat=None, parent=None, visible_shadow=True):
     bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
     rings = []
     for i in range(major_segs):
         theta = 2.0 * math.pi * i / major_segs
@@ -480,27 +734,39 @@ def add_torus(name, major_r=1.0, minor_r=0.06, major_segs=48, minor_segs=14, loc
         for j in range(minor_segs):
             phi = 2.0 * math.pi * j / minor_segs
             cp, sp = math.cos(phi), math.sin(phi)
-            x = (major_r + minor_r * cp) * ct
-            y = (major_r + minor_r * cp) * st
-            z = minor_r * sp
-            ring.append(bm.verts.new((x, y, z)))
+            ring.append(bm.verts.new(((major_r + minor_r * cp) * ct, (major_r + minor_r * cp) * st, minor_r * sp)))
         rings.append(ring)
     for i in range(major_segs):
         r0 = rings[i]
         r1 = rings[(i + 1) % major_segs]
+        u0 = i / major_segs
+        u1 = (i + 1) / major_segs
         for j in range(minor_segs):
             jn = (j + 1) % minor_segs
-            bm.faces.new((r0[j], r1[j], r1[jn], r0[jn]))
+            v0 = j / minor_segs
+            v1 = (j + 1) / minor_segs
+            f = bm.faces.new((r0[j], r1[j], r1[jn], r0[jn]))
+            for loop, uv in zip(f.loops, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
+                loop[uv_layer].uv = uv
     if scale != (1, 1, 1):
         bmesh.ops.scale(bm, vec=Vector(scale), verts=bm.verts)
-    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=None, parent=parent, location=location, rotation=rotation)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=None, parent=parent, location=location, rotation=rotation, auto_uv=False, visible_shadow=visible_shadow)
 
 
-def add_tube_along_points(name, points, radius=0.04, sides=10, closed=False, mat=None, parent=None, edge_split_deg=None):
-    """Build a smooth cylindrical tube along a 3D polyline."""
+def add_tube_along_points(name, points, radius=0.04, sides=10, closed=False, mat=None, parent=None, edge_split_deg=None, v_tile=1.0, visible_shadow=True):
+    """Smooth cylindrical tube along a 3D polyline with continuous flowing (u, v) UVs."""
     bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
     pts = [Vector(p) for p in points]
     n = len(pts)
+    cum = [0.0]
+    for i in range(1, n):
+        cum.append(cum[-1] + (pts[i] - pts[i - 1]).length)
+    if closed and n > 1:
+        total_len = max(cum[-1] + (pts[0] - pts[-1]).length, 1e-5)
+    else:
+        total_len = max(cum[-1], 1e-5)
+
     rings = []
     prev_normal = Vector((0, 1, 0))
     for i, p in enumerate(pts):
@@ -529,19 +795,76 @@ def add_tube_along_points(name, points, radius=0.04, sides=10, closed=False, mat
     for i in range(seg_count):
         r0 = rings[i]
         r1 = rings[(i + 1) % n]
+        v0 = (cum[i] / total_len) * v_tile
+        v1 = (1.0 * v_tile) if (closed and i == n - 1) else ((cum[i + 1] / total_len) * v_tile)
         for s in range(sides):
             sn = (s + 1) % sides
-            bm.faces.new((r0[s], r1[s], r1[sn], r0[sn]))
+            u0 = s / sides
+            u1 = (s + 1) / sides
+            f = bm.faces.new((r0[s], r1[s], r1[sn], r0[sn]))
+            for loop, uv in zip(f.loops, ((u0, v0), (u0, v1), (u1, v1), (u1, v0))):
+                loop[uv_layer].uv = uv
 
     if not closed:
         bm.faces.new(rings[0][::-1])
         bm.faces.new(rings[-1])
 
-    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, auto_uv=False, visible_shadow=visible_shadow)
 
 
-def _extrude_poly_2d(name, poly_xz, depth=0.9, y_offset=0.0, scale_x=1.0, scale_z=1.0, z_offset=0.0, bevel=0.05, segments=3, mat=None, parent=None, edge_split_deg=38.0):
-    """Extrude the canonical concave M silhouette using 4 exact convex quads (zero bridging triangles)."""
+def add_curved_ribbon(name, points, width=0.22, mat=None, parent=None, normal_hint=(0, -1, 0), u_tile=1.0, visible_shadow=True):
+    """Curved flat ribbon strip along 3D polyline with exact (u=along, v=across) UVs (for film strips & rivers)."""
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.new("UVMap")
+    pts = [Vector(p) for p in points]
+    n = len(pts)
+    cum = [0.0]
+    for i in range(1, n):
+        cum.append(cum[-1] + (pts[i] - pts[i - 1]).length)
+    total_len = max(cum[-1], 1e-5)
+    nh = Vector(normal_hint).normalized()
+
+    top_v = []
+    bot_v = []
+    for i, p in enumerate(pts):
+        if i == 0:
+            t = (pts[1] - pts[0]).normalized()
+        elif i == n - 1:
+            t = (pts[-1] - pts[-2]).normalized()
+        else:
+            t = (pts[i + 1] - pts[i - 1]).normalized()
+        side = t.cross(nh)
+        if side.length < 1e-4:
+            side = Vector((0, 0, 1))
+        side.normalize()
+        bot_v.append(bm.verts.new(p - side * (width * 0.5)))
+        top_v.append(bm.verts.new(p + side * (width * 0.5)))
+
+    for i in range(n - 1):
+        u0 = (cum[i] / total_len) * u_tile
+        u1 = (cum[i + 1] / total_len) * u_tile
+        f = bm.faces.new((bot_v[i], bot_v[i + 1], top_v[i + 1], top_v[i]))
+        for loop, uv in zip(f.loops, ((u0, 0.0), (u1, 0.0), (u1, 1.0), (u0, 1.0))):
+            loop[uv_layer].uv = uv
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=None, parent=parent, auto_uv=False, visible_shadow=visible_shadow)
+
+
+def add_play_triangle(name, radius=0.22, depth=0.08, location=(0, 0, 0), mat=None, parent=None, visible_shadow=False):
+    """Explicit right-pointing Play prism (▶) in XZ facing -Y."""
+    bm = bmesh.new()
+    hy = depth * 0.5
+    pts_2d = [(-radius * 0.62, -radius * 0.86), (radius * 0.96, 0.0), (-radius * 0.62, radius * 0.86)]
+    front = [bm.verts.new((x, -hy, z)) for x, z in pts_2d]
+    back = [bm.verts.new((x, hy, z)) for x, z in pts_2d]
+    bm.faces.new(front)
+    bm.faces.new(back[::-1])
+    for i in range(3):
+        inext = (i + 1) % 3
+        bm.faces.new((front[i], back[i], back[inext], front[inext]))
+    return _finalize_mesh(name, bm, mat=mat, smooth=False, edge_split_deg=None, parent=parent, location=location, visible_shadow=visible_shadow)
+
+
+def _extrude_poly_2d(name, poly_xz, depth=0.9, y_offset=0.0, scale_x=1.0, scale_z=1.0, z_offset=0.0, bevel=0.05, segments=3, mat=None, parent=None, edge_split_deg=38.0, uv_scale=0.55):
     cx = 0.0
     cz = 1.275
     bm = bmesh.new()
@@ -556,17 +879,13 @@ def _extrude_poly_2d(name, poly_xz, depth=0.9, y_offset=0.0, scale_x=1.0, scale_
 
     n = len(poly_xz)
     if n == 12:
-        # Exact convex decomposition of canonical 12-vertex CCW M_POLY_2D:
-        # 0:(-1.55,0) 1:(-0.82,0) 2:(-0.82,1.56) 3:(0,0.50) 4:(0.82,1.56) 5:(0.82,0)
-        # 6:(1.55,0)  7:(1.55,2.55) 8:(0.82,2.55) 9:(0,1.28) 10:(-0.82,2.55) 11:(-1.55,2.55)
-        # Clean convex partition sharing exact boundary vertices (zero internal gaps/bridges):
         convex_faces = [
-            (0, 1, 2, 11),      # lower-left leg
-            (11, 2, 10),        # upper-left shoulder cap
-            (2, 3, 9, 10),      # left diagonal V arm
-            (3, 4, 8, 9),       # right diagonal V arm
-            (4, 7, 8),          # upper-right shoulder cap
-            (5, 6, 7, 4),       # lower-right leg
+            (0, 1, 2, 11),
+            (11, 2, 10),
+            (2, 3, 9, 10),
+            (3, 4, 8, 9),
+            (4, 7, 8),
+            (5, 6, 7, 4),
         ]
         for face_idx in convex_faces:
             bm.faces.new([front[i] for i in face_idx])
@@ -582,7 +901,6 @@ def _extrude_poly_2d(name, poly_xz, depth=0.9, y_offset=0.0, scale_x=1.0, scale_
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 
     if bevel > 0.0 and segments > 0:
-        # Bevel only perimeter & silhouette edges (coplanar internal partition edges have dot ~ 1.0)
         bevel_edges = []
         for e in bm.edges:
             if len(e.link_faces) == 2:
@@ -600,7 +918,7 @@ def _extrude_poly_2d(name, poly_xz, depth=0.9, y_offset=0.0, scale_x=1.0, scale_
                 clamp_overlap=True,
             )
 
-    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, uv_scale=uv_scale)
 
 
 def build_m_solid(
@@ -615,8 +933,8 @@ def build_m_solid(
     mat=None,
     parent=None,
     edge_split_deg=38.0,
+    uv_scale=0.55,
 ):
-    """Build the canonical sculpted, beveled 3D M silhouette."""
     return _extrude_poly_2d(
         name,
         M_POLY_2D,
@@ -630,11 +948,11 @@ def build_m_solid(
         mat=mat,
         parent=parent,
         edge_split_deg=edge_split_deg,
+        uv_scale=uv_scale,
     )
 
 
 def build_m_contour_points(y_pos=-0.46, scale_x=1.0, scale_z=1.0, z_offset=0.0, outset=0.0):
-    """Return 3D points tracing the canonical M polygon with optional uniform offset."""
     cx = 0.0
     cz = 1.275
     pts = []
@@ -648,7 +966,6 @@ def build_m_contour_points(y_pos=-0.46, scale_x=1.0, scale_z=1.0, z_offset=0.0, 
         if abs(outset) > 1e-6:
             d1 = (p_curr - p_prev).normalized()
             d2 = (p_next - p_curr).normalized()
-            # Outward normal for CCW polygon in (X, Z) rotated around +Y: (dz, 0, -dx)
             n1 = Vector((d1.z, 0.0, -d1.x))
             n2 = Vector((d2.z, 0.0, -d2.x))
             bis = n1 + n2
@@ -662,13 +979,13 @@ def build_m_contour_points(y_pos=-0.46, scale_x=1.0, scale_z=1.0, z_offset=0.0, 
     return pts
 
 
-def build_m_contour_tube(name, y_pos=-0.48, radius=0.042, scale_x=1.0, scale_z=1.0, z_offset=0.0, outset=0.0, mat=None, parent=None):
+def build_m_contour_tube(name, y_pos=-0.48, radius=0.042, scale_x=1.0, scale_z=1.0, z_offset=0.0, outset=0.0, mat=None, parent=None, visible_shadow=False):
     pts = build_m_contour_points(y_pos=y_pos, scale_x=scale_x, scale_z=scale_z, z_offset=z_offset, outset=outset)
-    return add_tube_along_points(name, pts, radius=radius, sides=10, closed=True, mat=mat, parent=parent)
+    return add_tube_along_points(name, pts, radius=radius, sides=10, closed=True, mat=mat, parent=parent, visible_shadow=visible_shadow)
 
 
-def build_m_contour_segments(prefix, y_pos=-0.48, radius=0.042, outset=0.0, num_segs=16, mat_factory=None, parent=None):
-    """Split the canonical M perimeter evenly into num_segs animated bar meshes."""
+def build_m_contour_segments(prefix, y_pos=-0.48, radius=0.042, outset=0.0, num_segs=24, mat_factory=None, parent=None):
+    """Split the canonical M perimeter evenly into num_segs animated LED bar meshes."""
     pts = [Vector(p) for p in build_m_contour_points(y_pos=y_pos, outset=outset)]
     n = len(pts)
     cum = [0.0]
@@ -692,24 +1009,27 @@ def build_m_contour_segments(prefix, y_pos=-0.48, radius=0.042, outset=0.0, num_
     for s in range(num_segs):
         s0 = s * seg_len + gap * 0.5
         s1 = (s + 1) * seg_len - gap * 0.5
-        sub_pts = []
-        for k in range(5):
-            sub_pts.append(sample_at(s0 + (s1 - s0) * (k / 4.0)))
+        sub_pts = [sample_at(s0 + (s1 - s0) * (k / 4.0)) for k in range(5)]
         mat = mat_factory(s) if mat_factory else None
-        obj = add_tube_along_points(f"{prefix}_{s:02d}", sub_pts, radius=radius, sides=8, closed=False, mat=mat, parent=parent)
+        obj = add_tube_along_points(f"{prefix}_{s:02d}", sub_pts, radius=radius, sides=8, closed=False, mat=mat, parent=parent, visible_shadow=False)
         objs.append(obj)
         mats.append(mat)
     return objs, mats
 
 
 def set_emission_strength(mat, strength, color=None):
-    """Safely update Principled BSDF emission strength (and optional color)."""
+    """Safely update Principled BSDF or Emission node strength (and optional color)."""
     if mat is None or mat.node_tree is None:
         return
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    if bsdf is None:
+    if bsdf is not None:
+        if "Emission Strength" in bsdf.inputs:
+            bsdf.inputs["Emission Strength"].default_value = float(strength)
+        if color is not None and "Emission Color" in bsdf.inputs:
+            bsdf.inputs["Emission Color"].default_value = (*color, 1.0)
         return
-    if "Emission Strength" in bsdf.inputs:
-        bsdf.inputs["Emission Strength"].default_value = float(strength)
-    if color is not None and "Emission Color" in bsdf.inputs:
-        bsdf.inputs["Emission Color"].default_value = (*color, 1.0)
+    emit = mat.node_tree.nodes.get("Emission")
+    if emit is not None:
+        emit.inputs["Strength"].default_value = float(strength)
+        if color is not None:
+            emit.inputs["Color"].default_value = (*color, 1.0)

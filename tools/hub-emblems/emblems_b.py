@@ -1,4 +1,4 @@
-"""Blender 5.3 builders for Hub M-emblems: maps, learning-zone, media."""
+"""Blender 5.3 v2 builders for Hub M-emblems: maps, learning-zone, media."""
 
 import math
 from mathutils import Vector, Euler
@@ -7,461 +7,670 @@ from common import (
     configure_scene,
     setup_camera,
     setup_three_point_rim_lights,
+    add_point_light,
     make_pbr_mat,
+    make_textured_pbr_mat,
+    make_alpha_glow_mat,
+    make_alpha_dust_mat,
     add_empty,
+    add_textured_disc,
+    add_energy_ring_ribbon,
     add_beveled_box,
     add_cylinder,
     add_cone,
     add_sphere,
-    add_octahedron,
     add_torus,
     add_tube_along_points,
+    add_curved_ribbon,
+    add_play_triangle,
     build_m_solid,
     build_m_contour_tube,
+    build_m_contour_segments,
     set_emission_strength,
+)
+from textures import (
+    gen_terrain_strata,
+    gen_grass_topo,
+    gen_desert_sand,
+    gen_river_water,
+    gen_sandstorm_wisp,
+    gen_compass_dial,
+    gen_book_leather,
+    gen_book_pages,
+    gen_parchment_scroll,
+    gen_mortarboard_fabric,
+    gen_energy_glow_sprite,
+    gen_brushed_metal,
+    gen_subwoofer_cone,
+    gen_film_strip_frames,
+    gen_eq_gradient,
 )
 
 
 def build_maps(res_x, res_y, samples, use_bloom=True):
-    """Topographic carved-terrain M with layered contour terraces, river, road loop, compass rose, and map pins."""
+    """Sculpted topographic carved-terrain M: strata cliffs, lush wind-swaying trees, desert sandstorms, flowing river & compass rose."""
     clear_scene()
-    bloom_ok = configure_scene(res_x, res_y, samples=samples, use_bloom=use_bloom)
-    setup_camera(target=(0.0, -0.05, 1.40), distance=8.85, azim_deg=-20.0, elev_deg=17.0, lens=52.0)
-    setup_three_point_rim_lights(
-        key_color=(1.0, 0.96, 0.86),
-        rim_left_color=(0.08, 0.90, 0.88),
-        rim_right_color=(1.0, 0.50, 0.24),
-        fill_color=(0.55, 0.78, 0.92),
-        key_energy=225.0,
-        rim_energy=295.0,
-        fill_energy=82.0,
+    bloom_ok = configure_scene(
+        res_x, res_y, samples=samples, use_bloom=use_bloom,
+        world_color=(0.040, 0.052, 0.068), world_strength=0.26,
+        exposure=-0.04, bloom_strength=0.34, bloom_threshold=0.82,
     )
+    setup_camera(target=(0.0, -0.05, 1.32), distance=8.95, azim_deg=23.0, elev_deg=19.0, lens=54.0)
+    setup_three_point_rim_lights(
+        key_color=(1.0, 0.94, 0.82),
+        rim_left_color=(0.12, 0.90, 0.88),
+        rim_right_color=(1.0, 0.62, 0.30),
+        fill_color=(0.56, 0.78, 0.90),
+        key_energy=245.0,
+        rim_energy=270.0,
+        fill_energy=90.0,
+        top_energy=155.0,
+    )
+    add_point_light("MP_WaterBounce", (0.0, -0.95, 1.05), (0.14, 0.86, 0.98), 55.0, radius=0.55, use_shadow=False)
 
-    # 5 sharply stepped topographic contour strata visible on front & sides
-    strata = [
-        ("MP_L0_Base", (0.76, 0.54, 0.32), 0.72, 1.00, 1.00, 0.00, 0.12),
-        ("MP_L1_Ochre", (0.84, 0.66, 0.30), 0.68, 0.94, 0.95, 0.02, -0.06),
-        ("MP_L2_Olive", (0.44, 0.58, 0.24), 0.58, 0.88, 0.89, 0.04, -0.22),
-        ("MP_L3_Sage", (0.28, 0.54, 0.34), 0.44, 0.81, 0.83, 0.06, -0.34),
-        ("MP_L4_Pine", (0.14, 0.40, 0.26), 0.28, 0.74, 0.76, 0.08, -0.44),
-    ]
-    for name, col, depth, sx, sz, z_off, y_off in strata:
-        mat = make_pbr_mat(f"{name}_Mat", col, metallic=0.04, roughness=0.56, coat=0.08)
-        build_m_solid(name, depth=depth, y_offset=y_off, scale_x=sx, scale_z=sz, z_offset=z_off, bevel=0.028, segments=2, mat=mat)
+    strata_tex = gen_terrain_strata("MP_Strata", w=512, h=256, seed=101)
+    grass_tex = gen_grass_topo("MP_Grass", size=256, seed=107)
+    sand_tex = gen_desert_sand("MP_Sand", size=256, seed=113)
+    water_tex = gen_river_water("MP_Water", size=256, seed=127)
+    wisp_img = gen_sandstorm_wisp("MP_SandWisp", size=128, seed=131)
+    compass_tex = gen_compass_dial("MP_CompassDial", size=256)
 
-    # Raised stepped front contour shelves on both shoulders for tactile topo look
-    limestone = make_pbr_mat("MP_Limestone", (0.90, 0.86, 0.74), roughness=0.48, coat=0.08)
+    strata_mat = make_textured_pbr_mat(
+        "MP_StrataMat", albedo_img=strata_tex["albedo"], rough_img=strata_tex["rough"],
+        bump_img=strata_tex["bump"], bump_strength=0.72, bump_distance=0.04, uv_scale=(0.8, 1.15),
+    )
+    grass_mat = make_textured_pbr_mat(
+        "MP_GrassMat", albedo_img=grass_tex["albedo"], rough_img=grass_tex["rough"],
+        bump_img=grass_tex["bump"], bump_strength=0.58, bump_distance=0.03, uv_scale=(1.1, 1.1),
+    )
+    sand_mat = make_textured_pbr_mat(
+        "MP_SandMat", albedo_img=sand_tex["albedo"], rough_img=sand_tex["rough"],
+        bump_img=sand_tex["bump"], bump_strength=0.60, bump_distance=0.03, uv_scale=(1.2, 1.2),
+    )
+    water_mat, water_map, water_bsdf = make_textured_pbr_mat(
+        "MP_WaterMat", albedo_img=water_tex["albedo"], rough_img=water_tex["rough"],
+        bump_img=water_tex["bump"], bump_strength=0.45, emit_img=water_tex["emissive"],
+        emission_strength=1.45, coat=1.0, coat_roughness=0.04, extension="REPEAT", return_controls=True,
+    )
+    dial_mat = make_textured_pbr_mat(
+        "MP_DialMat", albedo_img=compass_tex["albedo"], rough_img=compass_tex["rough"],
+        bump_img=compass_tex["bump"], bump_strength=0.32, coat=0.45,
+    )
+    trunk_mat = make_pbr_mat("MP_Trunk", (0.34, 0.21, 0.12), roughness=0.82)
+    pine_mat_a = make_pbr_mat("MP_PineA", (0.14, 0.44, 0.20), roughness=0.68)
+    pine_mat_b = make_pbr_mat("MP_PineB", (0.28, 0.58, 0.22), roughness=0.66)
+    bush_mat = make_pbr_mat("MP_Bush", (0.36, 0.64, 0.24), roughness=0.64)
+    brass_mat = make_pbr_mat("MP_Brass", (0.94, 0.68, 0.26), metallic=0.92, roughness=0.20, coat=0.5)
+    ivory_mat = make_pbr_mat("MP_Ivory", (0.96, 0.92, 0.84), roughness=0.25, coat=0.6)
+
+    # Chunky stratified bedrock M + stepped carved grass terraces on front/shoulders
+    build_m_solid("MP_BedrockM", depth=0.96, bevel=0.042, segments=2, mat=strata_mat, uv_scale=0.58)
+    build_m_solid("MP_Terrace1", depth=0.18, y_offset=-0.46, scale_x=0.93, scale_z=0.94, z_offset=0.03, bevel=0.03, segments=2, mat=grass_mat, uv_scale=0.62)
+    build_m_solid("MP_Terrace2", depth=0.12, y_offset=-0.52, scale_x=0.84, scale_z=0.86, z_offset=0.06, bevel=0.025, segments=2, mat=grass_mat, uv_scale=0.70)
+
+    # Raised mossy plateau caps on top of both M shoulders
     for side, sx in (("L", -1.18), ("R", 1.18)):
-        add_beveled_box(f"MP_Ridge_{side}", size=(0.48, 0.18, 0.32), location=(sx, -0.56, 2.18), bevel=0.032, segments=2, mat=limestone)
-        add_beveled_box(f"MP_Peak_{side}", size=(0.28, 0.14, 0.20), location=(sx + (0.04 if side == "L" else -0.04), -0.63, 2.22), bevel=0.026, segments=2, mat=make_pbr_mat(f"MP_PeakMat_{side}", (0.95, 0.91, 0.80), roughness=0.44))
+        add_beveled_box(f"MP_TopGrass_{side}", size=(0.76, 0.96, 0.08), location=(sx, 0.0, 2.54), bevel=0.028, mat=grass_mat, uv_scale=1.1)
 
-    # Glossy teal river ribbon carved into the front face of the M (following terrain arms)
-    river_mat = make_pbr_mat("MP_River", (0.04, 0.78, 0.88), metallic=0.22, roughness=0.06, coat=1.0, emission_color=(0.04, 0.72, 0.86), emission_strength=0.95)
-    river_pts = [
-        (-1.26, -0.61, 1.98),
-        (-1.08, -0.61, 1.56),
-        (-0.84, -0.60, 1.24),
-        (-0.34, -0.59, 0.96),
-        (0.06, -0.59, 0.78),
-        (0.68, -0.60, 1.22),
-        (1.06, -0.61, 1.66),
-        (1.22, -0.61, 0.92),
-        (1.20, -0.61, 0.28),
+    # 3 Flush carved sandy desert terrace patches tucked organically along lower bases & right shoulder slope
+    dune_specs = [
+        ("MP_DuneL", (-1.18, -0.51, 0.42), (0.64, 0.14, 0.56), (0.0, 0.0, 0.0)),
+        ("MP_DuneR", (1.20, -0.51, 0.40), (0.62, 0.14, 0.52), (0.0, 0.0, 0.0)),
+        ("MP_DuneMid", (1.16, -0.51, 1.94), (0.56, 0.12, 0.42), (0.0, 0.0, 0.0)),
     ]
-    add_tube_along_points("MP_RiverRibbon", river_pts, radius=0.066, sides=12, mat=river_mat)
+    for dname, dloc, dscale, drot in dune_specs:
+        add_beveled_box(dname, size=dscale, location=dloc, rotation=drot, bevel=0.045, segments=2, mat=sand_mat, uv_scale=1.6)
 
-    # Closed miniature winding road hugging the M silhouette (never floats across hollow arch!)
-    road_mat = make_pbr_mat("MP_Road", (0.14, 0.15, 0.19), roughness=0.60)
-    dash_mat = make_pbr_mat("MP_RoadDash", (1.0, 0.78, 0.22), emission_color=(1.0, 0.70, 0.14), emission_strength=1.5)
-    road_pts = [
-        (-1.32, -0.60, 0.24),
-        (-1.32, -0.60, 1.20),
-        (-1.26, -0.60, 2.26),
-        (-0.98, -0.60, 2.24),
-        (-0.56, -0.60, 1.64),
-        (0.00, -0.60, 1.02),
-        (0.56, -0.60, 1.64),
-        (0.98, -0.60, 2.24),
-        (1.26, -0.60, 2.26),
-        (1.32, -0.60, 1.20),
-        (1.32, -0.60, 0.24),
-        (1.02, -0.60, 0.24),
-        (1.02, -0.60, 1.15),
-        (0.94, -0.60, 1.80),
-        (0.52, -0.60, 1.32),
-        (0.00, -0.60, 0.74),
-        (-0.52, -0.60, 1.32),
-        (-0.94, -0.60, 1.80),
-        (-1.02, -0.60, 1.15),
-        (-1.02, -0.60, 0.24),
+    # Smooth Catmull-Rom interpolated winding glossy teal river ribbon flowing downstream!
+    river_ctrl = [
+        Vector((-1.28, -0.57, 2.38)),
+        Vector((-1.14, -0.58, 1.96)),
+        Vector((-0.90, -0.59, 1.56)),
+        Vector((-0.48, -0.59, 1.18)),
+        Vector((0.00, -0.59, 0.90)),
+        Vector((0.46, -0.59, 1.24)),
+        Vector((0.86, -0.59, 1.52)),
+        Vector((1.08, -0.59, 1.12)),
+        Vector((1.18, -0.59, 0.72)),
+        Vector((1.20, -0.59, 0.18)),
     ]
-    # Smooth closed loop interpolation
-    dense_road = []
-    nr = len(road_pts)
-    for i in range(nr):
-        p0 = Vector(road_pts[(i - 1) % nr])
-        p1 = Vector(road_pts[i])
-        p2 = Vector(road_pts[(i + 1) % nr])
-        p3 = Vector(road_pts[(i + 2) % nr])
-        for k in range(3):
-            t = k / 3.0
-            t2 = t * t
-            t3 = t2 * t
+    river_pts = []
+    nr = len(river_ctrl)
+    for i in range(nr - 1):
+        p0 = river_ctrl[max(0, i - 1)]
+        p1 = river_ctrl[i]
+        p2 = river_ctrl[i + 1]
+        p3 = river_ctrl[min(nr - 1, i + 2)]
+        for k in range(5):
+            t = k / 5.0
+            t2, t3 = t * t, t * t * t
             pt = 0.5 * (
                 (2.0 * p1)
                 + (-p0 + p2) * t
                 + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
                 + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
             )
-            dense_road.append((pt.x, -0.59, pt.z))
-    add_tube_along_points("MP_RoadLoop", dense_road, radius=0.044, sides=8, closed=True, mat=road_mat)
-    for k in range(0, len(dense_road), 3):
-        p = dense_road[k]
-        add_sphere(f"MP_Dash_{k}", radius=0.013, u_segs=6, v_segs=6, location=(p[0], -0.635, p[2]), mat=dash_mat)
+            river_pts.append((pt.x, pt.y, pt.z))
+    river_pts.append((river_ctrl[-1].x, river_ctrl[-1].y, river_ctrl[-1].z))
+    add_tube_along_points("MP_RiverRibbon", river_pts, radius=0.078, sides=12, mat=water_mat, v_tile=3.0)
 
-    # Sculpted brushed-brass & ivory Compass Rose medallion in the center V
-    brass = make_pbr_mat("MP_Brass", (0.94, 0.70, 0.28), metallic=0.92, roughness=0.20, coat=0.5)
-    ivory = make_pbr_mat("MP_Ivory", (0.96, 0.92, 0.82), roughness=0.28, coat=0.5)
-    needle_n = make_pbr_mat("MP_NeedleCoral", (1.0, 0.26, 0.28), metallic=0.4, roughness=0.18, emission_color=(1.0, 0.22, 0.24), emission_strength=1.4)
-    needle_s = make_pbr_mat("MP_NeedleCyan", (0.12, 0.88, 1.0), metallic=0.4, roughness=0.18, emission_color=(0.10, 0.86, 1.0), emission_strength=1.3)
+    # 24 Lush, clearly readable miniature 3D trees & bushes standing upright on shoulders & angled front ledges!
+    tree_spots = [
+        # Top-left forest plateau (prominent upright conifers & leafy trees!)
+        (-1.42, -0.24, 2.57, "pine", 1.55), (-1.22, 0.16, 2.57, "pine", 1.40),
+        (-0.96, -0.22, 2.57, "round", 1.42), (-1.04, 0.20, 2.57, "bush", 1.32),
+        # Left slope front ledges (angled gently outward so silhouettes pop & sway visibly!)
+        (-1.34, -0.58, 2.18, "pine", 1.32), (-1.02, -0.58, 2.16, "round", 1.28),
+        (-1.32, -0.58, 1.66, "pine", 1.28), (-1.10, -0.58, 1.30, "bush", 1.22),
+        (-0.88, -0.58, 1.88, "pine", 1.24), (-0.64, -0.58, 1.58, "round", 1.22),
+        # Center valley flank
+        (-0.44, -0.58, 1.52, "pine", 1.22), (0.48, -0.58, 1.56, "round", 1.26),
+        (-0.32, -0.58, 0.84, "bush", 1.15), (0.36, -0.58, 0.86, "bush", 1.15),
+        # Top-right forest plateau
+        (0.94, -0.22, 2.57, "pine", 1.52), (1.16, 0.18, 2.57, "round", 1.40),
+        (1.42, -0.18, 2.57, "pine", 1.50), (1.36, 0.22, 2.57, "bush", 1.30),
+        # Right slope front ledges
+        (1.00, -0.58, 2.26, "pine", 1.28), (1.38, -0.58, 2.22, "round", 1.26),
+        (0.96, -0.58, 1.58, "pine", 1.28), (1.36, -0.58, 1.46, "bush", 1.22),
+        (1.38, -0.58, 1.12, "pine", 1.26), (0.94, -0.58, 0.90, "round", 1.18),
+    ]
+    foliage = []
+    for ti, (tx, ty, tz, kind, sc) in enumerate(tree_spots):
+        is_front = abs(ty + 0.58) < 0.05
+        root_rot = (math.radians(-42), 0.0, 0.0) if is_front else (0.0, 0.0, 0.0)
+        piv = add_empty(f"MP_Tree_{ti}", location=(tx, ty, tz), rotation=root_rot)
+        if kind == "pine":
+            add_cylinder(f"MP_Trunk_{ti}", radius=0.018 * sc, depth=0.10 * sc, segs=6, location=(0, 0, 0.05 * sc), mat=trunk_mat, parent=piv)
+            add_cone(f"MP_ConeA_{ti}", r1=0.090 * sc, r2=0.010, depth=0.20 * sc, segs=8, location=(0, 0, 0.16 * sc), mat=pine_mat_a if ti % 2 == 0 else pine_mat_b, parent=piv)
+            add_cone(f"MP_ConeB_{ti}", r1=0.070 * sc, r2=0.006, depth=0.17 * sc, segs=8, location=(0, 0, 0.26 * sc), mat=pine_mat_b if ti % 2 == 0 else pine_mat_a, parent=piv)
+        elif kind == "round":
+            add_cylinder(f"MP_Trunk_{ti}", radius=0.018 * sc, depth=0.12 * sc, segs=6, location=(0, 0, 0.06 * sc), mat=trunk_mat, parent=piv)
+            add_sphere(f"MP_Canopy_{ti}", radius=0.098 * sc, u_segs=10, v_segs=8, location=(0, 0, 0.18 * sc), scale=(1.05, 1.0, 0.88), mat=pine_mat_b, parent=piv)
+        else:
+            add_sphere(f"MP_BushLeaf_{ti}", radius=0.076 * sc, u_segs=10, v_segs=8, location=(0, 0, 0.055 * sc), scale=(1.2, 1.0, 0.78), mat=bush_mat, parent=piv)
+        foliage.append((piv, root_rot, tx * 1.4 + tz * 0.9, sc))
 
-    compass = add_empty("MP_Compass", location=(0.0, -0.58, 1.24))
-    add_cylinder("MP_CompassDisc", radius=0.38, depth=0.10, segs=28, rotation=(math.radians(90), 0, 0), mat=ivory, parent=compass)
-    add_torus("MP_CompassRim", major_r=0.38, minor_r=0.048, rotation=(math.radians(90), 0, 0), mat=brass, parent=compass)
-    for a_i in range(4):
-        ang = a_i * math.pi * 0.5
-        add_cone(f"MP_CompassTick_{a_i}", r1=0.045, r2=0.008, depth=0.16, segs=4, location=(0.25 * math.sin(ang), -0.055, 0.25 * math.cos(ang)), rotation=(0, ang, 0), mat=brass, parent=compass)
-    needle_pivot = add_empty("MP_NeedlePivot", location=(0.0, -0.08, 0.0), parent=compass)
+    # Localized soft sandstorm dust wisps hovering STRICTLY over the desert dune patches!
+    dust_mat_a, _, dust_op_a = make_alpha_dust_mat("MP_DustMatA", wisp_img, opacity=0.68, return_controls=True)
+    dust_mat_b, _, dust_op_b = make_alpha_dust_mat("MP_DustMatB", wisp_img, opacity=0.62, return_controls=True)
+    sandstorms = []
+    for si, (sname, dloc, dscale, _) in enumerate(dune_specs):
+        dm = dust_mat_a if si % 2 == 0 else dust_mat_b
+        sp_obj = add_textured_disc(
+            f"MP_Storm_{si}", radius=dscale[0] * 0.62, segs=24,
+            location=(dloc[0], dloc[1] - 0.15, dloc[2] + 0.03),
+            mat=dm, visible_shadow=False,
+        )
+        sandstorms.append((sp_obj, Vector((dloc[0], dloc[1] - 0.15, dloc[2] + 0.03)), si * 2.09))
+
+    # Sculpted brass & textured ivory Compass Rose medallion in the center V
+    compass = add_empty("MP_Compass", location=(0.0, -0.60, 1.24))
+    add_cylinder("MP_CompassBase", radius=0.39, depth=0.10, segs=32, rotation=(math.radians(90), 0, 0), mat=brass_mat, parent=compass)
+    add_textured_disc("MP_CompassFace", radius=0.35, segs=32, location=(0, -0.056, 0), mat=dial_mat, parent=compass)
+    add_torus("MP_CompassRim", major_r=0.385, minor_r=0.042, rotation=(math.radians(90), 0, 0), mat=brass_mat, parent=compass)
+    needle_n = make_pbr_mat("MP_NeedleCoral", (1.0, 0.24, 0.24), metallic=0.35, roughness=0.18, emission_color=(1.0, 0.20, 0.20), emission_strength=1.5)
+    needle_s = make_pbr_mat("MP_NeedleCyan", (0.10, 0.88, 1.0), metallic=0.35, roughness=0.18, emission_color=(0.10, 0.86, 1.0), emission_strength=1.4)
+    needle_pivot = add_empty("MP_NeedlePivot", location=(0.0, -0.085, 0.0), parent=compass)
     add_cone("MP_NeedleN", r1=0.055, r2=0.008, depth=0.28, segs=4, location=(0, 0, 0.14), mat=needle_n, parent=needle_pivot)
     add_cone("MP_NeedleS", r1=0.055, r2=0.008, depth=0.28, segs=4, location=(0, 0, -0.14), rotation=(math.pi, 0, 0), mat=needle_s, parent=needle_pivot)
-    add_sphere("MP_NeedleCap", radius=0.058, u_segs=14, v_segs=10, mat=brass, parent=needle_pivot)
+    add_sphere("MP_NeedleCap", radius=0.056, u_segs=14, v_segs=10, mat=brass_mat, parent=needle_pivot)
 
-    # 3 glossy 3D teardrop map pins with pulse rings
+    # 2 glossy cyan map pins perched on top corners + pulse rings
     pin_specs = [
-        ("MP_PinL", (-1.18, -0.22, 2.46), (0.04, 0.88, 1.0)),
-        ("MP_PinR", (1.18, -0.22, 2.46), (0.04, 0.88, 1.0)),
-        ("MP_PinLow", (1.42, -0.58, 0.62), (1.0, 0.24, 0.22)),
+        ("MP_PinL", (-1.18, -0.18, 2.58), (0.08, 0.92, 1.0)),
+        ("MP_PinR", (1.18, -0.18, 2.58), (0.08, 0.92, 1.0)),
     ]
     pins = []
     for i, (pname, ppos, pcol) in enumerate(pin_specs):
-        pmat = make_pbr_mat(f"{pname}_Mat", pcol, metallic=0.15, roughness=0.12, coat=1.0, emission_color=pcol, emission_strength=1.55)
-        rmat = make_pbr_mat(f"{pname}_RingMat", pcol, emission_color=pcol, emission_strength=2.8, alpha=0.85)
+        pmat = make_pbr_mat(f"{pname}_Mat", pcol, metallic=0.15, roughness=0.10, coat=1.0, emission_color=pcol, emission_strength=1.8)
+        rmat = make_pbr_mat(f"{pname}_RingMat", pcol, emission_color=pcol, emission_strength=3.0, alpha=0.85)
         pin = add_empty(pname, location=ppos)
         add_cone(f"{pname}_Tip", r1=0.115, r2=0.012, depth=0.24, segs=18, location=(0, 0, 0.12), rotation=(math.pi, 0, 0), mat=pmat, parent=pin)
-        add_sphere(f"{pname}_Head", radius=0.145, u_segs=18, v_segs=14, location=(0, 0, 0.28), mat=pmat, parent=pin)
-        add_sphere(f"{pname}_Dot", radius=0.056, u_segs=12, v_segs=10, location=(0, -0.11, 0.28), mat=ivory, parent=pin)
-        ring = add_torus(f"{pname}_Pulse", major_r=0.22, minor_r=0.022, location=(ppos[0], ppos[1], ppos[2] + 0.01), mat=rmat)
-        pins.append((pin, ring, rmat, Vector(ppos), i * 2.09))
-
-    # Bright coral-gold miniature vehicle marker gliding along the closed road loop
-    car_mat = make_pbr_mat("MP_MarkerCar", (1.0, 0.42, 0.20), metallic=0.25, roughness=0.16, coat=1.0, emission_color=(1.0, 0.48, 0.18), emission_strength=2.4)
-    car_pivot = add_empty("MP_CarPivot", location=dense_road[0])
-    add_beveled_box("MP_CarBody", size=(0.15, 0.085, 0.095), location=(0, -0.055, 0), bevel=0.028, mat=car_mat, parent=car_pivot)
-    add_sphere("MP_CarLight", radius=0.036, u_segs=10, v_segs=8, location=(0.06, -0.095, 0), mat=ivory, parent=car_pivot)
+        add_sphere(f"{pname}_Head", radius=0.148, u_segs=18, v_segs=14, location=(0, 0, 0.28), mat=pmat, parent=pin)
+        add_sphere(f"{pname}_Dot", radius=0.058, u_segs=12, v_segs=10, location=(0, -0.12, 0.28), mat=ivory_mat, parent=pin)
+        ring = add_torus(f"{pname}_Pulse", major_r=0.21, minor_r=0.020, location=(ppos[0], ppos[1], ppos[2] + 0.02), mat=rmat, visible_shadow=False)
+        pins.append((pin, ring, rmat, Vector(ppos), i * math.pi))
 
     def animate(theta):
-        # Smooth car glide around the closed dense_road loop
-        u = (theta / (2.0 * math.pi)) * len(dense_road)
-        i0 = int(u) % len(dense_road)
-        i1 = (i0 + 1) % len(dense_road)
-        frac = u - math.floor(u)
-        pos = Vector(dense_road[i0]).lerp(Vector(dense_road[i1]), frac)
-        tang = (Vector(dense_road[i1]) - Vector(dense_road[i0])).normalized()
-        car_pivot.location = pos
-        car_pivot.rotation_euler = Euler((0.0, -math.atan2(tang.z, tang.x), 0.0), "XYZ")
+        u = theta / (2.0 * math.pi)
+        # 1. Flowing river water caustics (exact 2 seamless cycles downstream!)
+        water_map.inputs["Location"].default_value = (0.0, -u * 2.0, 0.0)
+        water_bsdf.inputs["Emission Strength"].default_value = 1.25 + 0.55 * (0.5 + 0.5 * math.sin(2.0 * theta))
 
-        # Gentle compass needle oscillation
-        needle_pivot.rotation_euler = Euler((0.0, math.radians(24) * math.sin(theta), 0.0), "XYZ")
+        # 2. Localized desert-only sandstorms swirl & breathe gently over sandy patches
+        for sp_obj, base_loc, ph in sandstorms:
+            sp_obj.rotation_euler = Euler((0.0, -2.0 * theta + ph, 0.0), "XYZ")
+            drift_x = 0.055 * math.sin(theta + ph)
+            drift_z = 0.045 * math.cos(2.0 * theta + ph)
+            sc = 0.90 + 0.22 * (0.5 + 0.5 * math.sin(theta + ph))
+            sp_obj.location = Vector((base_loc.x + drift_x, base_loc.y, base_loc.z + drift_z))
+            sp_obj.scale = (sc, sc, sc)
+        dust_op_a.inputs[1].default_value = 0.58 + 0.26 * (0.5 + 0.5 * math.sin(theta))
+        dust_op_b.inputs[1].default_value = 0.54 + 0.26 * (0.5 + 0.5 * math.cos(theta))
 
-        # Bobbing map pins + expanding pulse rings
+        # 3. Greenery visibly swaying in gusting wind (staggered phase wave across all 26 trees/bushes!)
+        for piv, base_rot, ph, _ in foliage:
+            sway_y = math.radians(13.0) * math.sin(theta + ph) + math.radians(5.0) * math.sin(2.0 * theta + ph * 1.3)
+            sway_x = math.radians(7.0) * math.cos(theta + ph * 0.7)
+            piv.rotation_euler = Euler((base_rot[0] + sway_x, base_rot[1] + sway_y, base_rot[2]), "XYZ")
+
+        # Compass needle wobble & map pin bob/pulse ring
+        needle_pivot.rotation_euler = Euler((0.0, math.radians(22) * math.sin(theta), 0.0), "XYZ")
         for pin, ring, rmat, base_pos, ph in pins:
-            bob = 0.075 * math.sin(theta + ph)
-            pin.location = Vector((base_pos.x, base_pos.y, base_pos.z + bob))
-            ring_t = ((theta + ph) / (2.0 * math.pi)) % 1.0
-            sc = 0.65 + 1.05 * ring_t
+            pin.location = Vector((base_pos.x, base_pos.y, base_pos.z + 0.065 * math.sin(theta + ph)))
+            rt = ((theta + ph) / (2.0 * math.pi)) % 1.0
+            sc = 0.65 + 1.05 * rt
             ring.scale = (sc, sc, 1.0)
-            set_emission_strength(rmat, 3.6 * (1.0 - ring_t))
+            set_emission_strength(rmat, 3.6 * (1.0 - rt))
 
-    animate(0.2)
+    animate(0.15)
     return animate, bloom_ok
 
 
 def build_learning_zone(res_x, res_y, samples, use_bloom=True):
-    """Academic-sci-fi M of stacked hardcover books, tilted mortarboard, glowing DNA helix, and orbital atom rings."""
+    """Gilded leather books, mortarboard, wax-sealed scroll, DNA helix, electric pulsing neurons & high-speed spinning atom."""
     clear_scene()
-    bloom_ok = configure_scene(res_x, res_y, samples=samples, use_bloom=use_bloom)
-    setup_camera(target=(0.0, -0.05, 1.32), distance=8.2, azim_deg=-20.0, elev_deg=15.0, lens=52.0)
-    setup_three_point_rim_lights(
-        key_color=(1.0, 0.96, 0.90),
-        rim_left_color=(0.15, 0.92, 1.0),
-        rim_right_color=(0.98, 0.72, 0.25),
-        fill_color=(0.45, 0.62, 1.0),
-        key_energy=215.0,
-        rim_energy=300.0,
+    bloom_ok = configure_scene(
+        res_x, res_y, samples=samples, use_bloom=use_bloom,
+        world_color=(0.032, 0.044, 0.088), world_strength=0.22,
+        exposure=-0.04, bloom_strength=0.46, bloom_threshold=0.74,
     )
+    setup_camera(target=(0.0, -0.05, 1.36), distance=8.95, azim_deg=21.0, elev_deg=16.0, lens=54.0)
+    setup_three_point_rim_lights(
+        key_color=(1.0, 0.94, 0.86),
+        rim_left_color=(0.14, 0.92, 1.0),
+        rim_right_color=(1.0, 0.72, 0.28),
+        fill_color=(0.38, 0.62, 1.0),
+        key_energy=210.0,
+        rim_energy=340.0,
+        fill_energy=80.0,
+        top_energy=150.0,
+    )
+    add_point_light("LZ_AtomGlow", (0.0, -0.85, 1.92), (0.28, 0.92, 1.0), 120.0, radius=0.45, use_shadow=False)
 
-    page_mat = make_pbr_mat("LZ_Pages", (0.94, 0.90, 0.80), roughness=0.62)
-    gold_band = make_pbr_mat("LZ_Gold", (0.96, 0.74, 0.26), metallic=0.92, roughness=0.20, coat=0.5)
-    cyan_glow = make_pbr_mat("LZ_CyanGlow", (0.04, 0.88, 1.0), emission_color=(0.04, 0.82, 1.0), emission_strength=2.6)
-    blue_glow = make_pbr_mat("LZ_BlueGlow", (0.16, 0.44, 1.0), emission_color=(0.14, 0.40, 1.0), emission_strength=2.5)
-    gold_glow = make_pbr_mat("LZ_GoldGlow", (1.0, 0.70, 0.16), emission_color=(1.0, 0.62, 0.12), emission_strength=2.4)
-    holo_frame = make_pbr_mat("LZ_HoloM", (0.10, 0.24, 0.42), metallic=0.72, roughness=0.22, coat=0.85)
+    pages_tex = gen_book_pages("LZ_Pages", w=256, h=128, seed=151)
+    scroll_tex = gen_parchment_scroll("LZ_ScrollTex", size=256, seed=157)
+    cap_tex = gen_mortarboard_fabric("LZ_CapTex", size=256, seed=163)
+    spark_img = gen_energy_glow_sprite("LZ_SparkImg", size=128, color=(0.32, 0.95, 1.0))
 
-    # Subtle metallic-cyan inner M skeleton tying the stacked books into an unmistakable M
-    build_m_solid("LZ_BackboneM", depth=0.38, y_offset=0.14, scale_x=0.96, scale_z=0.96, bevel=0.04, segments=2, mat=holo_frame)
-    build_m_contour_tube("LZ_HoloRail", y_pos=0.34, radius=0.032, outset=0.03, mat=cyan_glow)
+    pages_mat = make_textured_pbr_mat(
+        "LZ_PagesMat", albedo_img=pages_tex["albedo"], rough_img=pages_tex["rough"],
+        bump_img=pages_tex["bump"], bump_strength=0.45, uv_scale=(1.4, 1.0),
+    )
+    scroll_mat = make_textured_pbr_mat(
+        "LZ_ScrollMat", albedo_img=scroll_tex["albedo"], rough_img=scroll_tex["rough"],
+        bump_img=scroll_tex["bump"], bump_strength=0.35,
+    )
+    cap_mat = make_textured_pbr_mat(
+        "LZ_CapMat", albedo_img=cap_tex["albedo"], rough_img=cap_tex["rough"],
+        bump_img=cap_tex["bump"], bump_strength=0.45,
+    )
+    gold_mat = make_pbr_mat("LZ_Gold", (0.96, 0.74, 0.24), metallic=0.92, roughness=0.18, coat=0.6)
+    crimson_mat = make_pbr_mat("LZ_Crimson", (0.86, 0.14, 0.18), roughness=0.32, coat=0.35)
+    cyan_glow = make_pbr_mat("LZ_CyanGlow", (0.08, 0.90, 1.0), emission_color=(0.08, 0.88, 1.0), emission_strength=3.0)
+    blue_glow = make_pbr_mat("LZ_BlueGlow", (0.18, 0.56, 1.0), emission_color=(0.16, 0.52, 1.0), emission_strength=2.6)
+    holo_body = make_pbr_mat("LZ_HoloBody", (0.08, 0.18, 0.36), metallic=0.72, roughness=0.22, coat=0.88)
+    spark_mat = make_alpha_glow_mat("LZ_SparkMat", spark_img, emission_strength=4.5, opacity=0.95)
 
-    # Stacked hardcover books forming both vertical M pillars
-    book_palette = [
-        (0.68, 0.16, 0.20),  # crimson
-        (0.14, 0.30, 0.68),  # cobalt
-        (0.12, 0.48, 0.36),  # emerald
-        (0.80, 0.52, 0.16),  # warm ochre
-        (0.42, 0.18, 0.56),  # plum
-        (0.14, 0.52, 0.62),  # teal
-        (0.76, 0.24, 0.18),  # brick
-        (0.20, 0.36, 0.72),  # royal blue
+    # Holographic glowing cyan M outline unifying the stacked books & center V
+    build_m_solid("LZ_BackboneM", depth=0.32, y_offset=0.14, scale_x=0.96, scale_z=0.96, bevel=0.04, segments=2, mat=holo_body)
+    build_m_contour_tube("LZ_HoloRailF", y_pos=-0.36, radius=0.028, outset=0.02, mat=cyan_glow)
+    build_m_contour_tube("LZ_HoloRailB", y_pos=0.32, radius=0.026, outset=0.025, mat=blue_glow)
+
+    # Pre-generate 5 rich pebbled leather bookbinding textures with gold-foil borders
+    leather_colors = [
+        (0.64, 0.18, 0.22),  # rich burgundy
+        (0.18, 0.34, 0.72),  # royal navy
+        (0.18, 0.56, 0.38),  # emerald
+        (0.58, 0.24, 0.68),  # regal plum
+        (0.74, 0.44, 0.18),  # warm cognac
     ]
-    def add_book(name, loc, size, rot_z, cover_col):
-        bk = add_empty(name, location=loc, rotation=(0, 0, rot_z))
-        c_mat = make_pbr_mat(f"{name}_Cover", cover_col, roughness=0.38, coat=0.22)
+    leather_mats = []
+    for li, lcol in enumerate(leather_colors):
+        lt = gen_book_leather(f"LZ_Leather_{li}", base_rgb=lcol, size=256, seed=149 + li * 11)
+        leather_mats.append(make_textured_pbr_mat(
+            f"LZ_LeatherMat_{li}", albedo_img=lt["albedo"], rough_img=lt["rough"],
+            bump_img=lt["bump"], bump_strength=0.62, metal_img=lt["metal"], coat=0.28,
+        ))
+
+    def _add_book(name, loc, size, rot, l_idx):
+        bk = add_empty(name, location=loc, rotation=rot)
+        c_mat = leather_mats[l_idx % len(leather_mats)]
         w, d, h = size
-        # Recessed cream page block + top/bottom covers + rounded spine + gold bands
-        add_beveled_box(f"{name}_Pages", size=(w - 0.06, d - 0.05, h - 0.04), location=(0.02, 0.0, 0.0), bevel=0.008, mat=page_mat, parent=bk)
-        add_beveled_box(f"{name}_Top", size=(w, d, 0.034), location=(0, 0, h * 0.5 - 0.017), bevel=0.008, mat=c_mat, parent=bk)
-        add_beveled_box(f"{name}_Bot", size=(w, d, 0.034), location=(0, 0, -h * 0.5 + 0.017), bevel=0.008, mat=c_mat, parent=bk)
-        add_beveled_box(f"{name}_Spine", size=(w, 0.065, h), location=(0, -d * 0.5 + 0.025, 0), bevel=0.018, mat=c_mat, parent=bk)
-        for bx in (-w * 0.30, w * 0.30):
-            add_beveled_box(f"{name}_Band_{int(bx*100)}", size=(0.032, 0.072, h + 0.006), location=(bx, -d * 0.5 + 0.025, 0), bevel=0.005, mat=gold_band, parent=bk)
+        add_beveled_box(f"{name}_Pages", size=(w - 0.06, d - 0.05, h - 0.04), location=(0.02, 0.0, 0.0), bevel=0.008, mat=pages_mat, parent=bk)
+        add_beveled_box(f"{name}_Top", size=(w, d, 0.036), location=(0, 0, h * 0.5 - 0.018), bevel=0.008, mat=c_mat, parent=bk)
+        add_beveled_box(f"{name}_Bot", size=(w, d, 0.036), location=(0, 0, -h * 0.5 + 0.018), bevel=0.008, mat=c_mat, parent=bk)
+        add_beveled_box(f"{name}_Spine", size=(w, 0.068, h), location=(0, -d * 0.5 + 0.026, 0), bevel=0.018, mat=c_mat, parent=bk)
+        for bx in (-w * 0.28, w * 0.28):
+            add_beveled_box(f"{name}_Band_{int(bx*100)}", size=(0.034, 0.076, h + 0.008), location=(bx, -d * 0.5 + 0.026, 0), bevel=0.005, mat=gold_mat, parent=bk)
 
+    # Stacked gilded hardcover books forming left & right M pillars + angled V spines
     for side_idx, sx in enumerate((-1.18, 1.18)):
-        z = 0.14
+        z = 0.06
         for bi in range(8):
-            bh = 0.27 if bi % 2 == 0 else 0.23
-            bw = 0.78 - 0.04 * (bi % 3)
-            bd = 0.88 - 0.05 * ((bi + side_idx) % 2)
-            ox = 0.04 * math.sin(bi * 1.7 + side_idx * 2.1)
+            bh = 0.28 if bi % 2 == 0 else 0.24
+            bw = 0.80 - 0.04 * (bi % 3)
+            bd = 0.86 - 0.05 * ((bi + side_idx) % 2)
+            ox = 0.04 * math.sin(bi * 1.6 + side_idx * 2.1)
             rz = math.radians(6.5 * math.sin(bi * 1.3 + side_idx * 1.9))
-            col = book_palette[(bi + side_idx * 3) % len(book_palette)]
-            add_book(f"LZ_Book_{side_idx}_{bi}", (sx + ox, -0.06, z + bh * 0.5), (bw, bd, bh), rz, col)
-            z += bh + 0.015
+            _add_book(f"LZ_Book_{side_idx}_{bi}", (sx + ox, -0.04, z + bh * 0.5), (bw, bd, bh), (0, 0, rz), bi + side_idx * 2)
+            z += bh + 0.014
 
-    # Diagonal M-bridge beams forming a crisp center V tucked cleanly behind the atom rings
-    for side, sgn in (("L", -1.0), ("R", 1.0)):
-        add_beveled_box(
-            f"LZ_Bridge_{side}",
-            size=(0.36, 0.46, 1.44),
-            location=(sgn * 0.44, 0.08, 1.56),
-            rotation=(0, sgn * math.radians(34), 0),
-            bevel=0.032,
-            mat=make_pbr_mat(f"LZ_BridgeMat_{side}", (0.14, 0.34, 0.68) if side == "L" else (0.58, 0.16, 0.26), roughness=0.34, coat=0.45),
-        )
-        add_beveled_box(
-            f"LZ_BridgeEdge_{side}",
-            size=(0.052, 0.49, 1.38),
-            location=(sgn * 0.44, 0.06, 1.56),
-            rotation=(0, sgn * math.radians(34), 0),
-            bevel=0.012,
-            mat=cyan_glow,
-        )
+    # Diagonal gilded book bridges creating crisp M center V
+    _add_book("LZ_DiagBookL", (-0.44, -0.08, 1.56), (1.36, 0.54, 0.28), (math.radians(8), math.radians(52), 0), 3)
+    _add_book("LZ_DiagBookR", (0.44, -0.08, 1.56), (1.36, 0.54, 0.28), (math.radians(-8), math.radians(-52), 0), 0)
 
-    # Rolled cream parchment scroll with crimson ribbon in the center V
-    scroll_pivot = add_empty("LZ_Scroll", location=(0.0, -0.44, 0.96), rotation=(math.radians(10), math.radians(34), 0))
-    add_cylinder("LZ_ScrollPaper", radius=0.11, depth=0.78, segs=20, rotation=(0, math.radians(90), 0), mat=page_mat, bevel=0.02, parent=scroll_pivot)
-    add_torus("LZ_ScrollRibbon", major_r=0.115, minor_r=0.024, rotation=(0, math.radians(90), 0), mat=make_pbr_mat("LZ_Ribbon", (0.86, 0.16, 0.20), roughness=0.32), parent=scroll_pivot)
+    # Rolled cream parchment scroll with crimson ribbon & wax seal nestled in center V
+    scroll_pivot = add_empty("LZ_ScrollPivot", location=(0.0, -0.44, 0.94), rotation=(math.radians(10), math.radians(32), 0))
+    add_cylinder("LZ_ScrollBody", radius=0.11, depth=0.76, segs=20, rotation=(0, math.radians(90), 0), mat=scroll_mat, bevel=0.018, parent=scroll_pivot)
+    add_torus("LZ_ScrollRibbon", major_r=0.114, minor_r=0.024, rotation=(0, math.radians(90), 0), mat=crimson_mat, parent=scroll_pivot)
+    add_cylinder("LZ_WaxSeal", radius=0.058, depth=0.024, segs=14, location=(0.0, -0.118, 0.0), rotation=(math.radians(90), 0, 0), mat=crimson_mat, parent=scroll_pivot)
 
-    # Tilted mortarboard graduation cap perched on top of the right pillar
-    cap_pivot = add_empty("LZ_CapPivot", location=(1.18, -0.06, 2.48), rotation=(math.radians(10), math.radians(-14), math.radians(22)))
-    cap_mat = make_pbr_mat("LZ_CapMat", (0.09, 0.10, 0.14), roughness=0.36, coat=0.25)
-    add_cylinder("LZ_CapSkull", radius=0.32, depth=0.22, segs=24, location=(0, 0, -0.06), mat=cap_mat, parent=cap_pivot)
-    add_beveled_box("LZ_CapBoard", size=(0.94, 0.94, 0.06), location=(0, 0, 0.09), rotation=(0, 0, math.radians(45)), bevel=0.015, mat=cap_mat, parent=cap_pivot)
-    add_sphere("LZ_CapBtn", radius=0.045, location=(0, 0, 0.14), mat=gold_band, parent=cap_pivot)
-    tassel_pivot = add_empty("LZ_TasselPivot", location=(0.0, 0.0, 0.14), parent=cap_pivot)
-    add_tube_along_points("LZ_TasselCord", [(0, 0, 0), (0.34, -0.34, 0.0), (0.48, -0.44, -0.06), (0.50, -0.46, -0.32)], radius=0.016, sides=8, mat=gold_band, parent=tassel_pivot)
-    add_cone("LZ_TasselDrop", r1=0.056, r2=0.022, depth=0.18, segs=14, location=(0.50, -0.46, -0.40), mat=gold_band, parent=tassel_pivot)
+    # Tilted woven mortarboard graduation cap perched prominently top-right
+    cap_pivot = add_empty("LZ_CapPivot", location=(1.16, -0.04, 2.50), rotation=(math.radians(10), math.radians(-14), math.radians(22)))
+    add_cylinder("LZ_CapSkull", radius=0.31, depth=0.22, segs=24, location=(0, 0, -0.06), mat=cap_mat, parent=cap_pivot)
+    add_beveled_box("LZ_CapBoard", size=(0.92, 0.92, 0.058), location=(0, 0, 0.085), rotation=(0, 0, math.radians(45)), bevel=0.014, mat=cap_mat, parent=cap_pivot)
+    add_sphere("LZ_CapBtn", radius=0.044, location=(0, 0, 0.135), mat=gold_mat, parent=cap_pivot)
+    tassel_pivot = add_empty("LZ_TasselPivot", location=(0.0, 0.0, 0.135), parent=cap_pivot)
+    add_tube_along_points("LZ_TasselCord", [(0, 0, 0), (0.34, -0.34, 0.0), (0.48, -0.44, -0.06), (0.50, -0.46, -0.34)], radius=0.016, sides=8, mat=gold_mat, parent=tassel_pivot)
+    add_cone("LZ_TasselDrop", r1=0.058, r2=0.022, depth=0.18, segs=14, location=(0.50, -0.46, -0.42), mat=gold_mat, parent=tassel_pivot)
 
-    # Glowing teal 3D DNA double-helix on the left flank
-    dna_pivot = add_empty("LZ_DNAPivot", location=(-1.62, -0.26, 1.32))
+    # Glowing translucent cyan DNA double-helix flanking the RIGHT side (matching reference!)
+    dna_pivot = add_empty("LZ_DNAPivot", location=(1.58, -0.28, 1.18))
     dna_pts_a, dna_pts_b = [], []
-    dna_h = 1.65
+    dna_rungs = []
+    dna_h = 1.48
     steps = 16
     for k in range(steps + 1):
         t = k / steps
         ang = t * 2.0 * math.pi * 1.5
         zz = -dna_h * 0.5 + t * dna_h
-        r = 0.21
+        r = 0.19
         pa = (r * math.cos(ang), r * math.sin(ang), zz)
         pb = (-r * math.cos(ang), -r * math.sin(ang), zz)
         dna_pts_a.append(pa)
         dna_pts_b.append(pb)
         if 0 < k < steps and k % 2 == 1:
-            add_tube_along_points(f"LZ_DNARung_{k}", [pa, pb], radius=0.018, sides=8, mat=gold_glow if k % 4 == 1 else blue_glow, parent=dna_pivot)
-    add_tube_along_points("LZ_DNAStrandA", dna_pts_a, radius=0.032, sides=10, mat=cyan_glow, parent=dna_pivot)
-    add_tube_along_points("LZ_DNAStrandB", dna_pts_b, radius=0.032, sides=10, mat=blue_glow, parent=dna_pivot)
+            rm = make_pbr_mat(f"LZ_RungMat_{k}", (0.28, 0.94, 1.0), emission_color=(0.24, 0.92, 1.0), emission_strength=2.2)
+            add_tube_along_points(f"LZ_DNARung_{k}", [pa, pb], radius=0.018, sides=8, mat=rm, parent=dna_pivot, visible_shadow=False)
+            dna_rungs.append((rm, t))
+    add_tube_along_points("LZ_DNAStrandA", dna_pts_a, radius=0.028, sides=10, mat=cyan_glow, parent=dna_pivot, visible_shadow=False)
+    add_tube_along_points("LZ_DNAStrandB", dna_pts_b, radius=0.028, sides=10, mat=blue_glow, parent=dna_pivot, visible_shadow=False)
 
-    # 3 interlocking orbital atom rings wrapping the center V + orbiting electrons
-    atom_center = add_empty("LZ_AtomCenter", location=(0.0, -0.40, 1.72))
-    add_sphere("LZ_Nucleus", radius=0.12, u_segs=18, v_segs=14, mat=gold_glow, parent=atom_center)
-    ring_specs = [
-        ((math.radians(68), math.radians(18), 0), 0.72, cyan_glow),
-        ((math.radians(68), math.radians(-42), math.radians(24)), 0.78, blue_glow),
-        ((math.radians(18), math.radians(12), math.radians(-18)), 0.66, gold_glow),
+    # Branching glowing neural/circuit network radiating outward from left/bottom/right with electric impulses!
+    neuron_paths = [
+        [(-1.55, -0.24, 1.58), (-1.78, -0.28, 1.82), (-1.94, -0.28, 2.06)],
+        [(-1.55, -0.24, 1.32), (-1.82, -0.28, 1.36), (-1.98, -0.28, 1.18)],
+        [(-1.55, -0.24, 0.88), (-1.76, -0.28, 0.72), (-1.92, -0.28, 0.56)],
+        [(-1.26, -0.34, 0.08), (-1.42, -0.38, -0.10), (-1.56, -0.38, -0.18)],
+        [(-0.82, -0.32, 1.88), (-0.98, -0.38, 2.18), (-1.12, -0.38, 2.48)],
+        [(1.55, -0.24, 1.62), (1.76, -0.28, 1.86), (1.92, -0.28, 2.04)],
+        [(1.55, -0.24, 0.84), (1.78, -0.28, 0.70), (1.94, -0.28, 0.54)],
+        [(-0.62, -0.38, 0.44), (-0.34, -0.44, 0.28), (0.00, -0.44, 0.22)],
+        [(0.62, -0.38, 0.44), (0.34, -0.44, 0.28), (0.00, -0.44, 0.22)],
+        [(-1.55, -0.24, 2.12), (-1.72, -0.28, 2.34), (-1.82, -0.28, 2.52)],
+    ]
+    axon_mat = make_pbr_mat("LZ_Axon", (0.14, 0.74, 1.0), emission_color=(0.14, 0.74, 1.0), emission_strength=1.8)
+    sparks = []
+    synapses = []
+    for ni, pts in enumerate(neuron_paths):
+        add_tube_along_points(f"LZ_Axon_{ni}", pts, radius=0.020, sides=6, mat=axon_mat, visible_shadow=False)
+        end_p = pts[-1]
+        syn_m = make_pbr_mat(f"LZ_SynMat_{ni}", (0.45, 0.96, 1.0), emission_color=(0.45, 0.96, 1.0), emission_strength=1.8)
+        syn_o = add_sphere(f"LZ_SynNode_{ni}", radius=0.044, u_segs=10, v_segs=8, location=end_p, mat=syn_m, visible_shadow=False)
+        synapses.append((syn_o, syn_m, ni))
+        # High-energy electric impulse spark racing rapidly along each axon path (2x/3x integer harmonics!)
+        sp_m = make_pbr_mat(f"LZ_ImpulseMat_{ni}", (0.88, 1.0, 1.0), emission_color=(0.75, 0.98, 1.0), emission_strength=7.5)
+        sp_o = add_sphere(f"LZ_Impulse_{ni}", radius=0.042, u_segs=10, v_segs=8, location=pts[0], mat=sp_m, visible_shadow=False)
+        harm = 2 if ni % 2 == 0 else 3
+        sparks.append((sp_o, pts, harm, (ni * 0.27) % 1.0, syn_o, syn_m))
+
+    # Bright cyan glowing orbital atom floating prominently above the center V cradle (HIGH-SPEED SPIN!)
+    atom_center = add_empty("LZ_AtomCenter", location=(0.0, -0.44, 2.04))
+    nuc_mat = make_pbr_mat("LZ_NucleusMat", (1.0, 0.96, 0.84), emission_color=(0.56, 0.96, 1.0), emission_strength=5.2)
+    add_sphere("LZ_Nucleus", radius=0.11, u_segs=18, v_segs=14, mat=nuc_mat, parent=atom_center, visible_shadow=False)
+    add_textured_disc("LZ_NucFlare", radius=0.38, segs=24, location=(0, -0.05, 0), mat=spark_mat, parent=atom_center, visible_shadow=False)
+    orbit_specs = [
+        ((math.radians(66), math.radians(16), 0.0), 0.66, 3, (0.14, 0.95, 1.0)),
+        ((math.radians(66), math.radians(-46), math.radians(22)), 0.72, -4, (0.34, 0.72, 1.0)),
+        ((math.radians(18), math.radians(12), math.radians(-20)), 0.58, 3, (1.0, 0.86, 0.34)),
     ]
     orbits = []
-    for i, (rot, rad, rmat) in enumerate(ring_specs):
-        op = add_empty(f"LZ_Orbit_{i}", rotation=rot, parent=atom_center)
-        add_torus(f"LZ_Ring_{i}", major_r=rad, minor_r=0.020, major_segs=48, minor_segs=10, mat=rmat, parent=op)
-        el = add_sphere(f"LZ_Electron_{i}", radius=0.068, u_segs=14, v_segs=10, location=(rad, 0, 0), mat=rmat, parent=op)
-        orbits.append((op, el, rad, rot, i))
+    for oi, (rot, rad, speed_harm, col) in enumerate(orbit_specs):
+        op = add_empty(f"LZ_Orbit_{oi}", rotation=rot, parent=atom_center)
+        rm = make_pbr_mat(f"LZ_OrbitRing_{oi}", col, emission_color=col, emission_strength=3.4)
+        em = make_pbr_mat(f"LZ_Electron_{oi}", (1.0, 1.0, 1.0), emission_color=col, emission_strength=6.8)
+        add_torus(f"LZ_Ring_{oi}", major_r=rad, minor_r=0.020, major_segs=48, minor_segs=10, mat=rm, parent=op, visible_shadow=False)
+        el = add_sphere(f"LZ_El_{oi}", radius=0.068, u_segs=14, v_segs=10, location=(rad, 0, 0), mat=em, parent=op, visible_shadow=False)
+        # Trailing second ghost bead to accentuate high-speed motion blur feel
+        trail = add_sphere(f"LZ_ElTrail_{oi}", radius=0.044, u_segs=10, v_segs=8, location=(rad, 0, 0), mat=rm, parent=op, visible_shadow=False)
+        orbits.append((op, el, trail, rad, rot, speed_harm, oi))
 
     def animate(theta):
-        # Smooth seamless orbital rotation & electron orbits
-        for op, el, rad, base_rot, idx in orbits:
-            sgn = 1.0 if idx % 2 == 0 else -1.0
-            a = sgn * theta + idx * 1.1
-            el.location = Vector((rad * math.cos(a), rad * math.sin(a), 0.0))
-            op.rotation_euler = Euler((base_rot[0] + 0.10 * math.sin(theta + idx), base_rot[1], base_rot[2] + 0.12 * math.cos(theta + idx)), "XYZ")
+        # 1. Atom spinning at HIGH SPEED (exact 3x and -4x integer revolutions over 24 frames!)
+        for op, el, trail, rad, base_rot, speed_harm, idx in orbits:
+            ang = speed_harm * theta + idx * 1.15
+            el.location = Vector((rad * math.cos(ang), rad * math.sin(ang), 0.0))
+            trail_ang = ang - math.copysign(0.32, speed_harm)
+            trail.location = Vector((rad * math.cos(trail_ang), rad * math.sin(trail_ang), 0.0))
+            op.rotation_euler = Euler((base_rot[0] + 0.08 * math.sin(2.0 * theta + idx), base_rot[1], base_rot[2] + (1 if speed_harm > 0 else -1) * theta), "XYZ")
+        set_emission_strength(nuc_mat, 4.4 + 2.2 * (0.5 + 0.5 * math.sin(3.0 * theta)))
 
-        # 2-strand DNA helix uses pi rotation for exact seamless symmetry
-        dna_pivot.rotation_euler = Euler((0, 0, theta * 1.0), "XYZ")
+        # 2. Neurons pulsing like electricity: sparks race along paths & flare synapse nodes sharply!
+        for sp_o, pts, harm, phase_off, syn_o, syn_m in sparks:
+            t_run = ((harm * theta) / (2.0 * math.pi) + phase_off) % 1.0
+            if t_run < 0.5:
+                p = Vector(pts[0]).lerp(Vector(pts[1]), t_run * 2.0)
+            else:
+                p = Vector(pts[1]).lerp(Vector(pts[2]), (t_run - 0.5) * 2.0)
+            sp_o.location = p
+            # Synapse node flares electric white-cyan right when spark arrives (t_run near 1.0 or 0.0)
+            dist_end = min(abs(t_run - 0.96), abs(t_run + 0.04))
+            flare = math.exp(-((dist_end / 0.14) ** 2))
+            sc = 0.85 + 0.95 * flare
+            syn_o.scale = (sc, sc, sc)
+            col = (0.32 + 0.68 * flare, 0.90 + 0.10 * flare, 1.0)
+            set_emission_strength(syn_m, 1.2 + 6.5 * flare, color=col)
 
-        # Mortarboard gentle bob & golden tassel sway
-        cap_pivot.location.z = 2.48 + 0.055 * math.sin(theta)
-        cap_pivot.rotation_euler = Euler((math.radians(10) + 0.04 * math.sin(theta), math.radians(-14) + 0.05 * math.cos(theta), math.radians(22)), "XYZ")
-        tassel_pivot.rotation_euler = Euler((0, math.radians(8) * math.sin(theta), 0), "XYZ")
+        # DNA rotates & sends electric wave pulsing upward (2x integer harmonic)
+        dna_pivot.rotation_euler = Euler((0, 0, theta), "XYZ")
+        for rm, rt in dna_rungs:
+            wv = 0.5 + 0.5 * math.sin(2.0 * theta - rt * 2.0 * math.pi)
+            set_emission_strength(rm, 1.0 + 4.8 * (wv ** 2))
 
-        # Breathing sci-fi glow accents
-        set_emission_strength(cyan_glow, 3.2 + 0.9 * math.sin(theta))
-        set_emission_strength(gold_glow, 2.7 + 0.8 * math.cos(theta))
+        # Mortarboard tassel sway & scroll subtle float
+        cap_pivot.location.z = 2.50 + 0.045 * math.sin(theta)
+        tassel_pivot.rotation_euler = Euler((0, math.radians(10) * math.sin(theta), 0), "XYZ")
+        scroll_pivot.location.z = 0.94 + 0.032 * math.cos(theta)
 
     animate(0.0)
     return animate, bloom_ok
 
 
 def build_media(res_x, res_y, samples, use_bloom=True):
-    """Studio cinema & music hardware M (no humans): film reel, film strip, subwoofer, headphones, play emblem & EQ bars."""
+    """Studio hardware M (zero humans): brushed-steel 5-hole film reel, colorful film strip, subwoofer, headphones, EQ bars & PLAY badges."""
     clear_scene()
-    bloom_ok = configure_scene(res_x, res_y, samples=samples, use_bloom=use_bloom)
-    setup_camera(target=(0.0, -0.05, 1.40), distance=8.75, azim_deg=-20.0, elev_deg=15.0, lens=52.0)
-    setup_three_point_rim_lights(
-        key_color=(1.0, 0.95, 0.94),
-        rim_left_color=(0.04, 0.88, 1.0),
-        rim_right_color=(1.0, 0.10, 0.48),
-        fill_color=(0.50, 0.30, 1.0),
-        key_energy=195.0,
-        rim_energy=355.0,
+    bloom_ok = configure_scene(
+        res_x, res_y, samples=samples, use_bloom=use_bloom,
+        world_color=(0.036, 0.030, 0.068), world_strength=0.22,
+        exposure=-0.04, bloom_strength=0.46, bloom_threshold=0.72,
     )
+    setup_camera(target=(0.0, -0.05, 1.38), distance=8.95, azim_deg=21.0, elev_deg=16.0, lens=54.0)
+    setup_three_point_rim_lights(
+        key_color=(1.0, 0.94, 0.92),
+        rim_left_color=(0.08, 0.88, 1.0),
+        rim_right_color=(1.0, 0.18, 0.44),
+        fill_color=(0.56, 0.30, 1.0),
+        key_energy=205.0,
+        rim_energy=360.0,
+        fill_energy=82.0,
+        top_energy=155.0,
+    )
+    add_point_light("MD_SubGlow", (1.18, -0.95, 1.15), (1.0, 0.28, 0.22), 95.0, radius=0.45, use_shadow=False)
+    add_point_light("MD_EqGlow", (-1.18, -0.95, 0.95), (0.14, 0.82, 1.0), 85.0, radius=0.45, use_shadow=False)
 
-    gunmetal = make_pbr_mat("MD_Gunmetal", (0.12, 0.13, 0.19), metallic=0.88, roughness=0.22, coat=0.72)
-    steel = make_pbr_mat("MD_Steel", (0.76, 0.80, 0.86), metallic=0.96, roughness=0.20, coat=0.45)
-    rubber = make_pbr_mat("MD_Rubber", (0.05, 0.05, 0.07), roughness=0.56)
-    coral_glow = make_pbr_mat("MD_CoralGlow", (1.0, 0.12, 0.38), emission_color=(1.0, 0.10, 0.34), emission_strength=2.9)
-    cyan_glow = make_pbr_mat("MD_CyanGlow", (0.04, 0.88, 1.0), emission_color=(0.04, 0.82, 1.0), emission_strength=2.6)
-    violet_glow = make_pbr_mat("MD_VioletGlow", (0.72, 0.14, 1.0), emission_color=(0.68, 0.12, 1.0), emission_strength=2.7)
-    amber_sprocket = make_pbr_mat("MD_Amber", (1.0, 0.60, 0.10), emission_color=(1.0, 0.52, 0.08), emission_strength=2.2)
+    gun_tex = gen_brushed_metal("MD_GunmetalTex", base_rgb=(0.13, 0.14, 0.20), radial=False, seed=173)
+    steel_rad_tex = gen_brushed_metal("MD_SteelRadial", base_rgb=(0.82, 0.86, 0.94), radial=True, seed=177)
+    sub_tex = gen_subwoofer_cone("MD_SubConeTex", size=256)
+    strip_tex = gen_film_strip_frames("MD_FilmStripTex", w=512, h=128)
+    eq_tex = gen_eq_gradient("MD_EqGradTex", w=64, h=256)
 
-    # Sleek gunmetal beveled M hardware chassis
-    build_m_solid("MD_ChassisM", depth=0.92, bevel=0.055, segments=3, mat=gunmetal)
-    build_m_contour_tube("MD_NeonTrimF", y_pos=-0.49, radius=0.032, outset=0.015, mat=coral_glow)
+    gun_mat = make_textured_pbr_mat(
+        "MD_GunmetalMat", albedo_img=gun_tex["albedo"], rough_img=gun_tex["rough"],
+        bump_img=gun_tex["bump"], bump_strength=0.42, metallic=0.88, coat=0.72, uv_scale=(1.2, 1.2),
+    )
+    steel_mat = make_textured_pbr_mat(
+        "MD_SteelMat", albedo_img=steel_rad_tex["albedo"], rough_img=steel_rad_tex["rough"],
+        bump_img=steel_rad_tex["bump"], bump_strength=0.36, metallic=0.96, coat=0.50,
+    )
+    rubber_mat = make_pbr_mat("MD_Rubber", (0.055, 0.055, 0.075), roughness=0.56)
+    sub_mat, _, sub_bsdf = make_textured_pbr_mat(
+        "MD_SubConeMat", albedo_img=sub_tex["albedo"], rough_img=sub_tex["rough"],
+        bump_img=sub_tex["bump"], bump_strength=0.65, emit_img=sub_tex["emissive"],
+        emission_strength=2.6, metallic=0.35, coat=0.65, return_controls=True,
+    )
+    strip_mat, strip_map, strip_bsdf = make_textured_pbr_mat(
+        "MD_FilmStripMat", albedo_img=strip_tex["albedo"], emit_img=strip_tex["emissive"],
+        emission_strength=2.2, roughness=0.14, coat=1.0, extension="REPEAT", return_controls=True,
+    )
+    eq_mat_base, _, eq_bsdf = make_textured_pbr_mat(
+        "MD_EqGradMat", albedo_img=eq_tex["albedo"], emit_img=eq_tex["emissive"],
+        emission_strength=2.8, roughness=0.18, coat=0.8, return_controls=True,
+    )
+    coral_glow = make_pbr_mat("MD_CoralGlow", (1.0, 0.16, 0.36), emission_color=(1.0, 0.14, 0.32), emission_strength=3.0)
+    cyan_glow = make_pbr_mat("MD_CyanGlow", (0.06, 0.90, 1.0), emission_color=(0.06, 0.88, 1.0), emission_strength=2.8)
+    violet_glow = make_pbr_mat("MD_VioletGlow", (0.76, 0.18, 1.0), emission_color=(0.72, 0.16, 1.0), emission_strength=2.8)
+
+    # Brushed gunmetal beveled M hardware chassis + 16-segment chasing multi-color trim rails
+    build_m_solid("MD_ChassisM", depth=0.92, bevel=0.052, segments=3, mat=gun_mat, uv_scale=0.58)
     build_m_contour_tube("MD_NeonTrimB", y_pos=0.48, radius=0.030, outset=0.015, mat=cyan_glow)
+    trim_mats = []
+    def _mk_trim(seg_i):
+        m = make_pbr_mat(f"MD_Trim_{seg_i:02d}", (1.0, 0.22, 0.48), emission_color=(1.0, 0.20, 0.46), emission_strength=2.2)
+        trim_mats.append(m)
+        return m
+    build_m_contour_segments("MD_TrimF", y_pos=-0.49, radius=0.034, outset=0.015, num_segs=16, mat_factory=_mk_trim)
 
-    # Brushed-steel cinema film reel perched prominently on the upper-left M shoulder
-    reel_pivot = add_empty("MD_ReelPivot", location=(-1.16, -0.46, 2.24), rotation=(0, 0, 0))
-    add_torus("MD_ReelOuter", major_r=0.56, minor_r=0.062, major_segs=40, minor_segs=14, rotation=(math.radians(90), 0, 0), mat=steel, parent=reel_pivot)
-    add_cylinder("MD_ReelHub", radius=0.16, depth=0.18, segs=24, rotation=(math.radians(90), 0, 0), mat=steel, bevel=0.02, parent=reel_pivot)
-    add_cylinder("MD_ReelCenter", radius=0.065, depth=0.22, segs=16, rotation=(math.radians(90), 0, 0), mat=coral_glow, parent=reel_pivot)
+    # Brushed-steel 5-hole cinema film reel mounted on upper-left shoulder (spins 1x seamlessly)
+    reel_pivot = add_empty("MD_ReelPivot", location=(-1.16, -0.46, 2.26))
+    add_torus("MD_ReelRim", major_r=0.54, minor_r=0.060, major_segs=40, minor_segs=14, rotation=(math.radians(90), 0, 0), mat=steel_mat, parent=reel_pivot)
+    add_cylinder("MD_ReelHub", radius=0.17, depth=0.16, segs=24, rotation=(math.radians(90), 0, 0), mat=steel_mat, bevel=0.02, parent=reel_pivot)
+    add_cylinder("MD_ReelCenter", radius=0.070, depth=0.20, segs=16, rotation=(math.radians(90), 0, 0), mat=coral_glow, parent=reel_pivot)
     for sp in range(5):
         ang = sp * (2.0 * math.pi / 5.0)
-        add_beveled_box(
-            f"MD_Spoke_{sp}",
-            size=(0.11, 0.12, 0.44),
-            location=(0.33 * math.sin(ang), 0.0, 0.33 * math.cos(ang)),
-            rotation=(0, ang, 0),
-            bevel=0.018,
-            mat=steel,
-            parent=reel_pivot,
-        )
-        add_sphere(f"MD_SpokePin_{sp}", radius=0.036, location=(0.24 * math.sin(ang + 0.628), -0.06, 0.24 * math.cos(ang + 0.628)), mat=cyan_glow, parent=reel_pivot)
+        add_beveled_box(f"MD_Spoke_{sp}", size=(0.11, 0.10, 0.42), location=(0.33 * math.sin(ang), 0.0, 0.33 * math.cos(ang)), rotation=(0, ang, 0), bevel=0.016, mat=steel_mat, parent=reel_pivot)
+        add_sphere(f"MD_SpokeLED_{sp}", radius=0.038, location=(0.24 * math.sin(ang + 0.628), -0.055, 0.24 * math.cos(ang + 0.628)), mat=cyan_glow, parent=reel_pivot, visible_shadow=False)
 
-    # Sleek perforated dark film strip arching smoothly from the reel toward the center V
+    # Glossy perforated dark film strip sweeping over left reel -> top center -> right valley (clearing subwoofer!)
     strip_pts = [
-        (-1.02, -0.55, 2.74),
-        (-0.56, -0.58, 2.52),
-        (-0.18, -0.59, 1.98),
-        (0.14, -0.58, 1.56),
-        (0.56, -0.56, 1.24),
+        (-1.12, -0.55, 2.74), (-0.76, -0.58, 2.66), (-0.38, -0.59, 2.34),
+        (-0.08, -0.59, 1.92), (0.30, -0.58, 1.72), (0.72, -0.56, 1.78),
+        (1.04, -0.55, 1.96),
     ]
-    add_tube_along_points("MD_FilmEdgeT", [(p[0], p[1], p[2] + 0.12) for p in strip_pts], radius=0.026, sides=8, mat=rubber)
-    add_tube_along_points("MD_FilmEdgeB", [(p[0], p[1], p[2] - 0.12) for p in strip_pts], radius=0.026, sides=8, mat=rubber)
-    for idx in range(10):
-        u = idx / 9.0
-        seg = min(len(strip_pts) - 2, int(u * (len(strip_pts) - 1)))
-        lu = u * (len(strip_pts) - 1) - seg
-        p0, p1 = Vector(strip_pts[seg]), Vector(strip_pts[seg + 1])
-        pm = p0.lerp(p1, lu)
-        tang = (p1 - p0).normalized()
-        rz = -math.atan2(tang.z, tang.x)
-        add_beveled_box(f"MD_Frame_{idx}", size=(0.14, 0.03, 0.21), location=pm, rotation=(0, rz, 0), bevel=0.005, mat=rubber)
-        add_beveled_box(f"MD_FrameGlow_{idx}", size=(0.08, 0.04, 0.11), location=(pm.x, pm.y - 0.01, pm.z), rotation=(0, rz, 0), bevel=0.003, mat=cyan_glow if idx % 2 == 0 else amber_sprocket)
+    add_curved_ribbon("MD_FilmStrip", strip_pts, width=0.26, mat=strip_mat, normal_hint=(0, -1, 0), u_tile=1.35, visible_shadow=False)
 
-    # Glossy subwoofer speaker cone inset on the right pillar
-    sp_center = (1.18, -0.50, 1.12)
-    add_torus("MD_SubBezel", major_r=0.39, minor_r=0.048, location=sp_center, rotation=(math.radians(90), 0, 0), mat=steel)
-    add_torus("MD_SubSurround", major_r=0.32, minor_r=0.045, location=(sp_center[0], sp_center[1] - 0.01, sp_center[2]), rotation=(math.radians(90), 0, 0), mat=rubber)
-    add_torus("MD_SubGlow", major_r=0.41, minor_r=0.016, location=(sp_center[0], sp_center[1] - 0.04, sp_center[2]), rotation=(math.radians(90), 0, 0), mat=violet_glow)
-    cone_pivot = add_empty("MD_ConePivot", location=(sp_center[0], sp_center[1] + 0.02, sp_center[2]))
-    add_cone("MD_SubCone", r1=0.31, r2=0.11, depth=0.16, segs=28, rotation=(math.radians(90), 0, 0), mat=gunmetal, parent=cone_pivot)
-    add_sphere("MD_DustCap", radius=0.115, u_segs=20, v_segs=14, location=(0, -0.06, 0), scale=(1, 0.55, 1), mat=make_pbr_mat("MD_Dust", (0.12, 0.12, 0.16), metallic=0.85, roughness=0.10, coat=1.0), parent=cone_pivot)
+    # Sculpted studio speaker subwoofer with glowing concentric coral/orange cone on right leg
+    sp_center = (1.18, -0.50, 1.18)
+    add_torus("MD_SubBezel", major_r=0.40, minor_r=0.048, location=sp_center, rotation=(math.radians(90), 0, 0), mat=steel_mat)
+    add_torus("MD_SubSurround", major_r=0.33, minor_r=0.042, location=(sp_center[0], sp_center[1] - 0.01, sp_center[2]), rotation=(math.radians(90), 0, 0), mat=rubber_mat)
+    add_torus("MD_SubGlow", major_r=0.42, minor_r=0.018, location=(sp_center[0], sp_center[1] - 0.04, sp_center[2]), rotation=(math.radians(90), 0, 0), mat=coral_glow, visible_shadow=False)
+    cone_pivot = add_empty("MD_ConePivot", location=(sp_center[0], sp_center[1] + 0.01, sp_center[2]))
+    add_textured_disc("MD_SubConeDisc", radius=0.33, segs=36, location=(0, -0.025, 0), mat=sub_mat, parent=cone_pivot)
+    add_sphere("MD_DustCap", radius=0.105, u_segs=18, v_segs=12, location=(0, -0.045, 0), scale=(1.0, 0.48, 1.0), mat=rubber_mat, parent=cone_pivot)
 
-    # Sleek studio over-ear headphones perched cleanly on top of the right pillar
-    hp_pivot = add_empty("MD_Headphones", location=(1.18, -0.10, 2.34), rotation=(math.radians(-6), math.radians(10), math.radians(-16)))
-    band_pts = []
-    for k in range(17):
-        ang = math.radians(-10) + (math.radians(200) * k / 16.0)
-        band_pts.append((0.46 * math.cos(ang), 0.0, 0.22 + 0.42 * math.sin(ang)))
-    add_tube_along_points("MD_HPBand", band_pts, radius=0.056, sides=12, mat=rubber, parent=hp_pivot)
-    add_tube_along_points("MD_HPBandTrim", [(p[0], p[1] - 0.02, p[2] + 0.02) for p in band_pts], radius=0.022, sides=8, mat=steel, parent=hp_pivot)
-    for side, sgn in (("L", -1.0), ("R", 1.0)):
-        add_cylinder(f"MD_HPCup_{side}", radius=0.20, depth=0.16, segs=24, location=(sgn * 0.46, 0.0, 0.12), rotation=(0, math.radians(90), 0), bevel=0.04, mat=gunmetal, parent=hp_pivot)
-        add_torus(f"MD_HPRing_{side}", major_r=0.155, minor_r=0.018, location=(sgn * 0.545, 0.0, 0.12), rotation=(0, math.radians(90), 0), mat=cyan_glow if side == "L" else violet_glow, parent=hp_pivot)
+    # Glossy over-ear studio headphones mounted on top-right pillar
+    hp_pivot = add_empty("MD_Headphones", location=(1.18, -0.08, 2.34), rotation=(math.radians(-6), math.radians(10), math.radians(-16)))
+    band_pts = [(0.45 * math.cos(math.radians(-10) + math.radians(200) * k / 16.0), 0.0, 0.22 + 0.40 * math.sin(math.radians(-10) + math.radians(200) * k / 16.0)) for k in range(17)]
+    add_tube_along_points("MD_HPBand", band_pts, radius=0.056, sides=12, mat=rubber_mat, parent=hp_pivot)
+    add_tube_along_points("MD_HPBandTrim", [(p[0], p[1] - 0.02, p[2] + 0.02) for p in band_pts], radius=0.022, sides=8, mat=steel_mat, parent=hp_pivot)
+    hp_ring_l = make_pbr_mat("MD_HPRingL", (0.08, 0.90, 1.0), emission_color=(0.08, 0.88, 1.0), emission_strength=3.0)
+    hp_ring_r = make_pbr_mat("MD_HPRingR", (0.86, 0.20, 1.0), emission_color=(0.82, 0.16, 1.0), emission_strength=3.0)
+    for side, sgn, hrm in (("L", -1.0, hp_ring_l), ("R", 1.0, hp_ring_r)):
+        add_cylinder(f"MD_HPCup_{side}", radius=0.20, depth=0.16, segs=24, location=(sgn * 0.45, 0.0, 0.12), rotation=(0, math.radians(90), 0), bevel=0.04, mat=gun_mat, parent=hp_pivot)
+        add_torus(f"MD_HPRing_{side}", major_r=0.155, minor_r=0.020, location=(sgn * 0.535, 0.0, 0.12), rotation=(0, math.radians(90), 0), mat=hrm, parent=hp_pivot, visible_shadow=False)
 
-    # Center V glowing coral-magenta Play-button emblem inside a neon circle
-    play_pivot = add_empty("MD_PlayPivot", location=(0.0, -0.56, 1.18))
-    add_torus("MD_PlayRing", major_r=0.36, minor_r=0.036, rotation=(math.radians(90), 0, 0), mat=coral_glow, parent=play_pivot)
-    add_cylinder("MD_PlayBack", radius=0.32, depth=0.08, segs=28, location=(0, 0.04, 0), rotation=(math.radians(90), 0, 0), mat=rubber, parent=play_pivot)
-    # 3-sided prism rotated to point cleanly RIGHT as a crisp Play triangle (>)
-    add_cone("MD_PlayTri", r1=0.21, r2=0.21, depth=0.10, segs=3, location=(0.03, -0.04, 0), rotation=(math.radians(90), math.radians(90), 0), mat=coral_glow, parent=play_pivot)
-
-    # 6 vertical glowing cyan-to-violet equalizer bars along the lower-left leg
+    # Dense vertical multi-color equalizer bars (18 bars sweeping across left leg & center V!)
     eq_bars = []
-    for i in range(6):
-        ex = -1.43 + i * 0.102
-        t = i / 5.0
-        col = (0.04 + 0.72 * t, 0.88 - 0.72 * t, 1.0)
-        em = make_pbr_mat(f"MD_EQ_{i}", col, emission_color=col, emission_strength=2.4)
-        bar = add_beveled_box(f"MD_EQBar_{i}", size=(0.068, 0.08, 1.0), location=(ex, -0.52, 0.42), bevel=0.012, mat=em)
-        eq_bars.append((bar, em, i))
+    for i in range(18):
+        if i < 6:
+            ex = -1.44 + i * 0.104
+            base_z = 0.56
+            max_h = 0.88
+        else:
+            t = (i - 6) / 11.0
+            ex = -0.68 + t * 1.36
+            base_z = 0.94 - 0.18 * math.sin(t * math.pi)
+            max_h = 0.72 + 0.26 * math.cos((t - 0.5) * math.pi)
+        em_m, _, em_bsdf = make_textured_pbr_mat(
+            f"MD_EQMat_{i:02d}", albedo_img=eq_tex["albedo"], emit_img=eq_tex["emissive"],
+            emission_strength=3.0, roughness=0.18, coat=0.7, return_controls=True,
+        )
+        bar = add_beveled_box(f"MD_EQBar_{i:02d}", size=(0.056, 0.068, 1.0), location=(ex, -0.52, base_z + max_h * 0.5), bevel=0.010, mat=em_m, uv_scale=1.0, visible_shadow=False)
+        eq_bars.append((bar, em_bsdf, base_z, max_h, i))
+
+    # Crisp RIGHT-POINTING PLAY triangle badges (▶) on center V + both lower bases!
+    play_badges = []
+    play_specs = [
+        ("Center", (0.0, -0.56, 1.18), 0.34, 0.19),
+        ("BaseL", (-1.18, -0.53, 0.34), 0.16, 0.095),
+        ("BaseR", (1.18, -0.53, 0.34), 0.16, 0.095),
+    ]
+    for pname, ploc, ring_r, tri_r in play_specs:
+        pm = make_pbr_mat(f"MD_PlayMat_{pname}", (1.0, 0.18, 0.42), emission_color=(1.0, 0.16, 0.38), emission_strength=3.2)
+        pp = add_empty(f"MD_PlayPivot_{pname}", location=ploc)
+        add_torus(f"MD_PlayRing_{pname}", major_r=ring_r, minor_r=ring_r * 0.11, rotation=(math.radians(90), 0, 0), mat=pm, parent=pp, visible_shadow=False)
+        add_cylinder(f"MD_PlayBack_{pname}", radius=ring_r * 0.88, depth=0.06, segs=24, location=(0, 0.03, 0), rotation=(math.radians(90), 0, 0), mat=rubber_mat, parent=pp)
+        add_play_triangle(f"MD_PlayTri_{pname}", radius=tri_r, depth=0.08, location=(0.015 * (tri_r / 0.19), -0.04, 0), mat=pm, parent=pp, visible_shadow=False)
+        play_badges.append((pp, pm))
 
     def animate(theta):
-        # Seamless full-circle film reel rotation (visible spoke motion every frame)
+        u = theta / (2.0 * math.pi)
+        # 1. Brushed-steel film reel spins smoothly (exact 1x full 2*pi rotation)
         reel_pivot.rotation_euler = Euler((0.0, -theta, 0.0), "XYZ")
 
-        # Beat-synchronized subwoofer cone excursion
-        beat = 0.5 * (1.0 - math.cos(2.0 * theta))
-        cone_pivot.location.y = sp_center[1] + 0.02 - 0.075 * beat
-        set_emission_strength(violet_glow, 2.0 + 1.8 * beat)
+        # 2. Film-strip colorful frames chase smoothly along the ribbon (exact 1x periodic wrap)
+        strip_map.inputs["Location"].default_value = (-u * 1.0, 0.0, 0.0)
+        strip_bsdf.inputs["Emission Strength"].default_value = 2.0 + 1.0 * (0.5 + 0.5 * math.sin(2.0 * theta))
 
-        # Play emblem soft breathing scale & glow
-        ps = 1.0 + 0.07 * math.sin(theta)
-        play_pivot.scale = (ps, ps, ps)
-        set_emission_strength(coral_glow, 2.4 + 1.2 * (0.5 + 0.5 * math.sin(theta)))
+        # 3. Energetic multi-band equalizer wave (2x & 3x rhythmic harmonics!)
+        for bar, em_bsdf, base_z, max_h, idx in eq_bars:
+            w = 0.5 + 0.5 * math.sin(2.0 * theta + idx * 0.72)
+            w2 = 0.5 + 0.5 * math.cos(3.0 * theta - idx * 0.55)
+            h_frac = 0.24 + 0.76 * (0.65 * w + 0.35 * w2)
+            h_now = max_h * h_frac
+            bar.scale.z = h_now
+            bar.location.z = base_z + h_now * 0.5
+            em_bsdf.inputs["Emission Strength"].default_value = 1.6 + 2.6 * h_frac
 
-        # Equalizer traveling periodic wave
-        for bar, em, idx in eq_bars:
-            h_val = 0.28 + 0.72 * (0.5 + 0.5 * math.sin(theta + idx * 0.92))
-            bar.scale.z = h_val
-            bar.location.z = 0.26 + 0.5 * h_val
-            set_emission_strength(em, 1.7 + 1.8 * h_val)
+        # 4. Multi-color chasing neon trim & headphone LED rings (magenta -> cyan -> coral -> amber)
+        palette = [
+            (1.0, 0.14, 0.56),
+            (0.06, 0.90, 1.0),
+            (1.0, 0.34, 0.20),
+            (1.0, 0.76, 0.12),
+        ]
+        head = (2.0 * u) * 16.0
+        for i, m in enumerate(trim_mats):
+            d = min((i - head) % 16.0, (head - i) % 16.0)
+            p = math.exp(-(d * d) / 3.8)
+            col = palette[(i + int(head)) % len(palette)]
+            set_emission_strength(m, 0.45 + 3.8 * p, color=col)
+        c_idx = int((2.0 * u) * 4.0) % 4
+        set_emission_strength(hp_ring_l, 2.2 + 2.2 * (0.5 + 0.5 * math.sin(2.0 * theta)), color=palette[c_idx])
+        set_emission_strength(hp_ring_r, 2.2 + 2.2 * (0.5 + 0.5 * math.cos(2.0 * theta)), color=palette[(c_idx + 1) % 4])
+
+        # 5. Subwoofer cone thumps inward/outward with the beat (2x bass pulse!)
+        beat = (0.5 * (1.0 - math.cos(2.0 * theta))) ** 1.4
+        cone_pivot.location.y = sp_center[1] + 0.01 - 0.085 * beat
+        sub_bsdf.inputs["Emission Strength"].default_value = 2.0 + 2.8 * beat
+        set_emission_strength(coral_glow, 2.2 + 2.4 * beat)
+
+        # 6. Play badges brighten/pulse in sequence
+        for bi, (pp, pm) in enumerate(play_badges):
+            bp = 0.5 + 0.5 * math.sin(2.0 * theta + bi * 1.4)
+            ps = 1.0 + 0.08 * bp
+            pp.scale = (ps, ps, ps)
+            set_emission_strength(pm, 2.0 + 2.6 * bp)
 
     animate(0.0)
     return animate, bloom_ok

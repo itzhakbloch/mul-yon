@@ -106,17 +106,19 @@ def save_rgba_topdown(arr_topdown, out_path, scene, file_format="WEBP", quality=
     return os.path.getsize(out_path)
 
 
-def save_poster_webp(arr_topdown, out_path, scene, initial_quality=86, target_max_bytes=75_000):
+def save_poster_webp(arr_topdown, out_path, scene, initial_quality=88, target_max_bytes=95_000):
     """Save hero poster WebP, gently stepping quality down only if above target cap."""
     size = 0
-    for q in (initial_quality, 80, 74):
+    chosen_q = initial_quality
+    for q in (initial_quality, 84, 80, 76):
+        chosen_q = q
         size = save_rgba_topdown(arr_topdown, out_path, scene, file_format="WEBP", quality=q)
         if size <= target_max_bytes:
-            return size, q
-    return size, 74
+            return size, chosen_q
+    return size, chosen_q
 
 
-def pack_sprite_sheet(frame_arrays, out_path, scene, cols=4, rows=4, max_bytes=890_000):
+def pack_sprite_sheet(frame_arrays, out_path, scene, cols=6, rows=4, max_bytes=950_000):
     """Pack row-major RGBA frames into a single grid WebP, staying strictly under max_bytes."""
     assert len(frame_arrays) == cols * rows, f"Expected {cols * rows} frames, got {len(frame_arrays)}"
     cell_h, cell_w, _ = frame_arrays[0].shape
@@ -128,7 +130,7 @@ def pack_sprite_sheet(frame_arrays, out_path, scene, cols=4, rows=4, max_bytes=8
 
     size = 0
     chosen_q = 82
-    for q in (82, 76, 70, 64):
+    for q in (84, 82, 80, 78, 74, 70):
         chosen_q = q
         size = save_rgba_topdown(sheet, out_path, scene, file_format="WEBP", quality=q)
         if size <= max_bytes:
@@ -165,7 +167,7 @@ def measure_alpha_margins(arr_topdown, threshold=0.05):
 
 
 def compute_loop_seam(frame_arrays):
-    """Compare frame 15->0 delta against average consecutive step delta."""
+    """Compare last->0 delta against average consecutive step delta."""
     n = len(frame_arrays)
     if n < 2:
         return {"seam_mae": 0.0, "avg_step_mae": 0.0, "seam_ratio": 1.0}
@@ -217,7 +219,7 @@ def _composite_over(dst, src, x, y):
     sub_dst[:, :, 3:4] = np.clip(sa + sub_dst[:, :, 3:4] * (1.0 - sa), 0.0, 1.0)
 
 
-def build_contact_sheet(items, out_path, scene, cols=3, cell_pad=24, header_h=48, footer_h=38, tile_bg=(0.11, 0.075, 0.095)):
+def build_contact_sheet(items, out_path, scene, cols=3, cell_pad=24, header_h=48, footer_h=38, tile_bg=(0.075, 0.068, 0.115)):
     """Composite hero renders onto a dark Hub-toned contact sheet PNG with external labels."""
     if not items:
         return 0
@@ -229,41 +231,68 @@ def build_contact_sheet(items, out_path, scene, cols=3, cell_pad=24, header_h=48
     total_h = header_h + rows * tile_h + (rows + 1) * cell_pad
 
     canvas = np.zeros((total_h, total_w, 4), dtype=np.float32)
-    # Dark Hub background gradient
     grad = np.linspace(0.0, 1.0, total_h, dtype=np.float32)[:, None]
-    canvas[:, :, 0] = 0.055 + 0.025 * (1.0 - grad)
-    canvas[:, :, 1] = 0.045 + 0.015 * (1.0 - grad)
-    canvas[:, :, 2] = 0.075 + 0.025 * (1.0 - grad)
+    canvas[:, :, 0] = 0.032 + 0.018 * (1.0 - grad)
+    canvas[:, :, 1] = 0.034 + 0.015 * (1.0 - grad)
+    canvas[:, :, 2] = 0.062 + 0.028 * (1.0 - grad)
     canvas[:, :, 3] = 1.0
 
-    _draw_text(canvas, "MUL-YON HUB 3D M-EMBLEMS REVIEW", cell_pad, 16, (0.97, 0.85, 0.72), scale=2)
+    _draw_text(canvas, "MUL-YON HUB 3D M-EMBLEMS V2 REVIEW", cell_pad, 16, (0.97, 0.87, 0.72), scale=2)
 
-    border_col = np.array([0.36, 0.22, 0.25, 1.0], dtype=np.float32)
+    border_col = np.array([0.28, 0.24, 0.36, 1.0], dtype=np.float32)
     for idx, (label, img_arr) in enumerate(items):
         r = idx // cols
         c = idx % cols
         tx = cell_pad + c * (tile_w + cell_pad)
         ty = header_h + cell_pad + r * (tile_h + cell_pad)
-        # Card surface
         canvas[ty:ty + tile_h, tx:tx + tile_w, :3] = tile_bg
         canvas[ty:ty + tile_h, tx:tx + tile_w, 3] = 1.0
-        # Crisp 1px card border
         canvas[ty:ty + 1, tx:tx + tile_w] = border_col
         canvas[ty + tile_h - 1:ty + tile_h, tx:tx + tile_w] = border_col
         canvas[ty:ty + tile_h, tx:tx + 1] = border_col
         canvas[ty:ty + tile_h, tx + tile_w - 1:tx + tile_w] = border_col
-        # Emblem centered above label footer
         _composite_over(canvas, img_arr, tx + 12, ty + 4)
-        # Subtle divider line above label
         ly = ty + ih + 2
-        canvas[ly:ly + 1, tx + 12:tx + tile_w - 12, :3] = (0.28, 0.19, 0.22)
-        _draw_text(canvas, label, tx + 14, ly + 11, (0.96, 0.90, 0.86), scale=2)
+        canvas[ly:ly + 1, tx + 12:tx + tile_w - 12, :3] = (0.24, 0.22, 0.32)
+        _draw_text(canvas, label, tx + 14, ly + 11, (0.96, 0.92, 0.88), scale=2)
 
     return save_rgba_topdown(canvas, out_path, scene, file_format="PNG", quality=92, alpha_floor=0.0)
 
 
-def build_motion_strip(rows_data, out_path, scene, frame_indices=(0, 4, 8, 12)):
-    """Build a 6-row x 4-column motion verification PNG showing selected loop frames."""
+def build_closeup_strip(items, out_path, scene, cell_pad=20, header_h=44, footer_h=34, tile_bg=(0.075, 0.068, 0.115)):
+    """Build a 1:1 close-up horizontal inspection strip (shops signs/windows, games CRT/buttons)."""
+    if not items:
+        return 0
+    max_h = max(arr.shape[0] for _, arr in items)
+    total_w = cell_pad + sum(arr.shape[1] + 16 + cell_pad for _, arr in items)
+    total_h = header_h + cell_pad + max_h + footer_h + cell_pad
+    canvas = np.zeros((total_h, total_w, 4), dtype=np.float32)
+    canvas[:, :, 0] = 0.032
+    canvas[:, :, 1] = 0.034
+    canvas[:, :, 2] = 0.062
+    canvas[:, :, 3] = 1.0
+    _draw_text(canvas, "CLOSE-UP LEGIBILITY CHECK (1:1)", cell_pad, 14, (0.97, 0.87, 0.72), scale=2)
+    border_col = np.array([0.32, 0.28, 0.42, 1.0], dtype=np.float32)
+    tx = cell_pad
+    ty = header_h + cell_pad
+    for label, arr in items:
+        ah, aw, _ = arr.shape
+        tw = aw + 16
+        th = max_h + footer_h
+        canvas[ty:ty + th, tx:tx + tw, :3] = tile_bg
+        canvas[ty:ty + th, tx:tx + tw, 3] = 1.0
+        canvas[ty:ty + 1, tx:tx + tw] = border_col
+        canvas[ty + th - 1:ty + th, tx:tx + tw] = border_col
+        canvas[ty:ty + th, tx:tx + 1] = border_col
+        canvas[ty:ty + th, tx + tw - 1:tx + tw] = border_col
+        _composite_over(canvas, arr, tx + 8, ty + (max_h - ah) // 2 + 4)
+        _draw_text(canvas, label, tx + 10, ty + max_h + 10, (0.92, 0.90, 0.96), scale=2)
+        tx += tw + cell_pad
+    return save_rgba_topdown(canvas, out_path, scene, file_format="PNG", quality=92, alpha_floor=0.0)
+
+
+def build_motion_strip(rows_data, out_path, scene, frame_indices=(0, 4, 8, 12, 16, 20)):
+    """Build a 6-row x N-column motion verification PNG showing selected loop frames."""
     if not rows_data:
         return 0
     fh, fw, _ = rows_data[0][1][0].shape
@@ -275,25 +304,25 @@ def build_motion_strip(rows_data, out_path, scene, frame_indices=(0, 4, 8, 12)):
     total_h = header_h + len(rows_data) * (fh + pad) + pad
 
     canvas = np.zeros((total_h, total_w, 4), dtype=np.float32)
-    canvas[:, :, 0] = 0.055
-    canvas[:, :, 1] = 0.048
-    canvas[:, :, 2] = 0.078
+    canvas[:, :, 0] = 0.032
+    canvas[:, :, 1] = 0.034
+    canvas[:, :, 2] = 0.062
     canvas[:, :, 3] = 1.0
 
-    _draw_text(canvas, "MOTION CHECK", 14, 11, (0.97, 0.85, 0.72), scale=2)
+    _draw_text(canvas, "MOTION V2", 14, 11, (0.97, 0.87, 0.72), scale=2)
     for ci, fi in enumerate(frame_indices):
         fx = label_w + pad + ci * (fw + pad)
-        _draw_text(canvas, f"F{fi:02d}", fx + fw // 2 - 18, 11, (0.72, 0.88, 0.98), scale=2)
+        _draw_text(canvas, f"F{fi:02d}", fx + fw // 2 - 18, 11, (0.68, 0.90, 1.0), scale=2)
 
     for ri, (mod_id, frames) in enumerate(rows_data):
         ry = header_h + pad + ri * (fh + pad)
-        _draw_text(canvas, mod_id, 14, ry + fh // 2 - 7, (0.95, 0.90, 0.86), scale=2)
+        _draw_text(canvas, mod_id, 14, ry + fh // 2 - 7, (0.95, 0.92, 0.88), scale=2)
         for ci, f_arr in enumerate(frames):
             fx = label_w + pad + ci * (fw + pad)
-            canvas[ry:ry + fh, fx:fx + fw, :3] = (0.11, 0.075, 0.10)
+            canvas[ry:ry + fh, fx:fx + fw, :3] = (0.075, 0.068, 0.115)
             canvas[ry:ry + fh, fx:fx + fw, 3] = 1.0
-            canvas[ry:ry + 1, fx:fx + fw, :3] = (0.30, 0.21, 0.26)
-            canvas[ry + fh - 1:ry + fh, fx:fx + fw, :3] = (0.30, 0.21, 0.26)
+            canvas[ry:ry + 1, fx:fx + fw, :3] = (0.26, 0.24, 0.36)
+            canvas[ry + fh - 1:ry + fh, fx:fx + fw, :3] = (0.26, 0.24, 0.36)
             _composite_over(canvas, f_arr, fx, ry)
 
     return save_rgba_topdown(canvas, out_path, scene, file_format="PNG", quality=92, alpha_floor=0.0)
