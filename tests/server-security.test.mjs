@@ -93,24 +93,25 @@ test("server-security: CORS, Host, MCP write protections, static traversal, and 
   const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-sec-"));
   const tempPublic = path.join(tempRoot, "public");
   fs.mkdirSync(tempPublic, { recursive: true });
-  fs.writeFileSync(path.join(tempPublic, "launcher.html"), "<!doctype html><h1>launcher</h1>", "utf8");
-  fs.writeFileSync(path.join(tempPublic, "index.html"), "<!doctype html><h1>ok</h1>", "utf8");
+  fs.writeFileSync(path.join(tempPublic, "launcher.html"), "<!doctype html><a href=\"./index.html\">hub</a>", "utf8");
+  fs.writeFileSync(path.join(tempPublic, "index.html"), "<!doctype html><h1>hub</h1>", "utf8");
+  fs.writeFileSync(path.join(tempPublic, "brooklyn.html"), "<!doctype html><h1>brooklyn-world</h1>", "utf8");
   fs.writeFileSync(path.join(tempPublic, "app.js"), "console.log('ok');", "utf8");
   t.after(() => {
     fs.rmSync(tempRoot, { recursive: true, force: true });
   });
 
   await withServer({ rootDir: tempRoot, publicRoot: tempPublic, envWrite: undefined }, async ({ port, base }) => {
-    // Normal static serving still works.
-    const launcher = await fetch(`${base}/`);
-    assert.equal(launcher.status, 200);
-    const launcherText = await launcher.text();
-    assert.match(launcherText, /launcher/);
+    // Root serves the Hub directly; legacy world deep links still load Brooklyn.
+    const hub = await fetch(`${base}/`);
+    assert.equal(hub.status, 200);
+    const hubText = await hub.text();
+    assert.match(hubText, /hub/);
 
     const home = await fetch(`${base}/?renderer=three`);
     assert.equal(home.status, 200);
     const homeText = await home.text();
-    assert.match(homeText, /ok/);
+    assert.match(homeText, /brooklyn-world/);
 
     const index = await fetch(`${base}/index.html`);
     assert.equal(index.status, 200);
@@ -411,8 +412,8 @@ test("server-security: securityHeadersForPath decodes/normalizes paths and fails
 
 test("server-security: CSP inline-source audit matches entry pages", () => {
   // These pages are why the app-shell policy keeps 'unsafe-inline'.
-  const indexHtml = fs.readFileSync(path.resolve("public/index.html"), "utf8");
-  assert.match(indexHtml, /<script type="importmap">/);
+  const brooklynHtml = fs.readFileSync(path.resolve("public/brooklyn.html"), "utf8");
+  assert.match(brooklynHtml, /<script type="importmap">/);
   const texturePreview = fs.readFileSync(path.resolve("public/texture-preview.html"), "utf8");
   assert.match(texturePreview, /<style>/);
   assert.match(texturePreview, /<script type="module">/);

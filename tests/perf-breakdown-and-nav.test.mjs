@@ -212,19 +212,19 @@ test("preserveRuntimeQueryParams forwards allowlisted perf/renderer params witho
   );
   assert.equal(
     buildWorldLaunchHref("atlantic-ave", { search: "?perf=1&renderer=procedural" }).href,
-    "./index.html?perf=1&renderer=procedural&world=atlantic-ave"
+    "./brooklyn.html?perf=1&renderer=procedural&world=atlantic-ave"
   );
   assert.equal(
-    getLauncherHubHref("http://127.0.0.1:3456/?world=atlantic-ave&perf=1"),
-    "http://127.0.0.1:3456/launcher.html?perf=1"
+    getLauncherHubHref("http://127.0.0.1:3456/brooklyn.html?world=atlantic-ave&perf=1"),
+    "http://127.0.0.1:3456/index.html?perf=1"
   );
   assert.equal(
-    getArcadeHubHref("http://127.0.0.1:3456/?world=atlantic-ave&perf=1"),
-    "http://127.0.0.1:3456/launcher.html?perf=1#games"
+    getArcadeHubHref("http://127.0.0.1:3456/brooklyn.html?world=atlantic-ave&perf=1"),
+    "http://127.0.0.1:3456/index.html?perf=1#games"
   );
   assert.equal(
     getLauncherHubHref("https://example.github.io/mul-yon/public/", "?perf=1&renderer=procedural"),
-    "https://example.github.io/mul-yon/public/launcher.html?perf=1&renderer=procedural"
+    "https://example.github.io/mul-yon/public/index.html?perf=1&renderer=procedural"
   );
 });
 

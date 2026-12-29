@@ -35,7 +35,9 @@ function listJsFiles(dirRel) {
     .map((f) => `${dirRel}/${f}`);
 }
 
-test("launcher.html defaults to English LTR, ships the Town-to-Orbit M brand mark, dual starfield, exact subviews", () => {
+test("index.html defaults to English LTR, ships the Town-to-Orbit M brand mark, dual starfield, exact subviews", () => {
+  assert.ok(exists("public/index.html"));
+  assert.ok(exists("public/brooklyn.html"));
   assert.ok(exists("public/launcher.html"));
   assert.ok(exists("public/launcher.css"));
   assert.ok(exists("public/src/hub-ui/main.js"));
@@ -43,7 +45,7 @@ test("launcher.html defaults to English LTR, ships the Town-to-Orbit M brand mar
   assert.ok(exists("public/src/hub-ui/tilt-3d.js"));
   assert.ok(exists("public/src/hub-ui/storage-safe.js"));
 
-  const html = read("public/launcher.html");
+  const html = read("public/index.html");
   assert.match(html, /<html[^>]*lang="en"[^>]*dir="ltr"[^>]*translate="no"/i);
   assert.match(html, /<meta[^>]*name="google"[^>]*content="notranslate"/i);
   assert.match(html, /href="\.\/launcher\.css"/);
@@ -86,10 +88,11 @@ test("standalone Grid Viper exists, imports real repo arcade-session, and has ze
   assert.match(html, /<meta[^>]*name="google"[^>]*content="notranslate"/i);
   assert.doesNotMatch(html, /id="lang-toggle"/);
   assert.match(html, /href="\.\.\/launcher\.css"/);
-  assert.match(html, /href="\.\.\/launcher\.html#games"/);
+  assert.match(html, /href="\.\.\/index\.html#games"/);
   assert.match(html, /src="\.\.\/src\/hub-ui\/grid-viper-host\.js"/);
   assert.match(html, /id="grid-viper-canvas"/);
-  assert.doesNotMatch(html, /index\.html/);
+  assert.doesNotMatch(html, /brooklyn\.html/);
+  assert.doesNotMatch(html, /launcher\.html/);
   assert.doesNotMatch(html, /webgl/i);
 
   const host = read("public/src/hub-ui/grid-viper-host.js");
@@ -110,8 +113,9 @@ test("standalone Neon Alley exists, imports real repo arcade-maze-session, and h
   assert.match(html, /<html[^>]*lang="en"[^>]*dir="ltr"[^>]*translate="no"/i);
   assert.match(html, /<meta[^>]*name="google"[^>]*content="notranslate"/i);
   assert.doesNotMatch(html, /id="lang-toggle"/);
-  assert.match(html, /href="\.\.\/launcher\.html#games"/);
-  assert.doesNotMatch(html, /index\.html/);
+  assert.match(html, /href="\.\.\/index\.html#games"/);
+  assert.doesNotMatch(html, /brooklyn\.html/);
+  assert.doesNotMatch(html, /launcher\.html/);
   assert.doesNotMatch(html, /webgl/i);
 
   const main = read("public/games/neon-alley-main.js");
@@ -145,6 +149,7 @@ test("strict English-only: zero Hebrew characters and zero forbidden patterns ac
     .filter((f) => /\.(html|css|js)$/i.test(f))
     .map((f) => `public/games/${f}`);
   const codeFiles = [
+    "public/index.html",
     "public/launcher.html",
     "public/launcher.css",
     ...gameFiles,
@@ -183,7 +188,7 @@ test("no innerHTML or external URLs across hub-ui and game host, and pure hub/ m
     assert.doesNotMatch(src, /https?:\/\//i, `${rel} must not contain external URLs`);
   }
 
-  for (const rel of ["public/launcher.html", "public/games/grid-viper.html"]) {
+  for (const rel of ["public/index.html", "public/games/grid-viper.html"]) {
     const html = stripAllowedNamespaces(read(rel));
     assert.doesNotMatch(html, /https?:\/\//i, `${rel} must not contain external URLs`);
     assert.doesNotMatch(html, /fonts\.googleapis|cdn\.|unpkg|jsdelivr/i);
@@ -362,7 +367,7 @@ test("v3 Blender emblems manifest, loader, full-card active slabs, Media picker,
   assert.equal(isSafeEmblemPath("../secret.webp"), false);
   assert.equal(isSafeEmblemPath("data:image/webp;base64,abc"), false);
 
-  const html = read("public/launcher.html");
+  const html = read("public/index.html");
   assert.match(html, /id="media-workspace"/);
   assert.match(html, /id="media-player-pane"/);
   assert.match(html, /id="media-catalog"[^>]*role="listbox"/);
@@ -401,12 +406,21 @@ test("v3 Blender emblems manifest, loader, full-card active slabs, Media picker,
   }
 });
 
-test("launcher local refs resolve to existing files", () => {
-  const html = read("public/launcher.html");
+test("index.html local refs resolve to existing files and launcher.html redirects with search/hash", () => {
+  const html = read("public/index.html");
   const refs = [...html.matchAll(/(?:src|href)="(\.\/[^"]+)"/g)].map((m) => m[1]);
   assert.ok(refs.length >= 2);
   for (const ref of refs) {
     const rel = ref.replace(/^\.\//, "public/");
     assert.ok(exists(rel), `missing referenced file: ${ref} -> ${rel}`);
   }
+
+  const redirect = read("public/launcher.html");
+  assert.match(redirect, /<meta http-equiv="refresh" content="0; url=\.\/index\.html">/);
+  assert.match(redirect, /location\.replace\("\.\/index\.html" \+ location\.search \+ location\.hash\)/);
+
+  const brooklyn = read("public/brooklyn.html");
+  assert.match(brooklyn, /<title>Mul-Yon — Brooklyn, 1984<\/title>/);
+  assert.match(brooklyn, /<script type="module" src="\.\/src\/app\.js"><\/script>/);
+  assert.match(brooklyn, /href="\.\/styles\.css"/);
 });

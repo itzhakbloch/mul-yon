@@ -143,7 +143,7 @@ test("room projection centers the plan and the mode line names a home only insid
 });
 
 test("index.html ships one accessible English-chrome home editor dialog", () => {
-  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/brooklyn.html", import.meta.url), "utf8");
   const panel = html.match(/<section class="home-editor-panel"[\s\S]*?<\/section>/);
   assert.ok(panel, "home editor section must exist");
   const markup = panel[0];

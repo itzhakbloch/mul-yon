@@ -44,7 +44,7 @@ test("games index: contains ONLY genuinely playable standalone arcade games (Gri
     const targetPath = path.join(process.cwd(), game.entryTarget.replace(/^\.\//, "public/"));
     assert.ok(fs.existsSync(targetPath), `missing target file: ${targetPath}`);
     const html = fs.readFileSync(targetPath, "utf8");
-    assert.doesNotMatch(html, /index\.html/);
+    assert.doesNotMatch(html, /brooklyn\.html/);
     assert.doesNotMatch(html, /webgl/i);
   }
   assert.equal(games[0].entryTarget, "./games/grid-viper.html");

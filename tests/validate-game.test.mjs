@@ -19,7 +19,7 @@ function write(file, content) {
 test("validate-game: clean mock game passes", (t) => {
   const dir = makeTempDir(t);
   // Include a fake launcher at parent level so the back-link resolves.
-  write(path.join(dir, "launcher.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Launcher</title></head><body>Games</body></html>");
+  write(path.join(dir, "index.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Launcher</title></head><body>Games</body></html>");
   const gameDir = path.join(dir, "games", "orbit-hop");
   write(path.join(gameDir, "index.html"), `<!doctype html>
 <html lang="en" dir="ltr" translate="no">
@@ -32,7 +32,7 @@ test("validate-game: clean mock game passes", (t) => {
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <a href="../../launcher.html#games">Back to Games</a>
+  <a href="../../index.html#games">Back to Games</a>
   <canvas id="c"></canvas>
   <script type="module" src="./main.js"></script>
 </body>
@@ -158,7 +158,7 @@ test("validate-game: warns on trademarked names and missing back link", (t) => {
 
 test("validate-game: allows only the W3C SVG xmlns namespace and an SVG icon data URI", (t) => {
   const dir = makeTempDir(t);
-  write(path.join(dir, "launcher.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body>Games</body></html>");
+  write(path.join(dir, "index.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body>Games</body></html>");
   const gameDir = path.join(dir, "games", "svg-friendly");
   write(path.join(gameDir, "index.html"), `<!doctype html>
 <html lang="en" dir="ltr">
@@ -171,7 +171,7 @@ test("validate-game: allows only the W3C SVG xmlns namespace and an SVG icon dat
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8'%3E%3Crect width='8' height='8' fill='%23fff'/%3E%3C/svg%3E">
 </head>
 <body>
-  <a href="../../launcher.html#games">Back to Games</a>
+  <a href="../../index.html#games">Back to Games</a>
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="3"></circle></svg>
 </body>
 </html>`);
@@ -204,7 +204,7 @@ test("validate-game: still rejects non-SVG namespaces, non-icon data URIs, and o
 
 test("validate-game: flags missing or weak meta CSP", (t) => {
   const dir = makeTempDir(t);
-  write(path.join(dir, "launcher.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body>Games</body></html>");
+  write(path.join(dir, "index.html"), "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"></head><body>Games</body></html>");
   const gameDir = path.join(dir, "games", "weak-csp");
   const base = (cspLine) => `<!doctype html>
 <html lang="en" dir="ltr">
@@ -216,7 +216,7 @@ test("validate-game: flags missing or weak meta CSP", (t) => {
   ${cspLine}
   <link rel="stylesheet" href="./style.css">
 </head>
-<body><a href="../../launcher.html#games">Back to Games</a><script type="module" src="./main.js"></script></body>
+<body><a href="../../index.html#games">Back to Games</a><script type="module" src="./main.js"></script></body>
 </html>`;
   write(path.join(gameDir, "style.css"), "body{color:#fff;}");
   write(path.join(gameDir, "main.js"), "console.log('ok');");

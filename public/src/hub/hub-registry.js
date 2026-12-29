@@ -18,7 +18,7 @@ const MODULES = Object.freeze([
     subtitleKey: "module.multiverse.subtitle",
     status: "ready",
     route: "#launch/multiverse",
-    entryTarget: "./index.html",
+    entryTarget: "./brooklyn.html",
     iconKey: "multiverse",
     realmAware: true,
     featureFlag: null,

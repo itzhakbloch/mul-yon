@@ -63,7 +63,7 @@ for (const id of ids) {
   if (!main.includes("setMuted")) fail(`${id}: missing mute wiring`);
   if (!main.includes("game.dispose()")) fail(`${id}: missing dispose wiring`);
   if (!html.includes("id=\"game-canvas\"")) fail(`${id}: missing canvas`);
-  if (!html.includes("../../launcher.html#games")) fail(`${id}: missing back link`);
+  if (!html.includes("../../index.html#games")) fail(`${id}: missing back link`);
   if (!html.includes("Content-Security-Policy")) fail(`${id}: missing CSP meta`);
 
   const validator = spawnSync(process.execPath, [path.join(root, "tools/validate-game.mjs"), path.join(root, dir)], { cwd: root, encoding: "utf8" });

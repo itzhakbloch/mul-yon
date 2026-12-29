@@ -30,8 +30,8 @@ node server.js
 ```
 
 Open:
-- `http://127.0.0.1:3456/launcher.html` — Hub & games
-- `http://127.0.0.1:3456/index.html` — 1984 Brooklyn
+- `http://127.0.0.1:3456/` — Hub & games
+- `http://127.0.0.1:3456/brooklyn.html` — 1984 Brooklyn
 - `http://127.0.0.1:3456/health` — readiness check
 
 ## Project Guidelines

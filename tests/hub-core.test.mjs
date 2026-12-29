@@ -37,7 +37,7 @@ test("hub registry: exact 6 modules exist with unique ids/routes/order and no ev
   assert.deepEqual(ids, ["multiverse", "shops", "games", "maps", "learning-zone", "media"]);
   assert.equal(ids.includes("events"), false);
   assert.equal(ids.includes("education"), false);
-  assert.equal(getHubModule("multiverse").entryTarget, "./index.html");
+  assert.equal(getHubModule("multiverse").entryTarget, "./brooklyn.html");
   assert.equal(new Set(ids).size, ids.length);
   assert.equal(new Set(modules.map((m) => m.route)).size, modules.length);
   assert.equal(new Set(modules.map((m) => m.sortOrder)).size, modules.length);
@@ -118,7 +118,7 @@ test("hub router: blocks unknown routes and open-redirect/unsafe inputs", () => 
   assert.equal(isSafeRelativeHref("https://evil.example"), false);
   assert.equal(isSafeRelativeHref("javascript:alert(1)"), false);
   assert.equal(isSafeRelativeHref("//evil.example"), false);
-  assert.equal(isSafeRelativeHref("./index.html?world=atlantic-ave"), true);
+  assert.equal(isSafeRelativeHref("./brooklyn.html?world=atlantic-ave"), true);
   assert.equal(isSafeRelativeHref("./games/grid-viper.html"), true);
   assert.equal(isSafeRelativeHref("#maps"), true);
 });
@@ -127,7 +127,7 @@ test("hub router: world deep-link builder allows only known world IDs and safe b
   assert.deepEqual(KNOWN_WORLD_IDS, ["atlantic-ave", "greenpoint"]);
   const ok = buildWorldLaunchHref("atlantic-ave");
   assert.equal(ok.ok, true);
-  assert.equal(ok.href, "./index.html?world=atlantic-ave");
+  assert.equal(ok.href, "./brooklyn.html?world=atlantic-ave");
   assert.equal(buildWorldLaunchHref("https://evil.example").ok, false);
   const badBase = buildWorldLaunchHref("atlantic-ave", { base: "https://evil.example" });
   assert.equal(badBase.ok, false);

@@ -244,8 +244,8 @@ test("disposal: DPR caps at 1.5 mobile coarse and 2.0 desktop, and memory snapsh
   );
 });
 
-test("index.html importmap uses strictly relative vendor paths and preserves unique DOM IDs", () => {
-  const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
+test("brooklyn.html importmap uses strictly relative vendor paths and preserves unique DOM IDs", () => {
+  const html = fs.readFileSync(path.join(ROOT, "public/brooklyn.html"), "utf8");
   const importMap = assertRelativeImportMap(html);
   assert.equal(importMap.imports.three, "./vendor/three/build/three.module.js");
   assert.equal(importMap.imports["three/addons/"], "./vendor/three/examples/jsm/");

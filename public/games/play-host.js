@@ -20,7 +20,7 @@ function normalizeGameFrameTarget(target) {
   if (t.startsWith("//") || t.startsWith("/")) return null;
   if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t)) return null; // any scheme (http:, https:, data:, javascript:, etc.)
   if (t.includes("..")) return null;
-  // Catalog entries use ./games/<name>.html relative to launcher.html; normalize to ./<name>.html for play.html.
+  // Catalog entries use ./games/<name>.html relative to index.html; normalize to ./<name>.html for play.html.
   const normalized = t.startsWith("./games/") ? `./${t.slice("./games/".length)}` : t;
   // Allow only ./<name>.html or ./<name>/index.html and never allow framing play.html recursively.
   if (normalized === "./play.html") return null;

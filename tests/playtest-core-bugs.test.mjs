@@ -361,7 +361,7 @@ test("app.js Three.js branch ticks arcade, hub disables OPEN footer, CSS frames 
   assert.match(styles, /\.resume-look-button\s*\{[^}]*border:\s*2px solid #b65341/);
   assert.match(styles, /\.interaction-prompt\s*\{[^}]*border:\s*2px solid #b89150/);
 
-  const html = readText("public/index.html");
+  const html = readText("public/brooklyn.html");
   assert.match(html, /<title>Mul-Yon — Brooklyn, 1984<\/title>/);
   assert.doesNotMatch(html, /<title>.*[\u0590-\u05FF]/);
 });

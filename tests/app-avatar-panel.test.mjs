@@ -126,7 +126,7 @@ test("the spatial description follows the avatar live", () => {
 });
 
 test("index.html ships one accessible English-chrome avatar dialog", () => {
-  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/brooklyn.html", import.meta.url), "utf8");
   const panel = html.match(/<section class="avatar-panel"[\s\S]*?<\/section>/);
   assert.ok(panel, "avatar panel section must exist");
   const markup = panel[0];

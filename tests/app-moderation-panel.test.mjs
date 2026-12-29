@@ -67,7 +67,7 @@ test("appeal filing, decisions, and expiry run the real pillar state machine", (
 });
 
 test("index.html ships one accessible labelled transparency dialog", () => {
-  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/brooklyn.html", import.meta.url), "utf8");
   const panel = html.match(/<section class="moderation-panel"[\s\S]*?<\/section>/);
   assert.ok(panel, "moderation panel section must exist");
   const markup = panel[0];

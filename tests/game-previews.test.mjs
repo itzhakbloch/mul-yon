@@ -229,7 +229,7 @@ test("game-previews.js source has zero forbidden tokens", () => {
   assert.doesNotMatch(src, /\bevent\.hidden\b/, "must use document.hidden, not event.hidden");
 });
 
-test("hub UI sources (main.js, launcher.css, launcher.html) have zero forbidden tokens", () => {
+test("hub UI sources (main.js, launcher.css, index.html) have zero forbidden tokens", () => {
   const strip = (text) => text
     .replace(/xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, "")
     .replace(/http:\/\/www\.w3\.org\/2000\/svg/g, "SVG_NS")
@@ -238,7 +238,7 @@ test("hub UI sources (main.js, launcher.css, launcher.html) have zero forbidden 
   const files = [
     "public/src/hub-ui/main.js",
     "public/launcher.css",
-    "public/launcher.html"
+    "public/index.html"
   ];
   for (const rel of files) {
     const src = strip(read(rel));

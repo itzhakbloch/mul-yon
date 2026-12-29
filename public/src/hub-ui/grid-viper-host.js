@@ -559,7 +559,7 @@ function handleKeyDown(event) {
       const exited = exitArcadeSession(state.session);
       if (exited.ok) saveArcadeStore(exited.session.store);
     }
-    window.location.href = "../launcher.html#games";
+    window.location.href = "../index.html#games";
     return;
   }
   if (event.code === "KeyP" || event.code === "Space") {

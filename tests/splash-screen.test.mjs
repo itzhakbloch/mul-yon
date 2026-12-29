@@ -173,8 +173,8 @@ test("mountSplashScreen degrades to an inert controller without a DOM", () => {
 
 // ---- Static markup and style guards ----
 
-test("index.html ships the splash markup with relative-only resources", () => {
-  const html = repoFile("public/index.html");
+test("brooklyn.html ships the splash markup with relative-only resources", () => {
+  const html = repoFile("public/brooklyn.html");
   const start = html.indexOf('<div class="splash-screen"');
   const end = html.indexOf('<main class="world-shell"');
   assert.notEqual(start, -1, "splash markup must exist");

@@ -23,8 +23,8 @@ const repoFile = relative => readFileSync(new URL(`../../../../../${relative}`, 
 
 // ---- HUD camera toggle ----
 
-test("index.html keeps the viewport free of floating camera and audio toggles", () => {
-  const html = repoFile("public/index.html");
+test("brooklyn.html keeps the viewport free of floating camera and audio toggles", () => {
+  const html = repoFile("public/brooklyn.html");
   assert.notEqual(html.indexOf('id="menu-button"'), -1, "menu button must exist");
   assert.equal(html.indexOf('id="camera-toggle-button"'), -1, "floating camera toggle removed from viewport");
   assert.equal(html.indexOf('id="audio-toggle-button"'), -1, "floating audio toggle removed from viewport");

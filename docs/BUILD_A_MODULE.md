@@ -25,7 +25,7 @@ Mul-Yon is built around plug-in sockets so new games, worlds, and in-world modul
 ## Option A — Standalone Game (2D or 3D)
 
 ### 1. Folder layout
-Place your game under `public/games/<id>/` (kebab-case) with `index.html`, CSS, JS modules, and any local assets. Include a Back-to-Games link (`../launcher.html#games`), mobile viewport meta, `google notranslate` meta, and a restrictive CSP meta tag required by `tools/validate-game.mjs`:
+Place your game under `public/games/<id>/` (kebab-case) with `index.html`, CSS, JS modules, and any local assets. Include a Back-to-Games link (`../index.html#games`), mobile viewport meta, `google notranslate` meta, and a restrictive CSP meta tag required by `tools/validate-game.mjs`:
 
 - **Offline 2D / procedural games (default):** `connect-src 'none'`
 - **Local-GLB 3D games** (`.glb` files inside `public/games/<id>/assets/`): `connect-src 'self'` or `'self' blob:` (also configure a narrowly scoped route CSP in `server.js` if your game requires an inline importmap hash or `blob:` decoding, leaving `GAMES_CSP` strict for all other games).
@@ -46,7 +46,7 @@ Starter shell (adapt the CSP if loading local `.glb` assets):
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <a href="../launcher.html#games">Back to Games</a>
+  <a href="../index.html#games">Back to Games</a>
   <canvas id="game-canvas" width="480" height="360" tabindex="0" aria-label="My game screen"></canvas>
   <script type="module" src="./main.js"></script>
 </body>

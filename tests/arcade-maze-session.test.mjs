@@ -337,21 +337,21 @@ test("originality and hygiene static scan", () => {
   }
 
   // Relative imports/asset refs in HTML exist on disk.
-  // (Navigation links like ../launcher.html#games may resolve only when integrated; asset imports must exist.)
+  // (Navigation links like ../index.html#games live at the public root; asset imports must exist.)
   const refRe = /\b(?:src|href)=["']([^"']+)["']/g;
   let match;
   const missing = [];
   while ((match = refRe.exec(html)) !== null) {
     const ref = match[1];
     if (ref.startsWith("data:") || ref.startsWith("mailto:") || ref.startsWith("#") || /^https?:/i.test(ref)) continue;
-    // Allow the required launcher back-link (plain relative nav link, integrated in hub worktree).
-    if (ref === "../launcher.html#games") continue;
+    // Allow the required Hub back-link (resolves at the public root, not under public/games).
+    if (ref === "../index.html#games") continue;
     const resolved = path.resolve(ROOT, "public/games", ref);
     if (!fs.existsSync(resolved)) missing.push(`${ref} -> ${resolved}`);
   }
   assert.deepEqual(missing, [], `missing relative references in neon-alley.html: ${missing.join(", ")}`);
-  // But the launcher back-link must be present.
-  assert.equal(html.includes('href="../launcher.html#games"'), true, "back link to ../launcher.html#games must exist");
+  // But the Hub back-link must be present.
+  assert.equal(html.includes('href="../index.html#games"'), true, "back link to ../index.html#games must exist");
 
   // Module import in main.js exists.
   const importRe = /from\s+["']([^"']+)["']/g;

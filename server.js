@@ -42,7 +42,7 @@ function isWindowsReservedBasename(name) {
 }
 
 // App-shell CSP. `script-src`/`style-src` keep 'unsafe-inline' because
-// public/index.html ships an inline import map and public/texture-preview.html
+// public/brooklyn.html ships an inline import map and public/texture-preview.html
 // ships an inline <style> plus an inline module script. The main goal here is
 // blocking all off-origin loads and connections while those local pages keep
 // working.
@@ -605,7 +605,7 @@ function serveStatic(req, res, options = {}) {
       || url.searchParams.has("engine")
       || url.searchParams.has("brooklyn")
       || url.searchParams.has("world");
-    relativePath = hasWorldDeepLink ? "index.html" : "launcher.html";
+    relativePath = hasWorldDeepLink ? "brooklyn.html" : "index.html";
   } else {
     relativePath = pathname.replace(/^\/+/, "");
   }
@@ -960,8 +960,10 @@ if (require.main === module) {
   startServer({ port, host, lan }).then((srv) => {
     const addr = srv.address();
     const boundPort = addr && typeof addr === "object" ? addr.port : port;
-    const label = lan ? `http://${host}:${boundPort} (LAN opt-in; MCP/POST/health/admin/moderation/iris still loopback-only)` : `http://127.0.0.1:${boundPort}`;
+    const base = `http://${host}:${boundPort}`;
+    const label = lan ? `${base} (LAN opt-in; MCP/POST/health/admin/moderation/iris still loopback-only)` : `http://127.0.0.1:${boundPort}`;
     console.log(`Mul-Yon server listening on ${label}`);
+    console.log(`Hub: ${lan ? base : `http://127.0.0.1:${boundPort}`}/  Brooklyn 1984: ${lan ? base : `http://127.0.0.1:${boundPort}`}/brooklyn.html`);
   }).catch(() => {
     console.error("Server failed to start");
     process.exit(1);

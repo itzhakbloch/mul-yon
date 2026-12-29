@@ -30,24 +30,28 @@ test("the menu registers one Arcade Hub entry deep-linking to the Games subview"
   const sections = registry.getMenuSections({});
   const worldSection = sections.find(section => section.group === "world");
   assert.equal(worldSection.items.filter(entry => entry.actionId === "open-arcade-hub").length, 1);
-  assert.equal(getArcadeHubHref("https://example.github.io/mul-yon/public/index.html"),
-    "https://example.github.io/mul-yon/public/launcher.html#games");
+  assert.equal(getArcadeHubHref("https://example.github.io/mul-yon/public/brooklyn.html"),
+    "https://example.github.io/mul-yon/public/index.html#games");
 });
 
-test("the launcher href stays relative to the document base for subpath deployments", () => {
-  assert.equal(getLauncherHubHref("http://localhost:3456/"), "http://localhost:3456/launcher.html");
+test("the hub href stays relative to the document base for subpath deployments", () => {
+  assert.equal(getLauncherHubHref("http://localhost:3456/"), "http://localhost:3456/index.html");
   assert.equal(
     getLauncherHubHref("https://example.github.io/mul-yon/public/"),
-    "https://example.github.io/mul-yon/public/launcher.html"
+    "https://example.github.io/mul-yon/public/index.html"
   );
   assert.equal(
-    getLauncherHubHref("https://example.github.io/mul-yon/public/index.html"),
-    "https://example.github.io/mul-yon/public/launcher.html"
+    getLauncherHubHref("https://example.github.io/mul-yon/public/brooklyn.html"),
+    "https://example.github.io/mul-yon/public/index.html"
+  );
+  assert.equal(
+    getArcadeHubHref("https://example.github.io/mul-yon/public/"),
+    "https://example.github.io/mul-yon/public/index.html#games"
   );
   for (const base of ["http://localhost/", "https://example.github.io/mul-yon/public/"]) {
     const href = getLauncherHubHref(base);
     assert.equal(href.startsWith("http"), true);
-    assert.equal(new URL(href).pathname.endsWith("/launcher.html"), true);
-    assert.equal(href.includes("//launcher.html"), false, "never root-absolute");
+    assert.equal(new URL(href).pathname.endsWith("/index.html"), true);
+    assert.equal(href.includes("//index.html"), false, "never root-absolute");
   }
 });

@@ -110,7 +110,7 @@ test("clampBrooklynCameraPosition keeps exterior cameras clear of walls and inte
 });
 
 test("in-world minimal geometric M logo sits in a static 3D warm sunset plaque with unique ids", () => {
-  const html = fs.readFileSync(path.join(ROOT, "public/index.html"), "utf8");
+  const html = fs.readFileSync(path.join(ROOT, "public/brooklyn.html"), "utf8");
   const styles = fs.readFileSync(path.join(ROOT, "public/styles.css"), "utf8");
 
   const start = html.indexOf('<svg class="brand-mark"');

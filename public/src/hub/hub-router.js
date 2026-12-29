@@ -213,9 +213,9 @@ export function buildHubHash(routeId, params = {}) {
 
 export function buildWorldLaunchHref(worldId, options = {}) {
   const world = normalizeWorldId(worldId);
-  const base = typeof options.base === "string" && options.base ? options.base : "./index.html";
+  const base = typeof options.base === "string" && options.base ? options.base : "./brooklyn.html";
   if (!isSafeRelativeHref(base)) {
-    return { ok: false, error: "unsafe-base", href: "./index.html" };
+    return { ok: false, error: "unsafe-base", href: "./brooklyn.html" };
   }
   if (!world || !isKnownWorldId(world)) {
     return { ok: false, error: "unknown-world", href: base };

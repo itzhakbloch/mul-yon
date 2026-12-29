@@ -16,7 +16,7 @@ Rules (required):
 - No external URLs/CDNs/fonts, no `eval` / `new Function`, no `innerHTML` for dynamic data.
 - No WebGL. Use 2D `<canvas>` / DOM / SVG only.
 - No PII collection, no trackers, no network calls.
-- Add a Back-to-Games link: `../launcher.html#games` (or `../../launcher.html#games` if inside a subfolder).
+- Add a Back-to-Games link: `../index.html#games` (or `../../index.html#games` if inside a subfolder).
 - Keep the game original (no trademarked names or trade-dress clones).
 
 ## 2) Validate before registering

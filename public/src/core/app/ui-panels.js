@@ -42,13 +42,13 @@ function resolveHubSearch(baseHref, searchString) {
 }
 
 export function getLauncherHubHref(baseHref = "http://localhost/", searchString = "") {
-  const url = new URL("launcher.html", baseHref);
+  const url = new URL("index.html", baseHref);
   return preserveRuntimeQueryParams(url.href, resolveHubSearch(baseHref, searchString));
 }
 
-// Deep link straight into the launcher's Games subview.
+// Deep link straight into the Hub's Games subview.
 export function getArcadeHubHref(baseHref = "http://localhost/", searchString = "") {
-  const url = new URL("launcher.html#games", baseHref);
+  const url = new URL("index.html#games", baseHref);
   return preserveRuntimeQueryParams(url.href, resolveHubSearch(baseHref, searchString));
 }
 

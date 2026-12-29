@@ -23,6 +23,7 @@ const MAX_KEY_LEN = 56;
 /** UI chrome surfaces. Diegetic 3D/world modules are deliberately absent. */
 export const SCAN_TARGETS = Object.freeze([
   "public/index.html",
+  "public/brooklyn.html",
   "public/launcher.html",
   "public/texture-preview.html",
   "public/src/app.js",

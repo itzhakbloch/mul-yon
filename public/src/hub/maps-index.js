@@ -96,12 +96,12 @@ export function filterWorldAtlas(entries = MAPS, query = {}) {
   }).map(cloneEntry);
 }
 
-export function buildAtlasLaunchHref(entryKeyOrWorldId, base = "./index.html", entries = MAPS) {
+export function buildAtlasLaunchHref(entryKeyOrWorldId, base = "./brooklyn.html", entries = MAPS) {
   const entry = getWorldAtlasEntry(entryKeyOrWorldId, entries);
   if (entry && entry.launchWorldId) return buildWorldLaunchHref(entry.launchWorldId, { base });
   const normalized = normalizeWorldId(entryKeyOrWorldId);
   if (normalized && isKnownWorldId(normalized)) return buildWorldLaunchHref(normalized, { base });
-  return { ok: false, error: "unknown-world", href: "./index.html" };
+  return { ok: false, error: "unknown-world", href: "./brooklyn.html" };
 }
 
 export function groupAtlasByRealm(entries = MAPS) {

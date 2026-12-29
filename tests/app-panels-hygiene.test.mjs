@@ -88,11 +88,11 @@ const PANELS = [
   { id: "moderation-panel", titleId: "moderation-title", className: "moderation-panel", module: "public/src/core/app/moderation-panel.js", escapeAction: "closeModerationPanel" }
 ];
 
-const html = repoFile("public/index.html");
+const html = repoFile("public/brooklyn.html");
 const styles = repoFile("public/styles.css");
 const controllerSource = repoFile("public/src/core/app/interaction-controller.js");
 
-test("index.html has unique DOM ids and keeps the menu drawer contract", () => {
+test("brooklyn.html has unique DOM ids and keeps the menu drawer contract", () => {
   const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
   const duplicates = ids.filter((id, index) => ids.indexOf(id) !== index);
   assert.deepEqual([...new Set(duplicates)], [], "duplicate DOM ids");

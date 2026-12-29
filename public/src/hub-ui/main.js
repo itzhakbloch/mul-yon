@@ -644,7 +644,7 @@ function render() {
     const launchSearch = window.location?.search || "";
     const world = route.params && route.params.world ? route.params.world : "atlantic-ave";
     const href = buildWorldLaunchHref(world, { search: launchSearch });
-    window.location.href = href.ok ? href.href : preserveRuntimeQueryParams("./index.html", launchSearch);
+    window.location.href = href.ok ? href.href : preserveRuntimeQueryParams("./brooklyn.html", launchSearch);
     return;
   }
 
@@ -771,5 +771,26 @@ function init() {
   });
 }
 
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
-else init();
+// Legacy bookmarks for the 3D world shell (world/engine/brooklyn/renderer
+// query keys) used to open the old root entry. Forward them to brooklyn.html
+// while keeping the Hub root URL completely redirect-free.
+const LEGACY_WORLD_QUERY_KEYS = Object.freeze(["world", "brooklyn", "engine", "renderer"]);
+
+function redirectLegacyWorldDeepLink() {
+  try {
+    const search = window.location?.search || "";
+    if (!search) return false;
+    const params = new URLSearchParams(search);
+    if (!LEGACY_WORLD_QUERY_KEYS.some((key) => params.has(key))) return false;
+    const hash = window.location?.hash || "";
+    window.location.replace(`./brooklyn.html${search}${hash}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+if (!redirectLegacyWorldDeepLink()) {
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+}
