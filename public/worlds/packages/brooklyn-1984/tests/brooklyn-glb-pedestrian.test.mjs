@@ -201,6 +201,10 @@ test("all 9 v11 Blender/MPFB character GLBs are valid glTF 2.0, 137-bone rigs, M
     "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-runtime.js",
     "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js",
     "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-glb.js",
+    "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-specs.js",
+    "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-acting.js",
+    "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-materials.js",
+    "public/worlds/packages/brooklyn-1984/src/scene/brooklyn-cast-ik.js",
     "tools/smooth-glb-normals.mjs"
   ];
   const deletedRe = /\b(?:man1|1984_man2|1984_female1|brooklyn-man1|brooklyn-1984-man2|brooklyn-1984-female1)\b/i;

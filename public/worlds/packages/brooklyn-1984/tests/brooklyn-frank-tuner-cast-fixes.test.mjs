@@ -229,7 +229,13 @@ test("woman_casual skin tint and distinct outfit clone tinting track owned mater
 });
 
 test("Frank keeps action-scoped timeScale through updateIdle and IK pulls filter to lips", async () => {
-  const castSrc = fs.readFileSync(path.join(SCENE_DIR, "brooklyn-cast-glb.js"), "utf8");
+  const castSrc = [
+    "brooklyn-cast-glb.js",
+    "brooklyn-cast-specs.js",
+    "brooklyn-cast-acting.js",
+    "brooklyn-cast-materials.js",
+    "brooklyn-cast-ik.js"
+  ].map(file => fs.readFileSync(path.join(SCENE_DIR, file), "utf8")).join("\n");
   assert.ok(!castSrc.includes("axisX, -0.34"), "backwards left-hand curl removed");
   assert.ok(castSrc.includes("axisX, 0.18"), "relaxed positive left-hand curl present");
   assert.ok(!castSrc.includes("Math.sin(t * 0.42) * 0.06"), "redundant head sway removed");
