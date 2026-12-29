@@ -394,7 +394,33 @@ function isHeavyOverlayOpen() {
   return false;
 }
 
+let loopStopped = false;
+let rafId = 0;
+let lastRenderErrorAt = -Infinity;
+let resumeAudioAfterBfcache = false;
+
+function scheduleNextFrame(callback = render) {
+  if (loopStopped) return 0;
+  rafId = requestAnimationFrame(callback);
+  return rafId;
+}
+
 function render(time) {
+  if (loopStopped) return;
+  try {
+    renderFrameBody(time);
+  } catch (err) {
+    const now = Date.now();
+    if (now - lastRenderErrorAt >= 5000) {
+      lastRenderErrorAt = now;
+      console.error("Render loop error (throttled to once per 5s):", err);
+    }
+  } finally {
+    if (!loopStopped) scheduleNextFrame(render);
+  }
+}
+
+function renderFrameBody(time) {
   if (!state.world) return;
   const delta = Math.min((time - state.previousFrame) / 1000 || 0, .05);
   state.previousFrame = time;
@@ -447,7 +473,6 @@ function render(time) {
     input.updateResumeLook();
     input.syncTouchControls();
     uiPanels.updateCoordinates();
-    requestAnimationFrame(render);
     return;
   }
   input.updateMovement(delta);
@@ -462,7 +487,6 @@ function render(time) {
   input.updateResumeLook();
   input.syncTouchControls();
   uiPanels.updateCoordinates();
-  requestAnimationFrame(render);
 }
 
 window.__MULYON_STAGE2A__ = Object.freeze({
@@ -519,7 +543,23 @@ dom.photoModeExitButton?.addEventListener("click", () => {
   actions.setPhotoMode(false);
   uiPanels.showInteractionMessage("Photo mode OFF.");
 });
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", event => {
+  if (event?.persisted) {
+    // Mobile bfcache: freeze RAF and audio without tearing down WebGL or DOM.
+    loopStopped = true;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    resumeAudioAfterBfcache = audioBridge.isEnabled();
+    audioBridge.dispose();
+    return;
+  }
+  loopStopped = true;
+  if (rafId) {
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+  }
   removeAudioUnlockListeners();
   theater.dispose();
   splash.dispose();
@@ -529,19 +569,37 @@ window.addEventListener("pagehide", () => {
   moduleRegistry.disposeAll(getModuleContext());
 });
 
+window.addEventListener("pageshow", event => {
+  if (!event?.persisted) return;
+  if (renderer.isDisposed?.()) {
+    window.location.reload();
+    return;
+  }
+  if (loopStopped) {
+    loopStopped = false;
+    state.previousFrame = 0;
+    scheduleNextFrame(render);
+  }
+  if (resumeAudioAfterBfcache) {
+    resumeAudioAfterBfcache = false;
+    if (!audioBridge.isEnabled()) audioBridge.toggle();
+  }
+});
+
 companionUI.initialize();
 input.detectTouchMode();
 // Brief frame yield lets the lightweight 3D splash hero paint smoothly before
 // heavy main-world GLB/shader compilation starts on integrated GPUs.
-requestAnimationFrame(() => {
+scheduleNextFrame(() => {
   setTimeout(() => {
+    if (loopStopped) return;
     worldTravel.loadInitialWorld(() => {
-      requestAnimationFrame(time => {
+      scheduleNextFrame(time => {
         render(time);
         // Let async GLBs/textures upload and compile shaders behind the calm golden M
         // before handing 100% of CPU/GPU to the Stage-2 360-degree splash showcase.
         setTimeout(() => {
-          requestAnimationFrame(() => splash.ready());
+          if (!loopStopped) scheduleNextFrame(() => splash.ready());
         }, 1400);
       });
     });

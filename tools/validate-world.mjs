@@ -19,8 +19,24 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  isExpansionWorld,
+  isRenderableExpansionWorld,
+  normalizeWorldPath,
+  resolveTravelTarget
+} from "../public/src/core/engine/portal-normalizer.js";
+import { resolveWorldRegistry } from "../public/src/core/worlds/world-registry.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const WORLDS_DIR = path.join(ROOT, "public", "worlds");
+// Known gated/legacy expansion destinations referenced by portals before they
+// have a standalone world.json or realm-manifest entry (e.g. space-orbit's
+// legacy Earth launchpad return beacon).
+const KNOWN_GATED_PORTAL_TARGETS = new Set([
+  "earth-launchpad",
+  "real-world:space:earth-launchpad"
+]);
+let cachedPortalCatalog = null;
 const PACKAGES_DIR = path.join(ROOT, "public", "worlds", "packages");
 const TEXT_EXTS = new Set([".js", ".mjs", ".json", ".css", ".html", ".md", ".svg", ".txt"]);
 const CODE_EXTS = new Set([".js", ".mjs"]);
@@ -160,6 +176,119 @@ function scanPackageFiles(pkgDir, pkgId, manifest, errors, warnings) {
   }
 }
 
+/**
+ * Build the set of valid portal destination references from:
+ *  - every discovered public/worlds/packages/<dir>/world.json (id, path, legacyWorldIds + short tails, dataFiles)
+ *  - the fractal registry + realm manifests (worldIds + short tails, resolved paths, aliases, package refs)
+ *  - explicitly known gated expansion destinations (KNOWN_GATED_PORTAL_TARGETS).
+ */
+export function loadPortalTargetCatalog() {
+  if (cachedPortalCatalog) return cachedPortalCatalog;
+  const known = new Set(KNOWN_GATED_PORTAL_TARGETS);
+  if (fs.existsSync(PACKAGES_DIR)) {
+    for (const entry of fs.readdirSync(PACKAGES_DIR, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const manifestPath = path.join(PACKAGES_DIR, entry.name, "world.json");
+      if (!fs.existsSync(manifestPath)) continue;
+      try {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+        const id = typeof manifest?.id === "string" && manifest.id ? manifest.id : entry.name;
+        const relPkgPath = `packages/${entry.name}/world.json`;
+        known.add(id);
+        known.add(normalizeWorldPath(relPkgPath));
+        for (const legacy of Array.isArray(manifest?.legacyWorldIds) ? manifest.legacyWorldIds : []) {
+          if (typeof legacy !== "string" || !legacy.trim()) continue;
+          const trimmed = legacy.trim();
+          known.add(trimmed);
+          if (trimmed.includes(":")) known.add(trimmed.split(":").pop());
+        }
+        for (const df of Array.isArray(manifest?.dataFiles) ? manifest.dataFiles : []) {
+          const ref = typeof df === "string" ? df : df?.path;
+          if (typeof ref === "string" && ref.trim()) known.add(normalizeWorldPath(ref));
+        }
+      } catch {
+        // Invalid JSON is reported by that package's own validateWorldPackage run.
+      }
+    }
+  }
+
+  let registry = { version: 1, manifests: [], packages: [], aliases: {} };
+  let registryIndex = { ok: false, worlds: [] };
+  const registryPath = path.join(WORLDS_DIR, "registry.json");
+  if (fs.existsSync(registryPath)) {
+    try {
+      registry = JSON.parse(fs.readFileSync(registryPath, "utf8"));
+      const manifests = [];
+      for (const ref of registry.manifests || []) {
+        const manifestPath = path.join(WORLDS_DIR, String(ref?.path || ""));
+        if (ref?.path && fs.existsSync(manifestPath)) {
+          manifests.push({ path: ref.path, manifest: JSON.parse(fs.readFileSync(manifestPath, "utf8")) });
+        }
+      }
+      registryIndex = resolveWorldRegistry({ registry, manifests });
+      for (const world of registryIndex.worlds || []) {
+        known.add(world.worldId);
+        known.add(normalizeWorldPath(world.path));
+        if (world.worldId.includes(":")) known.add(world.worldId.split(":").pop());
+      }
+      for (const alias of Object.keys(registry.aliases || {})) known.add(alias);
+      for (const pkg of registry.packages || []) {
+        if (pkg?.id) known.add(pkg.id);
+        if (pkg?.path) known.add(normalizeWorldPath(pkg.path));
+      }
+    } catch {
+      // Registry parse/read failure leaves the package-only catalog usable.
+    }
+  }
+
+  cachedPortalCatalog = { known, registry, registryIndex };
+  return cachedPortalCatalog;
+}
+
+function checkPortalTargets(manifest, errors, warnings) {
+  const catalog = loadPortalTargetCatalog();
+  const packages = Array.isArray(catalog.registry?.packages) ? catalog.registry.packages : [];
+  for (const portal of manifest?.portals || []) {
+    const rawTarget = portal?.targetWorldId || portal?.targetWorld || "";
+    const target = typeof rawTarget === "string" ? rawTarget.trim() : "";
+    if (
+      !target ||
+      /\.\./.test(target) ||
+      /[\s\\\u0000-\u001f]/.test(target) ||
+      target.startsWith("/") ||
+      /^[a-z][a-z0-9+.-]*:\/\//i.test(target)
+    ) {
+      errors.push(`portal "${portal?.id}": unsafe target "${target}"`);
+      continue;
+    }
+
+    const normalizedTarget = normalizeWorldPath(target);
+    if (!catalog.known.has(target) && !catalog.known.has(normalizedTarget)) {
+      errors.push(`portal "${portal?.id}": unknown target "${target}" (not a package id, legacy id, alias, registered world, or known gated target)`);
+      continue;
+    }
+
+    const resolved = resolveTravelTarget(target, {
+      registry: catalog.registry,
+      registryIndex: catalog.registryIndex
+    });
+    const gatedExpansion =
+      resolved.status === "gated" ||
+      KNOWN_GATED_PORTAL_TARGETS.has(target) ||
+      (isExpansionWorld(target) && !isRenderableExpansionWorld(target, { packages }));
+    if (gatedExpansion) {
+      warnings.push(`portal "${portal?.id}": target "${target}" is a known gated expansion world (passes cross-check; still locked in 3D until enabled)`);
+      continue;
+    }
+    if (resolved.status !== "ok" && normalizedTarget.endsWith(".json")) {
+      const absTarget = path.resolve(WORLDS_DIR, normalizedTarget);
+      if (!absTarget.startsWith(WORLDS_DIR + path.sep) || !fs.existsSync(absTarget)) {
+        errors.push(`portal "${portal?.id}": target path "${target}" does not resolve to a world file on disk`);
+      }
+    }
+  }
+}
+
 export async function validateWorldPackage(pkgDir) {
   const absDir = path.resolve(pkgDir);
   const errors = [];
@@ -199,13 +328,8 @@ export async function validateWorldPackage(pkgDir) {
     }
   }
 
-  // Check declared portal targets are valid non-empty slugs/paths.
-  for (const portal of manifest?.portals || []) {
-    const target = portal?.targetWorldId || portal?.targetWorld || "";
-    if (!target || /\.\./.test(target) || /^[a-z][a-z0-9+.-]*:\/\//i.test(target)) {
-      errors.push(`portal "${portal?.id}": unsafe target "${target}"`);
-    }
-  }
+  // Check declared portal targets against the real package/world/gated catalog.
+  checkPortalTargets(manifest, errors, warnings);
 
   scanPackageFiles(absDir, pkgId, manifest, errors, warnings);
 

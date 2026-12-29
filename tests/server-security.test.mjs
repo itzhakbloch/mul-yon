@@ -18,6 +18,7 @@ const {
   resolveWriteTarget,
   APP_SHELL_CSP,
   GAMES_CSP,
+  securityHeadersForPath,
 } = serverMod;
 
 async function withServer(options, fn) {
@@ -375,7 +376,37 @@ test("server-security: serveStatic HEAD, 404, and path-scoped XFO/CSP headers", 
     assert.match(nightRun.headers.get("content-security-policy"), /connect-src 'self' blob:/);
     assert.match(nightRun.headers.get("content-security-policy"), /'sha256-HViJrJLPXxeBaqpr\+pEKm9Zu4dWzv3\/YB1oqU7wnYQk='/);
     assert.doesNotMatch(GAMES_CSP, /blob:/);
+
+    // Percent-encoded /games/ paths must never fall back to APP_SHELL_CSP.
+    fs.writeFileSync(path.join(tempPublic, "games", "night-run-3d", "game.js"), "console.log('nr');", "utf8");
+    const encodedGame = await fetch(`${base}/%67ames/game.html`);
+    assert.equal(encodedGame.status, 200);
+    assert.equal(encodedGame.headers.get("content-security-policy"), GAMES_CSP);
+
+    const encodedNightRun = await fetch(`${base}/%67ames/night-run-3d/game.js`);
+    assert.equal(encodedNightRun.status, 200);
+    assert.match(encodedNightRun.headers.get("content-security-policy"), /'sha256-HViJrJLPXxeBaqpr\+pEKm9Zu4dWzv3\/YB1oqU7wnYQk='/);
+
+    const encodedNightRunDir = await fetch(`${base}/%67ames/night-run-3d/`);
+    const encodedDirCsp = encodedNightRunDir.headers.get("content-security-policy");
+    assert.ok(encodedDirCsp, "expected CSP header on encoded night-run-3d directory URL");
+    assert.match(encodedDirCsp, /'sha256-HViJrJLPXxeBaqpr\+pEKm9Zu4dWzv3\/YB1oqU7wnYQk='/);
+    assert.notEqual(encodedDirCsp, APP_SHELL_CSP);
   });
+});
+
+test("server-security: securityHeadersForPath decodes/normalizes paths and fails closed on bad encoding", () => {
+  assert.equal(securityHeadersForPath("/%67ames/game.html")["Content-Security-Policy"], GAMES_CSP);
+  const nightRunCsp = securityHeadersForPath("/games/night-run-3d/index.html")["Content-Security-Policy"];
+  assert.notEqual(nightRunCsp, APP_SHELL_CSP);
+  assert.notEqual(nightRunCsp, GAMES_CSP);
+  assert.equal(securityHeadersForPath("//games//night-run-3d/index.html")["Content-Security-Policy"], nightRunCsp);
+  assert.equal(securityHeadersForPath("/%2fgames/night-run-3d/game.js")["Content-Security-Policy"], securityHeadersForPath("/games/night-run-3d/game.js")["Content-Security-Policy"]);
+  assert.equal(securityHeadersForPath("/x/../games/game.html")["Content-Security-Policy"], GAMES_CSP);
+  // Malformed percent-encoding fails closed to GAMES_CSP (stricter than APP_SHELL_CSP), never APP_SHELL_CSP.
+  assert.equal(securityHeadersForPath("/%E0%A4%A")["Content-Security-Policy"], GAMES_CSP);
+  assert.equal(securityHeadersForPath("/games/night-run-3d/bad%zz")["Content-Security-Policy"], GAMES_CSP);
+  assert.equal(securityHeadersForPath("/index.html")["Content-Security-Policy"], APP_SHELL_CSP);
 });
 
 test("server-security: CSP inline-source audit matches entry pages", () => {

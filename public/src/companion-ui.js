@@ -3,6 +3,7 @@
 // sibling companion-ui-*.js files with one-way imports.
 
 import { updateCompanionAccessibility } from "./companion-accessibility.js";
+import { fetchWithTimeout } from "./core/fetch-with-timeout.js";
 import {
   DEFAULT_TRANSCRIPT_WINDOW,
   appendPersonaMemory,
@@ -386,7 +387,7 @@ export function createCompanionUI({
     focusRoster,
     async initialize() {
       try {
-        const response = await fetch(new URL("../companions/personas.json", import.meta.url));
+        const response = await fetchWithTimeout(new URL("../companions/personas.json", import.meta.url));
         if (!response.ok) throw new Error(`Could not load companion roster (${response.status}).`);
         const catalog = await response.json();
         const errors = validateCompanionCatalog(catalog);

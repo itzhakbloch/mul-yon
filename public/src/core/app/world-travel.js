@@ -1,5 +1,6 @@
 import { resolveWorldRegistry, validateWorldPortals } from "../worlds/world-registry.js";
 import { validateWorldDocument } from "../worlds/world-validator.js";
+import { fetchWithTimeout } from "../fetch-with-timeout.js";
 import { createSparringRingState } from "../../sparring-ring.js";
 import {
   DEFAULT_PORTAL_LATCH_CLEARANCE,
@@ -130,7 +131,7 @@ export function createWorldTravelController({
 
   async function loadWorldRegistry() {
     if (worldRegistry && worldRegistryIndex) return worldRegistry;
-    const response = await fetch(resolveRelativeWorldUrl("registry.json"));
+    const response = await fetchWithTimeout(resolveRelativeWorldUrl("registry.json"));
     if (!response.ok) throw new Error(`Could not load world registry (${response.status}).`);
     const data = await response.json();
     if (!data || data.version !== 1 || typeof data.aliases !== "object" || data.aliases === null) {
@@ -140,7 +141,7 @@ export function createWorldTravelController({
     try {
       const manifests = [];
       for (const reference of data.manifests ?? []) {
-        const manifestResponse = await fetch(resolveRelativeWorldUrl(reference.path));
+        const manifestResponse = await fetchWithTimeout(resolveRelativeWorldUrl(reference.path));
         if (!manifestResponse.ok) {
           throw new Error(`Could not load realm manifest ${reference.path} (${manifestResponse.status}).`);
         }
@@ -149,7 +150,7 @@ export function createWorldTravelController({
       worldPackageManifests = [];
       for (const pkgRef of data.packages ?? []) {
         try {
-          const pkgRes = await fetch(resolveRelativeWorldUrl(pkgRef.path));
+          const pkgRes = await fetchWithTimeout(resolveRelativeWorldUrl(pkgRef.path));
           if (pkgRes.ok) {
             const pkgManifest = await pkgRes.json();
             worldPackageManifests.push({ ...pkgManifest, packagePath: pkgRef.path });
@@ -450,7 +451,7 @@ export function createWorldTravelController({
         : null;
     if (!siblingRef) return null;
     try {
-      const response = await fetch(resolveRelativeWorldUrl(siblingRef));
+      const response = await fetchWithTimeout(resolveRelativeWorldUrl(siblingRef));
       if (!response.ok) return null;
       return await response.json();
     } catch {
@@ -466,6 +467,9 @@ export function createWorldTravelController({
       return { ok: false, reason: "Engine switch applies only to Brooklyn street worlds." };
     }
     const token = beginTravelGeneration();
+    const previousWorld = state.world;
+    const previousWorldPath = state.currentWorldPath;
+    const previousEngine = state.activeEngine;
     state.preferredBrooklynEngine = desired;
     const pose = {
       position: Array.isArray(state.camera?.position) ? [...state.camera.position] : [...(data.spawn?.position || [0, 1.65, 19])],
@@ -505,8 +509,13 @@ export function createWorldTravelController({
           transitioning: false
         };
         threeEngine.registerWorldPackages?.(worldPackageManifests);
-        await threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom, siblingData });
-        if (!isTravelCurrent(token)) {
+        const loadResult = await threeEngine.loadWorld(data, { initialPose: pose, stateRef: state, domRefs: dom, siblingData });
+        if (loadResult?.aborted || !isTravelCurrent(token)) {
+          if (isTravelCurrent(token)) {
+            state.world = previousWorld;
+            state.currentWorldPath = previousWorldPath;
+            activateEngine(previousEngine, { reason: "load-aborted" });
+          }
           return { ok: false, aborted: true, reason: isRendererDisposed() ? "disposed" : "superseded" };
         }
         activateEngine("three", { reason: "switch" });
@@ -522,6 +531,8 @@ export function createWorldTravelController({
           return { ok: false, aborted: true, reason: isRendererDisposed() ? "disposed" : "superseded" };
         }
         state.preferredBrooklynEngine = "webgl1";
+        state.world = previousWorld;
+        state.currentWorldPath = previousWorldPath;
         unloadThree();
         activateEngine("webgl1", { reason: "fallback" });
         const msg = `Three.js Brooklyn failed (${error.message}). Reverted to WebGL 1.`;
@@ -540,16 +551,32 @@ export function createWorldTravelController({
       if (announce) actions.showInteractionMessage?.(msg);
       return { ok: false, reason: msg };
     }
-    unloadThree();
-    activateEngine("webgl1", { reason: "switch" });
-    renderer.resizeCanvas?.();
-    const baseWorld = state.webgl1World || renderer.createWorldPrograms(data.name);
-    state.world = { ...baseWorld, engine: "webgl1", transitioning: false };
-    if (baseWorld.data !== data || !baseWorld.exterior) {
-      renderer.buildWorldGeometry(state.world, data);
-    } else {
-      notifyWorldLoaded(state.world, data);
+    let nextWorld = null;
+    try {
+      // Build legacy programs/geometry into a separate wrapper first; Three.js
+      // stays intact until WebGL 1 geometry is built and activated cleanly.
+      const baseWorld = state.webgl1World || renderer.createWorldPrograms(data.name);
+      nextWorld = { ...baseWorld, engine: "webgl1", transitioning: false };
+      if (baseWorld.data !== data || !baseWorld.exterior) {
+        renderer.buildWorldGeometry(nextWorld, data);
+      } else {
+        notifyWorldLoaded(nextWorld, data);
+      }
+      if (!isTravelCurrent(token)) {
+        return { ok: false, aborted: true, reason: isRendererDisposed() ? "disposed" : "superseded" };
+      }
+      activateEngine("webgl1", { reason: "switch" });
+      renderer.resizeCanvas?.();
+    } catch (error) {
+      state.world = previousWorld;
+      if (previousEngine) activateEngine(previousEngine, { reason: "webgl1-failure" });
+      const msg = `WebGL 1 fallback failed (${error?.message || String(error)}). Keeping previous renderer.`;
+      console.error("WebGL 1 fallback failed:", error);
+      if (announce) actions.showInteractionMessage?.(msg);
+      return { ok: false, reason: msg };
     }
+    unloadThree();
+    state.world = nextWorld;
     setActiveScene(state.world.exterior, "exterior");
     renderer.rebuildLabels?.(state.world);
     state.webgl1World = state.world;
@@ -617,7 +644,7 @@ export function createWorldTravelController({
 
       const target = resolveWorldUrl(resolved.path);
       if (target.origin !== window.location.origin) throw new Error("World portals must load from this server.");
-      const response = await fetch(target.href);
+      const response = await fetchWithTimeout(target.href);
       if (!isTravelCurrent(token)) return;
       if (!response.ok) throw new Error(`Could not load ${normalized.label} (${response.status}).`);
       const data = await response.json();
@@ -643,8 +670,15 @@ export function createWorldTravelController({
         showCanvasForEngine("three");
 
         threeEngine.registerWorldPackages?.(worldPackageManifests);
-        await threeEngine.loadWorld(data, { packageId: matchedPkgManifest?.id || resolved.packageId || undefined });
-        if (!isTravelCurrent(token)) return;
+        const loadResult = await threeEngine.loadWorld(data, { packageId: matchedPkgManifest?.id || resolved.packageId || undefined });
+        if (loadResult?.aborted || !isTravelCurrent(token)) {
+          if (isTravelCurrent(token)) {
+            state.world = previousWorld;
+            state.currentWorldPath = previousWorldPath;
+            activateEngine(previousEngine, { reason: "load-aborted" });
+          }
+          return;
+        }
         activateEngine("three", { reason: "portal" });
         state.currentWorldPath = resolved.path;
         const envLabel = data.environment || matchedPkgManifest?.environment || "fantasy-sanctuary";
@@ -726,13 +760,20 @@ export function createWorldTravelController({
               portals: data.portals || []
             };
             threeEngine.registerWorldPackages?.(worldPackageManifests);
-            await threeEngine.loadWorld(data, {
+            const loadResult = await threeEngine.loadWorld(data, {
               initialPose: { position: [...spawn], yaw: targetYaw, pitch: 0 },
               stateRef: state,
               domRefs: dom,
               siblingData
             });
-            if (!isTravelCurrent(token)) return;
+            if (loadResult?.aborted || !isTravelCurrent(token)) {
+              if (isTravelCurrent(token)) {
+                state.world = previousWorld;
+                state.currentWorldPath = previousWorldPath;
+                activateEngine(previousEngine, { reason: "load-aborted" });
+              }
+              return;
+            }
             activateEngine("three", { reason: "portal" });
             notifyWorldLoaded(state.world, data);
             state.camera.position = [...spawn];
@@ -768,20 +809,25 @@ export function createWorldTravelController({
       if (!isLegacySupported()) {
         throw new Error("WebGL 1 fallback renderer is unavailable in this browser.");
       }
+      const baseWorld = comingFromThree
+        ? (state.webgl1World || renderer.createWorldPrograms(data.name))
+        : previousWorld;
+      const nextWorld = { ...baseWorld, engine: "webgl1", transitioning: true };
+      // Build WebGL 1 geometry before unloading Three.js so a failed fallback
+      // build leaves the active Three.js scene intact for the catch handler.
+      renderer.buildWorldGeometry(nextWorld, data);
+      if (!isTravelCurrent(token)) return;
       if (comingFromThree) {
-        unloadThree();
         activateEngine("webgl1", { reason: "portal" });
         renderer.resizeCanvas?.();
       }
       state.currentWorldPath = resolved.path;
-      const baseWorld = comingFromThree
-        ? (state.webgl1World || renderer.createWorldPrograms(data.name))
-        : previousWorld;
-      state.world = { ...baseWorld, engine: "webgl1", transitioning: true };
-      renderer.buildWorldGeometry(state.world, data);
+      state.world = nextWorld;
       setActiveScene(state.world.exterior, "exterior");
       state.webgl1World = state.world;
-      if (!comingFromThree) {
+      if (comingFromThree) {
+        unloadThree();
+      } else {
         renderer.disposeWorldResources(previousWorld, state.world);
       }
       state.camera.position = [...spawn];
@@ -847,6 +893,7 @@ export function createWorldTravelController({
         renderer.rebuildLabels?.(state.world);
       }
       state.camera.velocity = [0, 0, 0];
+      if (state.world) state.world.lastSkyUpdate = -Infinity;
       console.error("World portal transition failed.", error);
       actions.showInteractionMessage(`Could not enter ${normalized.label}: ${error.message}`);
     } finally {
@@ -905,7 +952,7 @@ export function createWorldTravelController({
       if (!isTravelCurrent(token)) return;
       actions.reportSplashStage?.("world");
       state.currentWorldPath = resolveWorldReference("mulyon");
-      const response = await fetch(resolveWorldUrl("mulyon"));
+      const response = await fetchWithTimeout(resolveWorldUrl("mulyon"));
       if (!isTravelCurrent(token)) return;
       if (!response.ok) throw new Error(`Could not load world configuration (${response.status}).`);
       const data = await response.json();

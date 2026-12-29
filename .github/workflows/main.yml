@@ -24,10 +24,38 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install dev dependencies
+        run: npm ci
+      - name: Check worlds registry sync
+        run: node tools/sync-worlds-registry.mjs --check
       - name: Validate world packages
         run: node tools/validate-world.mjs --all
-      - name: Run unified test suite
-        run: node tools/run-tests.mjs
+      - name: Check GLB quality
+        run: node tools/check-glb-quality.mjs
+      - name: Check asset budget (strict)
+        run: node tools/check-asset-budget.mjs --strict
+      - name: Run unified test suite (fail on skipped tests)
+        shell: bash
+        run: |
+          set -o pipefail
+          node tools/run-tests.mjs 2>&1 | tee /tmp/mulyon-tests.log
+          node -e '
+            const fs = require("node:fs");
+            const log = fs.readFileSync("/tmp/mulyon-tests.log", "utf8");
+            const skippedMatches = [...log.matchAll(/^[ \t]*(?:#|ℹ)\s+skipped\s+(\d+)\s*$/gm)];
+            const skipped = skippedMatches.reduce((sum, m) => sum + Number(m[1]), 0);
+            const passMatches = [...log.matchAll(/^[ \t]*(?:#|ℹ)\s+pass\s+(\d+)\s*$/gm)];
+            const passed = passMatches.length ? Number(passMatches[passMatches.length - 1][1]) : 0;
+            if (!passMatches.length || passed <= 0) {
+              console.error("Could not confirm a non-zero passing test count from unified test output.");
+              process.exit(1);
+            }
+            if (skipped !== 0) {
+              console.error(`CI refuses skipped tests (${skipped} skipped). Install all test dependencies and re-run.`);
+              process.exit(1);
+            }
+            console.log(`Verified ${passed} passing tests with 0 skipped.`);
+          '
 
   deploy:
     needs: verify
@@ -40,10 +68,21 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      - name: Stage clean site artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf _site
+          cp -R public _site
+          if [ -d _site/worlds/packages ]; then
+            find _site/worlds/packages -mindepth 2 -maxdepth 2 -type d -name tests -exec rm -rf {} +
+          fi
+          find _site -type d -name '_bak_*' -prune -exec rm -rf {} +
+          find _site -type f -name '*.bak' -delete
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: "public"
+          path: "_site"
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

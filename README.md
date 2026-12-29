@@ -24,7 +24,7 @@ https://itzhakbloch.github.io/mul-yon/
 
 ## Immediate next task
 
-Milestone 2: Frank cigarette grip in `brooklyn-cast-glb.js` (aligned with `STATUS.json` `nextTask`).
+Stage 3: Frank M2 cigarette grip + ARKit facial rig in `brooklyn-cast-glb.js` (aligned with `STATUS.json` `nextTask`; requires human browser verification).
 
 ## Contribute & Build With Us
 

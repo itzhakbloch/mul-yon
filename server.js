@@ -115,15 +115,34 @@ const NIGHT_RUN_SECURITY_HEADERS = Object.freeze({
   "Content-Security-Policy": NIGHT_RUN_CSP,
 });
 
-function isGamesPathname(pathname) {
-  return typeof pathname === "string" && pathname.toLowerCase().startsWith("/games/");
+function normalizeSecurityPathname(pathname) {
+  const raw = typeof pathname === "string" ? pathname : "/";
+  const decoded = decodePathname(raw);
+  if (!decoded.ok) {
+    // Malformed percent-encoding: fail closed to restrictive games policy.
+    return "/games/__invalid__";
+  }
+  // Normalize backslashes, repeated slashes, and dot segments so encoded paths
+  // like /%67ames/, //games//night-run-3d/, or /x/../games/ match what is served.
+  const segments = [];
+  for (const seg of decoded.value.replace(/\\+/g, "/").split("/")) {
+    if (!seg || seg === ".") continue;
+    if (seg === "..") {
+      segments.pop();
+      continue;
+    }
+    segments.push(seg);
+  }
+  const joined = `/${segments.join("/")}`;
+  return decoded.value.endsWith("/") && joined !== "/" ? `${joined}/` : joined;
 }
 
 function securityHeadersForPath(pathname) {
-  if (typeof pathname === "string" && pathname.toLowerCase().startsWith("/games/night-run-3d/")) {
+  const lower = normalizeSecurityPathname(pathname).toLowerCase();
+  if (lower === "/games/night-run-3d" || lower.startsWith("/games/night-run-3d/")) {
     return NIGHT_RUN_SECURITY_HEADERS;
   }
-  return isGamesPathname(pathname) ? GAMES_SECURITY_HEADERS : SECURITY_HEADERS;
+  return lower === "/games" || lower.startsWith("/games/") ? GAMES_SECURITY_HEADERS : SECURITY_HEADERS;
 }
 
 function applySecurityHeaders(res, pathname) {
@@ -889,6 +908,7 @@ module.exports = {
   resolveWriteTarget,
   serveStatic,
   getContentType,
+  securityHeadersForPath,
 };
 
 if (require.main === module) {

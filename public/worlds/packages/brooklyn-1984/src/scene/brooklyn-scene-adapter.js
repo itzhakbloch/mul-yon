@@ -1508,60 +1508,81 @@ export function createBrooklynSceneAdapter({
     dispose() {
       if (disposed) return;
       disposed = true;
-      for (const entry of glbPedestrians) {
-        if (entry?.wrapper) {
-          disposeGlbPedestrian(THREE, entry.wrapper);
-          if (entry.wrapper.parent) entry.wrapper.parent.remove(entry.wrapper);
+      const safeDispose = fn => {
+        try {
+          fn();
+        } catch {
+          // Isolate each subsystem teardown so one failure never halts cleanup.
         }
-      }
+      };
+      safeDispose(() => {
+        for (const entry of glbPedestrians) {
+          if (entry?.wrapper) {
+            disposeGlbPedestrian(THREE, entry.wrapper);
+            if (entry.wrapper.parent) entry.wrapper.parent.remove(entry.wrapper);
+          }
+        }
+      });
       glbPedestrians.length = 0;
-      if (pharmacyBrowserMixer) {
-        try { pharmacyBrowserMixer.stopAllAction(); } catch {}
-        pharmacyBrowserMixer = null;
-      }
+      safeDispose(() => {
+        if (pharmacyBrowserMixer) pharmacyBrowserMixer.stopAllAction();
+      });
+      pharmacyBrowserMixer = null;
       pharmacyBrowserAction = null;
-      if (pharmacyBrowserWrap?.parent) {
-        pharmacyBrowserWrap.parent.remove(pharmacyBrowserWrap);
-        pharmacyBrowserWrap = null;
-      }
-      for (const placer of glbPlacers) placer?.dispose?.();
+      safeDispose(() => {
+        if (pharmacyBrowserWrap?.parent) {
+          pharmacyBrowserWrap.parent.remove(pharmacyBrowserWrap);
+        }
+      });
+      pharmacyBrowserWrap = null;
+      safeDispose(() => {
+        for (const placer of glbPlacers) placer?.dispose?.();
+      });
       glbPlacers.length = 0;
-      for (const entry of smartBuildings.values()) disposeSmartObjects(entry.smartObjects);
+      safeDispose(() => {
+        for (const entry of smartBuildings.values()) disposeSmartObjects(entry.smartObjects);
+      });
       smartBuildings.clear();
       smartRooms.length = 0;
       drivableCarRigs.clear();
-      animationLibrary?.dispose?.();
-      theaterScreenSurface.dispose();
-      birdsController.dispose();
-      propsGlbPlacer.dispose();
-      vehicles1984Controller.dispose();
-      treesGlbController.dispose();
-      parallelTreesGlbController?.dispose?.();
-      animalsController.dispose();
-      parallelAnimalsController?.dispose?.();
-      atmosphereFx?.dispose?.();
-      interiorSignage?.dispose?.();
-      livingWorld?.dispose?.();
-      interiorStreamer?.disposeAll?.();
-      doorsController?.dispose?.();
-      pianoApartment?.dispose?.();
-      bedroomApartment?.dispose?.();
-      cornerCafe?.dispose?.();
-      trafficSignalVisuals?.dispose?.();
-      for (const m of activeMirrors) m.dispose();
+      safeDispose(() => animationLibrary?.dispose?.());
+      safeDispose(() => theaterScreenSurface?.dispose?.());
+      safeDispose(() => birdsController?.dispose?.());
+      safeDispose(() => propsGlbPlacer?.dispose?.());
+      safeDispose(() => vehicles1984Controller?.dispose?.());
+      safeDispose(() => treesGlbController?.dispose?.());
+      safeDispose(() => parallelTreesGlbController?.dispose?.());
+      safeDispose(() => animalsController?.dispose?.());
+      safeDispose(() => parallelAnimalsController?.dispose?.());
+      safeDispose(() => atmosphereFx?.dispose?.());
+      safeDispose(() => interiorSignage?.dispose?.());
+      safeDispose(() => livingWorld?.dispose?.());
+      safeDispose(() => interiorStreamer?.disposeAll?.());
+      safeDispose(() => doorsController?.dispose?.());
+      safeDispose(() => pianoApartment?.dispose?.());
+      safeDispose(() => bedroomApartment?.dispose?.());
+      safeDispose(() => cornerCafe?.dispose?.());
+      safeDispose(() => trafficSignalVisuals?.dispose?.());
+      safeDispose(() => {
+        for (const m of activeMirrors) m?.dispose?.();
+      });
       activeMirrors.length = 0;
-      localModels.dispose();
-      localPbrTextures.dispose();
-      runtimeLoop.resetFade();
-      physics.dispose();
-      assetLoader.dispose();
-      if (renderer && previousToneMappingExposure !== null) {
-        renderer.toneMappingExposure = previousToneMappingExposure;
-      }
-      if (skyLighting.envRenderTarget) disposables.push(skyLighting.envRenderTarget);
-      disposeSceneResources(scene, disposables);
-      inspectPropMeshes.clear();
-      architecture.storefrontSigns.length = 0;
+      safeDispose(() => localModels?.dispose?.());
+      safeDispose(() => localPbrTextures?.dispose?.());
+      safeDispose(() => runtimeLoop.resetFade());
+      safeDispose(() => physics?.dispose?.());
+      safeDispose(() => assetLoader?.dispose?.());
+      safeDispose(() => {
+        if (renderer && previousToneMappingExposure !== null) {
+          renderer.toneMappingExposure = previousToneMappingExposure;
+        }
+      });
+      safeDispose(() => {
+        if (skyLighting.envRenderTarget) disposables.push(skyLighting.envRenderTarget);
+        disposeSceneResources(scene, disposables);
+      });
+      safeDispose(() => inspectPropMeshes.clear());
+      safeDispose(() => { architecture.storefrontSigns.length = 0; });
     }
   };
 }

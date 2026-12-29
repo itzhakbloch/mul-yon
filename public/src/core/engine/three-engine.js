@@ -128,6 +128,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   const qualityFrameMeta = { hidden: false };
   let activeAdapter = null;
   let activePackage = null;
+  let loadGeneration = 0;
   let packageIndex = buildWorldPackageIndex([]);
   let currentDpr = 1;
   let lastCanvasWidth = 0;
@@ -221,6 +222,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   }
 
   function unloadScene() {
+    loadGeneration += 1;
     resetPerfFrameClock();
     skipNextQualityFrame = false;
     activeWorldLabel = null;
@@ -298,11 +300,18 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
       portalPolicy: options.portalPolicy ?? null,
       actions
     };
-    const pkgInstance = mod.createWorldPackage(ctx);
-    if (!pkgInstance.scene || !pkgInstance.camera) {
-      pkgInstance.mount?.(ctx);
+    let pkgInstance = null;
+    try {
+      pkgInstance = mod.createWorldPackage(ctx);
+      if (!pkgInstance || (!pkgInstance.scene || !pkgInstance.camera)) {
+        pkgInstance?.mount?.(ctx);
+      }
+      return pkgInstance;
+    } catch (err) {
+      // Dispose partially constructed adapter resources before propagating.
+      disposeAdapter(pkgInstance);
+      throw err;
     }
-    return pkgInstance;
   }
 
   function disposeAdapter(adapter) {
@@ -333,12 +342,17 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
 
     // Build/validate the next WorldPackage before touching the active scene so a failed
     // load cannot blank the current world (P5-1 safe swap).
+    const token = ++loadGeneration;
     let nextAdapter = null;
     try {
       nextAdapter = await buildPackageForWorld(data, options);
     } catch (err) {
       disposeAdapter(nextAdapter);
       throw err;
+    }
+    if (token !== loadGeneration || !renderer || !supported) {
+      disposeAdapter(nextAdapter);
+      return { aborted: true };
     }
 
     const previousAdapter = activePackage || activeAdapter;
