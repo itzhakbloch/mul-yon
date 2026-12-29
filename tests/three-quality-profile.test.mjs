@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import * as THREE from "../public/vendor/three/build/three.module.js";
+import { detectDeviceTier } from "../public/src/core/engine/asset-budget.js";
 import {
   QUALITY_PRESETS,
   computeDownscaledSize,
@@ -157,6 +158,39 @@ test("quality tier resolution is deterministic, honors explicit overrides, and d
   assert.equal(resolveQualityTier({ env: { userAgent: "Mozilla/5.0 (Windows NT 10.0)", screenWidth: 1920 } }), "desktop");
   assert.equal(resolveQualityProfile({ tier: "mobile" }).sunShadowMapSize, 512);
   assert.equal(resolveQualityProfile({ tier: "desktop" }).sunShadowMapSize, 2048);
+});
+
+test("quality tier defaults to desktop on simulated Ubuntu Node 22 CI runners without window/document", () => {
+  const prevNavDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const prevWinDesc = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const prevDocDesc = Object.getOwnPropertyDescriptor(globalThis, "document");
+  try {
+    Object.defineProperty(globalThis, "navigator", {
+      value: { hardwareConcurrency: 2, userAgent: "Node.js/22" },
+      configurable: true
+    });
+    delete globalThis.window;
+    delete globalThis.document;
+
+    assert.equal(detectDeviceTier(), "desktop");
+    assert.equal(resolveQualityTier(), "desktop");
+    assert.equal(resolveQualityTier({ coarsePointer: false }), "desktop");
+    assert.equal(resolveQualityTier({ coarsePointer: true }), "mobile");
+    assert.equal(resolveQualityTier({ tier: "mobile" }), "mobile");
+    assert.equal(
+      resolveQualityTier({ env: { hardwareConcurrency: 2, userAgent: "Mozilla/5.0 (Linux; Android 14)" } }),
+      "mobile"
+    );
+    assert.equal(detectDeviceTier({ hardwareConcurrency: 4 }), "mobile");
+    assert.equal(detectDeviceTier({ hardwareConcurrency: 2, userAgent: "Node.js/22" }), "desktop");
+  } finally {
+    if (prevNavDesc) Object.defineProperty(globalThis, "navigator", prevNavDesc);
+    else delete globalThis.navigator;
+    if (prevWinDesc) Object.defineProperty(globalThis, "window", prevWinDesc);
+    else delete globalThis.window;
+    if (prevDocDesc) Object.defineProperty(globalThis, "document", prevDocDesc);
+    else delete globalThis.document;
+  }
 });
 
 test("signboard sizing preserves the 12.8:1 storefront aspect on both tiers (no 512x64 squash)", () => {

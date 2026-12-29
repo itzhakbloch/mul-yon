@@ -950,9 +950,9 @@
       "kind": "model",
       "path": "models/props/upright_piano.glb",
       "license": "User-Owned-Original",
-      "bytes": 78480,
-      "sha256": "c0905e3b73801ed7e77d864f3dc962d551b7228e0874de0a0a178389a28bdfc8",
-      "verifiedDate": "2026-12-26",
+      "bytes": 48080,
+      "sha256": "bb041fdc14ba97cf884d0aa4c84103ccfe870bf44afc30d51d35dd01b473ce28",
+      "verifiedDate": "2026-12-29",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props/build_piano_set.py)",
       "description": "1984 walnut upright piano GLB with 88-key keyboard atlas, ivory sheet music rack, and 3 brass pedals (1 mat, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
       "author": "Itzhak Bloch (Project Owner)"
@@ -963,8 +963,8 @@
       "path": "models/props/piano_bench.glb",
       "license": "User-Owned-Original",
       "bytes": 39744,
-      "sha256": "b37875b3fdefea2bfba6ef48603e1bbca33ee870631f8120c1cc15dc3dd1d6cd",
-      "verifiedDate": "2026-12-26",
+      "sha256": "2ac5be1022ea23ca4c3beab3df236c29bdb2f396c250919011031b5da31b12b1",
+      "verifiedDate": "2026-12-29",
       "source": "Mul-Yon original (standalone Blender 5.3 generator generators/props/build_piano_set.py)",
       "description": "Matching walnut upright piano bench GLB with burgundy tufted cushion at 0.50m seat height (1 mat, 512px); User-Owned-Original (PolyForm Noncommercial 1.0.0)",
       "author": "Itzhak Bloch (Project Owner)"

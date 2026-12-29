@@ -299,8 +299,8 @@ Summary: 357 source/tool scripts, 127 test files, 88 web/data assets, 37 markdow
 
 ### `public/src/core/engine`
 
-- `public/src/core/engine/asset-budget.js` (349 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
-  - exports: ASSET_BUDGET_VERSION, ASSET_CLASS_TARGETS, DEFAULT_DEVICE_TIERS, detectDeviceTier, estimateGeometryVramBytes, estimateObjectVramBytes, estimateTextureVramBytes, getDeviceTierBudget, measureObjectVram | imports: ./disposal.js | usedBy: 7
+- `public/src/core/engine/asset-budget.js` (355 lines) — Browser-safe asset budget constants, device-tier detection, and VRAM estimators
+  - exports: ASSET_BUDGET_VERSION, ASSET_CLASS_TARGETS, DEFAULT_DEVICE_TIERS, detectDeviceTier, estimateGeometryVramBytes, estimateObjectVramBytes, estimateTextureVramBytes, getDeviceTierBudget, measureObjectVram | imports: ./disposal.js | usedBy: 8
 - `public/src/core/engine/asset-loader.js` (481 lines) — Provenance-gated CC0 glTF/HDR asset loader and procedural Sky PMREM generator
   - exports: ALLOWED_ASSET_LICENSES, ASSET_LOADER_VERSION, FORBIDDEN_ASSET_LICENSES, createAssetLoader, resolveRelativeAssetUrl, validateProvenanceAssetPath, validateProvenanceEntryForLoader | imports: ./disposal.js | usedBy: 2
 - `public/src/core/engine/asset-stream-adapter.js` (231 lines) — Thin Three.js bridge for createAssetStreamScheduler
@@ -1092,7 +1092,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/theater-screen-surface.test.mjs` (805 lines)
 - `tests/theater-screen.test.mjs` (187 lines)
 - `tests/three-engine-telemetry.test.mjs` (416 lines)
-- `tests/three-quality-profile.test.mjs` (510 lines)
+- `tests/three-quality-profile.test.mjs` (544 lines)
 - `tests/three-stage2a.test.mjs` (392 lines)
 - `tests/three-stage2b-brooklyn.test.mjs` (791 lines)
 - `tests/ui-menu.test.mjs` (176 lines)

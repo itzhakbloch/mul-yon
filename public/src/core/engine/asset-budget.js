@@ -152,13 +152,16 @@ export const DEFAULT_DEVICE_TIERS = deepFreeze({
 });
 
 const MOBILE_UA_RE = /android|iphone|ipad|ipod|mobile|blackberry|iemobile|opera mini/i;
+const NODE_UA_RE = /^node\.js(?:\/|\b)/i;
 
 function readDefaultEnv() {
-  const nav = typeof globalThis.navigator === "object" && globalThis.navigator ? globalThis.navigator : null;
   const win = typeof globalThis.window === "object" && globalThis.window ? globalThis.window : null;
-  if (!nav && !win) return null;
+  if (!win) return null;
+  const nav = typeof globalThis.navigator === "object" && globalThis.navigator ? globalThis.navigator : null;
+  const ua = typeof nav?.userAgent === "string" ? nav.userAgent : "";
+  const isNodeNav = NODE_UA_RE.test(ua);
   let coarsePointer = false;
-  if (win && typeof win.matchMedia === "function") {
+  if (typeof win.matchMedia === "function") {
     try {
       coarsePointer = Boolean(win.matchMedia("(pointer: coarse)")?.matches);
     } catch {
@@ -166,12 +169,12 @@ function readDefaultEnv() {
     }
   }
   return {
-    userAgent: typeof nav?.userAgent === "string" ? nav.userAgent : "",
-    deviceMemory: typeof nav?.deviceMemory === "number" ? nav.deviceMemory : null,
-    hardwareConcurrency: typeof nav?.hardwareConcurrency === "number" ? nav.hardwareConcurrency : null,
-    maxTouchPoints: typeof nav?.maxTouchPoints === "number" ? nav.maxTouchPoints : 0,
+    userAgent: isNodeNav ? "" : ua,
+    deviceMemory: !isNodeNav && typeof nav?.deviceMemory === "number" ? nav.deviceMemory : null,
+    hardwareConcurrency: !isNodeNav && typeof nav?.hardwareConcurrency === "number" ? nav.hardwareConcurrency : null,
+    maxTouchPoints: !isNodeNav && typeof nav?.maxTouchPoints === "number" ? nav.maxTouchPoints : 0,
     coarsePointer,
-    screenWidth: typeof win?.innerWidth === "number" ? win.innerWidth : null
+    screenWidth: typeof win.innerWidth === "number" ? win.innerWidth : null
   };
 }
 
@@ -183,6 +186,9 @@ export function detectDeviceTier(env = undefined) {
   const source = env === undefined ? readDefaultEnv() : env;
   if (!source || typeof source !== "object") return "desktop";
   if (source.tier === "mobile" || source.tier === "desktop") return source.tier;
+  if (typeof source.userAgent === "string" && NODE_UA_RE.test(source.userAgent)) {
+    return "desktop";
+  }
 
   if (typeof source.userAgent === "string" && MOBILE_UA_RE.test(source.userAgent)) {
     return "mobile";
