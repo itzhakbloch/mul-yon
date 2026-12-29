@@ -937,129 +937,542 @@ def gen_lamp_halo(name="SH_LampHalo", size=128, color=(1.0, 0.74, 0.32)):
 # 3. GAMES textures
 # ---------------------------------------------------------------------------
 
-def gen_arcade_cabinet_tex(name="GM_CabTex", size=256, seed=83):
-    """Dark midnight-indigo textured arcade cabinet laminate with subtle neon geometric side art."""
+def gen_arcade_cabinet_tex(name="GM_CabTex", size=512, seed=89):
+    """Deep anodized charcoal-bronze/midnight-slate laminate with subtle brushed grain & machined seams."""
     n = fbm_2d(size, size, 10, 10, octaves=3, seed=seed)
+    grain = fbm_2d(size, size, 72, 16, octaves=2, seed=seed + 23)
     yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
     ny = yy / (size - 1)
     nx = xx / (size - 1)
+    # Neutral rich dark gunmetal-slate (NOT flat toy indigo!)
     albedo = np.zeros((size, size, 3), dtype=np.float32)
-    albedo[:, :, 0] = 0.06 + 0.04 * n
-    albedo[:, :, 1] = 0.06 + 0.04 * n
-    albedo[:, :, 2] = 0.14 + 0.08 * n
-    emissive = np.zeros((size, size, 3), dtype=np.float32)
-    # Retro diagonal racing stripes
-    s1 = np.abs((ny - 0.55) + (nx - 0.5) * 0.75) < 0.035
-    s2 = np.abs((ny - 0.45) + (nx - 0.5) * 0.75) < 0.025
-    albedo[s1] = (0.95, 0.16, 0.68)
-    albedo[s2] = (0.10, 0.86, 1.0)
-    emissive[s1] = (0.65, 0.08, 0.45)
-    emissive[s2] = (0.06, 0.55, 0.75)
-    # Subtle panel seam lines
-    seam = (np.abs(nx - 0.04) < 0.01) | (np.abs(nx - 0.96) < 0.01) | (np.abs(ny - 0.50) < 0.008)
-    albedo[seam] *= 0.35
-    bump = np.where(seam, 0.15, 0.52 + 0.18 * (n - 0.5))
-    rough = np.clip(0.28 + 0.14 * n, 0.18, 0.48)
+    albedo[:, :, 0] = 0.032 + 0.015 * n + 0.008 * (grain - 0.5)
+    albedo[:, :, 1] = 0.035 + 0.016 * n + 0.008 * (grain - 0.5)
+    albedo[:, :, 2] = 0.056 + 0.022 * n + 0.010 * (grain - 0.5)
+    # Subtle bevel darkening at panel borders
+    edge_ao = np.clip(np.minimum(np.minimum(nx, 1.0 - nx), np.minimum(ny, 1.0 - ny)) * 14.0, 0.45, 1.0)
+    albedo *= edge_ao[:, :, None]
+    seam = (np.abs(nx - 0.045) < 0.005) | (np.abs(nx - 0.955) < 0.005) | (np.abs(ny - 0.48) < 0.005)
+    albedo[seam] *= 0.25
+    # High matte crinkle finish with sleek machined edges
+    rough = np.clip(0.46 + 0.14 * (grain - 0.5) + 0.08 * n, 0.34, 0.68)
+    rough[seam] = 0.78
+    bump = np.full((size, size), 0.52, dtype=np.float32) + 0.16 * (grain - 0.5)
+    bump[seam] = 0.10
     return {
-        "albedo": numpy_to_blender_image(f"{name}_albedo", _to_rgba(albedo), "sRGB"),
-        "emissive": numpy_to_blender_image(f"{name}_emit", _to_rgba(emissive), "sRGB"),
-        "bump": numpy_to_blender_image(f"{name}_bump", _gray_to_rgba(bump), "Non-Color"),
-        "rough": numpy_to_blender_image(f"{name}_rough", _gray_to_rgba(rough), "Non-Color"),
+        "albedo": numpy_to_blender_image(f"{name}_a", _to_rgba(albedo), "sRGB"),
+        "rough": numpy_to_blender_image(f"{name}_r", _gray_to_rgba(rough), "Non-Color"),
+        "bump": numpy_to_blender_image(f"{name}_b", _gray_to_rgba(bump), "Non-Color"),
     }
 
 
-def gen_crt_game_screen(name, variant="shooter", size=256):
-    """High-contrast retro pixel-art CRT arcade screen with scanlines & horizon glow."""
-    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
-    ny = yy / (size - 1)
-    nx = xx / (size - 1)
-    rgb = np.zeros((size, size, 3), dtype=np.float32)
-    rgb[:, :, 0] = 0.03
-    rgb[:, :, 1] = 0.02
-    rgb[:, :, 2] = 0.11
-
-    if variant == "shooter":
-        # Horizon synth sun + perspective cyan grid + colorful pixel invaders/lasers
-        sun_d = np.sqrt(((nx - 0.5) / 0.24) ** 2 + ((ny - 0.46) / 0.24) ** 2)
-        sun = (sun_d < 1.0) & (ny < 0.54)
-        rgb[sun, 0] = 1.0
-        rgb[sun, 1] = np.clip(0.85 - (ny[sun] - 0.22) * 2.1, 0.12, 0.92)
-        rgb[sun, 2] = 0.24
-        # Perspective grid below horizon
-        grid_mask = ny >= 0.54
-        gx = (nx - 0.5) / np.maximum(ny - 0.42, 0.08)
-        gz = 1.0 / np.maximum(ny - 0.42, 0.08)
-        line = (np.abs(np.sin(gx * 5.0)) > 0.92) | (np.abs(np.sin(gz * 3.8)) > 0.92)
-        rgb[grid_mask & line] = (0.10, 0.94, 1.0)
-        # Pixel invaders
-        for r_i, col in enumerate(((1.0, 0.18, 0.72), (1.0, 0.80, 0.16), (0.20, 1.0, 0.58))):
-            cy = 0.18 + r_i * 0.11
-            for c_i in range(5):
-                cx = 0.18 + c_i * 0.16
-                ship = (np.abs(nx - cx) < 0.045) & (np.abs(ny - cy) < 0.032)
-                rgb[ship] = col
-        # Player laser bolt & cyan ship
-        bolt = (np.abs(nx - 0.50) < 0.015) & (ny > 0.34) & (ny < 0.76)
-        rgb[bolt] = (1.0, 0.98, 0.65)
-        player = (np.abs(nx - 0.50) < 0.075 * (ny - 0.74) / 0.14) & (ny >= 0.76) & (ny < 0.88)
-        rgb[player] = (0.18, 0.98, 1.0)
-    else:
-        # Neon cyber maze / racer with glowing blocks & magenta walls
-        gx = np.floor(nx * 16.0).astype(np.int32)
-        gy = np.floor(ny * 16.0).astype(np.int32)
-        border = (gx == 0) | (gx == 15) | (gy == 0) | (gy == 15)
-        walls = border | ((gy == 4) & (gx >= 3) & (gx <= 12) & (gx != 7)) | ((gy == 11) & (gx >= 2) & (gx <= 13) & (gx != 8)) | ((gx == 5) & (gy >= 6) & (gy <= 9)) | ((gx == 10) & (gy >= 6) & (gy <= 9))
-        rgb[walls] = (0.18, 0.72, 1.0)
-        pellets = (np.abs((nx * 16.0) % 1.0 - 0.5) < 0.18) & (np.abs((ny * 16.0) % 1.0 - 0.5) < 0.18) & (~walls)
-        rgb[pellets] = (1.0, 0.84, 0.22)
-        # Bright hero & ghosts
-        hero = ((nx - 0.48) ** 2 + (ny - 0.52) ** 2) < 0.065 ** 2
-        rgb[hero] = (1.0, 0.90, 0.14)
-        g1 = ((nx - 0.25) ** 2 + (ny - 0.34) ** 2) < 0.058 ** 2
-        g2 = ((nx - 0.75) ** 2 + (ny - 0.68) ** 2) < 0.058 ** 2
-        rgb[g1] = (1.0, 0.18, 0.62)
-        rgb[g2] = (0.28, 1.0, 0.70)
-
-    # Crisp CRT scanlines + vignette
-    scan = 0.72 + 0.28 * (0.5 + 0.5 * np.sin(ny * size * 0.65))
-    vig = np.clip(1.05 - 0.85 * ((nx - 0.5) ** 2 + (ny - 0.5) ** 2), 0.35, 1.0)
-    rgb = np.clip(rgb * (scan * vig)[:, :, None], 0.0, 1.0)
-    return {
-        "albedo": numpy_to_blender_image(f"{name}_albedo", _to_rgba(rgb), "sRGB"),
-        "emissive": numpy_to_blender_image(f"{name}_emit", _to_rgba(rgb * 1.15), "sRGB"),
-    }
-
-
-def gen_coin_door_tex(name="GM_CoinDoor", w=128, h=192):
-    """Stamped dark steel arcade coin-door plate with rivets, louver vents & twin amber slots."""
+def _gm_gen_pro_side_art(name="GM_SideArt", w=256, h=512):
+    """Serious industrial dark brushed arcade side-livery: carbon micro-grid, recessed glowing pin-bars, glossy ink vs matte steel."""
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     ny = yy / (h - 1)
     nx = xx / (w - 1)
-    n = fbm_2d(h, w, 12, 8, octaves=3, seed=91)
-    albedo = np.full((h, w, 3), 0.08, dtype=np.float32) + n[:, :, None] * 0.04
-    emissive = np.zeros((h, w, 3), dtype=np.float32)
-    bump = np.full((h, w), 0.5, dtype=np.float32)
-    rough = np.full((h, w), 0.38, dtype=np.float32)
-    # Recessed border frame
-    frame = (nx < 0.08) | (nx > 0.92) | (ny < 0.05) | (ny > 0.95)
-    albedo[frame] = (0.16, 0.17, 0.22)
-    bump[frame] = 0.80
-    # Twin glowing orange/amber coin reject buttons
-    for cx in (0.31, 0.69):
-        slot = (np.abs(nx - cx) < 0.11) & (ny > 0.22) & (ny < 0.44)
-        albedo[slot] = (1.0, 0.46, 0.08)
-        emissive[slot] = (1.0, 0.42, 0.06)
-        bump[slot] = 0.88
-    # Lower horizontal cooling louvers
-    for ly in np.linspace(0.60, 0.84, 5):
-        slit = (np.abs(ny - ly) < 0.018) & (nx > 0.18) & (nx < 0.82)
-        albedo[slit] = (0.02, 0.02, 0.04)
-        bump[slit] = 0.12
+    brush = fbm_2d(h, w, 64, 8, octaves=2, seed=131)
+
+    # Dark anodized slate-charcoal background (matte rough=0.58)
+    albedo = np.zeros((h, w, 3), dtype=np.float32)
+    albedo[:, :, 0] = 0.024 + 0.010 * brush
+    albedo[:, :, 1] = 0.026 + 0.010 * brush
+    albedo[:, :, 2] = 0.044 + 0.016 * brush
+    emit = np.zeros((h, w, 3), dtype=np.float32)
+    rough = np.full((h, w), 0.56, dtype=np.float32) + 0.08 * (brush - 0.5)
+
+    # Dark recessed carbon diamond micro-texture in upper cabinet panel
+    pane = (nx > 0.10) & (nx < 0.90) & (ny > 0.06) & (ny < 0.64)
+    grid = ((np.abs((nx * 14.0 + ny * 26.0) % 1.0 - 0.5) > 0.44) | (np.abs((nx * 14.0 - ny * 26.0) % 1.0 - 0.5) > 0.44)) & pane
+    albedo[grid] += (0.018, 0.022, 0.042)
+    rough[grid] = 0.30
+
+    # Sleek beveled outer pinstripe frame (amber left/top -> magenta -> cyan bottom/right)
+    bdr = ((nx > 0.055) & (nx < 0.945) & (ny > 0.028) & (ny < 0.972)) & (
+        (nx < 0.072) | (nx > 0.928) | (ny < 0.038) | (ny > 0.962)
+    )
+    t_b = np.clip(ny, 0.0, 1.0)
+    bdr_r = np.clip(1.0 - t_b * 1.15, 0.0, 1.0) * 0.95 + np.clip((t_b - 0.3) * 0.8, 0.0, 1.0) * 0.12
+    bdr_g = np.clip(0.55 - np.abs(t_b - 0.45) * 1.4, 0.08, 0.65) + np.clip((t_b - 0.55) * 1.6, 0.0, 0.72)
+    bdr_b = np.clip(t_b * 1.2, 0.08, 1.0)
+    albedo[bdr] = np.stack([bdr_r[bdr], bdr_g[bdr], bdr_b[bdr]], axis=-1)
+    emit[bdr] = albedo[bdr] * 0.92
+    rough[bdr] = 0.14
+
+    # Sharp glossy metallic racing chevrons
+    d = (ny - 0.38) + (nx - 0.50) * 0.55
+    for off, thick, col, em_k in (
+        (0.00, 0.030, (0.96, 0.42, 0.04), 0.78),
+        (0.055, 0.018, (0.98, 0.08, 0.52), 0.90),
+        (0.095, 0.014, (0.04, 0.78, 1.0), 0.90),
+        (-0.062, 0.014, (0.52, 0.16, 1.0), 0.75),
+    ):
+        m = (np.abs(d + off) < thick) & (nx > 0.12) & (nx < 0.88) & (ny > 0.16) & (ny < 0.62)
+        albedo[m] = col
+        emit[m] = tuple(c * em_k for c in col)
+        rough[m] = 0.15
+
+    # Crisp dark brushed horizontal vent bank + recessed micro-spectrum LED bars at bottom
+    for li, ly in enumerate(np.linspace(0.70, 0.91, 7)):
+        slot = (np.abs(ny - (ly - 0.011)) < 0.007) & (nx > 0.14) & (nx < 0.86)
+        albedo[slot] = (0.004, 0.005, 0.009)
+        rough[slot] = 0.90
+        w_lim = 0.84 - (li % 3) * 0.10
+        bar = (np.abs(ny - ly) < 0.008) & (nx > 0.14) & (nx < w_lim)
+        c = (0.04, 0.78, 1.0) if li < 3 else ((0.88, 0.10, 0.58) if li < 5 else (1.0, 0.48, 0.04))
+        albedo[bar] = c
+        emit[bar] = tuple(v * 0.85 for v in c)
+        rough[bar] = 0.16
+
+    # Tiny corner telemetry blocks near top right
+    for ti in range(4):
+        blk = (nx > 0.62 + (ti % 2) * 0.12) & (nx < 0.71 + (ti % 2) * 0.12) & (ny > 0.09 + (ti // 2) * 0.036) & (ny < 0.115 + (ti // 2) * 0.036)
+        tc = (1.0, 0.56, 0.08) if ti == 0 else ((0.04, 0.84, 1.0) if ti == 3 else (0.96, 0.14, 0.60))
+        albedo[blk] = tc
+        emit[blk] = tuple(v * 0.88 for v in tc)
+
+    # Dark edge vignette for heavy metal framing
+    vig = np.clip(1.08 - 0.55 * ((np.abs(nx - 0.5) * 2.0) ** 3 + (np.abs(ny - 0.5) * 2.0) ** 3) * 0.4, 0.55, 1.0)
+    albedo *= vig[:, :, None]
+
     return {
-        "albedo": numpy_to_blender_image(f"{name}_albedo", _to_rgba(albedo), "sRGB"),
-        "emissive": numpy_to_blender_image(f"{name}_emit", _to_rgba(emissive), "sRGB"),
-        "bump": numpy_to_blender_image(f"{name}_bump", _gray_to_rgba(bump), "Non-Color"),
-        "rough": numpy_to_blender_image(f"{name}_rough", _gray_to_rgba(rough), "Non-Color"),
+        "albedo": numpy_to_blender_image(f"{name}_a", _to_rgba(albedo), "sRGB"),
+        "emit": numpy_to_blender_image(f"{name}_e", _to_rgba(np.clip(emit, 0.0, 1.0)), "sRGB"),
+        "rough": numpy_to_blender_image(f"{name}_r", _gray_to_rgba(np.clip(rough, 0.10, 0.92)), "Non-Color"),
+    }
+
+
+def _gm_gen_v_strut_art(name="GM_VStrutArt", w=128, h=512):
+    """Dark V-frame strut inset panel with dashed cyan/magenta strips and metallic rungs."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    ny = yy / (h - 1)
+    nx = xx / (w - 1)
+    albedo = np.zeros((h, w, 3), dtype=np.float32)
+    albedo[:, :, 0] = 0.022
+    albedo[:, :, 1] = 0.024
+    albedo[:, :, 2] = 0.044
+    emit = np.zeros((h, w, 3), dtype=np.float32)
+    for lx, col in ((0.26, (0.04, 0.72, 1.0)), (0.74, (1.0, 0.12, 0.56))):
+        line = (np.abs(nx - lx) < 0.024) & (ny > 0.06) & (ny < 0.94)
+        dash = np.sin(ny * 46.0) > -0.25
+        albedo[line & dash] = col
+        emit[line & dash] = tuple(c * 0.72 for c in col)
+    rungs = (np.abs((ny * 22.0) % 1.0 - 0.5) < 0.06) & (nx > 0.36) & (nx < 0.64)
+    albedo[rungs] = (0.08, 0.09, 0.13)
+    return {
+        "albedo": numpy_to_blender_image(f"{name}_a", _to_rgba(albedo), "sRGB"),
+        "emit": numpy_to_blender_image(f"{name}_e", _to_rgba(np.clip(emit, 0.0, 1.0)), "sRGB"),
+    }
+
+
+def _gm_gen_deck_plate_tex(name="GM_DeckDecal", w=768, h=384):
+    """Exact local-coordinate silkscreen graphic matching GM_CenterDeckPlate hex outline & controls."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    ny = yy / (h - 1)
+    nx = xx / (w - 1)
+    lx = -0.73 + nx * 1.46
+    ly = 0.28 - ny * 0.56
+
+    albedo = np.zeros((h, w, 3), dtype=np.float32)
+    albedo[:, :, 0] = 0.020
+    albedo[:, :, 1] = 0.022
+    albedo[:, :, 2] = 0.042
+    emit = np.zeros((h, w, 3), dtype=np.float32)
+
+    # Signed inward distance from hexagonal plate edges (w_back=1.46, w_front=1.06, y in [-0.28, 0.28])
+    d_top = 0.28 - ly
+    d_bot = ly + 0.28
+    d_side = 0.73 - np.abs(lx)
+    d_slant = (0.73 - np.abs(lx)) * 0.847998 + (ly - 0.04) * 0.529999
+    d_in = np.minimum.reduce([d_top, d_bot, d_side, d_slant])
+
+    # Crisp hexagonal outer cyan pinstripe hugging the actual deck contour
+    bdr_hex = (d_in > 0.022) & (d_in < 0.036)
+    albedo[bdr_hex] = (0.06, 0.70, 0.98)
+    emit[bdr_hex] = (0.04, 0.52, 0.84)
+
+    # Subtle dot matrix kept safely inside outer border
+    dot = (
+        (np.abs((lx * 20.0) % 1.0 - 0.5) < 0.08)
+        & (np.abs((ly * 20.0) % 1.0 - 0.5) < 0.08)
+        & (d_in > 0.048)
+    )
+    albedo[dot] += (0.022, 0.032, 0.068)
+    emit[dot] += (0.012, 0.026, 0.062)
+
+    # Hero Joystick exact concentric outer ring centered at (-0.43, -0.02)
+    r_joy = np.sqrt((lx + 0.43) ** 2 + (ly + 0.02) ** 2)
+    joy_ring = (r_joy > 0.184) & (r_joy < 0.194) & (d_in > 0.042)
+    albedo[joy_ring] = (0.04, 0.76, 1.0)
+    emit[joy_ring] = (0.02, 0.58, 0.90)
+
+    # 4 Hero Buttons exact concentric outer ellipse centered at (0.43, -0.01)
+    d_btn = np.sqrt(((lx - 0.43) / 0.210) ** 2 + ((ly + 0.01) / 0.194) ** 2)
+    btn_ring = (d_btn > 0.945) & (d_btn < 1.000) & (d_in > 0.042)
+    albedo[btn_ring] = (1.0, 0.12, 0.60)
+    emit[btn_ring] = (0.86, 0.08, 0.52)
+
+    # PCB trace links terminating strictly between rings and switch panel (x in [-0.21, 0.21])
+    bus_l = (np.abs(ly + 0.02) < 0.006) & (lx >= -0.236) & (lx <= -0.208)
+    bus_r = (np.abs(ly + 0.01) < 0.006) & (lx >= 0.208) & (lx <= 0.222)
+    albedo[bus_l] = (0.04, 0.76, 1.0)
+    emit[bus_l] = (0.02, 0.50, 0.85)
+    albedo[bus_r] = (1.0, 0.12, 0.60)
+    emit[bus_r] = (0.85, 0.08, 0.50)
+
+    # Clean front & rear framing bars centered strictly beneath/around switch bank
+    bar_back = (np.abs(ly - 0.195) < 0.006) & (lx > -0.18) & (lx < 0.18)
+    bar_front = (np.abs(ly + 0.212) < 0.006) & (lx > -0.18) & (lx < 0.18)
+    albedo[bar_back] = (0.04, 0.72, 1.0)
+    emit[bar_back] = (0.02, 0.44, 0.82)
+    albedo[bar_front] = (1.0, 0.42, 0.05)
+    emit[bar_front] = (0.80, 0.28, 0.02)
+
+    return {
+        "albedo": numpy_to_blender_image(f"{name}_a", _to_rgba(albedo), "sRGB"),
+        "emit": numpy_to_blender_image(f"{name}_e", _to_rgba(np.clip(emit, 0.0, 1.0)), "sRGB"),
+    }
+
+
+def _gm_render_crt_frame_rgb(variant="shooter", size=256, phase=0.0):
+    """Render one strictly 2pi-periodic live gameplay CRT frame as float32 (size, size, 3) RGB."""
+    ph = float(phase) % 1.0
+    two_pi_ph = 2.0 * math.pi * ph
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    ny = yy / max(size - 1, 1)
+    nx = xx / max(size - 1, 1)
+    rgb = np.zeros((size, size, 3), dtype=np.float32)
+    # Near-pitch-black CRT phosphor void so bright sprites pop dramatically
+    rgb[:, :, 0] = 0.008
+    rgb[:, :, 1] = 0.008
+    rgb[:, :, 2] = 0.028
+
+    if variant == "shooter":
+        # Twinkling starfield dots in upper dark space
+        rng = np.random.default_rng(808)
+        for s_i in range(40):
+            sx = float(rng.uniform(0.08, 0.92))
+            sy = float(rng.uniform(0.13, 0.50))
+            star_ph = float(rng.uniform(0.0, 2.0 * math.pi))
+            tw = 0.55 + 0.45 * math.sin(two_pi_ph + star_ph)
+            dot = (np.abs(nx - sx) < 0.007) & (np.abs(ny - sy) < 0.007)
+            rgb[dot] = (0.65 * tw, 0.85 * tw, 1.0 * tw)
+
+        # Crisp synthwave segmented sun above horizon
+        sun_d = np.sqrt(((nx - 0.5) / 0.21) ** 2 + ((ny - 0.44) / 0.21) ** 2)
+        slice_band = (ny < 0.36) | (np.sin((ny - 0.36) * 145.0) > -0.15)
+        sun = (sun_d < 1.0) & (ny < 0.52) & slice_band
+        rgb[sun, 0] = 1.0
+        rgb[sun, 1] = np.clip(0.86 - (ny[sun] - 0.23) * 2.5, 0.14, 0.90)
+        rgb[sun, 2] = np.clip(0.28 + (ny[sun] - 0.23) * 1.4, 0.12, 0.62)
+
+        # Perspective neon cyan & magenta ground grid scrolling continuously forward
+        grid_mask = ny >= 0.53
+        horizon_glow = np.exp(-((ny - 0.53) / 0.032) ** 2)
+        rgb[:, :, 0] += horizon_glow * 0.55
+        rgb[:, :, 1] += horizon_glow * 0.10
+        rgb[:, :, 2] += horizon_glow * 0.45
+        gx = (nx - 0.5) / np.maximum(ny - 0.44, 0.06)
+        gz = 1.0 / np.maximum(ny - 0.44, 0.06)
+        line_v = np.abs(np.sin(gx * 4.4)) > 0.945
+        # abs(sin) has period pi -> +2*pi*ph advances 2 exact grid lines downward seamlessly
+        line_h = np.abs(np.sin(gz * 3.2 + two_pi_ph)) > 0.940
+        rgb[grid_mask & line_v] = (0.04, 0.88, 1.0)
+        rgb[grid_mask & line_h] = (0.98, 0.18, 0.72)
+
+        # Twin staggered plasma bolts (computed early so explosions can flash nearby invaders)
+        u_l = (ph * 2.0) % 1.0
+        u_r = (ph * 2.0 + 0.5) % 1.0
+        bx_l = 0.468
+        bx_r = 0.752 if (0.25 <= ph < 0.75) else 0.312
+        bolts = (
+            (u_l, bx_l, (1.0, 0.98, 0.54)),
+            (u_r, bx_r, (0.38, 1.0, 1.0)),
+        )
+        explosions = []
+        for u_b, bx, bcol in bolts:
+            if 0.72 <= u_b < 0.96:
+                et = (u_b - 0.72) / 0.24
+                explosions.append((bx, 0.29, et))
+
+        # Animated alien squadron formation (3 rows x 5 invaders, swaying + 2 sprite poses)
+        pose = int(math.floor(ph * 8.0)) % 2
+        if pose == 0:
+            sprite = np.array([
+                [0, 1, 0, 1, 0],
+                [1, 1, 1, 1, 1],
+                [1, 0, 1, 0, 1],
+                [0, 1, 0, 1, 0],
+            ], dtype=np.bool_)
+        else:
+            sprite = np.array([
+                [1, 0, 1, 0, 1],
+                [0, 1, 1, 1, 0],
+                [1, 1, 0, 1, 1],
+                [1, 0, 0, 0, 1],
+            ], dtype=np.bool_)
+
+        inv_dx = 0.075 * math.sin(two_pi_ph)
+        row_cols = ((1.0, 0.16, 0.70), (1.0, 0.82, 0.12), (0.14, 1.0, 0.58))
+        px_sz = 0.017
+        for r_i, col in enumerate(row_cols):
+            cy = 0.20 + r_i * 0.105
+            for c_i in range(5):
+                cx = 0.20 + c_i * 0.15 + inv_dx
+                # Briefly flash invader white-gold when hit explosion is nearby
+                hit_boost = 0.0
+                for ex, ey, et in explosions:
+                    if math.hypot(cx - ex, cy - ey) < 0.12:
+                        hit_boost = max(hit_boost, 1.0 - et * 0.65)
+                use_col = (
+                    min(1.0, col[0] + hit_boost * 0.9),
+                    min(1.0, col[1] + hit_boost * 0.9),
+                    min(1.0, col[2] + hit_boost * 0.85),
+                )
+                for sr in range(4):
+                    for sc in range(5):
+                        if not sprite[sr, sc]:
+                            continue
+                        m = (
+                            (np.abs(nx - (cx + (sc - 2) * px_sz)) < px_sz * 0.53)
+                            & (np.abs(ny - (cy + (sr - 1.5) * px_sz)) < px_sz * 0.53)
+                        )
+                        rgb[m] = use_col
+
+        # Draw plasma bolts traveling upward & pixel hit-flash explosions
+        for u_b, bx, bcol in bolts:
+            if u_b < 0.78:
+                by = 0.74 - (u_b / 0.78) * 0.46
+                outer = (np.abs(nx - bx) < 0.015) & (np.abs(ny - by) < 0.058)
+                core = (np.abs(nx - bx) < 0.008) & (np.abs(ny - by) < 0.044)
+                rgb[outer] = bcol
+                rgb[core] = (1.0, 1.0, 1.0)
+            if 0.72 <= u_b < 0.96:
+                et = (u_b - 0.72) / 0.24
+                rad = 0.045 + 0.032 * et
+                edx = np.abs(nx - bx)
+                edy = np.abs(ny - 0.29)
+                burst = ((edx + edy) < rad) | ((edx < rad * 1.15) & (edy < 0.014)) | ((edy < rad * 1.15) & (edx < 0.014))
+                inner = (edx + edy) < rad * 0.52
+                ring_col = (1.0, 0.45, 0.14) if et < 0.55 else (1.0, 0.18, 0.68)
+                rgb[burst] = ring_col
+                rgb[inner] = (1.0, 0.98, 0.80)
+
+        # Dodging player starfighter with flickering orange/gold thruster flame
+        ship_x = 0.50 + 0.22 * math.sin(two_pi_ph)
+        ship_w = np.clip((ny - 0.73) / 0.13, 0.0, 1.0) * 0.095
+        ship = (np.abs(nx - ship_x) < ship_w) & (ny >= 0.73) & (ny < 0.865)
+        wing_tip = (np.abs(nx - ship_x) > 0.056) & (np.abs(nx - ship_x) < ship_w) & (ny >= 0.815) & (ny < 0.865)
+        cockpit = (np.abs(nx - ship_x) < 0.019) & (ny >= 0.765) & (ny < 0.825)
+        rgb[ship] = (0.12, 0.96, 1.0)
+        rgb[wing_tip] = (1.0, 0.22, 0.72)
+        rgb[cockpit] = (1.0, 0.96, 0.74)
+
+        flick = 0.5 + 0.5 * math.sin(two_pi_ph * 4.0)
+        flame_len = 0.042 + 0.024 * flick
+        flame_w = np.clip(1.0 - (ny - 0.865) / max(flame_len, 1e-4), 0.0, 1.0) * 0.038
+        thruster = (np.abs(nx - ship_x) < flame_w) & (ny >= 0.865) & (ny < 0.865 + flame_len)
+        t_core = (np.abs(nx - ship_x) < flame_w * 0.50) & (ny >= 0.865) & (ny < 0.865 + flame_len * 0.65)
+        rgb[thruster] = (1.0, 0.36 + 0.22 * flick, 0.08)
+        rgb[t_core] = (1.0, 0.92, 0.42)
+    else:
+        # High-contrast neon cyber-maze with diamond energy crystals, chevron hexbot drone & 4-point star-mines
+        # ZERO Pac-Man shapes, ZERO skirted ghosts!
+        walls = np.zeros((size, size), dtype=np.bool_)
+
+        def _bar(x0, y0, x1, y1):
+            nonlocal walls
+            walls |= (nx >= x0) & (nx <= x1) & (ny >= y0) & (ny <= y1)
+
+        # Outer frame walls
+        _bar(0.06, 0.14, 0.94, 0.17)
+        _bar(0.06, 0.88, 0.94, 0.91)
+        _bar(0.06, 0.14, 0.09, 0.91)
+        _bar(0.91, 0.14, 0.94, 0.91)
+        # Inner symmetrical neon maze walls
+        _bar(0.18, 0.27, 0.40, 0.31)
+        _bar(0.60, 0.27, 0.82, 0.31)
+        _bar(0.18, 0.27, 0.21, 0.48)
+        _bar(0.79, 0.27, 0.82, 0.48)
+        _bar(0.32, 0.43, 0.68, 0.46)
+        _bar(0.32, 0.43, 0.35, 0.61)
+        _bar(0.65, 0.43, 0.68, 0.61)
+        _bar(0.18, 0.73, 0.42, 0.77)
+        _bar(0.58, 0.73, 0.82, 0.77)
+        glow_r = max(2, int(round(4 * size / 512)))
+        wall_glow = blur_2d(walls.astype(np.float32), radius=glow_r, passes=2)
+        rgb += wall_glow[:, :, None] * np.array([0.04, 0.32, 0.52], dtype=np.float32)
+        rgb[walls] = (0.08, 0.88, 1.0)
+
+        # Closed rectangular corridor loop for hero chevron/hexbot drone (uniform arc-length speed)
+        # Corners: (0.265, 0.37) -> (0.735, 0.37) -> (0.735, 0.67) -> (0.265, 0.67)
+        lx0, lx1 = 0.265, 0.735
+        ly0, ly1 = 0.370, 0.670
+        lw = lx1 - lx0
+        lh = ly1 - ly0
+        perim = 2.0 * (lw + lh)
+        s = (ph * perim) % perim
+
+        def _loop_pos_and_dir(s_val):
+            s_m = s_val % perim
+            if s_m < lw:
+                return (lx0 + s_m, ly0), (1.0, 0.0)
+            s_m -= lw
+            if s_m < lh:
+                return (lx1, ly0 + s_m), (0.0, 1.0)
+            s_m -= lh
+            if s_m < lw:
+                return (lx1 - s_m, ly1), (-1.0, 0.0)
+            s_m -= lw
+            return (lx0, ly1 - s_m), (0.0, -1.0)
+
+        (hx, hy), _ = _loop_pos_and_dir(s)
+        # Smooth tangent over tiny window around corners so chevron turns cleanly
+        win = 0.020 * perim
+        (_, _), d_prev = _loop_pos_and_dir(s - win)
+        (_, _), d_next = _loop_pos_and_dir(s + win)
+        ux = d_prev[0] + d_next[0]
+        uy = d_prev[1] + d_next[1]
+        ulen = math.hypot(ux, uy)
+        if ulen > 1e-5:
+            ux /= ulen
+            uy /= ulen
+        else:
+            ux, uy = d_next
+
+        # Subtle trailing energy wake behind the chevron drone inside the corridor
+        for tr_i in range(1, 5):
+            (tx, ty), _ = _loop_pos_and_dir(s - tr_i * 0.026 * perim)
+            fade = (1.0 - tr_i / 5.0) * 0.65
+            dot = (np.abs(nx - tx) + np.abs(ny - ty)) < (0.022 - tr_i * 0.003)
+            dot &= ~walls
+            rgb[dot, 0] = np.maximum(rgb[dot, 0], 1.0 * fade)
+            rgb[dot, 1] = np.maximum(rgb[dot, 1], 0.62 * fade)
+            rgb[dot, 2] = np.maximum(rgb[dot, 2], 0.08 * fade)
+
+        # Diamond energy crystals along open lanes (pulse + dim/respawn as drone passes)
+        cryst_idx = 0
+        for py in (0.22, 0.37, 0.53, 0.67, 0.825):
+            for px_c in (0.135, 0.265, 0.40, 0.50, 0.60, 0.735, 0.865):
+                dist_h = math.hypot(px_c - hx, py - hy)
+                # Briefly dim when collected, smoothly respawn further along the loop
+                near_dim = 0.18 if dist_h < 0.085 else (0.48 if dist_h < 0.135 else 1.0)
+                pulse = 0.78 + 0.22 * math.sin(two_pi_ph * 2.0 + cryst_idx * 0.9)
+                bright = near_dim * pulse
+                base_c = (1.0, 0.82, 0.18) if (cryst_idx % 2 == 0) else (0.24, 0.96, 1.0)
+                cryst_col = (base_c[0] * bright, base_c[1] * bright, base_c[2] * bright)
+                cryst = ((np.abs(nx - px_c) + np.abs(ny - py)) < 0.018) & (~walls)
+                rgb[cryst] = cryst_col
+                cryst_idx += 1
+
+        # Original Hero: bright amber-gold neon chevron / hexbot drone (hollow core, NO Pac-Man mouth!)
+        rel_x = nx - hx
+        rel_y = ny - hy
+        fwd = rel_x * ux + rel_y * uy
+        side = -rel_x * uy + rel_y * ux
+        half_w = 0.048 * np.clip(1.0 - np.maximum(fwd, 0.0) / 0.058, 0.0, 1.0)
+        chevron = (
+            (fwd >= -0.042)
+            & (fwd <= 0.054)
+            & (np.abs(side) < half_w)
+            & (fwd > (-0.042 + 0.52 * np.abs(side)))
+        )
+        hollow = (np.abs(fwd - 0.002) + np.abs(side)) < 0.018
+        core_pip = (rel_x ** 2 + rel_y ** 2) < 0.0085 ** 2
+        rgb[chevron] = (1.0, 0.84, 0.14)
+        rgb[hollow] = (0.02, 0.02, 0.05)
+        rgb[core_pip] = (0.30, 1.0, 1.0)
+
+        # Two distinct rotating 4-point spiky cyber-mines / star-drones (magenta & mint; NO skirts/eyes!)
+        drones = (
+            (0.50 + 0.33 * math.sin(two_pi_ph), 0.220, two_pi_ph, (1.0, 0.14, 0.68)),
+            (0.50 - 0.33 * math.sin(two_pi_ph), 0.825, -two_pi_ph, (0.14, 1.0, 0.64)),
+        )
+        star_thresh = 0.044 ** 0.62
+        for dx_c, dy_c, rot, dcol in drones:
+            ca = math.cos(rot)
+            sa = math.sin(rot)
+            ox = nx - dx_c
+            oy = ny - dy_c
+            rx = np.abs(ox * ca + oy * sa)
+            ry = np.abs(-ox * sa + oy * ca)
+            star = (np.power(rx, 0.62) + np.power(ry, 0.62)) < star_thresh
+            inner_dark = (rx + ry) < 0.017
+            center_pip = (ox * ox + oy * oy) < 0.0085 ** 2
+            rgb[star] = dcol
+            rgb[inner_dark] = (0.015, 0.015, 0.04)
+            rgb[center_pip] = (1.0, 1.0, 1.0)
+
+    # Top retro HUD score bar (tiny crisp glowing segments with subtle 2x periodic blink)
+    hud_line = (np.abs(ny - 0.10) < 0.005) & (nx > 0.08) & (nx < 0.92)
+    rgb[hud_line] = (0.35, 0.35, 0.65)
+    for h_i, hx_p in enumerate((0.12, 0.17, 0.22, 0.29, 0.34, 0.72, 0.78, 0.84)):
+        pip = (np.abs(nx - hx_p) < 0.018) & (ny > 0.045) & (ny < 0.080)
+        blink = 0.68 + 0.32 * math.sin(two_pi_ph * 2.0 + h_i * 0.85)
+        hcol = (1.0, 0.88, 0.24) if hx_p < 0.5 else (0.16, 0.96, 1.0)
+        rgb[pip] = (hcol[0] * blink, hcol[1] * blink, hcol[2] * blink)
+
+    # Resolution-independent CRT scanlines + deep curved corner bezel vignette
+    scan = 0.78 + 0.22 * (0.5 + 0.5 * np.sin(ny * 2.0 * math.pi * 26.0))
+    corner_r = np.maximum(np.abs(nx - 0.5), np.abs(ny - 0.5)) * 2.0
+    vig = np.clip(1.08 - 0.42 * (corner_r ** 2.6), 0.18, 1.0)
+    return np.clip(rgb * (scan * vig)[:, :, None], 0.0, 1.0)
+
+
+def gen_crt_game_screen(name, variant="shooter", size=512, phase=0.0):
+    """Deep-contrast retro-futuristic pixel-art CRT arcade screen with HUD, scanlines & bezel vignette."""
+    rgb = _gm_render_crt_frame_rgb(variant=variant, size=size, phase=phase)
+    return {
+        "albedo": numpy_to_blender_image(f"{name}_albedo", _to_rgba(rgb * 0.55), "sRGB"),
+        "emissive": numpy_to_blender_image(f"{name}_emit", _to_rgba(rgb), "sRGB"),
+    }
+
+
+def _gm_gen_crt_game_frames(prefix, variant="shooter", frames=16, size=256):
+    """Generate a seamless 2pi-periodic list of packed sRGB CRT emission frames."""
+    imgs = []
+    for i in range(frames):
+        rgb = _gm_render_crt_frame_rgb(variant=variant, size=size, phase=i / float(frames))
+        imgs.append(numpy_to_blender_image(f"{prefix}_f{i:02d}", _to_rgba(rgb), "sRGB"))
+    return imgs
+
+
+def gen_coin_door_tex(name="GM_CoinDoor", w=256, h=384):
+    """Dark hammered cast-steel face plate — real hardware rendered via 3D bezels."""
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    ny = yy / (h - 1)
+    nx = xx / (w - 1)
+    n = fbm_2d(h, w, 18, 12, octaves=3, seed=97)
+    hammer = fbm_2d(h, w, 54, 38, octaves=2, seed=101)
+    base = 0.092 + 0.028 * n + 0.020 * (hammer - 0.5)
+    albedo = np.stack([base * 0.94, base * 0.98, base * 1.12], axis=-1).astype(np.float32)
+    bump = np.full((h, w), 0.52, dtype=np.float32) + 0.20 * (hammer - 0.5)
+    rough = np.full((h, w), 0.40, dtype=np.float32) + 0.12 * (hammer - 0.5)
+
+    frame = (nx < 0.07) | (nx > 0.93) | (ny < 0.045) | (ny > 0.955)
+    groove = ((nx >= 0.07) & (nx < 0.095)) | ((nx <= 0.93) & (nx > 0.905)) | ((ny >= 0.045) & (ny < 0.07)) | ((ny <= 0.955) & (ny > 0.93))
+    albedo[frame] = (0.17, 0.19, 0.26)
+    bump[frame] = 0.86
+    rough[frame] = 0.28
+    albedo[groove] = (0.010, 0.012, 0.020)
+    bump[groove] = 0.08
+
+    mid = (ny > 0.49) & (ny < 0.52) & (nx > 0.09) & (nx < 0.91)
+    albedo[mid] = (0.010, 0.012, 0.020)
+    bump[mid] = 0.10
+
+    for ly in np.linspace(0.60, 0.86, 6):
+        vent = (nx > 0.58) & (nx < 0.86) & (np.abs(ny - ly) < 0.014)
+        lip = (nx > 0.58) & (nx < 0.86) & (np.abs(ny - (ly - 0.014)) < 0.006)
+        albedo[vent] = (0.006, 0.008, 0.014)
+        bump[vent] = 0.05
+        albedo[lip] = (0.21, 0.23, 0.31)
+        bump[lip] = 0.80
+
+    return {
+        "albedo": numpy_to_blender_image(f"{name}_a", _to_rgba(albedo), "sRGB"),
+        "bump": numpy_to_blender_image(f"{name}_b", _gray_to_rgba(bump), "Non-Color"),
+        "rough": numpy_to_blender_image(f"{name}_r", _gray_to_rgba(np.clip(rough, 0.14, 0.88)), "Non-Color"),
     }
 
 

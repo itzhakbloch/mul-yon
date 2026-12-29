@@ -1,12 +1,15 @@
 """Blender 5.3 v2 builders for Hub M-emblems: multiverse, shops, games."""
 
 import math
+import bpy
+import bmesh
 from mathutils import Vector, Euler
 from common import (
     clear_scene,
     configure_scene,
     setup_camera,
     setup_three_point_rim_lights,
+    add_area_light,
     add_point_light,
     make_pbr_mat,
     make_textured_pbr_mat,
@@ -26,6 +29,7 @@ from common import (
     build_m_contour_tube,
     build_m_contour_segments,
     set_emission_strength,
+    _finalize_mesh,
 )
 from textures import (
     render_sign_texture,
@@ -43,8 +47,11 @@ from textures import (
     gen_shop_interior_backdrop,
     gen_lamp_halo,
     gen_arcade_cabinet_tex,
-    gen_crt_game_screen,
     gen_coin_door_tex,
+    _gm_gen_pro_side_art,
+    _gm_gen_v_strut_art,
+    _gm_gen_deck_plate_tex,
+    _gm_gen_crt_game_frames,
 )
 
 
@@ -464,178 +471,866 @@ def build_shops(res_x, res_y, samples, use_bloom=True):
     return animate, bloom_ok
 
 
+_GM_HALO_BY_MAT = {}
+
+
+def _gm_bsdf_of(mat):
+    if not mat or not mat.use_nodes:
+        return None
+    return next((n for n in mat.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+
+
+def _gm_add_ao_and_grain(mat, ao_dist=0.38, ao_strength=0.72, grain_scale=95.0, grain_bump=0.06, grain_rough=0.08):
+    """Inject real EEVEE Ambient Occlusion crevice darkening + fine crinkle-coat micro-grain."""
+    bsdf = _gm_bsdf_of(mat)
+    if bsdf is None:
+        return mat
+    nt = mat.node_tree
+    nodes = nt.nodes
+    links = nt.links
+
+    base_in = bsdf.inputs["Base Color"]
+    ao = nodes.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 8
+    ao.inputs["Distance"].default_value = ao_dist
+    ao.location = (-520, 260)
+
+    mix = nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.clamp_factor = True
+    mix.inputs[0].default_value = ao_strength
+    mix.location = (-260, 220)
+    rgba_ins = [s for s in mix.inputs if s.type == "RGBA"]
+    rgba_out = [s for s in mix.outputs if s.type == "RGBA"][0]
+    a_sock, b_sock = rgba_ins[0], rgba_ins[1]
+
+    if base_in.is_linked:
+        src = base_in.links[0].from_socket
+        links.remove(base_in.links[0])
+        links.new(src, a_sock)
+    else:
+        a_sock.default_value = tuple(base_in.default_value)
+    links.new(ao.outputs["Color"], b_sock)
+    links.new(rgba_out, base_in)
+
+    if grain_bump > 0.0 or grain_rough > 0.0:
+        tc = nodes.new("ShaderNodeTexCoord")
+        tc.location = (-780, -180)
+        noise = nodes.new("ShaderNodeTexNoise")
+        noise.inputs["Scale"].default_value = grain_scale
+        noise.inputs["Detail"].default_value = 6.0
+        noise.inputs["Roughness"].default_value = 0.65
+        noise.location = (-580, -180)
+        links.new(tc.outputs["Object"], noise.inputs["Vector"])
+
+        if grain_bump > 0.0:
+            bump = nodes.new("ShaderNodeBump")
+            bump.inputs["Strength"].default_value = grain_bump
+            bump.inputs["Distance"].default_value = 0.008
+            bump.location = (-280, -240)
+            norm_in = bsdf.inputs["Normal"]
+            if norm_in.is_linked:
+                prev_n = norm_in.links[0].from_socket
+                links.remove(norm_in.links[0])
+                links.new(prev_n, bump.inputs["Normal"])
+            links.new(noise.outputs["Fac"], bump.inputs["Height"])
+            links.new(bump.outputs["Normal"], norm_in)
+
+        if grain_rough > 0.0 and not bsdf.inputs["Roughness"].is_linked:
+            mr = nodes.new("ShaderNodeMapRange")
+            base_r = float(bsdf.inputs["Roughness"].default_value)
+            mr.inputs["From Min"].default_value = 0.25
+            mr.inputs["From Max"].default_value = 0.75
+            mr.inputs["To Min"].default_value = max(0.04, base_r - grain_rough * 0.5)
+            mr.inputs["To Max"].default_value = min(0.88, base_r + grain_rough * 0.5)
+            mr.location = (-320, -40)
+            links.new(noise.outputs["Fac"], mr.inputs["Value"])
+            links.new(mr.outputs["Result"], bsdf.inputs["Roughness"])
+    return mat
+
+
+def _gm_make_gradient_neon_mat(name, stops, axis="Z", emit_strength=2.25):
+    """True gas-filled neon tube shader with smooth color gradient across object bounds."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nodes = nt.nodes
+    links = nt.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    out.location = (420, 0)
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.name = "Principled BSDF"
+    bsdf.location = (100, 0)
+    bsdf.inputs["Roughness"].default_value = 0.10
+    bsdf.inputs["Coat Weight"].default_value = 0.85
+    bsdf.inputs["Coat Roughness"].default_value = 0.04
+    bsdf.inputs["Emission Strength"].default_value = emit_strength
+
+    tc = nodes.new("ShaderNodeTexCoord")
+    tc.location = (-680, 0)
+    sep = nodes.new("ShaderNodeSeparateXYZ")
+    sep.location = (-480, 0)
+    cr = nodes.new("ShaderNodeValToRGB")
+    cr.location = (-240, 0)
+
+    elems = cr.color_ramp.elements
+    elems[0].position = stops[0][0]
+    elems[0].color = stops[0][1]
+    elems[1].position = stops[-1][0]
+    elems[1].color = stops[-1][1]
+    for pos, col in stops[1:-1]:
+        el = elems.new(pos)
+        el.color = col
+
+    links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+    links.new(sep.outputs[axis], cr.inputs["Fac"])
+    links.new(cr.outputs["Color"], bsdf.inputs["Base Color"])
+    links.new(cr.outputs["Color"], bsdf.inputs["Emission Color"])
+    links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def _gm_make_jewel_button_mat(name, deep_rgb, rim_rgb, emit_center=0.10, emit_rim=1.45):
+    """Backlit translucent Sanwa-style candy glass shader: rich dark core, glowing neon edge."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nodes = nt.nodes
+    links = nt.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    out.location = (440, 0)
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.name = "Principled BSDF"
+    bsdf.location = (120, 0)
+    bsdf.inputs["Roughness"].default_value = 0.035
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Specular IOR Level"].default_value = 0.92
+    bsdf.inputs["Coat Weight"].default_value = 1.0
+    bsdf.inputs["Coat Roughness"].default_value = 0.015
+
+    lw = nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.36
+    lw.location = (-460, 0)
+
+    cr_col = nodes.new("ShaderNodeValToRGB")
+    cr_col.location = (-220, 120)
+    cr_col.color_ramp.elements[0].position = 0.0
+    cr_col.color_ramp.elements[0].color = (*deep_rgb, 1.0)
+    cr_col.color_ramp.elements[1].position = 0.85
+    cr_col.color_ramp.elements[1].color = (*rim_rgb, 1.0)
+
+    mr_emit = nodes.new("ShaderNodeMapRange")
+    mr_emit.inputs["From Min"].default_value = 0.0
+    mr_emit.inputs["From Max"].default_value = 0.90
+    mr_emit.inputs["To Min"].default_value = emit_center
+    mr_emit.inputs["To Max"].default_value = emit_rim
+    mr_emit.location = (-220, -140)
+
+    links.new(lw.outputs["Facing"], cr_col.inputs["Fac"])
+    links.new(lw.outputs["Facing"], mr_emit.inputs["Value"])
+    links.new(cr_col.outputs["Color"], bsdf.inputs["Base Color"])
+    links.new(cr_col.outputs["Color"], bsdf.inputs["Emission Color"])
+    links.new(mr_emit.outputs["Result"], bsdf.inputs["Emission Strength"])
+    links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def _gm_extrude_profile_yz(name, profile_yz, x_center, width, bevel=0.024, segments=2, mat=None, uv_scale=0.6, visible_shadow=True):
+    """Extrude a 2D (y, z) arcade side-profile along X centered at x_center with beveled edges."""
+    bm = bmesh.new()
+    hx = width * 0.5
+    lv = [bm.verts.new((x_center - hx, y, z)) for y, z in profile_yz]
+    rv = [bm.verts.new((x_center + hx, y, z)) for y, z in profile_yz]
+    bm.faces.new(lv[::-1])
+    bm.faces.new(rv)
+    n = len(profile_yz)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((lv[i], lv[j], rv[j], rv[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if bevel > 0.0 and segments > 0:
+        edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.link_faces[0].normal.dot(e.link_faces[1].normal) < 0.86]
+        if edges:
+            bmesh.ops.bevel(bm, geom=edges, offset=min(bevel, hx * 0.45), segments=segments, profile=0.55, affect="EDGES", clamp_overlap=True)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=38.0, uv_scale=uv_scale, visible_shadow=visible_shadow)
+
+
+def _gm_add_slim_neon_channel(prefix, pts, ch_r, core_r, ch_mat, core_mat, closed=False, parent=None, n_off=(0.0, 0.0, 0.0)):
+    add_tube_along_points(f"{prefix}_Ch", pts, radius=ch_r, sides=10, closed=closed, mat=ch_mat, parent=parent, visible_shadow=False)
+    cpts = [(p[0] + n_off[0], p[1] + n_off[1], p[2] + n_off[2]) for p in pts]
+    return add_tube_along_points(f"{prefix}_Core", cpts, radius=core_r, sides=10, closed=closed, mat=core_mat, parent=parent, visible_shadow=False)
+
+
+def _gm_build_lathe_solid(name, profile_rz, segs=40, mat=None, edge_split_deg=28.0, parent=None, visible_shadow=True):
+    bm = bmesh.new()
+    rings = []
+    for r, z in profile_rz:
+        if r <= 1e-6:
+            rings.append([bm.verts.new((0.0, 0.0, z))])
+        else:
+            ring = []
+            for j in range(segs):
+                ang = (2.0 * math.pi * j) / segs
+                ring.append(bm.verts.new((r * math.cos(ang), r * math.sin(ang), z)))
+            rings.append(ring)
+    for i in range(len(rings) - 1):
+        a, b = rings[i], rings[i + 1]
+        if len(a) == 1 and len(b) == segs:
+            for j in range(segs):
+                bm.faces.new((a[0], b[(j + 1) % segs], b[j]))
+        elif len(a) == segs and len(b) == 1:
+            for j in range(segs):
+                bm.faces.new((a[j], a[(j + 1) % segs], b[0]))
+        elif len(a) == segs and len(b) == segs:
+            for j in range(segs):
+                jn = (j + 1) % segs
+                bm.faces.new((a[j], a[jn], b[jn], b[j]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=edge_split_deg, parent=parent, visible_shadow=visible_shadow)
+
+
+def _gm_make_real_arcade_btn_mat(name, lin_rgb, halo_lin_rgb=None, rough=0.13, coat=0.92, coat_rough=0.035):
+    """High-gloss injection-molded arcade acrylic/polycarbonate in true LINEAR RGB (zero chalky SSS/emit)."""
+    mat = bpy.data.materials.new(name=name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nodes = nt.nodes
+    links = nt.links
+    nodes.clear()
+
+    out = nodes.new("ShaderNodeOutputMaterial")
+    out.location = (440, 0)
+    bsdf = nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.name = "Principled BSDF"
+    bsdf.location = (120, 0)
+    bsdf.inputs["Base Color"].default_value = (*lin_rgb, 1.0)
+    bsdf.inputs["Metallic"].default_value = 0.0
+    bsdf.inputs["Roughness"].default_value = rough
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.78
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = coat
+    if "Coat Roughness" in bsdf.inputs:
+        bsdf.inputs["Coat Roughness"].default_value = coat_rough
+    if "Subsurface Weight" in bsdf.inputs:
+        bsdf.inputs["Subsurface Weight"].default_value = 0.0
+    if "Emission Strength" in bsdf.inputs:
+        bsdf.inputs["Emission Strength"].default_value = 0.0
+
+    links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    _GM_HALO_BY_MAT[name] = halo_lin_rgb if halo_lin_rgb is not None else lin_rgb
+    return _gm_add_ao_and_grain(mat, ao_dist=0.09, ao_strength=0.72, grain_scale=280.0, grain_bump=0.012, grain_rough=0.025)
+
+
+def _gm_get_collar_mats():
+    flange = bpy.data.materials.get("GM_BtnFlange")
+    if flange is None:
+        flange = _gm_add_ao_and_grain(
+            make_pbr_mat("GM_BtnFlange", (0.115, 0.130, 0.175), metallic=0.38, roughness=0.28, coat=0.45, coat_roughness=0.14),
+            ao_dist=0.10, ao_strength=0.68, grain_scale=230.0, grain_bump=0.025, grain_rough=0.05,
+        )
+    gap = bpy.data.materials.get("GM_BtnWell")
+    if gap is None:
+        gap = make_pbr_mat("GM_BtnWell", (0.004, 0.005, 0.009), roughness=0.92)
+    return flange, gap
+
+
+def _gm_add_jewel_btn(prefix, loc, rot, radius, housing_mat, chrome_mat, cap_mat, parent=None):
+    """Real molded arcade button: stationary gunmetal flange + well + per-button LED halo + depressible glossy cap."""
+    flange_mat, well_mat = _gm_get_collar_mats()
+    piv = add_empty(f"{prefix}_Piv", location=loc, rotation=rot, parent=parent)
+
+    flange_profile = [
+        (0.0, 0.0),
+        (radius * 1.24, 0.0),
+        (radius * 1.22, 0.008),
+        (radius * 1.15, 0.022),
+        (radius * 1.01, 0.026),
+        (radius * 0.94, 0.024),
+        (radius * 0.90, 0.006),
+        (0.0, 0.006),
+    ]
+    _gm_build_lathe_solid(f"{prefix}_Flange", flange_profile, segs=40, mat=flange_mat, edge_split_deg=32.0, parent=piv, visible_shadow=True)
+    add_cylinder(f"{prefix}_Well", radius=radius * 0.93, depth=0.010, segs=32, location=(0, 0, 0.011), mat=well_mat, parent=piv, visible_shadow=False)
+
+    halo_mat = None
+    halo_rgb = _GM_HALO_BY_MAT.get(cap_mat.name if cap_mat else "", None)
+    if halo_rgb is not None:
+        halo_mat = make_pbr_mat(f"GM_Halo_{prefix}", halo_rgb, roughness=0.18, emission_color=halo_rgb, emission_strength=1.55)
+        add_torus(f"{prefix}_Halo", major_r=radius * 0.905, minor_r=max(0.0032, radius * 0.068), major_segs=36, minor_segs=10, location=(0, 0, 0.018), mat=halo_mat, parent=piv, visible_shadow=False)
+
+    h_rim = 0.026 + 0.72 * radius
+    dish = 0.21 * radius
+    cap_profile = [
+        (0.0, 0.009),
+        (radius * 0.88, 0.009),
+        (radius * 0.89, 0.025),
+        (radius * 0.86, h_rim - 0.009),
+        (radius * 0.82, h_rim - 0.002),
+        (radius * 0.74, h_rim + 0.002),
+        (radius * 0.65, h_rim + 0.001),
+        (radius * 0.62, h_rim - 0.003),
+        (radius * 0.57, h_rim - 0.003),
+        (radius * 0.44, h_rim - dish * 0.62),
+        (radius * 0.24, h_rim - dish * 0.92),
+        (0.0, h_rim - dish),
+    ]
+    cap = _gm_build_lathe_solid(f"{prefix}_Cap", cap_profile, segs=40, mat=cap_mat, edge_split_deg=28.0, parent=piv, visible_shadow=True)
+    return cap, halo_mat
+
+
+def _gm_add_joystick(prefix, loc, rot, ball_r, shaft_h, housing_mat, chrome_mat, ball_mat, ring_mat=None, parent=None):
+    """Arcade joystick with stationary mounting washer/ring/collar and pivoting shaft/ball."""
+    base = add_empty(f"{prefix}_Base", location=loc, rotation=rot, parent=parent)
+    add_cylinder(f"{prefix}_Washer", radius=ball_r * 1.48, depth=0.022, segs=28, mat=housing_mat, parent=base, visible_shadow=False)
+    if ring_mat is not None:
+        add_torus(f"{prefix}_Glow", major_r=ball_r * 1.44, minor_r=0.011, major_segs=32, minor_segs=10, location=(0, 0, 0.012), mat=ring_mat, parent=base, visible_shadow=False)
+    add_cylinder(f"{prefix}_Collar", radius=ball_r * 0.60, depth=0.044, segs=22, location=(0, 0, 0.022), bevel=0.008, mat=chrome_mat, parent=base, visible_shadow=False)
+    stick_piv = add_empty(f"{prefix}_Piv", location=(0, 0, 0.02), parent=base)
+    add_cylinder(f"{prefix}_Shaft", radius=ball_r * 0.22, depth=shaft_h, segs=18, location=(0, 0, shaft_h * 0.5), mat=chrome_mat, parent=stick_piv, visible_shadow=False)
+    add_sphere(f"{prefix}_Ball", radius=ball_r, u_segs=28, v_segs=20, location=(0, 0, shaft_h + ball_r * 0.72 - 0.02), mat=ball_mat, parent=stick_piv, visible_shadow=False)
+    return stick_piv
+
+
+def _gm_add_hex_decal(name, pts_xy, z_top, x_min, x_max, y_min, y_max, mat, parent=None):
+    """Create a flat hexagonal decal mesh with exact planar UV locked to local (x, y) coords."""
+    bm = bmesh.new()
+    verts = [bm.verts.new((x * 0.986, y * 0.986, z_top)) for x, y in pts_xy]
+    face = bm.faces.new(verts)
+    if face.normal.z < 0.0:
+        face.normal_flip()
+    uv_layer = bm.loops.layers.uv.verify()
+    sx = max(1e-6, x_max - x_min)
+    sy = max(1e-6, y_max - y_min)
+    for loop in face.loops:
+        co = loop.vert.co
+        loop[uv_layer].uv = ((co.x - x_min) / sx, (co.y - y_min) / sy)
+    return _finalize_mesh(name, bm, mat=mat, smooth=False, edge_split_deg=60.0, auto_uv=False, parent=parent, visible_shadow=False)
+
+
+def _gm_build_hex_deck(name, w_back, w_front, depth_b, depth_f, height, bevel, mat, parent):
+    """Build beveled hexagonal center command console hull/plate."""
+    pts_xy = [
+        (-w_back * 0.5, depth_b),
+        (w_back * 0.5, depth_b),
+        (w_back * 0.5, 0.04),
+        (w_front * 0.5, -depth_f),
+        (-w_front * 0.5, -depth_f),
+        (-w_back * 0.5, 0.04),
+    ]
+    bm = bmesh.new()
+    bot = [bm.verts.new((x, y, -height * 0.5)) for x, y in pts_xy]
+    top = [bm.verts.new((x, y, height * 0.5)) for x, y in pts_xy]
+    bm.faces.new(bot[::-1])
+    bm.faces.new(top)
+    n = len(pts_xy)
+    for i in range(n):
+        j = (i + 1) % n
+        bm.faces.new((bot[i], bot[j], top[j], top[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    edges = [e for e in bm.edges if len(e.link_faces) == 2 and e.link_faces[0].normal.dot(e.link_faces[1].normal) < 0.88]
+    if edges:
+        bmesh.ops.bevel(bm, geom=edges, offset=bevel, segments=2, profile=0.55, affect="EDGES", clamp_overlap=True)
+    return _finalize_mesh(name, bm, mat=mat, smooth=True, edge_split_deg=38.0, parent=parent), pts_xy
+
+
 def build_games(res_x, res_y, samples, use_bloom=True):
-    """Twin retro-futuristic arcade cabinets + neon controller/D-pad V bridge with chasing ON/OFF lights & button actuation."""
+    """Approved v10 twin industrial arcade cabinets with live 16-frame animated CRT gameplay loops."""
+    _GM_HALO_BY_MAT.clear()
     clear_scene()
     bloom_ok = configure_scene(
         res_x, res_y, samples=samples, use_bloom=use_bloom,
-        world_color=(0.032, 0.028, 0.072), world_strength=0.22,
-        exposure=-0.04, bloom_strength=0.48, bloom_threshold=0.72,
+        world_color=(0.010, 0.012, 0.028), world_strength=0.10,
+        exposure=0.02, bloom_strength=0.32, bloom_threshold=0.88,
     )
-    setup_camera(target=(0.0, -0.05, 1.30), distance=8.65, azim_deg=21.0, elev_deg=17.0, lens=54.0)
-    setup_three_point_rim_lights(
-        key_color=(0.95, 0.92, 1.0),
-        rim_left_color=(0.06, 0.90, 1.0),
-        rim_right_color=(1.0, 0.14, 0.66),
-        fill_color=(0.64, 0.28, 1.0),
-        key_energy=185.0,
-        rim_energy=365.0,
-        fill_energy=80.0,
-        top_energy=150.0,
-    )
-    add_point_light("GM_NeonL", (-1.35, -0.95, 1.65), (0.06, 0.90, 1.0), 90.0, radius=0.45, use_shadow=False)
-    add_point_light("GM_NeonR", (1.35, -0.95, 1.65), (1.0, 0.12, 0.68), 90.0, radius=0.45, use_shadow=False)
+    scene = bpy.context.scene
+    try:
+        scene.view_settings.look = "AgX - Punchy"
+    except Exception:
+        pass
 
-    cab_tex = gen_arcade_cabinet_tex("GM_CabTex", size=256, seed=83)
-    crt_l_tex = gen_crt_game_screen("GM_CRT_Shooter", variant="shooter", size=256)
-    crt_r_tex = gen_crt_game_screen("GM_CRT_Maze", variant="maze", size=256)
-    marq_l_tex = render_sign_texture("GM_MarqL", "ARCADE", w=512, h=144, bg_rgb=(0.14, 0.04, 0.22), fg_rgb=(1.0, 0.92, 0.30), border_rgb=(1.0, 0.18, 0.72), glow_rgb=(1.0, 0.24, 0.70), pad_x=0.06, pad_y=0.22)
-    marq_r_tex = render_sign_texture("GM_MarqR", "PLAY", w=512, h=144, bg_rgb=(0.04, 0.10, 0.24), fg_rgb=(0.24, 0.98, 1.0), border_rgb=(0.12, 0.88, 1.0), glow_rgb=(0.12, 0.88, 1.0), pad_x=0.14, pad_y=0.22)
-    coin_tex = gen_coin_door_tex("GM_CoinDoor", w=128, h=192)
+    setup_camera(target=(0.0, -0.14, 1.24), distance=9.70, azim_deg=26.5, elev_deg=19.0, lens=66.0)
 
-    cab_mat = make_textured_pbr_mat(
-        "GM_CabMat", albedo_img=cab_tex["albedo"], rough_img=cab_tex["rough"],
-        bump_img=cab_tex["bump"], bump_strength=0.40, emit_img=cab_tex["emissive"],
-        emission_strength=1.15, metallic=0.68, coat=0.88, uv_scale=(0.8, 0.8),
+    # Museum-grade studio lighting: strictly 1 shadow-casting light (V6_Key) -> zero Shadow buffer full
+    add_area_light("V6_Key", (3.8, -5.8, 4.9), (0.0, -0.1, 1.22), (1.0, 0.90, 0.78), 220.0, size=3.4, use_shadow=True)
+    add_area_light("V6_TopEdge", (-0.6, -2.6, 6.2), (0.0, -0.1, 1.3), (0.52, 0.62, 1.0), 22.0, size=5.2, size_y=1.8, use_shadow=False)
+    add_area_light("V6_RimL", (-5.2, 1.8, 2.7), (-1.1, 0.0, 1.25), (1.0, 0.36, 0.08), 390.0, size=2.6, size_y=4.8, use_shadow=False)
+    add_area_light("V6_RimR", (5.2, 1.8, 2.7), (1.1, 0.0, 1.25), (0.02, 0.80, 1.0), 420.0, size=2.6, size_y=4.8, use_shadow=False)
+    add_area_light("V6_Fill", (-3.8, -5.2, 1.2), (0.0, 0.0, 1.15), (0.42, 0.48, 0.96), 38.0, size=4.6, use_shadow=False)
+    add_area_light("V6_BackMag", (0.0, 5.2, 2.9), (0.0, 0.0, 1.25), (0.98, 0.14, 0.64), 165.0, size=4.8, size_y=2.8, use_shadow=False)
+    add_point_light("V6_KissL", (-1.18, -1.25, 1.10), (1.0, 0.34, 0.04), 8.5, radius=0.45, use_shadow=False)
+    add_point_light("V6_KissR", (1.18, -1.25, 1.10), (0.02, 0.82, 1.0), 8.5, radius=0.45, use_shadow=False)
+    add_point_light("V6_KissC", (0.0, -1.25, 0.86), (1.0, 0.08, 0.64), 9.0, radius=0.42, use_shadow=False)
+    add_area_light("V8_BtnSpec", (-1.4, -3.2, 2.8), (0.0, -0.68, 1.05), (0.94, 0.96, 1.0), 34.0, size=1.8, size_y=0.42, use_shadow=False)
+    # Low front under-deck bounce lighting up coin doors, plinths & V-apex without washing the top half
+    add_area_light("V10_LowBounce", (0.0, -4.4, 0.26), (0.0, -0.45, 0.50), (0.58, 0.66, 1.0), 96.0, size=5.6, size_y=1.15, use_shadow=False)
+    add_point_light("V10_CoinKissL", (-1.72, -1.20, 0.44), (1.0, 0.50, 0.16), 12.5, radius=0.45, use_shadow=False)
+    add_point_light("V10_CoinKissR", (1.72, -1.20, 0.44), (0.14, 0.80, 1.0), 13.5, radius=0.45, use_shadow=False)
+    add_point_light("V10_ApexKiss", (0.0, -1.08, 0.26), (0.86, 0.22, 0.92), 11.5, radius=0.50, use_shadow=False)
+
+    # Procedural textures + 16-frame live CRT gameplay loops
+    cab_tex = gen_arcade_cabinet_tex("GM_CabTex", size=512, seed=89)
+    side_tex = _gm_gen_pro_side_art("GM_SideArt", w=256, h=512)
+    v_tex = _gm_gen_v_strut_art("GM_VStrutArt", w=128, h=512)
+    deck_tex = _gm_gen_deck_plate_tex("GM_DeckDecal", w=768, h=384)
+    coin_tex = gen_coin_door_tex("GM_CoinDoor", w=256, h=384)
+    crt_l_imgs = _gm_gen_crt_game_frames("GM_CRT_L", variant="shooter", frames=16, size=256)
+    crt_r_imgs = _gm_gen_crt_game_frames("GM_CRT_R", variant="maze", frames=16, size=256)
+    marq_l_tex = render_sign_texture(
+        "GM_MarqL", "ARCADE", w=512, h=144,
+        bg_rgb=(0.04, 0.02, 0.08), fg_rgb=(1.0, 0.66, 0.10),
+        border_rgb=(1.0, 0.28, 0.04), glow_rgb=(1.0, 0.30, 0.04),
+        pad_x=0.06, pad_y=0.20,
     )
-    bezel_mat = make_pbr_mat("GM_Bezel", (0.04, 0.04, 0.08), metallic=0.55, roughness=0.14, coat=1.0)
-    chrome_mat = make_pbr_mat("GM_Chrome", (0.92, 0.94, 1.0), metallic=1.0, roughness=0.08)
-    coin_mat, _, coin_bsdf = make_textured_pbr_mat(
+    marq_r_tex = render_sign_texture(
+        "GM_MarqR", "PLAY", w=512, h=144,
+        bg_rgb=(0.02, 0.04, 0.12), fg_rgb=(0.18, 0.94, 1.0),
+        border_rgb=(1.0, 0.14, 0.58), glow_rgb=(0.95, 0.18, 0.58),
+        pad_x=0.13, pad_y=0.20,
+    )
+
+    # Distinct REAL material hierarchy (matte crinkle laminate vs brushed steel vs chrome vs glass)
+    body_mat = _gm_add_ao_and_grain(make_textured_pbr_mat(
+        "GM_CabBody", albedo_img=cab_tex["albedo"], rough_img=cab_tex["rough"],
+        bump_img=cab_tex["bump"], bump_strength=0.45, metallic=0.12, coat=0.18, coat_roughness=0.28, uv_scale=(0.6, 0.6),
+    ), ao_dist=0.42, ao_strength=0.78, grain_scale=110.0, grain_bump=0.08, grain_rough=0.0)
+    deck_mat = _gm_add_ao_and_grain(make_pbr_mat(
+        "GM_DeckSteel", (0.048, 0.052, 0.082), metallic=0.72, roughness=0.34, coat=0.28, coat_roughness=0.18,
+    ), ao_dist=0.28, ao_strength=0.75, grain_scale=140.0, grain_bump=0.06, grain_rough=0.08)
+    inlay_mat = _gm_add_ao_and_grain(make_pbr_mat(
+        "GM_InlayMatte", (0.020, 0.022, 0.038), metallic=0.15, roughness=0.58, coat=0.12,
+    ), ao_dist=0.25, ao_strength=0.75, grain_scale=160.0, grain_bump=0.05, grain_rough=0.08)
+    gunmetal_mat = _gm_add_ao_and_grain(make_pbr_mat(
+        "GM_Gunmetal", (0.145, 0.158, 0.215), metallic=0.92, roughness=0.26, coat=0.22,
+    ), ao_dist=0.26, ao_strength=0.72, grain_scale=180.0, grain_bump=0.04, grain_rough=0.06)
+    lower_steel_mat = _gm_add_ao_and_grain(make_pbr_mat(
+        "V10_LowerSteel", (0.20, 0.22, 0.295), metallic=0.80, roughness=0.26, coat=0.26,
+    ), ao_dist=0.24, ao_strength=0.56, grain_scale=175.0, grain_bump=0.04, grain_rough=0.06)
+    housing_mat = _gm_add_ao_and_grain(make_pbr_mat(
+        "GM_Housing", (0.028, 0.030, 0.046), metallic=0.55, roughness=0.36, coat=0.32,
+    ), ao_dist=0.20, ao_strength=0.75, grain_scale=150.0, grain_bump=0.04, grain_rough=0.06)
+    chrome_mat = make_pbr_mat("GM_Chrome", (0.94, 0.96, 1.0), metallic=1.0, roughness=0.05)
+    void_mat = make_pbr_mat("GM_Void", (0.004, 0.005, 0.010), roughness=0.92)
+    glass_mat = make_pbr_mat("GM_CRTGlass", (0.72, 0.88, 1.0), metallic=0.0, roughness=0.05, coat=0.88, coat_roughness=0.02, alpha=0.06)
+
+    side_art_mat = make_textured_pbr_mat(
+        "GM_SideArtMat", albedo_img=side_tex["albedo"], rough_img=side_tex["rough"],
+        emit_img=side_tex["emit"], emission_strength=1.10, metallic=0.35, coat=0.32, extension="CLIP",
+    )
+    v_art_mat = _gm_add_ao_and_grain(make_textured_pbr_mat(
+        "GM_VArtMat", albedo_img=v_tex["albedo"], emit_img=v_tex["emit"],
+        emission_strength=1.0, roughness=0.44, metallic=0.42, extension="CLIP",
+    ), ao_dist=0.30, ao_strength=0.65, grain_scale=120.0, grain_bump=0.04, grain_rough=0.06)
+    deck_decal_mat = make_textured_pbr_mat(
+        "GM_DeckDecalMat", albedo_img=deck_tex["albedo"], emit_img=deck_tex["emit"],
+        emission_strength=0.95, roughness=0.38, coat=0.40, extension="CLIP",
+    )
+    coin_mat = _gm_add_ao_and_grain(make_textured_pbr_mat(
         "GM_CoinMat", albedo_img=coin_tex["albedo"], rough_img=coin_tex["rough"],
-        bump_img=coin_tex["bump"], bump_strength=0.55, emit_img=coin_tex["emissive"],
-        emission_strength=2.4, metallic=0.72, return_controls=True,
+        bump_img=coin_tex["bump"], bump_strength=0.82, metallic=0.56, coat=0.18,
+    ), ao_dist=0.20, ao_strength=0.52, grain_scale=180.0, grain_bump=0.04, grain_rough=0.0)
+
+    # Dedicated Emission Color image swap (dark phosphor Base Color, zero stale GPU buffer risk)
+    crt_l_mat, _, crt_l_bsdf = make_textured_pbr_mat(
+        "GM_CRTL", albedo_img=None, base_color=(0.010, 0.010, 0.032),
+        emit_img=crt_l_imgs[0], emission_strength=1.65, roughness=0.08, coat=0.65,
+        extension="CLIP", return_controls=True,
     )
-    crt_l_mat, crt_l_map, crt_l_bsdf = make_textured_pbr_mat(
-        "GM_CRT_LMat", albedo_img=crt_l_tex["albedo"], emit_img=crt_l_tex["emissive"],
-        emission_strength=3.2, roughness=0.06, coat=1.0, extension="REPEAT", return_controls=True,
+    crt_r_mat, _, crt_r_bsdf = make_textured_pbr_mat(
+        "GM_CRTR", albedo_img=None, base_color=(0.010, 0.010, 0.032),
+        emit_img=crt_r_imgs[0], emission_strength=1.65, roughness=0.08, coat=0.65,
+        extension="CLIP", return_controls=True,
     )
-    crt_r_mat, crt_r_map, crt_r_bsdf = make_textured_pbr_mat(
-        "GM_CRT_RMat", albedo_img=crt_r_tex["albedo"], emit_img=crt_r_tex["emissive"],
-        emission_strength=3.2, roughness=0.06, coat=1.0, extension="REPEAT", return_controls=True,
+    crt_l_tex_node = crt_l_mat.node_tree.nodes["TexEmit"]
+    crt_r_tex_node = crt_r_mat.node_tree.nodes["TexEmit"]
+
+    marq_l_mat, _, marq_l_bsdf = make_textured_pbr_mat(
+        "GM_MarqLMat", albedo_img=marq_l_tex["albedo"], emit_img=marq_l_tex["emissive"],
+        emission_strength=1.38, roughness=0.10, coat=0.92, return_controls=True,
     )
-    marq_l_mat, _, marq_l_bsdf = make_textured_pbr_mat("GM_MarqLMat", albedo_img=marq_l_tex["albedo"], emit_img=marq_l_tex["emissive"], emission_strength=2.8, roughness=0.16, coat=0.9, return_controls=True)
-    marq_r_mat, _, marq_r_bsdf = make_textured_pbr_mat("GM_MarqRMat", albedo_img=marq_r_tex["albedo"], emit_img=marq_r_tex["emissive"], emission_strength=2.8, roughness=0.16, coat=0.9, return_controls=True)
+    marq_r_mat, _, marq_r_bsdf = make_textured_pbr_mat(
+        "GM_MarqRMat", albedo_img=marq_r_tex["albedo"], emit_img=marq_r_tex["emissive"],
+        emission_strength=1.38, roughness=0.10, coat=0.92, return_controls=True,
+    )
 
-    # Sculpted textured arcade cabinet M chassis
-    build_m_solid("GM_CabinetM", depth=0.98, bevel=0.052, segments=3, mat=cab_mat, uv_scale=0.52)
+    # True GRADIENT gas-neon tubes (animate ONLY Emission Strength, NEVER overwrite ColorRamp links!)
+    g_warm = _gm_make_gradient_neon_mat("GM_NeonWarm", [
+        (0.0, (1.0, 0.36, 0.02, 1.0)),
+        (0.45, (1.0, 0.08, 0.42, 1.0)),
+        (0.78, (0.58, 0.06, 1.0, 1.0)),
+        (1.0, (0.0, 0.78, 1.0, 1.0)),
+    ], axis="Z", emit_strength=2.35)
+    g_cool = _gm_make_gradient_neon_mat("GM_NeonCool", [
+        (0.0, (0.0, 0.78, 1.0, 1.0)),
+        (0.42, (0.28, 0.14, 1.0, 1.0)),
+        (0.76, (1.0, 0.08, 0.56, 1.0)),
+        (1.0, (1.0, 0.54, 0.04, 1.0)),
+    ], axis="Z", emit_strength=2.35)
+    g_horiz = _gm_make_gradient_neon_mat("GM_NeonHoriz", [
+        (0.0, (1.0, 0.36, 0.02, 1.0)),
+        (0.32, (1.0, 0.06, 0.58, 1.0)),
+        (0.68, (0.42, 0.10, 1.0, 1.0)),
+        (1.0, (0.0, 0.80, 1.0, 1.0)),
+    ], axis="X", emit_strength=2.35)
+    g_accent = _gm_make_gradient_neon_mat("GM_NeonAccent", [
+        (0.0, (0.04, 0.68, 1.0, 1.0)),
+        (0.55, (0.98, 0.10, 0.60, 1.0)),
+        (1.0, (1.0, 0.48, 0.06, 1.0)),
+    ], axis="Z", emit_strength=1.95)
+    g_plinth_lr = _gm_make_gradient_neon_mat("V10_PlinthLR", [
+        (0.0, (1.0, 0.42, 0.04, 1.0)),
+        (0.5, (0.64, 0.16, 1.0, 1.0)),
+        (1.0, (0.0, 0.80, 1.0, 1.0)),
+    ], axis="X", emit_strength=1.55)
+    g_plinth_rl = _gm_make_gradient_neon_mat("V10_PlinthRL", [
+        (0.0, (0.0, 0.80, 1.0, 1.0)),
+        (0.5, (0.96, 0.12, 0.60, 1.0)),
+        (1.0, (1.0, 0.42, 0.04, 1.0)),
+    ], axis="X", emit_strength=1.55)
 
-    # Back neon contour + 24-segment vivid ON/OFF chasing front LED trim
-    back_neon = make_pbr_mat("GM_BackNeon", (0.98, 0.14, 0.68), emission_color=(0.98, 0.10, 0.64), emission_strength=2.6)
-    build_m_contour_tube("GM_BackRail", y_pos=0.50, radius=0.036, outset=0.02, mat=back_neon)
+    n_pin_amber = make_pbr_mat("GM_PinAmber", (1.0, 0.44, 0.04), emission_color=(1.0, 0.40, 0.02), emission_strength=3.2)
+    n_cyan = make_pbr_mat("GM_CyanSolid", (0.0, 0.74, 1.0), emission_color=(0.0, 0.72, 1.0), emission_strength=2.2)
+    n_mag = make_pbr_mat("GM_MagSolid", (1.0, 0.06, 0.58), emission_color=(1.0, 0.06, 0.58), emission_strength=2.2)
+    n_amber = make_pbr_mat("GM_AmbSolid", (1.0, 0.42, 0.02), emission_color=(1.0, 0.38, 0.02), emission_strength=2.2)
+    tb_ring_mat = make_pbr_mat("GM_TBRing", (0.0, 0.84, 1.0), emission_color=(0.0, 0.82, 1.0), emission_strength=2.2)
 
-    led_mats = []
-    def _make_led(seg_i):
-        m = make_pbr_mat(f"GM_LED_{seg_i:02d}", (0.04, 0.88, 1.0), emission_color=(0.04, 0.88, 1.0), emission_strength=2.0)
-        led_mats.append(m)
-        return m
-    build_m_contour_segments("GM_LED", y_pos=-0.51, radius=0.032, outset=0.009, num_segs=24, mat_factory=_make_led)
+    # Backlit translucent ruby glass joystick ball + saturated linear-RGB candy acrylic buttons
+    ruby_ball = _gm_make_jewel_button_mat("GM_RubyBall", deep_rgb=(0.48, 0.008, 0.015), rim_rgb=(1.0, 0.14, 0.10), emit_center=0.06, emit_rim=1.05)
+    btn_mats = {
+        "red":    _gm_make_real_arcade_btn_mat("GM_BtnRed", (0.83, 0.008, 0.011), (1.0, 0.08, 0.10)),
+        "amber":  _gm_make_real_arcade_btn_mat("GM_BtnAmb", (0.95, 0.42, 0.004), (1.0, 0.54, 0.04)),
+        "blue":   _gm_make_real_arcade_btn_mat("GM_BtnBlu", (0.005, 0.15, 0.95), (0.06, 0.58, 1.0)),
+        "green":  _gm_make_real_arcade_btn_mat("GM_BtnGrn", (0.005, 0.57, 0.055), (0.08, 0.92, 0.30)),
+        "mag":    _gm_make_real_arcade_btn_mat("GM_BtnMag", (0.87, 0.014, 0.26), (1.0, 0.10, 0.52)),
+        "orange": _gm_make_real_arcade_btn_mat("GM_BtnOrg", (0.95, 0.10, 0.003), (1.0, 0.30, 0.03)),
+    }
 
-    # Twin recessed arcade CRT screens, painted marquees, slanted decks & stamped coin doors
-    for side, sx, marq_m, crt_m in (("L", -1.185, marq_l_mat, crt_l_mat), ("R", 1.185, marq_r_mat, crt_r_mat)):
-        add_beveled_box(f"GM_MarqueeBox_{side}", size=(0.66, 0.24, 0.22), location=(sx, -0.46, 2.36), bevel=0.016, mat=bezel_mat)
-        add_textured_quad(f"GM_MarqueeFace_{side}", width=0.59, height=0.16, location=(sx, -0.585, 2.36), mat=marq_m)
-
-        add_beveled_box(f"GM_CRTFrame_{side}", size=(0.64, 0.14, 0.56), location=(sx, -0.49, 1.84), bevel=0.02, mat=bezel_mat)
-        add_textured_quad(f"GM_CRTScreen_{side}", width=0.53, height=0.45, location=(sx, -0.565, 1.84), mat=crt_m)
-
-        add_beveled_box(f"GM_Deck_{side}", size=(0.68, 0.44, 0.12), location=(sx, -0.62, 1.40), rotation=(math.radians(18), 0, 0), bevel=0.02, mat=cab_mat)
-
-        add_beveled_box(f"GM_CoinBox_{side}", size=(0.48, 0.08, 0.62), location=(sx, -0.49, 0.52), bevel=0.014, mat=bezel_mat)
-        add_textured_quad(f"GM_CoinFace_{side}", width=0.40, height=0.54, location=(sx, -0.536, 0.52), mat=coin_mat)
-
-    # Twin joysticks with glossy glowing ball tops
-    joy_pivots = []
-    for side, jx, ball_col in (("L", -1.34, (1.0, 0.18, 0.68)), ("R", 1.03, (0.12, 0.94, 1.0))):
-        jp = add_empty(f"GM_JoyPivot_{side}", location=(jx, -0.68, 1.46))
-        add_cylinder(f"GM_JoyCollar_{side}", radius=0.068, depth=0.03, segs=18, mat=bezel_mat, parent=jp)
-        add_cylinder(f"GM_JoyShaft_{side}", radius=0.020, depth=0.22, segs=14, location=(0, 0, 0.11), mat=chrome_mat, parent=jp)
-        bm = make_pbr_mat(f"GM_JoyBall_{side}", ball_col, roughness=0.08, coat=1.0, emission_color=ball_col, emission_strength=2.2)
-        add_sphere(f"GM_JoyBall_{side}", radius=0.080, u_segs=18, v_segs=14, location=(0, 0, 0.24), mat=bm, parent=jp)
-        joy_pivots.append(jp)
-
-    # Glowing yellow + D-Pad prominently mounted on the center-left V slope
-    dpad_mat = make_pbr_mat("GM_DPadMat", (1.0, 0.84, 0.14), roughness=0.14, coat=0.9, emission_color=(1.0, 0.78, 0.12), emission_strength=2.4)
-    dpad_pivot = add_empty("GM_DPadPivot", location=(-0.38, -0.53, 1.18))
-    add_beveled_box("GM_DPadBase", size=(0.40, 0.05, 0.40), location=(0, 0.03, 0), rotation=(0, math.radians(45), 0), bevel=0.02, mat=bezel_mat, parent=dpad_pivot)
-    add_beveled_box("GM_DPadH", size=(0.34, 0.075, 0.115), location=(0, -0.02, 0), bevel=0.014, mat=dpad_mat, parent=dpad_pivot)
-    add_beveled_box("GM_DPadV", size=(0.115, 0.075, 0.34), location=(0, -0.02, 0), bevel=0.014, mat=dpad_mat, parent=dpad_pivot)
-
-    # Glowing neon ring badge at bottom center V
-    v_ring_mat = make_pbr_mat("GM_VRingMat", (0.14, 0.94, 1.0), emission_color=(0.12, 0.92, 1.0), emission_strength=2.8)
-    add_torus("GM_VRing", major_r=0.18, minor_r=0.028, location=(0.0, -0.53, 0.88), rotation=(math.radians(90), 0, 0), mat=v_ring_mat, visible_shadow=False)
-
-    # 8 Chunky colorful dome action buttons across both control decks + right center V bridge
-    btn_specs = [
-        ((-1.10, -0.71, 1.48), (0.10, 0.96, 1.0), True),
-        ((-0.97, -0.65, 1.50), (1.0, 0.82, 0.16), True),
-        ((1.28, -0.71, 1.48), (1.0, 0.18, 0.72), True),
-        ((1.41, -0.65, 1.50), (0.28, 1.0, 0.44), True),
-        ((0.26, -0.53, 1.18), (1.0, 0.22, 0.66), False),
-        ((0.46, -0.53, 1.28), (0.12, 0.94, 1.0), False),
-        ((0.46, -0.53, 1.08), (1.0, 0.62, 0.14), False),
-        ((0.00, -0.53, 0.88), (0.76, 0.28, 1.0), False),
+    # ---- 1. Twin Giant Straight Industrial Arcade Cabinets ----
+    cab_profile = [
+        (-0.52, 0.00),
+        (0.50, 0.00),
+        (0.52, 0.08),
+        (0.52, 2.40),
+        (0.36, 2.52),
+        (-0.62, 2.52),
+        (-0.68, 2.18),
+        (-0.52, 2.12),
+        (-0.52, 1.44),
+        (-0.86, 1.38),
+        (-0.88, 1.18),
+        (-0.54, 1.12),
+        (-0.54, 0.08),
     ]
-    buttons = []
-    for i, (pos, col, on_deck) in enumerate(btn_specs):
-        bm = make_pbr_mat(f"GM_BtnMat_{i}", col, roughness=0.12, coat=1.0, emission_color=col, emission_strength=2.0)
-        rot = (math.radians(-72), 0, 0) if on_deck else (math.radians(90), 0, 0)
-        r_ring = 0.072 if on_deck else 0.082
-        r_cap = 0.056 if on_deck else 0.066
-        add_cylinder(f"GM_BtnRing_{i}", radius=r_ring, depth=0.032, segs=16, location=pos, rotation=rot, mat=bezel_mat)
-        cap = add_cylinder(f"GM_BtnCap_{i}", radius=r_cap, depth=0.080, segs=16, location=pos, rotation=rot, bevel=0.018, mat=bm)
-        buttons.append((cap, bm, Vector(pos), col, on_deck, i))
+    outer_loop = [
+        (-0.535, 0.08),
+        (-0.535, 1.12),
+        (-0.880, 1.18),
+        (-0.860, 1.38),
+        (-0.518, 1.44),
+        (-0.518, 2.12),
+        (-0.680, 2.18),
+        (-0.618, 2.522),
+        (0.360, 2.522),
+    ]
+    inner_loop = [
+        (-0.468, 0.14),
+        (-0.468, 1.08),
+        (-0.785, 1.16),
+        (-0.770, 1.34),
+        (-0.448, 1.41),
+        (-0.448, 2.09),
+        (-0.598, 2.15),
+        (-0.545, 2.45),
+        (0.320, 2.45),
+    ]
+
+    cab_joy_l = None
+    cab_joy_r = None
+    cab_btns_l = []
+    cab_btns_r = []
+    ind_pill_mats = []
+
+    for side, sx, marq_m, crt_m, n_out_l, n_out_r in (
+        ("L", -1.24, marq_l_mat, crt_l_mat, g_warm, g_cool),
+        ("R", 1.24, marq_r_mat, crt_r_mat, g_cool, g_warm),
+    ):
+        add_beveled_box(f"GM_Plinth_{side}", size=(1.00, 1.00, 0.10), location=(sx, 0.0, 0.05), bevel=0.016, mat=lower_steel_mat)
+        add_beveled_box(f"V10_PlinthBarF_{side}", size=(0.90, 0.014, 0.013), location=(sx, -0.504, 0.050), bevel=0.003, mat=(g_plinth_lr if side == "L" else g_plinth_rl), visible_shadow=False)
+        add_beveled_box(f"GM_CoreRear_{side}", size=(0.86, 0.80, 2.34), location=(sx, 0.10, 1.24), bevel=0.022, mat=body_mat, uv_scale=0.55)
+        add_beveled_box(f"GM_LowerFront_{side}", size=(0.86, 0.22, 1.10), location=(sx, -0.39, 0.63), bevel=0.018, mat=body_mat, uv_scale=0.55)
+        # Molded steel roof deck + recessed louvre panel
+        add_beveled_box(f"GM_Roof_{side}", size=(1.02, 1.14, 0.09), location=(sx, -0.07, 2.475), bevel=0.022, mat=body_mat, uv_scale=0.55)
+        add_beveled_box(f"GM_RoofSteel_{side}", size=(0.76, 0.72, 0.042), location=(sx, 0.02, 2.534), bevel=0.012, mat=gunmetal_mat, visible_shadow=False)
+        for ri in range(4):
+            add_beveled_box(f"GM_RoofVent_{side}_{ri}", size=(0.56, 0.045, 0.016), location=(sx, -0.14 + ri * 0.11, 2.556), bevel=0.004, mat=void_mat, visible_shadow=False)
+        add_beveled_box(f"GM_RoofTrim_{side}", size=(0.68, 0.018, 0.012), location=(sx, -0.35, 2.548), bevel=0.003, mat=(n_amber if side == "L" else n_cyan), visible_shadow=False)
+
+        # Thick beveled cheeks + slim precision recessed gradient neon trims
+        for ch_name, ch_dx, n_core in (
+            ("Out", -0.475, n_out_l),
+            ("In", 0.475, n_out_r),
+        ):
+            cx = sx + ch_dx
+            _gm_extrude_profile_yz(f"GM_Cheek_{side}_{ch_name}", cab_profile, cx, width=0.092, bevel=0.020, segments=2, mat=body_mat, uv_scale=0.52)
+            out_dir = -0.048 if ch_dx < 0 else 0.048
+            _gm_add_slim_neon_channel(
+                f"GM_TrimOut_{side}_{ch_name}", [(cx + out_dir * 0.48, y, z) for y, z in outer_loop],
+                ch_r=0.020, core_r=0.0115, ch_mat=gunmetal_mat, core_mat=n_core,
+                n_off=(out_dir * 0.24, -0.014, 0.0),
+            )
+            _gm_add_slim_neon_channel(
+                f"GM_TrimIn_{side}_{ch_name}", [(cx + out_dir * 0.90, y, z) for y, z in inner_loop],
+                ch_r=0.014, core_r=0.008, ch_mat=housing_mat, core_mat=g_accent,
+                n_off=(out_dir * 0.18, -0.008, 0.0),
+            )
+
+        # High-density industrial brushed side-art panel + chrome bolts
+        side_x = sx + (-0.526 if side == "L" else 0.526)
+        rot_z = math.radians(-90) if side == "L" else math.radians(90)
+        add_textured_quad(f"GM_SideArt_{side}", width=0.80, height=1.84, location=(side_x, 0.06, 1.07), rotation=(0, 0, rot_z), mat=side_art_mat)
+        for by in (-0.34, 0.42):
+            for bz in (0.18, 1.15, 2.24):
+                add_cylinder(f"GM_Bolt_{side}_{int(by*10)}_{int(bz*10)}", radius=0.018, depth=0.018, segs=10, location=(side_x, by, bz), rotation=(0, math.radians(90), 0), bevel=0.004, mat=chrome_mat, visible_shadow=False)
+
+        # Overhanging glowing Marquee Bay + speaker grille
+        add_beveled_box(f"GM_MarqBack_{side}", size=(0.86, 0.16, 0.28), location=(sx, -0.52, 2.33), bevel=0.010, mat=housing_mat)
+        add_beveled_box(f"GM_MarqTop_{side}", size=(0.88, 0.16, 0.036), location=(sx, -0.62, 2.475), bevel=0.008, mat=gunmetal_mat)
+        add_beveled_box(f"GM_MarqBot_{side}", size=(0.88, 0.16, 0.038), location=(sx, -0.58, 2.185), bevel=0.008, mat=gunmetal_mat)
+        add_textured_quad(f"GM_MarqFace_{side}", width=0.82, height=0.25, location=(sx, -0.608, 2.33), rotation=(math.radians(-8), 0, 0), mat=marq_m)
+        add_beveled_box(f"GM_SpeakerPanel_{side}", size=(0.82, 0.10, 0.095), location=(sx, -0.50, 2.125), bevel=0.008, mat=gunmetal_mat)
+        for sp_i in range(11):
+            sp_x = sx - 0.31 + sp_i * 0.062
+            add_beveled_box(f"GM_SpSlot_{side}_{sp_i}", size=(0.022, 0.032, 0.056), location=(sp_x, -0.546, 2.125), bevel=0.003, mat=void_mat, visible_shadow=False)
+
+        # Deep unobstructed CRT monitor bay
+        add_beveled_box(f"GM_CRTShelf_{side}", size=(0.86, 0.28, 0.05), location=(sx, -0.44, 1.48), bevel=0.010, mat=housing_mat)
+        bz_piv = add_empty(f"GM_CRTPiv_{side}", location=(sx, -0.45, 1.78), rotation=(math.radians(-12), 0, 0))
+        add_beveled_box(f"GM_CRTBack_{side}", size=(0.84, 0.05, 0.56), location=(0.0, 0.045, 0.0), bevel=0.010, mat=housing_mat, parent=bz_piv)
+        add_beveled_box(f"GM_CRTBezelT_{side}", size=(0.85, 0.09, 0.056), location=(0.0, 0.0, 0.275), bevel=0.010, mat=gunmetal_mat, parent=bz_piv)
+        add_beveled_box(f"GM_CRTBezelB_{side}", size=(0.85, 0.09, 0.056), location=(0.0, 0.0, -0.275), bevel=0.010, mat=gunmetal_mat, parent=bz_piv)
+        add_beveled_box(f"GM_CRTBezelL_{side}", size=(0.056, 0.09, 0.58), location=(-0.395, 0.0, 0.0), bevel=0.010, mat=gunmetal_mat, parent=bz_piv)
+        add_beveled_box(f"GM_CRTBezelR_{side}", size=(0.056, 0.09, 0.58), location=(0.395, 0.0, 0.0), bevel=0.010, mat=gunmetal_mat, parent=bz_piv)
+        add_textured_quad(f"GM_CRTScreen_{side}", width=0.74, height=0.51, location=(0.0, 0.018, 0.0), mat=crt_m, parent=bz_piv)
+        add_textured_quad(f"GM_CRTGlass_{side}", width=0.74, height=0.51, location=(0.0, -0.018, 0.0), mat=glass_mat, parent=bz_piv, visible_shadow=False)
+
+        # Jutting Cabinet Steel Control Deck + stationary washer/ring + pivoting shaft/ruby ball
+        cab_dp = add_empty(f"GM_CabDeckPiv_{side}", location=(sx, -0.68, 1.29), rotation=(math.radians(17), 0, 0))
+        add_beveled_box(f"GM_CabDeck_{side}", size=(0.88, 0.44, 0.16), bevel=0.024, mat=deck_mat, parent=cab_dp)
+        add_beveled_box(f"GM_CabPlate_{side}", size=(0.78, 0.36, 0.022), location=(0, -0.01, 0.075), bevel=0.006, mat=inlay_mat, parent=cab_dp)
+        add_beveled_box(f"GM_CabDeckNeon_{side}", size=(0.84, 0.018, 0.018), location=(0, -0.220, 0.012), bevel=0.004, mat=g_horiz, parent=cab_dp, visible_shadow=False)
+        jp = _gm_add_joystick(f"CabJoy_{side}", (-0.24, -0.03, 0.088), (0, 0, 0), 0.068, 0.18, housing_mat, chrome_mat, ruby_ball, ring_mat=(n_amber if side == "L" else n_cyan), parent=cab_dp)
+        if side == "L":
+            cab_joy_l = jp
+        else:
+            cab_joy_r = jp
+
+        if side == "L":
+            # ARCADE (Space Shooter): staggered 3-button warm fire arc + twin 1P/2P pills + 1 safety toggle
+            shooter_btns = (
+                (0.03, -0.075, 0.048, "red"),
+                (0.165, -0.005, 0.042, "orange"),
+                (0.285, -0.075, 0.042, "amber"),
+            )
+            for bi, (bx_c, by_c, br_c, bkey) in enumerate(shooter_btns):
+                cap, hmat = _gm_add_jewel_btn(f"GM_CB_L_{bi}", (bx_c, by_c, 0.086), (0, 0, 0), br_c, housing_mat, chrome_mat, btn_mats[bkey], parent=cab_dp)
+                cab_btns_l.append((cap, hmat, cap.location.copy()))
+            ind_flange, _ = _gm_get_collar_mats()
+            for si, (sdx, lin_c, glow_c) in enumerate((
+                (0.115, (0.94, 0.36, 0.004), (1.0, 0.50, 0.04)),
+                (0.230, (0.83, 0.010, 0.015), (1.0, 0.12, 0.14)),
+            )):
+                pm = make_pbr_mat(f"GM_LPill_{si}", lin_c, roughness=0.14, coat=0.90, coat_roughness=0.03, emission_color=glow_c, emission_strength=0.45)
+                add_beveled_box(f"GM_LPillCol_{si}", size=(0.074, 0.046, 0.016), location=(sdx, 0.112, 0.092), bevel=0.005, mat=ind_flange, parent=cab_dp, visible_shadow=True)
+                add_beveled_box(f"GM_LPillCap_{si}", size=(0.056, 0.030, 0.022), location=(sdx, 0.112, 0.102), bevel=0.005, mat=pm, parent=cab_dp, visible_shadow=True)
+                ind_pill_mats.append((pm, 0.45))
+            add_cylinder("GM_CabSWBase_L", radius=0.020, depth=0.018, segs=14, location=(-0.05, 0.115, 0.093), bevel=0.003, mat=chrome_mat, parent=cab_dp, visible_shadow=False)
+            add_cylinder("GM_CabSWTop_L", radius=0.007, depth=0.050, segs=12, location=(-0.05, 0.115, 0.120), rotation=(math.radians(-20), 0, 0), mat=chrome_mat, parent=cab_dp, visible_shadow=False)
+        else:
+            # PLAY (Cyber-Maze): recessed pearl-cyan arcade trackball + 3 buttons + rotary dial
+            tb_flange, tb_well = _gm_get_collar_mats()
+            tb_mat = make_pbr_mat("GM_Trackball", (0.72, 0.84, 0.96), metallic=0.04, roughness=0.07, coat=1.0, coat_roughness=0.02)
+            tb_piv = add_empty("GM_TBPiv", location=(0.03, -0.025, 0.086), parent=cab_dp)
+            add_cylinder("GM_TBBezel", radius=0.084, depth=0.022, segs=32, location=(0, 0, 0.008), bevel=0.007, mat=tb_flange, parent=tb_piv, visible_shadow=True)
+            add_cylinder("GM_TBWell", radius=0.068, depth=0.014, segs=28, location=(0, 0, 0.015), mat=tb_well, parent=tb_piv, visible_shadow=False)
+            add_torus("GM_TBGlow", major_r=0.070, minor_r=0.0055, major_segs=32, minor_segs=10, location=(0, 0, 0.021), mat=tb_ring_mat, parent=tb_piv, visible_shadow=False)
+            add_sphere("GM_TBBall", radius=0.060, u_segs=28, v_segs=18, location=(0, 0, 0.006), mat=tb_mat, parent=tb_piv, visible_shadow=True)
+
+            maze_btns = (
+                (0.205, -0.082, 0.044, "blue"),
+                (0.285, 0.022, 0.044, "green"),
+                (0.170, 0.095, 0.032, "mag"),
+            )
+            for bi, (bx_c, by_c, br_c, bkey) in enumerate(maze_btns):
+                cap, hmat = _gm_add_jewel_btn(f"GM_CB_R_{bi}", (bx_c, by_c, 0.086), (0, 0, 0), br_c, housing_mat, chrome_mat, btn_mats[bkey], parent=cab_dp)
+                cab_btns_r.append((cap, hmat, cap.location.copy(), 0.010 if bkey == "mag" else 0.013))
+            add_cylinder("GM_RDialBase", radius=0.028, depth=0.022, segs=20, location=(-0.06, 0.115, 0.094), bevel=0.004, mat=gunmetal_mat, parent=cab_dp, visible_shadow=True)
+            add_torus("GM_RDialGlow", major_r=0.030, minor_r=0.0045, major_segs=24, minor_segs=8, location=(-0.06, 0.115, 0.089), mat=n_mag, parent=cab_dp, visible_shadow=False)
+            add_cylinder("GM_RDialCap", radius=0.018, depth=0.020, segs=16, location=(-0.06, 0.115, 0.110), bevel=0.004, mat=chrome_mat, parent=cab_dp, visible_shadow=False)
+
+        # REAL 3D Cast-Steel Coin Door
+        add_beveled_box(f"GM_CoinFrame_{side}", size=(0.56, 0.07, 0.78), location=(sx, -0.495, 0.54), bevel=0.016, mat=lower_steel_mat)
+        add_beveled_box(f"GM_CoinInner_{side}", size=(0.48, 0.04, 0.70), location=(sx, -0.514, 0.54), bevel=0.008, mat=housing_mat)
+        add_textured_quad(f"GM_CoinFace_{side}", width=0.45, height=0.67, location=(sx, -0.536, 0.54), mat=coin_mat)
+        for ci, cdx in enumerate((-0.11, 0.02)):
+            add_beveled_box(f"GM_CoinBezel_{side}_{ci}", size=(0.088, 0.030, 0.145), location=(sx + cdx, -0.544, 0.67), bevel=0.007, mat=lower_steel_mat, visible_shadow=False)
+            add_beveled_box(f"GM_CoinSlit_{side}_{ci}", size=(0.014, 0.018, 0.068), location=(sx + cdx, -0.556, 0.692), bevel=0.002, mat=void_mat, visible_shadow=False)
+            add_sphere(f"GM_CoinPin_{side}_{ci}", radius=0.010, u_segs=10, v_segs=8, location=(sx + cdx, -0.558, 0.630), scale=(1.0, 0.55, 1.0), mat=n_pin_amber, visible_shadow=False)
+        add_cylinder(f"GM_CoinLock_{side}", radius=0.024, depth=0.024, segs=18, location=(sx + 0.135, -0.544, 0.68), rotation=(math.radians(90), 0, 0), bevel=0.004, mat=chrome_mat, visible_shadow=False)
+        add_beveled_box(f"GM_CoinHatch_{side}", size=(0.18, 0.026, 0.15), location=(sx - 0.065, -0.544, 0.39), bevel=0.005, mat=lower_steel_mat, visible_shadow=False)
+        add_beveled_box(f"GM_CoinHatchIn_{side}", size=(0.14, 0.018, 0.11), location=(sx - 0.065, -0.550, 0.39), bevel=0.003, mat=void_mat, visible_shadow=False)
+        add_beveled_box(f"GM_CoinFlapLip_{side}", size=(0.14, 0.022, 0.014), location=(sx - 0.065, -0.556, 0.440), bevel=0.003, mat=chrome_mat, visible_shadow=False)
+        for rx_b in (-0.24, 0.24):
+            for rz_b in (0.19, 0.89):
+                add_cylinder(f"GM_CRivet_{side}_{int(rx_b*100)}_{int(rz_b*100)}", radius=0.014, depth=0.016, segs=10, location=(sx + rx_b, -0.530, rz_b), rotation=(math.radians(90), 0, 0), bevel=0.003, mat=chrome_mat, visible_shadow=False)
+        for bar_i in range(4):
+            bz = 0.24 + bar_i * 0.060
+            bm_bar = n_cyan if bar_i < 2 else (n_mag if bar_i == 2 else n_amber)
+            add_beveled_box(f"GM_LowBar_{side}_{bar_i}", size=(0.095, 0.014, 0.012), location=(sx + (0.37 if side == "L" else -0.37), -0.525, bz), bevel=0.003, mat=bm_bar, visible_shadow=False)
+
+    # ---- 2. Straight Architectural Steel V-Frame with Gussets & Slim Gradient Neon ----
+    v_top_l, v_bot_l = (-0.76, 0.04, 2.24), (-0.16, 0.04, 0.34)
+    v_top_r, v_bot_r = (0.76, 0.04, 2.24), (0.16, 0.04, 0.34)
+    for side, p0, p1 in (("L", v_top_l, v_bot_l), ("R", v_top_r, v_bot_r)):
+        v0, v1 = Vector(p0), Vector(p1)
+        mid = (v0 + v1) * 0.5
+        d = v1 - v0
+        ang_y = math.atan2(d.x, -d.z)
+        add_beveled_box(f"GM_VStrut_{side}", size=(0.24, 0.50, d.length + 0.16), location=mid, rotation=(0, -ang_y, 0), bevel=0.028, segments=2, mat=body_mat)
+        add_textured_quad(f"GM_VArt_{side}", width=0.16, height=d.length * 0.88, location=(mid.x, mid.y - 0.256, mid.z), rotation=(0, -ang_y, 0), mat=v_art_mat)
+        gx = -0.78 if side == "L" else 0.78
+        add_beveled_box(f"GM_VGusset_{side}", size=(0.18, 0.56, 0.28), location=(gx, 0.04, 2.18), bevel=0.022, mat=gunmetal_mat)
+    add_beveled_box("GM_VApexCap", size=(0.48, 0.50, 0.24), location=(0.0, 0.04, 0.34), bevel=0.028, segments=2, mat=lower_steel_mat)
+
+    v_front_out = [(-0.80, -0.22, 2.30), (-0.18, -0.22, 0.28), (0.18, -0.22, 0.28), (0.80, -0.22, 2.30)]
+    v_front_in = [(-0.68, -0.23, 2.28), (-0.12, -0.23, 0.42), (0.12, -0.23, 0.42), (0.68, -0.23, 2.28)]
+    _gm_add_slim_neon_channel("GM_VNeonOut", v_front_out, ch_r=0.022, core_r=0.0125, ch_mat=gunmetal_mat, core_mat=g_cool, n_off=(0, -0.014, 0))
+    _gm_add_slim_neon_channel("GM_VNeonIn", v_front_in, ch_r=0.018, core_r=0.010, ch_mat=housing_mat, core_mat=g_warm, n_off=(0, -0.012, 0))
+    v_rear = [(-0.78, 0.28, 2.28), (-0.17, 0.28, 0.30), (0.17, 0.28, 0.30), (0.78, 0.28, 2.28)]
+    add_tube_along_points("GM_VNeonRear", v_rear, radius=0.012, sides=10, mat=g_accent, visible_shadow=False)
+
+    # ---- 3. Sleek Heavy Brushed-Steel Hex Command Console ----
+    deck_piv = add_empty("GM_CenterDeckPiv", location=(0.0, -0.64, 0.94), rotation=(math.radians(18), 0, 0))
+    _, rim_xy = _gm_build_hex_deck("GM_CenterDeckHull", w_back=1.60, w_front=1.18, depth_b=0.34, depth_f=0.34, height=0.26, bevel=0.030, mat=deck_mat, parent=deck_piv)
+    plate_obj, plate_pts = _gm_build_hex_deck("GM_CenterDeckPlate", w_back=1.46, w_front=1.06, depth_b=0.28, depth_f=0.28, height=0.030, bevel=0.008, mat=inlay_mat, parent=deck_piv)
+    plate_obj.location.z = 0.124
+    _gm_add_hex_decal("GM_DeckDecal", plate_pts, z_top=0.1415, x_min=-0.73, x_max=0.73, y_min=-0.28, y_max=0.28, mat=deck_decal_mat, parent=deck_piv)
+
+    rim_top = [(x * 1.005, y * 1.008, 0.102) for x, y in rim_xy]
+    rim_bot = [(x * 1.005, y * 1.008, -0.088) for x, y in rim_xy]
+    add_tube_along_points("GM_DeckNeonTop", rim_top, radius=0.0125, sides=10, closed=True, mat=g_horiz, parent=deck_piv, visible_shadow=False)
+    add_tube_along_points("GM_DeckNeonBot", rim_bot, radius=0.0110, sides=10, closed=True, mat=g_warm, parent=deck_piv, visible_shadow=False)
+
+    for sx_s in (-0.52, 0.52):
+        add_beveled_box(f"GM_DeckSupport_{sx_s:.2f}", size=(0.14, 0.52, 0.16), location=(sx_s, 0.42, -0.06), bevel=0.018, mat=gunmetal_mat, parent=deck_piv)
+
+    # HERO Oversized Wet Ruby-Glass Ball-Top Joystick (stationary base, pivoting shaft/ball)
+    hero_joy = _gm_add_joystick("HeroJoy", (-0.43, -0.02, 0.148), (0, 0, 0), 0.106, 0.28, housing_mat, chrome_mat, ruby_ball, ring_mat=g_cool, parent=deck_piv)
+
+    # Center Machined Steel Switch & Dial Bank
+    add_beveled_box("GM_SwitchPanel", size=(0.42, 0.34, 0.028), location=(0.0, -0.01, 0.148), bevel=0.006, mat=gunmetal_mat, parent=deck_piv, visible_shadow=False)
+    for ti, (tx, tilt, tmat) in enumerate((
+        (-0.13, -24, n_cyan),
+        (0.0, 22, n_mag),
+        (0.13, -24, n_amber),
+    )):
+        add_cylinder(f"GM_TogBase_{ti}", radius=0.026, depth=0.024, segs=16, location=(tx, 0.075, 0.168), bevel=0.004, mat=chrome_mat, parent=deck_piv, visible_shadow=False)
+        add_cylinder(f"GM_TogLever_{ti}", radius=0.0085, depth=0.098, segs=12, location=(tx, 0.075, 0.212), rotation=(math.radians(tilt), 0, 0), mat=chrome_mat, parent=deck_piv, visible_shadow=False)
+        add_sphere(f"GM_TogTip_{ti}", radius=0.015, u_segs=12, v_segs=10, location=(tx, 0.075 - math.sin(math.radians(tilt)) * 0.044, 0.256), mat=tmat, parent=deck_piv, visible_shadow=False)
+    add_cylinder("GM_DialBase", radius=0.054, depth=0.032, segs=24, location=(0.0, -0.030, 0.172), bevel=0.006, mat=housing_mat, parent=deck_piv, visible_shadow=False)
+    add_torus("GM_DialGlow", major_r=0.058, minor_r=0.0085, major_segs=32, minor_segs=10, location=(0.0, -0.030, 0.164), mat=n_amber, parent=deck_piv, visible_shadow=False)
+    add_cylinder("GM_DialCap", radius=0.036, depth=0.026, segs=22, location=(0.0, -0.030, 0.194), bevel=0.005, mat=chrome_mat, parent=deck_piv, visible_shadow=False)
+    for si, (sx_b, lin_c, glow_c) in enumerate((
+        (-0.115, (0.94, 0.36, 0.004), (1.0, 0.50, 0.04)),
+        (0.115, (0.005, 0.56, 0.94), (0.06, 0.84, 1.0)),
+    )):
+        ind_cap = make_pbr_mat(f"GM_IndCap_{si}", lin_c, roughness=0.12, coat=0.92, coat_roughness=0.03, emission_color=glow_c, emission_strength=0.45)
+        ind_flange, _ = _gm_get_collar_mats()
+        add_beveled_box(f"GM_DeckIndCol_{si}", size=(0.092, 0.060, 0.018), location=(sx_b, -0.118, 0.165), bevel=0.006, mat=ind_flange, parent=deck_piv, visible_shadow=True)
+        add_beveled_box(f"GM_DeckInd_{si}", size=(0.072, 0.040, 0.028), location=(sx_b, -0.118, 0.178), bevel=0.007, segments=2, mat=ind_cap, parent=deck_piv, visible_shadow=True)
+        ind_pill_mats.append((ind_cap, 0.45))
+    for li, (lx, lmat) in enumerate(((-0.15, n_amber), (-0.09, n_cyan), (0.09, n_mag), (0.15, n_amber))):
+        add_sphere(f"GM_TinyLED_{li}", radius=0.010, u_segs=10, v_segs=8, location=(lx, -0.030, 0.168), mat=lmat, parent=deck_piv, visible_shadow=False)
+
+    # RIGHT 4 Jewel-Like Translucent Candy Acrylic Buttons
+    hero_btns = []
+    for bi, (bx, by, bkey) in enumerate((
+        (0.312, -0.010, "red"),
+        (0.430, 0.096, "amber"),
+        (0.430, -0.116, "blue"),
+        (0.548, -0.010, "green"),
+    )):
+        cap, hmat = _gm_add_jewel_btn(f"GM_HBtn_{bi}", (bx, by, 0.142), (0, 0, 0), 0.058, housing_mat, chrome_mat, btn_mats[bkey], parent=deck_piv)
+        hero_btns.append((cap, hmat, cap.location.copy()))
+
+    # Front vertical lip slim strip + recessed status diodes
+    add_beveled_box("GM_LipStrip", size=(0.94, 0.014, 0.014), location=(0.0, -0.342, 0.0), bevel=0.003, mat=g_horiz, parent=deck_piv, visible_shadow=False)
+    for li, lx in enumerate((-0.38, 0.0, 0.38)):
+        add_beveled_box(f"GM_LipLED_{li}", size=(0.082 if li == 1 else 0.048, 0.024, 0.028), location=(lx, -0.345, 0.0), bevel=0.005, mat=(n_cyan if li == 1 else n_pin_amber), parent=deck_piv, visible_shadow=False)
 
     def animate(theta):
-        # Vivid ON/OFF chasing neon lights around all 24 M contour segments (2x harmonic wave)
-        head1 = ((2.0 * theta) / (2.0 * math.pi)) * 24.0
-        head2 = (head1 + 12.0) % 24.0
-        for i, m in enumerate(led_mats):
-            d1 = min((i - head1) % 24.0, (head1 - i) % 24.0)
-            d2 = min((i - head2) % 24.0, (head2 - i) % 24.0)
-            p = max(math.exp(-(d1 * d1) / 3.2), math.exp(-(d2 * d2) / 3.2))
-            # Sharp ON/OFF step bias for unmistakable arcade chase
-            on_val = 1.0 if p > 0.36 else 0.08
-            t_col = (i / 24.0)
-            if t_col < 0.33:
-                col = (0.04, 0.90, 1.0)
-            elif t_col < 0.66:
-                col = (1.0, 0.12, 0.68)
-            else:
-                col = (1.0, 0.62, 0.10)
-            set_emission_strength(m, 0.12 + 4.8 * on_val, color=col)
+        # 1. Swap live 16-frame CRT gameplay textures (exact 2pi-periodic wrap)
+        frame_idx = int(round((theta / (2.0 * math.pi)) * 16.0)) % 16
+        crt_l_tex_node.image = crt_l_imgs[frame_idx]
+        crt_r_tex_node.image = crt_r_imgs[frame_idx]
 
-        # Alternating ON/OFF marquee & coin-slot blink (exact 2x / 3x integer harmonics)
-        blink_a = 0.5 + 0.5 * math.sin(2.0 * theta)
-        blink_b = 0.5 + 0.5 * math.sin(2.0 * theta + math.pi)
-        marq_l_bsdf.inputs["Emission Strength"].default_value = 0.65 + 3.2 * (1.0 if blink_a > 0.45 else 0.0)
-        marq_r_bsdf.inputs["Emission Strength"].default_value = 0.65 + 3.2 * (1.0 if blink_b > 0.45 else 0.0)
-        coin_bsdf.inputs["Emission Strength"].default_value = 0.45 + 3.6 * (0.5 + 0.5 * math.sin(3.0 * theta))
-        set_emission_strength(v_ring_mat, 0.35 + 4.6 * blink_a)
+        # 2. Gentle breathing pulse on marquees & CRTs + subtle neon shimmer
+        #    ONLY animate Emission Strength (NEVER overwrite gradient-neon ColorRamp links!)
+        pulse_a = 0.5 + 0.5 * math.sin(2.0 * theta)
+        pulse_b = 0.5 + 0.5 * math.sin(2.0 * theta + math.pi)
+        marq_l_bsdf.inputs["Emission Strength"].default_value = 1.30 + 0.28 * pulse_a
+        marq_r_bsdf.inputs["Emission Strength"].default_value = 1.30 + 0.28 * pulse_b
+        crt_l_bsdf.inputs["Emission Strength"].default_value = 1.56 + 0.24 * pulse_a
+        crt_r_bsdf.inputs["Emission Strength"].default_value = 1.56 + 0.24 * pulse_b
 
-        # CRT subtle animated scan/scroll + brightness pulse (exact integer 0/1 tile)
-        u = theta / (2.0 * math.pi)
-        crt_l_map.inputs["Location"].default_value = (0.0, u * 0.08 * math.sin(2.0 * theta), 0.0)
-        crt_r_map.inputs["Location"].default_value = (0.0, -u * 0.08 * math.sin(2.0 * theta), 0.0)
-        crt_l_bsdf.inputs["Emission Strength"].default_value = 2.0 + 1.2 * blink_a
-        crt_r_bsdf.inputs["Emission Strength"].default_value = 2.0 + 1.2 * blink_b
+        set_emission_strength(g_warm, 2.15 + 0.45 * pulse_a)
+        set_emission_strength(g_cool, 2.15 + 0.45 * pulse_b)
+        set_emission_strength(g_horiz, 2.15 + 0.45 * pulse_a)
+        set_emission_strength(g_accent, 1.78 + 0.38 * pulse_b)
+        set_emission_strength(g_plinth_lr, 1.42 + 0.34 * pulse_a)
+        set_emission_strength(g_plinth_rl, 1.42 + 0.34 * pulse_b)
 
-        # Joysticks wobble playfully
-        joy_pivots[0].rotation_euler = Euler((math.radians(18) * math.sin(theta), math.radians(20) * math.cos(theta), 0), "XYZ")
-        joy_pivots[1].rotation_euler = Euler((math.radians(18) * math.cos(2.0 * theta), math.radians(-18) * math.sin(theta), 0), "XYZ")
+        set_emission_strength(n_cyan, 2.0 + 0.65 * pulse_a)
+        set_emission_strength(n_mag, 2.0 + 0.65 * pulse_b)
+        set_emission_strength(n_amber, 2.0 + 0.65 * (0.5 + 0.5 * math.sin(2.0 * theta + 1.1)))
+        set_emission_strength(n_pin_amber, 2.8 + 0.90 * (0.5 + 0.5 * math.sin(4.0 * theta)))
+        set_emission_strength(tb_ring_mat, 1.85 + 1.30 * pulse_a)
+        for pi, (pm, base_e) in enumerate(ind_pill_mats):
+            set_emission_strength(pm, base_e + 0.38 * (0.5 + 0.5 * math.sin(2.0 * theta + pi * 1.4)))
 
-        # + D-pad rocks cleanly through all 4 cardinal directions + emissive pulse
-        dpad_pivot.rotation_euler = Euler((math.radians(16) * math.sin(theta), 0.0, math.radians(16) * math.cos(theta)), "XYZ")
-        dpad_pivot.location = Vector((-0.38, -0.53 + 0.025 * (0.5 + 0.5 * math.sin(2.0 * theta)), 1.18))
-        set_emission_strength(dpad_mat, 1.4 + 3.6 * (0.5 + 0.5 * math.sin(2.0 * theta)))
+        # 3. Sync left shooter joystick X tilt to ship horizontal velocity (cos(theta)) + FIRE button beats
+        cab_joy_l.rotation_euler = Euler((math.radians(5.0) * math.sin(2.0 * theta), math.radians(16.0) * math.cos(theta), 0.0), "XYZ")
+        fire_press = max(0.0, math.cos(4.0 * theta)) ** 2
+        cap0, hmat0, bp0 = cab_btns_l[0]
+        cap0.location = Vector((bp0.x, bp0.y, bp0.z - 0.015 * fire_press))
+        if hmat0 is not None:
+            set_emission_strength(hmat0, 1.55 + 1.35 * fire_press)
+        for bi in (1, 2):
+            cap_i, hmat_i, bp_i = cab_btns_l[bi]
+            p = max(0.0, math.sin(2.0 * theta + bi * 1.7)) ** 2
+            cap_i.location = Vector((bp_i.x, bp_i.y, bp_i.z - 0.013 * p))
+            if hmat_i is not None:
+                set_emission_strength(hmat_i, 1.55 + 1.15 * p)
 
-        # ALL 8 chunky buttons visibly depress & spring back up with bright press flash (2x wave)
-        for cap, bm, base_pos, base_col, on_deck, idx in buttons:
-            press = max(0.0, math.sin(2.0 * theta + idx * (2.0 * math.pi / len(buttons)))) ** 2
-            dy = 0.058 * press
-            dz = -0.028 * press if on_deck else 0.0
-            cap.location = Vector((base_pos.x, base_pos.y + dy, base_pos.z + dz))
-            flash_col = tuple(base_col[c] + (1.0 - base_col[c]) * 0.55 * press for c in range(3))
-            set_emission_strength(bm, 1.6 + 5.0 * press, color=flash_col)
+        # 4. Sync right maze joystick wobble & button presses to cyber-runner movement/turns
+        cab_joy_r.rotation_euler = Euler((math.radians(12.0) * math.sin(theta - 0.6), math.radians(14.0) * math.cos(theta - 0.6), 0.0), "XYZ")
+        for bi, (cap_i, hmat_i, bp_i, depth_i) in enumerate(cab_btns_r):
+            p = max(0.0, math.sin(2.0 * theta + 0.8 + bi * 2.1)) ** 2
+            cap_i.location = Vector((bp_i.x, bp_i.y, bp_i.z - depth_i * p))
+            if hmat_i is not None:
+                set_emission_strength(hmat_i, 1.55 + 1.25 * p)
+
+        # 5. Center hero ruby joystick orbital wobble + sequential presses on the 4 center jewel buttons
+        hero_joy.rotation_euler = Euler((math.radians(11.0) * math.sin(theta), math.radians(13.0) * math.cos(theta), 0.0), "XYZ")
+        for bi, (cap_i, hmat_i, bp_i) in enumerate(hero_btns):
+            p = max(0.0, math.sin(2.0 * theta + bi * (0.5 * math.pi))) ** 2
+            cap_i.location = Vector((bp_i.x, bp_i.y, bp_i.z - 0.016 * p))
+            if hmat_i is not None:
+                set_emission_strength(hmat_i, 1.55 + 1.35 * p)
 
     animate(0.0)
     return animate, bloom_ok
