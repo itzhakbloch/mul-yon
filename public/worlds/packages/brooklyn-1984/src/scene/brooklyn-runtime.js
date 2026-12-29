@@ -199,8 +199,17 @@ export function createBrooklynRuntime({
   const cutsceneFrameScratch = createCutsceneFrameScratch();
   const dynamicPedObstacles = [];
   const solidPeopleScratch = [];
+  const glbPatrolIdsSet = new Set();
+  const steererOptionsScratch = { dynamicObstacles: dynamicPedObstacles, playerPos: null };
   const parallelOffsetX = parallelBlock ? parallelBlock.offsetX : 0;
   let lastFadeWritten = 0;
+  let lastTimeOfDayLabel = null;
+  let lastStorefrontRefreshMs = -Infinity;
+  let lastStorefrontMode = null;
+  let lastStorefrontZoneId = null;
+  let lastStorefrontZoneType = null;
+  let lastStorefrontInteriorHomeId = null;
+  let lastStorefrontClockHour = null;
 
   function setCutsceneFade(value) {
     const v = clamp(Number.isFinite(value) ? value : 0, 0, 1);
@@ -229,7 +238,11 @@ export function createBrooklynRuntime({
     stateRef.world.storefrontSigns = architecture.storefrontSigns;
     stateRef.world.storefrontStates = architecture.storefrontStates;
     if (domRefs?.timeOfDayLabel) {
-      domRefs.timeOfDayLabel.textContent = formatClockDayLabel(runtime.clockHour);
+      const dayLabel = formatClockDayLabel(runtime.clockHour);
+      if (dayLabel !== lastTimeOfDayLabel) {
+        lastTimeOfDayLabel = dayLabel;
+        domRefs.timeOfDayLabel.textContent = dayLabel;
+      }
     }
   }
 
@@ -512,7 +525,7 @@ export function createBrooklynRuntime({
     } else {
       syncHeroWalking(vehicles.heroRig, { headlightsOn: runtime.headlightsOn, nightAmount: runtime.nightAmount });
       const stepMode = physics.getMode();
-      solidPeopleScratch.length = 0;
+      let solidPeopleCount = 0;
       if (stepMode === "exterior") {
         const solidList = typeof getGlbPedestrians === "function" ? getGlbPedestrians() : null;
         if (Array.isArray(solidList)) {
@@ -523,10 +536,15 @@ export function createBrooklynRuntime({
             const sx = entry.steerer ? entry.steerer.x : (Number.isFinite(entry.x) ? entry.x : wrapper.position.x);
             const sz = entry.steerer ? entry.steerer.z : (Number.isFinite(entry.z) ? entry.z : wrapper.position.z);
             const rad = entry.label === "baby_stroller" ? 0.36 : (entry.label === "girl_kid" ? 0.40 : 0.50);
-            solidPeopleScratch.push({ x: sx, z: sz, radius: rad });
+            const slot = solidPeopleScratch[solidPeopleCount] || (solidPeopleScratch[solidPeopleCount] = { x: 0, z: 0, radius: 0.5 });
+            slot.x = sx;
+            slot.z = sz;
+            slot.radius = rad;
+            solidPeopleCount += 1;
           }
         }
       }
+      solidPeopleScratch.length = solidPeopleCount;
       const stepRes = physics.stepPlayer(dt, {
         forward: seatedState?.active ? 0 : (rawInput?.throttle ?? 0),
         strafe: seatedState?.active ? 0 : (rawInput?.steer ?? 0),
@@ -705,6 +723,12 @@ export function createBrooklynRuntime({
     const glbPedestrians = typeof getGlbPedestrians === "function"
       ? getGlbPedestrians()
       : (getGlbPedestrian() ? [{ wrapper: getGlbPedestrian(), patrolId: actors.patrolPeople?.[0]?.id || null, static: false }] : []);
+    glbPatrolIdsSet.clear();
+    if (Array.isArray(glbPedestrians)) {
+      for (let i = 0; i < glbPedestrians.length; i += 1) {
+        glbPatrolIdsSet.add(glbPedestrians[i]?.patrolId);
+      }
+    }
     if (glbPedestrians && glbPedestrians.length > 0) {
       for (const entry of glbPedestrians) {
         const wrapper = entry?.wrapper;
@@ -804,40 +828,37 @@ export function createBrooklynRuntime({
           wrapper.visible = true;
           const hasWalk = Boolean(wrapper.userData?.hasWalkClip) || (Array.isArray(wrapper.userData?.fallback) && wrapper.userData.fallback.length > 0);
           if (mode === "exterior" && !reducedMotion) {
-            dynamicPedObstacles.length = 0;
-            for (const other of glbPedestrians) {
+            let pedObstacleCount = 0;
+            for (let i = 0; i < glbPedestrians.length; i += 1) {
+              const other = glbPedestrians[i];
               if (other === entry || !other?.wrapper?.visible) continue;
               const ox = other.steerer ? other.steerer.x : other.wrapper.position.x;
               const oz = other.steerer ? other.steerer.z : other.wrapper.position.z;
-              dynamicPedObstacles.push({
-                kind: "pedestrian",
-                id: other.patrolId || other.label || null,
-                x: ox,
-                z: oz,
-                halfX: 0.24,
-                halfZ: 0.24,
-                radius: 0.26
+              const slot = dynamicPedObstacles[pedObstacleCount] || (dynamicPedObstacles[pedObstacleCount] = {
+                kind: "pedestrian", id: null, x: 0, z: 0, halfX: 0.24, halfZ: 0.24, radius: 0.26
               });
+              slot.id = other.patrolId || other.label || null;
+              slot.x = ox;
+              slot.z = oz;
+              pedObstacleCount += 1;
             }
             if (Array.isArray(actors.patrolPeople)) {
-              for (const pp of actors.patrolPeople) {
+              for (let i = 0; i < actors.patrolPeople.length; i += 1) {
+                const pp = actors.patrolPeople[i];
                 if (!pp || pp.id === entry.patrolId || pp.hidden || pp.offDuty) continue;
-                if (glbPedestrians.some(g => g.patrolId === pp.id)) continue;
-                dynamicPedObstacles.push({
-                  kind: "pedestrian",
-                  id: pp.id || null,
-                  x: pp.currentX,
-                  z: pp.currentZ,
-                  halfX: 0.24,
-                  halfZ: 0.24,
-                  radius: 0.26
+                if (glbPatrolIdsSet.has(pp.id)) continue;
+                const slot = dynamicPedObstacles[pedObstacleCount] || (dynamicPedObstacles[pedObstacleCount] = {
+                  kind: "pedestrian", id: null, x: 0, z: 0, halfX: 0.24, halfZ: 0.24, radius: 0.26
                 });
+                slot.id = pp.id || null;
+                slot.x = pp.currentX;
+                slot.z = pp.currentZ;
+                pedObstacleCount += 1;
               }
             }
-            const step = stepGlbPedestrianSteerer(entry.steerer, dt, {
-              dynamicObstacles: dynamicPedObstacles,
-              playerPos: eyePos
-            });
+            dynamicPedObstacles.length = pedObstacleCount;
+            steererOptionsScratch.playerPos = eyePos;
+            const step = stepGlbPedestrianSteerer(entry.steerer, dt, steererOptionsScratch);
             const groundY = typeof streetSurfaceY === "function" ? streetSurfaceY(step.x) : 0.188;
             wrapper.position.set(step.x, groundY, step.z);
             wrapper.rotation.y = step.yaw;
@@ -1082,7 +1103,27 @@ export function createBrooklynRuntime({
       parallelBlock?.setAtmosphere?.(atmo);
     }
 
-    architecture.refreshStorefrontStates(nowMs);
+    const zoneId = currentZone?.zoneId ?? null;
+    const zoneType = currentZone?.zoneType ?? null;
+    let storefrontClockJumped = false;
+    if (lastStorefrontClockHour !== null) {
+      const clockDiff = Math.abs(runtime.clockHour - lastStorefrontClockHour) % 24;
+      storefrontClockJumped = Math.min(clockDiff, 24 - clockDiff) > 1;
+    }
+    const storefrontContextChanged = mode !== lastStorefrontMode
+      || zoneId !== lastStorefrontZoneId
+      || zoneType !== lastStorefrontZoneType
+      || interiorLoadedHomeId !== lastStorefrontInteriorHomeId
+      || storefrontClockJumped;
+    if (storefrontContextChanged || nowMs - lastStorefrontRefreshMs >= 1000) {
+      architecture.refreshStorefrontStates(nowMs, storefrontContextChanged);
+      lastStorefrontRefreshMs = nowMs;
+      lastStorefrontMode = mode;
+      lastStorefrontZoneId = zoneId;
+      lastStorefrontZoneType = zoneType;
+      lastStorefrontInteriorHomeId = interiorLoadedHomeId;
+      lastStorefrontClockHour = runtime.clockHour;
+    }
     if (mode === "exterior" && Array.isArray(smartRooms) && smartRooms.length > 0) {
       let nowInside = null;
       for (const room of smartRooms) {

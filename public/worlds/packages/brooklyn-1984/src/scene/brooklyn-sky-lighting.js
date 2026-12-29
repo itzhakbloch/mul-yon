@@ -304,8 +304,9 @@ export function createSkyLighting({
   }
 
   /**
-   * Register the golden-hour HDRI. It is kept aside until the atmosphere is
-   * warm enough to use it, so daytime keeps the bright procedural sky probe.
+   * Register a fallback HDR environment map. The continuous procedural sky probe
+   * stays active whenever it exists (no hard-swap pop); the HDR map is used only
+   * when no procedural probe is available.
    */
   function setHdrEnvironment(envMap) {
     hdrEnvironmentMap = envMap || null;
@@ -404,6 +405,7 @@ export function createSkyLighting({
   return {
     shadowSize,
     get envRenderTarget() { return envRenderTarget; },
+    get hasProceduralEnvironment() { return Boolean(proceduralEnvMap); },
     disposeProceduralEnvironment,
     setHdrEnvironment,
     setLampPositions,

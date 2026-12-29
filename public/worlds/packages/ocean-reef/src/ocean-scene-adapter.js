@@ -433,6 +433,15 @@ export function createOceanSceneAdapter({ THREE, data, reducedMotion = false, ac
     triggerPortal,
     getTelemetryText,
     getDiagnostics,
+    copyCameraState(outPosition, outAngles) {
+      if (outPosition && outPosition.length >= 3) {
+        outPosition[0] = subState.x;
+        outPosition[1] = subState.y;
+        outPosition[2] = subState.z;
+      }
+      if (outAngles) outAngles.yaw = subState.yaw;
+      return true;
+    },
     dispose() {
       disposeSceneResources(scene, disposables);
     }

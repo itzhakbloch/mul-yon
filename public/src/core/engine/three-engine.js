@@ -123,6 +123,8 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   let renderer = null;
   let initError = null;
   let supported = false;
+  let contextLost = false;
+  const qualityFrameMeta = { hidden: false };
   let activeAdapter = null;
   let activePackage = null;
   let packageIndex = buildWorldPackageIndex([]);
@@ -154,6 +156,20 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   if (supported) {
     observeCanvasSize();
     watchDevicePixelRatio();
+    canvas.addEventListener?.("webglcontextlost", onContextLost, false);
+    canvas.addEventListener?.("webglcontextrestored", onContextRestored, false);
+  }
+
+  function onContextLost(event) {
+    event?.preventDefault?.();
+    contextLost = true;
+  }
+
+  function onContextRestored() {
+    contextLost = false;
+    if (!renderer || !supported) return;
+    resetRendererState();
+    resize(activeAdapter?.camera ?? null);
   }
 
   function resize(camera = activeAdapter?.camera ?? null) {
@@ -328,7 +344,11 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     canvas.hidden = false;
     canvas.style.display = "block";
 
+    // P5-1 safe swap with a single render: clear stale renderer state and render
+    // nextAdapter BEFORE disposing previousAdapter. If first render/resize throws,
+    // previousAdapter is still intact and restored below.
     try {
+      resetRendererState();
       resize(nextAdapter.camera ?? null);
       renderer.render(nextAdapter.scene, nextAdapter.camera);
     } catch (err) {
@@ -341,6 +361,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
         canvas.hidden = false;
         canvas.style.display = "block";
         try {
+          resetRendererState();
           resize(previousAdapter.camera ?? null);
           renderer.render(previousAdapter.scene, previousAdapter.camera);
         } catch {
@@ -356,11 +377,8 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     activeAdapter = nextAdapter;
     activePackage = nextAdapter;
     activeWorldLabel = resolveWorldLabel(data);
+    activeAdapter?.setQualityKnobs?.(getQualityTierKnobs(effectiveQualityTier));
     disposeAdapter(previousAdapter);
-    resetRendererState();
-    resize(activeAdapter.camera ?? null);
-    // Re-render after resetRendererState clears renderer buffers.
-    renderer.render(activeAdapter.scene, activeAdapter.camera);
 
     if (perfTelemetry.enabled) {
       const worldLabel = activeWorldLabel;
@@ -378,7 +396,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   }
 
   function update(delta, time, controlInput = {}) {
-    if (!supported || !renderer || !activeAdapter) return;
+    if (!supported || !renderer || !activeAdapter || contextLost) return;
     // ResizeObserver covers normal layout changes, but browser zoom, window
     // bounds under automation, and DPR emulation can move the CSS box without a
     // delivered observer callback. One integer compare per frame guarantees the
@@ -391,6 +409,14 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     activeAdapter.update(delta, time, controlInput);
     activeAdapter.beforeRender?.(renderer);
     renderer.render(activeAdapter.scene, activeAdapter.camera);
+    if (qualityMode === "auto" && qualityAutoScaler) {
+      const frameMs = Number.isFinite(delta) ? delta * 1000 : 0;
+      qualityFrameMeta.hidden = typeof document !== "undefined" ? Boolean(document.hidden) : false;
+      const res = qualityAutoScaler.recordFrame(frameMs, qualityFrameMeta);
+      if (res?.changed) {
+        applyQualityTier(res.tier, res.pixelRatioScale);
+      }
+    }
     if (perfTelemetry.enabled) {
       const nowMs = readNowMs();
       const hasRafTime = Number.isFinite(time) && time > 0;
@@ -509,6 +535,15 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     return activeAdapter?.getLiveState?.() ?? null;
   }
 
+  /**
+   * Zero-allocation per-frame camera sync: writes position (x, y, z) and yaw/pitch
+   * directly into caller-owned targets. Never touches gl.getError() or memory info.
+   */
+  function copyCameraState(outPosition, outAngles) {
+    if (!activeAdapter || typeof activeAdapter.copyCameraState !== "function") return false;
+    return activeAdapter.copyCameraState(outPosition, outAngles) !== false;
+  }
+
   function setQaState(opts) {
     if (!activeAdapter || typeof activeAdapter.setQaState !== "function") return null;
     const diag = activeAdapter.setQaState(opts);
@@ -551,6 +586,9 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     resizeObserver = null;
     dprQuery?.removeEventListener?.("change", onDevicePixelRatioChange);
     dprQuery = null;
+    canvas.removeEventListener?.("webglcontextlost", onContextLost, false);
+    canvas.removeEventListener?.("webglcontextrestored", onContextRestored, false);
+    contextLost = false;
     unloadScene();
     if (renderer) {
       renderer.dispose();
@@ -649,6 +687,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     getGlError,
     getDiagnostics,
     getLiveState,
+    copyCameraState,
     setQaState,
     dispose
   };

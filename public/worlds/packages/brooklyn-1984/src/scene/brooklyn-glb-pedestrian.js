@@ -434,7 +434,20 @@ export function prepareGlbPrototype(THREE, root, {
     if (!node.isMesh) return;
     node.castShadow = true;
     node.receiveShadow = !node.isSkinnedMesh;
-    if (node.isSkinnedMesh) node.frustumCulled = false;
+    if (node.isSkinnedMesh) {
+      // Compute a generous padded local body boundingSphere once (radius >= 1.35m
+      // in world space after instance `scale` is applied) and enable frustum
+      // culling. Three.js never recomputes a non-null boundingSphere per frame.
+      node.computeBoundingSphere?.();
+      const localScale = Math.max(node.matrixWorld?.getMaxScaleOnAxis?.() || 1, 1e-4);
+      const minLocalRadius = 1.35 / Math.max(scale * localScale, 1e-4);
+      if (node.boundingSphere) {
+        node.boundingSphere.radius = Math.max(node.boundingSphere.radius * 1.25, minLocalRadius);
+      } else if (typeof THREE.Sphere === "function") {
+        node.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), minLocalRadius);
+      }
+      node.frustumCulled = true;
+    }
     for (const material of materialList(node)) {
       configureGlbMaterialAlpha(THREE, material);
     }

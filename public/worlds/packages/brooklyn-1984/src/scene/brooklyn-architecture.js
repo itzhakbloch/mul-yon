@@ -626,8 +626,8 @@ export function buildArchitecture({
     buildingMasses,
     buildingGlbIds,
     bauhausBuildingId: bauhausBuilding?.id ?? null,
-    refreshStorefrontStates(nowMs) {
-      if (nowMs - lastStorefrontUpdate < 15000) return;
+    refreshStorefrontStates(nowMs, force = false) {
+      if (!force && nowMs - lastStorefrontUpdate < 15000) return;
       lastStorefrontUpdate = nowMs;
       const refMs = Date.now();
       for (const sign of storefrontSigns) {

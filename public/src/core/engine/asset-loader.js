@@ -122,6 +122,8 @@ export function createAssetLoader({
   const entriesById = new Map();
   const entriesByPath = new Map();
   const gltfCache = new Map();
+  const gltfPromises = new Map();
+  let sharedGltfLoader = null;
   const hdrCache = new Map();
   const hdrPromises = new Map();
   const hdrOwnedRecords = new Map();
@@ -258,31 +260,52 @@ export function createAssetLoader({
     const cached = gltfCache.get(entry.id);
     if (cached) return cloneCachedRoot(cached);
 
-    try {
-      const loader = new GLTFLoader();
-      const gltf = await new Promise((resolve, reject) => {
-        loader.load(url, resolve, undefined, reject);
-      });
-      if (disposed) {
-        if (gltf?.scene) disposeObject3D(gltf.scene);
-        return null;
-      }
-      const root = gltf?.scene || null;
-      if (!root) return null;
-      // Object3D.clone() copies animations, so attach the glTF clips here
-      // where every cached clone can keep them.
-      root.animations = Array.isArray(gltf.animations) ? gltf.animations.slice() : [];
-      root.traverse?.(node => {
-        if (node.isMesh) {
-          node.castShadow = true;
-          node.receiveShadow = true;
+    // Deduplicate in-flight fetches/parses on the canonical cached root, while
+    // giving every caller its own cloneCachedRoot() instance.
+    let loadPromise = gltfPromises.get(entry.id);
+    if (!loadPromise) {
+      loadPromise = (async () => {
+        try {
+          if (!sharedGltfLoader) sharedGltfLoader = new GLTFLoader();
+          const gltf = await new Promise((resolve, reject) => {
+            sharedGltfLoader.load(url, resolve, undefined, reject);
+          });
+          if (disposed) {
+            if (gltf?.scene) disposeObject3D(gltf.scene);
+            return null;
+          }
+          const root = gltf?.scene || null;
+          if (!root) return null;
+          const existing = gltfCache.get(entry.id);
+          if (existing) {
+            disposeObject3D(root);
+            return existing;
+          }
+          // Object3D.clone() copies animations, so attach the glTF clips here
+          // where every cached clone can keep them.
+          root.animations = Array.isArray(gltf.animations) ? gltf.animations.slice() : [];
+          root.traverse?.(node => {
+            if (node.isMesh) {
+              node.castShadow = true;
+              node.receiveShadow = true;
+            }
+          });
+          gltfCache.set(entry.id, root);
+          return root;
+        } catch {
+          return null;
+        } finally {
+          if (gltfPromises.get(entry.id) === loadPromise) {
+            gltfPromises.delete(entry.id);
+          }
         }
-      });
-      gltfCache.set(entry.id, root);
-      return cloneCachedRoot(root);
-    } catch {
-      return null;
+      })();
+      gltfPromises.set(entry.id, loadPromise);
     }
+
+    const cachedRoot = await loadPromise;
+    if (disposed || !cachedRoot) return null;
+    return cloneCachedRoot(cachedRoot);
   }
 
   async function loadOptionalHdrEnvironment(idOrPath) {
@@ -422,6 +445,7 @@ export function createAssetLoader({
     if (disposed) return 0;
     disposed = true;
     let count = 0;
+    gltfPromises.clear();
     for (const root of gltfCache.values()) {
       count += disposeObject3D(root);
     }

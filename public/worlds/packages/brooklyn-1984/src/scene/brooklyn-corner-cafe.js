@@ -314,7 +314,7 @@ function measurePatronContactPoints(THREE, characterRoot) {
   };
 }
 
-function cloneAndTintMaterials(characterRoot, outfitTint) {
+function cloneAndTintMaterials(characterRoot, outfitTint, ownedMaterials = null) {
   if (!outfitTint || !characterRoot?.traverse) return;
   characterRoot.traverse(node => {
     if (!node?.isMesh || !node.material) return;
@@ -326,12 +326,14 @@ function cloneAndTintMaterials(characterRoot, outfitTint) {
       if (outfitTint.top && (mn.includes("top") || mn.includes("shirt") || mn.includes("coat"))) {
         const cm = m.clone();
         cm.color?.setRGB?.(outfitTint.top[0], outfitTint.top[1], outfitTint.top[2]);
+        ownedMaterials?.push?.(cm);
         changed = true;
         return cm;
       }
       if (outfitTint.pants && (mn.includes("pant") || mn.includes("trouser"))) {
         const cm = m.clone();
         cm.color?.setRGB?.(outfitTint.pants[0], outfitTint.pants[1], outfitTint.pants[2]);
+        ownedMaterials?.push?.(cm);
         changed = true;
         return cm;
       }
@@ -698,11 +700,10 @@ export function createBrooklynCornerCafe({
         if (!n.isMesh) return;
         n.castShadow = true;
         n.receiveShadow = true;
-        if (n.isSkinnedMesh) n.frustumCulled = false;
         const mats = Array.isArray(n.material) ? n.material : [n.material];
         for (const m of mats) configureGlbMaterialAlpha(THREE, m);
       });
-      cloneAndTintMaterials(clone, spec.outfitTint);
+      cloneAndTintMaterials(clone, spec.outfitTint, ownedResources);
 
       // Normalize patron height cleanly in un-animated rest pose
       const restBounds = measureSkinnedHeightAndBounds(THREE, clone);
@@ -710,6 +711,22 @@ export function createBrooklynCornerCafe({
       const uniformScale = restBounds.height > 0.3 ? targetH / restBounds.height : 1.0;
       clone.scale.setScalar(uniformScale);
       clone.updateMatrixWorld?.(true);
+
+      // Compute a generous padded local body boundingSphere once per skinned mesh
+      // (radius >= 1.35m in world space) so frustum culling never recomputes
+      // skinned bounds per frame. Particle systems keep frustumCulled = false.
+      clone.traverse?.(n => {
+        if (!n.isSkinnedMesh) return;
+        n.computeBoundingSphere?.();
+        const localScale = Math.max(n.matrixWorld?.getMaxScaleOnAxis?.() || 1, 1e-4);
+        const minLocalRadius = 1.35 / localScale;
+        if (n.boundingSphere) {
+          n.boundingSphere.radius = Math.max(n.boundingSphere.radius * 1.25, minLocalRadius);
+        } else if (typeof THREE.Sphere === "function") {
+          n.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), minLocalRadius);
+        }
+        n.frustumCulled = true;
+      });
 
       // Extract target skeleton rest pose BEFORE mixer plays any animation!
       const targetRest = extractSkeletonRestPose(clone);

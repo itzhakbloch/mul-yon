@@ -266,9 +266,12 @@ export function createBrooklynSceneAdapter({
   });
 
   // The procedural renderer uses the procedural Sky environment and textures.
-  if (!proceduralRenderer) {
-    // The golden-hour HDRI is a dusk bake: hand it to the sky lighting so it is
-    // only adopted in warm evening light, never over bright morning daylight.
+  // BUG-06: skyLighting.resolveEnvironment() always prefers the procedural sky
+  // PMREM probe when one exists, so loading the golden-hour HDRI and baking a 4MB
+  // PMREM render target in that case only burns download, GPU work, and VRAM on a
+  // texture that is never shown. Only request it as a fallback when the scene has
+  // no procedural environment map (setHdrEnvironment still works when called).
+  if (!proceduralRenderer && !skyLighting.hasProceduralEnvironment) {
     assetLoader.loadOptionalHdrEnvironment("brooklyn-golden-hour").then(hdr => {
       if (!hdr?.envMap || disposed) return;
       skyLighting.setHdrEnvironment(hdr.envMap);
@@ -1413,6 +1416,14 @@ export function createBrooklynSceneAdapter({
       return getDiagnostics();
     },
     getDiagnostics,
+    copyCameraState(outPosition, outAngles) {
+      physics.copyPlayerPosition?.(outPosition);
+      if (outAngles) {
+        outAngles.yaw = runtime.yaw;
+        outAngles.pitch = runtime.pitch;
+      }
+      return true;
+    },
     getStreamStats: () => localModels.getStreamStats(),
     triggerBoardingCutscene,
     skipBoardingCutscene: () => skipBoardingCutscene(cutsceneState),

@@ -616,6 +616,14 @@ export function createSpaceSceneAdapter({ THREE, data, reducedMotion = false, ac
     triggerPortal,
     getTelemetryText,
     getDiagnostics,
+    copyCameraState(outPosition) {
+      if (outPosition && outPosition.length >= 3) {
+        outPosition[0] = shipState.position.x;
+        outPosition[1] = shipState.position.y;
+        outPosition[2] = shipState.position.z;
+      }
+      return true;
+    },
     getPortals,
     getNearbyPortals,
     dispose() {

@@ -50,6 +50,7 @@ const dom = {
   connection: document.querySelector(".connection"),
   connectionLabel: document.querySelector("#connection-label"),
   timeOfDayLabel: document.querySelector("#time-of-day"),
+  splashScreen: document.querySelector("#splash-screen"),
   errorMessage: document.querySelector("#error-message"),
   worldName: document.querySelector("#world-name"),
   coordinates: document.querySelector("#world-coordinates"),
@@ -137,14 +138,22 @@ function unlockWorldAudioOnce() {
 window.addEventListener("pointerdown", unlockWorldAudioOnce, { passive: true });
 window.addEventListener("keydown", unlockWorldAudioOnce, { passive: true });
 
+const moduleContextScratch = {
+  world: undefined,
+  camera: state.camera,
+  mode: "exterior",
+  currentWorldPath: "",
+  activeOverlays: Object.freeze([])
+};
+const onFramePayloadScratch = { delta: 0, time: 0, world: undefined, camera: state.camera };
+
 function getModuleContext() {
-  return {
-    world: state.world,
-    camera: state.camera,
-    mode: state.world?.mode ?? "exterior",
-    currentWorldPath: state.currentWorldPath,
-    activeOverlays: moduleRegistry.getActiveOverlays()
-  };
+  moduleContextScratch.world = state.world;
+  moduleContextScratch.camera = state.camera;
+  moduleContextScratch.mode = state.world?.mode ?? "exterior";
+  moduleContextScratch.currentWorldPath = state.currentWorldPath;
+  moduleContextScratch.activeOverlays = moduleRegistry.getActiveOverlays();
+  return moduleContextScratch;
 }
 
 function buildCompanionWorldContext() {
@@ -376,17 +385,34 @@ function render(time) {
     // A hidden tab or a full-cover dialog skips only the heavy 3D step: the
     // last rendered frame stays on the canvas and the loop keeps servicing the
     // arcade, audio, and UI until the overlay closes or the tab returns.
-    const splashEl = document.getElementById("splash-screen");
+    const splashEl = dom.splashScreen;
     const splashShowcaseActive = Boolean(splashEl && !splashEl.hidden && splashEl.classList.contains("is-loaded-showcase") && !splashEl.classList.contains("is-leaving"));
     if (!document.hidden && !isHeavyOverlayOpen() && !splashShowcaseActive) {
       state.threeEngine.update(delta, time, intent);
-      const diag = state.threeEngine.getDiagnostics();
-      if (Array.isArray(diag.position)) {
-        state.camera.position = [...diag.position];
+      if (!Array.isArray(state.camera.position) || state.camera.position.length !== 3) {
+        state.camera.position = [0, 1.65, 8];
       }
-      if (typeof diag.yaw === "number") state.camera.yaw = diag.yaw;
-      if (typeof diag.pitch === "number") state.camera.pitch = diag.pitch;
-      renderer.invokeHook("onFrame", { delta, time, world: state.world, camera: state.camera });
+      const copiedCamera = typeof state.threeEngine.copyCameraState === "function"
+        && state.threeEngine.copyCameraState(state.camera.position, state.camera);
+      if (!copiedCamera) {
+        const diag = state.threeEngine.getDiagnostics();
+        if (Array.isArray(diag.position)) {
+          if (state.camera.position.length === 3 && diag.position.length >= 3) {
+            state.camera.position[0] = diag.position[0];
+            state.camera.position[1] = diag.position[1];
+            state.camera.position[2] = diag.position[2];
+          } else {
+            state.camera.position = [...diag.position];
+          }
+        }
+        if (typeof diag.yaw === "number") state.camera.yaw = diag.yaw;
+        if (typeof diag.pitch === "number") state.camera.pitch = diag.pitch;
+      }
+      onFramePayloadScratch.delta = delta;
+      onFramePayloadScratch.time = time;
+      onFramePayloadScratch.world = state.world;
+      onFramePayloadScratch.camera = state.camera;
+      renderer.invokeHook("onFrame", onFramePayloadScratch);
     }
     const prompt = dom.shell.classList.contains("is-playing") && !overlayOpen && !state.photoMode
       ? state.threeEngine.getNearbyPrompt()
@@ -394,8 +420,9 @@ function render(time) {
     uiPanels.setInteractionPrompt(prompt);
     arcade.updateArcade(delta);
     audioBridge.update(delta);
-    worldExtensions.onTick(delta, getModuleContext());
-    moduleRegistry.tick(delta, getModuleContext());
+    const moduleCtx = getModuleContext();
+    worldExtensions.onTick(delta, moduleCtx);
+    moduleRegistry.tick(delta, moduleCtx);
     input.updateResumeLook();
     input.syncTouchControls();
     uiPanels.updateCoordinates();

@@ -1451,6 +1451,13 @@ export function createBrooklynPhysicsWorld({
     getInspectState: () => ({ ...inspect }),
     getInspectableProps: () => inspectableProps,
     getPlayerPosition: () => [playerBody.position.x, playerEyeYForSurface(currentFeetY), playerBody.position.z],
+    copyPlayerPosition: out => {
+      if (!out || out.length < 3) return false;
+      out[0] = playerBody.position.x;
+      out[1] = playerEyeYForSurface(currentFeetY);
+      out[2] = playerBody.position.z;
+      return true;
+    },
     getPlayerVelocity: () => [playerBody.velocity.x, playerBody.velocity.y, playerBody.velocity.z],
     isBlocked,
     isCarBlocked,

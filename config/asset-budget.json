@@ -195,6 +195,7 @@
     "worlds/packages/brooklyn-1984/assets/models/props/piano_bench.glb": "prop",
     "worlds/packages/brooklyn-1984/assets/audio/Audio_006.mp3": "audio",
     "worlds/packages/brooklyn-1984/assets/audio/piano-envelope.json": "audio",
+    "worlds/packages/brooklyn-1984/assets/audio/piano-notes.json": "audio",
     "worlds/packages/brooklyn-1984/assets/models/characters/sleeper_man.glb": "character_rigged",
     "worlds/packages/brooklyn-1984/assets/models/characters/sleeper_woman.glb": "character_rigged",
     "worlds/packages/brooklyn-1984/assets/models/props/double_bed_1984.glb": "prop",

@@ -45,11 +45,11 @@ const MODEL_PRIORITY = Object.freeze({
 });
 
 const MODEL_ESTIMATED_BYTES = Object.freeze({
-  "brooklyn-street-lamp-01": 4246392,
-  "brooklyn-street-lamp-02": 4252540,
-  "brooklyn-metal-trash-can": 4238636,
-  "brooklyn-modular-street-seating": 8506952,
-  "brooklyn-exterior-aircon-unit": 5302086,
+  "brooklyn-street-lamp-01": 1450478,
+  "brooklyn-street-lamp-02": 1456882,
+  "brooklyn-metal-trash-can": 1093004,
+  "brooklyn-modular-street-seating": 2215656,
+  "brooklyn-exterior-aircon-unit": 583494,
   "brooklyn-renault-5": 390770
 });
 
