@@ -25,7 +25,7 @@ Mul-Yon is built around plug-in sockets so new games, worlds, and in-world modul
 ## Option A — Standalone Game (2D or 3D)
 
 ### 1. Folder layout
-Place your game under `public/games/<id>/` (kebab-case) with `index.html`, CSS, JS modules, and any local assets. Include a Back-to-Games link (`../index.html#games`), mobile viewport meta, `google notranslate` meta, and a restrictive CSP meta tag required by `tools/validate-game.mjs`:
+Place your game under `public/games/<id>/` (kebab-case) with an entry HTML file, CSS, JS modules, and any local assets. Flat 2D games can also use a single file at `public/games/<id>.html` (like the existing arcade games). Include a Back-to-Games link (`../../index.html#games` from a subfolder, or `../index.html#games` from a flat file), mobile viewport meta, `google notranslate` meta, and a restrictive CSP meta tag required by `tools/validate-game.mjs`:
 
 - **Offline 2D / procedural games (default):** `connect-src 'none'`
 - **Local-GLB 3D games** (`.glb` files inside `public/games/<id>/assets/`): `connect-src 'self'` or `'self' blob:` (also configure a narrowly scoped route CSP in `server.js` if your game requires an inline importmap hash or `blob:` decoding, leaving `GAMES_CSP` strict for all other games).
@@ -46,7 +46,7 @@ Starter shell (adapt the CSP if loading local `.glb` assets):
   <link rel="stylesheet" href="./style.css">
 </head>
 <body>
-  <a href="../index.html#games">Back to Games</a>
+  <a href="../../index.html#games">Back to Games</a>
   <canvas id="game-canvas" width="480" height="360" tabindex="0" aria-label="My game screen"></canvas>
   <script type="module" src="./main.js"></script>
 </body>
@@ -65,13 +65,15 @@ Object.freeze({
   launchMode: "standalone",
   launchModes: Object.freeze(["standalone"]),
   route: "#games/my-game",
-  entryTarget: "./games/my-game/index.html",
+  entryTarget: "./games/my-game.html",     // flat file; 2D validator rejects entryTarget ending with index.html
   worldEntryRoute: null,                   // must stay null for standalone
   tags: Object.freeze(["arcade", "standalone"]),
   supportsLocalHighScores: true,
   highScoreCap: 10
 })
 ```
+
+> **Hub UI note:** Games page filter chips and card labels in `public/src/hub-ui/game-previews.js` are currently hardcoded per game id (`GAME_GENRE_CHIPS` / `GAME_GENRE_LABELS` / `GAME_HOOKS`); a new 2D game will still be listed, but add matching entries there if you want its genre chip/label/hook to appear.
 
 - **Classic 3D pack** (`public/src/hub/games-classic-3d-index.js`): add a frozen entry to `GAMES` matching the existing pack shape (`id`, `title`, `genre: "classic-3d"`, `version`, `entry`, `launchTarget`, `palette`, `controls`, `storageKey`, `additive: true`, `status: "ready"`, `launchMode: "standalone"`). Update `tests/games-classic-3d-pack.test.mjs` if adding a game to that pack, and run `node tools/smoke-games-classic-3d.mjs`.
 
