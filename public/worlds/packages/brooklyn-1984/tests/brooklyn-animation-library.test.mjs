@@ -403,3 +403,36 @@ test("Stage 4A: animation library retargets lazily per (targetRest, clipName) an
   library.dispose();
   protoLibrary.dispose();
 });
+
+test('animation library clears a failed load latch and retries with backoff (fail once then succeed)', async () => {
+  let calls = 0;
+  const loader = {
+    async loadOptionalGltf() {
+      calls += 1;
+      if (calls === 1) throw new Error('transient');
+      return { animations: [{ name: 'idle', tracks: [], duration: 1 }] };
+    }
+  };
+  const library = createBrooklynAnimationLibrary({ THREE: { AnimationClip: class {} }, assetLoader: loader });
+  const realNow = Date.now;
+  let now = 1000;
+  Date.now = () => now;
+  try {
+    assert.equal(await library.load(), false);
+    assert.equal(calls, 1);
+    // Immediate retry is bounded by backoff.
+    assert.equal(await library.load(), false);
+    assert.equal(calls, 1);
+    // After backoff window, a retry is allowed and can succeed.
+    now += 5000;
+    assert.equal(await library.load(), true);
+    assert.equal(calls, 2);
+    assert.equal(library.isLoaded(), true);
+    // Loaded state stays cached.
+    assert.equal(await library.load(), true);
+    assert.equal(calls, 2);
+  } finally {
+    Date.now = realNow;
+    library.dispose();
+  }
+});

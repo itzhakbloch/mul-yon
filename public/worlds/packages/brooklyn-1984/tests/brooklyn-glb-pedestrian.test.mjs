@@ -863,3 +863,50 @@ test("sidewalk steerer clamps innerDetourAbsX inside sidewalk (>= roadHalf + 0.1
     assert.ok(Math.abs(step.x) <= obs.facadeAbsX - PEDESTRIAN_STEER_DEFAULTS.pedRadius, `step ${i} clipped wall: x=${step.x}`);
   }
 });
+
+test('GLB pedestrian placer clears failed prototype latch and retries with backoff (fail once then succeed)', async () => {
+  const file = path.join(MODELS_DIR, 'man_worker.glb');
+  const root = await parseGlbWithThree(file);
+  let calls = 0;
+  const assetLoader = {
+    async loadOptionalGltf() {
+      calls += 1;
+      if (calls === 1) throw new Error('transient');
+      return root;
+    }
+  };
+  const realNow = Date.now;
+  let now = 10000;
+  Date.now = () => now;
+  try {
+    const placer = createGlbPedestrianPlacer({
+      THREE,
+      assetLoader,
+      enabled: true,
+      assetId: './assets/models/characters/man_worker.glb',
+      prototypeTimeoutMs: 50,
+    });
+    const first = await placer.createPedestrian({ x: 0, y: 0, z: 0 });
+    assert.equal(first, null);
+    assert.equal(calls, 1);
+
+    // Immediate retry is bounded by backoff (no hot loop).
+    const blocked = await placer.createPedestrian({ x: 0, y: 0, z: 0 });
+    assert.equal(blocked, null);
+    assert.equal(calls, 1);
+
+    // After backoff, retry succeeds and prototype is reusable.
+    now += 5000;
+    const second = await placer.createPedestrian({ x: 1, y: 0, z: 2 });
+    assert.ok(second, 'expected pedestrian after transient failure + backoff');
+    assert.equal(calls, 2);
+    const third = await placer.createPedestrian({ x: 2, y: 0, z: 3 });
+    assert.ok(third, 'expected cached prototype to keep working');
+    assert.equal(calls, 2);
+    if (second) disposeGlbPedestrian(THREE, second);
+    if (third) disposeGlbPedestrian(THREE, third);
+    placer.dispose();
+  } finally {
+    Date.now = realNow;
+  }
+});

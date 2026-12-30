@@ -189,6 +189,12 @@ function isLoopbackHostHeader(hostHeader, expectedPort) {
   return portNum === Number(expectedPort);
 }
 
+function isLoopbackPeerAddress(remoteAddress) {
+  if (typeof remoteAddress !== "string" || !remoteAddress) return false;
+  const addr = remoteAddress.trim().toLowerCase();
+  return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+}
+
 function getLoopbackOrigin(originHeader, expectedPort) {
   if (typeof originHeader !== "string" || !originHeader) return null;
   let url;
@@ -234,6 +240,32 @@ function getAllowedOrigin(originHeader, expectedPort, options = {}) {
 
 function isMcpWriteEnabled(env = process.env) {
   return env.ENABLE_MCP_WRITE === "1";
+}
+
+function getConfiguredMcpWriteToken(env = process.env) {
+  const token = typeof env.MULYON_MCP_TOKEN === "string" ? env.MULYON_MCP_TOKEN.trim() : "";
+  return token || null;
+}
+
+function getBearerToken(req) {
+  const header = req && req.headers ? req.headers.authorization : undefined;
+  if (typeof header !== "string") return null;
+  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return match ? match[1] : null;
+}
+
+function timingSafeTokenEqual(providedToken, expectedToken) {
+  if (typeof providedToken !== "string" || typeof expectedToken !== "string") return false;
+  const provided = Buffer.from(providedToken);
+  const expected = Buffer.from(expectedToken);
+  if (provided.length !== expected.length) return false;
+  return crypto.timingSafeEqual(provided, expected);
+}
+
+function containsWriteToolCall(parsed) {
+  const isWriteCall = (m) => Boolean(m && typeof m === "object" && m.method === "tools/call" && m.params && m.params.name === "write_file");
+  if (Array.isArray(parsed)) return parsed.some(isWriteCall);
+  return isWriteCall(parsed);
 }
 
 function isJsonContentType(req) {
@@ -601,8 +633,9 @@ function serveStatic(req, res, options = {}) {
 
   let relativePath;
   if (pathname === "/") {
-    const hasWorldDeepLink = url.searchParams.has("renderer")
-      || url.searchParams.has("engine")
+    // Bare ?renderer= is a rendering-mode hint, not a world deep link.
+    // Keeping it here loops Hub -> Brooklyn when Hub links preserve renderer.
+    const hasWorldDeepLink = url.searchParams.has("engine")
       || url.searchParams.has("brooklyn")
       || url.searchParams.has("world");
     relativePath = hasWorldDeepLink ? "brooklyn.html" : "index.html";
@@ -771,6 +804,9 @@ function createAppServer(options = {}) {
   const publicRoot = options.publicRoot || path.join(rootDir, "public");
   const defaultPort = Number.isInteger(options.port) ? options.port : DEFAULT_PORT;
   const writeEnabledOption = typeof options.enableMcpWrite === "boolean" ? options.enableMcpWrite : null;
+  const configuredWriteToken = typeof options.mcpWriteToken === "string" && options.mcpWriteToken.trim()
+    ? options.mcpWriteToken.trim()
+    : null;
   const lanMode = options.lan === true;
 
   const server = http.createServer(async (req, res) => {
@@ -783,10 +819,16 @@ function createAppServer(options = {}) {
     // Opt-in LAN mode allows static GET/HEAD playtesting from other LAN devices,
     // but MCP POST/DELETE and health/admin/moderation/iris endpoints remain loopback-only.
     const loopbackHost = isLoopbackHostHeader(req.headers.host, expectedPort);
+    const peerLoopback = isLoopbackPeerAddress(req.socket && req.socket.remoteAddress);
+    const isPrivilegedRoute = /^\/(?:health|mcp|admin|moderation|iris)(?:\/|$)/i.test(requestPathname || "/");
+    const isMcpMethod = req.method === "POST" || req.method === "DELETE";
+    if ((isPrivilegedRoute || isMcpMethod) && !peerLoopback) {
+      return sendText(res, 403, "Forbidden");
+    }
     if (!loopbackHost) {
       const lanStaticReadAllowed = lanMode === true
         && (req.method === "GET" || req.method === "HEAD")
-        && !/^\/(?:health|mcp|admin|moderation|iris)(?:\/|$)/i.test(requestPathname || "/");
+        && !isPrivilegedRoute;
       if (!lanStaticReadAllowed) {
         return sendText(res, 403, "Forbidden");
       }
@@ -853,7 +895,20 @@ function createAppServer(options = {}) {
         res.setHeader("Mcp-Session-Id", sessionId);
       }
 
-      const writeEnabled = writeEnabledOption === null ? isMcpWriteEnabled() : writeEnabledOption;
+      const writeRequested = writeEnabledOption === null ? isMcpWriteEnabled() : writeEnabledOption;
+      const configuredToken = configuredWriteToken !== null
+        ? configuredWriteToken
+        : (writeEnabledOption === null ? getConfiguredMcpWriteToken() : null);
+      const writeTokenConfigured = typeof configuredToken === "string" && configuredToken.length > 0;
+      const requestToken = getBearerToken(req);
+      const writeTokenValid = writeTokenConfigured && timingSafeTokenEqual(requestToken || "", configuredToken);
+      if (containsWriteToolCall(parsed) && writeRequested && !writeTokenConfigured) {
+        return sendJson(res, 403, makeJsonRpcError(null, -32001, "write_file requires MULYON_MCP_TOKEN when MCP write is enabled"));
+      }
+      if (containsWriteToolCall(parsed) && writeRequested && !writeTokenValid) {
+        return sendJson(res, 403, makeJsonRpcError(null, -32001, "write_file unauthorized"));
+      }
+      const writeEnabled = writeRequested && writeTokenConfigured && writeTokenValid;
       const rpcOptions = { rootDir, writeEnabled };
 
       if (Array.isArray(parsed)) {
@@ -937,8 +992,13 @@ module.exports = {
   handleRpc,
   parseHostHeader,
   isLoopbackHostHeader,
+  isLoopbackPeerAddress,
   getLoopbackOrigin,
   isMcpWriteEnabled,
+  getConfiguredMcpWriteToken,
+  getBearerToken,
+  timingSafeTokenEqual,
+  containsWriteToolCall,
   isForbiddenWriteName,
   isWindowsReservedBasename,
   isAllowedWriteName: (name) => !isForbiddenWriteName(name),

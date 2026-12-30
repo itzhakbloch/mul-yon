@@ -221,8 +221,36 @@ bindTouch("touch-boost-btn", "boost");
 
 function onResize() { game.resize(el.wrap.clientWidth || window.innerWidth, el.wrap.clientHeight || window.innerHeight); }
 window.addEventListener("resize", onResize);
-window.addEventListener("pagehide", () => { disposed = true; game.dispose(); });
-window.addEventListener("beforeunload", () => { if (!disposed) game.dispose(); });
+let hudRaf = 0;
+let lifecycleSuspended = false;
+function stopHudLoop() {
+  if (hudRaf) { window.cancelAnimationFrame(hudRaf); hudRaf = 0; }
+}
+function startHudLoop() {
+  if (disposed || lifecycleSuspended || hudRaf) return;
+  lastTs = performance.now();
+  hudRaf = window.requestAnimationFrame(tick);
+}
+window.addEventListener("pagehide", (event) => {
+  if (event && event.persisted) {
+    lifecycleSuspended = true;
+    stopHudLoop();
+    if (game && typeof game.suspendForLifecycle === "function") game.suspendForLifecycle();
+    return;
+  }
+  disposed = true;
+  lifecycleSuspended = false;
+  stopHudLoop();
+  game.dispose();
+});
+window.addEventListener("pageshow", (event) => {
+  if (event && event.persisted && !disposed) {
+    lifecycleSuspended = false;
+    if (game && typeof game.resumeFromLifecycle === "function") game.resumeFromLifecycle();
+    startHudLoop();
+  }
+});
+window.addEventListener("beforeunload", () => { if (!disposed) { disposed = true; stopHudLoop(); game.dispose(); } });
 
 const coarseQuery = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
 if (detectTouchDevice()) enableTouchUi();
@@ -240,16 +268,16 @@ if (el.status) el.status.textContent = reducedMotion
 let hudTimer = 0;
 let lastTs = performance.now();
 function tick(ts) {
-  if (disposed) return;
+  if (disposed || lifecycleSuspended) { hudRaf = 0; return; }
   const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
   lastTs = ts;
   hudTimer += dt;
   if (hudTimer >= 0.05) { hudTimer = 0; syncHud(game.getState()); }
-  window.requestAnimationFrame(tick);
+  hudRaf = window.requestAnimationFrame(tick);
 }
 
 syncHud(game.getState());
-window.requestAnimationFrame(tick);
+hudRaf = window.requestAnimationFrame(tick);
 game.mount(el.wrap, { canvas: el.canvas, badgeElements: badges, reducedMotion }).then((res) => {
   if (!res || !res.ok) {
     el.overlay.hidden = false;

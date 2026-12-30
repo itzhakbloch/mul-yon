@@ -86,6 +86,7 @@ export function mountDualStarfield({ farCanvas, midCanvas, getParallax } = {}) {
   let lastTime = 0;
   let elapsed = 0;
   let disposed = false;
+  let paused = false;
 
   const farCtx = farCanvas ? farCanvas.getContext("2d") : null;
   const midCtx = midCanvas ? midCanvas.getContext("2d") : null;
@@ -144,7 +145,7 @@ export function mountDualStarfield({ farCanvas, midCanvas, getParallax } = {}) {
   }
 
   function tick(now) {
-    if (disposed || reducedMotion) {
+    if (disposed || paused || reducedMotion) {
       rafId = null;
       return;
     }
@@ -162,7 +163,7 @@ export function mountDualStarfield({ farCanvas, midCanvas, getParallax } = {}) {
       window.cancelAnimationFrame(rafId);
       rafId = null;
       draw(0);
-    } else if (!reducedMotion && rafId === null && !disposed) {
+    } else if (!reducedMotion && rafId === null && !disposed && !paused) {
       lastTime = 0;
       rafId = window.requestAnimationFrame(tick);
     }
@@ -178,12 +179,33 @@ export function mountDualStarfield({ farCanvas, midCanvas, getParallax } = {}) {
     rafId = window.requestAnimationFrame(tick);
   }
 
+  function startLoop() {
+    if (disposed || paused || reducedMotion || rafId !== null) return;
+    lastTime = 0;
+    rafId = window.requestAnimationFrame(tick);
+  }
+
   return {
     refresh() {
       draw(0);
     },
+    pause() {
+      if (disposed || paused) return;
+      paused = true;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    },
+    resume() {
+      if (disposed || !paused) return;
+      paused = false;
+      draw(0);
+      startLoop();
+    },
     dispose() {
       disposed = true;
+      paused = false;
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);
         rafId = null;

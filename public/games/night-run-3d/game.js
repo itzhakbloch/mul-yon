@@ -106,7 +106,7 @@ function isTouchOrMobileDevice() {
 export function createGame() {
   let container = null, canvas = null, renderer = null, scene = null, camera = null;
   let sim = null, audio = null, raf = 0, lastTs = 0, disposed = false, mounted = false;
-  let paused = false, dpr = 1, slowFrames = 0, slowMs = 0;
+  let paused = false, lifecycleSuspended = false, dpr = 1, slowFrames = 0, slowMs = 0;
   const input = { throttle: 0, brake: 0, steer: 0, drift: false, boost: false };
   const disposables = [];
   const carWrappers = [];
@@ -608,7 +608,7 @@ export function createGame() {
   }
 
   function loop(ts) {
-    if (disposed || !mounted) return;
+    if (disposed || !mounted || lifecycleSuspended) return;
     const dt = clamp((ts - lastTs) / 1000 || 0.016, 0, K.DT_MAX);
     lastTs = ts;
     if (!paused && sim) {
@@ -876,6 +876,21 @@ export function createGame() {
     renderer = null; scene = null; camera = null; sim = null;
   }
 
+  function suspendForLifecycle() {
+    if (disposed || lifecycleSuspended) return;
+    lifecycleSuspended = true;
+    if (raf) { window.cancelAnimationFrame(raf); raf = 0; }
+    if (audio) audio.setPaused(true);
+  }
+
+  function resumeFromLifecycle() {
+    if (disposed || !lifecycleSuspended || !mounted) return;
+    lifecycleSuspended = false;
+    lastTs = performance.now();
+    if (audio) audio.setPaused(paused);
+    if (!raf) raf = window.requestAnimationFrame(loop);
+  }
+
   return {
     mount, update: loop, resize,
     setPaused(v) { paused = Boolean(v); if (audio) audio.setPaused(paused); },
@@ -886,5 +901,7 @@ export function createGame() {
     isMuted() { return audio ? audio.isMuted() : false; },
     getState, getScore() { return getState().score; }, getBest() { return sim ? sim.best : loadBest(); },
     unlockAudio() { return audio ? audio.unlock() : false; },
+    suspendForLifecycle,
+    resumeFromLifecycle,
   };
 }

@@ -831,10 +831,13 @@ export function createGlbPedestrianPlacer({
 } = {}) {
   let prototype = null;
   let prototypePromise = null;
+  let prototypeFailures = 0;
+  let prototypeRetryAfterMs = 0;
   let disposed = false;
   let loadRegistered = false;
   const pendingWaiters = new Set();
   const assetKey = assetId || name;
+  const MAX_PROTOTYPE_RETRIES = 3;
 
   function settleWaiters(value) {
     for (const waiter of [...pendingWaiters]) waiter(value);
@@ -873,6 +876,8 @@ export function createGlbPedestrianPlacer({
   function pedOnCommitStage({ stage, resource }) {
     if (stage === STREAM_STAGES.LOD0 && resource !== null) {
       prototype = resource;
+      prototypeFailures = 0;
+      prototypeRetryAfterMs = 0;
       settleWaiters(prototype);
     }
   }
@@ -925,6 +930,9 @@ export function createGlbPedestrianPlacer({
     if (prototype) return Promise.resolve(prototype);
     if (prototypePromise) return prototypePromise;
     if (disposed || !enabled || !assetLoader || !THREE) return Promise.resolve(null);
+    if (prototypeFailures > 0 && Date.now() < prototypeRetryAfterMs) {
+      return Promise.resolve(null);
+    }
 
     if (!loadRegistered) {
       loadRegistered = true;
@@ -953,6 +961,15 @@ export function createGlbPedestrianPlacer({
           settled = true;
           clearTimeout(timer);
           pendingWaiters.delete(finish);
+          if (value && !disposed) {
+            prototypeFailures = 0;
+            prototypeRetryAfterMs = 0;
+          } else if (!prototype && !disposed) {
+            prototypePromise = null;
+            prototypeFailures += 1;
+            const backoffMs = Math.min(30000, 1000 * (2 ** Math.min(prototypeFailures - 1, 4)));
+            prototypeRetryAfterMs = Date.now() + backoffMs;
+          }
           resolve(value);
         };
         // A slow startup can outlast a short timeout; do not cache the null
@@ -960,6 +977,11 @@ export function createGlbPedestrianPlacer({
         // prototype once the scheduler commits it.
         const timer = setTimeout(() => {
           prototypePromise = null;
+          if (!prototype && !disposed) {
+            prototypeFailures += 1;
+            const backoffMs = Math.min(30000, 1000 * (2 ** Math.min(prototypeFailures - 1, 4)));
+            prototypeRetryAfterMs = Date.now() + backoffMs;
+          }
           finish(null);
         }, Math.max(0, prototypeTimeoutMs));
         pendingWaiters.add(finish);

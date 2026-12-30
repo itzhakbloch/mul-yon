@@ -41,15 +41,17 @@ function resolveHubSearch(baseHref, searchString) {
   }
 }
 
+const HUB_NAV_RUNTIME_QUERY_KEYS = Object.freeze(["perf"]);
+
 export function getLauncherHubHref(baseHref = "http://localhost/", searchString = "") {
   const url = new URL("index.html", baseHref);
-  return preserveRuntimeQueryParams(url.href, resolveHubSearch(baseHref, searchString));
+  return preserveRuntimeQueryParams(url.href, resolveHubSearch(baseHref, searchString), HUB_NAV_RUNTIME_QUERY_KEYS);
 }
 
 // Deep link straight into the Hub's Games subview.
 export function getArcadeHubHref(baseHref = "http://localhost/", searchString = "") {
   const url = new URL("index.html#games", baseHref);
-  return preserveRuntimeQueryParams(url.href, resolveHubSearch(baseHref, searchString));
+  return preserveRuntimeQueryParams(url.href, resolveHubSearch(baseHref, searchString), HUB_NAV_RUNTIME_QUERY_KEYS);
 }
 
 // Ocean and space are boarded physically in the street (submarine at the
@@ -1206,7 +1208,7 @@ export function createUIPanels({
       const brandLink = document.querySelector?.(".topbar .brand[href]");
       const currentHref = brandLink?.getAttribute?.("href");
       if (currentHref) {
-        brandLink.setAttribute("href", preserveRuntimeQueryParams(currentHref, window.location.search));
+        brandLink.setAttribute("href", preserveRuntimeQueryParams(currentHref, window.location.search, HUB_NAV_RUNTIME_QUERY_KEYS));
       }
     }
     menuButton.addEventListener("click", toggleMenu);

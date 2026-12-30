@@ -308,7 +308,7 @@ test("two-phase LRU evicts lod0 -> lod1 before lod1 -> proxy and spares shared-p
   scheduler.disposeAll();
 });
 
-test("exponential retry backoff retries 2s -> 6s -> 18s and gives up after maxRetries", async () => {
+test("exponential retry backoff retries 2s -> 6s -> 18s then uses bounded backoff (no hot loop, no permanent latch)", async () => {
   let attempts = 0;
   const scheduler = createAssetStreamScheduler({
     tier: "desktop",
@@ -347,11 +347,24 @@ test("exponential retry backoff retries 2s -> 6s -> 18s and gives up after maxRe
   await flushMicrotasks();
   assert.equal(attempts, 3);
 
-  scheduler.update({ x: 0, z: 0 }, 50000);
-  await flushMicrotasks();
-  assert.equal(attempts, 3, "gives up after maxRetries");
-  assert.equal(scheduler.getAssetState("flaky").committedStage, STREAM_STAGES.PROXY);
+  // maxRetries reached: givenUp is marked, but retry remains bounded (not permanent).
   assert.equal(scheduler.getAssetState("flaky").failures[STREAM_STAGES.LOD0].givenUp, true);
+  scheduler.update({ x: 0, z: 0 }, 25999);
+  await flushMicrotasks();
+  assert.equal(attempts, 3, "still in bounded backoff window");
+
+  scheduler.update({ x: 0, z: 0 }, 26000);
+  await flushMicrotasks();
+  assert.equal(attempts, 4, "bounded retry happens after backoff");
+
+  scheduler.update({ x: 0, z: 0 }, 43999);
+  await flushMicrotasks();
+  assert.equal(attempts, 4, "no hot-loop retry");
+  scheduler.update({ x: 0, z: 0 }, 44000);
+  await flushMicrotasks();
+  assert.equal(attempts, 5, "retries continue with bounded backoff");
+
+  assert.equal(scheduler.getAssetState("flaky").committedStage, STREAM_STAGES.PROXY);
   scheduler.disposeAll();
 });
 

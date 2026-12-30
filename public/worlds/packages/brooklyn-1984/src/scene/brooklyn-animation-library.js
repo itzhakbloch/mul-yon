@@ -293,6 +293,8 @@ export function createBrooklynAnimationLibrary({
   let sourceRest = null;
   let retargetCalls = 0;
   let cacheHits = 0;
+  let loadFailures = 0;
+  let loadRetryAfterMs = 0;
   const clipsByName = new Map();
   let retargetCache = new WeakMap();
 
@@ -312,6 +314,7 @@ export function createBrooklynAnimationLibrary({
     if (loaded) return Promise.resolve(true);
     if (disposed || !assetLoader || !THREE) return Promise.resolve(false);
     if (loadPromise) return loadPromise;
+    if (loadFailures > 0 && Date.now() < loadRetryAfterMs) return Promise.resolve(false);
 
     loadPromise = Promise.resolve()
       .then(() => assetLoader.loadOptionalGltf(assetId))
@@ -319,7 +322,23 @@ export function createBrooklynAnimationLibrary({
         if (disposed || !root) return false;
         return ingestRoot(root);
       })
-      .catch(() => false);
+      .catch(() => false)
+      .then((ok) => {
+        if (ok) {
+          loadFailures = 0;
+          loadRetryAfterMs = 0;
+          return true;
+        }
+        // Clear failed latch so transient errors can recover; bounded by backoff.
+        loadPromise = null;
+        loaded = false;
+        if (!disposed) {
+          loadFailures += 1;
+          const backoffMs = Math.min(30000, 1000 * (2 ** Math.min(loadFailures - 1, 4)));
+          loadRetryAfterMs = Date.now() + backoffMs;
+        }
+        return false;
+      });
     return loadPromise;
   }
 
@@ -359,6 +378,8 @@ export function createBrooklynAnimationLibrary({
     disposed = true;
     loaded = false;
     loadPromise = null;
+    loadFailures = 0;
+    loadRetryAfterMs = 0;
     sourceRest = null;
     clipsByName.clear();
     retargetCache = new WeakMap();

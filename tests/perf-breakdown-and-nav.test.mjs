@@ -224,7 +224,7 @@ test("preserveRuntimeQueryParams forwards allowlisted perf/renderer params witho
   );
   assert.equal(
     getLauncherHubHref("https://example.github.io/mul-yon/public/", "?perf=1&renderer=procedural"),
-    "https://example.github.io/mul-yon/public/index.html?perf=1&renderer=procedural"
+    "https://example.github.io/mul-yon/public/index.html?perf=1"
   );
 });
 
