@@ -1004,7 +1004,7 @@ export function buildActors({
   // Pooled cigarette puff sprites emitted directly from the live ember tip
   // (either the procedural smoker or an attached external GLB smoker ember).
   const leadSmoker = smokerRigs[0] || null;
-  const allowExternalSmoker = includeHeroVignettes && Boolean(skipSet && skipSet.has("smoker"));
+  const allowExternalSmoker = Boolean(skipSet && skipSet.has("smoker"));
   const puffCount = (leadSmoker || allowExternalSmoker) ? 3 : 0;
   let externalSmokerTip = null;
   let externalSmokerPuffFn = null;
