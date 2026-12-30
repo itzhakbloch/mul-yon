@@ -55,3 +55,17 @@ test("the hub href stays relative to the document base for subpath deployments",
     assert.equal(href.includes("//index.html"), false, "never root-absolute");
   }
 });
+
+test("hub nav hrefs do not preserve renderer mode (prevents Brooklyn -> Hub redirect loop)", () => {
+  const base = "https://example.github.io/mul-yon/public/brooklyn.html";
+  const search = "?renderer=webgl1&perf=1";
+  const hubHref = getLauncherHubHref(base, search);
+  assert.equal(hubHref.includes("renderer="), false);
+  assert.equal(hubHref.includes("perf=1"), true);
+  assert.equal(new URL(hubHref).pathname.endsWith("/index.html"), true);
+
+  const arcadeHref = getArcadeHubHref(base, search);
+  assert.equal(arcadeHref.includes("renderer="), false);
+  assert.equal(arcadeHref.includes("perf=1"), true);
+  assert.equal(new URL(arcadeHref).hash, "#games");
+});

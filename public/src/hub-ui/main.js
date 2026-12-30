@@ -313,7 +313,7 @@ function renderHubGrid() {
     let slab;
     if (isEnabled) {
       const targetHref = isMultiverse
-        ? preserveRuntimeQueryParams(mod.entryTarget, launchSearch)
+        ? preserveRuntimeQueryParams(mod.entryTarget, launchSearch, ["perf"])
         : (mod.route || "#games");
       const dataset = isMultiverse
         ? { moduleId: mod.id, launch: "world" }
@@ -762,19 +762,49 @@ function init() {
     if (document.body.dataset.view === "hub") hydrateHubEmblems();
   });
 
-  window.addEventListener("pagehide", () => {
+  let lifecycleDisposed = false;
+  const pauseHubFx = () => {
+    if (typeof emblemController.pause === "function") emblemController.pause();
+    pauseMediaPlayers();
+    if (typeof tilt.pause === "function") tilt.pause();
+    if (typeof stars.pause === "function") stars.pause();
+  };
+  const resumeHubFx = () => {
+    if (lifecycleDisposed) return;
+    if (typeof stars.resume === "function") stars.resume();
+    if (typeof tilt.resume === "function") tilt.resume();
+    if (typeof emblemController.resume === "function") emblemController.resume();
+  };
+  const disposeHubFx = () => {
+    if (lifecycleDisposed) return;
+    lifecycleDisposed = true;
     emblemController.dispose();
     disposeGamePreviews();
     pauseMediaPlayers();
     tilt.dispose();
     stars.dispose();
+  };
+
+  window.addEventListener("pagehide", (event) => {
+    if (event && event.persisted) {
+      pauseHubFx();
+      return;
+    }
+    disposeHubFx();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event && event.persisted) {
+      resumeHubFx();
+    }
   });
 }
 
-// Legacy bookmarks for the 3D world shell (world/engine/brooklyn/renderer
-// query keys) used to open the old root entry. Forward them to brooklyn.html
-// while keeping the Hub root URL completely redirect-free.
-const LEGACY_WORLD_QUERY_KEYS = Object.freeze(["world", "brooklyn", "engine", "renderer"]);
+// Legacy bookmarks for the 3D world shell (world/brooklyn/engine query keys)
+// used to open the old root entry. Forward them to brooklyn.html while keeping
+// the Hub root URL redirect-free.
+// Bare ?renderer= is a rendering-mode hint (not a world deep link) and must not
+// bounce the Hub back to Brooklyn, otherwise Brooklyn -> Hub links loop.
+const LEGACY_WORLD_QUERY_KEYS = Object.freeze(["world", "brooklyn", "engine"]);
 
 function redirectLegacyWorldDeepLink() {
   try {

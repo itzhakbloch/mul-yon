@@ -53,6 +53,7 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
 
   let rafId = null;
   let disposed = false;
+  let suspended = false;
   // A click only fires when press and release hit the same element. Freezing
   // both stage and card tilt while a pointer button is held keeps projected
   // hit targets still for the whole click instead of drifting mid-press.
@@ -112,7 +113,7 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
   }
 
   function step() {
-    if (disposed || pressed) {
+    if (disposed || suspended || pressed) {
       rafId = null;
       return;
     }
@@ -158,7 +159,7 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
   }
 
   function schedule() {
-    if (reducedMotion || disposed || pressed) return;
+    if (reducedMotion || disposed || suspended || pressed) return;
     if (rafId === null) {
       rafId = window.requestAnimationFrame(step);
     }
@@ -172,7 +173,7 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
   }
 
   function onPointerMove(event) {
-    if (reducedMotion || pressed) return;
+    if (reducedMotion || suspended || pressed) return;
     const w = Math.max(1, window.innerWidth || 1);
     const h = Math.max(1, window.innerHeight || 1);
     const nx = (event.clientX / w) * 2 - 1;
@@ -276,8 +277,22 @@ export function mountCameraTilt({ stageEl, onParallax } = {}) {
       return { x: currentX, y: currentY };
     },
     setTarget,
+    pause() {
+      if (disposed || suspended) return;
+      suspended = true;
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+    },
+    resume() {
+      if (disposed || !suspended) return;
+      suspended = false;
+      schedule();
+    },
     dispose() {
       disposed = true;
+      suspended = false;
       clearActiveCard();
       if (rafId !== null) {
         window.cancelAnimationFrame(rafId);

@@ -114,12 +114,16 @@ export function createAssetStreamScheduler(options = {}) {
     const fail = asset.failures[stage];
     fail.count += 1;
     failedCount += 1;
+    const idx = Math.min(Math.max(0, fail.count - 1), retryBackoffMs.length - 1);
+    const backoff = retryBackoffMs[idx] ?? 2000;
     if (fail.count >= maxRetries) {
       fail.givenUp = true;
-      fail.nextRetryMs = Infinity;
+      // Bounded retry with backoff: never hot-loop, never permanent.
+      fail.nextRetryMs = nowMs + Math.min(30000, backoff);
       return;
     }
-    fail.nextRetryMs = nowMs + retryBackoffMs[Math.min(fail.count - 1, retryBackoffMs.length - 1)];
+    fail.givenUp = false;
+    fail.nextRetryMs = nowMs + backoff;
   }
 
   function failWaiters(entry, spec, epoch, nowMs) {
@@ -333,7 +337,7 @@ export function createAssetStreamScheduler(options = {}) {
         const spec = getStageSpec(asset, nextStage);
         if (!spec) continue;
         const fail = asset.failures[nextStage];
-        if (fail.givenUp || nowMs < fail.nextRetryMs || asset.loadingKey === spec.key) continue;
+        if (nowMs < fail.nextRetryMs || asset.loadingKey === spec.key) continue;
         const existing = cacheStore.get(spec.key);
         if (existing && existing.state === "ready") {
           queueActivation(asset.id, spec.stage, spec.key, existing.epoch);

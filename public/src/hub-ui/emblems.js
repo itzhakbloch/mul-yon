@@ -138,6 +138,7 @@ export function createEmblemController() {
   let observer = null;
   let rafId = null;
   let disposed = false;
+  let paused = false;
   let listenersBound = false;
   let reducedQuery = null;
 
@@ -216,7 +217,7 @@ export function createEmblemController() {
     if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") return;
     const step = (now) => {
       rafId = null;
-      if (disposed || isReducedMotion() || isDocumentHidden()) {
+      if (disposed || paused || isReducedMotion() || isDocumentHidden()) {
         cancelAllSessions();
         return;
       }
@@ -237,7 +238,7 @@ export function createEmblemController() {
   }
 
   function startSession(slab, box, sprite, entry, { mobile = false } = {}) {
-    if (disposed || isReducedMotion() || isSlabDisabled(slab)) return;
+    if (disposed || paused || isReducedMotion() || isSlabDisabled(slab)) return;
     if (!box || !sprite || !entry || !entry.sheet) return;
     if (sessions.has(slab)) return;
 
@@ -271,7 +272,7 @@ export function createEmblemController() {
   }
 
   function activate(slab, box, sprite, entry, options = {}) {
-    if (disposed || isReducedMotion() || isSlabDisabled(slab)) return;
+    if (disposed || paused || isReducedMotion() || isSlabDisabled(slab)) return;
     if (!entry || !entry.sheet) return;
     const mobile = options.mode === "mobile";
     if (mobile && (sessions.has(slab) || pending.has(slab))) return;
@@ -332,7 +333,7 @@ export function createEmblemController() {
   }
 
   function resumeVisibleMobile() {
-    if (disposed || isDocumentHidden() || isReducedMotion()) return;
+    if (disposed || paused || isDocumentHidden() || isReducedMotion()) return;
     for (const slab of visibleSlabs.keys()) {
       activateMobileSlab(slab);
     }
@@ -474,5 +475,17 @@ export function createEmblemController() {
     sheetCache.clear();
   }
 
-  return { activate, bindSlab, stop, reset, dispose };
+  function pause() {
+    if (disposed || paused) return;
+    paused = true;
+    cancelAllSessions();
+  }
+
+  function resume() {
+    if (disposed || !paused) return;
+    paused = false;
+    if (isCoarsePointer()) resumeVisibleMobile();
+  }
+
+  return { activate, bindSlab, stop, reset, pause, resume, dispose };
 }

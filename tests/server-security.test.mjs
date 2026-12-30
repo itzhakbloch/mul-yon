@@ -13,6 +13,7 @@ const {
   startServer,
   parseHostHeader,
   isLoopbackHostHeader,
+  isLoopbackPeerAddress,
   isForbiddenWriteName,
   isWindowsReservedBasename,
   resolveWriteTarget,
@@ -23,9 +24,17 @@ const {
 
 async function withServer(options, fn) {
   const prevWrite = process.env.ENABLE_MCP_WRITE;
+  const prevToken = process.env.MULYON_MCP_TOKEN;
   if (options && Object.prototype.hasOwnProperty.call(options, "envWrite")) {
     if (options.envWrite === undefined) delete process.env.ENABLE_MCP_WRITE;
     else process.env.ENABLE_MCP_WRITE = options.envWrite;
+  }
+  if (options && Object.prototype.hasOwnProperty.call(options, "envToken")) {
+    if (options.envToken === undefined) delete process.env.MULYON_MCP_TOKEN;
+    else process.env.MULYON_MCP_TOKEN = options.envToken;
+  } else if (options && Object.prototype.hasOwnProperty.call(options, "envWrite")) {
+    // Keep tests deterministic when toggling write mode.
+    delete process.env.MULYON_MCP_TOKEN;
   }
   const srv = await startServer({ host: "127.0.0.1", port: 0, ...options });
   const { port } = srv.address();
@@ -36,6 +45,8 @@ async function withServer(options, fn) {
     await new Promise((resolve) => srv.close(resolve));
     if (prevWrite === undefined) delete process.env.ENABLE_MCP_WRITE;
     else process.env.ENABLE_MCP_WRITE = prevWrite;
+    if (prevToken === undefined) delete process.env.MULYON_MCP_TOKEN;
+    else process.env.MULYON_MCP_TOKEN = prevToken;
   }
 }
 
@@ -102,13 +113,21 @@ test("server-security: CORS, Host, MCP write protections, static traversal, and 
   });
 
   await withServer({ rootDir: tempRoot, publicRoot: tempPublic, envWrite: undefined }, async ({ port, base }) => {
-    // Root serves the Hub directly; legacy world deep links still load Brooklyn.
+    // Root serves the Hub directly. Bare ?renderer= is a rendering hint (not a
+    // world deep link) and must not redirect the Hub back to Brooklyn.
     const hub = await fetch(`${base}/`);
     assert.equal(hub.status, 200);
     const hubText = await hub.text();
     assert.match(hubText, /hub/);
 
-    const home = await fetch(`${base}/?renderer=three`);
+    const bareRenderer = await fetch(`${base}/?renderer=webgl1`);
+    assert.equal(bareRenderer.status, 200);
+    const bareRendererText = await bareRenderer.text();
+    assert.match(bareRendererText, /hub/);
+    assert.doesNotMatch(bareRendererText, /brooklyn-world/);
+
+    // Explicit legacy world deep links still load Brooklyn.
+    const home = await fetch(`${base}/?world=atlantic-ave&renderer=webgl1`);
     assert.equal(home.status, 200);
     const homeText = await home.text();
     assert.match(homeText, /brooklyn-world/);
@@ -195,7 +214,8 @@ test("server-security: CORS, Host, MCP write protections, static traversal, and 
   });
 
   // Enabled mode: only permitted target is writable; dangerous targets and bad requests are rejected.
-  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, enableMcpWrite: true, envWrite: undefined }, async ({ base }) => {
+  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, enableMcpWrite: true, mcpWriteToken: "test-mcp-token", envWrite: undefined }, async ({ base }) => {
+    const auth = { Authorization: "Bearer test-mcp-token" };
     const badContentType = await fetch(`${base}/`, {
       method: "POST",
       headers: { "Content-Type": "text/plain" },
@@ -212,7 +232,7 @@ test("server-security: CORS, Host, MCP write protections, static traversal, and 
 
     const denyCases = ["server.js", "package.json", ".env", "../escape", "..\\escape", ".gitignore"];
     for (const name of denyCases) {
-      const res = await postJson(`${base}/`, rpcWriteFile(name, "nope", 100));
+      const res = await postJson(`${base}/`, rpcWriteFile(name, "nope", 100), auth);
       assert.equal(res.status, 200);
       const body = await res.json();
       assert.equal(body.error.code, -32002, `expected write denied for ${name}`);
@@ -221,7 +241,7 @@ test("server-security: CORS, Host, MCP write protections, static traversal, and 
     assert.equal(fs.existsSync(path.join(tempRoot, "escape")), false);
 
     // Allowed safe target inside temp root only.
-    const allowed = await postJson(`${base}/`, rpcWriteFile("notes.txt", "hello-safe", 200));
+    const allowed = await postJson(`${base}/`, rpcWriteFile("notes.txt", "hello-safe", 200), auth);
     assert.equal(allowed.status, 200);
     const allowedBody = await allowed.json();
     assert.equal(allowedBody.error, undefined);
@@ -258,7 +278,8 @@ test("server-security follow-up: non-string method is rejected safely and Window
     assert.equal(healthBody.status, "mcp-ready");
   });
 
-  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, enableMcpWrite: true, envWrite: undefined }, async ({ base }) => {
+  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, enableMcpWrite: true, mcpWriteToken: "test-mcp-token", envWrite: undefined }, async ({ base }) => {
+    const auth = { Authorization: "Bearer test-mcp-token" };
     const blocked = [
       "server.js.",
       "server.js:$DATA",
@@ -268,7 +289,7 @@ test("server-security follow-up: non-string method is rejected safely and Window
       "nul.txt",
     ];
     for (const name of blocked) {
-      const res = await postJson(`${base}/`, rpcWriteFile(name, "nope", 500));
+      const res = await postJson(`${base}/`, rpcWriteFile(name, "nope", 500), auth);
       assert.equal(res.status, 200);
       const body = await res.json();
       assert.equal(body.error?.code, -32002, `expected write denied for ${name}`);
@@ -449,5 +470,103 @@ test("server-security: aborted POST settles with 400 instead of hanging", async 
     // Server is still healthy after the aborted request.
     const health = await fetch(`${base}/health`);
     assert.equal(health.status, 200);
+  });
+});
+test("server-security: loopback peer gate blocks spoofed Host from non-loopback peer on privileged/MCP routes", async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-peer-"));
+  const tempPublic = path.join(tempRoot, "public");
+  fs.mkdirSync(tempPublic, { recursive: true });
+  fs.writeFileSync(path.join(tempPublic, "index.html"), "<!doctype html><h1>ok</h1>", "utf8");
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+
+  assert.equal(isLoopbackPeerAddress("127.0.0.1"), true);
+  assert.equal(isLoopbackPeerAddress("::1"), true);
+  assert.equal(isLoopbackPeerAddress("::ffff:127.0.0.1"), true);
+  assert.equal(isLoopbackPeerAddress("192.168.1.55"), false);
+  assert.equal(isLoopbackPeerAddress("10.0.0.5"), false);
+  assert.equal(isLoopbackPeerAddress("::ffff:192.168.1.55"), false);
+  assert.equal(isLoopbackPeerAddress(""), false);
+  assert.equal(isLoopbackPeerAddress(null), false);
+
+  const srv = serverMod.createAppServer({ rootDir: tempRoot, publicRoot: tempPublic, port: 3456, lan: true });
+  const handler = srv.listeners("request")[0];
+
+  function invoke({ method, url, headers, remoteAddress, body }) {
+    return new Promise((resolve) => {
+      const { PassThrough } = require("node:stream");
+      const req = new PassThrough();
+      req.method = method;
+      req.url = url;
+      req.headers = headers;
+      req.socket = { remoteAddress };
+      const resHeaders = {};
+      let out = "";
+      const res = {
+        headersSent: false,
+        setHeader(k, v) { resHeaders[String(k).toLowerCase()] = v; },
+        writeHead(status, h = {}) { this.statusCode = status; this.headersSent = true; Object.entries(h).forEach(([k, v]) => { resHeaders[String(k).toLowerCase()] = v; }); },
+        end(chunk = "") { out += String(chunk); resolve({ status: this.statusCode || 0, headers: resHeaders, body: out }); }
+      };
+      Promise.resolve(handler(req, res)).catch((err) => resolve({ status: 500, headers: {}, body: String(err) }));
+      if (body !== undefined) req.end(body);
+      else req.end();
+    });
+  }
+
+  // Spoofed loopback Host from a non-loopback peer MUST be rejected for privileged/MCP routes.
+  const spoofedHost = { host: "127.0.0.1:3456", origin: "http://127.0.0.1:3456" };
+  const post = await invoke({ method: "POST", url: "/", headers: { ...spoofedHost, "content-type": "application/json", "content-length": "2" }, remoteAddress: "192.168.1.55", body: "{}" });
+  assert.equal(post.status, 403);
+
+  const health = await invoke({ method: "GET", url: "/health", headers: spoofedHost, remoteAddress: "192.168.1.55" });
+  assert.equal(health.status, 403);
+
+  const mcpPath = await invoke({ method: "GET", url: "/mcp", headers: spoofedHost, remoteAddress: "192.168.1.55" });
+  assert.equal(mcpPath.status, 403);
+
+  const del = await invoke({ method: "DELETE", url: "/", headers: spoofedHost, remoteAddress: "192.168.1.55" });
+  assert.equal(del.status, 403);
+
+  // Real loopback peer still works.
+  const okHealth = await invoke({ method: "GET", url: "/health", headers: spoofedHost, remoteAddress: "127.0.0.1" });
+  assert.equal(okHealth.status, 200);
+});
+
+test("server-security: MCP write requires configured token and valid bearer", async (t) => {
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "mul-yon-mcp-token-"));
+  const tempPublic = path.join(tempRoot, "public");
+  fs.mkdirSync(tempPublic, { recursive: true });
+  fs.writeFileSync(path.join(tempPublic, "index.html"), "<!doctype html><h1>ok</h1>", "utf8");
+  t.after(() => fs.rmSync(tempRoot, { recursive: true, force: true }));
+
+  // ENABLE_MCP_WRITE=1 but missing token => fail closed on write call.
+  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, envWrite: "1", envToken: undefined }, async ({ base }) => {
+    const res = await postJson(base + "/", rpcWriteFile("notes.txt", "hello", 1));
+    assert.equal(res.status, 403);
+    const body = await res.json();
+    assert.match(body.error.message, /MULYON_MCP_TOKEN/);
+    assert.equal(fs.existsSync(path.join(tempRoot, "notes.txt")), false);
+
+    // Read-only MCP calls still work.
+    const list = await postJson(base + "/", { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
+    assert.equal(list.status, 200);
+  });
+
+  // Enabled with token: wrong token rejected, correct token accepted.
+  await withServer({ rootDir: tempRoot, publicRoot: tempPublic, enableMcpWrite: true, mcpWriteToken: "secret-token", envWrite: undefined }, async ({ base }) => {
+    const wrong = await postJson(base + "/", rpcWriteFile("notes.txt", "nope", 1), { Authorization: "Bearer wrong" });
+    assert.equal(wrong.status, 403);
+    const wrongBody = await wrong.json();
+    assert.match(wrongBody.error.message, /unauthorized/i);
+    assert.equal(fs.existsSync(path.join(tempRoot, "notes.txt")), false);
+
+    const missing = await postJson(base + "/", rpcWriteFile("notes.txt", "nope", 2));
+    assert.equal(missing.status, 403);
+
+    const ok = await postJson(base + "/", rpcWriteFile("notes.txt", "hello-safe", 3), { Authorization: "Bearer secret-token" });
+    assert.equal(ok.status, 200);
+    const okBody = await ok.json();
+    assert.equal(okBody.result.isError, false);
+    assert.equal(fs.readFileSync(path.join(tempRoot, "notes.txt"), "utf8"), "hello-safe");
   });
 });

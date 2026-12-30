@@ -662,13 +662,48 @@ function init() {
   });
 
   document.addEventListener("keydown", handleKeyDown);
-  window.addEventListener("pagehide", () => {
-    if (state.rafId !== null) window.cancelAnimationFrame(state.rafId);
-    stars.dispose();
+  let lifecycleDisposed = false;
+  const stopLoop = () => {
+    if (state.rafId !== null) {
+      window.cancelAnimationFrame(state.rafId);
+      state.rafId = null;
+    }
+  };
+  const startLoop = () => {
+    if (lifecycleDisposed || state.rafId !== null) return;
+    state.lastFrameMs = 0;
+    state.rafId = window.requestAnimationFrame(loop);
+  };
+  const pauseHost = () => {
+    stopLoop();
+    if (stars && typeof stars.pause === "function") stars.pause();
+  };
+  const resumeHost = () => {
+    if (lifecycleDisposed) return;
+    if (stars && typeof stars.resume === "function") stars.resume();
+    startLoop();
+  };
+  const disposeHost = () => {
+    if (lifecycleDisposed) return;
+    lifecycleDisposed = true;
+    stopLoop();
+    if (stars && typeof stars.dispose === "function") stars.dispose();
+  };
+  window.addEventListener("pagehide", (event) => {
+    if (event && event.persisted) {
+      pauseHost();
+      return;
+    }
+    disposeHost();
+  });
+  window.addEventListener("pageshow", (event) => {
+    if (event && event.persisted) {
+      resumeHost();
+    }
   });
 
   startRun();
-  state.rafId = window.requestAnimationFrame(loop);
+  startLoop();
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
