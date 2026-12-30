@@ -595,9 +595,9 @@ export function computeActiveBindings({ castSpecs = BROOKLYN_GLB_CAST_SPECS, npc
     target: "man_suit",
     loop: true,
     timeScale: 0.5,
-    retargeted: false,
-    mechanism: "piano apartment pianist: RAW animationLibrary.getClip('piano_playing') (NOT retargeted; raw source pos/quat/scale tracks bound on live-cloned man_suit, plus post-mixer spine/head Euler offsets and 2-bone arm IK)",
-    sourceRef: "brooklyn-piano-apartment.js:1364-1383,1532-1580, brooklyn-animation-library.js:326-328"
+    retargeted: true,
+    mechanism: "piano apartment pianist: retargeted animationLibrary.getClipForTarget('piano_playing', targetRest) using instance-scoped unposed brooklyn-man-suit prototype (loadOptionalGltf fallback to getSourceCharacter('man_suit')), plus post-mixer spine/head Euler offsets and 2-bone arm IK",
+    sourceRef: "brooklyn-piano-apartment.js:722-736,1387-1428,1574-1626"
   });
 
   for (const s of cafeMetadata?.seatAnchors || []) {
@@ -1692,15 +1692,15 @@ export function formatReport(audit, strictResult = null) {
   const p = audit.pianoRawVsRetargetedOnManSuit;
   if (p) {
     line("");
-    line("=== Diagnostic: piano_playing raw getClip vs retargeted on man_suit ===");
-    line(`Why: brooklyn-piano-apartment.js:1366 calls animationLibrary.getClip("piano_playing") (raw clipsByName, brooklyn-animation-library.js:326-328) instead of getClipForTarget; raw clip has ${p.raw.trackCount} tracks (${p.raw.quaternionTrackCount} quat, ${p.raw.positionTrackCount} pos incl ${p.raw.nonRootPositionTrackCount} non-root, ${p.raw.scaleTrackCount} scale) authored on source armatureScale=${p.sourceArmatureScale}, while man_suit armatureScale=${p.targetArmatureScale} and rest root localPos=${JSON.stringify(p.targetRootRestLocalPos)} (source ${JSON.stringify(p.sourceRootRestLocalPos)}).`);
-    for (const [label, blk] of [["RAW (runtime piano path)", p.raw], ["RETARGETED (reference)", p.retargeted]]) {
+    line("=== Diagnostic: piano_playing retargeted vs raw getClip on man_suit ===");
+    line(`Why: brooklyn-piano-apartment.js:1387-1410 loads an instance-scoped unposed brooklyn-man-suit prototype and calls animationLibrary.getClipForTarget("piano_playing", extractSkeletonRestPose(src)) (03e37b1), avoiding raw getClip's ${p.raw.trackCount} tracks (${p.raw.quaternionTrackCount} quat, ${p.raw.positionTrackCount} pos incl ${p.raw.nonRootPositionTrackCount} non-root, ${p.raw.scaleTrackCount} scale) authored on source armatureScale=${p.sourceArmatureScale} vs man_suit armatureScale=${p.targetArmatureScale} and rest root localPos=${JSON.stringify(p.targetRootRestLocalPos)} (source ${JSON.stringify(p.sourceRootRestLocalPos)}).`);
+    for (const [label, blk] of [["RETARGETED (runtime piano path)", p.retargeted], ["RAW (unretargeted baseline)", p.raw]]) {
       line(`  ${label}:`);
       for (const s of blk.samples) {
         line(`    t=${s.t}s rootLocalPos=${JSON.stringify(s.rootLocalPos)} rootWorldY=${s.rootWorldYM}m root->footL=${s.rootToFootLDistM}m upperArmL=${s.upperArmLenLM}m forearmL=${s.forearmLenLM}m meanNonRootPosShift=${s.meanNonRootLocalPosShiftM}m maxShift=${s.maxNonRootLocalPosShiftM}m${s.maxNonRootLocalPosShiftBone ? ` (${s.maxNonRootLocalPosShiftBone})` : ""}`);
       }
     }
-    line("  Runtime note: brooklyn-piano-apartment.js:1532-1580 freezes timeScale=0 at rests, adds Euler offsets on spine03/head, and runs 2-bone arm IK on wrists on top of the foreshortened raw bone offsets (shoulders/elbows/legs/root/quats still raw).");
+    line("  Runtime note: brooklyn-piano-apartment.js:1574-1626 freezes timeScale=0 at rests, adds Euler offsets on spine03/head, and runs 2-bone arm IK on wrists on top of the retargeted man_suit pose (zero non-root bone-length overwrite).");
   }
 
   if (strictResult) {

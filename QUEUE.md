@@ -1,6 +1,10 @@
 # Mul-Yon Main Queue - Post-Playtest Follow-ups
 
-> **Active Next Action:** Stage 3C/3D live Chrome CDP QA + CI/provenance fix DONE (`cda893e` + Stage 3D calibration commit; **unpushed pending owner approval**). Next: **Stage 4** — VRAM texture diet on `man_smoker.glb`, `corner_cafe_1984.glb` shared maps + instancing, `piano_apartment` `disposeFurnishings`, unified `AssetStreamScheduler`, lazy retargeting, and `splash_logo.glb` diet (aligned with `STATUS.json` `nextTask`). Stage 3 / M2 (Frank grip/IK, ARKit facial rig, eye axes, additive drift guard, sleeper breathing, trees, `woman_casual` clones, `?tune=smoker`, and live Chrome CDP QA) is **DONE**. Queued follow-ups: live `?perf=1` Harbor Reef round-trip leak check (desktop + mobile), sidewalk dedup, and `shadowMap` telemetry label. Three.js is the default renderer (`?renderer=webgl1` selects the legacy fallback).
+> **Active Next Action:** Clean local `master` baseline **LOCKED** (`7d925b3` → `3fcf605` `--ff-only`, plus pianist audit & docs sync; **unpushed locally**). Verified: `182` test files / `1202` passing (`0` fail, `0` skipped), `68/68` GLBs pass, EstVRAM `175.42 MB` / `256.00 MB` desktop cap (mobile warning: exceeds `32.00 MB` by `143.42 MB`), `check-animations-glb --strict` `ok=true, failures=0, warnings=8` (`0` `UNRETARGETED`). **Next Priority:** **Character v2 clean Blender pipeline** (saved permanently under `E:\mul-yon-project\studio\generators\characters_v2\`), starting with pilot **`clerk_pharmacy`**.
+>
+> **Frozen Until Character v2 Replaces v11:** v11 cast polish / IK fixes (including Stage 5 Blender tweaks on current `man_smoker`/`man_suit` GLBs) and procedural `atlantic-ave.json` cleanup.
+>
+> **Deferred Until After Character v2:** `asset-loader.js` refcount eviction, `night-run-3d` provenance/budget wiring, monolith splits (`brooklyn-cast-glb.js`, `brooklyn-scene-adapter.js`, `world-travel.js`), and 52-file UTF-8 BOM cleanup.
 >
 > **Hard Freeze:** Zero new speculative pure-logic phases, zero new schemas, and zero new pillars until live 3D visual upgrades pass human browser verification. The `education`, `home-editor`, and `moderation` pillars are **FROZEN (bugfix-only)**. The unwired frozen physics lab was removed in Stage 1 (recoverable at Git tag `backup/pre-threejs-cleanup` → `85cab62`).
 >
@@ -12,10 +16,15 @@
 
 | # | Status | Task | Primary Target Files | Done When |
 | --- | --- | --- | --- | --- |
-| **1** | `OPEN` | Live `?perf=1` Harbor Reef round-trip leak check (desktop + mobile); verify geometry/texture counts return to baseline after world exit | `public/worlds/packages/brooklyn-1984/src/scene/`, `public/src/core/engine/`, browser QA | Manual perf pass records no leak across Harbor Reef round-trip; evidence noted in STATUS/queue follow-up |
-| **2** | `OPEN` | Sidewalk dedup + `shadowMap` telemetry label cleanup | `public/worlds/packages/brooklyn-1984/src/scene/`, `public/src/core/engine/asset-stream-*`, perf HUD/telemetry | Duplicate sidewalk path removed and telemetry label names `shadowMap` accurately |
-| **3** | `OPEN` | Parallel net-hardening flake fix (`ws` / net-ws-client path) | `public/src/net/`, `tests/net-*.test.mjs`, server/ws harness | Net/ws tests pass reliably in the full environment (verified in this clone with `ws` installed: 0 skipped ws tests; investigate any remaining flake) |
-| **4** | `OPEN` | Realistic MakeHuman character pilot | `public/assets/`, `config/asset-budget.json`, character adapter | One `character_static` / `character_rigged` pilot passes Blender decimation and atlas merge, includes `LOD0`/`LOD1`, and respects `maxActiveSkinnedCharacters` |
+| **1** | `OPEN (ACTIVE)` | **Character v2 clean Blender pipeline** — pilot **`clerk_pharmacy`** (scripts saved permanently under `E:\mul-yon-project\studio\generators\characters_v2\`) | `E:\mul-yon-project\studio\generators\characters_v2\`, `public/worlds/packages/brooklyn-1984/assets/models/characters/clerk_pharmacy.glb`, `PROVENANCE.json` | Clean v2 `clerk_pharmacy` pilot builds reproducibly, passes `check-glb-quality`, `check-asset-budget --strict`, `check-animations-glb --strict`, and live visual QA |
+| **2** | `FROZEN` | v11 cast polish / IK fixes (frozen until Character v2 replaces v11 GLBs) | `brooklyn-cast-ik.js`, `brooklyn-cast-glb.js`, v11 character GLBs | Resumes only if a blocker hits before v2 replacement |
+| **3** | `FROZEN` | Procedural `atlantic-ave.json` cleanup (frozen until Character v2 replaces v11) | `public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json` | Deferred until after v2 character pilot lands |
+| **4** | `DEFERRED` | `asset-loader.js` refcount eviction | `public/src/core/engine/asset-loader.js` | Post-Character v2 |
+| **5** | `DEFERRED` | `night-run-3d` provenance & budget wiring | `public/games/night-run-3d/`, `public/assets/PROVENANCE.json`, `config/asset-budget.json` | Post-Character v2 |
+| **6** | `DEFERRED` | Monolith splits (`brooklyn-cast-glb.js`, `brooklyn-scene-adapter.js`, `world-travel.js`) | `public/worlds/packages/brooklyn-1984/src/scene/`, `public/src/core/app/` | Post-Character v2 |
+| **7** | `DEFERRED` | 52-file UTF-8 BOM cleanup | 52 existing BOM-prefixed files | Post-Character v2 |
+| **8** | `OPEN` | Live `?perf=1` Harbor Reef round-trip leak check (desktop + mobile) + pianist bench/seat Y visual check after `03e37b1` | `public/worlds/packages/brooklyn-1984/src/scene/`, `public/src/core/engine/`, browser QA | Manual perf pass records no leak across Harbor Reef round-trip; pianist seat height confirmed in Chrome |
+| **9** | `OPEN` | Sidewalk dedup + `shadowMap` telemetry label cleanup | `public/worlds/packages/brooklyn-1984/src/scene/`, `public/src/core/engine/asset-stream-*`, perf HUD/telemetry | Duplicate sidewalk path removed and telemetry label names `shadowMap` accurately |
 
 ---
 
@@ -28,6 +37,8 @@
 | **Stage 2B** | `DONE (merged + playtest fixes)` | Upgraded Brooklyn (`atlantic-ave`, `greenpoint`) with Three.js PBR materials, HDR/PMREM lighting, `CC0` glTF/HDRI asset loading, `cannon-es` physics, and provenance validation; merged on `master` at `1d4087c`, followed by look-dev `f71e260` and playtest fixes `d20bbdb`. Three.js is now the default renderer; WebGL 1 remains an opt-in fallback | [`docs/THREE_JS_MIGRATION_PLAN.md`](./docs/THREE_JS_MIGRATION_PLAN.md) §5 |
 | **Stage 3 / M2** | `DONE (CDP verified)` | Pure ARKit facial rig (`brooklyn-facial-rig.js`, `d3be318`), drift guard, roll-invariant eye axes, catchlights, Stage 3C/3D Frank mouth-anchored `oris02`/`oris06` IK + downward raw-elbow pole (1.09cm filter tip, elbow -14.5cm below shoulder), `?tune=smoker` UI, lush non-squashed trees, distinct `woman_casual` clones (red/navy/teal), unnamed NPC suppression, Node 22 CI tier fix + piano provenance sync (`cda893e`), and live Chrome CDP QA (0 console/page errors; unpushed pending owner approval). Blender-only items deferred to Stage 5 | `STATUS.json`, `docs/HISTORY.md` |
 | **Stage 4** | `OPEN` | VRAM texture diet on `man_smoker.glb`, `corner_cafe_1984.glb` shared maps + instancing, `piano_apartment` `disposeFurnishings`, unified `AssetStreamScheduler`, lazy retargeting, and `splash_logo.glb` diet | `STATUS.json` |
+| **Pre-v2 Wave** | `DONE (merged --ff-only on master)` | `893eaa2` → `3fcf605` (13 commits, unpushed): GLB cast streaming + hysteresis/disposables (`11m`/`15m` indoor `clerk_pharmacy` radius), Frank inhale IK calibration (`8842955`), `woman_casual` Blender 5.3 cup/grip/sweater/drinking rebuild (`680cf3f`), headless `check-animations-glb` gate (`331e089`), Wave 2 hygiene (`c381260`), pianist retargeting via instance-scoped unposed `brooklyn-man-suit` prototype + `getClipForTarget` (`03e37b1`), lighting/exposure/hemi/IBL/exterior-only fog balance (`7a9f39c`), Hub `launcher.css` scroll fix (`48d153e`), `REPO_MAP.md` sync (`3fcf605`), plus baseline pianist audit/doc sync | `STATUS.json`, `tools/check-animations-glb.mjs` |
+| **Character v2** | `OPEN (ACTIVE PRIORITY)` | Clean Blender character pipeline permanently stored under `E:\mul-yon-project\studio\generators\characters_v2\`, starting with pilot `clerk_pharmacy` | `STATUS.json`, `QUEUE.md` |
 
 ---
 

@@ -160,7 +160,7 @@ test("real assets: 42 clips retarget cleanly onto all 11 Brooklyn rigs and stric
 
   const piano = audit.clips.find(c => c.name === "piano_playing");
   assert.ok(piano);
-  assert.ok(piano.activeBindings.some(b => b.target === "man_suit" && b.retargeted === false));
+  assert.ok(piano.activeBindings.some(b => b.target === "man_suit" && b.retargeted === true));
   const pr = audit.pianoRawVsRetargetedOnManSuit;
   assert.ok(pr);
   assert.equal(pr.raw.nonRootPositionTrackCount, 136);
@@ -180,6 +180,7 @@ test("real assets: 42 clips retarget cleanly onto all 11 Brooklyn rigs and stric
   assert.equal(strict.ok, true, strict.failures.join("\n"));
   assert.deepEqual(strict.failures, []);
   assert.equal(strict.warnings.filter(w => /loop seam/.test(w)).length, 0);
+  assert.equal(strict.warnings.filter(w => /UNRETARGETED/.test(w)).length, 0);
 
   assert.equal(evaluateStrict(audit, { expectedBoneKeys: ["root", "head", "spine05", "wristL"] }).ok, true);
   const missingExpected = evaluateStrict(audit, { expectedBoneKeys: ["definitely_missing_bone_xyz"] });
