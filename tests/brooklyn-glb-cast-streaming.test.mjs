@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
+import * as THREE from "../public/vendor/three/build/three.module.js";
+import { createBrooklynSceneCast } from "../public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-cast.js";
 import {
   BROOKLYN_GLB_CAST_SPECS,
   CAST_INDOOR_LOAD_RADIUS_M,
@@ -15,6 +17,52 @@ import {
 const root = process.cwd();
 const readJson = rel => JSON.parse(fs.readFileSync(path.join(root, rel), "utf8"));
 const readText = rel => fs.readFileSync(path.join(root, rel), "utf8");
+
+// Headless-safe construction of the real GLB cast state machine for Node tests.
+// No DOM, no WebGL, no asset loading at construction; placers are created lazily.
+function makeSceneCast({ getObserverPosition = () => [6.16, 0, 0.65] } = {}) {
+  const exteriorGroup = new THREE.Group();
+  const data = {
+    id: "atlantic-ave",
+    people: [],
+    buildings: [],
+    homes: [],
+    streetFurniture: [],
+    street: {},
+    movementBounds: {}
+  };
+  const actors = {
+    setExternalSmokerTip: () => {},
+    setExternalCrossingGuard: () => {},
+    patrolPeople: []
+  };
+  const streetScene = { streetSurfaceY: () => 0.18 };
+  const assetLoader = { loadOptionalGltf: () => Promise.resolve(null) };
+  const streamScheduler = {
+    registerAsset: () => {},
+    update: () => {},
+    getAssetState: () => null
+  };
+  return createBrooklynSceneCast({
+    THREE,
+    SkeletonUtils: null,
+    exteriorGroup,
+    data,
+    actors,
+    parallelBlock: null,
+    streetScene,
+    assetLoader,
+    streamScheduler,
+    contactShadowMaterial: null,
+    contactShadowGeometry: null,
+    disposables: [],
+    proceduralRenderer: false,
+    isDisposed: () => false,
+    getAtmosphereFx: () => null,
+    getObserverPosition,
+    coarsePointer: false
+  });
+}
 
 test("atlantic-ave.json keeps 20 procedural NPC entries (preserved for procedural/WebGL1 fallback)", () => {
   const data = readJson("public/worlds/era/1980s/nyc/brooklyn/atlantic-ave.json");
@@ -141,39 +189,56 @@ test("allowExternalSmoker enables puffCount=3 even when includeHeroVignettes=fal
   assert.equal(puffCount, 3);
 });
 
-test("failed/null load does not retry infinitely on subsequent ticks", () => {
-  // Verification: startLoad sets entry.failed = true on catch,
-  // and updateStreaming skips failed entries (continue) so they are not
-  // re-fired every frame starving maxConcurrentLoads=1.
-  // The test validates the code pattern: failed entries are skipped
-  // in the load loop and only cleared when entry leaves range
-  // (unloads) or retries after cooldown.
-  const entry = {
-    loading: false,
-    failed: true,
-    wanted: true,
-    loaded: false
+test("failed/null load sets entry.failed=true and updateStreaming does not re-fire the load", async () => {
+  // Real code path: startLoad() -> placer.createPedestrian() resolves null (!wrapper)
+  // must set entry.failed = true, and updateStreaming() must skip failed entries
+  // (continue) so they are not re-fired every frame starving maxConcurrentLoads=1.
+  const cast = makeSceneCast();
+  const entries = cast.getCastEntries();
+  assert.ok(entries.length > 0, "cast entries were built");
+  const entry = entries[0]; // man_smoker at (6.16, 0.65); observer sits on the anchor.
+  let createCalls = 0;
+  entry.placer = {
+    createPedestrian: async () => {
+      createCalls += 1;
+      return null; // simulate GLB unavailable / null wrapper
+    },
+    dispose: () => {}
   };
-  // Failed entry should be skipped in the streaming loop
-  if (entry.failed) {
-    // Simulate the skip logic from updateStreaming
-    assert.ok(true, "failed entry correctly skipped via 'if (entry.failed) continue'");
-  }
+  entry.wanted = true;
+  cast.startLoad(entry);
+  // Let the async createPedestrian settle into the .then() branch.
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(entry.loading, false, "load settled");
+  assert.equal(entry.failed, true, "!wrapper sets entry.failed = true");
+  assert.equal(createCalls, 1, "createPedestrian was invoked once");
+
+  // Subsequent ticks must skip the failed entry and NOT call createPedestrian again.
+  cast.updateStreaming();
+  await Promise.resolve();
+  assert.equal(createCalls, 1, "failed entry skipped; no re-fire every frame");
+  assert.equal(entry.failed, true, "failed flag persists across skipped ticks");
 });
 
 test("leave-then-reenter during in-flight load resets cancelled", () => {
-  // When updateStreaming() flips entry.wanted = true while entry.loading === true,
-  // entry.cancelled should be reset to false so the in-flight load can complete.
-  const entry = {
-    loading: true,
-    cancelled: true,
-    wanted: true  // wanted is already true, simulating the flip from updateStreaming
-  };
-  // Simulate updateStreaming flipping wanted true while loading
-  if (entry.wanted && entry.loading && entry.cancelled) {
-    entry.cancelled = false;
-  }
-  assert.equal(entry.cancelled, false, "cancelled reset when wanted flips true during load");
+  // Real code path: updateStreaming() flips entry.wanted = true while
+  // entry.loading === true must reset entry.cancelled = false (NOT true) so the
+  // in-flight load can complete and mount.
+  const cast = makeSceneCast();
+  const entries = cast.getCastEntries();
+  assert.ok(entries.length > 0, "cast entries were built");
+  const entry = entries[0];
+  // Simulate an in-flight load that was cancelled while the player left range.
+  entry.wanted = false;
+  entry.loading = true;
+  entry.cancelled = true;
+  entry.loaded = false;
+  cast.updateStreaming();
+  // Observer is on the man_smoker anchor, so wanted flips back to true mid-load.
+  assert.equal(entry.wanted, true, "wanted re-evaluated to true while loading");
+  assert.equal(entry.cancelled, false, "cancelled reset to false when wanted flips true during load");
+  assert.equal(entry.loading, true, "in-flight load left intact (not aborted)");
 });
 
 test("unloading coffee-cup spec clears coffeeOrigin and hides wrapper", () => {

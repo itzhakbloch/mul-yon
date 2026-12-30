@@ -631,8 +631,8 @@ Summary: 363 source/tool scripts, 136 test files, 78 web/data assets, 37 markdow
   - exports: INTERIOR_EXTERIOR_FACADE_GAP, clampBrooklynCameraPosition, collectIntersectingMassIds, createBrooklynRuntime, getInteriorExteriorRoomBounds | imports: ../../../../../src/core/camera/camera-rig.js, ../../../../../src/core/engine/disposal.js, ../../../../../src/core/worlds/zone-rules.js, ../data/brooklyn-flavor-copy.js, ../data/patrol.js, ./brooklyn-architecture.js, ./brooklyn-cast-glb.js, ./brooklyn-common.js, ./brooklyn-cutscenes.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-traffic-signals.js, ./brooklyn-vehicles-1984.js, ./brooklyn-vehicles.js, ./physics-world.js | usedBy: 5
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-adapter.js` (574 lines) — Side-by-side Three.js (0.187.0) + cannon-es (0.20.0) realism adapter for Brooklyn
   - exports: BROOKLYN_FACADE_OFFSETS, createBrooklynSceneAdapter | imports: ../../../../../src/core/engine/asset-loader.js, ../../../../../src/core/engine/asset-stream-scheduler.js, ../../../../../src/core/engine/disposal.js, ../../../../../src/core/engine/portal-normalizer.js, ../../../../../src/core/engine/quality-profile.js, ../data/patrol.js, ./brooklyn-architecture.js, ./brooklyn-avenue-bend.js, ./brooklyn-building-glb.js, ./brooklyn-cutscenes.js, ./brooklyn-interactions.js, ./brooklyn-local-pbr.js, ./brooklyn-look.js, ./brooklyn-parallel-block.js, ./brooklyn-player-body.js, ./brooklyn-runtime.js, ./brooklyn-scene-cast.js, ./brooklyn-scene-qa.js, ./brooklyn-scene-subsystems.js, ./brooklyn-scene-world.js, ./brooklyn-sky-lighting.js, ./brooklyn-smart-objects.js, ./physics-world.js, ./theater-screen-surface.js | usedBy: 7
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-cast.js` (526 lines) — Shared GLB cast spawning, animation library, pharmacy window browser clone,
-  - exports: createBrooklynSceneCast | imports: ./brooklyn-animation-library.js, ./brooklyn-cast-glb.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-props-glb.js | usedBy: 1
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-cast.js` (567 lines) — Shared GLB cast spawning, animation library, pharmacy window browser clone,
+  - exports: createBrooklynSceneCast | imports: ./brooklyn-animation-library.js, ./brooklyn-cast-glb.js, ./brooklyn-glb-pedestrian.js, ./brooklyn-props-glb.js | usedBy: 2
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-qa.js` (248 lines) — Telemetry, diagnostics, QA state setter, and on-demand live-state snapshot
   - exports: createBrooklynSceneQa | imports: ./brooklyn-glb-pedestrian.js, ./brooklyn-look.js | usedBy: 1
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-scene-subsystems.js` (485 lines) — Local GLB prop/car placement, inspectable props, ambient controllers,
@@ -995,7 +995,7 @@ Total: 15 vendored files across 2 libraries.
 - `tests/asset-stream-scheduler.test.mjs` (676 lines)
 - `tests/assets-provenance.test.mjs` (574 lines)
 - `tests/avatar-builder.test.mjs` (236 lines)
-- `tests/brooklyn-glb-cast-streaming.test.mjs` (126 lines)
+- `tests/brooklyn-glb-cast-streaming.test.mjs` (274 lines)
 - `tests/brooklyn-mobile-ergonomics.test.mjs` (80 lines)
 - `tests/build-repo-map.test.mjs` (204 lines)
 - `tests/car-controller.test.mjs` (99 lines)

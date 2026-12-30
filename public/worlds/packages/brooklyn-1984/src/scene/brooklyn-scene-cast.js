@@ -8,7 +8,6 @@ import {
 } from "./brooklyn-animation-library.js";
 import {
   applyDistinctOutfitTint,
-  BROOKLYN_FAMILY_TRIO_OBSTACLE,
   BROOKLYN_GLB_CAST_SPECS,
   BROOKLYN_GLB_SKIP_PROCEDURAL_IDS,
   BROOKLYN_VINYL_CRATE_OBSTACLE,
@@ -61,7 +60,6 @@ export function createBrooklynSceneCast({
   }
   const extraSidewalkObstacles = useGlbPedestrians
     ? [
-        BROOKLYN_FAMILY_TRIO_OBSTACLE,
         BROOKLYN_VINYL_CRATE_OBSTACLE,
         ...getBrooklynPropColliders({
           parallelOffsetX: parallelBlock ? parallelBlock.offsetX : 0,
@@ -97,8 +95,9 @@ export function createBrooklynSceneCast({
     if (spec.role === "crossing-elder") {
       actors.setExternalCrossingGuard?.(null);
     }
-    if (spec.hasHandCoffeeCup && getAtmosphereFx?.()) {
-      getAtmosphereFx().setCoffeeOrigin(null);
+    const fx = getAtmosphereFx?.();
+    if (spec.hasHandCoffeeCup && fx) {
+      fx.setCoffeeOrigin?.(null);
     }
   }
 
@@ -118,6 +117,13 @@ export function createBrooklynSceneCast({
     if (idx >= 0) glbPedestrians.splice(idx, 1);
     clearExternalHooksForSpec(entry.spec);
     disposeWrapperResources(entry.wrapper);
+    // Dispose + clear this entry's own disposables (instance-owned props, cloned
+    // materials/geometries) without touching shared assets (contact shadow
+    // material/geometry, shared GLB prototype geometries/materials).
+    for (const resource of entry.disposables) {
+      if (resource && typeof resource.dispose === "function") resource.dispose();
+    }
+    entry.disposables.length = 0;
     if (entry.wrapper.parent) entry.wrapper.parent.remove(entry.wrapper);
     entry.wrapper = null;
     entry.pedestrianRecord = null;
@@ -157,7 +163,7 @@ export function createBrooklynSceneCast({
 
   function mountLoadedWrapper(entry, wrapper) {
     const spec = entry.spec;
-    const life = attachGlbCharacterLife(THREE, wrapper, spec, { disposables });
+    const life = attachGlbCharacterLife(THREE, wrapper, spec, { disposables: entry.disposables });
     if (spec.role === "smoker" && life?.emberMesh) {
       actors.setExternalSmokerTip?.(life.emberMesh, wrapper.userData.getSmokePuffAmount);
     }
@@ -230,6 +236,7 @@ export function createBrooklynSceneCast({
         return;
       }
       if (!wrapper) {
+        entry.failed = true;
         console.warn(`[brooklyn] ${entry.spec.label} GLB unavailable; keeping empty slot.`);
         return;
       }
@@ -331,7 +338,11 @@ export function createBrooklynSceneCast({
         wanted: false,
         loading: false,
         loaded: false,
-        cancelled: false
+        cancelled: false,
+        // Per-entry scoped collector for instance-owned disposables (props, cloned
+        // materials/geometries) so they are disposed + cleared on unload instead of
+        // accumulating in the scene-wide `disposables` array on every remount.
+        disposables: []
       });
     }
   }
@@ -344,12 +355,12 @@ export function createBrooklynSceneCast({
     let inFlight = 0;
     for (let i = 0; i < castEntries.length; i += 1) {
       const entry = castEntries[i];
+      const wanted = shouldWantBrooklynCastSpec(entry.spec, observer.x, observer.z, entry.wanted);
       // If wanted flips true while already loading, reset cancelled so the load
       // can actually complete and mount the entry.
-      if (entry.wanted && entry.loading && entry.cancelled) {
+      if (wanted && entry.loading && entry.cancelled) {
         entry.cancelled = false;
       }
-      const wanted = shouldWantBrooklynCastSpec(entry.spec, observer.x, observer.z, entry.wanted);
       entry.wanted = wanted;
       if (!wanted && (entry.loaded || entry.loading)) {
         unloadEntry(entry);
@@ -546,6 +557,10 @@ export function createBrooklynSceneCast({
     glbPedestrians,
     getGlbPedestrians,
     animationLibrary,
+    // Exposed for unit testing of the streaming/load state machine.
+    startLoad,
+    updateStreaming,
+    getCastEntries: () => castEntries,
     update,
     dispose
   };
