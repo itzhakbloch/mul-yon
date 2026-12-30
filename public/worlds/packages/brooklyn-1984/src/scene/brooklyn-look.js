@@ -45,8 +45,8 @@ const DAY = Object.freeze({
   mieDirectionalG: 0.78,
   sunElevation: 0.6,
   sunIntensity: 2.4,
-  hemiIntensity: 0.72,
-  environmentIntensity: 0.6,
+  hemiIntensity: 0.5,
+  environmentIntensity: 0.45,
   exposure: 0.9,
   cloudCoverage: 0.32,
   sunDisc: 1
@@ -63,8 +63,8 @@ const DUSK = Object.freeze({
   mieDirectionalG: 0.9,
   sunElevation: 0.03,
   sunIntensity: 1.3,
-  hemiIntensity: 0.5,
-  environmentIntensity: 0.42,
+  hemiIntensity: 0.4,
+  environmentIntensity: 0.35,
   exposure: 0.9,
   cloudCoverage: 0.22,
   sunDisc: 0.25
@@ -81,8 +81,8 @@ const NIGHT = Object.freeze({
   mieDirectionalG: 0.9,
   sunElevation: -0.16,
   sunIntensity: 0.56,
-  hemiIntensity: 0.8,
-  environmentIntensity: 0.46,
+  hemiIntensity: 0.7,
+  environmentIntensity: 0.4,
   exposure: 0.98,
   cloudCoverage: 0.14,
   sunDisc: 0
