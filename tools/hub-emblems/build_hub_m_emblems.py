@@ -238,9 +238,26 @@ def run_export_phase(args, modules):
         }
 
     manifest_path = os.path.join(args.out_dir, "manifest.json")
+    existing_emblems = {}
+    if os.path.isfile(manifest_path):
+        try:
+            with open(manifest_path, "r", encoding="utf-8") as fh:
+                existing_raw = json.load(fh)
+            if isinstance(existing_raw, dict) and isinstance(existing_raw.get("emblems"), dict):
+                existing_emblems = dict(existing_raw["emblems"])
+        except Exception as exc:
+            print(f"[WARN] Could not merge existing manifest {manifest_path}: {exc}", flush=True)
+    existing_emblems.update(manifest_emblems)
+    ordered_emblems = {}
+    for mod_id in MODULE_ORDER:
+        if mod_id in existing_emblems:
+            ordered_emblems[mod_id] = existing_emblems[mod_id]
+    for mod_id, entry in existing_emblems.items():
+        if mod_id not in ordered_emblems:
+            ordered_emblems[mod_id] = entry
     manifest = {
         "version": 3,
-        "emblems": manifest_emblems,
+        "emblems": ordered_emblems,
     }
     with open(manifest_path, "w", encoding="utf-8", newline="\n") as fh:
         json.dump(manifest, fh, indent=2)

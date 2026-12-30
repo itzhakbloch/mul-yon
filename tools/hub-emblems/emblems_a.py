@@ -3,7 +3,7 @@
 import math
 import bpy
 import bmesh
-from mathutils import Vector, Euler
+from mathutils import Vector, Euler, Matrix
 from common import (
     clear_scene,
     configure_scene,
@@ -55,206 +55,388 @@ from textures import (
 )
 
 
+def _gen_deep_space_v11(name, size=512, seed=77):
+    """High-contrast deep obsidian-indigo cosmos with wispy dust lanes and 350+ crisp multi-size stars."""
+    import numpy as np
+    from textures import numpy_to_blender_image, fbm_2d
+    rng = np.random.default_rng(seed)
+
+    # Very dark sapphire-violet base (deep contrast, never pastel wall)
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32) / float(size)
+    n1 = fbm_2d(size, size, base_freq_y=4, octaves=5, seed=seed)
+    n2 = fbm_2d(size, size, base_freq_y=8, octaves=4, seed=seed + 13)
+    dust = np.clip((n1 * 0.65 + n2 * 0.35 - 0.38) * 1.9, 0.0, 1.0) ** 1.6
+
+    rgb = np.zeros((size, size, 3), dtype=np.float32)
+    rgb[:, :, 0] = 0.012 + dust * 0.14 + (n2 ** 3) * 0.08   # deep violet-amber hint
+    rgb[:, :, 1] = 0.010 + dust * 0.04 + (n1 ** 4) * 0.06   # restrained teal undertone
+    rgb[:, :, 2] = 0.032 + dust * 0.24 + (n1 ** 2) * 0.08   # rich midnight indigo
+
+    # Subtle diagonal golden-magenta cosmic dust band
+    diag = np.exp(-((yy - (1.0 - xx) * 0.85 - 0.08) ** 2) / 0.035) * n2
+    rgb[:, :, 0] += diag * 0.28
+    rgb[:, :, 1] += diag * 0.10
+    rgb[:, :, 2] += diag * 0.22
+
+    # Crisp pinpoint starfield (360 stars in varied warm/cool tints)
+    for _ in range(360):
+        sy = int(rng.integers(2, size - 2))
+        sx = int(rng.integers(2, size - 2))
+        bright = float(rng.uniform(0.35, 1.0)) ** 1.5
+        kind = int(rng.integers(0, 3))
+        col = (1.0, 0.90, 0.72) if kind == 0 else ((0.76, 0.92, 1.0) if kind == 1 else (1.0, 0.78, 0.96))
+        rgb[sy, sx, 0] = min(1.0, rgb[sy, sx, 0] + col[0] * bright)
+        rgb[sy, sx, 1] = min(1.0, rgb[sy, sx, 1] + col[1] * bright)
+        rgb[sy, sx, 2] = min(1.0, rgb[sy, sx, 2] + col[2] * bright)
+        if bright > 0.62:
+            for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                rgb[sy + dy, sx + dx] = np.clip(rgb[sy + dy, sx + dx] + np.array(col) * (bright * 0.38), 0.0, 1.0)
+
+    rgba = np.ones((size, size, 4), dtype=np.float32)
+    rgba[:, :, :3] = np.clip(rgb, 0.0, 1.0)
+    img = numpy_to_blender_image(name, rgba, colorspace="sRGB", pack=True)
+    return img
+
+
+def _gen_spiral_galaxy_v23(name, size=768, seed=231):
+    """Particle-rich spiral galaxy: 7,500 crisp pinpoint stars along multi-turn arms over a very delicate dust veil (no paint smudge)."""
+    import numpy as np
+    from textures import numpy_to_blender_image, fbm_2d
+    rng = np.random.default_rng(seed)
+
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    ny = (yy - size * 0.5) / (size * 0.5)
+    nx = (xx - size * 0.5) / (size * 0.5)
+    r = np.sqrt(nx * nx + ny * ny)
+    theta = np.arctan2(ny, nx)
+
+    n_lo = fbm_2d(size, size, base_freq_y=5, octaves=4, seed=seed)
+    log_r = np.log(r + 0.055)
+
+    # Very subtle background dust veil (~20% of v18 so stars dominate, NOT a paint blob)
+    arm_a = (0.5 + 0.5 * np.cos(2.0 * theta - 9.5 * log_r + (n_lo - 0.5) * 1.1)) ** 1.8
+    disc_env = np.exp(-r * r * 3.0) * np.clip(1.0 - np.clip((r - 0.68) / 0.28, 0.0, 1.0), 0.0, 1.0)
+    veil = disc_env * (0.28 + 0.44 * arm_a)
+    core_soft = np.exp(-r * r * 60.0) * 0.55
+    core_pin = np.exp(-r * r * 260.0) * 0.90
+
+    t_mid = np.clip((r - 0.08) / 0.34, 0.0, 1.0)
+    t_out = np.clip((r - 0.36) / 0.42, 0.0, 1.0)
+    c_r = (1.0 * (1.0 - t_mid) + 0.90 * t_mid) * (1.0 - t_out) + 0.32 * t_out
+    c_g = (0.84 * (1.0 - t_mid) + 0.46 * t_mid) * (1.0 - t_out) + 0.72 * t_out
+    c_b = (0.52 * (1.0 - t_mid) + 0.95 * t_mid) * (1.0 - t_out) + 1.0 * t_out
+
+    rgb = np.zeros((size, size, 3), dtype=np.float32)
+    rgb[:, :, 0] = veil * c_r + core_soft * 1.0 + core_pin * 1.0
+    rgb[:, :, 1] = veil * c_g + core_soft * 0.80 + core_pin * 0.96
+    rgb[:, :, 2] = veil * c_b + core_soft * 0.52 + core_pin * 0.86
+    alpha = np.clip(veil * 1.15 + core_soft * 0.75 + core_pin, 0.0, 1.0)
+
+    # 7,500 crisp pinpoint stars distributed along the 2-arm + 3-arm logarithmic spiral
+    n_stars = 24000
+    u = rng.uniform(0.0, 1.0, n_stars)
+    rr = np.clip((u ** 0.82) * 0.86 + 0.015, 0.015, 0.92)
+    arm_choice = rng.integers(0, 2, n_stars)
+    spread = rng.normal(0.0, 0.19 + 0.24 * rr, n_stars)
+    th = (9.5 * np.log(rr + 0.055) + np.pi * arm_choice) / 2.0 + spread
+
+    sx = np.clip(((np.cos(th) * rr * 0.5 + 0.5) * size).astype(np.int32), 1, size - 2)
+    sy = np.clip(((np.sin(th) * rr * 0.5 + 0.5) * size).astype(np.int32), 1, size - 2)
+
+    bright = (rng.uniform(0.22, 1.0, n_stars) ** 1.35) * (1.0 - 0.35 * rr)
+    tm = np.clip((rr - 0.08) / 0.34, 0.0, 1.0)
+    to = np.clip((rr - 0.36) / 0.42, 0.0, 1.0)
+    sr = ((1.0 * (1.0 - tm) + 0.96 * tm) * (1.0 - to) + 0.45 * to) * bright
+    sg = ((0.90 * (1.0 - tm) + 0.62 * tm) * (1.0 - to) + 0.82 * to) * bright
+    sb = ((0.68 * (1.0 - tm) + 0.98 * tm) * (1.0 - to) + 1.0 * to) * bright
+
+    np.add.at(rgb[:, :, 0], (sy, sx), sr)
+    np.add.at(rgb[:, :, 1], (sy, sx), sg)
+    np.add.at(rgb[:, :, 2], (sy, sx), sb)
+    np.add.at(alpha, (sy, sx), bright * 0.95)
+
+    # Give the brightest ~8% of stars a tiny 1px halo so they sparkle at 640x384
+    spark = bright > 0.72
+    sxs, sys = sx[spark], sy[spark]
+    for dy, dx in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        np.add.at(rgb[:, :, 0], (sys + dy, sxs + dx), sr[spark] * 0.35)
+        np.add.at(rgb[:, :, 1], (sys + dy, sxs + dx), sg[spark] * 0.35)
+        np.add.at(rgb[:, :, 2], (sys + dy, sxs + dx), sb[spark] * 0.35)
+        np.add.at(alpha, (sys + dy, sxs + dx), bright[spark] * 0.35)
+
+    rgba = np.empty((size, size, 4), dtype=np.float32)
+    rgba[:, :, :3] = np.clip(rgb, 0.0, 1.0)
+    rgba[:, :, 3] = np.clip(alpha, 0.0, 1.0)
+    return numpy_to_blender_image(name, rgba, colorspace="sRGB", pack=True)
+
+
+def _wire_gold_shimmer(mat, base_strength=2.92, wave_amp=0.58, glint_amp=0.38):
+    """Drive subtle traveling perimeter shimmer along MV_BevelGoldF via UV.y (arc-length V in [0, 1])."""
+    nt = mat.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    phase = nt.nodes.new("ShaderNodeValue")
+    phase.name = "GoldShimmerPhase"
+    phase.outputs[0].default_value = 0.0
+
+    # Broad silky 2-lobe perimeter wave: 0.5 + 0.5 * cos(4*pi*v - theta)
+    mul_w = nt.nodes.new("ShaderNodeMath")
+    mul_w.operation = "MULTIPLY"
+    mul_w.inputs[1].default_value = 4.0 * math.pi
+    sub_w = nt.nodes.new("ShaderNodeMath")
+    sub_w.operation = "SUBTRACT"
+    cos_w = nt.nodes.new("ShaderNodeMath")
+    cos_w.operation = "COSINE"
+    w01 = nt.nodes.new("ShaderNodeMath")
+    w01.operation = "MULTIPLY_ADD"
+    w01.inputs[1].default_value = 0.5
+    w01.inputs[2].default_value = 0.5
+    w01.use_clamp = True
+
+    # Soft single traveling highlight point: clamp(0.5 + 0.5 * cos(2*pi*v - theta - 0.9), 0, 1) ** 3
+    mul_g = nt.nodes.new("ShaderNodeMath")
+    mul_g.operation = "MULTIPLY"
+    mul_g.inputs[1].default_value = 2.0 * math.pi
+    sub_g1 = nt.nodes.new("ShaderNodeMath")
+    sub_g1.operation = "SUBTRACT"
+    sub_g2 = nt.nodes.new("ShaderNodeMath")
+    sub_g2.operation = "SUBTRACT"
+    sub_g2.inputs[1].default_value = 0.9
+    cos_g = nt.nodes.new("ShaderNodeMath")
+    cos_g.operation = "COSINE"
+    g01 = nt.nodes.new("ShaderNodeMath")
+    g01.operation = "MULTIPLY_ADD"
+    g01.inputs[1].default_value = 0.5
+    g01.inputs[2].default_value = 0.5
+    g01.use_clamp = True
+    glint = nt.nodes.new("ShaderNodeMath")
+    glint.operation = "POWER"
+    glint.inputs[1].default_value = 3.0
+
+    # Combine: base_strength + wave_amp * w01 + glint_amp * glint
+    acc_w = nt.nodes.new("ShaderNodeMath")
+    acc_w.operation = "MULTIPLY_ADD"
+    acc_w.inputs[1].default_value = wave_amp
+    acc_w.inputs[2].default_value = base_strength
+    acc_total = nt.nodes.new("ShaderNodeMath")
+    acc_total.operation = "MULTIPLY_ADD"
+    acc_total.inputs[1].default_value = glint_amp
+
+    nt.links.new(tc.outputs["UV"], sep.inputs["Vector"])
+    nt.links.new(sep.outputs["Y"], mul_w.inputs[0])
+    nt.links.new(mul_w.outputs["Value"], sub_w.inputs[0])
+    nt.links.new(phase.outputs[0], sub_w.inputs[1])
+    nt.links.new(sub_w.outputs["Value"], cos_w.inputs[0])
+    nt.links.new(cos_w.outputs["Value"], w01.inputs[0])
+
+    nt.links.new(sep.outputs["Y"], mul_g.inputs[0])
+    nt.links.new(mul_g.outputs["Value"], sub_g1.inputs[0])
+    nt.links.new(phase.outputs[0], sub_g1.inputs[1])
+    nt.links.new(sub_g1.outputs["Value"], sub_g2.inputs[0])
+    nt.links.new(sub_g2.outputs["Value"], cos_g.inputs[0])
+    nt.links.new(cos_g.outputs["Value"], g01.inputs[0])
+    nt.links.new(g01.outputs["Value"], glint.inputs[0])
+
+    nt.links.new(w01.outputs["Value"], acc_w.inputs[0])
+    nt.links.new(glint.outputs["Value"], acc_total.inputs[0])
+    nt.links.new(acc_w.outputs["Value"], acc_total.inputs[2])
+    nt.links.new(acc_total.outputs["Value"], bsdf.inputs["Emission Strength"])
+    return phase
+
+
 def build_multiverse(res_x, res_y, samples, use_bloom=True):
-    """Textured glassy-violet/cyan/gold M housing a swirling galaxy, skyline spires, 3 orbiting planets & glowing energy halos."""
+    """v22 Luxury Dark-Gold Multiverse M: restores v20 cinematic dark-rich contrast (no toy pastel wash), 6 sculpted obsidian-and-gold towers filling the right leg seamlessly."""
     clear_scene()
     bloom_ok = configure_scene(
         res_x, res_y, samples=samples, use_bloom=use_bloom,
-        world_color=(0.035, 0.032, 0.088), world_strength=0.22,
-        exposure=-0.04, bloom_strength=0.46, bloom_threshold=0.72,
+        world_color=(0.010, 0.008, 0.024), world_strength=0.06,
+        exposure=-0.02, bloom_strength=0.20, bloom_threshold=0.90,
     )
-    setup_camera(target=(0.0, 0.0, 1.32), distance=9.15, azim_deg=21.0, elev_deg=16.0, lens=54.0)
+    setup_camera(target=(0.0, 0.0, 1.30), distance=9.00, azim_deg=21.0, elev_deg=15.5, lens=54.0)
     setup_three_point_rim_lights(
-        key_color=(1.0, 0.90, 0.80),
-        rim_left_color=(0.14, 0.86, 1.0),
-        rim_right_color=(0.94, 0.24, 1.0),
-        fill_color=(0.48, 0.38, 1.0),
-        key_energy=210.0,
+        key_color=(1.0, 0.90, 0.72),
+        rim_left_color=(0.24, 0.86, 1.0),
+        rim_right_color=(1.0, 0.56, 0.30),
+        fill_color=(0.40, 0.28, 0.78),
+        key_energy=340.0,
         rim_energy=360.0,
-        fill_energy=82.0,
-        top_energy=155.0,
+        fill_energy=36.0,
+        top_energy=185.0,
     )
-    add_point_light("MV_CoreGlow", (0.0, -0.85, 1.72), (1.0, 0.72, 0.42), 140.0, radius=0.45, use_shadow=False)
-    add_point_light("MV_CyanBounce", (-1.8, -0.9, 1.2), (0.18, 0.86, 1.0), 85.0, radius=0.5, use_shadow=False)
+    add_point_light("MV_CoreGlow", (0.0, -0.70, 1.60), (1.0, 0.76, 0.34), 100.0, radius=0.34, use_shadow=False)
+    add_point_light("MV_CityWarmFront", (1.42, -1.06, 0.42), (1.0, 0.68, 0.26), 140.0, radius=0.16, use_shadow=False)
+    add_point_light("MV_CityCoolSide", (0.86, -0.82, 0.58), (0.28, 0.82, 1.0), 95.0, radius=0.16, use_shadow=False)
+    add_point_light("MV_PlanetKey", (-2.85, -0.45, 3.05), (1.0, 0.90, 0.72), 260.0, radius=0.28, use_shadow=False)
 
-    # Procedural textures
-    neb_tex = gen_nebula_backdrop("MV_Nebula", size=256, seed=53)
-    vortex_img = gen_galaxy_vortex(512, seed=11)
-    halo_gold_img = gen_halo_streak_band("MV_HaloGold", 512, 64, col_a=(1.0, 0.76, 0.24), col_b=(1.0, 0.42, 0.86), seed=19)
-    halo_cyan_img = gen_halo_streak_band("MV_HaloCyan", 512, 64, col_a=(0.16, 0.90, 1.0), col_b=(0.72, 0.26, 1.0), seed=29)
-    sky_tex = gen_skyscraper_facade("MV_Skyscraper", size=256, seed=41)
-    saturn_tex = gen_planet_banded("MV_GasGiant", [(0.86, 0.56, 0.28), (0.98, 0.84, 0.56), (0.58, 0.32, 0.68)], cratered=False, seed=23)
+    space_img = _gen_deep_space_v11("MV_DeepSpaceV11", size=512, seed=77)
+    vortex_img = _gen_spiral_galaxy_v23("MV_SpiralV25", size=768, seed=251)
+    saturn_tex = gen_planet_banded("MV_GasGiant", [(0.24, 0.14, 0.18), (0.86, 0.48, 0.22), (0.98, 0.86, 0.56), (0.48, 0.26, 0.38)], cratered=False, seed=23)
     saturn_ring_img = gen_planet_ring_band("MV_SaturnRing", 256, 64)
-    moon_tex = gen_planet_banded("MV_Moon", [(0.56, 0.56, 0.68), (0.86, 0.84, 0.92), (1.0, 0.96, 0.88)], cratered=True, seed=37)
-    coral_tex = gen_planet_banded("MV_CoralPlanet", [(0.34, 0.22, 0.76), (0.96, 0.44, 0.54), (0.28, 0.88, 1.0)], cratered=False, seed=47)
+    cyan_planet_tex = gen_planet_banded("MV_CyanPlanet", [(0.04, 0.16, 0.34), (0.08, 0.52, 0.82), (0.44, 0.90, 1.0), (0.16, 0.24, 0.58)], cratered=False, seed=47)
+    moon_tex = gen_planet_banded("MV_Moon", [(0.48, 0.48, 0.58), (0.88, 0.86, 0.92), (0.98, 0.94, 0.88)], cratered=True, seed=37)
 
-    # Glassy-cosmic M shell (deep dark violet nebula core + crisp glowing neon trims)
-    frame_mat = make_textured_pbr_mat(
-        "MV_GlassFrame",
-        albedo_img=neb_tex["albedo"],
-        emit_img=neb_tex["emissive"],
-        emission_strength=0.68,
-        metallic=0.78,
-        roughness=0.14,
-        coat=1.0,
-        coat_roughness=0.04,
+    body_mat = make_pbr_mat("MV_BodyLux", (0.16, 0.11, 0.26), metallic=0.88, roughness=0.26, coat=0.35)
+    deep_space_mat = make_textured_pbr_mat(
+        "MV_DeepSpaceMat",
+        albedo_img=space_img,
+        emit_img=space_img,
+        emission_strength=1.25,
+        metallic=0.05,
+        roughness=0.45,
+        coat=0.0,
         uv_scale=(0.55, 0.55),
     )
-    inner_mat = make_textured_pbr_mat(
-        "MV_NebulaCore",
-        albedo_img=neb_tex["albedo"],
-        emit_img=neb_tex["emissive"],
-        emission_strength=1.05,
-        metallic=0.45,
-        roughness=0.16,
-        coat=1.0,
-        uv_scale=(0.72, 0.72),
-    )
-    rim_cyan = make_pbr_mat("MV_RimCyan", (0.14, 0.90, 1.0), metallic=0.25, roughness=0.12, emission_color=(0.10, 0.88, 1.0), emission_strength=3.0)
-    rim_violet = make_pbr_mat("MV_RimViolet", (0.80, 0.20, 1.0), metallic=0.25, roughness=0.12, emission_color=(0.76, 0.16, 1.0), emission_strength=2.9)
-    rim_gold = make_pbr_mat("MV_RimGold", (1.0, 0.74, 0.24), metallic=0.90, roughness=0.14, coat=0.8, emission_color=(1.0, 0.66, 0.16), emission_strength=1.8)
+    gold_metal = make_pbr_mat("MV_GoldMetal", (0.96, 0.74, 0.30), metallic=0.96, roughness=0.18, coat=0.5)
+    gold_glow = make_pbr_mat("MV_GoldGlow", (1.0, 0.82, 0.36), metallic=0.4, roughness=0.16, emission_color=(1.0, 0.72, 0.24), emission_strength=3.4)
+    gold_shimmer_phase = _wire_gold_shimmer(gold_glow)
 
-    build_m_solid("MV_Frame", depth=0.88, bevel=0.070, segments=3, mat=frame_mat, uv_scale=0.36)
-    build_m_solid("MV_Recess", depth=0.94, scale_x=0.90, scale_z=0.90, bevel=0.030, segments=2, mat=inner_mat, uv_scale=0.45)
-    build_m_contour_tube("MV_NeonFront", y_pos=-0.49, radius=0.028, outset=-0.012, mat=rim_cyan)
-    build_m_contour_tube("MV_NeonBack", y_pos=0.48, radius=0.028, outset=0.018, mat=rim_violet)
-    build_m_contour_tube("MV_GoldEdge", y_pos=-0.46, radius=0.018, outset=0.042, mat=rim_gold)
+    build_m_solid("MV_BodyOuter", depth=0.96, bevel=0.068, segments=3, mat=body_mat, uv_scale=0.38)
+    build_m_solid("MV_DeepCosmosCore", depth=1.00, scale_x=0.86, scale_z=0.86, bevel=0.024, segments=2, mat=deep_space_mat, uv_scale=0.38)
+    build_m_contour_tube("MV_BevelGoldF", y_pos=-0.50, radius=0.026, outset=0.010, mat=gold_glow)
+    build_m_contour_tube("MV_BevelGoldB", y_pos=0.48, radius=0.022, outset=0.016, mat=gold_metal)
 
-    # Multi-layered swirling spiral galaxy vortex nestled prominently in the center V window
-    gal_mat_a, _, gal_emit_a, _ = make_alpha_glow_mat("MV_VortexMatA", vortex_img, emission_strength=3.8, opacity=1.0, return_controls=True)
-    gal_mat_b, _, gal_emit_b, _ = make_alpha_glow_mat("MV_VortexMatB", vortex_img, emission_strength=2.4, opacity=0.78, return_controls=True)
+    # Rich 2-layer sweeping galaxy (slightly more vibrant without washing out exposure)
+    gal_mat_a, _, gal_emit_a, _ = make_alpha_glow_mat("MV_VortexA", vortex_img, emission_strength=2.85, opacity=0.98, return_controls=True)
+    gal_mat_b, _, gal_emit_b, _ = make_alpha_glow_mat("MV_VortexB", vortex_img, emission_strength=1.65, opacity=0.62, return_controls=True)
+    galaxy_root = add_empty("MV_GalaxyRoot", location=(0.0, -0.92, 1.56), rotation=(math.radians(-6), math.radians(18), math.radians(-14)))
+    galaxy_root.scale = (1.48, 1.0, 0.50)
+    gal_a = add_textured_disc("MV_VortexA", radius=1.52, segs=56, location=(0, 0.0, 0), mat=gal_mat_a, parent=galaxy_root)
+    gal_b = add_textured_disc("MV_VortexB", radius=1.24, segs=48, location=(0, 0.14, 0), rotation=(0, 0.9, 0), mat=gal_mat_b, parent=galaxy_root)
 
-    galaxy_root = add_empty("MV_GalaxyRoot", location=(0.0, -0.58, 1.70), rotation=(math.radians(-16), math.radians(8), 0.0))
-    gal_disc_a = add_textured_disc("MV_VortexA", radius=1.06, segs=48, location=(0, -0.02, 0), mat=gal_mat_a, parent=galaxy_root)
-    gal_disc_b = add_textured_disc("MV_VortexB", radius=0.84, segs=40, location=(0, 0.04, 0), rotation=(0, 0.9, 0), mat=gal_mat_b, parent=galaxy_root)
-    gal_core_mat = make_pbr_mat("MV_GalCore", (1.0, 0.96, 0.82), emission_color=(1.0, 0.84, 0.44), emission_strength=5.2)
-    add_sphere("MV_GalCoreBulb", radius=0.11, u_segs=16, v_segs=12, location=(0, -0.03, 0), scale=(1.0, 0.42, 1.0), mat=gal_core_mat, parent=galaxy_root, visible_shadow=False)
+    # 6 cohesive luxury obsidian & dark-slate towers filling the right leg width naturally (no toy colors, no floating gaps)
+    bldg_obs = make_pbr_mat("MV_BldgObs", (0.044, 0.048, 0.088), metallic=0.92, roughness=0.22, coat=0.40)
+    bldg_slate = make_pbr_mat("MV_BldgSlate", (0.072, 0.064, 0.125), metallic=0.90, roughness=0.26, coat=0.30)
+    win_warm = make_pbr_mat("MV_WinWarm", (1.0, 0.80, 0.38), emission_color=(1.0, 0.72, 0.24), emission_strength=1.55)
+    win_cool = make_pbr_mat("MV_WinCool", (0.42, 0.88, 1.0), emission_color=(0.24, 0.80, 0.98), emission_strength=1.35)
 
-    # Luminous translucent golden + violet-cyan halo energy rings wrapping the M & galaxy (NOT solid tori!)
-    ring1_mat, ring1_map, ring1_emit, _ = make_alpha_glow_mat(
-        "MV_HaloBand1", halo_gold_img, emission_strength=3.3, opacity=0.95, uv_scale=(1.0, 1.0), extension="REPEAT", return_controls=True
-    )
-    ring2_mat, ring2_map, ring2_emit, _ = make_alpha_glow_mat(
-        "MV_HaloBand2", halo_cyan_img, emission_strength=3.2, opacity=0.92, uv_scale=(1.0, 1.0), extension="REPEAT", return_controls=True
-    )
-    ring3_mat, ring3_map, ring3_emit, _ = make_alpha_glow_mat(
-        "MV_HaloBand3", halo_gold_img, emission_strength=2.9, opacity=0.86, uv_scale=(2.0, 1.0), extension="REPEAT", return_controls=True
-    )
-
-    halo_pivot_1 = add_empty("MV_HaloPivot1", location=(0.0, -0.10, 1.46), rotation=(math.radians(66), math.radians(-24), math.radians(14)))
-    add_energy_ring_ribbon("MV_HaloRing1", major_r=1.82, band_w=0.32, segs=80, scale=(1.12, 0.82, 1.0), mat=ring1_mat, parent=halo_pivot_1, flat=True)
-    halo_pivot_2 = add_empty("MV_HaloPivot2", location=(0.0, -0.12, 1.54), rotation=(math.radians(74), math.radians(26), math.radians(-16)))
-    add_energy_ring_ribbon("MV_HaloRing2", major_r=1.68, band_w=0.28, segs=80, scale=(1.10, 0.78, 1.0), mat=ring2_mat, parent=halo_pivot_2, flat=True)
-    halo_pivot_3 = add_empty("MV_HaloPivot3", location=(0.02, -0.58, 1.70), rotation=(math.radians(62), math.radians(-14), 0.0))
-    add_energy_ring_ribbon("MV_HaloRing3", major_r=0.96, band_w=0.22, segs=64, scale=(1.14, 0.92, 1.0), mat=ring3_mat, parent=halo_pivot_3, flat=True)
-
-    # Glossy futuristic city skyline spires nestled on the right foot
-    spire_mat = make_textured_pbr_mat(
-        "MV_SpireMat",
-        albedo_img=sky_tex["albedo"],
-        rough_img=sky_tex["rough"],
-        bump_img=sky_tex["bump"],
-        bump_strength=0.45,
-        emit_img=sky_tex["emissive"],
-        emission_strength=2.2,
-        metallic=0.72,
-        coat=0.85,
-        uv_scale=(1.4, 1.0),
-    )
-    city_base = add_empty("MV_CityBase", location=(1.14, -0.58, 0.03))
+    city_base = add_empty("MV_CityBase", location=(1.20, -0.74, 0.08), rotation=(0.0, 0.0, math.radians(-12)))
+    # (tx, ty, tw, td, th, mat, has_crown, has_spire)
     tower_specs = [
-        (-0.34, 0.02, 0.14, 0.13, 0.56),
-        (-0.20, -0.05, 0.16, 0.15, 0.88),
-        (-0.04, 0.03, 0.18, 0.16, 1.18),
-        (0.12, -0.06, 0.15, 0.14, 0.82),
-        (0.26, 0.02, 0.13, 0.13, 0.60),
-        (-0.12, 0.08, 0.12, 0.12, 0.66),
-        (0.06, 0.09, 0.13, 0.12, 0.52),
-        (0.36, -0.05, 0.10, 0.11, 0.38),
+        # Back row (3 strong towers spanning the full leg width)
+        (-0.24, 0.07, 0.17, 0.16, 0.82, bldg_slate, True, False),
+        (0.0,   0.08, 0.21, 0.18, 1.12, bldg_obs,   True, True),
+        (0.24,  0.06, 0.16, 0.15, 0.74, bldg_slate, True, False),
+        # Front stepped row (3 shorter towers adding real 3D depth)
+        (-0.20, -0.10, 0.15, 0.14, 0.48, bldg_obs,   False, False),
+        (0.04,  -0.11, 0.17, 0.15, 0.62, bldg_slate, True,  False),
+        (0.23,  -0.10, 0.13, 0.13, 0.38, bldg_obs,   False, False),
     ]
-    for idx, (tx, ty, tw, td, th) in enumerate(tower_specs):
-        add_beveled_box(f"MV_Tower_{idx}", size=(tw, td, th), location=(tx, ty, th * 0.5), bevel=0.012, segments=2, mat=spire_mat, parent=city_base, uv_scale=1.6)
-        if th >= 0.78:
-            add_cone(f"MV_Needle_{idx}", r1=0.015, r2=0.003, depth=0.22, segs=10, location=(tx, ty, th + 0.11), mat=rim_gold, parent=city_base)
-    city_ring_mat, city_ring_map, _, _ = make_alpha_glow_mat("MV_CityHalo", halo_gold_img, emission_strength=3.0, opacity=0.92, extension="REPEAT", return_controls=True)
-    add_energy_ring_ribbon("MV_CityHaloRing", major_r=0.52, band_w=0.14, segs=48, location=(0.0, 0.0, 0.34), rotation=(math.radians(16), math.radians(-12), 0), mat=city_ring_mat, parent=city_base)
+    for idx, (tx, ty, tw, td, th, tmat, has_crown, has_spire) in enumerate(tower_specs):
+        add_beveled_box(f"MV_Tower_{idx}", size=(tw, td, th), location=(tx, ty, th * 0.5), bevel=0.005, segments=2, mat=tmat, parent=city_base)
+        # Crisp brushed-gold vertical corner trims so every tower outline pops in 3D
+        for ex in (-tw * 0.5, tw * 0.5):
+            for ey in (-td * 0.5, td * 0.5):
+                if ex < 0 or ey < 0:
+                    add_beveled_box(f"MV_Edge_{idx}_{ex:+.2f}_{ey:+.2f}", size=(0.007, 0.007, th * 0.99), location=(tx + ex, ty + ey, th * 0.5), bevel=0.001, segments=1, mat=gold_metal, parent=city_base)
+        if has_crown:
+            add_beveled_box(f"MV_Cornice1_{idx}", size=(tw * 1.05, td * 1.05, 0.016), location=(tx, ty, th + 0.008), bevel=0.002, segments=1, mat=gold_metal, parent=city_base)
+            add_beveled_box(f"MV_Crown_{idx}", size=(tw * 0.64, td * 0.64, 0.09), location=(tx, ty, th + 0.055), bevel=0.006, segments=1, mat=tmat, parent=city_base)
+        if has_spire:
+            add_cone(f"MV_Spire_{idx}", r1=0.012, r2=0.002, depth=0.24, segs=12, location=(tx, ty, th + 0.21), mat=gold_metal, parent=city_base)
+        win_dark = make_pbr_mat(f"MV_WinDark_{idx}", (0.022, 0.028, 0.052), metallic=0.95, roughness=0.14, coat=0.6)
+        if idx in (0, 1, 2):
+            # Tall Art-Deco towers: sleek full-height vertical fluting strips (matches reference!)
+            strip_mat = gold_metal if idx == 1 else (win_cool if idx == 2 else win_warm)
+            for c_i, c_off in enumerate((-tw * 0.30, -tw * 0.10, tw * 0.10, tw * 0.30)):
+                m_use = strip_mat if c_i % 2 == 0 else win_dark
+                add_beveled_box(f"MV_VFluteF_{idx}_{c_i}", size=(0.011, 0.006, th * 0.88), location=(tx + c_off, ty - td * 0.502, th * 0.50), bevel=0.001, segments=1, mat=m_use, parent=city_base)
+            for c_i, c_off in enumerate((-td * 0.25, 0.0, td * 0.25)):
+                m_use = win_dark if c_i == 1 else strip_mat
+                add_beveled_box(f"MV_VFluteS_{idx}_{c_i}", size=(0.006, 0.011, th * 0.88), location=(tx - tw * 0.502, ty + c_off, th * 0.50), bevel=0.001, segments=1, mat=m_use, parent=city_base)
+        elif idx in (3, 5):
+            # Foreground low towers: sleek horizontal ribbon glass bands
+            rows = max(4, int(th * 7.5))
+            for r_i in range(rows):
+                wz = th * (0.16 + 0.72 * (r_i / max(1, rows - 1)))
+                h = (idx * 17 + r_i * 7) % 5
+                m_use = win_cool if h == 0 else (win_warm if h in (1, 3) else win_dark)
+                add_beveled_box(f"MV_RibF_{idx}_{r_i}", size=(tw * 0.78, 0.006, 0.013), location=(tx, ty - td * 0.502, wz), bevel=0.001, segments=1, mat=m_use, parent=city_base)
+                add_beveled_box(f"MV_RibS_{idx}_{r_i}", size=(0.006, td * 0.72, 0.013), location=(tx - tw * 0.502, ty, wz), bevel=0.001, segments=1, mat=win_dark if h == 2 else m_use, parent=city_base)
+        else:
+            # Mid tower (idx=4): fine asymmetric window grid
+            rows = max(5, int(th * 8.0))
+            for r_i in range(rows):
+                wz = th * (0.14 + 0.74 * (r_i / max(1, rows - 1)))
+                for c_i, c_off in enumerate((-tw * 0.28, 0.0, tw * 0.28)):
+                    h = ((idx * 31 + r_i * 17 + c_i * 13) % 10)
+                    wm = win_dark if h in (0, 2, 5, 8) else (win_cool if h in (3, 7) else win_warm)
+                    add_beveled_box(f"MV_GridF_{idx}_{r_i}_{c_i}", size=(0.012, 0.006, 0.022), location=(tx + c_off, ty - td * 0.502, wz), bevel=0.001, segments=1, mat=wm, parent=city_base)
+                for c_i, c_off in enumerate((-td * 0.22, td * 0.22)):
+                    h = ((idx * 29 + r_i * 19 + c_i * 11) % 10)
+                    wm = win_dark if h in (1, 4, 6, 9) else (win_cool if h in (0, 5) else win_warm)
+                    add_beveled_box(f"MV_GridS_{idx}_{r_i}_{c_i}", size=(0.006, 0.012, 0.022), location=(tx - tw * 0.502, ty + c_off, wz), bevel=0.001, segments=1, mat=wm, parent=city_base)
 
-    # 3 Sculpted textured planets
+    # Vibrant yet shaded hero planets (v20 sweet spot)
     p1_mat = make_textured_pbr_mat(
         "MV_GasGiantMat", albedo_img=saturn_tex["albedo"], rough_img=saturn_tex["rough"],
-        bump_img=saturn_tex["bump"], bump_strength=0.28, coat=0.6,
-        emit_img=saturn_tex["albedo"], emission_strength=0.38,
+        bump_img=saturn_tex["bump"], bump_strength=0.48, roughness=0.84, coat=0.0,
+        emit_img=saturn_tex["albedo"], emission_strength=0.05,
     )
-    p1_ring_mat = make_alpha_glow_mat("MV_SaturnRingMat", saturn_ring_img, emission_strength=1.55, opacity=0.92, extension="REPEAT")
-    p1_pivot = add_empty("MV_P1_Pivot", location=(-1.48, -0.62, 2.08))
-    p1_mesh = add_sphere("MV_Planet1", radius=0.30, u_segs=32, v_segs=20, mat=p1_mat, parent=p1_pivot)
-    p1_ring = add_energy_ring_ribbon("MV_Planet1_Ring", major_r=0.52, band_w=0.28, segs=64, rotation=(math.radians(24), math.radians(-20), 0), mat=p1_ring_mat, parent=p1_pivot)
+    p1_ring_mat = make_alpha_glow_mat("MV_SaturnRingMat", saturn_ring_img, emission_strength=1.45, opacity=0.94, extension="REPEAT")
+    p1_pivot = add_empty("MV_P1_Pivot", location=(-1.84, -0.82, 2.24))
+    p1_mesh = add_sphere("MV_Planet1", radius=0.34, u_segs=36, v_segs=22, mat=p1_mat, parent=p1_pivot)
+    p1_ring = add_energy_ring_ribbon("MV_Planet1_Ring", major_r=0.58, band_w=0.22, segs=64, rotation=(math.radians(24), math.radians(-22), 0), mat=p1_ring_mat, parent=p1_pivot)
+
+    p3_mat = make_textured_pbr_mat(
+        "MV_CyanPlanetMat", albedo_img=cyan_planet_tex["albedo"], rough_img=cyan_planet_tex["rough"],
+        bump_img=cyan_planet_tex["bump"], bump_strength=0.46, roughness=0.82, coat=0.0,
+        emit_img=cyan_planet_tex["albedo"], emission_strength=0.06,
+    )
+    p3_ring_mat = make_alpha_glow_mat("MV_CyanRingMat", saturn_ring_img, emission_strength=1.30, opacity=0.88, extension="REPEAT")
+    p3_pivot = add_empty("MV_P3_Pivot", location=(-1.70, -0.82, 0.64))
+    p3_mesh = add_sphere("MV_Planet3", radius=0.22, u_segs=28, v_segs=18, mat=p3_mat, parent=p3_pivot)
+    p3_ring = add_energy_ring_ribbon("MV_Planet3_Ring", major_r=0.39, band_w=0.14, segs=48, rotation=(math.radians(-18), math.radians(24), 0), mat=p3_ring_mat, parent=p3_pivot)
 
     p2_mat = make_textured_pbr_mat(
         "MV_MoonMat", albedo_img=moon_tex["albedo"], rough_img=moon_tex["rough"],
-        bump_img=moon_tex["bump"], bump_strength=0.55,
-        emit_img=moon_tex["albedo"], emission_strength=0.35,
+        bump_img=moon_tex["bump"], bump_strength=0.68, roughness=0.90, coat=0.0,
+        emit_img=moon_tex["albedo"], emission_strength=0.12,
     )
-    p2_pivot = add_empty("MV_P2_Pivot", location=(0.56, -0.45, 2.58))
-    p2_mesh = add_sphere("MV_Planet2", radius=0.145, u_segs=24, v_segs=16, mat=p2_mat, parent=p2_pivot)
+    p2_pivot = add_empty("MV_P2_Pivot", location=(0.64, -0.78, 2.74))
+    p2_mesh = add_sphere("MV_Planet2", radius=0.125, u_segs=24, v_segs=16, mat=p2_mat, parent=p2_pivot)
 
-    p3_mat = make_textured_pbr_mat(
-        "MV_CoralPlanetMat", albedo_img=coral_tex["albedo"], rough_img=coral_tex["rough"],
-        bump_img=coral_tex["bump"], bump_strength=0.30, coat=0.85,
-        emit_img=coral_tex["albedo"], emission_strength=0.55,
-    )
-    p3_pivot = add_empty("MV_P3_Pivot", location=(-1.28, -0.62, 0.72))
-    p3_mesh = add_sphere("MV_Planet3", radius=0.19, u_segs=28, v_segs=18, mat=p3_mat, parent=p3_pivot)
-
-    # Rich twinkling starfield motes inside safe margins
-    star_specs = [
-        (-1.76, -0.35, 2.52, 0.056), (-1.68, 0.10, 1.38, 0.044), (-1.52, -0.50, 0.34, 0.040),
-        (-0.82, -0.62, 2.66, 0.052), (-0.28, -0.68, 2.52, 0.042), (0.18, -0.66, 2.72, 0.048),
-        (0.92, -0.60, 2.74, 0.056), (1.68, -0.32, 2.48, 0.060), (1.78, 0.08, 1.72, 0.044),
-        (1.74, -0.22, 0.94, 0.048), (-0.42, -0.64, 0.36, 0.044), (0.36, -0.64, 0.38, 0.040),
-        (-1.02, -0.66, 1.98, 0.036), (1.06, -0.68, 2.02, 0.038), (0.04, -0.72, 1.02, 0.036),
-        (-0.56, -0.68, 1.44, 0.038), (0.64, -0.66, 1.32, 0.042), (1.42, -0.52, 2.18, 0.040),
+    mini_specs = [
+        (-1.12, -0.76, 1.38, 0.070, (0.98, 0.56, 0.44)),
+        (-0.46, -0.78, 1.98, 0.054, (0.36, 0.86, 1.0)),
+        (0.24, -0.78, 1.02, 0.052, (0.34, 0.96, 0.78)),
     ]
+    for idx, (mx, my, mz, mr, mc) in enumerate(mini_specs):
+        mm = make_pbr_mat(f"MV_MiniPlanetMat_{idx}", mc, metallic=0.15, roughness=0.45, emission_color=mc, emission_strength=0.85)
+        add_sphere(f"MV_MiniPlanet_{idx}", radius=mr, u_segs=16, v_segs=12, location=(mx, my, mz), mat=mm)
+
+    star_specs = []
     stars = []
     for i, (sx, sy, sz, sr) in enumerate(star_specs):
-        sc = (1.0, 0.94, 0.78) if i % 3 == 0 else ((0.45, 0.95, 1.0) if i % 3 == 1 else (1.0, 0.60, 0.95))
-        sm = make_pbr_mat(f"MV_StarMat_{i}", sc, emission_color=sc, emission_strength=4.5)
-        so = add_octahedron(f"MV_Star_{i}", radius=sr, location=(sx, sy, sz), scale=(0.8, 0.8, 1.3), mat=sm)
-        stars.append((so, sm, i * (2.0 * math.pi / 6.0)))
+        sc = (1.0, 0.94, 0.76) if i % 2 == 0 else (0.58, 0.92, 1.0)
+        sm = make_pbr_mat(f"MV_StarMat_{i}", sc, emission_color=sc, emission_strength=4.8)
+        so = add_sphere(f"MV_Star_{i}", radius=sr, u_segs=10, v_segs=8, location=(sx, sy, sz), mat=sm, visible_shadow=False)
+        stars.append((so, sm, i * (2.0 * math.pi / 7.0)))
+
+    p1_mesh_tilt = Euler((math.radians(8), math.radians(-10), 0.0), "XYZ").to_matrix()
+    p1_ring_tilt = Euler((math.radians(24), math.radians(-22), 0.0), "XYZ").to_matrix()
+    p3_mesh_tilt = Euler((math.radians(-6), math.radians(6), 0.0), "XYZ").to_matrix()
+    p3_ring_tilt = Euler((math.radians(-18), math.radians(24), 0.0), "XYZ").to_matrix()
+    p2_mesh_tilt = Euler((0.0, math.radians(8), 0.0), "XYZ").to_matrix()
 
     def animate(theta):
-        u = theta / (2.0 * math.pi)
-        # Galaxy core steadily swirls (exact integer full rotations)
-        gal_disc_a.rotation_euler = Euler((0.0, -theta, 0.0), "XYZ")
-        gal_disc_b.rotation_euler = Euler((0.0, theta, 0.0), "XYZ")
-        gal_emit_a.inputs["Strength"].default_value = 3.5 + 0.65 * math.sin(2.0 * theta)
+        gal_a.rotation_euler = Euler((0.0, -theta, 0.0), "XYZ")
+        gal_b.rotation_euler = Euler((0.0, theta, 0.0), "XYZ")
+        gal_emit_a.inputs["Strength"].default_value = 2.65 + 0.25 * math.sin(2.0 * theta)
 
-        # Halo energy rings visibly rotate with traveling streaks (1x / 2x exact periodic wrap)
-        ring1_map.inputs["Location"].default_value = (-u * 2.0, 0.0, 0.0)
-        ring2_map.inputs["Location"].default_value = (u * 2.0, 0.0, 0.0)
-        ring3_map.inputs["Location"].default_value = (-u * 1.0, 0.0, 0.0)
-        city_ring_map.inputs["Location"].default_value = (u * 2.0, 0.0, 0.0)
-        halo_pivot_1.rotation_euler = Euler((math.radians(66) + 0.07 * math.sin(theta), math.radians(-24) + 0.06 * math.cos(theta), math.radians(14)), "XYZ")
-        halo_pivot_2.rotation_euler = Euler((math.radians(74) + 0.06 * math.cos(theta), math.radians(26) + 0.07 * math.sin(theta), math.radians(-16)), "XYZ")
-        halo_pivot_3.rotation_euler = Euler((math.radians(62), math.radians(-14), -theta), "XYZ")
+        p1_mesh.rotation_euler = (p1_mesh_tilt @ Matrix.Rotation(theta, 3, "Z")).to_euler("XYZ")
+        p1_ring.rotation_euler = (p1_ring_tilt @ Matrix.Rotation(theta, 3, "Z")).to_euler("XYZ")
+        p3_mesh.rotation_euler = (p3_mesh_tilt @ Matrix.Rotation(-theta, 3, "Z")).to_euler("XYZ")
+        p3_ring.rotation_euler = (p3_ring_tilt @ Matrix.Rotation(-theta, 3, "Z")).to_euler("XYZ")
+        p2_mesh.rotation_euler = (p2_mesh_tilt @ Matrix.Rotation(-theta, 3, "Z")).to_euler("XYZ")
 
-        # Keep all 3 planets anchored at hero positions; spin each around its own local axis (1x exact loop).
-        p1_pivot.location = Vector((-1.48, -0.62, 2.08))
-        p1_mesh.rotation_euler = Euler((math.radians(10), math.radians(-12), theta), "XYZ")
-        p1_ring.rotation_euler = Euler((math.radians(24), math.radians(-20), theta), "XYZ")
+        gold_shimmer_phase.outputs[0].default_value = float(theta)
 
-        p2_pivot.location = Vector((0.56, -0.45, 2.58))
-        p2_mesh.rotation_euler = Euler((0.0, math.radians(8), -theta), "XYZ")
-
-        p3_pivot.location = Vector((-1.28, -0.62, 0.72))
-        p3_mesh.rotation_euler = Euler((math.radians(-8), 0.0, theta), "XYZ")
-
-        # Twinkling starfield motes (integer 2x harmonic)
         for so, sm, ph in stars:
             tw = 0.5 + 0.5 * math.sin(2.0 * theta + ph)
-            sc = 0.62 + 0.58 * tw
+            sc = 0.65 + 0.55 * tw
             so.scale = (sc, sc, sc)
-            set_emission_strength(sm, 1.8 + 4.0 * tw)
+            set_emission_strength(sm, 1.8 + 4.4 * tw)
 
     animate(0.0)
     return animate, bloom_ok
