@@ -132,7 +132,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     secondaryClip: "bored",
     static: true,
     indoor: true,
-    worldX: 11.62,
+    worldX: 11.68,
     worldY: 0.19,
     worldZ: -19.0,
     yaw: -Math.PI / 2,

@@ -134,20 +134,20 @@ test("indoor clerk_pharmacy is deferred until near door/inside and unloads with 
   const clerk = BROOKLYN_GLB_CAST_SPECS.find(s => s.label === "clerk_pharmacy");
   assert.ok(clerk);
   assert.equal(clerk.indoor, true);
-  assert.equal(clerk.worldX, 11.62);
+  assert.equal(clerk.worldX, 11.68);
   assert.equal(clerk.worldZ, -19.0);
 
   // Player at spawn/far away: must not load.
   assert.equal(shouldWantBrooklynCastSpec(clerk, 0, 19, false), false);
-  // Player on sidewalk outside pharmacy (near door x=6.5,z=-19) is within 5.5m of clerk (dist ~5.12): loads.
+  // Player on sidewalk outside pharmacy (near door x=6.5,z=-19) is within 5.2m of clerk (dist ~5.18): loads.
   assert.equal(shouldWantBrooklynCastSpec(clerk, 6.5, -19, false), true);
   // Player inside pharmacy: loaded.
   assert.equal(shouldWantBrooklynCastSpec(clerk, 10.0, -19, false), true);
   // Just outside unload radius but previously wanted: still wanted (hysteresis).
-  const justInsideUnloadX = 11.62 - 8.4;
+  const justInsideUnloadX = 11.68 - 8.4;
   assert.equal(shouldWantBrooklynCastSpec(clerk, justInsideUnloadX, -19, true), true);
   // Beyond unload radius: unloads (dist ~15.1 > new unloadR=15).
-  assert.equal(shouldWantBrooklynCastSpec(clerk, 11.62 - 15.1, -19, true), false);
+  assert.equal(shouldWantBrooklynCastSpec(clerk, 11.68 - 15.1, -19, true), false);
 });
 
 test("removing a single BROOKLYN_GLB_CAST_SPECS entry removes only that character cleanly", () => {
