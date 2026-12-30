@@ -97,6 +97,9 @@ export function createBrooklynSceneCast({
     if (spec.role === "crossing-elder") {
       actors.setExternalCrossingGuard?.(null);
     }
+    if (spec.hasHandCoffeeCup && getAtmosphereFx?.()) {
+      getAtmosphereFx().setCoffeeOrigin(null);
+    }
   }
 
   function disposeWrapperResources(wrapper) {
@@ -109,6 +112,8 @@ export function createBrooklynSceneCast({
 
   function removePedestrianEntry(entry) {
     if (!entry?.wrapper) return;
+    // Hide wrapper before detaching to avoid stale visual artifacts.
+    entry.wrapper.visible = false;
     const idx = glbPedestrians.indexOf(entry.pedestrianRecord);
     if (idx >= 0) glbPedestrians.splice(idx, 1);
     clearExternalHooksForSpec(entry.spec);
@@ -200,8 +205,14 @@ export function createBrooklynSceneCast({
 
   function startLoad(entry) {
     if (!entry || entry.loading || entry.loaded || !entry.placer) return;
+    // Clean up any previous wrapper/record to avoid leaking stale references
+    // into the scene-wide disposables on every remount.
+    if (entry.wrapper) {
+      removePedestrianEntry(entry);
+    }
     entry.loading = true;
     entry.cancelled = false;
+    entry.failed = false;
     entry.placer.createPedestrian({
       x: entry.spawnX,
       y: entry.spawnY,
@@ -209,6 +220,7 @@ export function createBrooklynSceneCast({
       yawOffset: entry.spec.yawOffset || 0
     }).then(wrapper => {
       entry.loading = false;
+      entry.failed = false;
       if (isDisposed()) {
         disposeGlbPedestrian(THREE, wrapper);
         return;
@@ -224,6 +236,7 @@ export function createBrooklynSceneCast({
       mountLoadedWrapper(entry, wrapper);
     }).catch(error => {
       entry.loading = false;
+      entry.failed = true;
       if (entry.cancelled || isDisposed()) return;
       console.warn(`[brooklyn] ${entry.spec.label} GLB setup failed.`, error);
     });
@@ -274,6 +287,8 @@ export function createBrooklynSceneCast({
         placer.dispose();
         continue;
       }
+      // worldX/worldZ spawn-anchor: only switch to live position if minimal and clean;
+      // falling back to patrol/static person prevents duplicated/erratic spawns.
       const rawSpawnX = hasWorldAnchor ? spec.worldX : (patrol ? patrol.currentX : staticPerson.position[0]);
       const rawSpawnZ = hasWorldAnchor ? spec.worldZ : (patrol ? patrol.currentZ : staticPerson.position[2]);
       const crossingState = spec.crossingRoute
@@ -329,16 +344,27 @@ export function createBrooklynSceneCast({
     let inFlight = 0;
     for (let i = 0; i < castEntries.length; i += 1) {
       const entry = castEntries[i];
+      // If wanted flips true while already loading, reset cancelled so the load
+      // can actually complete and mount the entry.
+      if (entry.wanted && entry.loading && entry.cancelled) {
+        entry.cancelled = false;
+      }
       const wanted = shouldWantBrooklynCastSpec(entry.spec, observer.x, observer.z, entry.wanted);
       entry.wanted = wanted;
       if (!wanted && (entry.loaded || entry.loading)) {
         unloadEntry(entry);
       }
       if (entry.loading) inFlight += 1;
+      // Clear failure flag when entry leaves range (unloads) so it can retry.
+      if (entry.failed && !entry.loading && !entry.wanted) {
+        entry.failed = false;
+      }
     }
 
     for (let i = 0; i < castEntries.length && inFlight < maxConcurrentLoads; i += 1) {
       const entry = castEntries[i];
+      // Skip failed entries; they will be retried when they leave range and re-enter.
+      if (entry.failed) continue;
       if (entry.wanted && !entry.loaded && !entry.loading) {
         startLoad(entry);
         inFlight += 1;
