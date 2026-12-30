@@ -280,10 +280,10 @@
       "author": "Adobe Mixamo",
       "license": "Mixamo-Royalty-Free",
       "url": "https://www.mixamo.com/",
-      "verifiedDate": "2026-12-26",
-      "sha256": "f01fc77bc3e548305bd8bc7bae248c09f7005a3551a00e4b29a77be211362fd2",
-      "bytes": 6919928,
-      "description": "Shared 137-bone animation-only GLB library (36 clips incl. piano_playing, smoking_intro, smoking_loop, drinking, walk_old_man, walk_briefcase, and 10 idle/social gestures); Mixamo-Royalty-Free"
+      "verifiedDate": "2026-12-30",
+      "sha256": "7ed594dc196d6b1df93a36f4ec5d5852d322cda4adb419ffb8353fde9fcef906",
+      "bytes": 7175628,
+      "description": "Shared 137-bone animation-only GLB library (38 clips; 37 Mixamo retargeted clips + Blender 5.3 re-authored seamless 10s drinking coffee-sip loop); Mixamo-Royalty-Free"
     },
     {
       "id": "brooklyn-baby-stroller",
@@ -362,10 +362,10 @@
       "kind": "model",
       "path": "models/characters/woman_casual.glb",
       "license": "User-Owned-Original",
-      "bytes": 1112536,
-      "sha256": "a0d6e9e6b246070f619f8a1598f0f85f5d85a25128c7e3623186609205f05799",
-      "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn casual woman GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, bob hair, 3D brows/lashes, procedural PBR); Owner: Itzhak Bloch (PolyForm NC 1.0.0; no commercial use); MPFB2 base retains CC0-1.0.",
+      "bytes": 1145992,
+      "sha256": "651ee3632122c2f6b72460a689f3331fc3021457fc727584494fcc8c6c6fd3cc",
+      "verifiedDate": "2026-12-30",
+      "description": "1984 Brooklyn casual woman GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, bob hair, brows/lashes, smoothed sweater chest, wrist.L CoffeeCup_Hand & CoffeeSteamOrigin); Owner: Itzhak Bloch (PolyForm NC 1.0.0; no commercial use); MPFB2 base retains CC0-1.0.",
       "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
       "author": "Itzhak Bloch (Project Owner)"
     },

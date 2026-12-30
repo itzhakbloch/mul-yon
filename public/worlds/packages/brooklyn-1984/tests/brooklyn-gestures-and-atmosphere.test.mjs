@@ -142,8 +142,8 @@ test("idle gesture variety schedules and proximity reaction cooldowns respect re
   assert.equal(computeClerkClipPhase(14, true), "standing_idle");
 
   assert.equal(computeWomanCasualClipPhase(4), "drinking");
-  assert.equal(computeWomanCasualClipPhase(13), "weight_shift");
-  assert.equal(computeWomanCasualClipPhase(18), "look_away_gesture");
+  assert.equal(computeWomanCasualClipPhase(13), "drinking");
+  assert.equal(computeWomanCasualClipPhase(18), "drinking");
   assert.equal(computeWomanCasualClipPhase(18, true), "drinking");
 
   assert.equal(shouldTriggerNpcReaction({ distance: 2.0, lastReactionTime: -Infinity, simTime: 5 }), true);

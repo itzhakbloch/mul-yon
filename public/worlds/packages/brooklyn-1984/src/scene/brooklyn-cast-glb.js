@@ -133,13 +133,6 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
   const wristLEntry = captureBone(boneMap, "wristl");
   const wristR = wristREntry?.bone || null;
   const wristL = wristLEntry?.bone || null;
-  const midKnuckleL = boneMap.get("finger31l") || null;
-  const indexKnuckleL = boneMap.get("finger21l") || null;
-  const pinkyKnuckleL = boneMap.get("finger51l") || null;
-  const cupGripFingersL = [
-    "finger21l", "finger22l", "finger31l", "finger32l",
-    "finger41l", "finger42l", "finger51l", "finger52l"
-  ].map(k => captureBone(boneMap, k)).filter(Boolean);
   const smokerRelaxFingersL = [
     "finger21l", "finger22l", "finger31l", "finger32l",
     "finger41l", "finger42l", "finger51l", "finger52l"
@@ -206,7 +199,8 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     cigFilterMesh,
     walkerMesh,
     newspaperMesh,
-    coffeeCupMesh
+    coffeeCupMesh,
+    coffeeSteamOrigin
   } = mountGlbCastProps(THREE, {
     wrapper,
     instance,
@@ -241,10 +235,6 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       jawEntry,
       lipLowerEntry,
       lipUpperEntry,
-      midKnuckleL,
-      indexKnuckleL,
-      pinkyKnuckleL,
-      cupGripFingersL,
       smokerRelaxFingersL,
       smokerIdx1,
       smokerIdx2,
@@ -259,8 +249,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       cigarette,
       emberMesh,
       cigFilterMesh,
-      walkerMesh,
-      coffeeCupMesh
+      walkerMesh
     }
   });
   if (cigarette) ikController.applySmokerPinchAndCigarette(1.0);
@@ -611,10 +600,6 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
       ikController.applyWalkerGripIk();
     }
 
-    if (spec.hasHandCoffeeCup) {
-      ikController.applyHandCoffeeCupPose(lastWomanClip);
-    }
-
     // Additive head/neck offsets (preserve AnimationMixer clip coupling).
     if (facialRigOut.lod !== FACIAL_LOD_SKIP) {
       if (spec.role === "window-watcher") {
@@ -652,6 +637,7 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     walkerMesh,
     newspaperMesh,
     coffeeCupMesh,
+    coffeeSteamOrigin,
     applyLife,
     triggerReaction
   };

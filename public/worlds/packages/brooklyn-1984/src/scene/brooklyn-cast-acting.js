@@ -13,7 +13,6 @@ import {
 
 const CLERK_CYCLE_SECONDS = 24.0;
 const BLINK_PULSE_SECONDS = 0.24;
-const WOMAN_CYCLE_SECONDS = 22.0;
 export const NPC_REACTION_COOLDOWN_SECONDS = 12.0;
 export const NPC_REACTION_RADIUS = 2.6;
 export const NPC_REACTION_CLIPS = Object.freeze(["head_nod_yes", "acknowledging", "happy_hand_gesture"]);
@@ -180,15 +179,10 @@ export function computeClerkClipPhase(simTime, reducedMotion = false) {
 }
 
 /**
- * Window-watcher (woman_casual) idle clip rotation weaving weight_shift and
- * look_away_gesture smoothly between drinking cycles.
+ * Window-watcher (woman_casual) dedicated Blender-authored coffee-hold + gentle
+ * sip + casual glance loop. Never swaps into empty-handed clips while holding a cup.
  */
-export function computeWomanCasualClipPhase(simTime, reducedMotion = false) {
-  if (reducedMotion) return "drinking";
-  const raw = Number.isFinite(simTime) ? simTime : 0;
-  const t = ((raw % WOMAN_CYCLE_SECONDS) + WOMAN_CYCLE_SECONDS) % WOMAN_CYCLE_SECONDS;
-  if (t >= 12.5 && t < 16.0) return "weight_shift";
-  if (t >= 17.5 && t < 20.5) return "look_away_gesture";
+export function computeWomanCasualClipPhase(_simTime, _reducedMotion = false) {
   return "drinking";
 }
 

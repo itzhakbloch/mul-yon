@@ -266,34 +266,10 @@ export function buildCoffeeCupProp(THREE, offset, localOwned, sharedDisposables)
   return group;
 }
 
-export function buildHandCoffeeCupProp(THREE, localOwned, sharedDisposables) {
-  const group = new THREE.Group();
-  group.name = "woman-casual-coffee-cup";
-  // Real-world ~9.6cm tall paper coffee cup, origin centered vertically at sleeve grip center
-  // so the cup sits upright firmly inside the curled left palm in every clip.
-  const cupGeo = trackLocalDisposable(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.035, 0.027, 0.092, 14));
-  const cupMat = trackLocalDisposable(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0xf4f0e6, roughness: 0.78, metalness: 0 }));
-  const cup = new THREE.Mesh(cupGeo, cupMat);
-  cup.position.y = 0.0;
-
-  const sleeveGeo = trackLocalDisposable(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0342, 0.031, 0.042, 14));
-  const sleeveMat = trackLocalDisposable(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x8f5d3a, roughness: 0.9, metalness: 0 }));
-  const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
-  sleeve.position.y = -0.002;
-
-  const lidGeo = trackLocalDisposable(localOwned, sharedDisposables, new THREE.CylinderGeometry(0.0378, 0.0365, 0.011, 14));
-  const lidMat = trackLocalDisposable(localOwned, sharedDisposables, new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.68, metalness: 0 }));
-  const lid = new THREE.Mesh(lidGeo, lidMat);
-  lid.position.y = 0.048;
-
-  group.add(cup, sleeve, lid);
-  return group;
-}
-
 /**
  * Build and attach role-appropriate static props (smoker cigarette + ember,
- * crossing-elder medical walker, seated reader newspaper, handheld or bench
- * coffee cup) to an instantiated GLB character wrapper.
+ * crossing-elder medical walker, seated reader newspaper, or bench coffee cup)
+ * and bind Blender-authored handheld CoffeeCup_Hand / CoffeeSteamOrigin nodes.
  */
 export function mountGlbCastProps(THREE, {
   wrapper,
@@ -301,7 +277,7 @@ export function mountGlbCastProps(THREE, {
   spec,
   ud,
   wristR,
-  wristL,
+  wristL: _wristL,
   benchSeatOffsetY,
   localOwned,
   disposables
@@ -336,30 +312,33 @@ export function mountGlbCastProps(THREE, {
   // Seated reader props: newspaper in hands/lap + coffee cup grounded on bench slat.
   let newspaperMesh = null;
   let coffeeCupMesh = null;
+  let coffeeSteamOrigin = null;
   if (spec.hasNewspaper) {
     newspaperMesh = buildNewspaperProp(THREE, localOwned, disposables);
     wrapper.add(newspaperMesh);
     ud.newspaperMesh = newspaperMesh;
   }
-  // Handheld coffee cup mounted directly to wrist.L (world scale ~1.0, stabilized upright in applyLife).
-  if (spec.hasHandCoffeeCup && wristL) {
-    const wristScaleL = typeof wristL.getWorldScale === "function"
-      ? (wristL.getWorldScale(scaleScratch).y || instance.scale?.y || 1)
-      : (instance.scale?.y || 1);
-    const wristScaleLInv = wristScaleL > 1e-4 ? 1 / wristScaleL : 1;
-    coffeeCupMesh = buildHandCoffeeCupProp(THREE, localOwned, disposables);
-    coffeeCupMesh.scale.setScalar(wristScaleLInv);
-    coffeeCupMesh.position.set(0.0, 0.085 * wristScaleLInv, 0.02 * wristScaleLInv);
-    wristL.add(coffeeCupMesh);
+  // Blender-authored handheld coffee cup + steam-origin Empty on wrist.L.
+  // Visible ONLY when spec.hasHandCoffeeCup is true; hidden on all clones without a cup.
+  const blenderCup = instance?.getObjectByName?.("CoffeeCup_Hand") || null;
+  const blenderSteam = instance?.getObjectByName?.("CoffeeSteamOrigin") || null;
+  if (spec.hasHandCoffeeCup && blenderCup) {
+    blenderCup.visible = true;
+    coffeeCupMesh = blenderCup;
+    coffeeSteamOrigin = blenderSteam;
     ud.coffeeCupMesh = coffeeCupMesh;
-  } else if (spec.hasCoffeeCup) {
-    const offset = Array.isArray(spec.coffeeCupOffset)
-      ? spec.coffeeCupOffset
-      : [-0.42, benchSeatOffsetY, -0.02];
-    coffeeCupMesh = buildCoffeeCupProp(THREE, offset, localOwned, disposables);
-    wrapper.add(coffeeCupMesh);
-    ud.coffeeCupMesh = coffeeCupMesh;
+    ud.coffeeSteamOrigin = coffeeSteamOrigin;
+  } else {
+    if (blenderCup) blenderCup.visible = false;
+    if (spec.hasCoffeeCup) {
+      const offset = Array.isArray(spec.coffeeCupOffset)
+        ? spec.coffeeCupOffset
+        : [-0.42, benchSeatOffsetY, -0.02];
+      coffeeCupMesh = buildCoffeeCupProp(THREE, offset, localOwned, disposables);
+      wrapper.add(coffeeCupMesh);
+      ud.coffeeCupMesh = coffeeCupMesh;
+    }
   }
 
-  return { cigarette, emberMesh, cigFilterMesh, walkerMesh, newspaperMesh, coffeeCupMesh };
+  return { cigarette, emberMesh, cigFilterMesh, walkerMesh, newspaperMesh, coffeeCupMesh, coffeeSteamOrigin };
 }

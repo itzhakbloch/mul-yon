@@ -112,7 +112,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     assetId: "brooklyn-woman-casual",
     role: "window-watcher",
     targetHeight: 1.67,
-    estimatedBytes: 1166420,
+    estimatedBytes: 1145992,
     defaultClip: "drinking",
     hasHandCoffeeCup: true,
     static: true,

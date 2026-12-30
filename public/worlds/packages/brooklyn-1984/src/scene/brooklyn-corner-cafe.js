@@ -352,7 +352,10 @@ export function cloneAndTintMaterials(characterRoot, outfitTint, ownedMaterials 
 function stripExistingHandCups(characterRoot) {
   const remove = [];
   characterRoot?.traverse?.(node => {
-    if (typeof node?.name === "string" && /coffee-cup|cigarette|ember/i.test(node.name)) {
+    if (typeof node?.name !== "string") return;
+    if (node.name === "CoffeeCup_Hand") {
+      node.visible = false;
+    } else if (/coffee-cup|cigarette|ember/i.test(node.name)) {
       remove.push(node);
     }
   });

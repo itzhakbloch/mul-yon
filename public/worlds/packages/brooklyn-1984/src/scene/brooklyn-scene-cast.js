@@ -168,14 +168,16 @@ export function createBrooklynSceneCast({
       actors.setExternalSmokerTip?.(life.emberMesh, wrapper.userData.getSmokePuffAmount);
     }
     const atmosphereFx = getAtmosphereFx?.();
-    if (spec.hasHandCoffeeCup && life?.coffeeCupMesh && atmosphereFx) {
-      const cupWorld = new THREE.Vector3();
+    if (spec.hasHandCoffeeCup && (life?.coffeeSteamOrigin || life?.coffeeCupMesh) && atmosphereFx) {
+      const steamWorld = new THREE.Vector3();
+      const steamNode = life.coffeeSteamOrigin || life.coffeeCupMesh;
+      const yOffset = life.coffeeSteamOrigin ? 0 : 0.085;
       atmosphereFx.setCoffeeOrigin(out => {
-        if (!wrapper.visible || !life.coffeeCupMesh) return null;
-        life.coffeeCupMesh.getWorldPosition(cupWorld);
-        out[0] = cupWorld.x;
-        out[1] = cupWorld.y + 0.085;
-        out[2] = cupWorld.z;
+        if (!wrapper.visible || !steamNode) return null;
+        steamNode.getWorldPosition(steamWorld);
+        out[0] = steamWorld.x;
+        out[1] = steamWorld.y + yOffset;
+        out[2] = steamWorld.z;
         return out;
       });
     }
@@ -394,10 +396,12 @@ export function createBrooklynSceneCast({
     if (liveScale && cloned.scale && typeof cloned.scale.setScalar === "function") {
       cloned.scale.setScalar(liveScale);
     }
-    // Remove any mounted handheld coffee cup clone so her hands rest naturally at the window.
+    // Hide Blender's handheld CoffeeCup_Hand (and remove any legacy procedural cup)
+    // so the pharmacy browser clone never carries a cup at the window.
     const toRemove = [];
     cloned.traverse?.(node => {
-      if (node?.name === "woman-casual-coffee-cup") toRemove.push(node);
+      if (node?.name === "CoffeeCup_Hand") node.visible = false;
+      else if (node?.name === "woman-casual-coffee-cup") toRemove.push(node);
     });
     for (const node of toRemove) node.parent?.remove?.(node);
     const restPose = typeof extractSkeletonRestPose === "function" ? extractSkeletonRestPose(cloned) : null;

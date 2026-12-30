@@ -386,7 +386,7 @@ test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup
   assert.ok(cigOriginPos.distanceTo(cleftMid) < 0.020, `cigarette origin too far from finger cleft: ${cigOriginPos.distanceTo(cleftMid)}`);
   disposeGlbPedestrian(THREE, smoker);
 
-  // woman_casual drinking coffee with cup on wrist.L
+  // woman_casual drinking coffee with Blender-authored CoffeeCup_Hand + CoffeeSteamOrigin on wrist.L
   const womanSpec = BROOKLYN_GLB_CAST_SPECS.find(s => s.label === "woman_casual");
   assert.equal(womanSpec.defaultClip, "drinking");
   assert.equal(womanSpec.hasHandCoffeeCup, true);
@@ -403,12 +403,64 @@ test("man_smoker smoking_intro->smoking_loop schedule, woman_casual drinking cup
   });
   const womanLife = attachGlbCharacterLife(THREE, woman, womanSpec);
   assert.equal(woman.userData.getActiveClipName(), "drinking");
-  assert.ok(womanLife.coffeeCupMesh, "woman_casual must hold coffee cup on wrist.L");
-  assert.equal(womanLife.coffeeCupMesh.parent?.name, "wristL", "coffee cup must be mounted to wrist.L");
-  const cupScale = new THREE.Vector3();
-  womanLife.coffeeCupMesh.getWorldScale(cupScale);
-  assert.ok(Math.abs(cupScale.y - 1.0) < 0.01, `coffee cup world scale must be ~1.0, got ${cupScale.y}`);
+  assert.ok(womanLife.coffeeCupMesh, "woman_casual must expose Blender CoffeeCup_Hand");
+  assert.equal(womanLife.coffeeCupMesh.name, "CoffeeCup_Hand");
+  assert.equal(womanLife.coffeeCupMesh.visible, true);
+  assert.equal(womanLife.coffeeCupMesh.parent?.name, "wristL", "CoffeeCup_Hand must be parented to wrist.L");
+  assert.ok(womanLife.coffeeSteamOrigin, "woman_casual must expose Blender CoffeeSteamOrigin");
+  assert.equal(womanLife.coffeeSteamOrigin.name, "CoffeeSteamOrigin");
+  assert.equal(womanLife.coffeeSteamOrigin.parent?.name, "CoffeeCup_Hand");
+  const cupBox = new THREE.Box3().setFromObject(womanLife.coffeeCupMesh);
+  const cupSize = cupBox.getSize(new THREE.Vector3());
+  assert.ok(cupSize.y > 0.08 && cupSize.y < 0.13, `coffee cup world height must be realistic (~0.10m), got ${cupSize.y.toFixed(4)}`);
+
+  // Verify round-trip drinking clip posture: gentle head pitch, elbow below shoulder, steam rises toward lips at sip peak
+  const drinkAction = woman.userData.actionsByName.get("drinking");
+  const headBone = woman.userData.instance.getObjectByName("head");
+  const shLBone = woman.userData.instance.getObjectByName("upperarm01L");
+  const elLBone = woman.userData.instance.getObjectByName("lowerarm01L");
+  const wOris2 = woman.userData.instance.getObjectByName("oris02");
+  const wOris6 = woman.userData.instance.getObjectByName("oris06");
+  const wrapInv = new THREE.Matrix4();
+  const sampleAt = u => {
+    drinkAction.time = u * drinkAction.getClip().duration;
+    woman.userData.mixer.update(0);
+    woman.updateMatrixWorld(true);
+    wrapInv.copy(woman.matrixWorld).invert();
+    const wp = n => n.getWorldPosition(new THREE.Vector3()).applyMatrix4(wrapInv);
+    return {
+      shL: wp(shLBone),
+      elL: wp(elLBone),
+      steam: wp(womanLife.coffeeSteamOrigin),
+      mouth: wp(wOris2).add(wp(wOris6)).multiplyScalar(0.5),
+      headQ: headBone.getWorldQuaternion(new THREE.Quaternion())
+    };
+  };
+  const restHeadQ = sampleAt(0.0).headQ;
+  const holdS = sampleAt(0.05);
+  const sipS = sampleAt(0.47);
+  const headDelta = sipS.headQ.clone().multiply(restHeadQ.clone().invert());
+  const headFwd = new THREE.Vector3(0, 0, 1).applyQuaternion(headDelta);
+  const headPitchDeg = Math.asin(Math.max(-1, Math.min(1, headFwd.y))) * 180 / Math.PI;
+  assert.ok(Math.abs(headPitchDeg) <= 14, `drinking sip head pitch must stay gentle (<=14 deg), got ${headPitchDeg.toFixed(1)}`);
+  assert.ok(holdS.elL.y < holdS.shL.y - 0.12, `hold elbow must sit comfortably below shoulder (${(holdS.elL.y - holdS.shL.y).toFixed(3)})`);
+  assert.ok(sipS.elL.y < sipS.shL.y - 0.005, `sip elbow must stay below shoulder (${(sipS.elL.y - sipS.shL.y).toFixed(3)})`);
+  assert.ok(sipS.steam.distanceTo(sipS.mouth) < holdS.steam.distanceTo(holdS.mouth) - 0.18, "cup steam origin must move toward lips at sip peak");
+  assert.ok(sipS.steam.distanceTo(sipS.mouth) > 0.025 && sipS.steam.distanceTo(sipS.mouth) < 0.12, `sip steam-to-mouth dist out of range: ${sipS.steam.distanceTo(sipS.mouth).toFixed(3)}`);
   disposeGlbPedestrian(THREE, woman);
+
+  // Clone without hasHandCoffeeCup must hide Blender's CoffeeCup_Hand
+  const noCupWoman = instantiateGlbPedestrian(THREE, womanProto, {
+    x: 0,
+    y: 0.18,
+    z: 0,
+    defaultClip: "standing_idle"
+  });
+  attachGlbCharacterLife(THREE, noCupWoman, { ...womanSpec, hasHandCoffeeCup: false });
+  const hiddenCup = noCupWoman.userData.instance.getObjectByName("CoffeeCup_Hand");
+  assert.ok(hiddenCup, "CoffeeCup_Hand node should exist on clone");
+  assert.equal(hiddenCup.visible, false, "CoffeeCup_Hand must be hidden when hasHandCoffeeCup is false");
+  disposeGlbPedestrian(THREE, noCupWoman);
 
   // elder_guard on bench-west-north + newspaper only (NO coffee cup)
   const elderSpec = BROOKLYN_GLB_CAST_SPECS.find(s => s.label === "elder_guard");

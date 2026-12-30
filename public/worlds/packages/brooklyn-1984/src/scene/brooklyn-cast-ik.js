@@ -1,7 +1,6 @@
 // Reusable 2-bone arm IK solver, walker grounding transform, cigarette
-// pinch/cleft anchoring, finger poses, and handheld coffee-cup stabilization
-// for Brooklyn GLB cast characters. Zero per-frame allocations.
-// Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
+// pinch/cleft anchoring, and finger poses for Brooklyn GLB cast characters.
+// Zero per-frame allocations. Zero external URLs, zero CDNs, zero innerHTML, zero Hebrew.
 
 /**
  * Pure grounding solver for old_man_walker's 1984 brushed-aluminum walker.
@@ -76,10 +75,6 @@ export function createGlbCastIkController(THREE, {
     jawEntry,
     lipLowerEntry,
     lipUpperEntry,
-    midKnuckleL,
-    indexKnuckleL,
-    pinkyKnuckleL,
-    cupGripFingersL,
     smokerRelaxFingersL,
     smokerIdx1,
     smokerIdx2,
@@ -94,8 +89,7 @@ export function createGlbCastIkController(THREE, {
     cigarette,
     emberMesh,
     cigFilterMesh,
-    walkerMesh,
-    coffeeCupMesh
+    walkerMesh
   } = props;
 
   // Zero-allocation scratch math for dynamic finger-anchored smoker cigarette grip
@@ -120,18 +114,6 @@ export function createGlbCastIkController(THREE, {
   const _cigQ1 = new THREE.Quaternion();
   const _cigQ2 = new THREE.Quaternion();
   const _cigTargetQ = new THREE.Quaternion();
-
-  // Zero-allocation scratch math for handheld coffee cup pose
-  const cupWristScratch = new THREE.Vector3();
-  const cupKnuckleScratch = new THREE.Vector3();
-  const cupIndexScratch = new THREE.Vector3();
-  const cupPinkyScratch = new THREE.Vector3();
-  const cupPalmFwd = new THREE.Vector3();
-  const cupPalmAcross = new THREE.Vector3();
-  const cupPalmNormal = new THREE.Vector3();
-  const cupHeadScratch = new THREE.Vector3();
-  const cupWristQScratch = new THREE.Quaternion();
-  const cupWrapQScratch = new THREE.Quaternion();
 
   // Zero-allocation scratch vectors/quats for old_man_walker 2-bone arm IK onto black grips
   const _wSh = new THREE.Vector3();
@@ -421,64 +403,12 @@ export function createGlbCastIkController(THREE, {
     }
   }
 
-  function applyHandCoffeeCupPose(lastWomanClip) {
-    if (!coffeeCupMesh || !wristL || typeof wristL.getWorldQuaternion !== "function") return;
-    // Seat coffee cup cleanly inside the INNER PALM POCKET (offset outward along palm normal
-    // by cup radius so it NEVER pierces the wrist or palm), upright in idle/walk and gently
-    // tilted toward the mouth during drinking. Non-cumulative finger curl from rest pose!
-    wrapper.updateMatrixWorld?.(true);
-    if (midKnuckleL) {
-      midKnuckleL.getWorldPosition(cupKnuckleScratch);
-      wristL.getWorldPosition(cupWristScratch);
-      cupWristScratch.lerp(cupKnuckleScratch, 0.84);
-      if (indexKnuckleL && pinkyKnuckleL) {
-        indexKnuckleL.getWorldPosition(cupIndexScratch);
-        pinkyKnuckleL.getWorldPosition(cupPinkyScratch);
-        cupPalmFwd.subVectors(cupKnuckleScratch, cupWristScratch);
-        cupPalmAcross.subVectors(cupPinkyScratch, cupIndexScratch);
-        cupPalmNormal.crossVectors(cupPalmAcross, cupPalmFwd);
-        if (cupPalmNormal.lengthSq() > 1e-6) {
-          cupPalmNormal.normalize();
-          cupWristScratch.addScaledVector(cupPalmNormal, 0.028);
-        }
-      }
-      wristL.worldToLocal(cupWristScratch);
-      coffeeCupMesh.position.copy(cupWristScratch);
-    }
-    wristL.getWorldQuaternion(cupWristQScratch);
-    if (typeof wrapper.getWorldQuaternion === "function") {
-      wrapper.getWorldQuaternion(cupWrapQScratch);
-    } else {
-      cupWrapQScratch.identity();
-    }
-    let sipTilt = 0;
-    if (lastWomanClip === "drinking" && headEntry?.bone) {
-      headEntry.bone.getWorldPosition(cupHeadScratch);
-      wristL.getWorldPosition(cupWristScratch);
-      const nearMouth = Math.max(0, Math.min(1, (cupWristScratch.y - (cupHeadScratch.y - 0.18)) / 0.18));
-      sipTilt = -nearMouth * 0.28;
-    }
-    qScratch.setFromAxisAngle(axisX, sipTilt);
-    cupWrapQScratch.multiply(qScratch);
-    coffeeCupMesh.quaternion.copy(cupWristQScratch).invert().multiply(cupWrapQScratch);
-    if (cupGripFingersL.length > 0) {
-      // +X curls inward toward the palm on MPFB hands (verified axis doc
-      // and both-side walker grip at +0.68). The old negative angles bent her
-      // left fingers backward around the cup.
-      qScratch.setFromAxisAngle(axisX, lastWomanClip === "drinking" ? 0.44 : 0.52);
-      for (let i = 0; i < cupGripFingersL.length; i += 1) {
-        cupGripFingersL[i].bone.quaternion.copy(cupGripFingersL[i].rest).multiply(qScratch);
-      }
-    }
-  }
-
   return {
     solveWalkerArmIk,
     applyFingerPose,
     applySmokerPinchAndCigarette,
     applySmokerLeftHandRelax,
     applySmokerMouthIk,
-    applyWalkerGripIk,
-    applyHandCoffeeCupPose
+    applyWalkerGripIk
   };
 }
