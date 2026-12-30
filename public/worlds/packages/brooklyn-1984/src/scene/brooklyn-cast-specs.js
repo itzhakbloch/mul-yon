@@ -64,8 +64,8 @@ export const BROOKLYN_VINYL_CRATE_OBSTACLE = Object.freeze({
 
 export const CAST_STREAM_LOAD_RADIUS_M = 34;
 export const CAST_STREAM_UNLOAD_RADIUS_M = 50;
-export const CAST_INDOOR_LOAD_RADIUS_M = 5.5;
-export const CAST_INDOOR_UNLOAD_RADIUS_M = 8.5;
+export const CAST_INDOOR_LOAD_RADIUS_M = 11;
+export const CAST_INDOOR_UNLOAD_RADIUS_M = 15;
 
 export function getBrooklynCastSpecAnchor(spec) {
   if (!spec || typeof spec !== "object") return null;
