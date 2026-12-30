@@ -70,7 +70,7 @@ Pure contract and tangent-plane/XYZ tile math live in `public/src/map-provider.j
 - **Strict realm typing:** `realmType` (`real-world`, `era`, `fiction`) gates real geography, addresses, and physical delivery strictly to `real-world` worlds. Cross-realm portals must be explicit and labeled.
 - **Zone rules:** `zones` declare `combat` or `safe` bounds and consent text. Safe zones forbid PvP and hostile NPC targeting; combat requires opt-in and server authority in future multiplayer.
 - **Identity & moderation:** Mock IrisHash uniqueness proof (`iris-verifier.js`); proportional timed suspensions with evidence, expiry, and appeal (`pillars/moderation/`). No raw biometrics, secrets, or PII in world state.
-- **Distributed compute & energy:** Client renders and simulates nearby state; community nodes may absorb regional load; a compact hub validates identity uniqueness, rights, and shared economy.
+- **Distributed compute & energy:** Client renders and simulates nearby state; a compact hub owns authoritative identity/rights/economy. Future quorum micro-compute is a deferred, guarded design only ? see `docs/PLATFORM_DIRECTION.md` ?3.
 - **Per-viewer cultural media:** Rights-first default deny; regional variants preserve protected story facts/names and expose rationale + attribution.
 - **Education & living campuses:** Open, non-commercial Socratic learning inside Non-Combat Safe Zones with explicit realm labeling (`pillars/education/`).
 

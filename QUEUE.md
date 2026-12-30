@@ -5,6 +5,7 @@
 > **Frozen Until Character v2 Replaces v11:** v11 cast polish / IK fixes (including Stage 5 Blender tweaks on current `man_smoker`/`man_suit` GLBs) and procedural `atlantic-ave.json` cleanup.
 >
 > **Deferred Until After Character v2:** `asset-loader.js` refcount eviction, `night-run-3d` provenance/budget wiring, monolith splits (`brooklyn-cast-glb.js`, `brooklyn-scene-adapter.js`, `world-travel.js`), and 52-file UTF-8 BOM cleanup.
+> **Platform direction (deferred):** See `docs/PLATFORM_DIRECTION.md` for deferred adaptive-quality governor tuning, deterministic-core audit, and server-side admin control panel (no change to #1?#9 statuses/schedule).
 >
 > **Hard Freeze:** Zero new speculative pure-logic phases, zero new schemas, and zero new pillars until live 3D visual upgrades pass human browser verification. The `education`, `home-editor`, and `moderation` pillars are **FROZEN (bugfix-only)**. The unwired frozen physics lab was removed in Stage 1 (recoverable at Git tag `backup/pre-threejs-cleanup` → `85cab62`).
 >

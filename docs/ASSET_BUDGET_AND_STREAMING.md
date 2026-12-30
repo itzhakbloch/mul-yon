@@ -29,6 +29,8 @@ All **new** assets placed under `public/assets/` must strictly satisfy their cla
 | `maxActiveSkinnedCharacters` | 5 | 12 |
 | `worldAssetPayloadTargetBytes` | 4,194,304 (4 MB) | 6,291,456 (6 MB) |
 
+> **Source-of-truth note:** `config/asset-budget.json` is the live ratchet limit source. The ?1??2 figures above are historical draft targets and need a separate reconciliation pass. See `docs/PLATFORM_DIRECTION.md` ?2 for the 3-signal adaptive quality direction.
+
 ## 3. Why Disk Bytes Mislead (VRAM Estimation Formula)
 
 Compressed JPEG/PNG/WebP bytes hide the real GPU memory footprint. Every uncompressed texture uploaded to WebGL expands to RGBA8 plus mipmaps:

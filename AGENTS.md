@@ -43,6 +43,8 @@ New pillars and speculative multi-hundred-line pure schemas are **frozen** until
 ## 3. Architecture, Security & UI Invariants
 
 - **Pure-logic / UI separation:** Simulation, validation, routing, state machines, and schemas stay in Node-runnable ES modules with zero DOM, `window`, `document`, `localStorage`, network, or WebGL imports (e.g., `patrol.js`, `companion.js`, `companion-proposals.js`, `media-*.js`, `iris-verifier.js`, `avatar-builder.js`).
+- **Deterministic simulation:** Keep world/rule steps free of `Date.now()`, `Math.random()`, variable `dt`, and renderer state (see `docs/PLATFORM_DIRECTION.md`).
+- **Real server-side auth (no obscurity):** Never hide dev/admin controls behind secret URLs, obscured JSON files, or "ignore this file" rules (see `docs/PLATFORM_DIRECTION.md`).
 - **Fractal world registry & relative paths:** Shard world JSONs under `public/worlds/<realmType>/...` (never at `public/worlds/` root). Use relative paths only (GitHub Pages subpath-safe); zero external URLs, CDNs, or remote fonts at runtime.
 - **No unsafe/expensive web patterns:** Zero `innerHTML` (use `createElement`/`textContent`), zero `transmission > 0`, zero `backdrop-filter: blur`, zero Canvas 2D `shadowBlur`, and avoid unnecessary `will-change` on large element sets.
 - **English-only repo:** UI copy, comments, code, and new docs must stay English. Exceptions: `public/src/spatial-descriptions.js`, rights-cleared localized media tracks, and `docs/HISTORY.md`.

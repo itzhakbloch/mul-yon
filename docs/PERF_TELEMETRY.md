@@ -28,6 +28,8 @@ const enabled = shouldEnableTelemetry(location.search); // only perf=1|true
 - `droppedFramesEstimate`: estimated missed 60fps slots.
 - Leak warnings: `geometriesDelta > 0` or `texturesDelta > 0` after a world round trip.
 
+> **Direction note:** These frame-time signals feed the future 3-signal adaptive quality governor (entry capability hint + live frame time + asset-load throughput) documented in `docs/PLATFORM_DIRECTION.md` ?2.
+
 ## Chrome/Android leak-check workflow
 
 1. Open the build with `?perf=1`.
