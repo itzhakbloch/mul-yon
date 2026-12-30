@@ -127,7 +127,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     assetId: "brooklyn-clerk-pharmacy",
     role: "pharmacy-clerk",
     targetHeight: 1.69,
-    estimatedBytes: 2012620,
+    estimatedBytes: 2061752,
     defaultClip: "standing_idle",
     secondaryClip: "bored",
     static: true,
