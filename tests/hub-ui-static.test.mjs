@@ -352,7 +352,7 @@ test("v3 Blender emblems manifest, loader, full-card active slabs, Media picker,
     assert.equal(entry.cols, 4);
     assert.equal(entry.rows, 4);
     assert.equal(entry.frames, 16);
-    assert.equal(entry.fps, 12);
+    assert.equal(entry.fps, id === "multiverse" ? 8.4 : 12);
   }
   const p0 = computeSpritePosition(0, 4, 4);
   assert.equal(p0.x, "0.0000%");

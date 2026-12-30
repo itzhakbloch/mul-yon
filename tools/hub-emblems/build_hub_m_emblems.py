@@ -66,6 +66,9 @@ POSTER_H = 384
 CONTACT_W = 512
 CONTACT_H = 384
 FPS = 12
+MODULE_FPS = {
+    "multiverse": 8.4,
+}
 MOTION_INDICES = (0, 3, 6, 9, 12, 15)
 
 
@@ -234,7 +237,7 @@ def run_export_phase(args, modules):
             "cols": COLS,
             "rows": ROWS,
             "frames": FRAMES,
-            "fps": FPS,
+            "fps": MODULE_FPS.get(mod_id, FPS),
         }
 
     manifest_path = os.path.join(args.out_dir, "manifest.json")
