@@ -457,27 +457,50 @@ export function prepareGlbPrototype(THREE, root, {
     }
   });
 
-  const animations = Array.isArray(normalized.animations) ? normalized.animations.slice() : [];
+  const animations = Array.isArray(normalized.animations)
+    ? normalized.animations.slice()
+    : (Array.isArray(root?.animations) ? root.animations.slice() : []);
   const baseOffsetY = -fittedBox.min.y;
   const jointCount = countJoints(normalized);
 
   // Prefer native embedded clips (same-skeleton, zero retargeting). Fill any
   // missing names from the shared animation library as fallback so existing
   // characters that ship without embedded clips keep their retargeted behavior.
-  const clipsByName = new Map();
+  const embeddedClips = new Map();
   for (const clip of animations) {
     const name = typeof clip?.name === "string" ? clip.name.trim() : "";
-    if (name && !clipsByName.has(name)) clipsByName.set(name, clip);
+    if (name && !embeddedClips.has(name)) embeddedClips.set(name, clip);
   }
+  let clipsByName = embeddedClips;
   let restPose = null;
   if (jointCount > 0 && animationLibrary && typeof animationLibrary.isLoaded === "function" && animationLibrary.isLoaded()) {
     restPose = extractSkeletonRestPose(normalized);
     if (restPose?.bones?.size > 0 && typeof animationLibrary.getAllClipsForTarget === "function") {
       const libClips = animationLibrary.getAllClipsForTarget(restPose);
-      if (libClips && typeof libClips[Symbol.iterator] === "function") {
-        for (const [name, clip] of libClips) {
-          if (name && !clipsByName.has(name)) clipsByName.set(name, clip);
-        }
+      if (libClips && typeof libClips.get === "function") {
+        // Overlay embedded clips over the lazy library map without iterating
+        // library values (iterating would eagerly retarget every clip).
+        const overlay = new Map();
+        overlay.has = (name) => embeddedClips.has(name) || libClips.has(name);
+        overlay.get = (name) => (embeddedClips.has(name) ? embeddedClips.get(name) : libClips.get(name));
+        overlay.keys = function* keys() {
+          const seen = new Set();
+          for (const k of embeddedClips.keys()) { seen.add(k); yield k; }
+          for (const k of libClips.keys()) { if (!seen.has(k)) yield k; }
+        };
+        overlay.values = function* values() { for (const k of overlay.keys()) yield overlay.get(k); };
+        overlay.entries = function* entries() { for (const k of overlay.keys()) yield [k, overlay.get(k)]; };
+        overlay[Symbol.iterator] = overlay.entries;
+        overlay.forEach = (cb, thisArg) => { for (const [k, v] of overlay.entries()) cb.call(thisArg, v, k, overlay); };
+        Object.defineProperty(overlay, "size", {
+          get() {
+            let n = embeddedClips.size;
+            for (const k of libClips.keys()) { if (!embeddedClips.has(k)) n += 1; }
+            return n;
+          },
+          configurable: true
+        });
+        clipsByName = overlay;
       }
     }
   }
