@@ -8,6 +8,8 @@ Status: draft foundation on `feat/net-foundation` / Phase 2 sync layer on `feat/
 
 **Private only (`secrets`/backend):** auth/identity/tokens/keys, ownership/inventory/ledger authority, purchases, anti-cheat/moderation enforcement, authoritative game/economy rules, matchmaking/abuse/ranking secrets, production persistence/admin/observability, real deployment endpoints/credentials. Never trust client-declared ownership, inventory, currency, admin flags, or authoritative position.
 
+> **Direction note:** Single clients are never trusted. Future quorum-verified micro-compute and low-power server backup over deterministic steps are documented in `docs/PLATFORM_DIRECTION.md` ?3 (design guardrail only, not built yet).
+
 ## 2. Library decision matrix (standard choices)
 
 | Option | Role | Recommendation |
