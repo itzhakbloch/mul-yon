@@ -346,8 +346,8 @@ export function createGlbCastIkController(THREE, {
       headEntry.bone.getWorldQuaternion(_ikHeadQ);
       _ikDelta.set(
         tune && Number.isFinite(tune.ikMouthOffsetX) ? tune.ikMouthOffsetX : 0,
-        tune && Number.isFinite(tune.ikMouthOffsetY) ? tune.ikMouthOffsetY : (hasLipBones ? 0 : -0.045),
-        tune && Number.isFinite(tune.ikMouthOffsetZ) ? tune.ikMouthOffsetZ : (hasLipBones ? 0.004 : 0.095)
+        tune && Number.isFinite(tune.ikMouthOffsetY) ? tune.ikMouthOffsetY : (hasLipBones ? -0.01 : -0.045),
+        tune && Number.isFinite(tune.ikMouthOffsetZ) ? tune.ikMouthOffsetZ : (hasLipBones ? 0.026 : 0.095)
       );
       _ikDelta.applyQuaternion(_ikHeadQ);
       _ikMouth.add(_ikDelta);
