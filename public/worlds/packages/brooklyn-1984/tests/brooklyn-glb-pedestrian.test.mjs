@@ -863,3 +863,45 @@ test("sidewalk steerer clamps innerDetourAbsX inside sidewalk (>= roadHalf + 0.1
     assert.ok(Math.abs(step.x) <= obs.facadeAbsX - PEDESTRIAN_STEER_DEFAULTS.pedRadius, `step ${i} clipped wall: x=${step.x}`);
   }
 });
+
+test("clerk_pharmacy v2.3 embedded clips take precedence over animation library retargeted clips", async () => {
+  const loader = await getGltfLoader();
+  const parse = (filePath) => new Promise((resolve, reject) => {
+    const buf = fs.readFileSync(filePath);
+    loader.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), "", resolve, reject);
+  });
+  const prevSelf = globalThis.self;
+  const prevCreateImageBitmap = globalThis.createImageBitmap;
+  globalThis.self = globalThis;
+  globalThis.createImageBitmap = async (blob) => {
+    const ab = await blob.arrayBuffer();
+    return { width: 256, height: 256, data: new Uint8Array(ab).slice(0, 4) };
+  };
+  try {
+    const clerkGltf = await parse(path.join(MODELS_DIR, "clerk_pharmacy.glb"));
+    const animGltf = await parse(ANIM_GLB);
+    const library = createBrooklynAnimationLibrary(THREE);
+    library.loadFromGltf(animGltf);
+    const clerkSpec = BROOKLYN_GLB_CAST_SPECS.find((s) => s.label === "clerk_pharmacy");
+    const proto = prepareGlbPrototype(THREE, clerkGltf.scene, {
+      targetHeight: clerkSpec.targetHeight,
+      animationLibrary: library,
+      defaultClip: clerkSpec.defaultClip
+    });
+    const embeddedNames = new Set((clerkGltf.animations || []).map((c) => c.name));
+    for (const name of ["standing_idle", "weight_shift", "bored", "relieved_sigh", "head_nod_yes", "acknowledging", "happy_hand_gesture"]) {
+      assert.equal(embeddedNames.has(name), true, `clerk GLB embeds ${name}`);
+      const chosen = proto.clipsByName.get(name);
+      const embedded = (clerkGltf.animations || []).find((c) => c.name === name);
+      assert.ok(chosen, `prototype has ${name}`);
+      assert.equal(chosen, embedded, `${name} uses native embedded clip (identity), not retargeted library clip`);
+    }
+    // A non-embedded library clip should still be available as fallback when needed.
+    assert.equal(proto.clipsByName.has("walk_neutral"), true, "library fallback clip still present");
+    const embeddedWalk = (clerkGltf.animations || []).find((c) => c.name === "walk_neutral") || null;
+    assert.equal(embeddedWalk, null, "walk_neutral is not embedded in clerk GLB");
+  } finally {
+    globalThis.self = prevSelf;
+    globalThis.createImageBitmap = prevCreateImageBitmap;
+  }
+});

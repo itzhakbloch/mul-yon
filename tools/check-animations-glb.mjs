@@ -503,16 +503,16 @@ export function evaluateStrict(input, options = {}) {
         if (Array.isArray(m.notInSourceRest) && m.notInSourceRest.length > 0) {
           failures.push(`${label}: quaternion tracks target bones absent from source skeleton rest: ${m.notInSourceRest.join(", ")}`);
         }
-        if ((m.missingExpectedQuaternionTracks || 0) > 0) {
+        if (tr.bindingSource !== "embedded" && (m.missingExpectedQuaternionTracks || 0) > 0) {
           failures.push(`${label}: ${m.missingExpectedQuaternionTracks} expected retargeted quaternion track(s) missing (${(m.missingExpectedBones || []).join(", ")})`);
         }
-        if (m.missingRootPositionTrack) {
+        if (tr.bindingSource !== "embedded" && m.missingRootPositionTrack) {
           failures.push(`${label}: missing expected retargeted root position track`);
         }
         if ((m.unboundTrackCount || 0) > 0) {
           failures.push(`${label}: ${m.unboundTrackCount} retargeted track(s) do not bind to target nodes`);
         }
-        if (expectedNorm) {
+        if (expectedNorm && tr.bindingSource !== "embedded") {
           const retKeys = new Set(tr.quatBoneKeys || []);
           const missingExpected = expectedNorm.filter(k => !retKeys.has(k));
           if (missingExpected.length > 0) {
@@ -1359,13 +1359,19 @@ export async function runAnimationAudit(options = {}) {
     for (const name of targetNames) {
       const gltf = await parseGlb(path.join(charDir, `${name}.glb`));
       const rest = extractSkeletonRestPose(gltf.scene);
+      const embeddedClips = new Map();
+      for (const clip of (gltf.animations || [])) {
+        const clipName = typeof clip?.name === "string" ? clip.name.trim() : "";
+        if (clipName && !embeddedClips.has(clipName)) embeddedClips.set(clipName, clip);
+      }
       targets.push({
         name,
         root: gltf.scene,
         rest,
         boneCount: rest.bones.size,
         armatureScale: r6(rest.armatureScale),
-        rootLocalPos: rest.bones.get(rest.rootKey)?.localPos ? roundArr(rest.bones.get(rest.rootKey).localPos.toArray(), 4) : null
+        rootLocalPos: rest.bones.get(rest.rootKey)?.localPos ? roundArr(rest.bones.get(rest.rootKey).localPos.toArray(), 4) : null,
+        embeddedClips
       });
     }
     const samplerContexts = new Map(targets.map(t => [t.name, makeTargetSamplerContext(THREE, SkeletonUtils, t.root)]));
@@ -1412,16 +1418,36 @@ export async function runAnimationAudit(options = {}) {
 
         const perTarget = {};
         for (const t of targets) {
-          const retClip = retargetClipToSkeleton(THREE, rawClip, lib.rest, t.rest);
-          const ret = analyzeRetargetedClip(rawClip, retClip, lib.rest, t.rest, { targetRoot: t.root });
-          const { positionBoneKeys, scaleBoneKeys, signFlips, ...health } = ret.tracks;
-          perTarget[t.name] = {
-            ...health,
-            retargetedTrackCount: ret.tracks.trackCount,
-            mismatches: ret.mismatches,
-            seam: ret.seam,
-            biomech: sampleBiomech(samplerContexts.get(t.name), retClip, rawClip.duration || 1, sampleRate)
-          };
+          const targetBindings = clipBindingsExact.filter(b => b.target === t.name);
+          const embeddedClip = (targetBindings.length > 0 && t.embeddedClips instanceof Map)
+            ? t.embeddedClips.get(rawClip.name) || null
+            : null;
+          if (embeddedClip) {
+            // Native embedded clip: same skeleton, zero retargeting. Verify the
+            // embedded clip directly and mark the binding source as embedded.
+            const native = analyzeRetargetedClip(embeddedClip, embeddedClip, t.rest, t.rest, { targetRoot: t.root });
+            const { positionBoneKeys, scaleBoneKeys, signFlips, ...health } = native.tracks;
+            perTarget[t.name] = {
+              ...health,
+              retargetedTrackCount: native.tracks.trackCount,
+              mismatches: native.mismatches,
+              seam: native.seam,
+              biomech: sampleBiomech(samplerContexts.get(t.name), embeddedClip, embeddedClip.duration || rawClip.duration || 1, sampleRate),
+              bindingSource: "embedded"
+            };
+          } else {
+            const retClip = retargetClipToSkeleton(THREE, rawClip, lib.rest, t.rest);
+            const ret = analyzeRetargetedClip(rawClip, retClip, lib.rest, t.rest, { targetRoot: t.root });
+            const { positionBoneKeys, scaleBoneKeys, signFlips, ...health } = ret.tracks;
+            perTarget[t.name] = {
+              ...health,
+              retargetedTrackCount: ret.tracks.trackCount,
+              mismatches: ret.mismatches,
+              seam: ret.seam,
+              biomech: sampleBiomech(samplerContexts.get(t.name), retClip, rawClip.duration || 1, sampleRate),
+              bindingSource: "retargeted"
+            };
+          }
         }
         const biomechSummary = summarizeBiomech(perTarget, targetNames);
         const biomechFlags = computeBiomechFlags(biomechSummary, { nonLoopByDesign, loopIntended, primaryBindingCount: nonFallback.length });
@@ -1628,8 +1654,10 @@ export function formatReport(audit, strictResult = null) {
       byTarget.set(key, (byTarget.get(key) || 0) + 1);
     }
     const groups = [...byTarget.keys()].sort();
+    const embeddedTargets = Object.entries(c.perTarget || {}).filter(([, v]) => v?.bindingSource === "embedded").map(([k]) => k).sort();
+    const embeddedNote = embeddedTargets.length ? ` [embedded-native: ${embeddedTargets.join(", ")}]` : "";
     const brief = groups.length ? groups.map(g => g.replace(/\|/g, " ")).join("; ") : "NONE (not scheduled by active cast/room/cafe logic)";
-    line(`${pad(c.library.startsWith("cafe") ? "CAFE" : "ANIM", 5)} ${pad(c.name, 23)} ${brief}`);
+    line(`${pad(c.library.startsWith("cafe") ? "CAFE" : "ANIM", 5)} ${pad(c.name, 23)} ${brief}${embeddedNote}`);
   }
   line("Cafe anchor detail: active occupied/characterId anchors = " + audit.activeBindingRules.cafeActiveAnchorCount + ", skipped anchor ids = " + (audit.activeBindingRules.cafeSkippedAnchors.join(", ") || "none"));
   line(audit.activeBindingRules.note);

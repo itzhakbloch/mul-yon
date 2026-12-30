@@ -302,11 +302,11 @@
       "kind": "model",
       "path": "models/characters/clerk_pharmacy.glb",
       "license": "User-Owned-Original",
-      "bytes": 1181492,
-      "sha256": "5433ddaa47772f4e719d893475a7591f42a2ce124c09dd7c2894631cbf66a1ec",
-      "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn pharmacy clerk GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, bun hair, 3D brows/lashes, procedural PBR); Owner: Itzhak Bloch (PolyForm NC 1.0.0; no commercial use); MPFB2 base retains CC0-1.0.",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "bytes": 2012620,
+      "sha256": "b0eb28d0770aa011f712bca7506ae0ce17e3be3883d64bc11b2e1bf3d1d6d51c",
+      "verifiedDate": "2026-12-30",
+      "description": "1984 Brooklyn pharmacy clerk GLB (Blender 5.3 Character v2.3 MPFB2, 137-bone rig, 22 ARKit morphs, 7 embedded native clips, ponytail01 CC0-1.0 hair replaces old AGPL3 bun). Owner: Itzhak Bloch (PolyForm NC 1.0.0; no commercial use); embedded MakeHuman/MPFB2 + CC0 upstream components retain original terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 Character v2.3 generator (CC0 upstream assets)",
       "author": "Itzhak Bloch (Project Owner)"
     },
     {

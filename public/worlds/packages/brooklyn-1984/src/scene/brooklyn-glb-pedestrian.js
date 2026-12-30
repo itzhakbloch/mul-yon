@@ -461,12 +461,24 @@ export function prepareGlbPrototype(THREE, root, {
   const baseOffsetY = -fittedBox.min.y;
   const jointCount = countJoints(normalized);
 
-  let clipsByName = new Map();
+  // Prefer native embedded clips (same-skeleton, zero retargeting). Fill any
+  // missing names from the shared animation library as fallback so existing
+  // characters that ship without embedded clips keep their retargeted behavior.
+  const clipsByName = new Map();
+  for (const clip of animations) {
+    const name = typeof clip?.name === "string" ? clip.name.trim() : "";
+    if (name && !clipsByName.has(name)) clipsByName.set(name, clip);
+  }
   let restPose = null;
   if (jointCount > 0 && animationLibrary && typeof animationLibrary.isLoaded === "function" && animationLibrary.isLoaded()) {
     restPose = extractSkeletonRestPose(normalized);
     if (restPose?.bones?.size > 0 && typeof animationLibrary.getAllClipsForTarget === "function") {
-      clipsByName = animationLibrary.getAllClipsForTarget(restPose);
+      const libClips = animationLibrary.getAllClipsForTarget(restPose);
+      if (libClips && typeof libClips[Symbol.iterator] === "function") {
+        for (const [name, clip] of libClips) {
+          if (name && !clipsByName.has(name)) clipsByName.set(name, clip);
+        }
+      }
     }
   }
 
