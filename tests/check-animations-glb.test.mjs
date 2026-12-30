@@ -81,6 +81,8 @@ test("real assets: 42 clips retarget cleanly onto all 11 Brooklyn rigs and stric
   assert.equal(audit.activeBindingRules.cafeActiveAnchorCount, 5);
   assert.deepEqual(audit.activeBindingRules.cafeSkippedAnchors, ["seat_3a"]);
 
+  const EMBEDDED_CLERK_CLIPS = new Set(["standing_idle", "weight_shift", "bored", "relieved_sigh", "head_nod_yes", "acknowledging", "happy_hand_gesture"]);
+
   for (const c of audit.clips) {
     assert.equal(c.raw.nanValueCount, 0, `${c.name} raw NaN`);
     assert.equal(c.raw.infValueCount, 0, `${c.name} raw Inf`);
@@ -90,17 +92,27 @@ test("real assets: 42 clips retarget cleanly onto all 11 Brooklyn rigs and stric
     assert.deepEqual(Object.keys(c.perTarget).sort(), [...EXPECTED_TARGETS].sort());
     for (const [targetName, p] of Object.entries(c.perTarget)) {
       const label = `${c.name} -> ${targetName}`;
+      const isEmbeddedNative = p.bindingSource === "embedded";
       assert.equal(p.nanValueCount, 0, `${label} retargeted NaN`);
       assert.equal(p.infValueCount, 0, `${label} retargeted Inf`);
       assert.equal(p.zeroLengthQuatCount, 0, `${label} retargeted zero-length quat`);
       assert.equal(p.nonUnitQuatCount, 0, `${label} retargeted non-unit quat`);
       assert.equal(p.nonMonotonicTimeCount, 0, `${label} retargeted non-monotonic times`);
       assert.equal(p.signFlipCount, 0, `${label} retargeted hemisphere flips`);
-      assert.equal(p.retargetedTrackCount, 138, `${label} retargeted track count`);
+      if (isEmbeddedNative) {
+        assert.ok(p.retargetedTrackCount > 0, `${label} embedded track count`);
+        assert.equal(targetName, "clerk_pharmacy", `${label} only clerk_pharmacy uses embedded native clips`);
+        assert.equal(EMBEDDED_CLERK_CLIPS.has(c.name), true, `${label} embedded clip is an expected clerk binding`);
+      } else {
+        assert.equal(p.retargetedTrackCount, 138, `${label} retargeted track count`);
+      }
       assert.equal(p.mismatches.missingExpectedQuaternionTracks, 0, `${label} missing expected quat tracks`);
       assert.deepEqual(p.mismatches.missingInTarget, [], `${label} missingInTarget`);
       assert.deepEqual(p.mismatches.notInSourceRest, [], `${label} notInSourceRest`);
-      assert.equal(p.mismatches.missingRootPositionTrack, false, `${label} missing root position`);
+      // Embedded native clips may omit a root-position track; retargeted library clips must include it.
+      if (!isEmbeddedNative) {
+        assert.equal(p.mismatches.missingRootPositionTrack, false, `${label} missing root position`);
+      }
       assert.equal(p.mismatches.unboundTrackCount, 0, `${label} unbound tracks`);
     }
 
@@ -109,6 +121,19 @@ test("real assets: 42 clips retarget cleanly onto all 11 Brooklyn rigs and stric
       for (const [targetName, p] of Object.entries(c.perTarget)) {
         assert.equal(p.seam.exceedsLoopThreshold, false, `${c.name} -> ${targetName} retargeted loop seam pop`);
       }
+    }
+  }
+
+  // Character v2.3 pilot: clerk_pharmacy ships native embedded clips for its active bindings.
+  // The audit must verify those embedded clips directly (bindingSource=embedded) instead of relying
+  // on retargeted animations.glb clips for that target.
+  for (const clipName of EMBEDDED_CLERK_CLIPS) {
+    const c = audit.clips.find((x) => x.name === clipName);
+    assert.ok(c, `embedded clerk clip ${clipName} present in audit`);
+    assert.equal(c.perTarget.clerk_pharmacy?.bindingSource, "embedded", `${clipName} clerk source is embedded`);
+    const others = Object.entries(c.perTarget).filter(([k]) => k !== "clerk_pharmacy");
+    for (const [targetName, p] of others) {
+      assert.notEqual(p.bindingSource, "embedded", `${clipName} -> ${targetName} remains retargeted`);
     }
   }
 

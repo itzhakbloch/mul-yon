@@ -165,15 +165,17 @@ export function computeSmokerClipState(simTime, {
 }
 
 /**
- * Pharmacy clerk ambient clip schedule: cycles standing_idle, bored, weight_shift,
+ * Pharmacy clerk ambient clip schedule: cycles standing_idle, weight_shift,
  * and relieved_sigh naturally while keeping standing_idle under reducedMotion.
+ * The 13.5-17.0s window stays on standing_idle (not bored) because the 0.42m
+ * pharmacy counter corridor cannot fit bored's 0.4527m reach (-0.203m clip).
  */
 export function computeClerkClipPhase(simTime, reducedMotion = false) {
   if (reducedMotion) return "standing_idle";
   const raw = Number.isFinite(simTime) ? simTime : 0;
   const t = ((raw % CLERK_CYCLE_SECONDS) + CLERK_CYCLE_SECONDS) % CLERK_CYCLE_SECONDS;
   if (t >= 7.0 && t < 10.5) return "weight_shift";
-  if (t >= 13.5 && t < 17.0) return "bored";
+  // 13.5-17.0s: keep standing_idle (bored clips the 0.42m counter corridor).
   if (t >= 19.5 && t < 22.5) return "relieved_sigh";
   return "standing_idle";
 }

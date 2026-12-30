@@ -146,7 +146,27 @@ export function normalizeGlbMaterialPbr(material) {
   return material;
 }
 
-export function configureGlbMaterialAlpha(THREE, material) {
+const CHARACTER_ANISOTROPY_SLOTS = Object.freeze(["map", "normalMap", "roughnessMap", "metalnessMap"]);
+
+export function applyGlbTextureAnisotropy(material, { maxAnisotropy = 0, coarsePointer = false } = {}) {
+  if (!material || typeof material !== "object") return false;
+  const cap = Number.isFinite(maxAnisotropy) ? Math.floor(maxAnisotropy) : 0;
+  if (cap <= 1) return false;
+  const target = Math.min(coarsePointer ? 4 : 8, cap);
+  if (target <= 1) return false;
+  let changed = false;
+  for (let i = 0; i < CHARACTER_ANISOTROPY_SLOTS.length; i += 1) {
+    const tex = material[CHARACTER_ANISOTROPY_SLOTS[i]];
+    if (!tex || typeof tex !== "object" || !("anisotropy" in tex)) continue;
+    if (tex.anisotropy === target) continue;
+    tex.anisotropy = target;
+    tex.needsUpdate = true;
+    changed = true;
+  }
+  return changed;
+}
+
+export function configureGlbMaterialAlpha(THREE, material, { maxAnisotropy = 0, coarsePointer = false } = {}) {
   if (!THREE || !material || typeof material !== "object") return;
   const name = String(material.name || "");
   const isCutout = ALPHA_CUTOUT_NAME_RE.test(name);
@@ -199,6 +219,7 @@ export function configureGlbMaterialAlpha(THREE, material) {
     material.alphaTest = 0;
   }
   normalizeGlbMaterialPbr(material);
+  applyGlbTextureAnisotropy(material, { maxAnisotropy, coarsePointer });
   material.needsUpdate = true;
 }
 
@@ -400,7 +421,9 @@ function analyzeSittingMetrics(THREE, normalized, scale, baseOffsetY, sittingCli
 export function prepareGlbPrototype(THREE, root, {
   targetHeight = DEFAULT_GLB_TARGET_HEIGHT,
   animationLibrary = null,
-  defaultClip = null
+  defaultClip = null,
+  maxAnisotropy = 0,
+  coarsePointer = false
 } = {}) {
   if (!THREE || !root) return null;
 
@@ -453,20 +476,55 @@ export function prepareGlbPrototype(THREE, root, {
       node.frustumCulled = true;
     }
     for (const material of materialList(node)) {
-      configureGlbMaterialAlpha(THREE, material);
+      configureGlbMaterialAlpha(THREE, material, { maxAnisotropy, coarsePointer });
     }
   });
 
-  const animations = Array.isArray(normalized.animations) ? normalized.animations.slice() : [];
+  const animations = Array.isArray(normalized.animations)
+    ? normalized.animations.slice()
+    : (Array.isArray(root?.animations) ? root.animations.slice() : []);
   const baseOffsetY = -fittedBox.min.y;
   const jointCount = countJoints(normalized);
 
-  let clipsByName = new Map();
+  // Prefer native embedded clips (same-skeleton, zero retargeting). Fill any
+  // missing names from the shared animation library as fallback so existing
+  // characters that ship without embedded clips keep their retargeted behavior.
+  const embeddedClips = new Map();
+  for (const clip of animations) {
+    const name = typeof clip?.name === "string" ? clip.name.trim() : "";
+    if (name && !embeddedClips.has(name)) embeddedClips.set(name, clip);
+  }
+  let clipsByName = embeddedClips;
   let restPose = null;
   if (jointCount > 0 && animationLibrary && typeof animationLibrary.isLoaded === "function" && animationLibrary.isLoaded()) {
     restPose = extractSkeletonRestPose(normalized);
     if (restPose?.bones?.size > 0 && typeof animationLibrary.getAllClipsForTarget === "function") {
-      clipsByName = animationLibrary.getAllClipsForTarget(restPose);
+      const libClips = animationLibrary.getAllClipsForTarget(restPose);
+      if (libClips && typeof libClips.get === "function") {
+        // Overlay embedded clips over the lazy library map without iterating
+        // library values (iterating would eagerly retarget every clip).
+        const overlay = new Map();
+        overlay.has = (name) => embeddedClips.has(name) || libClips.has(name);
+        overlay.get = (name) => (embeddedClips.has(name) ? embeddedClips.get(name) : libClips.get(name));
+        overlay.keys = function* keys() {
+          const seen = new Set();
+          for (const k of embeddedClips.keys()) { seen.add(k); yield k; }
+          for (const k of libClips.keys()) { if (!seen.has(k)) yield k; }
+        };
+        overlay.values = function* values() { for (const k of overlay.keys()) yield overlay.get(k); };
+        overlay.entries = function* entries() { for (const k of overlay.keys()) yield [k, overlay.get(k)]; };
+        overlay[Symbol.iterator] = overlay.entries;
+        overlay.forEach = (cb, thisArg) => { for (const [k, v] of overlay.entries()) cb.call(thisArg, v, k, overlay); };
+        Object.defineProperty(overlay, "size", {
+          get() {
+            let n = embeddedClips.size;
+            for (const k of libClips.keys()) { if (!embeddedClips.has(k)) n += 1; }
+            return n;
+          },
+          configurable: true
+        });
+        clipsByName = overlay;
+      }
     }
   }
 
@@ -827,7 +885,9 @@ export function createGlbPedestrianPlacer({
   estimatedBytes = 1200000,
   prototypeTimeoutMs = 120000,
   contactShadowMaterial = null,
-  contactShadowGeometry = null
+  contactShadowGeometry = null,
+  maxAnisotropy = 0,
+  coarsePointer = null
 } = {}) {
   let prototype = null;
   let prototypePromise = null;
@@ -914,7 +974,9 @@ export function createGlbPedestrianPlacer({
       const prepared = prepareGlbPrototype(THREE, root, {
         targetHeight,
         animationLibrary,
-        defaultClip
+        defaultClip,
+        maxAnisotropy,
+        coarsePointer: coarsePointer === true || (coarsePointer == null && resolvedTier === "mobile")
       });
       if (!prepared) return null;
       return {

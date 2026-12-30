@@ -296,7 +296,8 @@ test("facial blinking, smoker inhale/exhale cycle, and clerk bored schedule resp
   assert.equal(reduced.blink, 0);
 
   assert.equal(computeClerkClipPhase(2, false), "standing_idle");
-  assert.equal(computeClerkClipPhase(14, false), "bored");
+  // 13.5-17.0s stays standing_idle: bored clips the 0.42m pharmacy counter corridor (0.4527m reach, -0.203m).
+  assert.equal(computeClerkClipPhase(14, false), "standing_idle");
   assert.equal(computeClerkClipPhase(14, true), "standing_idle");
 });
 
@@ -909,4 +910,32 @@ test('GLB pedestrian placer clears failed prototype latch and retries with backo
   } finally {
     Date.now = realNow;
   }
+});
+
+test("clerk_pharmacy v2.3 embedded clips take precedence over animation library retargeted clips", async () => {
+  const clerkRoot = await parseGlbWithThree(path.join(MODELS_DIR, "clerk_pharmacy.glb"));
+  const animRoot = await parseGlbWithThree(ANIM_GLB);
+  const library = createBrooklynAnimationLibrary({
+    THREE,
+    assetLoader: { loadOptionalGltf: async () => animRoot }
+  });
+  await library.load();
+  const clerkSpec = BROOKLYN_GLB_CAST_SPECS.find((s) => s.label === "clerk_pharmacy");
+  const proto = prepareGlbPrototype(THREE, clerkRoot, {
+    targetHeight: clerkSpec.targetHeight,
+    animationLibrary: library,
+    defaultClip: clerkSpec.defaultClip
+  });
+  const embeddedNames = new Set((clerkRoot.animations || []).map((c) => c.name));
+  for (const name of ["standing_idle", "weight_shift", "bored", "relieved_sigh", "head_nod_yes", "acknowledging", "happy_hand_gesture"]) {
+    assert.equal(embeddedNames.has(name), true, `clerk GLB embeds ${name}`);
+    const chosen = proto.clipsByName.get(name);
+    const embedded = (clerkRoot.animations || []).find((c) => c.name === name);
+    assert.ok(chosen, `prototype has ${name}`);
+    assert.equal(chosen, embedded, `${name} uses native embedded clip (identity), not retargeted library clip`);
+  }
+  // Non-embedded library clip remains available as fallback.
+  assert.equal(proto.clipsByName.has("walk_neutral"), true, "library fallback clip still present");
+  assert.equal(proto.clipsByName.get("walk_neutral")?.name, "walk_neutral", "fallback clip resolves");
+  library.dispose();
 });

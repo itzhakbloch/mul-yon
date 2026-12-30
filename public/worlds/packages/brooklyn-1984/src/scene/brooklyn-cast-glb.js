@@ -315,9 +315,17 @@ export function attachGlbCharacterLife(THREE, wrapper, spec = {}, { disposables 
     if (reducedMotion || spec.role === "smoker" || spec.seated) return false;
     const t = Number.isFinite(simTime) ? simTime : 0;
     if (!force && (t - lastReactionTime) < NPC_REACTION_COOLDOWN_SECONDS) return false;
-    const chosen = (typeof clipName === "string" && ud.clipsByName?.has?.(clipName))
-      ? clipName
-      : NPC_REACTION_CLIPS.find(name => ud.clipsByName?.has?.(name)) || null;
+    let requested = (typeof clipName === "string" && ud.clipsByName?.has?.(clipName)) ? clipName : null;
+    // Pharmacy clerk: happy_hand_gesture reaches 0.3599m (-0.110m into the 0.42m
+    // counter corridor), so remap to a safe in-place acknowledgement.
+    if (spec.role === "pharmacy-clerk" && requested === "happy_hand_gesture") {
+      requested = ud.clipsByName?.has?.("acknowledging") ? "acknowledging"
+        : (ud.clipsByName?.has?.("head_nod_yes") ? "head_nod_yes" : "standing_idle");
+    }
+    const chosen = requested || NPC_REACTION_CLIPS.find(name => {
+      if (spec.role === "pharmacy-clerk" && name === "happy_hand_gesture") return false;
+      return ud.clipsByName?.has?.(name);
+    }) || null;
     if (!chosen || typeof ud.playClip !== "function") return false;
     const dur = Math.min(3.0, Math.max(1.2, ud.clipsByName?.get?.(chosen)?.duration || 2.0));
     if (ud.playClip(chosen, { loop: false, fadeSeconds: 0.35, timeScale: 1 })) {

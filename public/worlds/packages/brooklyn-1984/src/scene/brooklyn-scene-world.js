@@ -167,7 +167,7 @@ export function buildBrooklynSceneWorld({
     qualityProfile,
     assetLoader,
     buildingGlbOverrides: proceduralRenderer ? null : BROOKLYN_BUILDING_GLB_OVERRIDES,
-    onBuildingGlbLoaded: ({ buildingId, building, override, smartObjects, placement }) => {
+    onBuildingGlbLoaded: ({ buildingId, building, override, smartObjects, placement, gltfRoot }) => {
       if (isDisposed() || !override?.seamlessWalkIn || !smartObjects?.seamlessWalkIn) return;
       const colliderSpecs = buildSmartColliderSpecs(smartObjects, placement);
       const room = buildSmartRoomBounds(smartObjects, placement);
@@ -181,6 +181,17 @@ export function buildBrooklynSceneWorld({
       }
       smartBuildings.set(buildingId, { buildingId, smartObjects, placement, room });
       physics.setBuildingSmartColliders?.(buildingId, colliderSpecs, room);
+      if (buildingId === "corner-pharmacy" && room && gltfRoot && typeof THREE.PointLight === "function") {
+        // Warm low-cost interior fill: one non-shadowing point light near room center,
+        // 2.4m above derived floor (no per-frame updates; parented to gltfRoot for disposal).
+        const light = new THREE.PointLight(0xffd6a1, 0.85, 8, 2);
+        light.name = "pharmacy-interior-fill";
+        light.castShadow = false;
+        light.position.set((room.minX + room.maxX) * 0.5, room.floorY + 2.4, (room.minZ + room.maxZ) * 0.5);
+        gltfRoot.updateWorldMatrix(true, false);
+        gltfRoot.worldToLocal(light.position);
+        gltfRoot.add(light);
+      }
       const mirrorAnchor = smartObjects.anchors.find(a => a.kind === "mirror");
       if (mirrorAnchor && Array.isArray(mirrorAnchor.position) && Array.isArray(placement?.position)) {
         const mx = placement.position[0] + mirrorAnchor.position[0];
