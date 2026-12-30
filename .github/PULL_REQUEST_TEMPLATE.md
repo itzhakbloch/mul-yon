@@ -1,4 +1,4 @@
-## Summary
+﻿## Summary
 
 - Linked issue: #
 - What changed and why:
@@ -8,7 +8,7 @@
 ## Verification Checklist
 
 - [ ] Scope is focused, backward-compatible, and matches the issue (read `ARCHITECTURE.md`; skim `AGENTS.md` if touching protected seams or using AI coding agents).
-- [ ] `node --test tests/*.test.mjs` passes after the final edit (`node --check` run on modified `.js`/`.mjs` files, `git diff --check` clean).
+- [ ] `node tools/run-tests.mjs` passes after the final edit (covers root and `public/worlds/packages/*/tests/`; run `node --check` on modified `.js`/`.mjs` files, `git diff --check` clean).
 - [ ] `node tools/build-repo-map.mjs --check` passes (run `node tools/build-repo-map.mjs` if files or line counts changed).
 - [ ] Browser behavior verified when UI, styling, input, or Three.js/WebGL rendering changed.
 

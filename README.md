@@ -8,8 +8,8 @@ A 3D platform that stops acting like a flat brochure.
 
 ## What You Can Play Today
 
-* **Brooklyn, October 1984 (`index.html`):** Atlantic Avenue and Greenpoint on Three.js with a live day/dusk/night cycle, local PBR materials, walk-in brownstones, 6 storefronts with window displays and opening hours, plus Corner Café Napoli with sidewalk seating, and The Bijou's rights-gated screening room with viewer-local RTL/LTR captions. Drive the sedan, inspect props (`vinyl-crate`), step into the opt-in sparring ring, talk to your Companion (`C`), or open the Avatar, Home, and Study editors.
-* **Hub & 5 Arcade Games (`launcher.html`):** Grid Viper, Neon Alley, Court Rally, Signal Bastion, and Harbor Tiles, now joined by the 7 Classic 3D games pack, plus a sandboxed host (`games/play.html`) with strict CSP for community games.
+* **Brooklyn, October 1984 (`brooklyn.html`):** Atlantic Avenue and Greenpoint on Three.js with a live day/dusk/night cycle, local PBR materials, walk-in brownstones, 6 storefronts with window displays and opening hours, plus Corner Café Napoli with sidewalk seating, and The Bijou's rights-gated screening room with viewer-local RTL/LTR captions. Drive the sedan, inspect props (`vinyl-crate`), step into the opt-in sparring ring, talk to your Companion (`C`), or open the Avatar, Home, and Study editors.
+* **Hub & 5 Arcade Games (`index.html`):** Grid Viper, Neon Alley, Court Rally, Signal Bastion, and Harbor Tiles, now joined by the 7 Classic 3D games pack, plus a sandboxed host (`games/play.html`) with strict CSP for community games.
 * **Beyond Brooklyn:** Harbor Reef Dive and Solar Orbit run on Three.js with data-driven portal anchors. Nine more ocean and space worlds are registered in the atlas and gated until ready.
 
 ## Where This Is Going
@@ -47,7 +47,7 @@ Node.js only, no build step:
 node server.js
 ```
 
-Open `http://127.0.0.1:3456` (`/launcher.html` for the Hub, `/index.html` for Brooklyn, `/health` for readiness).
+Open `http://127.0.0.1:3456` (`/index.html` for the Hub, `/brooklyn.html` for Brooklyn, `/health` for readiness).
 
 ## Docs
 

@@ -1122,7 +1122,7 @@ Total: 15 vendored files across 2 libraries.
 - `README.md` (58 lines)
 - `THIRD_PARTY_LICENSES.md` (192 lines)
 - `docs/ASSET_BUDGET_AND_STREAMING.md` (89 lines)
-- `docs/BUILD_A_MODULE.md` (132 lines)
+- `docs/BUILD_A_MODULE.md` (134 lines)
 - `docs/CLEANUP_AUDIT.md` (66 lines)
 - `docs/EDITION_SYNC.md` (41 lines)
 - `docs/EXPANSIONS_DESIGN.md` (625 lines)

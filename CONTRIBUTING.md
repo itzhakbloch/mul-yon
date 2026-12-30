@@ -23,7 +23,7 @@ Mul-Yon's first-party code and original assets are published under the **PolyFor
 No build step or bundler is required:
 
 ```bash
-git clone [https://github.com/itzhakbloch/mul-yon.git](https://github.com/itzhakbloch/mul-yon.git)
+git clone https://github.com/itzhakbloch/mul-yon.git
 cd mul-yon
 npm ci          # optional: installs dev-only ws so network tests run instead of skipping
 node server.js
