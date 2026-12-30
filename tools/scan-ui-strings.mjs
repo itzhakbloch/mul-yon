@@ -223,10 +223,19 @@ function extractJsStrings(text) {
   return found;
 }
 
+/** CSS selector fragments are code (attribute selectors, :not() pseudo selectors, multi-tag selector lists). */
+function isCssSelectorFragment(text) {
+  if (/^\[/.test(text)) return true;
+  if (/:not\(/.test(text)) return true;
+  if (/^[\w-]+\s*,\s*[\w-]+$/.test(text)) return true;
+  return false;
+}
+
 /** Heuristic filter: keep human-facing copy, drop code tokens and paths. */
 export function isCandidateCopy(value) {
   if (typeof value !== "string") return false;
   const text = value.replace(/\s+/g, " ").trim();
+  if (isCssSelectorFragment(text)) return false;
   if (text.length < 2 || text.length > 160) return false;
   if (!/[A-Za-z]/.test(text)) return false;
   if (/^(?:https?:|data:|mailto:|tel:|javascript:)/i.test(text)) return false;

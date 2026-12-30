@@ -32,7 +32,9 @@ export const BROOKLYN_LOCAL_PBR_NORMAL_SCALES = Object.freeze({
 
 export function isBrooklynProceduralRenderer(searchString = "") {
   if (typeof searchString !== "string") return false;
-  return new URLSearchParams(searchString).get("renderer")?.toLowerCase() === "procedural";
+  const query = new URLSearchParams(searchString.trim());
+  const value = query.get("renderer")?.toLowerCase() ?? "";
+  return value.trim() === "procedural";
 }
 
 export function tagBrooklynLocalPbrMaterial(material, surface) {

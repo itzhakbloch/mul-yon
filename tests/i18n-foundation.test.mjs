@@ -21,6 +21,7 @@ import {
   buildI18nMap,
   checkI18nMap,
   collectUiFiles,
+  isCandidateCopy,
   isExcludedSource,
   writeI18nMap
 } from "../tools/scan-ui-strings.mjs";
@@ -135,6 +136,17 @@ test("t: RTL content passes through interpolation unchanged (escaped source stay
   const hebrewSample = "\u05D0\u05D1";
   assert.equal(i18n.t("common.welcome", { name: hebrewSample }), `Welcome, ${hebrewSample}`);
   assert.equal(hebrewSample.length, 2);
+});
+
+test("scan-ui-strings: isCandidateCopy drops CSS selector fragments while keeping real copy", () => {
+  assert.equal(isCandidateCopy("button:not([disabled])"), false);
+  assert.equal(isCandidateCopy("[href]"), false);
+  assert.equal(isCandidateCopy("[tabindex]:not([tabindex='-1'])"), false);
+  assert.equal(isCandidateCopy("video, audio"), false);
+  assert.equal(isCandidateCopy("button, input"), false);
+  assert.equal(isCandidateCopy("All"), true);
+  assert.equal(isCandidateCopy("Resume"), true);
+  assert.equal(isCandidateCopy("Companion"), true);
 });
 
 test("scan-ui-strings: output is deterministic and self-describing", () => {
