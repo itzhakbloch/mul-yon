@@ -8,6 +8,10 @@
 //   - upright_piano.glb + piano_bench.glb + cloned man_suit pianist (0 MB extra VRAM!)
 //   - Pianist animation playback & gentle emotional sway synced to piano-envelope.json
 // Pure math helpers stay Node-runnable. Zero external URLs, zero innerHTML, zero Hebrew.
+// The pianist prototype (unposed man_suit) is loaded through the shared animation
+// library rest-pose retargeter so `piano_playing` keeps the man_suit proportions.
+
+import { extractSkeletonRestPose } from "./brooklyn-animation-library.js";
 
 export const PIANO_APARTMENT_BOUNDS = Object.freeze({
   buildingId: "empire-barber",
@@ -711,6 +715,26 @@ export function createBrooklynPianoApartment({
   let pianistLowerR = null;
   let pianistWristR = null;
   let pianistLoadStarted = false;
+  let cachedPianistPrototypeRoot = null;
+  let cachedPianistPrototypePromise = null;
+  let cachedPianistPrototypeSettled = false;
+
+  function loadPianistPrototype() {
+    if (disposed || cachedPianistPrototypeRoot || cachedPianistPrototypePromise) return cachedPianistPrototypePromise;
+    if (!assetLoader || typeof assetLoader.loadOptionalGltf !== "function") return null;
+    cachedPianistPrototypePromise = assetLoader.loadOptionalGltf("brooklyn-man-suit").then((loaded) => {
+      if (disposed || !loaded) return null;
+      const root = loaded?.scene || loaded;
+      if (!root || typeof root.traverse !== "function") return null;
+      cachedPianistPrototypeRoot = root;
+      return root;
+    }).catch(() => null).then((root) => {
+      if (!disposed) cachedPianistPrototypeSettled = true;
+      return root;
+    });
+    return cachedPianistPrototypePromise;
+  }
+
   let propsLoaded = false;
   let handShiftSmoothed = 0;
   let handLeanSmoothed = 0;
@@ -1342,6 +1366,8 @@ export function createBrooklynPianoApartment({
 
   buildProceduralFurnishings();
   loadGlbProps();
+  // Preload the unposed man_suit prototype so the pianist can mount with it.
+  if (assetLoader && typeof assetLoader.loadOptionalGltf === "function") loadPianistPrototype();
 
   if (typeof fetch === "function") {
     const envUrl = typeof document !== "undefined" && document.baseURI
@@ -1361,9 +1387,26 @@ export function createBrooklynPianoApartment({
   function tryMountPianist() {
     if (disposed || !furnishingsMounted || pianistLoadStarted || !SkeletonUtils || typeof SkeletonUtils.clone !== "function") return;
     if (!animationLibrary?.isLoaded?.()) return;
-    const src = getSourceCharacter("man_suit");
+    // The pianist clip must come from the retargeted per-target clip map
+    // (getClipForTarget), never the raw base clip: raw man_worker track data
+    // overwrites man_suit bone lengths and crushes the seated height.
+    if (typeof animationLibrary.getClipForTarget !== "function") return;
+    // Prefer the unposed cached man_suit prototype; wait for it when a load
+    // is in flight, otherwise fall back to the source character.
+    let src = cachedPianistPrototypeRoot || null;
+    if (!src && assetLoader && typeof assetLoader.loadOptionalGltf === "function") {
+      if (!cachedPianistPrototypeSettled) {
+        if (!cachedPianistPrototypePromise) loadPianistPrototype();
+        return;
+      }
+    }
+    if (!src) src = getSourceCharacter("man_suit");
     if (!src) return;
-    const clip = animationLibrary.getClip?.("piano_playing");
+    // targetRest is the rest pose of the skeleton the base clip was authored on;
+    // getClipForTarget retargets it onto the target skeleton (zero bone-length overwrite).
+    const targetRest = extractSkeletonRestPose(src);
+    if (!targetRest) return;
+    const clip = animationLibrary.getClipForTarget("piano_playing", targetRest);
     if (!clip) return;
     pianistLoadStarted = true;
     try {
@@ -1371,6 +1414,8 @@ export function createBrooklynPianoApartment({
       const wrap = new THREE.Group();
       wrap.name = "piano-apartment-pianist";
       // Pianist faces -X (straight at the upright piano keyboard!).
+      // NOTE (Browser QA): the unposed man_suit prototype keeps its authored
+      // rest-pose height, so the bench/seat Y offset needs a live visual check.
       wrap.position.set(...b.pianistWorldPos);
       wrap.rotation.y = -Math.PI * 0.5;
       wrap.add(cloned);
@@ -1663,6 +1708,9 @@ export function createBrooklynPianoApartment({
   function dispose() {
     if (disposed) return 0;
     disposed = true;
+    cachedPianistPrototypeRoot = null;
+    cachedPianistPrototypePromise = null;
+    cachedPianistPrototypeSettled = false;
     const furnishingCount = disposeFurnishings();
     if (physics?.setDynamicCollider) {
       physics.setDynamicCollider("piano-apt-part-east", null);

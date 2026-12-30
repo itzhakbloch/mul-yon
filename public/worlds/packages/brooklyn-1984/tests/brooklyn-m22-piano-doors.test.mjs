@@ -696,6 +696,8 @@ test("Stage 4A: piano apartment disposeFurnishings disposes tracked furnishings,
   const sharedGeoCalls = trackSpy("man_suit:geo", sharedGeo, sharedDisposals);
 
   const stubClip = new THREE.AnimationClip("piano_playing", 1.0, []);
+  const clipCalls = [];
+  const rawGetClipCalls = [];
   const apt = createBrooklynPianoApartment({
     THREE,
     SkeletonUtils: { clone: src => src.clone(true) },
@@ -709,15 +711,28 @@ test("Stage 4A: piano apartment disposeFurnishings disposes tracked furnishings,
     },
     animationLibrary: {
       isLoaded: () => true,
-      getClip: name => (name === "piano_playing" ? stubClip : null)
+      getClip: name => {
+        rawGetClipCalls.push(name);
+        return name === "piano_playing" ? stubClip : null;
+      },
+      getClipForTarget: (name, targetRest) => {
+        clipCalls.push({ name, targetRest });
+        return stubClip;
+      }
     },
     getSourceCharacter: label => (label === "man_suit" ? sharedRoot : null)
   });
 
   await apt.loadFurnishings();
+  await new Promise(resolve => setTimeout(resolve, 0));
   apt.update(0.016, 1.0, { reducedMotion: false });
   assert.equal(apt.getPianistState().propsLoaded, true);
   assert.equal(apt.getPianistState().loaded, true);
+  // The pianist clip must come from the retargeted per-target clip map.
+  assert.equal(clipCalls.length, 1, "getClipForTarget must be used for piano_playing");
+  assert.equal(clipCalls[0].name, "piano_playing");
+  assert.ok(clipCalls[0].targetRest, "getClipForTarget must receive the target rest pose");
+  assert.equal(rawGetClipCalls.includes("piano_playing"), false, "raw getClip must not be used for the pianist");
 
   const aptGroup = parent.getObjectByName("brooklyn-piano-apartment");
   assert.ok(aptGroup, "apartment shell mounted");
@@ -801,4 +816,106 @@ test("Stage 4A: piano apartment disposeFurnishings disposes tracked furnishings,
   assert.equal(sharedGeoCalls(), 0);
   assert.equal(sharedMatCalls(), 0);
   assert.equal(sharedTexCalls(), 0);
+});
+
+test("Wave 2: pianist prototype is instance-scoped and prefers assetLoader unposed root without getClip", async () => {
+  const makeRig = (tag) => {
+    const group = new THREE.Group();
+    group.name = `rig-${tag}`;
+    const rootBone = new THREE.Object3D();
+    rootBone.name = "root";
+    const spine = new THREE.Object3D();
+    spine.name = "spine03";
+    rootBone.add(spine);
+    group.add(rootBone);
+    return group;
+  };
+
+  const protoRoot = makeRig("proto");
+  const fallbackRoot = makeRig("fallback");
+  const stubClip = new THREE.AnimationClip("piano_playing", 1.0, []);
+
+  // Instance 1: assetLoader supplies unposed brooklyn-man-suit prototype.
+  const parent1 = new THREE.Group();
+  let sourceLookups1 = 0;
+  let rawGetClipCalls1 = 0;
+  const retargetCalls1 = [];
+  const apt1 = createBrooklynPianoApartment({
+    THREE,
+    SkeletonUtils: { clone: src => src.clone(true) },
+    parent: parent1,
+    assetLoader: {
+      loadOptionalGltf: async id => (id === "brooklyn-man-suit" ? protoRoot : null)
+    },
+    animationLibrary: {
+      isLoaded: () => true,
+      getClip: () => {
+        rawGetClipCalls1 += 1;
+        return stubClip;
+      },
+      getClipForTarget: (name, targetRest) => {
+        retargetCalls1.push({ name, targetRest });
+        return stubClip;
+      }
+    },
+    getSourceCharacter: () => {
+      sourceLookups1 += 1;
+      return fallbackRoot;
+    }
+  });
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+  apt1.update(0.016, 1.0, { reducedMotion: false });
+  assert.equal(apt1.getPianistState().loaded, true);
+  assert.equal(sourceLookups1, 0, "must use unposed assetLoader prototype instead of getSourceCharacter");
+  assert.equal(rawGetClipCalls1, 0, "must never call raw getClip");
+  assert.equal(retargetCalls1.length, 1);
+  assert.equal(retargetCalls1[0].name, "piano_playing");
+  assert.ok(retargetCalls1[0].targetRest?.bones?.has("spine03"));
+  const pianist1 = parent1.getObjectByName("piano-apartment-pianist");
+  assert.ok(pianist1?.getObjectByName("rig-proto"), "instance 1 mounted prototype rig");
+
+  // Instance 2: assetLoader returns null — must NOT inherit instance 1's cached prototype.
+  const parent2 = new THREE.Group();
+  let sourceLookups2 = 0;
+  let rawGetClipCalls2 = 0;
+  const retargetCalls2 = [];
+  const apt2 = createBrooklynPianoApartment({
+    THREE,
+    SkeletonUtils: { clone: src => src.clone(true) },
+    parent: parent2,
+    assetLoader: {
+      loadOptionalGltf: async () => null
+    },
+    animationLibrary: {
+      isLoaded: () => true,
+      getClip: () => {
+        rawGetClipCalls2 += 1;
+        return stubClip;
+      },
+      getClipForTarget: (name, targetRest) => {
+        retargetCalls2.push({ name, targetRest });
+        return stubClip;
+      }
+    },
+    getSourceCharacter: label => {
+      if (label === "man_suit") {
+        sourceLookups2 += 1;
+        return fallbackRoot;
+      }
+      return null;
+    }
+  });
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+  apt2.update(0.016, 1.0, { reducedMotion: false });
+  assert.equal(apt2.getPianistState().loaded, true);
+  assert.equal(sourceLookups2, 1, "instance 2 must fall back to its own getSourceCharacter");
+  assert.equal(rawGetClipCalls2, 0, "instance 2 must never call raw getClip");
+  assert.equal(retargetCalls2.length, 1);
+  const pianist2 = parent2.getObjectByName("piano-apartment-pianist");
+  assert.ok(pianist2?.getObjectByName("rig-fallback"), "instance 2 mounted fallback rig, not instance 1 prototype");
+
+  assert.ok(apt1.dispose() >= 0);
+  assert.ok(apt2.dispose() >= 0);
 });
