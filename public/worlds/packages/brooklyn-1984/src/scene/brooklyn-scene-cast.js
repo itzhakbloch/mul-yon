@@ -41,7 +41,8 @@ export function createBrooklynSceneCast({
   isDisposed,
   getAtmosphereFx,
   getObserverPosition = null,
-  coarsePointer = false
+  coarsePointer = false,
+  maxAnisotropy = 0
 }) {
   // Shared GLB cast (Blender 5.3 + MPFB 2.0.18 characters). Matching procedural
   // rigs are skipped during buildActors in GLB mode so no duplicates exist.
@@ -280,7 +281,9 @@ export function createBrooklynSceneCast({
         name: `${spec.label}-pedestrian`,
         estimatedBytes: spec.estimatedBytes,
         contactShadowMaterial,
-        contactShadowGeometry
+        contactShadowGeometry,
+        maxAnisotropy,
+        coarsePointer
       });
 
       const hasWorldAnchor = Number.isFinite(spec.worldX) && Number.isFinite(spec.worldZ);

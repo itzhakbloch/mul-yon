@@ -215,7 +215,8 @@ export function createBrooklynSceneAdapter({
     isDisposed,
     getAtmosphereFx: () => subsystems?.atmosphereFx || null,
     getObserverPosition: () => physics.getPlayerPosition?.(),
-    coarsePointer: isCoarsePointer
+    coarsePointer: isCoarsePointer,
+    maxAnisotropy: anisotropy
   });
   const { glbPedestrians, getGlbPedestrians, animationLibrary } = sceneCast;
 

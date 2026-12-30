@@ -146,7 +146,27 @@ export function normalizeGlbMaterialPbr(material) {
   return material;
 }
 
-export function configureGlbMaterialAlpha(THREE, material) {
+const CHARACTER_ANISOTROPY_SLOTS = Object.freeze(["map", "normalMap", "roughnessMap", "metalnessMap"]);
+
+export function applyGlbTextureAnisotropy(material, { maxAnisotropy = 0, coarsePointer = false } = {}) {
+  if (!material || typeof material !== "object") return false;
+  const cap = Number.isFinite(maxAnisotropy) ? Math.floor(maxAnisotropy) : 0;
+  if (cap <= 1) return false;
+  const target = Math.min(coarsePointer ? 4 : 8, cap);
+  if (target <= 1) return false;
+  let changed = false;
+  for (let i = 0; i < CHARACTER_ANISOTROPY_SLOTS.length; i += 1) {
+    const tex = material[CHARACTER_ANISOTROPY_SLOTS[i]];
+    if (!tex || typeof tex !== "object" || !("anisotropy" in tex)) continue;
+    if (tex.anisotropy === target) continue;
+    tex.anisotropy = target;
+    tex.needsUpdate = true;
+    changed = true;
+  }
+  return changed;
+}
+
+export function configureGlbMaterialAlpha(THREE, material, { maxAnisotropy = 0, coarsePointer = false } = {}) {
   if (!THREE || !material || typeof material !== "object") return;
   const name = String(material.name || "");
   const isCutout = ALPHA_CUTOUT_NAME_RE.test(name);
@@ -199,6 +219,7 @@ export function configureGlbMaterialAlpha(THREE, material) {
     material.alphaTest = 0;
   }
   normalizeGlbMaterialPbr(material);
+  applyGlbTextureAnisotropy(material, { maxAnisotropy, coarsePointer });
   material.needsUpdate = true;
 }
 
@@ -400,7 +421,9 @@ function analyzeSittingMetrics(THREE, normalized, scale, baseOffsetY, sittingCli
 export function prepareGlbPrototype(THREE, root, {
   targetHeight = DEFAULT_GLB_TARGET_HEIGHT,
   animationLibrary = null,
-  defaultClip = null
+  defaultClip = null,
+  maxAnisotropy = 0,
+  coarsePointer = false
 } = {}) {
   if (!THREE || !root) return null;
 
@@ -453,7 +476,7 @@ export function prepareGlbPrototype(THREE, root, {
       node.frustumCulled = true;
     }
     for (const material of materialList(node)) {
-      configureGlbMaterialAlpha(THREE, material);
+      configureGlbMaterialAlpha(THREE, material, { maxAnisotropy, coarsePointer });
     }
   });
 
@@ -862,7 +885,9 @@ export function createGlbPedestrianPlacer({
   estimatedBytes = 1200000,
   prototypeTimeoutMs = 120000,
   contactShadowMaterial = null,
-  contactShadowGeometry = null
+  contactShadowGeometry = null,
+  maxAnisotropy = 0,
+  coarsePointer = null
 } = {}) {
   let prototype = null;
   let prototypePromise = null;
@@ -944,7 +969,9 @@ export function createGlbPedestrianPlacer({
       const prepared = prepareGlbPrototype(THREE, root, {
         targetHeight,
         animationLibrary,
-        defaultClip
+        defaultClip,
+        maxAnisotropy,
+        coarsePointer: coarsePointer === true || (coarsePointer == null && resolvedTier === "mobile")
       });
       if (!prepared) return null;
       return {

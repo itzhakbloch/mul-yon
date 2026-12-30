@@ -137,7 +137,8 @@ test("all 10 new Mixamo gesture clips remain upright, forward-facing, and ground
 test("idle gesture variety schedules and proximity reaction cooldowns respect reducedMotion", () => {
   assert.equal(computeClerkClipPhase(2), "standing_idle");
   assert.equal(computeClerkClipPhase(8), "weight_shift");
-  assert.equal(computeClerkClipPhase(14), "bored");
+  // 13.5-17.0s stays standing_idle: bored reaches 0.4527m (-0.203m clip) in the 0.42m pharmacy counter corridor.
+  assert.equal(computeClerkClipPhase(14), "standing_idle");
   assert.equal(computeClerkClipPhase(20), "relieved_sigh");
   assert.equal(computeClerkClipPhase(14, true), "standing_idle");
 

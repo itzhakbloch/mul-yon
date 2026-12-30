@@ -296,7 +296,8 @@ test("facial blinking, smoker inhale/exhale cycle, and clerk bored schedule resp
   assert.equal(reduced.blink, 0);
 
   assert.equal(computeClerkClipPhase(2, false), "standing_idle");
-  assert.equal(computeClerkClipPhase(14, false), "bored");
+  // 13.5-17.0s stays standing_idle: bored clips the 0.42m pharmacy counter corridor (0.4527m reach, -0.203m).
+  assert.equal(computeClerkClipPhase(14, false), "standing_idle");
   assert.equal(computeClerkClipPhase(14, true), "standing_idle");
 });
 
