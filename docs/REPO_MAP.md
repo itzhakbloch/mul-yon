@@ -297,9 +297,9 @@ Summary: 364 source/tool scripts, 138 test files, 78 web/data assets, 38 markdow
   - exports: PORTAL_NORMALIZER_VERSION, RENDERABLE_EXPANSION_WORLD_IDS, RENDERABLE_EXPANSION_WORLD_PATHS, UNSUPPORTED_WORLD_TOAST, clampPortalRadius, formatRealmGateNotice, isExpansionWorld, isRenderableExpansionWorld, normalizePortalEntry, normalizePortalList, normalizeWorldPath, registerRenderableWorldPackages, resolveTravelTarget | usedBy: 10
 - `public/src/core/engine/procedural-pbr.js` (791 lines) — Procedural high-resolution PBR Canvas texture factory for Stage 2A Three.js slices
   - exports: createCausticsTexture, createCoralTextures, createEarthTextures, createMoonTextures, createRustedSteelTextures, createSeafloorPbrTextures, createSoftParticleTexture, createStationMetalTextures, createSubmarineHullTextures, createWeatheredWoodTextures | imports: ../../biomes/rng.js | usedBy: 4
-- `public/src/core/engine/quality-profile.js` (274 lines) — Device-tier quality presets for Brooklyn Three.js textures and shadows
-  - exports: COARSE_POINTER_DPR_CAP, QUALITY_PRESETS, QUALITY_PROFILE_VERSION, QUALITY_STORAGE_KEY, QUALITY_TIER_IDS, QUALITY_TIER_KNOBS, computeDownscaledSize, createQualityAutoScaler, detectInitialQualityTier, getQualityPreset, getQualityTierKnobs, normalizeQualityMode, resolveQualityPixelRatioCap, resolveQualityProfile, resolveQualityTier | imports: ./asset-budget.js | usedBy: 10
-- `public/src/core/engine/three-engine.js` (740 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
+- `public/src/core/engine/quality-profile.js` (324 lines) — Device-tier quality presets for Brooklyn Three.js textures and shadows
+  - exports: COARSE_POINTER_DPR_CAP, QUALITY_PRESETS, QUALITY_PROFILE_VERSION, QUALITY_STORAGE_KEY, QUALITY_TIER_IDS, QUALITY_TIER_KNOBS, computeDownscaledSize, createQualityAutoScaler, detectInitialQualityTier, getQualityPreset, getQualityTierKnobs, normalizeQualityMode, resolveAutoUpgradeMaxTier, resolveQualityPixelRatioCap, resolveQualityProfile, resolveQualityTier | imports: ./asset-budget.js | usedBy: 10
+- `public/src/core/engine/three-engine.js` (759 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
   - exports: createThreeEngine | imports: ../diag/perf-telemetry.js, ../worlds/world-package-loader.js, ./disposal.js, ./quality-profile.js
 
 ### `public/src/core/input`
@@ -735,7 +735,7 @@ Summary: 364 source/tool scripts, 138 test files, 78 web/data assets, 38 markdow
   - imports: ../src/data/brooklyn-flavor-copy.js, ../src/ui/brooklyn-ledger-modal.js, ../src/ui/brooklyn-radio-toast.js, ../src/ui/brooklyn-vinyl-browser.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m25-signage-leaves.test.mjs` (94 lines)
   - imports: ../src/scene/brooklyn-atmosphere-fx.js, ../src/scene/brooklyn-interior-signage.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m26-quality-tiers.test.mjs` (90 lines)
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m26-quality-tiers.test.mjs` (191 lines)
   - imports: ../../../../src/core/engine/quality-profile.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-mirror-and-storefront.test.mjs` (189 lines)
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-building-glb.js, ../src/scene/brooklyn-mirror.js, ../src/scene/brooklyn-smart-objects.js

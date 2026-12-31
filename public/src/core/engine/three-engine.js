@@ -20,6 +20,7 @@ import {
   detectInitialQualityTier,
   getQualityTierKnobs,
   normalizeQualityMode,
+  resolveAutoUpgradeMaxTier,
   resolveQualityPixelRatioCap
 } from "./quality-profile.js";
 import { computeCappedDpr, getMemorySnapshot } from "./disposal.js";
@@ -396,6 +397,7 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     activePackage = nextAdapter;
     activeWorldLabel = resolveWorldLabel(data);
     skipNextQualityFrame = true;
+    qualityAutoScaler?.beginWarmup?.();
     disposeAdapter(previousAdapter);
 
     if (perfTelemetry.enabled) {
@@ -659,16 +661,23 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
   function initQualityMode() {
     let stored = null;
     try { stored = window.localStorage?.getItem?.(QUALITY_STORAGE_KEY) ?? null; } catch {}
+    const coarsePointer = Boolean(coarsePointerQuery?.matches);
+    const userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    const rendererString = readUnmaskedRendererString();
+    const queryString = typeof window !== "undefined" ? window.location?.search : "";
     const detected = detectInitialQualityTier({
-      coarsePointer: Boolean(coarsePointerQuery?.matches),
-      userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
-      rendererString: readUnmaskedRendererString(),
-      queryString: typeof window !== "undefined" ? window.location?.search : "",
+      coarsePointer,
+      userAgent,
+      rendererString,
+      queryString,
       storedTier: stored
     });
     const normStored = normalizeQualityMode(stored);
     qualityMode = normStored || "auto";
-    qualityAutoScaler = createQualityAutoScaler({ initialTier: detected });
+    qualityAutoScaler = createQualityAutoScaler({
+      initialTier: detected,
+      maxTier: resolveAutoUpgradeMaxTier({ coarsePointer, userAgent, rendererString })
+    });
     applyQualityTier(qualityMode === "auto" ? detected : qualityMode, 1.0);
   }
 
@@ -677,13 +686,23 @@ export function createThreeEngine({ shell, actions = {}, now = null } = {}) {
     qualityMode = norm;
     try { window.localStorage?.setItem?.(QUALITY_STORAGE_KEY, norm); } catch {}
     if (norm === "auto") {
+      const coarsePointer = Boolean(coarsePointerQuery?.matches);
+      const userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "";
+      const rendererString = readUnmaskedRendererString();
       const detected = detectInitialQualityTier({
-        coarsePointer: Boolean(coarsePointerQuery?.matches),
-        userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
-        rendererString: readUnmaskedRendererString(),
+        coarsePointer,
+        userAgent,
+        rendererString,
         queryString: typeof window !== "undefined" ? window.location?.search : ""
       });
-      qualityAutoScaler?.reset(detected);
+      if (qualityAutoScaler) {
+        qualityAutoScaler.reset(detected);
+      } else {
+        qualityAutoScaler = createQualityAutoScaler({
+          initialTier: detected,
+          maxTier: resolveAutoUpgradeMaxTier({ coarsePointer, userAgent, rendererString })
+        });
+      }
       return applyQualityTier(detected, 1.0);
     }
     qualityAutoScaler?.reset(norm);
