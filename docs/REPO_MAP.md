@@ -297,9 +297,9 @@ Summary: 364 source/tool scripts, 138 test files, 78 web/data assets, 38 markdow
   - exports: PORTAL_NORMALIZER_VERSION, RENDERABLE_EXPANSION_WORLD_IDS, RENDERABLE_EXPANSION_WORLD_PATHS, UNSUPPORTED_WORLD_TOAST, clampPortalRadius, formatRealmGateNotice, isExpansionWorld, isRenderableExpansionWorld, normalizePortalEntry, normalizePortalList, normalizeWorldPath, registerRenderableWorldPackages, resolveTravelTarget | usedBy: 10
 - `public/src/core/engine/procedural-pbr.js` (791 lines) — Procedural high-resolution PBR Canvas texture factory for Stage 2A Three.js slices
   - exports: createCausticsTexture, createCoralTextures, createEarthTextures, createMoonTextures, createRustedSteelTextures, createSeafloorPbrTextures, createSoftParticleTexture, createStationMetalTextures, createSubmarineHullTextures, createWeatheredWoodTextures | imports: ../../biomes/rng.js | usedBy: 4
-- `public/src/core/engine/quality-profile.js` (274 lines) — Device-tier quality presets for Brooklyn Three.js textures and shadows
-  - exports: COARSE_POINTER_DPR_CAP, QUALITY_PRESETS, QUALITY_PROFILE_VERSION, QUALITY_STORAGE_KEY, QUALITY_TIER_IDS, QUALITY_TIER_KNOBS, computeDownscaledSize, createQualityAutoScaler, detectInitialQualityTier, getQualityPreset, getQualityTierKnobs, normalizeQualityMode, resolveQualityPixelRatioCap, resolveQualityProfile, resolveQualityTier | imports: ./asset-budget.js | usedBy: 10
-- `public/src/core/engine/three-engine.js` (740 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
+- `public/src/core/engine/quality-profile.js` (324 lines) — Device-tier quality presets for Brooklyn Three.js textures and shadows
+  - exports: COARSE_POINTER_DPR_CAP, QUALITY_PRESETS, QUALITY_PROFILE_VERSION, QUALITY_STORAGE_KEY, QUALITY_TIER_IDS, QUALITY_TIER_KNOBS, computeDownscaledSize, createQualityAutoScaler, detectInitialQualityTier, getQualityPreset, getQualityTierKnobs, normalizeQualityMode, resolveAutoUpgradeMaxTier, resolveQualityPixelRatioCap, resolveQualityProfile, resolveQualityTier | imports: ./asset-budget.js | usedBy: 10
+- `public/src/core/engine/three-engine.js` (759 lines) — Lazy-loaded side-by-side Three.js WebGL2 engine adapter for Stage 2A & 2B
   - exports: createThreeEngine | imports: ../diag/perf-telemetry.js, ../worlds/world-package-loader.js, ./disposal.js, ./quality-profile.js
 
 ### `public/src/core/input`
@@ -593,7 +593,7 @@ Summary: 364 source/tool scripts, 138 test files, 78 web/data assets, 38 markdow
   - exports: BROOKLYN_FACADE_STYLES, BROOKLYN_FACADE_SURFACES, DEFAULT_BROOKLYN_FACADE_STYLE, resolveBrooklynFacade, summarizeBrooklynFacades | usedBy: 2
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-facial-rig.js` (777 lines) — Pure facial-rig state machine for Brooklyn GLB characters
   - exports: FACIAL_LOD_FULL, FACIAL_LOD_FULL_DIST, FACIAL_LOD_MID, FACIAL_LOD_MID_DIST, FACIAL_LOD_SKIP, GAZE_REFLEX_BLINK_DEG, SOCIAL_GLANCE_DIST, SOCIAL_GLANCE_HALF_CONE_DEG, applyGuardedAdditiveQuat, applyMorphWeights, buildMorphBinding, clearGuardedAdditiveQuat, computeLocalEyeAxesFromHeadToEye, createAdditiveBoneState, createFacialRigOutput, createFacialRigState (+7) | usedBy: 4
-- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-glb-pedestrian.js` (1770 lines) — GLB pedestrian/character integration for Brooklyn
+- `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-glb-pedestrian.js` (1776 lines) — GLB pedestrian/character integration for Brooklyn
   - exports: BROOKLYN_GLB_PEDESTRIAN_IDS, DEFAULT_GLB_TARGET_HEIGHT, DEFAULT_NATURAL_STRIDE_SPEED, GROUNDING_PROFILE_SAMPLES, PEDESTRIAN_STEER_DEFAULTS, WALK_REFERENCE_SPEED, applyGlbTextureAnisotropy, cloneSkinned, collectSidewalkObstacles, computeGlbPedestrianMoved, configureGlbMaterialAlpha, createGlbPedestrianPlacer, createGlbPedestrianSteerer, disposeGlbPedestrian, instantiateGlbPedestrian, normalizeBoneName (+6) | imports: ../../../../../src/core/engine/asset-budget.js, ../../../../../src/core/engine/asset-stream-scheduler.js, ./brooklyn-animation-library.js, ./brooklyn-cast-glb.js, ./brooklyn-street-props.js | usedBy: 10
 - `public/worlds/packages/brooklyn-1984/src/scene/brooklyn-interactions.js` (568 lines) — Brooklyn proximity prompts, key actions, escape handling, and portal
   - exports: BROOKLYN_BENCH_SEAT_EYE_Y, BROOKLYN_CAMERA_MODES, BROOKLYN_NEWSBOX_HEADLINES, BROOKLYN_OCCUPIED_BENCH_IDS, CAR_INTERACT_CLOSE_DOT, CAR_INTERACT_CLOSE_RADIUS, CAR_INTERACT_FACING_DOT, CAR_INTERACT_MAX_RADIUS, RENAULT5_INTERACT_MAX_RADIUS, createBrooklynInteractions, cycleBrooklynCameraMode, isCarInteractableFromPose | imports: ../data/brooklyn-flavor-copy.js, ../data/npc-greetings.js, ../data/patrol.js, ./brooklyn-cast-glb.js, ./brooklyn-cutscenes.js, ./brooklyn-props-glb.js, ./brooklyn-smart-objects.js | usedBy: 6
@@ -715,7 +715,7 @@ Summary: 364 source/tool scripts, 138 test files, 78 web/data assets, 38 markdow
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-animation-library.js, ../src/scene/brooklyn-cast-glb.js, ../src/scene/brooklyn-corner-cafe.js, ../src/scene/brooklyn-facial-rig.js, ../src/scene/brooklyn-glb-pedestrian.js, ../src/scene/brooklyn-smoker-tuner.js, ../src/scene/brooklyn-trees-glb.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-gestures-and-atmosphere.test.mjs` (195 lines)
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-animation-library.js, ../src/scene/brooklyn-atmosphere-fx.js, ../src/scene/brooklyn-cast-glb.js, ../src/scene/brooklyn-glb-pedestrian.js, ../src/scene/brooklyn-look.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-glb-pedestrian.test.mjs` (1136 lines)
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-glb-pedestrian.test.mjs` (1159 lines)
   - imports: ../../../../../tools/check-asset-budget.mjs, ../../../../vendor/cannon-es/cannon-es.js, ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-actors.js, ../src/scene/brooklyn-animation-library.js, ../src/scene/brooklyn-cast-glb.js, ../src/scene/brooklyn-glb-pedestrian.js, ../src/scene/brooklyn-runtime.js, ../src/scene/brooklyn-scene-adapter.js, ../src/scene/brooklyn-street-props.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-local-models.test.mjs` (376 lines) — Brooklyn local street-prop GLB models: provenance paths, GLB v2 headers,
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-local-models.js, ../src/scene/brooklyn-local-pbr.js
@@ -735,7 +735,7 @@ Summary: 364 source/tool scripts, 138 test files, 78 web/data assets, 38 markdow
   - imports: ../src/data/brooklyn-flavor-copy.js, ../src/ui/brooklyn-ledger-modal.js, ../src/ui/brooklyn-radio-toast.js, ../src/ui/brooklyn-vinyl-browser.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-m25-signage-leaves.test.mjs` (94 lines)
   - imports: ../src/scene/brooklyn-atmosphere-fx.js, ../src/scene/brooklyn-interior-signage.js
-- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m26-quality-tiers.test.mjs` (90 lines)
+- `public/worlds/packages/brooklyn-1984/tests/brooklyn-m26-quality-tiers.test.mjs` (191 lines)
   - imports: ../../../../src/core/engine/quality-profile.js
 - `public/worlds/packages/brooklyn-1984/tests/brooklyn-mirror-and-storefront.test.mjs` (189 lines)
   - imports: ../../../../vendor/three/build/three.module.js, ../src/scene/brooklyn-building-glb.js, ../src/scene/brooklyn-mirror.js, ../src/scene/brooklyn-smart-objects.js

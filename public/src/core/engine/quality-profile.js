@@ -179,6 +179,25 @@ export function detectInitialQualityTier({
   return "high";
 }
 
+// Upper bound for auto-upgrades. Software renderers and non-flagship mobile
+// devices stay capped to avoid oscillation / GPU overload; flagship mobile is
+// capped at medium (coarse-pointer DPR cap and shadow cost make high unsafe).
+export function resolveAutoUpgradeMaxTier({
+  coarsePointer = false,
+  userAgent = "",
+  rendererString = ""
+} = {}) {
+  const gpu = String(rendererString || "");
+  if (SOFTWARE_GPU_RE.test(gpu)) return "medium";
+  const ua = String(userAgent || "");
+  const isMobile = Boolean(coarsePointer || /Android|iPhone|iPad|iPod/i.test(ua));
+  if (isMobile) {
+    if (gpu && !SOFTWARE_GPU_RE.test(gpu) && FLAGSHIP_MOBILE_GPU_RE.test(gpu)) return "medium";
+    return "low";
+  }
+  return "high";
+}
+
 function medianOf(values) {
   if (!values.length) return 16.67;
   const sorted = values.slice().sort((a, b) => a - b);
@@ -188,11 +207,22 @@ function medianOf(values) {
 
 /**
  * Rolling 120-frame median frame-time auto-scaler with hysteresis:
+ * - Startup warmup: ignores sampling for `warmupSec` (default 3s) after
+ *   creation/reset/scene activation so shader-compile and load stutter do not
+ *   trigger an immediate downgrade.
  * - Downgrades if median > 22 ms (> 36 ms on low) for 3s, stepping DPR down
  *   by 0.1 before dropping a full tier.
- * - Upgrades if median < 12 ms for 10s, max 1 upgrade per session, 15s cooldown.
+ * - Upgrades if median <= 17.8 ms for 10s (sustained ~60Hz), capped by
+ *   `maxUpgrades` per session (default 2) and `maxTier`, with 15s cooldown.
  */
-export function createQualityAutoScaler({ initialTier = "medium", windowSize = 120 } = {}) {
+export function createQualityAutoScaler({
+  initialTier = "medium",
+  windowSize = 120,
+  warmupSec = 3.0,
+  maxUpgrades = 2,
+  maxTier = "high",
+  upgradeThresholdMs = 17.8
+} = {}) {
   const order = ["low", "medium", "high"];
   let tier = order.includes(initialTier) ? initialTier : "medium";
   let pixelRatioScale = 1.0;
@@ -201,12 +231,22 @@ export function createQualityAutoScaler({ initialTier = "medium", windowSize = 1
   let fastSec = 0;
   let cooldownSec = 0;
   let upgradesUsed = 0;
+  const warmupDefaultSec = Math.max(0, Number(warmupSec) || 0);
+  let warmupRemainingSec = warmupDefaultSec;
+  const maxTierIdx = order.includes(maxTier) ? order.indexOf(maxTier) : (order.length - 1);
+  const upgradeLimit = Math.max(0, Number(maxUpgrades) || 0);
+  const upgradeMs = Number.isFinite(upgradeThresholdMs) ? upgradeThresholdMs : 17.8;
 
   function recordFrame(frameMs, { hidden = false } = {}) {
     if (hidden || !Number.isFinite(frameMs) || frameMs <= 0 || frameMs > 500) {
       return { changed: false, tier, pixelRatioScale, medianMs: medianOf(samples) };
     }
     const dtSec = frameMs / 1000;
+    if (warmupRemainingSec > 1e-6) {
+      warmupRemainingSec = Math.max(0, warmupRemainingSec - dtSec);
+      if (warmupRemainingSec < 1e-6) warmupRemainingSec = 0;
+      return { changed: false, tier, pixelRatioScale, medianMs: medianOf(samples), reason: "warmup" };
+    }
     if (cooldownSec > 0) cooldownSec = Math.max(0, cooldownSec - dtSec);
     samples.push(frameMs);
     if (samples.length > windowSize) samples.shift();
@@ -237,13 +277,13 @@ export function createQualityAutoScaler({ initialTier = "medium", windowSize = 1
           return { changed: true, tier, pixelRatioScale, medianMs: med, reason: "tier-downgrade" };
         }
       }
-    } else if (med < 12 && upgradesUsed < 1) {
+    } else if (med <= upgradeMs && upgradesUsed < upgradeLimit) {
       fastSec += dtSec;
       slowSec = 0;
       if (fastSec >= 10.0) {
         fastSec = 0;
         const idx = order.indexOf(tier);
-        if (idx < order.length - 1) {
+        if (idx < maxTierIdx) {
           tier = order[idx + 1];
           pixelRatioScale = 1.0;
           upgradesUsed += 1;
@@ -260,7 +300,16 @@ export function createQualityAutoScaler({ initialTier = "medium", windowSize = 1
 
   return {
     recordFrame,
-    getState: () => ({ tier, pixelRatioScale, medianMs: medianOf(samples), upgradesUsed, sampleCount: samples.length }),
+    getState: () => ({
+      tier, pixelRatioScale, medianMs: medianOf(samples), upgradesUsed, sampleCount: samples.length,
+      warmupRemainingSec
+    }),
+    beginWarmup(sec = warmupDefaultSec) {
+      warmupRemainingSec = Math.max(0, Number(sec) || 0);
+      samples.length = 0;
+      slowSec = 0;
+      fastSec = 0;
+    },
     reset(nextTier = tier) {
       tier = order.includes(nextTier) ? nextTier : "medium";
       pixelRatioScale = 1.0;
@@ -269,6 +318,7 @@ export function createQualityAutoScaler({ initialTier = "medium", windowSize = 1
       fastSec = 0;
       cooldownSec = 0;
       upgradesUsed = 0;
+      warmupRemainingSec = warmupDefaultSec;
     }
   };
 }

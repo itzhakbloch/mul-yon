@@ -218,6 +218,12 @@ export function configureGlbMaterialAlpha(THREE, material, { maxAnisotropy = 0, 
     material.depthWrite = true;
     material.alphaTest = 0;
   }
+  // Ground matte non-eye character materials: cool scene IBL at default 1.0 washes
+  // out indoor polo/skin under the warm pharmacy fill. Match Brooklyn's grounded
+  // actor/interior convention (0.20-0.30) while keeping eyes crisp (1.3-1.5 above).
+  if (!isEye && "envMapIntensity" in material) {
+    material.envMapIntensity = Math.min(Number.isFinite(material.envMapIntensity) ? material.envMapIntensity : 0.3, 0.3);
+  }
   normalizeGlbMaterialPbr(material);
   applyGlbTextureAnisotropy(material, { maxAnisotropy, coarsePointer });
   material.needsUpdate = true;
