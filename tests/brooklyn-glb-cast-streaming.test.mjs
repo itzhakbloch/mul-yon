@@ -534,3 +534,145 @@ test("mounted clip-less cast entry remounts once library clips are ready, preser
     cast.dispose(safeDisposeNow);
   }
 });
+
+test("failed cast load backoff sequence caps at 16s (1s,2s,4s,8s,16s,16s)", async () => {
+  const cast = makeSceneCast({ getObserverPosition: () => [6.16, 0, 0.65] });
+  const entries = cast.getCastEntries();
+  const originalNow = Date.now;
+  let now = 1000000;
+  Date.now = () => now;
+  try {
+    for (const e of entries) {
+      e.placer = { createPedestrian: async () => new THREE.Group(), dispose: () => {} };
+    }
+    for (const e of entries.slice(1)) e.loaded = true;
+
+    const entry = entries[0];
+    let calls = 0;
+    entry.placer = {
+      createPedestrian: async () => {
+        calls += 1;
+        return null;
+      },
+      dispose: () => {}
+    };
+
+    const expected = [1000, 2000, 4000, 8000, 16000, 16000];
+    for (let i = 0; i < expected.length; i += 1) {
+      cast.updateStreaming(now);
+      await flushStreamingMicrotasks();
+      assert.equal(calls, i + 1, `attempt ${i + 1} fired`);
+      assert.equal(entry.failed, true);
+      assert.equal(entry.retryCount, i + 1);
+      assert.equal(entry.nextRetryMs, now + expected[i], `backoff ${i + 1} is ${expected[i]}ms`);
+      now = entry.nextRetryMs;
+    }
+  } finally {
+    Date.now = originalNow;
+    cast.dispose(safeDisposeNow);
+  }
+});
+
+test("mounted needsLibraryClips entry backs off 2s,4s,8s,16s while library stays unloaded, then remounts on recovery", async () => {
+  const cast = makeSceneCast();
+  const entries = cast.getCastEntries();
+  try {
+    for (const e of entries) {
+      e.placer = { createPedestrian: async () => new THREE.Group(), dispose: () => {} };
+    }
+    for (const e of entries.slice(1)) e.loaded = true;
+
+    const entry = entries[0];
+    const oldWrapper = new THREE.Group();
+    oldWrapper.userData.jointCount = 65;
+    let createCalls = 0;
+    let refreshClipsCalls = 0;
+    let libraryReady = false;
+    entry.placer = {
+      createPedestrian: async () => {
+        createCalls += 1;
+        if (createCalls === 1) return oldWrapper;
+        const w = new THREE.Group();
+        w.userData.jointCount = 65;
+        return w;
+      },
+      refreshClips: async () => {
+        refreshClipsCalls += 1;
+        await Promise.resolve();
+        return libraryReady;
+      },
+      dispose: () => {}
+    };
+
+    entry.wanted = true;
+    cast.startLoad(entry);
+    await flushStreamingMicrotasks();
+    assert.equal(entry.loaded, true);
+    assert.equal(entry.needsLibraryClips, true);
+    assert.equal(createCalls, 1);
+
+    // Simulate live movement/turning so we can verify preservation on recovery.
+    oldWrapper.position.set(2.5, 0.18, -3.0);
+    oldWrapper.rotation.y = 1.23;
+
+    // Library unavailable: immediate first attempt, then 2s,4s,8s,16s backoff.
+    cast.updateStreaming(100000);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 1, "first refresh attempt fires immediately");
+    assert.equal(entry.refreshRetryCount, 1);
+    assert.equal(entry.nextRefreshRetryMs, 102000);
+
+    cast.updateStreaming(101999);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 1, "no retry before 2s backoff");
+
+    cast.updateStreaming(102000);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 2);
+    assert.equal(entry.refreshRetryCount, 2);
+    assert.equal(entry.nextRefreshRetryMs, 106000);
+
+    cast.updateStreaming(105999);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 2, "no retry before 4s backoff");
+
+    cast.updateStreaming(106000);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 3);
+    assert.equal(entry.refreshRetryCount, 3);
+    assert.equal(entry.nextRefreshRetryMs, 114000);
+
+    cast.updateStreaming(114000);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 4);
+    assert.equal(entry.refreshRetryCount, 4);
+    assert.equal(entry.nextRefreshRetryMs, 130000);
+
+    // Cap at 16s (not 32s).
+    cast.updateStreaming(130000);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 5);
+    assert.equal(entry.refreshRetryCount, 5);
+    assert.equal(entry.nextRefreshRetryMs, 146000);
+
+    // Library recovers: next due attempt remounts cleanly.
+    libraryReady = true;
+    cast.updateStreaming(146000);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 6);
+    assert.equal(createCalls, 2, "fresh instance created after recovery");
+    assert.equal(entry.needsLibraryClips, false);
+    assert.equal(entry.refreshRetryCount, 0);
+    assert.equal(entry.nextRefreshRetryMs, 0);
+    assert.notEqual(entry.wrapper, oldWrapper);
+    assert.equal(oldWrapper.parent, null);
+    assert.equal(oldWrapper.visible, false);
+    assert.equal(entry.wrapper.position.x, 2.5);
+    assert.equal(entry.wrapper.position.y, 0.18);
+    assert.equal(entry.wrapper.position.z, -3.0);
+    assert.equal(entry.wrapper.rotation.y, 1.23);
+    assert.equal(entry.pedestrianRecord.yaw, 1.23);
+  } finally {
+    cast.dispose(safeDisposeNow);
+  }
+});

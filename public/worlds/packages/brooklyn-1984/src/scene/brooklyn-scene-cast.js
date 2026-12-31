@@ -24,6 +24,9 @@ import {
 } from "./brooklyn-glb-pedestrian.js";
 import { getBrooklynPropColliders } from "./brooklyn-props-glb.js";
 
+const MAX_LOAD_RETRY_MS = 16000;
+const MAX_REFRESH_RETRY_MS = MAX_LOAD_RETRY_MS;
+
 export function createBrooklynSceneCast({
   THREE,
   SkeletonUtils,
@@ -52,6 +55,7 @@ export function createBrooklynSceneCast({
   const glbSkipIds = useGlbPedestrians ? new Set(BROOKLYN_GLB_SKIP_PROCEDURAL_IDS) : null;
   const glbPedestrians = [];
   const castEntries = [];
+  let libraryWasLoaded = false;
   const getGlbPedestrians = () => glbPedestrians;
   const animationLibrary = useGlbPedestrians
     ? createBrooklynAnimationLibrary({ THREE, assetLoader })
@@ -129,11 +133,13 @@ export function createBrooklynSceneCast({
     entry.wrapper = null;
     entry.pedestrianRecord = null;
     entry.needsLibraryClips = false;
+    clearRefreshRetry(entry);
   }
 
   function unloadEntry(entry) {
     if (!entry) return;
     entry.needsLibraryClips = false;
+    clearRefreshRetry(entry);
     if (entry.loading) {
       // Mark for discard when the in-flight load resolves.
       entry.cancelled = true;
@@ -217,13 +223,15 @@ export function createBrooklynSceneCast({
       && !animationLibrary.isLoaded()
       && (wrapper.userData?.jointCount || 0) > 0
     );
+    clearRefreshRetry(entry);
     glbPedestrians.push(record);
   }
 
   function noteLoadFailure(entry) {
     entry.failed = true;
     entry.retryCount = (entry.retryCount || 0) + 1;
-    const backoffMs = Math.min(30000, 1000 * (2 ** Math.min(entry.retryCount - 1, 4)));
+    // 1s -> 2s -> 4s -> 8s -> 16s (cap).
+    const backoffMs = Math.min(MAX_LOAD_RETRY_MS, 1000 * (2 ** Math.min(entry.retryCount - 1, 4)));
     entry.nextRetryMs = Date.now() + backoffMs;
   }
 
@@ -231,6 +239,18 @@ export function createBrooklynSceneCast({
     entry.failed = false;
     entry.retryCount = 0;
     entry.nextRetryMs = 0;
+  }
+
+  function clearRefreshRetry(entry) {
+    entry.refreshRetryCount = 0;
+    entry.nextRefreshRetryMs = 0;
+  }
+
+  function noteRefreshRetry(entry, nowMs) {
+    entry.refreshRetryCount = (entry.refreshRetryCount || 0) + 1;
+    // 2s -> 4s -> 8s -> 16s (cap).
+    const backoffMs = Math.min(MAX_REFRESH_RETRY_MS, 2000 * (2 ** Math.min(entry.refreshRetryCount - 1, 3)));
+    entry.nextRefreshRetryMs = nowMs + backoffMs;
   }
 
   // Remount an already-mounted wrapper whose prototype prepared before the
@@ -275,6 +295,7 @@ export function createBrooklynSceneCast({
         }
         // refreshClips() succeeded: prototype now carries the library overlay.
         entry.needsLibraryClips = false;
+        clearRefreshRetry(entry);
       })
       .catch(() => {})
       .finally(() => {
@@ -425,7 +446,8 @@ export function createBrooklynSceneCast({
         retryCount: 0,
         nextRetryMs: 0,
         needsLibraryClips: false,
-        lastClipRetryMs: 0,
+        refreshRetryCount: 0,
+        nextRefreshRetryMs: 0,
         remounting: false,
         cancelled: false,
         // Per-entry scoped collector for instance-owned disposables (props, cloned
@@ -459,6 +481,9 @@ export function createBrooklynSceneCast({
       if (!entry.wanted && !entry.loading && (entry.failed || entry.retryCount > 0)) {
         clearLoadFailure(entry);
       }
+      if (!entry.wanted && !entry.loading && (entry.refreshRetryCount > 0 || entry.nextRefreshRetryMs > 0)) {
+        clearRefreshRetry(entry);
+      }
     }
 
     for (let i = 0; i < castEntries.length && inFlight < maxConcurrentLoads; i += 1) {
@@ -473,15 +498,25 @@ export function createBrooklynSceneCast({
     }
 
     // Recover mounted instances whose prototype prepared before the shared
-    // animation library loaded. Checked per entry at most once every 2s; the
-    // common path does zero allocations and only reads scalar fields.
+    // animation library loaded. Exponential backoff 2s -> 4s -> 8s -> 16s while
+    // the library stays unavailable; reset promptly once the library is loaded.
     if (animationLibrary) {
+      const libraryLoaded = typeof animationLibrary.isLoaded === "function" && animationLibrary.isLoaded();
+      if (libraryLoaded && !libraryWasLoaded) {
+        for (let i = 0; i < castEntries.length; i += 1) clearRefreshRetry(castEntries[i]);
+      }
+      libraryWasLoaded = libraryLoaded;
       for (let i = 0; i < castEntries.length; i += 1) {
         const entry = castEntries[i];
         if (!entry.needsLibraryClips || !entry.loaded || !entry.wrapper) continue;
         if (!entry.wanted || entry.loading || entry.remounting || entry.cancelled) continue;
-        if (nowMs - (entry.lastClipRetryMs || 0) < 2000) continue;
-        entry.lastClipRetryMs = nowMs;
+        if (nowMs < (entry.nextRefreshRetryMs || 0)) continue;
+        if (!libraryLoaded) {
+          noteRefreshRetry(entry, nowMs);
+        } else {
+          // Library is ready: avoid a tight remount loop on unexpected failures.
+          entry.nextRefreshRetryMs = nowMs + 2000;
+        }
         entry.remounting = true;
         remountEntryWithRefreshedClips(entry);
       }
