@@ -18,7 +18,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   isExpansionWorld,
   isRenderableExpansionWorld,
@@ -69,7 +69,7 @@ async function loadPackageValidator() {
   ];
   for (const candidate of candidates) {
     if (fs.existsSync(candidate)) {
-      const mod = await import(`file://${candidate.replace(/\\/g, "/")}`);
+      const mod = await import(pathToFileURL(candidate).href);
       return mod.validateWorldPackageManifest;
     }
   }
