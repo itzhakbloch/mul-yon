@@ -214,6 +214,122 @@ test("skyLighting disposes overwritten envRenderTarget once and guards fallback 
   assert.equal(rtDisposeCount, 1);
 });
 
+test("skyLighting attenuates outdoor sun/hemi/env only inside corner-pharmacy and restores on exit", () => {
+  const scene = new THREE.Scene();
+  const renderer = { toneMappingExposure: 1 };
+  const skyLighting = createSkyLighting({
+    THREE,
+    scene,
+    renderer,
+    data: {},
+    initialNightAmount: 0.12,
+    initialClockHour: 12
+  });
+
+  const sunLight = scene.children.find((obj) => obj.isDirectionalLight);
+  const hemiLight = scene.children.find((obj) => obj.isHemisphereLight);
+  assert.ok(sunLight, "directional sun light exists");
+  assert.ok(hemiLight, "hemisphere light exists");
+
+  const baseline = skyLighting.update({
+    clockPhase: 0.25,
+    clockHour: 12,
+    nightAmount: 0.12,
+    mode: "exterior",
+    reducedMotion: false,
+    simTime: 1,
+    playerPosition: [0, 0, 0],
+    skyVisible: true,
+    interiorBuildingId: null
+  });
+  assert.ok(baseline, "baseline atmosphere applies");
+
+  const baseSun = sunLight.intensity;
+  const baseHemi = hemiLight.intensity;
+  const baseEnv = scene.environmentIntensity;
+  const baseExposure = renderer.toneMappingExposure;
+  const baseFogColor = scene.fog?.color?.getHex();
+  const baseFogDensity = scene.fog?.density;
+  const baseBackground = scene.background?.getHex();
+
+  const insideAtmo = skyLighting.update({
+    clockPhase: 0.25,
+    clockHour: 12,
+    nightAmount: 0.12,
+    mode: "exterior",
+    reducedMotion: false,
+    simTime: 2,
+    playerPosition: [10.5, 0, -19],
+    skyVisible: true,
+    interiorBuildingId: "corner-pharmacy"
+  });
+  assert.ok(insideAtmo, "interior building change reapplies immediately");
+  assert.notEqual(insideAtmo, baseline, "interior reapply returns a fresh atmosphere object");
+  assert.equal(insideAtmo.sunIntensity, baseline.sunIntensity, "returned atmo sunIntensity is not mutated");
+  assert.equal(insideAtmo.hemiIntensity, baseline.hemiIntensity, "returned atmo hemiIntensity is not mutated");
+  assert.equal(insideAtmo.environmentIntensity, baseline.environmentIntensity, "returned atmo environmentIntensity is not mutated");
+  assert.equal(insideAtmo.exposure, baseline.exposure, "returned atmo exposure is not mutated");
+
+  assert.equal(sunLight.intensity, baseSun * 0.35);
+  assert.equal(hemiLight.intensity, baseHemi * 0.40);
+  assert.equal(scene.environmentIntensity, baseEnv * 0.30);
+  assert.equal(renderer.toneMappingExposure, baseExposure, "toneMappingExposure unchanged by indoor scaling");
+  assert.equal(scene.fog?.density, baseFogDensity, "fog density unchanged by indoor scaling");
+  assert.equal(scene.fog?.color?.getHex(), baseFogColor, "fog color unchanged by indoor scaling");
+  assert.equal(scene.background?.getHex(), baseBackground, "background unchanged by indoor scaling");
+
+  const outsideAtmo = skyLighting.update({
+    clockPhase: 0.25,
+    clockHour: 12,
+    nightAmount: 0.12,
+    mode: "exterior",
+    reducedMotion: false,
+    simTime: 3,
+    playerPosition: [6.5, 0, -19],
+    skyVisible: true,
+    interiorBuildingId: null
+  });
+  assert.ok(outsideAtmo, "exit reapplies immediately even without clock/night change");
+  assert.equal(sunLight.intensity, baseSun, "sun intensity restores to exact outdoor value");
+  assert.equal(hemiLight.intensity, baseHemi, "hemi intensity restores to exact outdoor value");
+  assert.equal(scene.environmentIntensity, baseEnv, "environment intensity restores to exact outdoor value");
+  assert.equal(renderer.toneMappingExposure, baseExposure);
+  assert.equal(scene.fog?.density, baseFogDensity);
+  assert.equal(scene.background?.getHex(), baseBackground);
+
+  const cafeAtmo = skyLighting.update({
+    clockPhase: 0.25,
+    clockHour: 12,
+    nightAmount: 0.12,
+    mode: "exterior",
+    reducedMotion: false,
+    simTime: 4,
+    playerPosition: [0, 0, -10],
+    skyVisible: true,
+    interiorBuildingId: "corner-cafe"
+  });
+  assert.ok(cafeAtmo, "other building id still triggers a normal atmosphere apply");
+  assert.equal(sunLight.intensity, baseSun, "corner-cafe keeps sun at 1.0x");
+  assert.equal(hemiLight.intensity, baseHemi, "corner-cafe keeps hemi at 1.0x");
+  assert.equal(scene.environmentIntensity, baseEnv, "corner-cafe keeps env at 1.0x");
+
+  const unknownAtmo = skyLighting.update({
+    clockPhase: 0.25,
+    clockHour: 12,
+    nightAmount: 0.12,
+    mode: "exterior",
+    reducedMotion: false,
+    simTime: 5,
+    playerPosition: [0, 0, -10],
+    skyVisible: true,
+    interiorBuildingId: "empire-barber"
+  });
+  assert.ok(unknownAtmo, "unknown building id still triggers a normal atmosphere apply");
+  assert.equal(sunLight.intensity, baseSun, "unknown building keeps sun at 1.0x");
+  assert.equal(hemiLight.intensity, baseHemi, "unknown building keeps hemi at 1.0x");
+  assert.equal(scene.environmentIntensity, baseEnv, "unknown building keeps env at 1.0x");
+});
+
 test("buildArchitecture keeps per-building brick tint/roughness variation while sharing textures and trim/plinth materials", () => {
   const sharedData = {
     buildings: [
