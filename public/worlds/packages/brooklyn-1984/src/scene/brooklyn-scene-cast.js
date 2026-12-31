@@ -128,10 +128,12 @@ export function createBrooklynSceneCast({
     if (entry.wrapper.parent) entry.wrapper.parent.remove(entry.wrapper);
     entry.wrapper = null;
     entry.pedestrianRecord = null;
+    entry.needsLibraryClips = false;
   }
 
   function unloadEntry(entry) {
     if (!entry) return;
+    entry.needsLibraryClips = false;
     if (entry.loading) {
       // Mark for discard when the in-flight load resolves.
       entry.cancelled = true;
@@ -209,11 +211,79 @@ export function createBrooklynSceneCast({
     entry.wrapper = wrapper;
     entry.pedestrianRecord = record;
     entry.loaded = true;
+    entry.needsLibraryClips = Boolean(
+      animationLibrary
+      && typeof animationLibrary.isLoaded === "function"
+      && !animationLibrary.isLoaded()
+      && (wrapper.userData?.jointCount || 0) > 0
+    );
     glbPedestrians.push(record);
   }
 
+  function noteLoadFailure(entry) {
+    entry.failed = true;
+    entry.retryCount = (entry.retryCount || 0) + 1;
+    const backoffMs = Math.min(30000, 1000 * (2 ** Math.min(entry.retryCount - 1, 4)));
+    entry.nextRetryMs = Date.now() + backoffMs;
+  }
+
+  function clearLoadFailure(entry) {
+    entry.failed = false;
+    entry.retryCount = 0;
+    entry.nextRetryMs = 0;
+  }
+
+  // Remount an already-mounted wrapper whose prototype prepared before the
+  // shared animation library loaded, so instantiateGlbPedestrian binds the
+  // refreshed clip map and grounding/stride metrics cleanly. Instance-owned
+  // disposables are released by removePedestrianEntry before remounting.
+  function remountEntryWithRefreshedClips(entry) {
+    Promise.resolve()
+      .then(() => (typeof entry.placer?.refreshClips === "function" ? entry.placer.refreshClips() : false))
+      .then(ok => {
+        if (!ok || isDisposed() || entry.cancelled || !entry.wanted || !entry.wrapper) return null;
+        if (typeof entry.placer?.createPedestrian !== "function") return null;
+        const old = entry.wrapper;
+        const px = old.position.x;
+        const py = old.position.y;
+        const pz = old.position.z;
+        const ry = old.rotation.y;
+        return entry.placer.createPedestrian({
+          x: px,
+          y: py,
+          z: pz,
+          yawOffset: entry.spec.yawOffset || 0
+        }).then(fresh => ({ fresh, old, px, py, pz, ry }));
+      })
+      .then(result => {
+        if (!result) return;
+        const { fresh, old, px, py, pz, ry } = result;
+        if (!fresh) return;
+        if (isDisposed() || entry.cancelled || !entry.wanted || entry.wrapper !== old) {
+          disposeGlbPedestrian(THREE, fresh);
+          return;
+        }
+        removePedestrianEntry(entry);
+        mountLoadedWrapper(entry, fresh);
+        fresh.position.set(px, py, pz);
+        fresh.rotation.y = ry;
+        if (entry.pedestrianRecord) {
+          entry.pedestrianRecord.x = px;
+          entry.pedestrianRecord.z = pz;
+          entry.pedestrianRecord.yaw = ry;
+          if (Number.isFinite(entry.pedestrianRecord.y)) entry.pedestrianRecord.y = py;
+        }
+        // refreshClips() succeeded: prototype now carries the library overlay.
+        entry.needsLibraryClips = false;
+      })
+      .catch(() => {})
+      .finally(() => {
+        entry.remounting = false;
+      });
+  }
+
   function startLoad(entry) {
-    if (!entry || entry.loading || entry.loaded || !entry.placer) return;
+    if (!entry || entry.loading || entry.loaded || entry.remounting || !entry.placer) return;
     // Clean up any previous wrapper/record to avoid leaking stale references
     // into the scene-wide disposables on every remount.
     if (entry.wrapper) {
@@ -222,31 +292,39 @@ export function createBrooklynSceneCast({
     entry.loading = true;
     entry.cancelled = false;
     entry.failed = false;
-    entry.placer.createPedestrian({
-      x: entry.spawnX,
-      y: entry.spawnY,
-      z: entry.spawnZ,
-      yawOffset: entry.spec.yawOffset || 0
-    }).then(wrapper => {
+    let request;
+    try {
+      request = entry.placer.createPedestrian({
+        x: entry.spawnX,
+        y: entry.spawnY,
+        z: entry.spawnZ,
+        yawOffset: entry.spec.yawOffset || 0
+      });
+    } catch (error) {
+      request = Promise.reject(error);
+    }
+    Promise.resolve(request).then(wrapper => {
       entry.loading = false;
-      entry.failed = false;
       if (isDisposed()) {
-        disposeGlbPedestrian(THREE, wrapper);
+        clearLoadFailure(entry);
+        if (wrapper) disposeGlbPedestrian(THREE, wrapper);
         return;
       }
       if (entry.cancelled || !entry.wanted) {
+        clearLoadFailure(entry);
         if (wrapper) disposeGlbPedestrian(THREE, wrapper);
         return;
       }
       if (!wrapper) {
-        entry.failed = true;
+        noteLoadFailure(entry);
         console.warn(`[brooklyn] ${entry.spec.label} GLB unavailable; keeping empty slot.`);
         return;
       }
+      clearLoadFailure(entry);
       mountLoadedWrapper(entry, wrapper);
     }).catch(error => {
       entry.loading = false;
-      entry.failed = true;
+      noteLoadFailure(entry);
       if (entry.cancelled || isDisposed()) return;
       console.warn(`[brooklyn] ${entry.spec.label} GLB setup failed.`, error);
     });
@@ -343,6 +421,12 @@ export function createBrooklynSceneCast({
         wanted: false,
         loading: false,
         loaded: false,
+        failed: false,
+        retryCount: 0,
+        nextRetryMs: 0,
+        needsLibraryClips: false,
+        lastClipRetryMs: 0,
+        remounting: false,
         cancelled: false,
         // Per-entry scoped collector for instance-owned disposables (props, cloned
         // materials/geometries) so they are disposed + cleared on unload instead of
@@ -352,7 +436,7 @@ export function createBrooklynSceneCast({
     }
   }
 
-  function updateStreaming() {
+  function updateStreaming(nowMs = Date.now()) {
     if (!useGlbPedestrians || castEntries.length === 0) return;
     const observer = getObserverXZ();
     if (!observer) return;
@@ -370,20 +454,36 @@ export function createBrooklynSceneCast({
       if (!wanted && (entry.loaded || entry.loading)) {
         unloadEntry(entry);
       }
-      if (entry.loading) inFlight += 1;
-      // Clear failure flag when entry leaves range (unloads) so it can retry.
-      if (entry.failed && !entry.loading && !entry.wanted) {
-        entry.failed = false;
+      if (entry.loading || entry.remounting) inFlight += 1;
+      // Leaving observer range resets backoff so re-entry retries immediately.
+      if (!entry.wanted && !entry.loading && (entry.failed || entry.retryCount > 0)) {
+        clearLoadFailure(entry);
       }
     }
 
     for (let i = 0; i < castEntries.length && inFlight < maxConcurrentLoads; i += 1) {
       const entry = castEntries[i];
-      // Skip failed entries; they will be retried when they leave range and re-enter.
-      if (entry.failed) continue;
-      if (entry.wanted && !entry.loaded && !entry.loading) {
+      // Failed in-range entries stay put until their backoff elapses, then
+      // retry in place without leaving/re-entering observer range.
+      if (entry.failed && nowMs < (entry.nextRetryMs || 0)) continue;
+      if (entry.wanted && !entry.loaded && !entry.loading && !entry.remounting) {
         startLoad(entry);
         inFlight += 1;
+      }
+    }
+
+    // Recover mounted instances whose prototype prepared before the shared
+    // animation library loaded. Checked per entry at most once every 2s; the
+    // common path does zero allocations and only reads scalar fields.
+    if (animationLibrary) {
+      for (let i = 0; i < castEntries.length; i += 1) {
+        const entry = castEntries[i];
+        if (!entry.needsLibraryClips || !entry.loaded || !entry.wrapper) continue;
+        if (!entry.wanted || entry.loading || entry.remounting || entry.cancelled) continue;
+        if (nowMs - (entry.lastClipRetryMs || 0) < 2000) continue;
+        entry.lastClipRetryMs = nowMs;
+        entry.remounting = true;
+        remountEntryWithRefreshedClips(entry);
       }
     }
   }

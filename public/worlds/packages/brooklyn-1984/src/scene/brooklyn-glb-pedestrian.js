@@ -418,6 +418,109 @@ function analyzeSittingMetrics(THREE, normalized, scale, baseOffsetY, sittingCli
   };
 }
 
+function collectEmbeddedClips(animations) {
+  const embeddedClips = new Map();
+  for (const clip of Array.isArray(animations) ? animations : []) {
+    const name = typeof clip?.name === "string" ? clip.name.trim() : "";
+    if (name && !embeddedClips.has(name)) embeddedClips.set(name, clip);
+  }
+  return embeddedClips;
+}
+
+function buildClipsOverlay(embeddedClips, libClips) {
+  // Overlay embedded clips over the lazy library map without iterating
+  // library values (iterating would eagerly retarget every clip).
+  const overlay = new Map();
+  overlay.has = (name) => embeddedClips.has(name) || libClips.has(name);
+  overlay.get = (name) => (embeddedClips.has(name) ? embeddedClips.get(name) : libClips.get(name));
+  overlay.keys = function* keys() {
+    const seen = new Set();
+    for (const k of embeddedClips.keys()) { seen.add(k); yield k; }
+    for (const k of libClips.keys()) { if (!seen.has(k)) yield k; }
+  };
+  overlay.values = function* values() { for (const k of overlay.keys()) yield overlay.get(k); };
+  overlay.entries = function* entries() { for (const k of overlay.keys()) yield [k, overlay.get(k)]; };
+  overlay[Symbol.iterator] = overlay.entries;
+  overlay.forEach = (cb, thisArg) => { for (const [k, v] of overlay.entries()) cb.call(thisArg, v, k, overlay); };
+  Object.defineProperty(overlay, "size", {
+    get() {
+      let n = embeddedClips.size;
+      for (const k of libClips.keys()) { if (!embeddedClips.has(k)) n += 1; }
+      return n;
+    },
+    configurable: true
+  });
+  return overlay;
+}
+
+function computePrototypeClipSet(THREE, normalized, {
+  animations,
+  jointCount,
+  scale,
+  baseOffsetY,
+  animationLibrary,
+  defaultClip,
+  restPose = null
+}) {
+  // Prefer native embedded clips (same-skeleton, zero retargeting). Fill any
+  // missing names from the shared animation library as fallback so existing
+  // characters that ship without embedded clips keep their retargeted behavior.
+  const embeddedClips = collectEmbeddedClips(animations);
+  const libraryLoaded = Boolean(
+    jointCount > 0
+    && animationLibrary
+    && typeof animationLibrary.isLoaded === "function"
+    && animationLibrary.isLoaded()
+  );
+  let clipsByName = embeddedClips;
+  let resolvedRestPose = restPose || null;
+  let libraryApplied = false;
+  if (libraryLoaded) {
+    if (!resolvedRestPose) resolvedRestPose = extractSkeletonRestPose(normalized);
+    if (resolvedRestPose?.bones?.size > 0 && typeof animationLibrary.getAllClipsForTarget === "function") {
+      const libClips = animationLibrary.getAllClipsForTarget(resolvedRestPose);
+      if (libClips && typeof libClips.get === "function") {
+        clipsByName = buildClipsOverlay(embeddedClips, libClips);
+        libraryApplied = true;
+      }
+    }
+  }
+
+  const preferredWalkClipName = (defaultClip && WALK_CLIP_RE.test(defaultClip) && clipsByName.has(defaultClip))
+    ? defaultClip
+    : (clipsByName.has("walk_neutral") ? "walk_neutral" : null);
+  const walkClip = (preferredWalkClipName ? clipsByName.get(preferredWalkClipName) : null) || selectWalkClip(animations);
+  const idleClip = clipsByName.get("standing_idle") || null;
+  const sittingClip = defaultClip === "sitting" ? (clipsByName.get("sitting") || null) : null;
+  const walkMetrics = analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, walkClip, GROUNDING_PROFILE_SAMPLES);
+  const idleMetrics = idleClip
+    ? analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, idleClip, 12)
+    : null;
+  const sittingMetrics = (defaultClip === "sitting" && sittingClip)
+    ? analyzeSittingMetrics(THREE, normalized, scale, baseOffsetY, sittingClip)
+    : null;
+
+  return {
+    clipsByName,
+    restPose: resolvedRestPose,
+    walkClipName: preferredWalkClipName || walkClip?.name || null,
+    defaultClip: defaultClip || (clipsByName.has("walk_neutral") ? "walk_neutral" : null),
+    groundingProfile: walkMetrics.groundingProfile,
+    idleGroundingProfile: idleMetrics ? idleMetrics.groundingProfile : null,
+    seatContactY: sittingMetrics ? sittingMetrics.seatContactY : null,
+    sittingMinY: sittingMetrics ? sittingMetrics.sittingMinY : null,
+    strideDisplacement: walkMetrics.strideDisplacement,
+    naturalStrideSpeed: walkMetrics.naturalStrideSpeed,
+    needsClips: Boolean(
+      jointCount > 0
+      && !libraryApplied
+      && animationLibrary
+      && typeof animationLibrary.isLoaded === "function"
+      && !animationLibrary.isLoaded()
+    )
+  };
+}
+
 export function prepareGlbPrototype(THREE, root, {
   targetHeight = DEFAULT_GLB_TARGET_HEIGHT,
   animationLibrary = null,
@@ -486,61 +589,14 @@ export function prepareGlbPrototype(THREE, root, {
   const baseOffsetY = -fittedBox.min.y;
   const jointCount = countJoints(normalized);
 
-  // Prefer native embedded clips (same-skeleton, zero retargeting). Fill any
-  // missing names from the shared animation library as fallback so existing
-  // characters that ship without embedded clips keep their retargeted behavior.
-  const embeddedClips = new Map();
-  for (const clip of animations) {
-    const name = typeof clip?.name === "string" ? clip.name.trim() : "";
-    if (name && !embeddedClips.has(name)) embeddedClips.set(name, clip);
-  }
-  let clipsByName = embeddedClips;
-  let restPose = null;
-  if (jointCount > 0 && animationLibrary && typeof animationLibrary.isLoaded === "function" && animationLibrary.isLoaded()) {
-    restPose = extractSkeletonRestPose(normalized);
-    if (restPose?.bones?.size > 0 && typeof animationLibrary.getAllClipsForTarget === "function") {
-      const libClips = animationLibrary.getAllClipsForTarget(restPose);
-      if (libClips && typeof libClips.get === "function") {
-        // Overlay embedded clips over the lazy library map without iterating
-        // library values (iterating would eagerly retarget every clip).
-        const overlay = new Map();
-        overlay.has = (name) => embeddedClips.has(name) || libClips.has(name);
-        overlay.get = (name) => (embeddedClips.has(name) ? embeddedClips.get(name) : libClips.get(name));
-        overlay.keys = function* keys() {
-          const seen = new Set();
-          for (const k of embeddedClips.keys()) { seen.add(k); yield k; }
-          for (const k of libClips.keys()) { if (!seen.has(k)) yield k; }
-        };
-        overlay.values = function* values() { for (const k of overlay.keys()) yield overlay.get(k); };
-        overlay.entries = function* entries() { for (const k of overlay.keys()) yield [k, overlay.get(k)]; };
-        overlay[Symbol.iterator] = overlay.entries;
-        overlay.forEach = (cb, thisArg) => { for (const [k, v] of overlay.entries()) cb.call(thisArg, v, k, overlay); };
-        Object.defineProperty(overlay, "size", {
-          get() {
-            let n = embeddedClips.size;
-            for (const k of libClips.keys()) { if (!embeddedClips.has(k)) n += 1; }
-            return n;
-          },
-          configurable: true
-        });
-        clipsByName = overlay;
-      }
-    }
-  }
-
-  const preferredWalkClipName = (defaultClip && WALK_CLIP_RE.test(defaultClip) && clipsByName.has(defaultClip))
-    ? defaultClip
-    : (clipsByName.has("walk_neutral") ? "walk_neutral" : null);
-  const walkClip = (preferredWalkClipName ? clipsByName.get(preferredWalkClipName) : null) || selectWalkClip(animations);
-  const idleClip = clipsByName.get("standing_idle") || null;
-  const sittingClip = defaultClip === "sitting" ? (clipsByName.get("sitting") || null) : null;
-  const walkMetrics = analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, walkClip, GROUNDING_PROFILE_SAMPLES);
-  const idleMetrics = idleClip
-    ? analyzeClipMetrics(THREE, normalized, scale, baseOffsetY, idleClip, 12)
-    : null;
-  const sittingMetrics = (defaultClip === "sitting" && sittingClip)
-    ? analyzeSittingMetrics(THREE, normalized, scale, baseOffsetY, sittingClip)
-    : null;
+  const clipSet = computePrototypeClipSet(THREE, normalized, {
+    animations,
+    jointCount,
+    scale,
+    baseOffsetY,
+    animationLibrary,
+    defaultClip
+  });
 
   return {
     root: normalized,
@@ -550,17 +606,60 @@ export function prepareGlbPrototype(THREE, root, {
     skinnedMesh,
     jointCount,
     animations,
-    clipsByName,
-    restPose,
-    walkClipName: preferredWalkClipName || walkClip?.name || null,
-    defaultClip: defaultClip || (clipsByName.has("walk_neutral") ? "walk_neutral" : null),
-    groundingProfile: walkMetrics.groundingProfile,
-    idleGroundingProfile: idleMetrics ? idleMetrics.groundingProfile : null,
-    seatContactY: sittingMetrics ? sittingMetrics.seatContactY : null,
-    sittingMinY: sittingMetrics ? sittingMetrics.sittingMinY : null,
-    strideDisplacement: walkMetrics.strideDisplacement,
-    naturalStrideSpeed: walkMetrics.naturalStrideSpeed
+    clipsByName: clipSet.clipsByName,
+    restPose: clipSet.restPose,
+    needsClips: clipSet.needsClips,
+    walkClipName: clipSet.walkClipName,
+    defaultClip: clipSet.defaultClip,
+    groundingProfile: clipSet.groundingProfile,
+    idleGroundingProfile: clipSet.idleGroundingProfile,
+    seatContactY: clipSet.seatContactY,
+    sittingMinY: clipSet.sittingMinY,
+    strideDisplacement: clipSet.strideDisplacement,
+    naturalStrideSpeed: clipSet.naturalStrideSpeed
   };
+}
+
+/**
+ * Overlay shared-library clips + refresh metrics onto an already-prepared
+ * prototype once the library is loaded. Keeps embedded-clip precedence and
+ * reuses prototype.restPose object identity (the retarget WeakMap cache key).
+ * Returns false without wiping existing clips when the library is not ready.
+ */
+export function refreshGlbPrototypeClips(THREE, prototype, { animationLibrary = null, defaultClip } = {}) {
+  if (!THREE || !prototype?.root) return false;
+  const libraryReady = Boolean(
+    animationLibrary
+    && typeof animationLibrary.isLoaded === "function"
+    && animationLibrary.isLoaded()
+  );
+  if (!libraryReady) {
+    if (animationLibrary && typeof animationLibrary.isLoaded === "function" && !animationLibrary.isLoaded()) {
+      prototype.needsClips = (prototype.jointCount || 0) > 0;
+    }
+    return false;
+  }
+  const next = computePrototypeClipSet(THREE, prototype.root, {
+    animations: Array.isArray(prototype.animations) ? prototype.animations : [],
+    jointCount: prototype.jointCount || 0,
+    scale: prototype.scale || 1,
+    baseOffsetY: Array.isArray(prototype.offset) ? prototype.offset[1] : 0,
+    animationLibrary,
+    defaultClip: defaultClip === undefined ? (prototype.defaultClip || null) : defaultClip,
+    restPose: prototype.restPose || null
+  });
+  prototype.clipsByName = next.clipsByName;
+  prototype.restPose = next.restPose;
+  prototype.walkClipName = next.walkClipName;
+  prototype.defaultClip = next.defaultClip;
+  prototype.groundingProfile = next.groundingProfile;
+  prototype.idleGroundingProfile = next.idleGroundingProfile;
+  prototype.seatContactY = next.seatContactY;
+  prototype.sittingMinY = next.sittingMinY;
+  prototype.strideDisplacement = next.strideDisplacement;
+  prototype.naturalStrideSpeed = next.naturalStrideSpeed;
+  prototype.needsClips = next.needsClips;
+  return true;
 }
 
 function collectBones(root) {
@@ -1054,9 +1153,29 @@ export function createGlbPedestrianPlacer({
     return prototypePromise;
   }
 
+  async function ensureClips(prepared) {
+    if (!prepared?.needsClips) return Boolean(prepared);
+    if (!animationLibrary || typeof animationLibrary.load !== "function") return false;
+    if (typeof animationLibrary.isLoaded === "function" && animationLibrary.isLoaded()) {
+      return refreshGlbPrototypeClips(THREE, prepared, { animationLibrary, defaultClip });
+    }
+    try {
+      await animationLibrary.load().catch(() => false);
+    } catch {
+      return false;
+    }
+    if (disposed || !prepared.needsClips) return Boolean(prepared && !prepared.needsClips);
+    if (typeof animationLibrary.isLoaded === "function" && animationLibrary.isLoaded()) {
+      return refreshGlbPrototypeClips(THREE, prepared, { animationLibrary, defaultClip });
+    }
+    return false;
+  }
+
   async function createPedestrian({ x = 0, y = 0, z = 0, yawOffset: callYawOffset = yawOffset } = {}) {
     const prepared = await getPrototype();
     if (disposed || !prepared) return null;
+    await ensureClips(prepared);
+    if (disposed) return null;
     return instantiateGlbPedestrian(THREE, prepared, {
       x,
       y,
@@ -1085,6 +1204,13 @@ export function createGlbPedestrianPlacer({
   return {
     createPedestrian,
     getPrototype,
+    refreshClips: async () => {
+      if (disposed) return false;
+      const prepared = await getPrototype();
+      if (disposed || !prepared) return false;
+      await ensureClips(prepared);
+      return !prepared.needsClips;
+    },
     dispose,
     isEnabled: () => Boolean(enabled) && !disposed && Boolean(assetLoader) && Boolean(THREE)
   };

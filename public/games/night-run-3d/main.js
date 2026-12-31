@@ -250,7 +250,6 @@ window.addEventListener("pageshow", (event) => {
     startHudLoop();
   }
 });
-window.addEventListener("beforeunload", () => { if (!disposed) { disposed = true; stopHudLoop(); game.dispose(); } });
 
 const coarseQuery = window.matchMedia ? window.matchMedia("(pointer: coarse)") : null;
 if (detectTouchDevice()) enableTouchUi();

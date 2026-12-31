@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import vm from "node:vm";
 
 function makeWindowStub() {
   return {
@@ -141,4 +142,79 @@ test("night-run and grid-viper/hub sources include bfcache persisted lifecycle h
   assert.match(nrGame, /resumeFromLifecycle/);
   assert.match(nrMain, /suspendForLifecycle/);
   assert.match(nrMain, /resumeFromLifecycle/);
+});
+
+test("night-run main registers no beforeunload listener so bfcache is never disqualified", () => {
+  const nrMain = fs.readFileSync("public/games/night-run-3d/main.js", "utf8");
+  assert.doesNotMatch(nrMain, /\bbeforeunload\b/);
+  assert.match(nrMain, /addEventListener\(\s*["']pagehide["']/);
+  assert.match(nrMain, /addEventListener\(\s*["']pageshow["']/);
+});
+
+function makeNightRunLifecycleHarness() {
+  const nrMain = fs.readFileSync("public/games/night-run-3d/main.js", "utf8");
+  const start = nrMain.indexOf('window.addEventListener("pagehide"');
+  assert.ok(start >= 0, "night-run pagehide handler located");
+  const sep = /\r?\n\r?\n/.exec(nrMain.slice(start));
+  assert.ok(sep && sep.index > 0, "night-run pagehide/pageshow block end located");
+  const block = nrMain.slice(start, start + sep.index);
+  const target = new EventTarget();
+  const calls = { suspend: 0, resume: 0, dispose: 0, stopHud: 0, startHud: 0 };
+  const game = {
+    suspendForLifecycle() { calls.suspend += 1; },
+    resumeFromLifecycle() { calls.resume += 1; },
+    dispose() { calls.dispose += 1; }
+  };
+  const sandbox = {
+    window: target,
+    game,
+    stopHudLoop() { calls.stopHud += 1; },
+    startHudLoop() { calls.startHud += 1; }
+  };
+  vm.runInNewContext(
+    `"use strict";\nlet disposed = false;\nlet lifecycleSuspended = false;\n${block}\nglobalThis.__state = () => ({ disposed, lifecycleSuspended });`,
+    sandbox
+  );
+  return {
+    calls,
+    target,
+    state: () => sandbox.__state(),
+    fire(type, persisted) {
+      const event = new Event(type);
+      Object.defineProperty(event, "persisted", { value: persisted });
+      target.dispatchEvent(event);
+    }
+  };
+}
+
+test("night-run lifecycle suspends/resumes across repeated bfcache cycles with zero disposals", () => {
+  const h = makeNightRunLifecycleHarness();
+  for (let cycle = 0; cycle < 3; cycle += 1) {
+    h.fire("pagehide", true);
+    assert.equal(h.state().disposed, false, `cycle ${cycle}: persisted pagehide must not dispose`);
+    assert.equal(h.state().lifecycleSuspended, true, `cycle ${cycle}: suspended in bfcache`);
+    assert.equal(h.calls.dispose, 0);
+    // Even a stray beforeunload event during navigation must not dispose or corrupt state.
+    h.target.dispatchEvent(new Event("beforeunload"));
+    assert.equal(h.calls.dispose, 0, `cycle ${cycle}: stray beforeunload never disposes`);
+    h.fire("pageshow", true);
+    assert.equal(h.state().disposed, false);
+    assert.equal(h.state().lifecycleSuspended, false, `cycle ${cycle}: resumed from bfcache`);
+  }
+  assert.deepEqual(h.calls, { suspend: 3, resume: 3, dispose: 0, stopHud: 3, startHud: 3 });
+});
+
+test("night-run non-persisted pagehide disposes exactly once and never resumes afterward", () => {
+  const h = makeNightRunLifecycleHarness();
+  h.fire("pagehide", false);
+  assert.equal(h.state().disposed, true);
+  assert.equal(h.state().lifecycleSuspended, false);
+  assert.equal(h.calls.dispose, 1);
+  assert.equal(h.calls.suspend, 0);
+
+  h.fire("pageshow", true);
+  h.fire("pageshow", false);
+  assert.equal(h.calls.resume, 0, "disposed game must never resume");
+  assert.equal(h.calls.startHud, 0, "disposed game must never restart HUD loop");
+  assert.equal(h.calls.dispose, 1, "game.dispose runs once, not per lifecycle event");
 });
