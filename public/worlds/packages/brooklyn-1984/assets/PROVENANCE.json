@@ -350,11 +350,11 @@
       "kind": "model",
       "path": "models/characters/man_worker.glb",
       "license": "User-Owned-Original",
-      "bytes": 1351616,
-      "sha256": "de58db2bc43579548267d826b952cd18ff96298e3407b263b1b02c523765819d",
-      "verifiedDate": "2026-12-24",
-      "description": "1984 Brooklyn worker man GLB (Blender 5.3 + MPFB 2.0.18, 137-bone rig, sculpted face, moustache, polo & cargo pants, procedural PBR); Owner: Itzhak Bloch (PolyForm NC 1.0.0; no commercial use); MPFB2 base retains CC0-1.0.",
-      "source": "Local Blender 5.3 + MPFB 2.0.18 + procedural PBR generator",
+      "bytes": 1363992,
+      "sha256": "c3bfa5cbb0780e075f0a4a4fbe493a96ab3d10b60f887df6b09c39b1756f75b4",
+      "verifiedDate": "2026-12-31",
+      "description": "1984 Brooklyn worker man GLB (Blender 5.3 Character v2 MPFB2, 137-bone rig, 22 ARKit morphs, 2 clips: walk_neutral+standing_idle, CC0 short02/eyebrow008/eyelashes01/polo+wool pants+shoes01/skin+eyes+teeth, 512x512 max, lossless PNG MR maps). Owner: Itzhak Bloch (PolyForm NC 1.0.0; no commercial use); MakeHuman/MPFB2+CC0 upstream retain original terms.",
+      "source": "Local Blender 5.3 + MPFB 2.0.18 Character v2 generator (CC0 upstream assets)",
       "author": "Itzhak Bloch (Project Owner)"
     },
     {

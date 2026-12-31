@@ -12,9 +12,11 @@ const LAMP_MOVE_EPSILON_SQ = 0.0625;
 const LAMP_GLOW_EPSILON = 0.01;
 
 const INTERIOR_LIGHTING_PROFILES = Object.freeze({
-  "corner-pharmacy": Object.freeze({ sunScale: 0.35, hemiScale: 0.40, envScale: 0.30 })
+  "corner-pharmacy": Object.freeze({ sunScale: 0.6, hemiScale: 0.65, envScale: 0.45 })
 });
 const DEFAULT_INTERIOR_LIGHTING_PROFILE = Object.freeze({ sunScale: 1, hemiScale: 1, envScale: 1 });
+const INTERIOR_LIGHTING_FADE_SPEED = 4.5;
+const INTERIOR_LIGHTING_FADE_EPSILON = 0.002;
 
 function getInteriorLightingProfile(interiorBuildingId) {
   if (typeof interiorBuildingId !== "string" || !interiorBuildingId) return DEFAULT_INTERIOR_LIGHTING_PROFILE;
@@ -307,6 +309,7 @@ export function createSkyLighting({
 
   let currentAtmosphere = initialAtmosphere;
   const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false, skyVisible: null, interiorBuildingId: null };
+  const smoothedScales = { sunScale: 1, hemiScale: 1, envScale: 1 };
 
   function resolveEnvironment() {
     // Keep one continuous IBL probe so dusk/evening transitions and async HDRI
@@ -325,7 +328,34 @@ export function createSkyLighting({
     if (next && scene.environment !== next) scene.environment = next;
   }
 
-  function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime, skyVisible = null, interiorBuildingId = null }) {
+  function applyLightScales(atmo) {
+    sunLight.intensity = atmo.sunIntensity * smoothedScales.sunScale;
+    hemiLight.intensity = atmo.hemiIntensity * smoothedScales.hemiScale;
+    scene.environmentIntensity = atmo.environmentIntensity * smoothedScales.envScale;
+  }
+
+  function syncInteriorLightingScales(interiorBuildingId, dt = null, reducedMotion = false) {
+    const target = getInteriorLightingProfile(interiorBuildingId);
+    const canLerp = Number.isFinite(dt) && dt > 0 && !reducedMotion;
+    let changed = false;
+    for (const key of ["sunScale", "hemiScale", "envScale"]) {
+      const next = canLerp
+        ? smoothedScales[key] + (target[key] - smoothedScales[key]) * (1 - Math.exp(-dt * INTERIOR_LIGHTING_FADE_SPEED))
+        : target[key];
+      if (Math.abs(next - smoothedScales[key]) > 1e-6) changed = true;
+      smoothedScales[key] = next;
+    }
+    let converging = false;
+    for (const key of ["sunScale", "hemiScale", "envScale"]) {
+      if (Math.abs(smoothedScales[key] - target[key]) > INTERIOR_LIGHTING_FADE_EPSILON) {
+        converging = true;
+        break;
+      }
+    }
+    return { changed, converging, target };
+  }
+
+  function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime, skyVisible = null }) {
     // Solar arc: elevation from the atmosphere curve, azimuth drifting with the
     // clock. The signed sine term keeps the morning sun east of noon and the
     // evening sun west, so 08:00 and 18:00 never share one shadow direction.
@@ -335,7 +365,6 @@ export function createSkyLighting({
     const cosEl = Math.cos(elevation);
     sunDirection.set(Math.sin(azimuth) * cosEl, Math.sin(elevation), -Math.cos(azimuth) * cosEl).normalize();
     const skyOn = skyVisible === null ? mode === "exterior" : Boolean(skyVisible);
-    const interiorProfile = getInteriorLightingProfile(interiorBuildingId);
 
     // Directional light stays shadow-stable above the horizon; at night it
     // becomes a cool moon fill from the opposite azimuth.
@@ -365,12 +394,11 @@ export function createSkyLighting({
     sunLight.position
       .set(Math.sin(lightAzimuth) * cosL, Math.sin(lightElevation), -Math.cos(lightAzimuth) * cosL)
       .multiplyScalar(68);
-    sunLight.intensity = atmo.sunIntensity * interiorProfile.sunScale;
     sunLight.color.setHex(rgbToHex(atmo.sunColor, 0xfff0d6));
 
-    hemiLight.intensity = atmo.hemiIntensity * interiorProfile.hemiScale;
     hemiLight.color.setHex(rgbToHex(atmo.hemiSkyColor, 0xbcd6ee));
     hemiLight.groundColor.setHex(rgbToHex(atmo.hemiGroundColor, 0x6b5a46));
+    applyLightScales(atmo);
 
     fogColor.setHex(rgbToHex(atmo.fogColor, 0x7a8a96));
     exteriorFog.color.copy(fogColor);
@@ -379,7 +407,6 @@ export function createSkyLighting({
     scene.background.copy(fogColor);
     const envMap = resolveEnvironment(atmo);
     if (envMap) scene.environment = envMap;
-    scene.environmentIntensity = atmo.environmentIntensity * interiorProfile.envScale;
     if (renderer) renderer.toneMappingExposure = atmo.exposure;
 
     // Stars are strictly night-only so a bright sky can never show specks.
@@ -391,7 +418,7 @@ export function createSkyLighting({
    * Advance the atmosphere visuals. Returns the freshly computed atmosphere only
    * when the dirty check crossed an epsilon (or on the first frame), else null.
    */
-  function update({ clockPhase, clockHour = null, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null, skyVisible = null, interiorBuildingId = null } = {}) {
+  function update({ clockPhase, clockHour = null, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null, skyVisible = null, interiorBuildingId = null, dt = null } = {}) {
     const skyVisibleNow = skyVisible === null ? mode === "exterior" : Boolean(skyVisible);
     const interiorBuildingNow = typeof interiorBuildingId === "string" && interiorBuildingId ? interiorBuildingId : null;
     const atmosphereChanged =
@@ -400,10 +427,12 @@ export function createSkyLighting({
       Math.abs(clockPhase - applied.phase) > ATMOSPHERE_PHASE_EPSILON ||
       mode !== applied.mode ||
       skyVisibleNow !== applied.skyVisible ||
-      interiorBuildingNow !== applied.interiorBuildingId ||
       reducedMotion !== applied.reducedMotion;
+    const firstUpdate = !Number.isFinite(applied.night);
+    const scaleState = syncInteriorLightingScales(interiorBuildingNow, firstUpdate ? null : dt, reducedMotion);
+    const interiorChanged = interiorBuildingNow !== applied.interiorBuildingId;
     let changedAtmosphere = null;
-    if (atmosphereChanged) {
+    if (atmosphereChanged || interiorChanged) {
       applied.night = nightAmount;
       applied.phase = clockPhase;
       applied.mode = mode;
@@ -411,8 +440,13 @@ export function createSkyLighting({
       applied.interiorBuildingId = interiorBuildingNow;
       applied.reducedMotion = reducedMotion;
       currentAtmosphere = getBrooklynAtmosphere(nightAmount, clockHour);
-      applyAtmosphere(currentAtmosphere, { clockPhase, mode, reducedMotion, simTime, skyVisible: skyVisibleNow, interiorBuildingId: interiorBuildingNow });
+      applyAtmosphere(currentAtmosphere, { clockPhase, mode, reducedMotion, simTime, skyVisible: skyVisibleNow });
       changedAtmosphere = currentAtmosphere;
+    } else if (scaleState.changed || scaleState.converging) {
+      // Smooth doorway fade: update only light multipliers while converging.
+      // Keep atmosphere/fog/background/exposure untouched and do not spam
+      // getBrooklynAtmosphere() or downstream "changed atmosphere" work.
+      applyLightScales(currentAtmosphere);
     }
     updateLampLights(playerPosition, mode, nightAmount);
     return changedAtmosphere;

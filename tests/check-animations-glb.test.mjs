@@ -82,6 +82,11 @@ test("real assets: 42 clips retarget cleanly onto all 11 Brooklyn rigs and stric
   assert.deepEqual(audit.activeBindingRules.cafeSkippedAnchors, ["seat_3a"]);
 
   const EMBEDDED_CLERK_CLIPS = new Set(["standing_idle", "weight_shift", "bored", "relieved_sigh", "head_nod_yes", "acknowledging", "happy_hand_gesture"]);
+  const EMBEDDED_MAN_WORKER_CLIPS = new Set(["walk_neutral", "standing_idle"]);
+  const EMBEDDED_CLIPS_BY_TARGET = {
+    clerk_pharmacy: EMBEDDED_CLERK_CLIPS,
+    man_worker: EMBEDDED_MAN_WORKER_CLIPS
+  };
 
   for (const c of audit.clips) {
     assert.equal(c.raw.nanValueCount, 0, `${c.name} raw NaN`);
@@ -101,8 +106,8 @@ test("real assets: 42 clips retarget cleanly onto all 11 Brooklyn rigs and stric
       assert.equal(p.signFlipCount, 0, `${label} retargeted hemisphere flips`);
       if (isEmbeddedNative) {
         assert.ok(p.retargetedTrackCount > 0, `${label} embedded track count`);
-        assert.equal(targetName, "clerk_pharmacy", `${label} only clerk_pharmacy uses embedded native clips`);
-        assert.equal(EMBEDDED_CLERK_CLIPS.has(c.name), true, `${label} embedded clip is an expected clerk binding`);
+        assert.equal(Object.hasOwn(EMBEDDED_CLIPS_BY_TARGET, targetName), true, `${label} only known Character v2 rigs use embedded native clips`);
+        assert.equal(EMBEDDED_CLIPS_BY_TARGET[targetName].has(c.name), true, `${label} embedded clip is an expected ${targetName} binding`);
       } else {
         assert.equal(p.retargetedTrackCount, 138, `${label} retargeted track count`);
       }
@@ -124,16 +129,23 @@ test("real assets: 42 clips retarget cleanly onto all 11 Brooklyn rigs and stric
     }
   }
 
-  // Character v2.3 pilot: clerk_pharmacy ships native embedded clips for its active bindings.
+  // Character v2 pilot rigs ship native embedded clips for their active bindings.
   // The audit must verify those embedded clips directly (bindingSource=embedded) instead of relying
-  // on retargeted animations.glb clips for that target.
-  for (const clipName of EMBEDDED_CLERK_CLIPS) {
-    const c = audit.clips.find((x) => x.name === clipName);
-    assert.ok(c, `embedded clerk clip ${clipName} present in audit`);
-    assert.equal(c.perTarget.clerk_pharmacy?.bindingSource, "embedded", `${clipName} clerk source is embedded`);
-    const others = Object.entries(c.perTarget).filter(([k]) => k !== "clerk_pharmacy");
-    for (const [targetName, p] of others) {
-      assert.notEqual(p.bindingSource, "embedded", `${clipName} -> ${targetName} remains retargeted`);
+  // on retargeted animations.glb clips for those targets.
+  for (const [targetName, embeddedSet] of Object.entries(EMBEDDED_CLIPS_BY_TARGET)) {
+    for (const clipName of embeddedSet) {
+      const c = audit.clips.find((x) => x.name === clipName);
+      assert.ok(c, `embedded ${targetName} clip ${clipName} present in audit`);
+      assert.equal(c.perTarget[targetName]?.bindingSource, "embedded", `${clipName} ${targetName} source is embedded`);
+      const others = Object.entries(c.perTarget).filter(([k]) => k !== targetName);
+      for (const [otherName, p] of others) {
+        const otherEmbedded = EMBEDDED_CLIPS_BY_TARGET[otherName]?.has(clipName) === true;
+        if (otherEmbedded) {
+          assert.equal(p.bindingSource, "embedded", `${clipName} -> ${otherName} embedded when expected`);
+        } else {
+          assert.notEqual(p.bindingSource, "embedded", `${clipName} -> ${otherName} remains retargeted`);
+        }
+      }
     }
   }
 

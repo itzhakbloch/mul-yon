@@ -1095,7 +1095,8 @@ export function createBrooklynRuntime({
       simTime: runtime.simTime,
       playerPosition: eyePos,
       skyVisible: exteriorGroup.visible,
-      interiorBuildingId: mode === "exterior" ? insideSmartBuildingId : null
+      interiorBuildingId: mode === "exterior" ? insideSmartBuildingId : null,
+      dt
     });
     if (atmo) {
       architecture.setAtmosphere(atmo);

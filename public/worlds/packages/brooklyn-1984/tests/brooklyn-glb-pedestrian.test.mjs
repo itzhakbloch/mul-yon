@@ -965,7 +965,7 @@ test("clerk_pharmacy v2.3 embedded clips take precedence over animation library 
 });
 
 test("clip-less prototype recovers library clips once animation library load succeeds after backoff", async () => {
-  const workerRoot = await parseGlbWithThree(path.join(MODELS_DIR, "man_worker.glb"));
+  const workerRoot = await parseGlbWithThree(path.join(MODELS_DIR, "woman_casual.glb"));
   const animRoot = await parseGlbWithThree(ANIM_GLB);
 
   let libAvailable = false;
@@ -982,10 +982,10 @@ test("clip-less prototype recovers library clips once animation library load suc
   const placer = createGlbPedestrianPlacer({
     THREE,
     enabled: true,
-    assetId: "./assets/models/characters/man_worker.glb",
+    assetId: "./assets/models/characters/woman_casual.glb",
     assetLoader: { loadOptionalGltf: async () => workerRoot },
     animationLibrary: library,
-    targetHeight: 1.78,
+    targetHeight: 1.64,
     prototypeTimeoutMs: 500
   });
 
@@ -1002,7 +1002,7 @@ test("clip-less prototype recovers library clips once animation library load suc
     assert.ok(proto, "prototype cached");
     assert.equal(library.isLoaded(), false);
     assert.equal(proto.needsClips, true, "prototype flagged needsClips when prepared before library load");
-    assert.equal(proto.clipsByName.size, 0, "man_worker has no embedded clips so prototype starts clip-less");
+    assert.equal(proto.clipsByName.size, 0, "woman_casual has no embedded clips so prototype starts clip-less");
     assert.equal(proto.clipsByName.has("walk_neutral"), false);
     assert.equal(w1.userData.hasWalkClip, false, "initial wrapper has no library walk action");
     assert.ok(Array.isArray(w1.userData.fallback) && w1.userData.fallback.length > 0, "initial wrapper uses bone-swing fallback");

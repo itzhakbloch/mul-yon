@@ -270,9 +270,9 @@ test("skyLighting attenuates outdoor sun/hemi/env only inside corner-pharmacy an
   assert.equal(insideAtmo.environmentIntensity, baseline.environmentIntensity, "returned atmo environmentIntensity is not mutated");
   assert.equal(insideAtmo.exposure, baseline.exposure, "returned atmo exposure is not mutated");
 
-  assert.equal(sunLight.intensity, baseSun * 0.35);
-  assert.equal(hemiLight.intensity, baseHemi * 0.40);
-  assert.equal(scene.environmentIntensity, baseEnv * 0.30);
+  assert.equal(sunLight.intensity, baseSun * 0.6);
+  assert.equal(hemiLight.intensity, baseHemi * 0.65);
+  assert.equal(scene.environmentIntensity, baseEnv * 0.45);
   assert.equal(renderer.toneMappingExposure, baseExposure, "toneMappingExposure unchanged by indoor scaling");
   assert.equal(scene.fog?.density, baseFogDensity, "fog density unchanged by indoor scaling");
   assert.equal(scene.fog?.color?.getHex(), baseFogColor, "fog color unchanged by indoor scaling");
@@ -328,6 +328,58 @@ test("skyLighting attenuates outdoor sun/hemi/env only inside corner-pharmacy an
   assert.equal(sunLight.intensity, baseSun, "unknown building keeps sun at 1.0x");
   assert.equal(hemiLight.intensity, baseHemi, "unknown building keeps hemi at 1.0x");
   assert.equal(scene.environmentIntensity, baseEnv, "unknown building keeps env at 1.0x");
+
+  // Smooth fade: partial dt lerps toward target, then converges without spamming atmosphere changes.
+  const lerpStart = skyLighting.update({
+    clockPhase: 0.25,
+    clockHour: 12,
+    nightAmount: 0.12,
+    mode: "exterior",
+    reducedMotion: false,
+    simTime: 6,
+    playerPosition: [10.5, 0, -19],
+    skyVisible: true,
+    interiorBuildingId: "corner-pharmacy",
+    dt: 0.05
+  });
+  assert.ok(lerpStart, "entering pharmacy with dt applies atmosphere on interior change");
+  assert.ok(sunLight.intensity < baseSun, "partial dt moves sun below outdoor baseline");
+  assert.ok(sunLight.intensity > baseSun * 0.6, "partial dt has not snapped to pharmacy target yet");
+  assert.ok(hemiLight.intensity < baseHemi && hemiLight.intensity > baseHemi * 0.65, "partial dt lerps hemi smoothly");
+  assert.ok(scene.environmentIntensity < baseEnv && scene.environmentIntensity > baseEnv * 0.45, "partial dt lerps env smoothly");
+
+  const lerpMid = skyLighting.update({
+    clockPhase: 0.25,
+    clockHour: 12,
+    nightAmount: 0.12,
+    mode: "exterior",
+    reducedMotion: false,
+    simTime: 6.05,
+    playerPosition: [10.5, 0, -19],
+    skyVisible: true,
+    interiorBuildingId: "corner-pharmacy",
+    dt: 0.05
+  });
+  assert.equal(lerpMid, null, "converging fade returns null when clock/night did not change");
+  assert.ok(sunLight.intensity > baseSun * 0.6, "mid-lerp still above target");
+  assert.ok(sunLight.intensity < baseSun * 0.92, "mid-lerp keeps moving toward target");
+
+  // Omitted dt snaps instantly (deterministic/unit-test friendly).
+  const snapOutside = skyLighting.update({
+    clockPhase: 0.25,
+    clockHour: 12,
+    nightAmount: 0.12,
+    mode: "exterior",
+    reducedMotion: false,
+    simTime: 7,
+    playerPosition: [6.5, 0, -19],
+    skyVisible: true,
+    interiorBuildingId: null
+  });
+  assert.ok(snapOutside, "exit with omitted dt reapplies immediately");
+  assert.equal(sunLight.intensity, baseSun, "omitted dt snaps sun back to outdoor baseline");
+  assert.equal(hemiLight.intensity, baseHemi, "omitted dt snaps hemi back to outdoor baseline");
+  assert.equal(scene.environmentIntensity, baseEnv, "omitted dt snaps env back to outdoor baseline");
 });
 
 test("buildArchitecture keeps per-building brick tint/roughness variation while sharing textures and trim/plinth materials", () => {
