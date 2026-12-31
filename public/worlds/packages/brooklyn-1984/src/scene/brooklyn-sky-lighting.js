@@ -11,6 +11,16 @@ const ATMOSPHERE_PHASE_EPSILON = 0.001;
 const LAMP_MOVE_EPSILON_SQ = 0.0625;
 const LAMP_GLOW_EPSILON = 0.01;
 
+const INTERIOR_LIGHTING_PROFILES = Object.freeze({
+  "corner-pharmacy": Object.freeze({ sunScale: 0.35, hemiScale: 0.40, envScale: 0.30 })
+});
+const DEFAULT_INTERIOR_LIGHTING_PROFILE = Object.freeze({ sunScale: 1, hemiScale: 1, envScale: 1 });
+
+function getInteriorLightingProfile(interiorBuildingId) {
+  if (typeof interiorBuildingId !== "string" || !interiorBuildingId) return DEFAULT_INTERIOR_LIGHTING_PROFILE;
+  return INTERIOR_LIGHTING_PROFILES[interiorBuildingId] || DEFAULT_INTERIOR_LIGHTING_PROFILE;
+}
+
 export function createSkyLighting({
   THREE,
   scene,
@@ -296,7 +306,7 @@ export function createSkyLighting({
   }
 
   let currentAtmosphere = initialAtmosphere;
-  const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false, skyVisible: null };
+  const applied = { night: NaN, phase: NaN, mode: "", reducedMotion: false, skyVisible: null, interiorBuildingId: null };
 
   function resolveEnvironment() {
     // Keep one continuous IBL probe so dusk/evening transitions and async HDRI
@@ -315,7 +325,7 @@ export function createSkyLighting({
     if (next && scene.environment !== next) scene.environment = next;
   }
 
-  function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime, skyVisible = null }) {
+  function applyAtmosphere(atmo, { clockPhase, mode, reducedMotion, simTime, skyVisible = null, interiorBuildingId = null }) {
     // Solar arc: elevation from the atmosphere curve, azimuth drifting with the
     // clock. The signed sine term keeps the morning sun east of noon and the
     // evening sun west, so 08:00 and 18:00 never share one shadow direction.
@@ -325,6 +335,7 @@ export function createSkyLighting({
     const cosEl = Math.cos(elevation);
     sunDirection.set(Math.sin(azimuth) * cosEl, Math.sin(elevation), -Math.cos(azimuth) * cosEl).normalize();
     const skyOn = skyVisible === null ? mode === "exterior" : Boolean(skyVisible);
+    const interiorProfile = getInteriorLightingProfile(interiorBuildingId);
 
     // Directional light stays shadow-stable above the horizon; at night it
     // becomes a cool moon fill from the opposite azimuth.
@@ -354,10 +365,10 @@ export function createSkyLighting({
     sunLight.position
       .set(Math.sin(lightAzimuth) * cosL, Math.sin(lightElevation), -Math.cos(lightAzimuth) * cosL)
       .multiplyScalar(68);
-    sunLight.intensity = atmo.sunIntensity;
+    sunLight.intensity = atmo.sunIntensity * interiorProfile.sunScale;
     sunLight.color.setHex(rgbToHex(atmo.sunColor, 0xfff0d6));
 
-    hemiLight.intensity = atmo.hemiIntensity;
+    hemiLight.intensity = atmo.hemiIntensity * interiorProfile.hemiScale;
     hemiLight.color.setHex(rgbToHex(atmo.hemiSkyColor, 0xbcd6ee));
     hemiLight.groundColor.setHex(rgbToHex(atmo.hemiGroundColor, 0x6b5a46));
 
@@ -368,7 +379,7 @@ export function createSkyLighting({
     scene.background.copy(fogColor);
     const envMap = resolveEnvironment(atmo);
     if (envMap) scene.environment = envMap;
-    scene.environmentIntensity = atmo.environmentIntensity;
+    scene.environmentIntensity = atmo.environmentIntensity * interiorProfile.envScale;
     if (renderer) renderer.toneMappingExposure = atmo.exposure;
 
     // Stars are strictly night-only so a bright sky can never show specks.
@@ -380,14 +391,16 @@ export function createSkyLighting({
    * Advance the atmosphere visuals. Returns the freshly computed atmosphere only
    * when the dirty check crossed an epsilon (or on the first frame), else null.
    */
-  function update({ clockPhase, clockHour = null, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null, skyVisible = null } = {}) {
+  function update({ clockPhase, clockHour = null, nightAmount, mode = "exterior", reducedMotion = false, simTime = 0, playerPosition = null, skyVisible = null, interiorBuildingId = null } = {}) {
     const skyVisibleNow = skyVisible === null ? mode === "exterior" : Boolean(skyVisible);
+    const interiorBuildingNow = typeof interiorBuildingId === "string" && interiorBuildingId ? interiorBuildingId : null;
     const atmosphereChanged =
       !Number.isFinite(applied.night) ||
       Math.abs(nightAmount - applied.night) > ATMOSPHERE_NIGHT_EPSILON ||
       Math.abs(clockPhase - applied.phase) > ATMOSPHERE_PHASE_EPSILON ||
       mode !== applied.mode ||
       skyVisibleNow !== applied.skyVisible ||
+      interiorBuildingNow !== applied.interiorBuildingId ||
       reducedMotion !== applied.reducedMotion;
     let changedAtmosphere = null;
     if (atmosphereChanged) {
@@ -395,9 +408,10 @@ export function createSkyLighting({
       applied.phase = clockPhase;
       applied.mode = mode;
       applied.skyVisible = skyVisibleNow;
+      applied.interiorBuildingId = interiorBuildingNow;
       applied.reducedMotion = reducedMotion;
       currentAtmosphere = getBrooklynAtmosphere(nightAmount, clockHour);
-      applyAtmosphere(currentAtmosphere, { clockPhase, mode, reducedMotion, simTime, skyVisible: skyVisibleNow });
+      applyAtmosphere(currentAtmosphere, { clockPhase, mode, reducedMotion, simTime, skyVisible: skyVisibleNow, interiorBuildingId: interiorBuildingNow });
       changedAtmosphere = currentAtmosphere;
     }
     updateLampLights(playerPosition, mode, nightAmount);

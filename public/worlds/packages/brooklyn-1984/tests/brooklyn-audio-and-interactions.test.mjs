@@ -141,11 +141,11 @@ test("M11 interactions cover payphone, newsbox headline cycle, unoccupied benche
   const glbPeds = [{
     label: "clerk_pharmacy",
     static: true,
-    x: 11.68,
+    x: 11.64,
     z: -19.0,
     wrapper: {
       visible: true,
-      position: { x: 11.68, z: -19.0 },
+      position: { x: 11.64, z: -19.0 },
       userData: { triggerReaction: () => { reacted += 1; } }
     }
   }];
