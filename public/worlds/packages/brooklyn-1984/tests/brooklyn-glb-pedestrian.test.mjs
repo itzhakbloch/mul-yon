@@ -272,6 +272,29 @@ test("configureGlbMaterialAlpha keeps hair/beard/brows/lashes MASK+DoubleSide+ma
   assert.ok(charEyes.envMapIntensity >= 1.3 && charEyes.envMapIntensity <= 1.5);
 });
 
+test("configureGlbMaterialAlpha clamps matte non-eye character envMapIntensity to 0.30 while eyes stay crisp", () => {
+  const skin = new THREE.MeshStandardMaterial({ envMapIntensity: 1.0 });
+  skin.name = "clerk_pharmacy_body";
+  configureGlbMaterialAlpha(THREE, skin);
+  assert.equal(skin.envMapIntensity, 0.3);
+
+  const hair = new THREE.MeshStandardMaterial({ transparent: true, envMapIntensity: 1.0 });
+  hair.name = "clerk_pharmacy_hair_brows";
+  configureGlbMaterialAlpha(THREE, hair);
+  assert.equal(hair.envMapIntensity, 0.3);
+  assert.equal(hair.side, THREE.DoubleSide);
+
+  const alreadyLow = new THREE.MeshStandardMaterial({ envMapIntensity: 0.12 });
+  alreadyLow.name = "clerk_pharmacy_shirt";
+  configureGlbMaterialAlpha(THREE, alreadyLow);
+  assert.ok(alreadyLow.envMapIntensity <= 0.3);
+
+  const eye = new THREE.MeshPhysicalMaterial({ envMapIntensity: 0.5 });
+  eye.name = "high-poly";
+  configureGlbMaterialAlpha(THREE, eye);
+  assert.ok(eye.envMapIntensity >= 1.3 && eye.envMapIntensity <= 1.5);
+});
+
 test("facial blinking, smoker inhale/exhale cycle, and clerk bored schedule respect reducedMotion", () => {
   let sawBlink = false;
   for (let t = 0; t < 12; t += 0.02) {

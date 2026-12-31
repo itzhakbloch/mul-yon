@@ -184,7 +184,7 @@ export function buildBrooklynSceneWorld({
       if (buildingId === "corner-pharmacy" && room && gltfRoot && typeof THREE.PointLight === "function") {
         // Warm low-cost interior fill: one non-shadowing point light near room center,
         // 2.4m above derived floor (no per-frame updates; parented to gltfRoot for disposal).
-        const light = new THREE.PointLight(0xffd6a1, 0.30, 8, 2);
+        const light = new THREE.PointLight(0xffd6a1, 0.55, 8, 2);
         light.name = "pharmacy-interior-fill";
         light.castShadow = false;
         light.position.set((room.minX + room.maxX) * 0.5, room.floorY + 2.4, (room.minZ + room.maxZ) * 0.5);
