@@ -45,13 +45,15 @@ Object.freeze({
   launchMode: "standalone",
   launchModes: Object.freeze(["standalone"]),
   route: "#games/my-game",
-  entryTarget: "./games/my-game/index.html", // or ./games/my-game.html
+  entryTarget: "./games/my-game.html", // flat file; or "./games/my-game/" for a folder drop-in (never index.html)
   worldEntryRoute: null,
   tags: Object.freeze(["arcade", "standalone"]),
   supportsLocalHighScores: true,
   highScoreCap: 10
 })
 ```
+
+`validateGameEntry` in `public/src/hub/games-index.js` rejects any standalone `entryTarget` containing `index.html` ("standalone games must not redirect to index.html"). Use `./games/<id>.html` (flat file) or `./games/<id>/` (folder drop-in) — never `./games/<id>/index.html`.
 
 ## 4) (Optional) Use the sandboxed host
 

@@ -272,3 +272,265 @@ test("unloading coffee-cup spec clears coffeeOrigin and hides wrapper", () => {
   // (in real code, the guard ?. ensures safe call; here we just verify the pattern)
   assert.ok(atmosphereFx.setCoffeeOrigin instanceof Function, "clearExternalHooksForSpec clears coffeeOrigin with ?. guard");
 });
+
+const flushStreamingMicrotasks = () => new Promise(resolve => setImmediate(resolve));
+const safeDisposeNow = fn => { try { fn(); } catch {} };
+
+test("in-range failed cast loads back off and retry to success without leaving observer range", async () => {
+  let observerPos = [6.16, 0, 0.65];
+  const cast = makeSceneCast({ getObserverPosition: () => observerPos });
+  const entries = cast.getCastEntries();
+  const originalNow = Date.now;
+  let now = 1000000;
+  Date.now = () => now;
+
+  try {
+    let activeLoads = 0;
+    let maxActiveLoads = 0;
+    const track = async run => {
+      activeLoads += 1;
+      maxActiveLoads = Math.max(maxActiveLoads, activeLoads);
+      try {
+        await Promise.resolve();
+        return run();
+      } finally {
+        activeLoads -= 1;
+      }
+    };
+
+    // Stub every placer so no real GLB fetch or 120s prototype timer is started.
+    for (const e of entries) {
+      e.placer = { createPedestrian: async () => new THREE.Group(), dispose: () => {} };
+    }
+    // Park unrelated entries as already loaded so only A and B compete for the slot.
+    for (const e of entries.slice(2)) e.loaded = true;
+
+    const a = entries[0];
+    const b = entries[1];
+    assert.equal(shouldWantBrooklynCastSpec(a.spec, observerPos[0], observerPos[2], false), true);
+    assert.equal(shouldWantBrooklynCastSpec(b.spec, observerPos[0], observerPos[2], false), true);
+
+    let aCalls = 0;
+    let bCalls = 0;
+    a.placer = {
+      createPedestrian: () => {
+        aCalls += 1;
+        const attempt = aCalls;
+        return track(async () => (attempt === 1 ? null : new THREE.Group()));
+      },
+      dispose: () => {}
+    };
+    b.placer = {
+      createPedestrian: () => {
+        bCalls += 1;
+        const attempt = bCalls;
+        return track(async () => {
+          if (attempt === 1) throw new Error("simulated transient network failure");
+          return new THREE.Group();
+        });
+      },
+      dispose: () => {}
+    };
+
+    // First tick starts A (maxConcurrentLoads = 1) and not B.
+    cast.updateStreaming(now);
+    assert.equal(aCalls, 1, "A started on first tick");
+    assert.equal(bCalls, 0, "B not started concurrently past maxConcurrentLoads=1");
+    assert.equal(a.loading, true);
+    await flushStreamingMicrotasks();
+
+    assert.equal(a.loading, false, "A load settled");
+    assert.equal(a.failed, true, "null wrapper sets A.failed=true");
+    assert.equal(a.retryCount, 1, "A failure increments retryCount");
+    assert.equal(a.nextRetryMs, now + 1000, "first failure arms 1s backoff from Date.now()");
+
+    // Within A's backoff window A stays idle, but B still gets the load slot.
+    now += 500;
+    cast.updateStreaming(now);
+    assert.equal(aCalls, 1, "A not re-fired during backoff");
+    assert.equal(bCalls, 1, "A's backoff does not starve other wanted entries");
+    await flushStreamingMicrotasks();
+    assert.equal(b.failed, true, "rejected createPedestrian (.catch) also marks failed");
+    assert.equal(b.retryCount, 1);
+    assert.equal(b.nextRetryMs, now + 1000);
+
+    // Repeated ticks before backoff expires never re-fire either failed entry.
+    for (const tick of [now + 100, now + 200, now + 499]) {
+      now = tick;
+      cast.updateStreaming(now);
+      await flushStreamingMicrotasks();
+    }
+    assert.equal(aCalls, 1, "A still not re-fired inside backoff");
+    assert.equal(bCalls, 1, "B still not re-fired inside backoff");
+    assert.equal(a.failed, true);
+    assert.equal(b.failed, true);
+
+    // Past A's backoff (1_001_000) A retries and succeeds; B is still backing off.
+    now = 1001000;
+    cast.updateStreaming(now);
+    assert.equal(aCalls, 2, "A retried once backoff elapsed");
+    assert.equal(bCalls, 1, "B not started in same slot while A is loading");
+    await flushStreamingMicrotasks();
+    assert.equal(a.loaded, true, "A loaded after retry");
+    assert.equal(a.failed, false, "successful retry clears failed");
+    assert.equal(a.retryCount, 0, "successful retry resets retryCount");
+    assert.equal(a.nextRetryMs, 0, "successful retry clears nextRetryMs");
+    assert.ok(a.wrapper && a.wrapper.parent && a.wrapper.parent.children.includes(a.wrapper), "A wrapper attached to scene group");
+    assert.ok(cast.glbPedestrians.some(r => r.wrapper === a.wrapper), "A pedestrianRecord registered");
+
+    // Past B's backoff B retries (after a throw) and succeeds.
+    now = 1001500;
+    cast.updateStreaming(now);
+    assert.equal(bCalls, 2, "B retried once its backoff elapsed");
+    await flushStreamingMicrotasks();
+    assert.equal(b.loaded, true, "B loaded after rejection retry");
+    assert.equal(b.failed, false);
+    assert.equal(b.retryCount, 0);
+    assert.ok(b.wrapper && b.wrapper.parent && b.wrapper.parent.children.includes(b.wrapper), "B wrapper attached to scene group");
+    assert.equal(maxActiveLoads, 1, "maxConcurrentLoads=1 respected across initial loads and retries");
+
+    // Out-of-range reset: failure backoff clears immediately, re-entry retries without waiting.
+    const c = entries[3];
+    assert.equal(shouldWantBrooklynCastSpec(c.spec, observerPos[0], observerPos[2], false), true);
+    c.loaded = false;
+    let cCalls = 0;
+    c.placer = {
+      createPedestrian: async () => {
+        cCalls += 1;
+        return null;
+      },
+      dispose: () => {}
+    };
+    cast.updateStreaming(now);
+    await flushStreamingMicrotasks();
+    assert.equal(cCalls, 1);
+    assert.equal(c.failed, true);
+    assert.equal(c.retryCount, 1);
+    assert.ok(c.nextRetryMs > now);
+
+    observerPos = [500, 0, 500];
+    cast.updateStreaming(now);
+    assert.equal(c.wanted, false, "C left observer range");
+    assert.equal(c.failed, false, "leaving range clears failed");
+    assert.equal(c.retryCount, 0, "leaving range resets retryCount");
+    assert.equal(c.nextRetryMs, 0, "leaving range clears nextRetryMs");
+
+    observerPos = [6.16, 0, 0.65];
+    // A and B also unloaded while out of range and re-queue ahead of C; drain
+    // the 1-slot queue WITHOUT advancing Date.now() (old nextRetryMs was now+1000).
+    for (let step = 0; step < 8 && cCalls < 2; step += 1) {
+      cast.updateStreaming(now);
+      await flushStreamingMicrotasks();
+    }
+    assert.equal(cCalls, 2, "re-entering range retries immediately without waiting for old backoff");
+  } finally {
+    Date.now = originalNow;
+    cast.dispose(safeDisposeNow);
+  }
+});
+
+test("mounted clip-less cast entry remounts once library clips are ready, preserving live position and yaw", async () => {
+  const cast = makeSceneCast();
+  const entries = cast.getCastEntries();
+  try {
+    for (const e of entries) {
+      e.placer = { createPedestrian: async () => new THREE.Group(), dispose: () => {} };
+    }
+    for (const e of entries.slice(1)) e.loaded = true; // park other entries
+
+    const entry = entries[0];
+    const oldWrapper = new THREE.Group();
+    oldWrapper.userData.jointCount = 65;
+    let createCalls = 0;
+    let refreshClipsCalls = 0;
+    let libraryReady = false;
+    const createArgs = [];
+    entry.placer = {
+      createPedestrian: async args => {
+        createCalls += 1;
+        createArgs.push(args);
+        if (createCalls === 1) return oldWrapper;
+        const w = new THREE.Group();
+        w.userData.jointCount = 65;
+        return w;
+      },
+      refreshClips: async () => {
+        refreshClipsCalls += 1;
+        await Promise.resolve();
+        return libraryReady;
+      },
+      dispose: () => {}
+    };
+
+    // Initial mount happens while the shared animation library is still unloaded.
+    entry.wanted = true;
+    cast.startLoad(entry);
+    await flushStreamingMicrotasks();
+    assert.equal(entry.loaded, true);
+    assert.equal(entry.wrapper, oldWrapper);
+    assert.equal(entry.needsLibraryClips, true, "rigged wrapper mounted before library load is flagged for clip recovery");
+    assert.equal(createCalls, 1);
+
+    // Simulate live movement/turning away from spawn after mount.
+    oldWrapper.position.set(4.25, 0.18, -1.75);
+    oldWrapper.rotation.y = 0.87;
+
+    // Library not ready: refresh attempted once, old wrapper stays, 2s throttle armed.
+    cast.updateStreaming(100000);
+    assert.equal(entry.remounting, true, "remount marked in flight immediately to prevent overlapping remounts");
+    cast.updateStreaming(100000);
+    await flushStreamingMicrotasks();
+    assert.equal(entry.remounting, false);
+    assert.equal(refreshClipsCalls, 1, "overlapping tick while remounting does not start a second refresh");
+    assert.equal(entry.wrapper, oldWrapper, "old wrapper stays mounted when library is still unavailable");
+    assert.equal(createCalls, 1, "no new instance created when refreshClips reports not ready");
+    assert.equal(entry.needsLibraryClips, true);
+
+    // Within 2s throttle window: no new refresh attempt.
+    cast.updateStreaming(101999);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 1, "clip-less recovery is throttled to at most once per 2s");
+
+    // Library ready after throttle window: prototype refreshed, wrapper cleanly remounted.
+    libraryReady = true;
+    cast.updateStreaming(102000);
+    assert.equal(entry.remounting, true);
+    await flushStreamingMicrotasks();
+    assert.equal(entry.remounting, false);
+    assert.equal(refreshClipsCalls, 2);
+    assert.equal(createCalls, 2, "fresh instance created once after refreshClips succeeded");
+    assert.deepEqual(createArgs[1], {
+      x: 4.25,
+      y: 0.18,
+      z: -1.75,
+      yawOffset: entry.spec.yawOffset || 0
+    });
+
+    const freshWrapper = entry.wrapper;
+    assert.notEqual(freshWrapper, oldWrapper, "wrapper replaced with fresh clip-enabled instance");
+    assert.equal(oldWrapper.parent, null, "old wrapper detached from scene group");
+    assert.equal(oldWrapper.visible, false, "old wrapper hidden before disposal");
+    assert.ok(freshWrapper.parent && freshWrapper.parent.children.includes(freshWrapper), "fresh wrapper mounted in scene group");
+    assert.equal(freshWrapper.visible, true);
+    assert.equal(freshWrapper.position.x, 4.25);
+    assert.equal(freshWrapper.position.y, 0.18);
+    assert.equal(freshWrapper.position.z, -1.75);
+    assert.equal(freshWrapper.rotation.y, 0.87, "live yaw preserved across remount instead of resetting to spawnYaw");
+    assert.equal(entry.pedestrianRecord.x, 4.25);
+    assert.equal(entry.pedestrianRecord.z, -1.75);
+    assert.equal(entry.pedestrianRecord.yaw, 0.87);
+    assert.equal(entry.needsLibraryClips, false, "recovered entry cleared from clip-less tracking");
+
+    const labelRecords = cast.glbPedestrians.filter(r => r.label === entry.spec.label);
+    assert.equal(labelRecords.length, 1, "no duplicate pedestrian records left behind after remount");
+    assert.equal(labelRecords[0].wrapper, freshWrapper);
+
+    // Further ticks never re-trigger recovery for an already-recovered entry.
+    cast.updateStreaming(500000);
+    await flushStreamingMicrotasks();
+    assert.equal(refreshClipsCalls, 2);
+    assert.equal(createCalls, 2);
+  } finally {
+    cast.dispose(safeDisposeNow);
+  }
+});

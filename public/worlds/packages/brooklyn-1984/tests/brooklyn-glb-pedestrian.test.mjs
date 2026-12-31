@@ -15,6 +15,7 @@ import {
   normalizeBoneName,
   sampleGroundingOffset,
   prepareGlbPrototype,
+  refreshGlbPrototypeClips,
   instantiateGlbPedestrian,
   disposeGlbPedestrian,
   computeGlbPedestrianMoved,
@@ -938,4 +939,198 @@ test("clerk_pharmacy v2.3 embedded clips take precedence over animation library 
   assert.equal(proto.clipsByName.has("walk_neutral"), true, "library fallback clip still present");
   assert.equal(proto.clipsByName.get("walk_neutral")?.name, "walk_neutral", "fallback clip resolves");
   library.dispose();
+});
+
+test("clip-less prototype recovers library clips once animation library load succeeds after backoff", async () => {
+  const workerRoot = await parseGlbWithThree(path.join(MODELS_DIR, "man_worker.glb"));
+  const animRoot = await parseGlbWithThree(ANIM_GLB);
+
+  let libAvailable = false;
+  let libLoadCalls = 0;
+  const library = createBrooklynAnimationLibrary({
+    THREE,
+    assetLoader: {
+      loadOptionalGltf: async () => {
+        libLoadCalls += 1;
+        return libAvailable ? animRoot : null;
+      }
+    }
+  });
+  const placer = createGlbPedestrianPlacer({
+    THREE,
+    enabled: true,
+    assetId: "./assets/models/characters/man_worker.glb",
+    assetLoader: { loadOptionalGltf: async () => workerRoot },
+    animationLibrary: library,
+    targetHeight: 1.78,
+    prototypeTimeoutMs: 500
+  });
+
+  const realNow = Date.now;
+  let now = 1000000;
+  Date.now = () => now;
+  const spawned = [];
+  try {
+    // First prototype prepares while animations.glb fails to load -> needsClips=true.
+    const w1 = await placer.createPedestrian({ x: 0, y: 0.18, z: 0 });
+    assert.ok(w1, "pedestrian still mounts with procedural fallback while library unavailable");
+    spawned.push(w1);
+    const proto = await placer.getPrototype();
+    assert.ok(proto, "prototype cached");
+    assert.equal(library.isLoaded(), false);
+    assert.equal(proto.needsClips, true, "prototype flagged needsClips when prepared before library load");
+    assert.equal(proto.clipsByName.size, 0, "man_worker has no embedded clips so prototype starts clip-less");
+    assert.equal(proto.clipsByName.has("walk_neutral"), false);
+    assert.equal(w1.userData.hasWalkClip, false, "initial wrapper has no library walk action");
+    assert.ok(Array.isArray(w1.userData.fallback) && w1.userData.fallback.length > 0, "initial wrapper uses bone-swing fallback");
+    assert.equal(libLoadCalls, 1, "ensureClips retry inside createPedestrian is bounded by library backoff");
+
+    // Immediate second createPedestrian must not hammer loadOptionalGltf (self-throttled).
+    const w1b = await placer.createPedestrian({ x: 1, y: 0.18, z: 0 });
+    assert.ok(w1b);
+    spawned.push(w1b);
+    assert.equal(libLoadCalls, 1, "immediate in-backoff createPedestrian does not re-fetch animations.glb");
+
+    // After 1s backoff, refreshClips retries load once; still unavailable -> stays clip-less.
+    now += 2000;
+    const failRefresh = await placer.refreshClips();
+    assert.equal(failRefresh, false, "refreshClips returns false while library still unavailable");
+    assert.equal(libLoadCalls, 2, "backoff elapsed -> one bounded retry of animations.glb");
+    assert.equal(proto.needsClips, true, "needsClips stays true until library actually loads");
+
+    // Library recovers on the server, but we are inside the new 2s backoff window: no fetch yet.
+    libAvailable = true;
+    const earlyRefresh = await placer.refreshClips();
+    assert.equal(earlyRefresh, false, "retry inside new backoff window is deferred");
+    assert.equal(libLoadCalls, 2, "loadOptionalGltf not called inside backoff");
+
+    // Past the 2s backoff: library loads and prototype refreshes in place.
+    now += 2000;
+    const okRefresh = await placer.refreshClips();
+    assert.equal(okRefresh, true, "refreshClips succeeds once library loads");
+    assert.equal(library.isLoaded(), true);
+    assert.equal(libLoadCalls, 3);
+    assert.equal(proto.needsClips, false, "needsClips cleared after library overlay");
+    assert.ok(proto.clipsByName instanceof Map);
+    assert.equal(proto.clipsByName.has("walk_neutral"), true);
+    assert.equal(proto.walkClipName, "walk_neutral");
+    assert.equal(proto.defaultClip, "walk_neutral");
+    assert.ok(Number.isFinite(proto.strideDisplacement) && proto.strideDisplacement > 0, "stride metrics recomputed from walk_neutral");
+    assert.ok(Number.isFinite(proto.naturalStrideSpeed) && proto.naturalStrideSpeed > 0, "natural stride speed recomputed");
+    assert.ok(proto.groundingProfile, "walk grounding profile recomputed");
+
+    // Already-mounted w1 still references its original (pre-refresh) clip map until remounted.
+    assert.equal(w1.userData.clipsByName.has("walk_neutral"), false, "pre-refresh wrapper keeps old clip map (why cast remounts)");
+
+    // Newly created pedestrian binds the refreshed clips and real walk action.
+    const w2 = await placer.createPedestrian({ x: 2, y: 0.18, z: 3 });
+    assert.ok(w2);
+    spawned.push(w2);
+    assert.equal(w2.userData.clipsByName, proto.clipsByName);
+    assert.equal(w2.userData.hasWalkClip, true, "post-recovery wrapper has walk action");
+    assert.ok(w2.userData.getAvailableClips().includes("walk_neutral"), "walk_neutral available on recovered instance");
+    assert.equal(libLoadCalls, 3, "no further library fetches once loaded");
+  } finally {
+    for (const w of spawned) disposeGlbPedestrian(THREE, w);
+    placer.dispose();
+    library.dispose();
+    Date.now = realNow;
+  }
+});
+
+test("refreshGlbPrototypeClips preserves clerk embedded clip identity and restPose cache key", async () => {
+  const clerkRoot = await parseGlbWithThree(path.join(MODELS_DIR, "clerk_pharmacy.glb"));
+  const animRoot = await parseGlbWithThree(ANIM_GLB);
+  const library = createBrooklynAnimationLibrary({
+    THREE,
+    assetLoader: { loadOptionalGltf: async () => animRoot }
+  });
+  const clerkSpec = BROOKLYN_GLB_CAST_SPECS.find((s) => s.label === "clerk_pharmacy");
+  const embeddedNames = [
+    "standing_idle",
+    "weight_shift",
+    "bored",
+    "relieved_sigh",
+    "head_nod_yes",
+    "acknowledging",
+    "happy_hand_gesture"
+  ];
+
+  try {
+    // Prepare before the library is loaded -> needsClips=true with only embedded clips.
+    const proto = prepareGlbPrototype(THREE, clerkRoot, {
+      targetHeight: clerkSpec.targetHeight,
+      animationLibrary: library,
+      defaultClip: clerkSpec.defaultClip
+    });
+    assert.equal(library.isLoaded(), false);
+    assert.equal(proto.needsClips, true, "clerk prototype prepared before library load flags needsClips");
+    assert.equal(proto.clipsByName.has("walk_neutral"), false, "walk_neutral absent before library loads");
+
+    // Refresh while library still unloaded: returns false and never wipes embedded clips.
+    const early = refreshGlbPrototypeClips(THREE, proto, {
+      animationLibrary: library,
+      defaultClip: clerkSpec.defaultClip
+    });
+    assert.equal(early, false, "refresh returns false when library is not loaded");
+    assert.equal(proto.needsClips, true);
+    for (const name of embeddedNames) {
+      const embedded = clerkRoot.animations.find((c) => c.name === name);
+      assert.equal(proto.clipsByName.get(name), embedded, `${name} embedded clip untouched by failed refresh`);
+    }
+
+    assert.equal(await library.load(), true, "animation library loads");
+    assert.equal(library.isLoaded(), true);
+
+    const ok = refreshGlbPrototypeClips(THREE, proto, {
+      animationLibrary: library,
+      defaultClip: clerkSpec.defaultClip
+    });
+    assert.equal(ok, true, "refresh applies library overlay once loaded");
+    assert.equal(proto.needsClips, false);
+    assert.ok(proto.clipsByName instanceof Map);
+    assert.equal(proto.clipsByName.has("walk_neutral"), true, "library walk_neutral now available");
+    assert.equal(proto.clipsByName.get("walk_neutral")?.name, "walk_neutral");
+    for (const name of embeddedNames) {
+      const embedded = clerkRoot.animations.find((c) => c.name === name);
+      assert.equal(proto.clipsByName.get(name), embedded, `${name} still uses native embedded clip identity after refresh`);
+    }
+    assert.ok(proto.restPose && proto.restPose.bones.size > 0, "restPose populated for retarget target");
+
+    // Repeat refresh reuses restPose identity so WeakMap retarget cache hits instead of re-retargeting.
+    const restBefore = proto.restPose;
+    const beforeStats = library.getRetargetStats();
+    const okAgain = refreshGlbPrototypeClips(THREE, proto, {
+      animationLibrary: library,
+      defaultClip: clerkSpec.defaultClip
+    });
+    const afterStats = library.getRetargetStats();
+    assert.equal(okAgain, true);
+    assert.equal(proto.restPose, restBefore, "restPose object identity preserved across repeat refreshes");
+    assert.equal(afterStats.retargetCalls, beforeStats.retargetCalls, "no extra retarget work on repeat refresh (cache hits)");
+    assert.ok(afterStats.cacheHits > beforeStats.cacheHits, "repeat refresh resolves walk clip via retarget cache hits");
+    for (const name of embeddedNames) {
+      const embedded = clerkRoot.animations.find((c) => c.name === name);
+      assert.equal(proto.clipsByName.get(name), embedded, `${name} identity stable on repeat refresh`);
+    }
+
+    // Instantiated instance binds embedded standing_idle default and can play library walk_neutral.
+    const npc = instantiateGlbPedestrian(THREE, proto, {
+      x: 0,
+      y: 0,
+      z: 0,
+      defaultClip: clerkSpec.defaultClip
+    });
+    assert.ok(npc);
+    try {
+      assert.equal(npc.userData.getActiveClipName(), "standing_idle", "default idle plays native embedded clip");
+      assert.equal(npc.userData.hasWalkClip, true, "instance built from refreshed prototype has walk action");
+      npc.userData.playClip("walk_neutral", { loop: true, fadeSeconds: 0, timeScale: 1 });
+      assert.equal(npc.userData.getActiveClipName(), "walk_neutral", "instance can switch to library walk_neutral after refresh");
+    } finally {
+      disposeGlbPedestrian(THREE, npc);
+    }
+  } finally {
+    library.dispose();
+  }
 });
