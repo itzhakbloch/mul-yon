@@ -177,7 +177,7 @@ export const BROOKLYN_GLB_CAST_SPECS = Object.freeze([
     assetId: "brooklyn-man-worker",
     role: "walker",
     targetHeight: 1.78,
-    estimatedBytes: 1351616,
+    estimatedBytes: 1363992,
     defaultClip: "walk_neutral",
     static: false,
     patrolId: "patrol-walker-1",
